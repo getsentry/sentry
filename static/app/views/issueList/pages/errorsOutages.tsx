@@ -3,7 +3,7 @@ import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {IssueListContainer} from 'sentry/views/issueList';
 import {MonitorsDropdown} from 'sentry/views/issueList/monitorsDropdown';
-import IssueListOverview from 'sentry/views/issueList/overview';
+import {IssueListOverview} from 'sentry/views/issueList/overview';
 import {ISSUE_TAXONOMY_CONFIG, IssueTaxonomy} from 'sentry/views/issueList/taxonomies';
 
 const CONFIG = ISSUE_TAXONOMY_CONFIG[IssueTaxonomy.ERRORS_AND_OUTAGES];

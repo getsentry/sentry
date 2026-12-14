@@ -1,4 +1,6 @@
+from collections.abc import Mapping
 from datetime import timedelta
+from operator import itemgetter
 from types import UnionType
 from typing import Any, Literal, Union, get_args, get_origin, get_type_hints, is_typeddict
 from uuid import UUID
@@ -42,6 +44,17 @@ def assert_matches_typed_dict(value: Any, hint: Any, path: str = "$") -> None:
         typed_dicts = [arg for arg in args if is_typeddict(arg)]
         if isinstance(value, dict) and typed_dicts:
             assert_matches_typed_dict(value, typed_dicts[0], path)
+
+
+def sort_conditions(evidence_data: Mapping[str, Any]) -> dict[str, Any]:
+    """
+    Evidence lists the triggered conditions in the order the database returns the detector's
+    conditions, which isn't defined, and nothing that reads the evidence relies on that order.
+    """
+    return {
+        **evidence_data,
+        "conditions": sorted(evidence_data["conditions"], key=itemgetter("id")),
+    }
 
 
 @freeze_time()
@@ -124,7 +137,7 @@ class TestEvaluateMetricDetector(BaseMetricIssueTest):
             detector_trigger=detector_trigger,
             priority=detector_trigger.condition_result,
         )
-        assert occurrence.evidence_data == evidence_data
+        assert sort_conditions(occurrence.evidence_data) == sort_conditions(evidence_data)
         assert occurrence.level == "error"
         assert occurrence.priority == detector_trigger.condition_result
         assert occurrence.assignee

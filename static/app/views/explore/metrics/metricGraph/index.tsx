@@ -267,7 +267,14 @@ function Graph({
         chartInfo.dataScanned
       )
     : null;
-  const {droppedData, layerControl, showConfidence} = useChartLayers({
+  const {
+    droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    layerControl,
+    onAnnotationClick,
+    showConfidence,
+  } = useChartLayers({
     dataset: DiscoverDatasets.TRACEMETRICS,
     interval,
     plottables,
@@ -327,6 +334,9 @@ function Graph({
               droppedData={droppedData.band}
               plottables={plottables}
               isDroppedDataLoading={droppedData.isLoading}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
+              onAnnotationClick={onAnnotationClick}
               showConfidence={showConfidence}
             />
           ) : undefined

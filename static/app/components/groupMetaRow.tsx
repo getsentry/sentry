@@ -142,7 +142,7 @@ const GroupExtra = styled('div')`
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.sm};
   white-space: nowrap;
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   min-height: ${p => p.theme.space.xl};
 
   & > a {
@@ -200,7 +200,7 @@ const LoggerAnnotation = styled(Annotation)`
   min-width: 10px;
   display: block;
   width: 100%;
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -210,7 +210,7 @@ const Location = styled('div')`
   font-size: ${p => p.theme.font.size.sm};
   color: ${p => p.theme.tokens.content.secondary};
   min-width: 10px;
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   display: block;
   width: 100%;
   white-space: nowrap;

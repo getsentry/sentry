@@ -154,7 +154,7 @@ const OpButton = styled(UnstyledButton, {shouldForwardProp: isPropValid})`
   height: 100%;
   border-left: 1px solid transparent;
   border-right: 1px solid transparent;
-  border-radius: 3px 0 0 3px;
+  border-radius: ${p => p.theme.radius['2xs']} 0 0 ${p => p.theme.radius['2xs']};
 
   :focus {
     background-color: ${p => p.theme.colors.gray100};
@@ -165,7 +165,7 @@ const OpButton = styled(UnstyledButton, {shouldForwardProp: isPropValid})`
 
 const DeleteButton = styled(UnstyledButton)`
   padding: 0 ${p => p.theme.space.sm} 0 ${p => p.theme.space.xs};
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 ${p => p.theme.radius['2xs']} ${p => p.theme.radius['2xs']} 0;
   color: ${p => p.theme.tokens.content.secondary};
   border-left: 1px solid transparent;
 

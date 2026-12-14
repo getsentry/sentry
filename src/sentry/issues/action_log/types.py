@@ -10,7 +10,7 @@ from datetime import datetime
 from enum import IntEnum, StrEnum
 from typing import Any, ClassVar, Literal, NotRequired, Optional, TypeAlias, TypedDict
 
-import orjson
+import meteorjson as orjson
 from pydantic import BaseModel, Field
 
 from sentry.issues.impact.types import ImpactCitation

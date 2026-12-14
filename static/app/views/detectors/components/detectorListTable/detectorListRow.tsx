@@ -73,7 +73,7 @@ export function DetectorListRowSkeleton() {
         <Flex gap="md" width="100%">
           <Flex align="center" flexShrink={0} width="20px" height="20px" />
           <Container width="100%">
-            <Placeholder height="20px" width="50%" style={{marginBottom: '4px'}} />
+            <Placeholder height="20px" width="50%" bottomGutter="xs" />
             <Placeholder height="16px" width="20%" />
           </Container>
         </Flex>

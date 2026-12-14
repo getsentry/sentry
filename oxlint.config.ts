@@ -34,8 +34,10 @@ export const incubator = defineConfig({
     '@sentry/prefer-nuqs': 'error',
     '@sentry/scraps/no-dom-coupling': 'error',
     '@sentry/scraps/no-manual-table': 'error',
+    '@sentry/scraps/no-raw-values': 'error',
     '@sentry/scraps/prefer-primitives': 'error',
     '@sentry/scraps/prefer-container-responsive-props': 'error',
+    '@sentry/scraps/no-legacy-colors': 'error',
   },
   overrides: [
     {
@@ -256,7 +258,26 @@ const config = defineConfig({
   ],
   rules: {
     ...base.rules,
+    '@sentry/no-default-exports-outside-routes': [
+      'error',
+      {
+        // Route modules keep the default export that lazy routes load.
+        routeFiles: [
+          'static/app/router/routes.tsx',
+          'static/app/views/authV2/routes.tsx',
+          'static/app/views/automations/routes.tsx',
+          'static/app/views/detectors/routes.tsx',
+          'static/gsApp/overrides/rootRoutes.tsx',
+          'static/gsApp/overrides/seerSettingsRoutes.ts',
+          'static/gsApp/overrides/settingsRoutes.tsx',
+          'static/gsApp/overrides/statsRoutes.tsx',
+          'static/gsApp/overrides/subscriptionSettingsRoutes.tsx',
+        ],
+        aliases: {sentry: 'static/app', getsentry: 'static/gsApp'},
+      },
+    ],
     '@sentry/no-relative-api-url': 'error',
+    '@sentry/scraps/prefer-tokens': 'error',
     'no-restricted-imports': [
       'error',
       {patterns: restrictedImportPatterns, paths: restrictedImportPaths},
@@ -415,6 +436,8 @@ const config = defineConfig({
         'stylelint.base.js',
         '*.config.*',
         '**/__mocks__/*',
+        // The stories viewer renders each story module's default export.
+        '**/*.stories.tsx',
         'static/app/stories/*Loader.ts',
         'static/app/chartcuterie/config.tsx',
         'static/oxlint/eslintPluginSentry/index.ts',
@@ -423,8 +446,9 @@ const config = defineConfig({
         'tests/js/*-transform.*',
         'tests/js/test-*/*',
         'tests/js/sentry-test/testCountReporter.ts',
+        'tests/js/sentry-test/snapshots/buildAppStylesheet.ts',
       ],
-      rules: {'@sentry/no-default-exports': 'off'},
+      rules: {'@sentry/no-default-exports-outside-routes': 'off'},
     },
     {
       files: ['static/app/serviceWorker/worker/**/*.ts'],

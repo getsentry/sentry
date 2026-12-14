@@ -11,10 +11,10 @@ import {ReplayProcessingError} from 'sentry/components/replays/replayProcessingE
 import {t} from 'sentry/locale';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 import {TabKey} from 'sentry/utils/replays/hooks/useActiveReplayTab';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import type {ReplayReader} from 'sentry/utils/replays/replayReader';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {FluidHeight} from 'sentry/views/explore/replays/detail/layout/fluidHeight';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 
 import {REPLAY_LOADING_HEIGHT} from './constants';
 

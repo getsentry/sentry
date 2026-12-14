@@ -45,6 +45,7 @@ import {
   Token,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
+import {CROSS_ATTRIBUTE_KEY} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName, isRegexOperator} from 'sentry/components/searchSyntax/utils';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
@@ -387,6 +388,7 @@ function useFilterSuggestions({
   const shouldFetchValues =
     !shouldFetchTagKeys &&
     !isRegexValue &&
+    keyName !== CROSS_ATTRIBUTE_KEY &&
     predefinedValues === null &&
     (key ? !key.predefined : true);
   const shouldUseDefaultSuggestionOrder = shouldUseDefaultNumericSuggestions(

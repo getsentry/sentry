@@ -788,6 +788,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Chrome",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Chrome",
+                },
             ],
         },
         "version": "1",
@@ -835,6 +840,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Firefox",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Firefox",
                 },
             ],
@@ -886,6 +896,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Safari",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Safari",
+                },
             ],
         },
         "version": "1",
@@ -933,6 +948,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Edge",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Edge",
                 },
             ],
@@ -984,6 +1004,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Opera",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Opera",
+                },
             ],
         },
         "version": "1",
@@ -1023,6 +1048,16 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Google Chrome",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Chrome",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Google Chrome",
+                },
             ],
         },
         "version": "1",
@@ -1052,6 +1087,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Edge",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Edge",
+                },
             ],
         },
         "version": "1",
@@ -1079,6 +1119,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Opera",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Opera",
                 },
             ],
@@ -1143,6 +1188,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Chrome Mobile",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Chrome Mobile",
+                },
             ],
         },
         "version": "1",
@@ -1190,6 +1240,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Firefox Mobile",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Firefox Mobile",
                 },
             ],
@@ -1241,6 +1296,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Mobile Safari",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Mobile Safari",
+                },
             ],
         },
         "version": "1",
@@ -1288,6 +1348,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Edge Mobile",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Edge Mobile",
                 },
             ],
@@ -1340,6 +1405,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Opera Mobile",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Opera Mobile",
+                },
             ],
         },
         "version": "1",
@@ -1366,6 +1436,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Chrome Mobile",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Chrome Mobile",
                 },
             ],
@@ -1396,6 +1471,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Edge Mobile",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Edge Mobile",
+                },
             ],
         },
         "version": "1",
@@ -1422,6 +1502,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Opera Mobile",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Opera Mobile",
                 },
             ],

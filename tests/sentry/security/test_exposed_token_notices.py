@@ -13,10 +13,11 @@ from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.security import exposed_token_notices
 from sentry.security.exposed_token_notices import (
     NoticeSummary,
+    PreviewNotQueued,
     send_exposed_token_notices,
     send_preview_notice,
 )
-from sentry.security.exposed_tokens import revoke_exposed_tokens
+from sentry.security.exposed_tokens import ExposedToken, revoke_exposed_tokens
 from sentry.security.models.exposedtokenrevocation import (
     ExposedTokenNotificationStatus,
     ExposedTokenRevocation,
@@ -60,7 +61,9 @@ class ExposedTokenNoticesTest(TestCase):
 
     def revoke(self, tokens: list[str]) -> None:
         with outbox_runner():
-            revoke_exposed_tokens(tokens, reference=REFERENCE, dry_run=False)
+            revoke_exposed_tokens(
+                [ExposedToken.from_plaintext(t) for t in tokens], reference=REFERENCE, dry_run=False
+            )
 
     def test_one_notice_per_org_to_its_owners(self) -> None:
         first, first_token = self.create_org_token(self.organization.id, "ci")
@@ -228,6 +231,21 @@ class ExposedTokenNoticesTest(TestCase):
             == ExposedTokenNotificationStatus.PENDING
         )
 
+    def test_preview_that_cannot_be_queued_raises(self) -> None:
+        plaintext, _ = self.create_org_token(self.organization.id, "ci")
+        self.revoke([plaintext])
+
+        with (
+            patch.object(send_email_control, "delay", side_effect=Exception("broker down")),
+            pytest.raises(PreviewNotQueued),
+        ):
+            send_preview_notice(REFERENCE, "security@sentry.io")
+
+        assert (
+            ExposedTokenRevocation.objects.get().notification_status
+            == ExposedTokenNotificationStatus.PENDING
+        )
+
     def test_preview_accepts_any_case_and_rejects_other_domains(self) -> None:
         plaintext, _ = self.create_org_token(self.organization.id, "ci")
         self.revoke([plaintext])
@@ -300,6 +318,36 @@ class ExposedTokenNoticesTest(TestCase):
             ExposedTokenNotificationStatus.PENDING,
             ExposedTokenNotificationStatus.SENT,
         ]
+
+    def test_notice_queued_for_some_owners_counts_as_sent(self) -> None:
+        self.create_member(
+            organization=self.organization,
+            user=self.create_user("second-owner@example.com"),
+            role="owner",
+        )
+        token, _ = self.create_org_token(self.organization.id, "ci")
+        self.revoke([token])
+        real_delay = send_email_control.delay
+
+        def broker_down(**kwargs: Any) -> None:
+            raise ConnectionError
+
+        # Queueing fails for one of the two owners.
+        sends: Iterator[Callable[..., Any]] = iter([broker_down, real_delay])
+        with (
+            self.tasks(),
+            patch.object(send_email_control, "delay", lambda **kwargs: next(sends)(**kwargs)),
+        ):
+            summary = send_exposed_token_notices(REFERENCE, dry_run=False)
+            # A later run doesn't mail the owner who already has it.
+            send_exposed_token_notices(REFERENCE, dry_run=False)
+
+        assert summary == NoticeSummary(sent=1)
+        assert len(mail.outbox) == 1
+        assert (
+            ExposedTokenRevocation.objects.get().notification_status
+            == ExposedTokenNotificationStatus.SENT
+        )
 
     def test_rows_claimed_by_another_run_are_not_resent(self) -> None:
         first, _ = self.create_org_token(self.organization.id, "ci")

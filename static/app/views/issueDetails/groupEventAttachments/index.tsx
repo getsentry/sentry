@@ -38,6 +38,7 @@ export default function GroupEventAttachmentsContainer() {
       )}
     >
       <Layout.Body
+        background="primary"
         borderColor="primary"
         radius="md"
         padding={{zero: 'xl 0', '3xs': 'xl'}}

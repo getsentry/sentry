@@ -2,7 +2,6 @@ import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 import {parseAsStringLiteral, useQueryState} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
@@ -17,12 +16,14 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {QueryCount} from 'sentry/components/queryCount';
-import {DEFAULT_RELATIVE_PERIODS, DEFAULT_STATS_PERIOD} from 'sentry/constants';
+import {getDefaultRelativePeriodLabel} from 'sentry/components/timeRangeSelector/utils';
+import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
+import {pick} from 'sentry/utils/object/pick';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
@@ -142,9 +143,7 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
   function renderEmptyMessage() {
     const selectedTimePeriod = start
       ? null
-      : DEFAULT_RELATIVE_PERIODS[
-          (statsPeriod || DEFAULT_STATS_PERIOD) as keyof typeof DEFAULT_RELATIVE_PERIODS
-        ];
+      : getDefaultRelativePeriodLabel(statsPeriod || DEFAULT_STATS_PERIOD);
     const displayedPeriod = selectedTimePeriod
       ? selectedTimePeriod.toLowerCase()
       : t('given timeframe');

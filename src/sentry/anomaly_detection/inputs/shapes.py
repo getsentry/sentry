@@ -30,9 +30,10 @@ from statistics import median
 from typing import TYPE_CHECKING, NamedTuple
 
 import msgspec
+from sentry_sdk import traces
 
-from sentry.anomaly_detection.contracts import Metric, SeriesKey, Service, Signal
-from sentry.anomaly_detection.evaluation.series import Series, build, is_rate
+from sentry.anomaly_detection.contracts import Hour, Metric, SeriesKey, Service, Signal, as_hour
+from sentry.anomaly_detection.evaluation.series import HourSeries, build, is_rate
 from sentry.anomaly_detection.inputs.measurements import collect
 from sentry.anomaly_detection.inputs.query import project_map
 from sentry.anomaly_detection.state import client, org_key
@@ -64,19 +65,19 @@ _MIN_FACTOR = 1
 _MAX_FACTOR = 255
 
 
-def day_of(t: datetime) -> datetime:
+def day_of(t: datetime) -> Hour:
     """Midnight UTC of the day containing t."""
-    return t.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    return as_hour(t.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0))
 
 
 class SeriesShape(NamedTuple):
     """One series' hourly shapes over two days. A tuple, so checkpoints store it compactly."""
 
-    first_hour: datetime  # Midnight UTC of the day before the build's day.
+    first_hour: Hour  # Midnight UTC of the day before the build's day.
     scale: float
     factors: bytes  # One per hour from first_hour; see the module docstring.
 
-    def at(self, hour: datetime) -> float | None:
+    def at(self, hour: Hour) -> float | None:
         """The shape of the hour starting at `hour`, or None without one."""
         index, offset = divmod(hour - self.first_hour, HOUR)
         if offset or not 0 <= index < len(self.factors):
@@ -126,12 +127,12 @@ _decoder = msgspec.msgpack.Decoder(Stored)
 
 
 def compute(
-    series: Mapping[SeriesKey, Series], day: datetime, projects: Iterable[int]
+    series: Mapping[SeriesKey, HourSeries], day: datetime, projects: Iterable[int]
 ) -> DailyShapes:
     """Shape every series in hourly `series` for `day` and the day before."""
     if day != day_of(day):
         raise ValueError("Shapes are built for a UTC midnight")
-    first_hour = day - DAY
+    first_hour = as_hour(day - DAY)
     hours = [first_hour + index * HOUR for index in range(_COVERED_HOURS)]
     shapes: dict[SeriesKey, SeriesShape] = {}
     for key, values in series.items():
@@ -168,7 +169,7 @@ def compute(
     return DailyShapes(day, frozenset(projects), shapes, users)
 
 
-def _hour_shape(values: Series, hour: datetime) -> float | None:
+def _hour_shape(values: HourSeries, hour: Hour) -> float | None:
     """The median of the same hour on earlier days, preferring the same day type."""
     observed = [
         (earlier, value)
@@ -198,6 +199,7 @@ def _key(organization_id: int, day: datetime) -> str:
     return org_key(organization_id, "shape", "v1", day.date().isoformat())
 
 
+@traces.trace
 def store(organization_id: int, shapes: DailyShapes) -> None:
     before = shapes.users.get(shapes.day - DAY, {})
     current = shapes.users.get(shapes.day, {})
@@ -212,10 +214,11 @@ def store(organization_id: int, shapes: DailyShapes) -> None:
         )
     )
     blob = zlib.compress(payload)
-    metrics.distribution("anomaly_detection.shapes.bytes", len(blob))
+    metrics.distribution("anomaly_detection.shapes.bytes", len(blob), sample_rate=1.0)
     client().set(_key(organization_id, shapes.day), blob, ex=SHAPE_TTL)
 
 
+@traces.trace
 def load(organization_id: int, day: datetime) -> DailyShapes | None:
     """The organization's shapes for `day`, or None if they weren't built or are unreadable."""
     day = day_of(day)
@@ -225,9 +228,9 @@ def load(organization_id: int, day: datetime) -> DailyShapes | None:
     try:
         stored = _decoder.decode(zlib.decompress(blob))
     except (zlib.error, msgspec.DecodeError):
-        metrics.incr("anomaly_detection.shapes.unreadable")
+        metrics.incr("anomaly_detection.shapes.unreadable", sample_rate=1.0)
         return None
-    first_hour = day - DAY
+    first_hour = as_hour(day - DAY)
     users: dict[datetime, dict[Service, float]] = {first_hour: {}, day: {}}
     for service, before, current in stored.users:
         for covered, value in ((first_hour, before), (day, current)):
@@ -265,7 +268,7 @@ def build_shapes(
     try:
         acquired = lock.acquire()
     except UnableToAcquireLock:
-        metrics.incr("anomaly_detection.shapes.build_running")
+        metrics.incr("anomaly_detection.shapes.build_running", sample_rate=1.0)
         return None
     with acquired:
         stored = load(organization.id, day)

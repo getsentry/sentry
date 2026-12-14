@@ -5,7 +5,7 @@ import {Alert} from '@sentry/scraps/alert';
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
 import {Grid} from '@sentry/scraps/layout';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalOptions, ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
@@ -76,6 +76,8 @@ export type OpenConfirmOptions = {
    * provided and the promise rejects.
    */
   errorMessage?: React.ReactNode;
+  /** Returns the element to focus after closing the confirmation dialog. */
+  getReturnFocus?: ModalOptions['getReturnFocus'];
   /**
    * Header of modal
    */
@@ -161,6 +163,7 @@ export const openConfirmModal = ({
   confirmText,
   disableConfirmButton = false,
   onClose,
+  getReturnFocus,
   ...rest
 }: OpenConfirmOptions) => {
   if (bypass) {
@@ -171,7 +174,10 @@ export const openConfirmModal = ({
   const modalProps = {...rest, priority, confirmText, cancelText, disableConfirmButton};
 
   onConfirming?.();
-  openModal(renderProps => <ConfirmModal {...renderProps} {...modalProps} />, {onClose});
+  openModal(renderProps => <ConfirmModal {...renderProps} {...modalProps} />, {
+    onClose,
+    getReturnFocus,
+  });
 };
 
 /**

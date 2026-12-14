@@ -1,6 +1,8 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 
+import {Container} from '@sentry/scraps/layout';
+
 import {MarkedText} from 'sentry/utils/marked/markedText';
 
 // Match the Python types from notifications/platform/types.py
@@ -55,14 +57,14 @@ function renderFormattingBlock(
 ) {
   if (block.type === NotificationBodyFormattingBlockType.PARAGRAPH) {
     return (
-      <div key={index} style={{marginBottom: '8px'}}>
+      <Container key={index} marginBottom="md">
         {block.blocks.map((textBlock, i) => renderTextBlock(textBlock, i))}
-      </div>
+      </Container>
     );
   }
   if (block.type === NotificationBodyFormattingBlockType.CODE_BLOCK) {
     return (
-      <div key={index} style={{marginBottom: '8px'}}>
+      <Container key={index} marginBottom="md">
         <StyledCodeBlock
           backgroundColor={codeBlockBg}
           borderColor={codeBlockBorder}
@@ -70,16 +72,14 @@ function renderFormattingBlock(
         >
           {block.blocks.map((textBlock, i) => renderTextBlock(textBlock, i))}
         </StyledCodeBlock>
-      </div>
+      </Container>
     );
   }
   if (block.type === NotificationBodyFormattingBlockType.MARKDOWN) {
     return (
-      <MarkedText
-        key={index}
-        text={block.blocks.map(textBlock => textBlock.text).join('\n')}
-        style={{marginBottom: '8px'}}
-      />
+      <Container key={index} marginBottom="md">
+        <MarkedText text={block.blocks.map(textBlock => textBlock.text).join('\n')} />
+      </Container>
     );
   }
   return null;
@@ -91,10 +91,10 @@ const StyledCodeBlock = styled('code')<{
   textColor: string;
 }>`
   display: block;
-  padding: 12px;
+  padding: ${p => p.theme.space.lg};
   background-color: ${p => p.backgroundColor};
   border: 1px solid ${p => p.borderColor};
-  border-radius: 6px;
+  border-radius: ${p => p.theme.radius.md};
   font-family: monospace;
   font-size: 13px;
   white-space: pre-wrap;

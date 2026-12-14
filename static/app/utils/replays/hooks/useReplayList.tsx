@@ -3,10 +3,10 @@ import type {Location} from 'history';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {Organization} from 'sentry/types/organization';
+import type {ReplayListQueryReferrer} from 'sentry/types/replay';
 import type {EventView} from 'sentry/utils/discover/eventView';
 import {fetchReplayList} from 'sentry/utils/replays/fetchReplayList';
 import {useApi} from 'sentry/utils/useApi';
-import type {ReplayListQueryReferrer} from 'sentry/views/explore/replays/types';
 
 type Options = {
   enabled: boolean;

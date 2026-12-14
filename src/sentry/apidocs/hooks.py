@@ -21,6 +21,7 @@ from sentry.apidocs.omission_guard import (
     omissions_enabled,
     recording_omissions,
 )
+from sentry.apidocs.scopes import SENTRY_API_SCOPE_COMPONENT, sentry_api_scope_schema
 from sentry.apidocs.utils import SentryApiBuildError
 from sentry.silo.base import SiloLimit, SiloMode
 
@@ -117,6 +118,8 @@ class CustomEndpointEnumerator(EndpointEnumerator):
     def get_path_from_regex(self, path_regex: str) -> str:
         # User feedback routes also answer to the legacy `user-reports` name, which isn't documented.
         path_regex = path_regex.replace("(?:user-feedback|user-reports)", "user-feedback")
+        # Issue notes also answer to the legacy `comments` name, which isn't documented.
+        path_regex = path_regex.replace("(?:notes|comments)", "notes")
         # django 4.x changes to simplify_regex breaks these urls
         path_regex = self._non_capturing.sub("{var}", path_regex)
         return cast("Callable[[str], str]", super().get_path_from_regex)(path_regex)
@@ -474,6 +477,7 @@ def custom_postprocessing_hook(
     # Fetch schema component references
     schema_components = result["components"]["schemas"]
     schema_components[SENTRY_API_ERROR_COMPONENT] = sentry_api_error_schema()
+    schema_components[SENTRY_API_SCOPE_COMPONENT] = sentry_api_scope_schema()
 
     # The API docs derive each page's URL slug from its summary, so two public
     # operations sharing a summary would collide on the same docs URL.

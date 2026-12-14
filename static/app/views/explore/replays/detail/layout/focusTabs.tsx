@@ -10,13 +10,13 @@ import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrga
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {TabKey, useActiveReplayTab} from 'sentry/utils/replays/hooks/useActiveReplayTab';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {hasLogsOnReplays} from 'sentry/views/explore/logs/hasLogsOnReplays';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 function getReplayTabs({
   isVideoReplay,

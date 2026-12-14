@@ -9,8 +9,6 @@ from redis import StrictRedis
 from sentry.relay.types import RuleCondition
 from sentry.utils import redis
 
-CUSTOM_RULE_START = 3000
-
 BOOSTED_RELEASES_LIMIT = 10
 
 LATEST_RELEASES_BOOST_FACTOR = 1.5
@@ -46,7 +44,6 @@ class RuleType(Enum):
     BOOST_KEY_TRANSACTIONS_RULE = "boostKeyTransactions"
     BOOST_LOW_VOLUME_TRANSACTIONS_RULE = "boostLowVolumeTransactions"
     BOOST_REPLAY_ID_RULE = "boostReplayId"
-    CUSTOM_RULE = "customRule"
     MINIMUM_SAMPLE_RATE_RULE = "minimumSampleRate"
 
 
@@ -73,7 +70,6 @@ RESERVED_IDS = {
     RuleType.MINIMUM_SAMPLE_RATE_RULE: 1006,
     RuleType.BOOST_LOW_VOLUME_TRANSACTIONS_RULE: 1400,
     RuleType.BOOST_LATEST_RELEASES_RULE: 1500,
-    RuleType.CUSTOM_RULE: CUSTOM_RULE_START,
 }
 
 

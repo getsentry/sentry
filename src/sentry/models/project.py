@@ -377,6 +377,9 @@ class Project(Model):
         # This project has sent trace metrics
         has_trace_metrics: bool
 
+        # This project has sent a span with a gen_ai.conversation.id
+        has_ai_conversations: bool
+
         bitfield_default = 10
 
     objects: ClassVar[ProjectManager] = ProjectManager(cache_fields=["pk"])

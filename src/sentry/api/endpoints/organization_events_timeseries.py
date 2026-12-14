@@ -45,8 +45,9 @@ from sentry.api.helpers.ingestion_delay import (
 )
 from sentry.api.helpers.timeseries_cache import (
     DASHBOARD_TIMESERIES_REFERRER_PREFIX,
+    REJECTED_ROUTING_HINT_MESSAGE,
     TimeseriesCache,
-    add_cache_time_filter,
+    drop_cached_series,
     is_dashboard_chart_referrer,
     read_timeseries_cache,
     read_top_events_cache,
@@ -96,6 +97,7 @@ from sentry.utils import json
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 from sentry.utils.sdk import sdk_logger
 from sentry.utils.snuba import SnubaTSResult
+from sentry.utils.snuba_rpc import SnubaRPCBadRequest
 
 TOP_EVENTS_DATASETS = {
     discover,
@@ -253,6 +255,9 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             VisibilityParams.Y_AXIS,
             VisibilityParams.TRANSFORMATIONS,
             VisibilityParams.EXPLORE_QUERY,
+            VisibilityParams.SPAN_QUERY,
+            VisibilityParams.LOG_QUERY,
+            VisibilityParams.METRIC_QUERY,
             VisibilityParams.DISABLE_AGGREGATE_EXTRAPOLATION,
             VisibilityParams.PREVENT_METRIC_AGGREGATES,
             VisibilityParams.EXCLUDE_OTHER,
@@ -449,6 +454,9 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 extrapolation_mode=extrapolation_mode,
                 disable_array_attributes=disable_array_attributes,
                 saved_formulas=saved_formulas,
+                otlp_histograms=features.has(
+                    "organizations:tracemetrics-otlp-histograms", organization, actor=request.user
+                ),
             )
         elif dataset == PreprodSize:
             return PreprodSizeSearchResolverConfig(
@@ -531,9 +539,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 snuba_params,
                 rollup,
             )
-            timeseries_query = query
-            if filter_start is not None:
-                timeseries_query = add_cache_time_filter(query, filter_start)
             top_events_result = dataset.run_top_events_timeseries_query(
                 params=snuba_params,
                 query_string=query,
@@ -549,7 +554,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 additional_queries=additional_queries,
                 transformations=transformations,
                 top_events=top_events_data,
-                timeseries_query_string=timeseries_query,
+                timeseries_start=filter_start,
             )
             top_events_result = update_top_events_result_with_cache(
                 series_caches, top_events_result, snuba_params, query_columns, rpc_config
@@ -573,7 +578,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 include_other=include_other,
                 query_source=query_source,
                 transform_alias_to_input_format=True,
-                fallback_to_transactions=True,
             )
 
     def get_single_series(
@@ -591,27 +595,50 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         wait_for_ingestion_delay: Callable[[], IngestionDelayStatus | None] | None,
         referrer: str,
         query_source: QuerySource,
-        allow_metric_aggregates: bool,
         dataset_label: str,
         loaded_cache: TimeseriesCache,
         search_resolver: SearchResolver | None,
     ) -> SnubaTSResult:
         if rpc_config is not None:
-            timeseries_query = query
-            if loaded_cache.candidate and loaded_cache.filter_start is not None:
-                timeseries_query = add_cache_time_filter(query, loaded_cache.filter_start)
-            result = dataset.run_timeseries_query(
-                params=snuba_params,
-                query_string=timeseries_query,
-                y_axes=query_columns,
-                referrer=referrer,
-                config=rpc_config,
-                sampling_mode=snuba_params.sampling_mode,
-                comparison_delta=comparison_delta,
-                additional_queries=additional_queries,
-                transformations=transformations,
-                search_resolver=search_resolver,
-            )
+            query_params = snuba_params
+            if (
+                loaded_cache.candidate
+                and loaded_cache.filter_start is not None
+                and search_resolver is not None
+            ):
+                query_params = dataset.refresh_params(
+                    snuba_params, search_resolver, loaded_cache.filter_start
+                )
+                # Build a new resolver with the smaller window.
+                search_resolver = None
+
+            def run_query(
+                params: SnubaParams, resolver: SearchResolver | None, routing_hint: str | None
+            ) -> SnubaTSResult:
+                return dataset.run_timeseries_query(
+                    params=params,
+                    query_string=query,
+                    y_axes=query_columns,
+                    referrer=referrer,
+                    config=rpc_config,
+                    sampling_mode=snuba_params.sampling_mode,
+                    comparison_delta=comparison_delta,
+                    additional_queries=additional_queries,
+                    transformations=transformations,
+                    search_resolver=resolver,
+                    routing_hint=routing_hint,
+                )
+
+            try:
+                result = run_query(query_params, search_resolver, loaded_cache.routing_hint)
+            except SnubaRPCBadRequest as error:
+                if loaded_cache.routing_hint is None or REJECTED_ROUTING_HINT_MESSAGE not in str(
+                    error
+                ):
+                    raise
+                # The stored series came from a tier Snuba no longer accepts, so start over.
+                loaded_cache = drop_cached_series(loaded_cache)
+                result = run_query(snuba_params, None, None)
             update_result_with_cache(loaded_cache, result, snuba_params)
             store_complete_through([loaded_cache], wait_for_ingestion_delay)
             record_dashboard_timeseries_result_size(referrer, dataset_label, result)
@@ -625,10 +652,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 referrer=referrer,
                 zerofill_results=True,
                 comparison_delta=comparison_delta,
-                allow_metric_aggregates=allow_metric_aggregates,
-                has_metrics=True,
                 query_source=query_source,
-                fallback_to_transactions=True,
                 transform_alias_to_input_format=True,
             )
 
@@ -647,7 +671,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
         wait_for_ingestion_delay: Callable[[], IngestionDelayStatus | None] | None = None,
     ) -> SnubaTSResult | dict[str, SnubaTSResult]:
-        allow_metric_aggregates = request.GET.get("preventMetricAggregates") != "1"
         include_other = request.GET.get("excludeOther") != "1"
         referrer = request.GET.get("referrer")
         sentry_sdk.set_attribute("query.raw_referrer", referrer or "")
@@ -766,7 +789,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 wait_for_ingestion_delay=wait_for_ingestion_delay,
                 referrer=referrer,
                 query_source=query_source,
-                allow_metric_aggregates=allow_metric_aggregates,
                 dataset_label=dataset_label,
                 loaded_cache=loaded_cache,
                 search_resolver=search_resolver,
