@@ -1,3 +1,9 @@
+## 3.37.0
+
+### New Features ✨
+
+- (inbox) Add archiving for inbox items by @malwilley in [#134549](https://github.com/getsentry/sentry/pull/134549)
+
 ## 3.36.0
 
 ### New Features ✨
