@@ -1,4 +1,6 @@
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
+import {useStore} from '@sentry/scraps/form';
+
+import {t} from 'sentry/locale';
 import {
   DataConditionGroupLogicType,
   DataConditionType,
@@ -10,6 +12,7 @@ import type {
   PreprodMeasurement,
   PreprodThresholdType,
 } from 'sentry/types/workflowEngine/detectors';
+import {createDetectorFormContext} from 'sentry/views/detectors/components/forms/detectorForm';
 import {bytesToMB, mbToBytes} from 'sentry/views/settings/project/preprod/types';
 
 export interface PreprodDetectorFormData {
@@ -40,7 +43,12 @@ export const PREPROD_DETECTOR_FORM_FIELDS = {
   query: 'query',
 } satisfies Record<PreprodDetectorFormFieldName, PreprodDetectorFormFieldName>;
 
-export const PREPROD_DEFAULT_FORM_DATA: Partial<PreprodDetectorFormData> = {
+export const PREPROD_DEFAULT_FORM_DATA: PreprodDetectorFormData = {
+  description: null,
+  name: '',
+  owner: '',
+  projectId: '',
+  workflowIds: [],
   measurement: 'install_size',
   thresholdType: 'absolute',
   highThreshold: '',
@@ -48,10 +56,23 @@ export const PREPROD_DEFAULT_FORM_DATA: Partial<PreprodDetectorFormData> = {
   query: '',
 };
 
+export const {FormContext: PreprodDetectorFormContext, useForm: usePreprodDetectorForm} =
+  createDetectorFormContext<PreprodDetectorFormData>();
+
 export function usePreprodDetectorFormField<T extends PreprodDetectorFormFieldName>(
   name: T
-): PreprodDetectorFormData[T] | undefined {
-  return useFormField(name);
+): PreprodDetectorFormData[T] {
+  const form = usePreprodDetectorForm();
+  return useStore(form.store, state => state.values[name]);
+}
+
+export function getRequiredThresholdError({
+  highThreshold,
+  lowThreshold,
+}: Pick<PreprodDetectorFormData, 'highThreshold' | 'lowThreshold'>) {
+  return highThreshold || lowThreshold
+    ? undefined
+    : {message: t('At least one threshold is required')};
 }
 
 function createPreprodConditions(
