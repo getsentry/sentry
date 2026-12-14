@@ -33,6 +33,7 @@ from sentry.models.release import Release
 from sentry.models.team import Team
 from sentry.silo.base import SiloMode
 from sentry.silo.safety import unguarded_write
+from sentry.testutils.asserts import assert_slo_metric_calls
 from sentry.testutils.cases import PerformanceIssueTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.helpers.notifications import create_workflow_notification_origin_for_rule
@@ -432,6 +433,55 @@ class StatusActionTest(BaseEventTest, PerformanceIssueTestCase, HybridCloudTestM
         assert self.group.status == GroupStatus.UNRESOLVED
         assert response.data["response_type"] == "ephemeral"
         assert response.data["text"] == "You do not have access to this project."
+
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    @patch("sentry.models.organization.Organization.has_access", return_value=False)
+    def test_status_submission_without_org_access_halts(
+        self, mock_access: MagicMock, mock_record: MagicMock
+    ) -> None:
+        resp = self.post_webhook_block_kit(
+            type="view_submission",
+            private_metadata=orjson.dumps(
+                {
+                    "issue": self.group.id,
+                    "orig_response_url": self.response_url,
+                    "channel_id": "C123",
+                }
+            ).decode(),
+            selected_option="ignored:archived_forever",
+        )
+
+        assert resp.status_code == 200, resp.content
+        assert resp.data["response_type"] == "ephemeral"
+        assert "who is not a member of organization" in resp.data["text"]
+        self.group.refresh_from_db()
+        assert self.group.status == GroupStatus.UNRESOLVED
+        assert_slo_metric_calls(mock_record.mock_calls, EventLifecycleOutcome.HALTED)
+
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_resolve_in_next_release_submission_without_releases_halts(
+        self, mock_record: MagicMock
+    ) -> None:
+        resp = self.post_webhook_block_kit(
+            type="view_submission",
+            private_metadata=orjson.dumps(
+                {
+                    "issue": self.group.id,
+                    "orig_response_url": self.response_url,
+                    "channel_id": "C123",
+                }
+            ).decode(),
+            selected_option="resolved:inNextRelease",
+        )
+
+        assert resp.status_code == 200, resp.content
+        assert resp.data["response_type"] == "ephemeral"
+        assert resp.data["text"] == (
+            "No release data present in the system to form a basis for 'Next Release'"
+        )
+        self.group.refresh_from_db()
+        assert self.group.status == GroupStatus.UNRESOLVED
+        assert_slo_metric_calls(mock_record.mock_calls, EventLifecycleOutcome.HALTED)
 
     @patch("sentry.integrations.slack.message_builder.issues.get_tags", return_value=[])
     def test_archive_issue_forever_through_unfurl(self, mock_tags: MagicMock) -> None:
