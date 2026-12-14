@@ -9,7 +9,6 @@ import {Heading} from '@sentry/scraps/text';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
-  AdminAuditFields,
   adminAuditDefaults,
   adminAuditParams,
   adminAuditSchema,
@@ -22,12 +21,11 @@ type Props = AdminActionModalProps & {
   startEnterpriseTrial?: boolean;
 };
 
-const schema = z.object({
+const schema = adminAuditSchema.extend({
   trialDays: z
     .number({error: 'Enter a number of days greater than zero'})
     .int()
     .positive('Enter a number of days greater than zero'),
-  audit: adminAuditSchema,
 });
 
 /**
@@ -42,9 +40,9 @@ export function TrialSubscriptionAction({
   subscription,
   startEnterpriseTrial,
 }: Props) {
-  const defaultValues: {audit: typeof adminAuditDefaults; trialDays: number | null} = {
+  const defaultValues: typeof adminAuditDefaults & {trialDays: number | null} = {
     trialDays: subscription.isEnterpriseTrial || startEnterpriseTrial ? 28 : 14,
-    audit: adminAuditDefaults,
+    ...adminAuditDefaults,
   };
 
   const title = startEnterpriseTrial
@@ -63,7 +61,7 @@ export function TrialSubscriptionAction({
       onConfirm({
         trialDays: value.trialDays,
         ...(startEnterpriseTrial && {startEnterpriseTrial}),
-        ...adminAuditParams(value.audit),
+        ...adminAuditParams(value),
       })
         .then(closeModal)
         .catch(() => {}),
@@ -99,7 +97,30 @@ export function TrialSubscriptionAction({
               );
             }}
           </form.AppField>
-          <AdminAuditFields form={form} fields="audit" />
+          <Stack gap="lg">
+            <form.AppField name="ticketURL">
+              {field => (
+                <field.Layout.Stack label="TicketURL">
+                  <field.Input
+                    type="url"
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+            <form.AppField name="notes">
+              {field => (
+                <field.Layout.Stack label="Notes">
+                  <field.TextArea
+                    autosize
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+          </Stack>
         </Stack>
       </Body>
       <Footer>

@@ -7,7 +7,6 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
-  AdminAuditFields,
   adminAuditDefaults,
   adminAuditParams,
   adminAuditSchema,
@@ -15,19 +14,18 @@ import {
 
 const BILLING_DAY_ERROR = 'Enter a whole number from 1 to 31';
 
-const schema = z.object({
+const schema = adminAuditSchema.extend({
   billingDayOfMonth: z
     .number({error: BILLING_DAY_ERROR})
     .int(BILLING_DAY_ERROR)
     .min(1, BILLING_DAY_ERROR)
     .max(31, BILLING_DAY_ERROR),
-  audit: adminAuditSchema,
 });
 
-const defaultValues: {
-  audit: typeof adminAuditDefaults;
-  billingDayOfMonth: number | null;
-} = {billingDayOfMonth: null, audit: adminAuditDefaults};
+const defaultValues: typeof adminAuditDefaults & {billingDayOfMonth: number | null} = {
+  billingDayOfMonth: null,
+  ...adminAuditDefaults,
+};
 
 /**
  * Modal for moving the current contract to a new billing day
@@ -44,10 +42,7 @@ export function SetContractBillingDayAction({
     defaultValues,
     validators: {onDynamic: schema},
     onSubmit: ({value}) =>
-      onConfirm({
-        billingDayOfMonth: value.billingDayOfMonth,
-        ...adminAuditParams(value.audit),
-      })
+      onConfirm({billingDayOfMonth: value.billingDayOfMonth, ...adminAuditParams(value)})
         .then(closeModal)
         .catch(() => {}),
   });
@@ -78,7 +73,17 @@ export function SetContractBillingDayAction({
               </field.Layout.Stack>
             )}
           </form.AppField>
-          <AdminAuditFields form={form} fields="audit" showTicketURL={false} />
+          <form.AppField name="notes">
+            {field => (
+              <field.Layout.Stack label="Notes">
+                <field.TextArea
+                  autosize
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
         </Stack>
       </Body>
       <Footer>
