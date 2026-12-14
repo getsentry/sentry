@@ -8,6 +8,7 @@ import {darkTheme, lightTheme} from '@sentry/scraps/theme';
 import {BrandPageLayout} from 'sentry/components/brandPageLayout';
 import {registerOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
+import type {SignupResult} from 'sentry/types/auth';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import AuthLogin from 'sentry/views/authV2/authLogin';
 import AuthRegister from 'sentry/views/authV2/authRegister';
@@ -39,7 +40,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it('submits signup from the login page and lets users restart with another email', async () => {
+it('submits signup from the login page and lets users correct their email', async () => {
   registerOverride('component:signup-form', () => AuthSignupForm);
   registerOverride('auth:has-signup-form', hasSignupForm);
   ConfigStore.set('termsUrl', 'https://example.com/terms');
@@ -66,10 +67,11 @@ it('submits signup from the login page and lets users restart with another email
     } satisfies SaasAuthConfig,
   });
   const verifyUrl = '/auth/signup/verify-email/';
+  const signupResponse = Promise.withResolvers<SignupResult>();
   const signup = MockApiClient.addMockResponse({
     url: '/signup/',
     method: 'POST',
-    body: {pendingVerification: true, verifyUrl},
+    body: () => signupResponse.promise,
   });
 
   render(
@@ -99,7 +101,15 @@ it('submits signup from the login page and lets users restart with another email
   );
   await userEvent.click(screen.getByRole('checkbox', {name: 'I have a promo code'}));
   await userEvent.type(screen.getByRole('textbox', {name: 'Promo code'}), '  LAUNCH  ');
+  expect(screen.getByRole('link', {name: 'Sign in'})).toHaveAttribute(
+    'href',
+    '/auth/login/'
+  );
   await userEvent.click(screen.getByRole('button', {name: 'Create account'}));
+
+  await waitFor(() => expect(signup).toHaveBeenCalledTimes(1));
+  expect(screen.getByText('Sign in')).not.toHaveAttribute('href');
+  act(() => signupResponse.resolve({pendingVerification: true, verifyUrl}));
 
   const heading = await screen.findByRole('heading', {name: 'Check Your Email'});
   await waitFor(() => expect(heading).toBeVisible());
@@ -129,10 +139,83 @@ it('submits signup from the login page and lets users restart with another email
     })
   );
 
+  expect(
+    screen.queryByRole('heading', {name: 'Create your Account'})
+  ).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', {name: 'Email'})).not.toBeInTheDocument();
+
   await userEvent.click(screen.getByRole('button', {name: 'Use a different email'}));
-  const signupHeading = await screen.findByRole('heading', {name: 'Create your Account'});
-  await waitFor(() => expect(signupHeading).toBeVisible());
-  expect(screen.getByRole('textbox', {name: 'Email'})).toHaveValue('');
+  const email = await screen.findByRole('textbox', {name: 'Email'});
+  expect(screen.getByRole('link', {name: 'Sign in'})).toHaveAttribute(
+    'href',
+    '/auth/login/'
+  );
+  expect(email).toHaveValue('jane@example.com');
+  expect(screen.getByRole('textbox', {name: 'Name'})).toHaveValue('Jane Doe');
+  expect(screen.getByRole('textbox', {name: 'Promo code'})).toHaveValue('  LAUNCH  ');
+
+  await userEvent.clear(email);
+  await userEvent.type(email, 'janet@example.com');
+  await userEvent.click(screen.getByRole('button', {name: 'Create account'}));
+
+  await screen.findByRole('heading', {name: 'Check Your Email'});
+  expect(signup).toHaveBeenCalledTimes(2);
+  expect(signup).toHaveBeenLastCalledWith(
+    '/signup/',
+    expect.objectContaining({
+      data: expect.objectContaining({
+        captchaToken: 'v3-token',
+        email: 'janet@example.com',
+        name: 'Jane Doe',
+        password: 'a-secure-password',
+      }),
+    })
+  );
+});
+
+it('asks for a new v2 answer when the user signs up again with another email', async () => {
+  let solveChallenge: ((token: string) => void) | undefined;
+  jest.spyOn(recaptcha, 'loadRecaptcha').mockResolvedValue({
+    execute: () => Promise.reject(new Error('reCAPTCHA unavailable')),
+    ready: callback => callback(),
+    render: (_element, options) => {
+      solveChallenge = options?.callback;
+      return 42;
+    },
+  });
+  const onComplete = jest.fn();
+  const signup = MockApiClient.addMockResponse({
+    url: '/signup/',
+    method: 'POST',
+    body: {pendingVerification: true, verifyUrl: '/auth/signup/verify-email/'},
+  });
+
+  render(<SignupForm onComplete={onComplete} signupCaptcha={signupCaptcha} />);
+  await fillSignup();
+  await selectDataResidency('United States');
+  const submit = screen.getByRole('button', {name: 'Create account'});
+  await userEvent.click(submit);
+  await waitFor(() => expect(solveChallenge).toBeDefined());
+  const solveFirstChallenge = solveChallenge;
+  act(() => solveFirstChallenge?.('first-v2-token'));
+  await userEvent.click(submit);
+  await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+
+  await waitFor(() => expect(solveChallenge).not.toBe(solveFirstChallenge));
+  await userEvent.click(submit);
+  expect(signup).toHaveBeenCalledTimes(1);
+  expect(submit).toBeDisabled();
+
+  act(() => solveChallenge?.('second-v2-token'));
+  await userEvent.click(submit);
+
+  await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(2));
+  expect(signup).toHaveBeenLastCalledWith(
+    '/signup/',
+    expect.objectContaining({
+      data: expect.objectContaining({captchaV2Token: 'second-v2-token'}),
+    })
+  );
 });
 
 it('shows the startup v2 challenge in the active theme and resets it on a theme change', async () => {

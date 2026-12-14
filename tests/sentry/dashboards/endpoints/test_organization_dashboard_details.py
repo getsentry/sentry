@@ -1689,6 +1689,57 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         assert response.status_code == 400, response.data
         assert b"Ensure this value is greater than or equal to 1" in response.content
 
+    def grouped_query(self, aggregates: list[str]) -> dict[str, Any]:
+        return {
+            "name": "",
+            "fields": ["transaction", *aggregates],
+            "columns": ["transaction"],
+            "aggregates": aggregates,
+            "conditions": "",
+            "orderby": "",
+        }
+
+    def test_add_grouped_widget_without_limit_gets_default_limit(self) -> None:
+        widgets: list[dict[str, Any]] = [{"id": widget_id} for widget_id in self.widget_ids] + [
+            {
+                "title": "Grouped chart",
+                "displayType": "line",
+                "widgetType": "error-events",
+                "queries": [self.grouped_query(["count()"])],
+            },
+            {
+                "title": "Grouped table",
+                "displayType": "table",
+                "widgetType": "error-events",
+                "queries": [self.grouped_query(["count()"])],
+            },
+        ]
+
+        response = self.do_request("put", self.url(self.dashboard.id), data={"widgets": widgets})
+
+        assert response.status_code == 200, response.data
+        limits = {widget["title"]: widget["limit"] for widget in response.data["widgets"]}
+        assert limits["Grouped chart"] == 5
+        assert limits["Grouped table"] is None
+
+    def test_update_grouped_widget_query_keeps_saved_limit(self) -> None:
+        self.widget_1.limit = 3
+        self.widget_1.save()
+
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={
+                "widgets": [
+                    {"id": self.widget_1.id, "queries": [self.grouped_query(["count()"])]},
+                ]
+            },
+        )
+
+        assert response.status_code == 200, response.data
+        self.widget_1.refresh_from_db()
+        assert self.widget_1.limit == 3
+
     def test_add_widget_display_type(self) -> None:
         data = {
             "title": "First dashboard",
@@ -4393,6 +4444,65 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
 
         revision = DashboardRevision.objects.get(dashboard=self.dashboard)
         assert revision.source == "edit-with-agent"
+
+    def test_put_revision_source_edit_with_mcp(self) -> None:
+        self.client.put(
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-agent"},
+            HTTP_USER_AGENT="sentry-mcp/1.0.0 (https://mcp.sentry.dev)",
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit-with-mcp"
+        assert revision.created_by_id == self.user.id
+
+    def test_put_revision_source_ignores_client_mcp_value(self) -> None:
+        self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-mcp"},
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit"
+
+    def test_put_revision_source_edit_with_api(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=self.user, scope_list=["org:write"])
+        self.client.put(
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-agent"},
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit-with-api"
+        assert revision.created_by_id == self.user.id
+
+    def test_put_revision_source_seer_is_not_api(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=self.user, scope_list=["org:write"])
+        self.client.put(
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-agent"},
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+            HTTP_X_SEER_REFERRER="seer.explorer",
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit-with-agent"
+
+    def test_put_revision_source_ignores_client_api_value(self) -> None:
+        self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-api"},
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit"
 
     def test_put_revision_source_ignores_unknown_values(self) -> None:
         self.do_request(

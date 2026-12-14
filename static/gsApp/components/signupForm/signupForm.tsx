@@ -1,4 +1,4 @@
-import {Fragment, useId, useState, type ReactNode} from 'react';
+import {Fragment, useId, useState} from 'react';
 import {IconHide} from '@sentry/icons/hide';
 import {IconShow} from '@sentry/icons/show';
 
@@ -12,7 +12,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {PasswordStrengthIndicator} from 'sentry/components/passwordStrengthIndicator';
 import {t, tct} from 'sentry/locale';
-import type {SignupResult} from 'sentry/types/auth';
+import type {SignupResult, SignupSecondaryAction} from 'sentry/types/auth';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
@@ -34,7 +34,7 @@ type Props = {
   onComplete: (result: SignupResult) => void;
   signupCaptcha: SignupCaptcha;
   initialCaptchaChallenge?: boolean;
-  secondaryAction?: ReactNode;
+  secondaryAction?: SignupSecondaryAction;
 };
 
 async function submitSignup(value: SignupValues) {
@@ -90,6 +90,14 @@ export function SignupForm({
         const result = await submitSignup(value);
 
         if (result) {
+          // The server consumed the v2 answer, so signing up with a different email needs a new challenge.
+          if (value.captchaProof?.version === 'v2') {
+            formApi.setFieldValue(
+              'captchaProof',
+              {version: 'v2', token: null, attempt: value.captchaProof.attempt + 1},
+              {dontValidate: true}
+            );
+          }
           onComplete(result);
         }
       } catch (error) {
@@ -274,22 +282,24 @@ export function SignupForm({
         </Stack>
       </form.AppForm>
       <Flex align="center" justify={secondaryAction ? 'between' : 'end'} gap="md">
-        {secondaryAction}
         <form.Subscribe
           selector={state =>
             [state.isSubmitting, state.fieldMeta.captchaProof?.isValid === false] as const
           }
         >
           {([isSubmitting, isCaptchaInvalid]) => (
-            <Button
-              variant="primary"
-              type="submit"
-              form={form.formId}
-              busy={isSubmitting}
-              disabled={isSubmitting || isCaptchaInvalid}
-            >
-              {t('Create account')}
-            </Button>
+            <Fragment>
+              {secondaryAction?.({isSubmitting})}
+              <Button
+                variant="primary"
+                type="submit"
+                form={form.formId}
+                busy={isSubmitting}
+                disabled={isSubmitting || isCaptchaInvalid}
+              >
+                {t('Create account')}
+              </Button>
+            </Fragment>
           )}
         </form.Subscribe>
       </Flex>

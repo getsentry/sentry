@@ -12,7 +12,13 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import type {ListItemCheckboxState} from 'sentry/utils/list/useListItemCheckboxState';
 import {fetchMutation} from 'sentry/utils/queryClient';
 
-import type {InboxFilters, InboxItem, InboxSubjectRef} from './types';
+import {
+  INBOX_EVENT_TYPES,
+  INBOX_SUBJECT_TYPES,
+  type InboxItem,
+  type InboxSubjectRef,
+} from './types';
+import type {InboxFilters} from './useInboxFilters';
 
 const INBOX_ITEMS_PER_PAGE = 25;
 
@@ -62,13 +68,19 @@ export function inboxItemsApiOptions(organization: Organization, filters: InboxF
         path: {organizationIdOrSlug: organization.slug},
         query: {
           per_page: INBOX_ITEMS_PER_PAGE,
-          ...(filters.subjectType.length > 0 && {subject_type: filters.subjectType}),
-          ...(filters.eventType.length > 0 && {event_type: filters.eventType}),
-          ...(filters.recipient.length > 0 && {recipient: filters.recipient}),
+          ...(filters.subjectType.length !== INBOX_SUBJECT_TYPES.length && {
+            subject_type: filters.subjectType,
+          }),
+          ...(filters.eventType.length !== INBOX_EVENT_TYPES.length && {
+            event_type: filters.eventType,
+          }),
+          ...(filters.recipient !== 'all' && {recipient: [filters.recipient]}),
+          ...(filters.status === 'unread' && {is_read: 'false'}),
         },
         staleTime: 30_000,
       }
     ),
+    enabled: filters.eventType.length > 0 && filters.subjectType.length > 0,
     refetchOnWindowFocus: 'always' as const,
   };
 }
@@ -226,11 +238,10 @@ export function updateInboxItemsMutationOptions({
     onSettled: (_data, error, {update}) => {
       queryClient.invalidateQueries({
         ...filter,
-        // Failed updates are refetched rather than restored from a snapshot, which could
-        // overwrite overlapping updates. Restored items are not in the cache, so they only
-        // show up after a refetch. Otherwise the read state is already applied, and lists
-        // are only marked stale in case they loaded during the request.
-        refetchType: error || update.undoRemoval ? 'active' : 'none',
+        // Refetch to recover from errors or include restored and newly unread items
+        // that may be missing from a cached list.
+        refetchType:
+          error || update.undoRemoval || update.isRead === false ? 'active' : 'none',
       });
       queryClient.invalidateQueries(getInboxCountFilter(organization));
     },

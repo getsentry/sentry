@@ -2,7 +2,6 @@ import {useCallback} from 'react';
 import type {Theme} from '@emotion/react';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
-import pick from 'lodash/pick';
 import moment from 'moment-timezone';
 import {parseAsString, useQueryStates} from 'nuqs';
 
@@ -15,6 +14,7 @@ import type {Commit, CommitFile, FilesByRepository} from 'sentry/types/integrati
 import type {ReleaseProject, ReleaseWithHealth} from 'sentry/types/release';
 import {ReleaseComparisonChartType} from 'sentry/types/release';
 import {getUtcDateString} from 'sentry/utils/dates';
+import {pick} from 'sentry/utils/object/pick';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {
