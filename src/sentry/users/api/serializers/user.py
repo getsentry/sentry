@@ -164,8 +164,12 @@ class UserSerializerResponseOptional(TypedDict, total=False):
     ]
 
 
+UserKind = Literal["user", "service_account"]
+
+
 class UserSerializerResponse(UserSerializerResponseOptional):
     id: Annotated[NumericId, ApiDescription("User ID")]
+    kind: Annotated[UserKind, ApiDescription("`user`, or `service_account` for a service account")]
     name: Annotated[
         str,
         ApiDescription(
@@ -262,6 +266,7 @@ class UserSerializer(Serializer):
     ) -> UserSerializerResponse | UserSerializerResponseSelf:
         d: UserSerializerResponse = {
             "id": numeric_id(obj.id),
+            "kind": "user",
             "name": obj.get_display_name(),
             "username": obj.username,
             "email": obj.email,

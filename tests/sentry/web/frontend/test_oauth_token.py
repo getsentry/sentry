@@ -486,6 +486,7 @@ class OAuthTokenCodeTest(TestCase):
         assert data["token_type"] == "Bearer"
         assert "no-store" in resp["Cache-Control"]
         assert data["user"]["id"] == str(token.user_id)
+        assert data["user"]["kind"] == "user"
 
     def test_expires_in_value(self) -> None:
         """
