@@ -36,9 +36,9 @@ export function describeTrackedElement(
   return {eventKey, eventName};
 }
 
-function isDisabled(element: Element) {
-  // Disabled clicks never reach the tracker.
-  return element.matches(':disabled, [aria-disabled="true"]');
+function isUntracked(element: Element) {
+  // Clicks on disabled or busy controls never reach the tracker.
+  return element.matches(':disabled, [aria-disabled="true"], [aria-busy="true"]');
 }
 
 export function scanTrackedButtons(): TrackedButton[] {
@@ -52,7 +52,7 @@ export function scanTrackedButtons(): TrackedButton[] {
       continue;
     }
     const description = describeTrackedElement(element);
-    if (!description || isDisabled(element)) {
+    if (!description || isUntracked(element)) {
       continue;
     }
     const rect = element.getBoundingClientRect();

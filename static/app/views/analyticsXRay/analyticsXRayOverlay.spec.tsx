@@ -268,4 +268,19 @@ describe('AnalyticsXRayOverlay buttons', () => {
 
     expect(screen.queryByText(/on click:/)).not.toBeInTheDocument();
   });
+
+  it('skips busy buttons, whose clicks are not tracked', async () => {
+    render(
+      <SentryTrackingProvider>
+        <Button busy analyticsEventKey="test.saved">
+          Save
+        </Button>
+        <AnalyticsXRayOverlay showAreas={false} showButtons />
+      </SentryTrackingProvider>
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Save'}));
+
+    expect(screen.queryByText(/on click:/)).not.toBeInTheDocument();
+  });
 });
