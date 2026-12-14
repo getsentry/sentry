@@ -19,6 +19,7 @@ from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client_utils import has_seer_agent_access_with_detail
+from sentry.seer.assisted_query.harness_v2 import ASSISTED_QUERY_AGENT
 from sentry.seer.endpoints.utils import refuse_service_account_token
 from sentry.seer.signed_seer_api import SeerViewerContext, make_agent_conversations_request
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
@@ -26,12 +27,6 @@ from sentry.types.ratelimit import RateLimit, RateLimitCategory
 logger = logging.getLogger(__name__)
 
 SEER_TIMEOUT = 10
-
-# Only agents on this list can use the proxy. New entries can require their own
-# rollout flags in addition to the shared Harness gate.
-PROXY_AGENT_ROLLOUT_FLAGS: dict[str, tuple[str, ...]] = {
-    "chat": (),
-}
 
 # The URL pattern matches any path segment, so Seer's id format is enforced here.
 CONVERSATION_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
@@ -66,12 +61,8 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         }
     )
 
-    def check_access(self, request: Request, organization: Organization, agent: str) -> None:
-        rollout_flags = PROXY_AGENT_ROLLOUT_FLAGS.get(agent)
-        if rollout_flags is None or not all(
-            features.has(feature, organization, actor=request.user)
-            for feature in ("organizations:enable-harness-v2", *rollout_flags)
-        ):
+    def check_access(self, request: Request, organization: Organization) -> None:
+        if not features.has("organizations:enable-harness-v2", organization, actor=request.user):
             raise NotFound
         has_access, detail = has_seer_agent_access_with_detail(organization, request.user)
         if not has_access:
@@ -87,7 +78,10 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         *,
         suffix: Literal["messages", "cancel"] | None = None,
     ) -> Response:
-        self.check_access(request, organization, agent)
+        self.check_access(request, organization)
+        # Assisted Query uses the search-agent endpoints for creator-only access.
+        if agent == ASSISTED_QUERY_AGENT:
+            raise NotFound
         if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
             raise NotFound
 

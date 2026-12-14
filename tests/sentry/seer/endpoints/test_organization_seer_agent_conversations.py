@@ -8,7 +8,7 @@ from urllib3.exceptions import TimeoutError
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 
-AGENT = "chat"
+AGENT = "mini_assisted_query"
 CONVERSATION_ID = "conv_abc123"
 REQUEST_PATH = (
     "sentry.seer.endpoints.organization_seer_agent_conversations.make_agent_conversations_request"
@@ -108,29 +108,13 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         mock_request.assert_not_called()
 
     @patch(REQUEST_PATH)
-    def test_unlisted_agent_is_rejected_before_proxying(self, mock_request: MagicMock) -> None:
-        for agent in ("new_agent", "mini_assisted_query"):
-            with self.subTest(agent=agent):
-                self.get_error_response(self.organization.slug, agent, status_code=404)
-        mock_request.assert_not_called()
+    def test_unknown_agent_passes_through_seer_not_found(self, mock_request: MagicMock) -> None:
+        mock_request.return_value = seer_response({"detail": "Not Found"}, status=404)
 
-    @patch(REQUEST_PATH)
-    @patch.dict(
-        "sentry.seer.endpoints.organization_seer_agent_conversations.PROXY_AGENT_ROLLOUT_FLAGS",
-        {"new_agent": ("organizations:use-harness-v2-for-assisted-query",)},
-    )
-    def test_all_agent_features_must_be_enabled(self, mock_request: MagicMock) -> None:
-        flag = "organizations:use-harness-v2-for-assisted-query"
-        with self.feature({flag: False}):
-            self.get_error_response(self.organization.slug, "new_agent", status_code=404)
-        with self.feature({flag: True, "organizations:enable-harness-v2": False}):
-            self.get_error_response(self.organization.slug, "new_agent", status_code=404)
-        mock_request.assert_not_called()
+        response = self.get_error_response(self.organization.slug, "unknown_agent", status_code=404)
 
-        mock_request.return_value = seer_response({"conversations": []})
-        with self.feature(flag):
-            self.get_success_response(self.organization.slug, "new_agent")
-        assert mock_request.call_args.args == ("GET", "new_agent", None)
+        assert response.data == {"detail": "Not Found"}
+        assert mock_request.call_args.args == ("GET", "unknown_agent", None)
 
     @with_feature({"organizations:enable-harness-v2": False})
     @patch(REQUEST_PATH)
