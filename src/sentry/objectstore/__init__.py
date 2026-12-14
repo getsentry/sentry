@@ -283,8 +283,7 @@ def get_download_redirect_url(
     key: str,
     token_validity: timedelta | None = None,
     inline: bool = False,
-    *,
-    presign: bool = False,
+    presigned: bool = False,
 ) -> str:
     """
     Returns the URL that `request` should be redirected to in order to download the object at `key`
@@ -304,7 +303,7 @@ def get_download_redirect_url(
     if token_validity is None:
         token_validity = REDIRECT_VALIDITY
 
-    if presign:
+    if presigned:
         url = session.presigned_object_url(
             "GET",
             key,
