@@ -453,6 +453,39 @@ describe('Dashboards > Detail', () => {
       jest.clearAllMocks();
     });
 
+    it('keeps unsaved changes on query updates and asks before leaving the dashboard', async () => {
+      const pathname = '/organizations/org-slug/dashboard/1/';
+      const destination = '/organizations/org-slug/dashboard/2/';
+      const {router} = render(
+        <DashboardDetail
+          initialState={DashboardState.EDIT}
+          dashboard={DashboardFixture([widgets[0]!], {id: '1'})}
+          onDashboardUpdate={jest.fn()}
+        />,
+        {
+          organization: initialData.organization,
+          ...makeDashboardRouterConfig({pathname, route: DASHBOARD_ROUTE}),
+        }
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Delete Widget'}));
+      router.navigate('?statsPeriod=7d');
+      expect(router.location.query.statsPeriod).toBe('7d');
+      expect(window.confirm).not.toHaveBeenCalled();
+
+      jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+      router.navigate(destination);
+      expect(window.confirm).toHaveBeenCalledTimes(1);
+      expect(router.location.pathname).toBe(pathname);
+      expect(
+        screen.queryByRole('button', {name: 'Delete Widget'})
+      ).not.toBeInTheDocument();
+
+      router.navigate(destination);
+      await waitFor(() => expect(router.location.pathname).toBe(destination));
+      expect(window.confirm).toHaveBeenCalledTimes(2);
+    });
+
     it('can remove widgets', async () => {
       const updateMock = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/1/',
@@ -2309,11 +2342,11 @@ describe('Dashboards > Detail', () => {
         expect(await screen.findByText('Widget Library')).toBeInTheDocument();
       });
 
-      it('opens the widget library when navigating to a widget builder URL that sets openWidgetTemplates', async () => {
+      it('opens the widget library without a prompt when the dashboard has unsaved edits', async () => {
         const {router} = render(
           <DashboardDetail
-            initialState={DashboardState.VIEW}
-            dashboard={DashboardFixture([], {id: '1'})}
+            initialState={DashboardState.EDIT}
+            dashboard={DashboardFixture([widgets[0]!], {id: '1'})}
             onDashboardUpdate={jest.fn()}
           />,
           {
@@ -2324,15 +2357,14 @@ describe('Dashboards > Detail', () => {
             }),
           }
         );
-        await screen.findByRole('button', {name: 'Add Widget'});
+        await userEvent.click(await screen.findByRole('button', {name: 'Delete Widget'}));
 
-        act(() =>
-          router.navigate(
-            '/organizations/org-slug/dashboard/1/widget-builder/widget/new/?openWidgetTemplates=true'
-          )
+        router.navigate(
+          '/organizations/org-slug/dashboard/1/widget-builder/widget/new/?openWidgetTemplates=true'
         );
 
         expect(await screen.findByText('Widget Library')).toBeInTheDocument();
+        expect(window.confirm).not.toHaveBeenCalled();
       });
 
       it('opens the widget builder slideout when clicking add widget in edit mode', async () => {

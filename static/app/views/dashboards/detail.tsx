@@ -1,4 +1,5 @@
 import {Component, Fragment} from 'react';
+import {unstable_usePrompt} from 'react-router';
 import type {Theme} from '@emotion/react';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
@@ -23,7 +24,6 @@ import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {USING_CUSTOMER_DOMAIN} from 'sentry/constants';
 import {t} from 'sentry/locale';
-import {LegacyOnRouteLeave} from 'sentry/router/legacy/onRouteLeave';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -185,6 +185,33 @@ function getDashboardLocation({
     : `/organizations/${organization.slug}${commonPath}`;
 
   return normalizeUrl({pathname: dashboardUrl, query: filterParams});
+}
+
+function DashboardLeavePrompt({
+  dashboardId,
+  hasUnsavedChanges,
+}: {
+  dashboardId: string;
+  hasUnsavedChanges: () => boolean;
+}) {
+  unstable_usePrompt({
+    message: UNSAVED_MESSAGE,
+    when: ({currentLocation, nextLocation}) => {
+      if (currentLocation.pathname === nextLocation.pathname || !hasUnsavedChanges()) {
+        return false;
+      }
+
+      const dashboardRoutes = [
+        /^\/organizations\/.+\/dashboards\/new\//,
+        new RegExp(`^/organizations/.+/dashboard/${dashboardId}/`),
+        /^\/dashboards\/new\//,
+        new RegExp(`^/dashboard/${dashboardId}/`),
+      ];
+      return !dashboardRoutes.some(route => route.test(nextLocation.pathname));
+    },
+  });
+
+  return null;
 }
 
 const EXPECTED_GENERATED_DASHBOARD_SAVE_STATUSES = new Set([401, 403, 429]);
@@ -406,19 +433,18 @@ class DashboardDetail extends Component<Props, State> {
     return modifiedDashboard ? modifiedDashboard.title : dashboard.title;
   }
 
-  handleBeforeUnload = (event: BeforeUnloadEvent) => {
-    const {dashboard} = this.props;
-    const {modifiedDashboard, isCommittingChanges, isSavingDashboardFilters} = this.state;
+  hasUnsavedChanges = () => {
+    const {modifiedDashboard} = this.state;
+    return (
+      this.isEditingDashboard &&
+      defined(modifiedDashboard) &&
+      !isEqual(modifiedDashboard, this.props.dashboard)
+    );
+  };
 
-    // Conditions outside of the editing state that we want to trigger the
-    // message for.
-    const warnOnSaving = isCommittingChanges || isSavingDashboardFilters;
-    if (
-      (defined(modifiedDashboard) &&
-        !isEqual(modifiedDashboard, dashboard) &&
-        this.isEditingDashboard) ||
-      warnOnSaving
-    ) {
+  handleBeforeUnload = (event: BeforeUnloadEvent) => {
+    const {isCommittingChanges, isSavingDashboardFilters} = this.state;
+    if (this.hasUnsavedChanges() || isCommittingChanges || isSavingDashboardFilters) {
       event.preventDefault();
       event.returnValue = '';
     }
@@ -515,7 +541,6 @@ class DashboardDetail extends Component<Props, State> {
 
     // Don't confirm preview cancellation regardless of dashboard state
     if (hasDashboardChanged && !this.isPreview) {
-      // Ignore no-alert here, so that the confirm on cancel matches onUnload & onRouteLeave
       // eslint-disable-next-line no-alert
       if (!confirm(UNSAVED_MESSAGE)) {
         return;
@@ -1279,39 +1304,9 @@ class DashboardDetail extends Component<Props, State> {
 
     return (
       <SentryDocumentTitle title={dashboard.title} orgSlug={organization.slug}>
-        <LegacyOnRouteLeave
-          message={UNSAVED_MESSAGE}
-          when={locationChange => {
-            // The widget builder uses its own pathname at the moment, so check if we're navigating
-            // between the dashboard and the widget builder
-            const checkDashboardRoute = (path: string) => {
-              const dashboardRoutes = [
-                // Legacy routes
-                new RegExp('^/organizations/.+/dashboards/new/'),
-                new RegExp(`^/organizations/.+/dashboard/${dashboard.id}/`),
-
-                // Customer domain routes
-                new RegExp('^/dashboards/new/'),
-                new RegExp(`^/dashboard/${dashboard.id}/`),
-              ];
-
-              return dashboardRoutes.some(route => route.test(path ?? location.pathname));
-            };
-            const navigatingWithinDashboards =
-              checkDashboardRoute(locationChange.nextLocation.pathname) ||
-              (checkDashboardRoute(locationChange.currentLocation.pathname) &&
-                checkDashboardRoute(locationChange.nextLocation.pathname));
-            const hasUnsavedChanges =
-              defined(modifiedDashboard) &&
-              !isEqual(modifiedDashboard, dashboard) &&
-              this.isEditingDashboard;
-            return (
-              locationChange.currentLocation.pathname !==
-                locationChange.nextLocation.pathname &&
-              !navigatingWithinDashboards &&
-              hasUnsavedChanges
-            );
-          }}
+        <DashboardLeavePrompt
+          dashboardId={dashboard.id}
+          hasUnsavedChanges={this.hasUnsavedChanges}
         />
 
         {this.isEmbedded ? (
