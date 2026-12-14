@@ -23,6 +23,7 @@ RELAY_OPTIONS: list[str] = [
     "relay.attachment-inline.limit",
     "relay.generic-metrics.disabled",
     "relay.upload-max-chunk.size",
+    "relay.otel-metrics.max-histogram-buckets",
 ]
 
 

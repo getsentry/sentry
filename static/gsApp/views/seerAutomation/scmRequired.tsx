@@ -20,6 +20,7 @@ import {t, tct} from 'sentry/locale';
 import type {Integration} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useShowAutomationSteps} from 'sentry/utils/seer/automationSteps';
+import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {orgHasNewSeerPlan} from 'sentry/utils/seer/orgHasNewSeerPlan';
 import {orgNeedsSeerTrial} from 'sentry/utils/seer/orgNeedsSeerTrial';
 import {showNewSeer} from 'sentry/utils/seer/showNewSeer';
@@ -41,7 +42,6 @@ export default function SeerAutomationSCMRequired() {
   const {hasFreeAutofixAccess, isLoading: isSetupLoading} = useOrganizationSeerSetup();
 
   const hasNewSeerPlan = orgHasNewSeerPlan(organization);
-  const hasCodeReviewBeta = organization.features.includes('code-review-beta');
   const isSeerSupportedProvider = useIsSeerSupportedProvider();
 
   const {
@@ -67,11 +67,10 @@ export default function SeerAutomationSCMRequired() {
       ) ?? [],
   });
 
-  const isAutofixRoute = useMatches().some(
-    match =>
-      (match.handle as {seerSection?: string} | undefined)?.seerSection === 'autofix'
+  const seerSections = useMatches().map(
+    match => (match.handle as {seerSection?: string} | undefined)?.seerSection
   );
-  if (isAutofixRoute) {
+  if (seerSections.includes('autofix')) {
     if (isSetupLoading) {
       return <LoadingIndicator />;
     }
@@ -80,7 +79,7 @@ export default function SeerAutomationSCMRequired() {
     }
   }
 
-  if (!showNewSeer(organization) && !hasCodeReviewBeta) {
+  if (!showNewSeer(organization)) {
     return <Redirect to={normalizeUrl(`/settings/${organization.slug}/seer/`)} />;
   }
 
@@ -101,6 +100,12 @@ export default function SeerAutomationSCMRequired() {
   }
 
   if (!supportedIntegrations.length) {
+    // Token-billed orgs use Advanced settings without a repository, so we render the page
+    // and let it gate the settings that need one.
+    if (seerSections.includes('advanced') && isTokenBilledSeerEnabled(organization)) {
+      const context = {missingRepository: true} as const;
+      return <Outlet context={context} />;
+    }
     return (
       <Fragment>
         <SettingsPageHeader

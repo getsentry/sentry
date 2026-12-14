@@ -182,6 +182,7 @@ describe('NextStepCard', () => {
 
   afterEach(() => {
     focusManager.setFocused(undefined);
+    ConfigStore.set('customerDomain', null);
   });
 
   it('renders the primary request', () => {
@@ -1626,6 +1627,35 @@ describe('NextStepCard', () => {
       ).toHaveAttribute('href', '/settings/org-slug/integrations/datadog/');
     }
   );
+
+  it('links a connected provider to its integration settings on customer domains', () => {
+    ConfigStore.set('customerDomain', {
+      subdomain: 'org-slug',
+      organizationUrl: 'https://org-slug.sentry.io',
+      sentryUrl: 'https://sentry.io',
+    });
+
+    render(
+      <NextStepCard
+        investigationId="investigation-1"
+        orchestration={completedRun}
+        actionRequests={[
+          connectedRequest({
+            status: 'dispatched',
+            reason: null,
+            rerun: null,
+            retryable: false,
+          }),
+        ]}
+      />
+    );
+
+    expect(
+      within(getCard()).getByRole('button', {
+        name: 'View integration (opens in a new tab)',
+      })
+    ).toHaveAttribute('href', '/settings/integrations/datadog/');
+  });
 
   it('drops a connected provider from an older report once the re-run starts', () => {
     render(

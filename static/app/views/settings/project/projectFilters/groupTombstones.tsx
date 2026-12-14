@@ -6,7 +6,7 @@ import {UserAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -17,7 +17,6 @@ import {EventMessage} from 'sentry/components/events/eventMessage';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import type {GroupTombstone} from 'sentry/types/group';
@@ -52,8 +51,8 @@ function GroupTombstoneRow({data, disabled, onUndiscard}: GroupTombstoneRowProps
   const {title} = getTitle(tombstone);
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell>
         <div>
           <Heading as="h5" size="lg">
             {title}
@@ -64,15 +63,15 @@ function GroupTombstoneRow({data, disabled, onUndiscard}: GroupTombstoneRowProps
             type={data.type}
           />
         </div>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         {data.dateAdded ? (
           <TimeSince date={data.dateAdded} unitStyle="short" suffix="ago" />
         ) : (
           '-'
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         {data.lastSeen && defined(data.timesSeen) && data.timesSeen > 0 ? (
           <TimeSince
             date={data.lastSeen}
@@ -83,11 +82,11 @@ function GroupTombstoneRow({data, disabled, onUndiscard}: GroupTombstoneRowProps
         ) : (
           '-'
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         {defined(data.timesSeen) ? <Count value={data.timesSeen} /> : '-'}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="center">
+      </Table.RowCell>
+      <Table.RowCell justify="center">
         {actor ? (
           <UserAvatar
             user={actor}
@@ -97,8 +96,8 @@ function GroupTombstoneRow({data, disabled, onUndiscard}: GroupTombstoneRowProps
         ) : (
           '-'
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="center">
+      </Table.RowCell>
+      <Table.RowCell justify="center">
         <Confirm
           message={t(
             'Undiscarding this issue means that incoming events that match this will no longer be discarded. New incoming events will count toward your event quota and will display on your issues dashboard. Are you sure you wish to continue?'
@@ -118,8 +117,8 @@ function GroupTombstoneRow({data, disabled, onUndiscard}: GroupTombstoneRowProps
             disabled={disabled}
           />
         </Confirm>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
@@ -196,25 +195,17 @@ export function GroupTombstones({project}: GroupTombstonesProps) {
       <Access access={['project:write']} project={project}>
         {({hasAccess}) => (
           <Fragment>
-            <SimpleTable
+            <Table
               columns={TOMBSTONE_COLUMNS}
               header={
-                <SimpleTable.HeaderRow>
-                  <SimpleTable.HeaderCell>{t('Issue')}</SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell align="right">
-                    {t('Date Discarded')}
-                  </SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell align="right">
-                    {t('Last Seen')}
-                  </SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell align="right">
-                    {t('Events')}
-                  </SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell align="center">
-                    {t('Member')}
-                  </SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell />
-                </SimpleTable.HeaderRow>
+                <Table.HeaderRow>
+                  <Table.HeaderCell>{t('Issue')}</Table.HeaderCell>
+                  <Table.HeaderCell align="right">{t('Date Discarded')}</Table.HeaderCell>
+                  <Table.HeaderCell align="right">{t('Last Seen')}</Table.HeaderCell>
+                  <Table.HeaderCell align="right">{t('Events')}</Table.HeaderCell>
+                  <Table.HeaderCell align="center">{t('Member')}</Table.HeaderCell>
+                  <Table.HeaderCell />
+                </Table.HeaderRow>
               }
             >
               {tombstones?.length ? (
@@ -227,9 +218,9 @@ export function GroupTombstones({project}: GroupTombstonesProps) {
                   />
                 ))
               ) : (
-                <SimpleTable.Empty>{t('You have no discarded issues')}</SimpleTable.Empty>
+                <Table.Empty>{t('You have no discarded issues')}</Table.Empty>
               )}
-            </SimpleTable>
+            </Table>
             {tombstonesPageLinks && (
               <Pagination {...getPaginationProps(tombstonesPageLinks)} />
             )}

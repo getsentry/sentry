@@ -25,6 +25,7 @@ import {
 } from '@sentry/scraps/menu';
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
 import {Text} from '@sentry/scraps/text';
+import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 import {
@@ -396,9 +397,11 @@ function DropdownMenuList({
     state,
   });
 
-  // Submenus render into this element. It sits inside the root overlay, but
-  // outside every menu element.
-  const [ownPortalContainer, setOwnPortalContainer] = useState<HTMLElement | null>(null);
+  // Each menu hosts its tooltips beside its scrolling panel. The root menu
+  // also hosts the submenus here.
+  const [ownPortalContainer, setOwnPortalContainer] = useState<HTMLDivElement | null>(
+    null
+  );
   const portalContainer = isRootMenu ? ownPortalContainer : context.portalContainer;
 
   const contextValue = useMemo(
@@ -461,93 +464,99 @@ function DropdownMenuList({
         style={{...overlayPositionProps.style, maxWidth: positionedMaxWidth}}
       >
         <DropdownMenuContext value={contextValue}>
-          <Stack>
-            {stackProps => (
-              <Overlay
-                {...stackProps}
-                onKeyDownCapture={event => {
-                  // Escape closes only this submenu. Handle it before React Aria
-                  // closes the entire menu tree. This also covers the search
-                  // field, which sits outside the menu element. Deeper submenus
-                  // are portaled out of this overlay, so they handle their own.
-                  if (
-                    event.key === 'Escape' &&
-                    menuLevel.type === 'submenu' &&
-                    event.currentTarget.contains(event.target as HTMLElement)
-                  ) {
-                    event.stopPropagation();
-                    // Let the IME cancel composition without dismissing the submenu.
-                    if (event.nativeEvent.isComposing) {
-                      return;
+          <TooltipContext value={{container: ownPortalContainer}}>
+            <Stack>
+              {stackProps => (
+                <Overlay
+                  {...stackProps}
+                  onKeyDownCapture={event => {
+                    // Escape closes only this submenu. Handle it before React Aria
+                    // closes the entire menu tree. This also covers the search
+                    // field, which sits outside the menu element. Deeper submenus
+                    // are portaled out of this overlay, so they handle their own.
+                    if (
+                      event.key === 'Escape' &&
+                      menuLevel.type === 'submenu' &&
+                      event.currentTarget.contains(event.target as HTMLElement)
+                    ) {
+                      event.stopPropagation();
+                      // Let the IME cancel composition without dismissing the submenu.
+                      if (event.nativeEvent.isComposing) {
+                        return;
+                      }
+                      event.preventDefault();
+                      menuLevel.close();
                     }
-                    event.preventDefault();
-                    menuLevel.close();
-                  }
-                }}
-                style={{
-                  // Cap the requested height by the space available to the overlay.
-                  maxHeight: calculateMenuMinHeight(
-                    maxHeight,
-                    overlayPositionProps.style?.maxHeight
-                  ),
-                  maxWidth:
-                    maxWidth === undefined
-                      ? '100%'
-                      : `min(${typeof maxWidth === 'number' ? `${maxWidth}px` : maxWidth}, 100%)`,
-                }}
-              >
-                {menuTitle && (
-                  <Header padding={searchState ? 'xs' : 'sm lg'}>
-                    <Title padding={searchState ? 'sm lg' : undefined}>{menuTitle}</Title>
-                    {searchInput}
-                  </Header>
-                )}
-                {!menuTitle && searchInput}
-                <DropdownMenuListWrap
-                  as="ul"
-                  ref={menuRef}
-                  disableTextSelection={disableTextSelection}
-                  flexGrow={showEmptyMessage ? 1 : undefined}
-                  width={lockedWidth === undefined ? undefined : `${lockedWidth}px`}
-                  // The overlay's `maxWidth` still applies to the locked width.
-                  maxWidth={lockedWidth === undefined ? undefined : '100%'}
-                  {...keyboardMenuProps}
+                  }}
+                  style={{
+                    // Cap the requested height by the space available to the overlay.
+                    maxHeight: calculateMenuMinHeight(
+                      maxHeight,
+                      overlayPositionProps.style?.maxHeight
+                    ),
+                    maxWidth:
+                      maxWidth === undefined
+                        ? '100%'
+                        : `min(${typeof maxWidth === 'number' ? `${maxWidth}px` : maxWidth}, 100%)`,
+                  }}
                 >
-                  <ReserveLeadingSlot reserve={hasLeadingItems}>
-                    <DropdownMenuTreeStateContext value={state}>
-                      <DropdownMenuRows
-                        collection={stateCollection}
-                        isWidthLocked={lockedWidth !== undefined}
-                        menuRef={menuRef}
-                        onLockWidth={setLockedWidth}
-                        virtualized={virtualized}
-                        widestKey={widestKey}
-                        closeOnSelect={closeOnSelect}
-                        disableTextSelection={disableTextSelection}
-                        onClose={onClose}
-                        separatorProps={separatorProps}
-                        size={size}
-                      />
-                    </DropdownMenuTreeStateContext>
-                  </ReserveLeadingSlot>
-                  {showEmptyMessage && (
-                    <Stack
-                      as="li"
-                      role="presentation"
-                      align="center"
-                      justify="center"
-                      flexGrow={1}
-                      padding="md lg"
-                    >
-                      <Text variant="muted">{emptyMessage ?? t('No results found')}</Text>
-                    </Stack>
+                  {menuTitle && (
+                    <Header padding={searchState ? 'xs' : 'sm lg'}>
+                      <Title padding={searchState ? 'sm lg' : undefined}>
+                        {menuTitle}
+                      </Title>
+                      {searchInput}
+                    </Header>
                   )}
-                </DropdownMenuListWrap>
-                {menuFooter}
-              </Overlay>
-            )}
-          </Stack>
-          {isRootMenu && <Container display="contents" ref={setOwnPortalContainer} />}
+                  {!menuTitle && searchInput}
+                  <DropdownMenuListWrap
+                    as="ul"
+                    ref={menuRef}
+                    disableTextSelection={disableTextSelection}
+                    flexGrow={showEmptyMessage ? 1 : undefined}
+                    width={lockedWidth === undefined ? undefined : `${lockedWidth}px`}
+                    // The overlay's `maxWidth` still applies to the locked width.
+                    maxWidth={lockedWidth === undefined ? undefined : '100%'}
+                    {...keyboardMenuProps}
+                  >
+                    <ReserveLeadingSlot reserve={hasLeadingItems}>
+                      <DropdownMenuTreeStateContext value={state}>
+                        <DropdownMenuRows
+                          collection={stateCollection}
+                          isWidthLocked={lockedWidth !== undefined}
+                          menuRef={menuRef}
+                          onLockWidth={setLockedWidth}
+                          virtualized={virtualized}
+                          widestKey={widestKey}
+                          closeOnSelect={closeOnSelect}
+                          disableTextSelection={disableTextSelection}
+                          onClose={onClose}
+                          separatorProps={separatorProps}
+                          size={size}
+                        />
+                      </DropdownMenuTreeStateContext>
+                    </ReserveLeadingSlot>
+                    {showEmptyMessage && (
+                      <Stack
+                        as="li"
+                        role="presentation"
+                        align="center"
+                        justify="center"
+                        flexGrow={1}
+                        padding="md lg"
+                      >
+                        <Text variant="muted">
+                          {emptyMessage ?? t('No results found')}
+                        </Text>
+                      </Stack>
+                    )}
+                  </DropdownMenuListWrap>
+                  {menuFooter}
+                </Overlay>
+              )}
+            </Stack>
+          </TooltipContext>
+          <Container display="contents" ref={setOwnPortalContainer} />
         </DropdownMenuContext>
       </PositionWrapper>
     </FocusScope>

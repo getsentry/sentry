@@ -188,6 +188,15 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "attachments",
+        "Attachments",
+        ("attachment:read", "attachment:write"),
+        access_descriptions={
+            "read": "View and download event and profile attachments.",
+            "write": "Delete event attachments.",
+        },
+    ),
+    OAuthPermissionResource(
         "dashboards",
         "Dashboards",
         ("dashboard:read", "dashboard:write"),
@@ -233,6 +242,15 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "inbox",
+        "Your inbox",
+        ("inbox:read", "inbox:write"),
+        access_descriptions={
+            "read": "View items and activity in your personal inbox.",
+            "write": "Mark items as read or unread, restore items, and remove items from your inbox.",
+        },
+    ),
+    OAuthPermissionResource(
         "user_preferences",
         "Your preferences",
         ("user_preference:read", "user_preference:write"),
@@ -272,7 +290,9 @@ _PERMISSION_ACTIONS = {
     "delete": ("read", "create", "write", "delete"),
     "invite": ("invite",),
     # Granular write scopes do not imply read.
+    "attachment:write": ("write",),
     "dashboard:write": ("write",),
+    "inbox:write": ("write",),
     "replay:write": ("write",),
     "saved_query:write": ("write",),
     "service_account:write": ("write",),

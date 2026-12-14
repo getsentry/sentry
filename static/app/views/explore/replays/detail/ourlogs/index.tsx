@@ -50,9 +50,9 @@ export function OurLogs() {
   if (!replay || !defined(replayStartedAt) || !defined(replayEndedAt) || !replayId) {
     return (
       <BorderedSection isStatus>
-        <Table.Body>
+        <LoadingTable>
           <LoadingRenderer />
-        </Table.Body>
+        </LoadingTable>
       </BorderedSection>
     );
   }
@@ -211,4 +211,8 @@ const BorderedSection = styled(FluidHeight)<{isStatus?: boolean}>`
   border: 1px solid ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.md};
   ${p => p.isStatus && 'justify-content: center;'}
+`;
+
+const LoadingTable = styled(Table)`
+  border: 0;
 `;

@@ -354,6 +354,7 @@ describe('ProductSelectionAvailability', () => {
       expect(
         await screen.findByRole('heading', {name: /enable session replays now/i})
       ).toBeInTheDocument();
+      await userEvent.keyboard('{Escape}');
 
       // can't self-serve
       renderMockRequests({organization, canSelfServe: false});

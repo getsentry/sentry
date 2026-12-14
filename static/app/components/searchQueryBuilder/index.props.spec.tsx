@@ -1,8 +1,8 @@
 /**
  * SearchQueryBuilder tests for optional props that change behavior, such as
  * the disallow* flags, invalid filter keys and messages, autofocus, explicitly
- * typed tags, suggestions, case sensitivity, replaceRawSearchKeys, Ask Seer,
- * field definitions, and async filter keys.
+ * typed tags, suggestions, case sensitivity, replaceRawSearchKeys,
+ * allowCrossAttribute, Ask Seer, field definitions, and async filter keys.
  */
 
 import {Fragment} from 'react';
@@ -1010,6 +1010,106 @@ describe('SearchQueryBuilder', () => {
       expect(options[1]).toHaveTextContent('span.description is test*');
     });
 
+    it('calls onChange and onSearch with the rewritten query when initialQuery changes to raw text', async () => {
+      const mockOnChange = jest.fn();
+      const mockOnSearch = jest.fn();
+      const {rerender} = render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery=""
+          onChange={mockOnChange}
+          onSearch={mockOnSearch}
+          replaceRawSearchKeys={['span.description']}
+        />
+      );
+
+      rerender(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="randomValue"
+          onChange={mockOnChange}
+          onSearch={mockOnSearch}
+          replaceRawSearchKeys={['span.description']}
+        />
+      );
+
+      const rewrittenQuery = `span.description:${WildcardOperators.CONTAINS}randomValue`;
+      await waitFor(() => {
+        expect(mockOnSearch).toHaveBeenCalledTimes(1);
+      });
+      expect(mockOnSearch).toHaveBeenCalledWith(rewrittenQuery, expect.anything());
+      expect(mockOnChange).toHaveBeenCalledTimes(1);
+      expect(mockOnChange).toHaveBeenCalledWith(rewrittenQuery, expect.anything());
+    });
+
+    it('calls onSearch when the user commits raw text that initialQuery held before being rewritten', async () => {
+      const mockOnSearch = jest.fn();
+      const rewrittenQuery = `span.description:${WildcardOperators.CONTAINS}randomValue`;
+      const {rerender} = render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery={rewrittenQuery}
+          onSearch={mockOnSearch}
+          replaceRawSearchKeys={['span.description']}
+        />
+      );
+      rerender(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="randomValue"
+          onSearch={mockOnSearch}
+          replaceRawSearchKeys={['span.description']}
+        />
+      );
+      rerender(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery={rewrittenQuery}
+          onSearch={mockOnSearch}
+          replaceRawSearchKeys={['span.description']}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('{Control>}a{/Control}randomValue');
+      await userEvent.click(document.body);
+
+      await waitFor(() => {
+        expect(mockOnSearch).toHaveBeenCalledTimes(1);
+      });
+      expect(mockOnSearch).toHaveBeenCalledWith('randomValue', expect.anything());
+    });
+
+    it('calls onSearch when the user commits raw text after initialQuery changed to it without changing the committed query', async () => {
+      const mockOnSearch = jest.fn();
+      const rewrittenQuery = `span.description:${WildcardOperators.CONTAINS}randomValue`;
+      const {rerender} = render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery={rewrittenQuery}
+          onSearch={mockOnSearch}
+          replaceRawSearchKeys={['span.description']}
+        />
+      );
+      rerender(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="randomValue"
+          onSearch={mockOnSearch}
+          replaceRawSearchKeys={['span.description']}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('{Control>}a{/Control}randomValue');
+      await userEvent.click(document.body);
+
+      await waitFor(() => {
+        expect(mockOnSearch).toHaveBeenCalledTimes(1);
+      });
+      expect(mockOnSearch).toHaveBeenCalledWith('randomValue', expect.anything());
+    });
+
     describe('selecting suggestions', () => {
       it('should replace raw search keys with defined key:contains:value', async () => {
         render(
@@ -1231,6 +1331,91 @@ describe('SearchQueryBuilder', () => {
           })
         ).toBeInTheDocument();
       });
+    });
+  });
+
+  describe('cross-attribute key', () => {
+    it('creates a * filter from free text on commit when allowCrossAttribute is set', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          allowCrossAttribute
+          initialQuery=""
+          replaceRawSearchKeys={['*']}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('randomValue{Enter}');
+
+      expect(
+        screen.getByRole('row', {name: `*:${WildcardOperators.CONTAINS}randomValue`})
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', {name: 'Edit key for filter: *'})
+      ).toBeInTheDocument();
+    });
+
+    it('keeps a free text value that starts with an operator literal when committing it as a * filter', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          allowCrossAttribute
+          initialQuery=""
+          replaceRawSearchKeys={['*']}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('>5{Enter}');
+
+      expect(
+        screen.getByRole('row', {name: `*:${WildcardOperators.CONTAINS}>5`})
+      ).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('renders a * filter whose value starts with an operator as a valid chip', async () => {
+      render(
+        <SearchQueryBuilder {...defaultProps} allowCrossAttribute initialQuery="*:>5" />
+      );
+
+      expect(await screen.findByRole('row', {name: '*:>5'})).not.toHaveAttribute(
+        'aria-invalid',
+        'true'
+      );
+      expect(
+        screen.getByRole('button', {name: 'Edit value for filter: *'})
+      ).toHaveTextContent('>5');
+    });
+
+    it('does not fetch values when editing a * filter', async () => {
+      const getTagValues = jest.fn(() => Promise.resolve([]));
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          allowCrossAttribute
+          getTagValues={getTagValues}
+          initialQuery="*:foo"
+        />
+      );
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Edit value for filter: *'})
+      );
+
+      expect(
+        await screen.findByRole('combobox', {name: 'Edit filter value'})
+      ).toBeInTheDocument();
+      expect(getTagValues).not.toHaveBeenCalled();
+    });
+
+    it('does not parse * as a filter key when allowCrossAttribute is not set', async () => {
+      render(<SearchQueryBuilder {...defaultProps} initialQuery="*:foo" />);
+
+      expect(await screen.findByRole('row', {name: '*:foo'})).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {name: 'Edit key for filter: *'})
+      ).not.toBeInTheDocument();
     });
   });
 

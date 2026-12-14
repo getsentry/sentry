@@ -20,7 +20,8 @@ export type SeerCreditOperation =
   | 'autofix_code_changes'
   | 'autofix_open_pr'
   | 'autofix_pr_iteration'
-  | 'autofix_single_run';
+  | 'autofix_single_run'
+  | 'autofix_single_run_reply';
 
 /**
  * Why the check denied credit:

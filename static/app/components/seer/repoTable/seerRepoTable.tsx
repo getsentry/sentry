@@ -8,7 +8,7 @@ import {debounce, parseAsString, useQueryState} from 'nuqs';
 import {LinkButton} from '@sentry/scraps/button';
 import {InputGroup} from '@sentry/scraps/input';
 import {Grid, Stack} from '@sentry/scraps/layout';
-import {useTableElement, type TableColumnConfig} from '@sentry/scraps/table';
+import {Table, useTableElement, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {
   isSeerSupportedProvider,
@@ -17,7 +17,6 @@ import {
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {repositoryWithSettingsApiOptions} from 'sentry/components/repositories/repositoryWithSettingsApiOptions';
 import {useBulkUpdateRepositorySettings} from 'sentry/components/repositories/useBulkUpdateRepositorySettings';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {t, tct} from 'sentry/locale';
 import type {RepositoryWithSettings} from 'sentry/types/integrations';
@@ -206,7 +205,7 @@ export function SeerRepoTable() {
         knownIds={knownIds}
         endpointOptions={parseQueryKey(queryOptions.queryKey).options}
       >
-        <SimpleTable
+        <Table
           aria-label={t('Repositories')}
           columns={COLUMNS}
           customSections
@@ -222,30 +221,30 @@ export function SeerRepoTable() {
             sort={sort}
           />
           {isPending ? (
-            <SimpleTable.Body>
-              <SimpleTable.Loading />
-            </SimpleTable.Body>
+            <Table.Body>
+              <Table.Loading />
+            </Table.Body>
           ) : isError ? (
-            <SimpleTable.Body>
-              <SimpleTable.Error />
-            </SimpleTable.Body>
+            <Table.Body>
+              <Table.Error />
+            </Table.Body>
           ) : repositories.length === 0 ? (
-            <SimpleTable.Body>
-              <SimpleTable.Empty>
+            <Table.Body>
+              <Table.Empty>
                 {searchTerm
                   ? tct('No repositories found matching [searchTerm]', {
                       searchTerm: <code>{searchTerm}</code>,
                     })
                   : t('No repositories found')}
-              </SimpleTable.Empty>
-            </SimpleTable.Body>
+              </Table.Empty>
+            </Table.Body>
           ) : (
             <VirtualizedRepoTableBody
               mutateRepositorySettings={mutateRepositorySettings}
               repositories={repositories}
             />
           )}
-        </SimpleTable>
+        </Table>
       </ListItemCheckboxProvider>
     </Fragment>
   );
@@ -273,7 +272,7 @@ function VirtualizedRepoTableBody({
   });
 
   return (
-    <SimpleTable.Body style={{paddingBottom, paddingTop}}>
+    <Table.Body style={{paddingBottom, paddingTop}}>
       {virtualItems.map(virtualItem => {
         const repository = repositories[virtualItem.index];
         if (!repository) {
@@ -289,6 +288,6 @@ function VirtualizedRepoTableBody({
           />
         );
       })}
-    </SimpleTable.Body>
+    </Table.Body>
   );
 }

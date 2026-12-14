@@ -73,10 +73,6 @@ type GetsentryEventParameters = {
   'checkout.ondemand_budget.turned_off': Record<PropertyKey, unknown>;
   'checkout.ondemand_budget.update': OnDemandBudgetUpdate;
   'checkout.payg_changed': {cents: number; method?: 'button' | 'textbox'} & Checkout;
-  'checkout.product_select': Partial<
-    Record<AddOnCategory, {enabled: boolean; previously_enabled: boolean}>
-  > &
-    HasSub;
   'checkout.transactions_upgrade': {
     previous_transactions: number;
     transactions: number;
@@ -194,7 +190,6 @@ const GETSENTRY_EVENT_MAP: Record<GetsentryEventKey, string> = {
   'business_landing.viewed': 'Viewed Business Landing',
   'business_landing.closed': 'Closed Business Landing',
   'am_checkout.viewed': 'AM Checkout: Viewed',
-  'checkout.product_select': 'Checkout: Product Select',
   'checkout.payg_changed': 'Checkout: Pay As You Go Budget Changed',
   'checkout.data_slider_changed': 'Checkout: Data Slider Changed',
   'checkout.data_sliders_viewed': 'Checkout: Data Slider Viewed',

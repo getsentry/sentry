@@ -45,12 +45,11 @@ export function getLocaleSnapshot() {
  * translation functions, as this mutates a singleton translation object used
  * to lookup translations at runtime.
  */
-export function setLocale(catalog: Catalog): Gettext {
+export function setLocale(catalog: Catalog) {
   const client = new Gettext(catalog);
   i18n = client;
   localeSnapshot = createLocaleSnapshot(client, catalog[''].lang.replace('_', '-'));
   localeListeners.forEach(onChange => onChange());
-  return client;
 }
 
 function createLocaleSnapshot(

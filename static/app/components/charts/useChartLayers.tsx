@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useState} from 'react';
+import {useState} from 'react';
 
 import {useDroppedDataLayer} from 'sentry/components/droppedData/useDroppedDataLayer';
 import {t} from 'sentry/locale';
@@ -9,15 +9,17 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 import {hasLowConfidencePlottables} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 
-import type {AnnotationItem, AnnotationKind} from './annotations/types';
-import {useAnnotationItems} from './annotations/useAnnotationItems';
-import type {AnnotationBucket} from './bands/bucketAnnotations';
+import {useAnnotationClick, useAnnotationLayer} from './annotations/useAnnotationLayer';
 import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
 
 const CONFIDENCE_LAYER = 'confidence';
 
-// Logs and Metrics charts don't show annotations yet.
-const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([DiscoverDatasets.SPANS]);
+const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([
+  DiscoverDatasets.ERRORS,
+  DiscoverDatasets.SPANS,
+  DiscoverDatasets.OURLOGS,
+  DiscoverDatasets.TRACEMETRICS,
+]);
 
 // Only sampled, extrapolated datasets have low-confidence data points.
 const CONFIDENCE_DATASETS = new Set<DiscoverDatasets>([
@@ -52,28 +54,12 @@ export function useChartLayers({
   hidden = false,
 }: UseChartLayersParams) {
   const organization = useOrganization();
-  const areAnnotationsEnabled =
-    enabled &&
-    ANNOTATION_DATASETS.has(dataset) &&
-    organization.features.includes('timeseries-annotations');
-  const {
-    release: releaseItems,
-    flag: flagItems,
-    timeseriesAnnotation: changeItems,
-  } = useAnnotationItems({dataset, interval, enabled: areAnnotationsEnabled});
-
-  const hasReleases = (releaseItems?.length ?? 0) > 0;
-  const hasFlags = (flagItems?.length ?? 0) > 0;
-  const hasChanges = (changeItems?.length ?? 0) > 0;
-
-  const annotationKinds = useMemo(
-    (): AnnotationKind[] => [
-      ...(hasReleases ? ['release' as const] : []),
-      ...(hasFlags ? ['flag' as const] : []),
-      ...(hasChanges ? ['timeseriesAnnotation' as const] : []),
-    ],
-    [hasReleases, hasFlags, hasChanges]
-  );
+  const annotations = useAnnotationLayer({
+    dataset,
+    interval,
+    enabled: enabled && ANNOTATION_DATASETS.has(dataset),
+    hidden,
+  });
 
   const isConfidenceEnabled =
     enabled &&
@@ -85,15 +71,14 @@ export function useChartLayers({
 
   const droppedData = useDroppedDataLayer(
     {dataset, interval},
-    {source, annotationKinds, enabled, hidden, showAnnotationTabs: areAnnotationsEnabled}
+    {
+      source,
+      annotationKinds: annotations.annotationKinds,
+      enabled,
+      hidden,
+      showAnnotationTabs: annotations.isEnabled,
+    }
   );
-
-  const annotations = useMemo(() => {
-    const items: AnnotationItem[] = hidden
-      ? []
-      : [...(releaseItems ?? []), ...(flagItems ?? []), ...(changeItems ?? [])];
-    return items.length > 0 ? items : undefined;
-  }, [hidden, releaseItems, flagItems, changeItems]);
 
   const confidenceLayer: ChartLayer | undefined = isConfidenceEnabled
     ? {
@@ -121,16 +106,12 @@ export function useChartLayers({
     ? {layers: [confidenceLayer], onChange: onLayerChange}
     : undefined;
 
-  const {openContextDrawer} = droppedData;
-  const onAnnotationClick = useCallback(
-    ({start, end}: AnnotationBucket) =>
-      openContextDrawer({tab: 'annotations', focus: {start, end}}),
-    [openContextDrawer]
-  );
+  const onAnnotationClick = useAnnotationClick(droppedData.openContextDrawer);
 
   return {
     droppedData,
-    annotations,
+    annotationCounts: annotations.annotationCounts,
+    pinnedAnnotations: annotations.pinnedAnnotations,
     layerControl,
     onAnnotationClick,
     showConfidence: isConfidenceEnabled && isConfidenceLayerSelected,

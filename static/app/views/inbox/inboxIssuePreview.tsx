@@ -1,4 +1,4 @@
-import {Fragment, useMemo, type ReactNode} from 'react';
+import {Fragment, type ReactNode} from 'react';
 import {useParams} from 'react-router';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSeer} from '@sentry/icons/seer';
@@ -26,7 +26,7 @@ import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
-import type {Group, TeamParticipant, UserParticipant} from 'sentry/types/group';
+import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {getMessage, getTitle} from 'sentry/utils/events';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
@@ -44,7 +44,7 @@ import {ActivitySection} from 'sentry/views/issueDetails/activitySection';
 import {IssueDetailsContextProvider} from 'sentry/views/issueDetails/context';
 import {EventDetailsHeader} from 'sentry/views/issueDetails/eventDetailsHeader';
 import {GroupDataContextProvider} from 'sentry/views/issueDetails/groupDataContext';
-import GroupEventDetails from 'sentry/views/issueDetails/groupEventDetails/groupEventDetails';
+import {GroupEventDetails} from 'sentry/views/issueDetails/groupEventDetails/groupEventDetails';
 import {GroupPriority} from 'sentry/views/issueDetails/groupPriority';
 import {
   relatedIssuesApiOptions,
@@ -58,7 +58,10 @@ import {
   ExternalIssueListLinkButton,
   useExternalIssueList,
 } from 'sentry/views/issueDetails/sidebar/externalIssueList';
-import {ParticipantList} from 'sentry/views/issueDetails/sidebar/participantList';
+import {
+  IssuePeopleHovercard,
+  useIssuePeople,
+} from 'sentry/views/issueDetails/sidebar/issuePeopleHovercard';
 import {groupApiOptions} from 'sentry/views/issueDetails/useGroup';
 import {useGroupEvent} from 'sentry/views/issueDetails/useGroupEvent';
 import {useIssueDrawersFromUrl} from 'sentry/views/issueDetails/useIssueDrawersFromUrl';
@@ -162,7 +165,7 @@ function InboxIssuePreviewContent({group, project, event}: InboxIssueSectionProp
         >
           {({TabList, TabPanels}) => (
             <Fragment>
-              <Container borderBottomColor="primary">
+              <Container background="primary" borderBottomColor="primary">
                 <TabList>
                   <TabList.Item key="overview">{t('Overview')}</TabList.Item>
                   <TabList.Item key="telemetry">{t('Telemetry')}</TabList.Item>
@@ -208,33 +211,23 @@ function InboxIssuePreviewContent({group, project, event}: InboxIssueSectionProp
 
 function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps) {
   const impact = useAssessedImpact(group);
-  const {userParticipants, teamParticipants} = useMemo(
-    () => ({
-      userParticipants: group.participants.filter(
-        (p): p is UserParticipant => p.type === 'user'
-      ),
-      teamParticipants: group.participants.filter(
-        (p): p is TeamParticipant => p.type === 'team'
-      ),
-    }),
-    [group.participants]
-  );
-  const hasParticipants = userParticipants.length > 0 || teamParticipants.length > 0;
+  const people = useIssuePeople(group);
 
   return (
     <Fragment>
       <GroupEntityHeader group={group} project={project} linkTitle />
-      <Flex justify="between" align="center" gap="md" wrap="wrap" padding="lg xl md">
+      <Flex
+        justify="between"
+        align="center"
+        gap="md"
+        wrap="wrap"
+        padding="lg xl md"
+        background="primary"
+      >
         <GroupActions group={group} project={project} event={event ?? null} />
         <Flex align="center" gap="md">
           {impact && <ImpactBadge impact={impact} group={group} hovercard />}
-          {hasParticipants && (
-            <ParticipantList
-              users={userParticipants}
-              teams={teamParticipants}
-              hideTimestamp
-            />
-          )}
+          {people && <IssuePeopleHovercard {...people} />}
         </Flex>
       </Flex>
     </Fragment>
@@ -252,7 +245,11 @@ function InboxIssueOverview({
 
   return (
     <IssueDetailsContextProvider scrollContext="pane">
-      <Grid flex={1} columns={{zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 300px'}}>
+      <Grid
+        flex={1}
+        columns={{zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 300px'}}
+        background="primary"
+      >
         <Stack gap="xl" padding="lg xl" minWidth={0}>
           <ErrorBoundary mini>
             <InboxIssueKeyTelemetry
@@ -279,6 +276,7 @@ function InboxIssueOverview({
         <Container
           as="aside"
           aria-label={t('Issue overview')}
+          background="primary"
           padding="lg xl"
           borderLeftColor={{zero: 'none', xl: 'primary'}}
           borderTopColor={{zero: 'primary', xl: 'none'}}
@@ -560,7 +558,8 @@ function InboxIssueTelemetry({group, project, event}: InboxIssueSectionProps) {
           showSidebarToggle={false}
         />
         <Container padding="lg xl">
-          <GroupEventDetails />
+          {/* Retrying the preview's 404 here would make its loading spinner unmount this tab again. */}
+          <GroupEventDetails retryOnMount={false} />
         </Container>
       </Stack>
     </IssueDetailsContextProvider>

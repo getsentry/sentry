@@ -3,7 +3,7 @@ from typing import Any
 from unittest import mock
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 from django.test import override_settings
 from urllib3.exceptions import TimeoutError as Urllib3TimeoutError
 from urllib3.response import HTTPResponse

@@ -161,7 +161,7 @@ describe('AddToStartupProgramAction', () => {
 
     const creditInput = await screen.findByRole('spinbutton', {name: 'Credit Amount'});
     await userEvent.clear(creditInput);
-    await userEvent.type(creditInput, '100');
+    await userEvent.type(creditInput, '19.99');
 
     await userEvent.type(screen.getByRole('textbox', {name: 'Ticket URL'}), url);
 
@@ -182,7 +182,7 @@ describe('AddToStartupProgramAction', () => {
         `/_admin/customers/${organization.slug}/balance-changes/`,
         expect.objectContaining({
           method: 'POST',
-          data: {creditAmount: 10000, ticketUrl: url, notes: 'custom note'},
+          data: {creditAmount: 1999, ticketUrl: url, notes: 'custom note'},
         })
       );
     });
@@ -263,5 +263,24 @@ describe('AddToStartupProgramAction', () => {
     const {waitForModalToHide} = renderGlobalModal();
     await userEvent.click(await screen.findByRole('button', {name: 'Cancel'}));
     await waitForModalToHide();
+  });
+
+  it('rejects a ticket URL that is not http or https', async () => {
+    const submitMock = MockApiClient.addMockResponse({
+      url: `/_admin/customers/${organization.slug}/balance-changes/`,
+      method: 'POST',
+    });
+
+    triggerAddToStartupProgramModal(modalProps);
+    renderGlobalModal();
+
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Ticket URL'}),
+      'ttp://example.com'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+
+    expect(await screen.findByText('Invalid ticket URL')).toBeInTheDocument();
+    expect(submitMock).not.toHaveBeenCalled();
   });
 });

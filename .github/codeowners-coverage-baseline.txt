@@ -1445,8 +1445,6 @@ static/gsAdmin/utils.tsx
 static/gsAdmin/views/beaconDetails.tsx
 static/gsAdmin/views/beacons.tsx
 static/gsAdmin/views/billingAdmins.tsx
-static/gsAdmin/views/billingPlans.spec.tsx
-static/gsAdmin/views/billingPlans.tsx
 static/gsAdmin/views/broadcastDetails.spec.tsx
 static/gsAdmin/views/broadcastDetails.tsx
 static/gsAdmin/views/broadcasts.spec.tsx

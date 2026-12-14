@@ -32,5 +32,5 @@ export function TrialBadge({subscription, organization}: Props) {
 }
 
 const TrialText = styled('span')`
-  font-weight: 400;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
 `;

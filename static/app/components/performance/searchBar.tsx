@@ -1,7 +1,7 @@
-import {useCallback, useMemo, useRef, useState} from 'react';
-import styled from '@emotion/styled';
-import debounce from 'lodash/debounce';
+import {useCallback, useRef, useState} from 'react';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 
+import {Container} from '@sentry/scraps/layout';
 import {useOnClickOutside} from '@sentry/scraps/useOnClickOutside';
 
 import {SearchBar as BaseSearchBar} from 'sentry/components/searchBar';
@@ -175,70 +175,61 @@ export function SearchBar(props: SearchBarProps) {
     ]
   );
 
-  const getSuggestedTransactions = useMemo(
-    () =>
-      debounce(
-        async query => {
-          try {
-            setLoading(true);
-            const conditions = new MutableSearch('');
-            conditions.addFilterValues(
-              'transaction',
-              [wrapQueryInWildcards(query)],
-              false
-            );
-            conditions.addFilterValues('event.type', ['transaction']);
+  const getSuggestedTransactions = useDebouncedCallback(
+    async (query: string) => {
+      try {
+        setLoading(true);
+        const conditions = new MutableSearch('');
+        conditions.addFilterValues('transaction', [wrapQueryInWildcards(query)], false);
+        conditions.addFilterValues('event.type', ['transaction']);
 
-            // clear any active requests
-            if (Object.keys(api.activeRequests).length) {
-              api.clear();
-            }
-            const parsedPeriodHours = eventView.statsPeriod
-              ? parsePeriodToHours(eventView.statsPeriod)
-              : 0;
-            const parsedDefaultHours = parsePeriodToHours(TRANSACTION_SEARCH_PERIOD);
+        // clear any active requests
+        if (Object.keys(api.activeRequests).length) {
+          api.clear();
+        }
+        const parsedPeriodHours = eventView.statsPeriod
+          ? parsePeriodToHours(eventView.statsPeriod)
+          : 0;
+        const parsedDefaultHours = parsePeriodToHours(TRANSACTION_SEARCH_PERIOD);
 
-            const statsPeriod =
-              parsedDefaultHours > parsedPeriodHours
-                ? TRANSACTION_SEARCH_PERIOD
-                : eventView.statsPeriod;
+        const statsPeriod =
+          parsedDefaultHours > parsedPeriodHours
+            ? TRANSACTION_SEARCH_PERIOD
+            : eventView.statsPeriod;
 
-            const [results] = await doDiscoverQuery<{data: DataItem[]}>(api, url, {
-              field: ['transaction', 'project_id', 'count()'],
-              project: (eventView.project as Array<Readonly<number>>)?.map(String),
-              sort: '-count()',
-              query: conditions.formatString(),
-              statsPeriod,
-              referrer: 'api.insights.transaction-name-search-bar',
+        const [results] = await doDiscoverQuery<{data: DataItem[]}>(api, url, {
+          field: ['transaction', 'project_id', 'count()'],
+          project: (eventView.project as Array<Readonly<number>>)?.map(String),
+          sort: '-count()',
+          query: conditions.formatString(),
+          statsPeriod,
+          referrer: 'api.insights.transaction-name-search-bar',
+        });
+
+        const parsedResults = results.data.reduce(
+          (searchGroup: SearchGroup, item) => {
+            searchGroup.children.push({
+              value: encodeItemToValue(item),
+              title: item.transaction,
+              type: ItemType.LINK,
+              desc: '',
             });
+            return searchGroup;
+          },
+          {title: 'All Transactions', children: [], icon: null, type: 'header'}
+        );
 
-            const parsedResults = results.data.reduce(
-              (searchGroup: SearchGroup, item) => {
-                searchGroup.children.push({
-                  value: encodeItemToValue(item),
-                  title: item.transaction,
-                  type: ItemType.LINK,
-                  desc: '',
-                });
-                return searchGroup;
-              },
-              {title: 'All Transactions', children: [], icon: null, type: 'header'}
-            );
+        setHighlightedItemIndex(-1);
 
-            setHighlightedItemIndex(-1);
-
-            setSearchResults([parsedResults]);
-          } catch (_) {
-            throw new Error('Unable to fetch event field values');
-            // oxlint-disable-next-line react/todo
-          } finally {
-            setLoading(false);
-          }
-        },
-        DEFAULT_DEBOUNCE_DURATION,
-        {leading: true}
-      ),
-    [api, url, eventView.statsPeriod, eventView.project]
+        setSearchResults([parsedResults]);
+      } catch (_) {
+        throw new Error('Unable to fetch event field values');
+        // oxlint-disable-next-line react/todo
+      } finally {
+        setLoading(false);
+      }
+    },
+    {wait: DEFAULT_DEBOUNCE_DURATION, leading: true}
   );
 
   const handleSearchChange = useCallback(
@@ -274,6 +265,7 @@ export function SearchBar(props: SearchBarProps) {
     <Container
       className={className || ''}
       data-test-id="transaction-search-bar"
+      position="relative"
       ref={containerRef}
     >
       <BaseSearchBar
@@ -327,7 +319,3 @@ export const wrapQueryInWildcards = (query: string) => {
 
   return query;
 };
-
-const Container = styled('div')`
-  position: relative;
-`;

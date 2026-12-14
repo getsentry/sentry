@@ -2,6 +2,7 @@ import type {Ref} from 'react';
 
 import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -10,7 +11,6 @@ import {
   getImageAddress,
 } from 'sentry/components/events/interfaces/debugMeta/utils';
 import {NotAvailable} from 'sentry/components/notAvailable';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {ImageWithCombinedStatus} from 'sentry/types/debugImage';
 
@@ -31,11 +31,11 @@ export function DebugImage({image, onOpenImageDetailsModal, ...rowProps}: Props)
   const imageAddress = getImageAddress(image);
 
   return (
-    <SimpleTable.Row {...rowProps}>
-      <SimpleTable.RowCell>
+    <Table.Row {...rowProps}>
+      <Table.RowCell>
         <Status status={status} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Stack minWidth="0" overflow="hidden">
           <Text ellipsis>
             {codeFilename && <Tooltip title={code_file}>{codeFilename}</Tooltip>}
@@ -49,19 +49,19 @@ export function DebugImage({image, onOpenImageDetailsModal, ...rowProps}: Props)
             </Text>
           )}
         </Stack>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         {unwind_status || debug_status ? (
           <Processings unwind_status={unwind_status} debug_status={debug_status} />
         ) : (
           <NotAvailable />
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         <Button size="xs" onClick={() => onOpenImageDetailsModal(image)}>
           {t('View')}
         </Button>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

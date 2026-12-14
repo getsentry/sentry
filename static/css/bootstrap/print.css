@@ -71,22 +71,4 @@
   h3 {
     page-break-after: avoid;
   }
-
-  /*
-  // Bootstrap specific changes start
-
-  // Bootstrap components
-  */
-  .label {
-    border: 1px solid #000;
-  }
-
-  .table {
-    border-collapse: collapse !important;
-
-    td,
-    th {
-      background-color: #fff !important;
-    }
-  }
 }

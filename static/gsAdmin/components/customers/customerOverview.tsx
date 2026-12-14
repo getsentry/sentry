@@ -1,6 +1,6 @@
 import {Fragment} from 'react';
+import type {UseMutationResult} from '@tanstack/react-query';
 import {useQuery} from '@tanstack/react-query';
-import upperFirst from 'lodash/upperFirst';
 import moment from 'moment-timezone';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -9,18 +9,20 @@ import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {openModal} from '@sentry/scraps/modal';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getLocalities} from 'sentry/utils/cells';
 import {defined} from 'sentry/utils/defined';
+import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
+import {upperFirst} from 'sentry/utils/string/upperFirst';
 
-import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 import {ChangeContractEndDateAction} from 'admin/components/changeContractEndDateAction';
 import {CustomerContact} from 'admin/components/customerContact';
 import {CustomerStatus} from 'admin/components/customerStatus';
@@ -63,9 +65,12 @@ import {formatCurrency} from 'getsentry/utils/formatCurrency';
 import {getCountryByCode} from 'getsentry/utils/ISO3166codes';
 import {titleCase} from 'getsentry/utils/titleCase';
 
-type CustomerUpdateAction = (data: Record<string, unknown>) => Promise<unknown>;
+type UpdateMutation = Pick<
+  UseMutationResult<unknown, RequestError, Record<string, unknown>>,
+  'mutate' | 'mutateAsync'
+>;
 
-type SubscriptionSummaryProps = {customer: Subscription; onAction: CustomerUpdateAction};
+type SubscriptionSummaryProps = {customer: Subscription; updateMutation: UpdateMutation};
 
 function SoftCapTypeDetail({
   categories,
@@ -101,7 +106,7 @@ function SoftCapTypeDetail({
   return <Fragment>{softCapTypes.length ? softCapTypes : <Text>None</Text>}</Fragment>;
 }
 
-function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
+function SubscriptionSummary({customer, updateMutation}: SubscriptionSummaryProps) {
   return (
     <Container>
       <DescriptionList gap="md">
@@ -115,13 +120,13 @@ function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
           )}
         </DetailLabel>
         {customer.billingPeriodStart && (
-          <DetailLabel title="Contract Period">
+          <DetailLabel title="Billing Period">
             {`${moment(customer.billingPeriodStart).format('ll')} › `}
             {(customer.billingInterval === 'annual' &&
               customer.type === BillingType.INVOICED && (
                 <ChangeContractEndDateAction
                   contractPeriodEnd={customer.billingPeriodEnd}
-                  onAction={onAction}
+                  onAction={updateMutation.mutateAsync}
                 />
               )) ||
               moment(customer.billingPeriodEnd).format('ll')}
@@ -468,8 +473,8 @@ function OnDemandSummary({customer}: OnDemandSummaryProps) {
 
 type Props = {
   customer: Subscription;
-  onAction: CustomerUpdateAction;
   organization: Organization;
+  updateMutation: UpdateMutation;
 };
 
 function isWithinAcceptedMargin(
@@ -579,15 +584,15 @@ function TrialManagementActions({
   category,
   apiName,
   customer,
-  onAction,
+  updateMutation,
   trialName,
   isAdminOnly = false,
 }: {
   apiName: string;
   category: DataCategory;
   customer: Subscription;
-  onAction: (data: Record<string, unknown>) => void;
   trialName: string;
+  updateMutation: UpdateMutation;
   isAdminOnly?: boolean;
 }) {
   const formattedApiName = upperFirst(apiName);
@@ -623,19 +628,15 @@ function TrialManagementActions({
     if (!activeProductTrial) {
       return;
     }
-    openAdminConfirmModal({
-      header: <h4>Extend {formattedTrialName} Trial</h4>,
-      confirmText: 'Extend Trial',
-      renderModalSpecificContent: deps => (
-        <ExtendProductTrialAction
-          activeProductTrial={activeProductTrial}
-          apiName={apiName}
-          trialName={formattedTrialName}
-          {...deps}
-        />
-      ),
-      onConfirm: onAction,
-    });
+    openModal(deps => (
+      <ExtendProductTrialAction
+        {...deps}
+        activeProductTrial={activeProductTrial}
+        apiName={apiName}
+        trialName={formattedTrialName}
+        onConfirm={updateMutation.mutateAsync}
+      />
+    ));
   };
 
   return (
@@ -661,7 +662,9 @@ function TrialManagementActions({
         <Flex align="center" wrap="wrap" gap="md">
           <Button
             size="xs"
-            onClick={() => onAction({[`allowTrial${formattedApiName}`]: true})}
+            onClick={() =>
+              updateMutation.mutate({[`allowTrial${formattedApiName}`]: true})
+            }
             disabled={!hasUsedProductTrial || hasActiveProductTrial}
             tooltipProps={{
               title: hasActiveProductTrial
@@ -677,7 +680,9 @@ function TrialManagementActions({
           </Button>
           <Button
             size="xs"
-            onClick={() => onAction({[`startTrial${formattedApiName}`]: true})}
+            onClick={() =>
+              updateMutation.mutate({[`startTrial${formattedApiName}`]: true})
+            }
             disabled={
               blockEnterpriseNonSeerStart || hasActiveProductTrial || hasUsedProductTrial
             }
@@ -695,7 +700,9 @@ function TrialManagementActions({
           </Button>
           <Button
             size="xs"
-            onClick={() => onAction({[`stopTrial${formattedApiName}`]: true})}
+            onClick={() =>
+              updateMutation.mutate({[`stopTrial${formattedApiName}`]: true})
+            }
             disabled={!hasActiveProductTrial || lessThanOneDayLeft}
             tooltipProps={{
               title: lessThanOneDayLeft
@@ -725,13 +732,7 @@ function TrialManagementActions({
   );
 }
 
-export function CustomerOverview({customer, onAction, organization}: Props) {
-  const runAction = (data: Record<string, unknown>) => {
-    onAction(data).catch(() => {
-      // The mutation's onError callback surfaces the failure to the user.
-    });
-  };
-
+export function CustomerOverview({customer, updateMutation, organization}: Props) {
   let orgUrl = `/organizations/${organization.slug}/issues/`;
   const configFeatures = ConfigStore.get('features');
   if (configFeatures.has('system:multi-region')) {
@@ -777,9 +778,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
   );
 
   const updateCustomerStatus = (action: string) => {
-    const data = {[action]: true};
-
-    runAction(data);
+    updateMutation.mutate({[action]: true});
   };
 
   return (
@@ -805,7 +804,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
         </DescriptionList>
 
         <DetailsHeading>Subscription</DetailsHeading>
-        <SubscriptionSummary customer={customer} onAction={onAction} />
+        <SubscriptionSummary customer={customer} updateMutation={updateMutation} />
         <ReservedData customer={customer} />
         <ReservedBudgetsData customer={customer} />
         <DetailsHeading>PCSS</DetailsHeading>
@@ -860,9 +859,6 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
           </DetailLabel>
           <DetailLabel title="Payment Source">
             {customer.paymentSource ? `··· ${customer.paymentSource.last4}` : 'n/a'}{' '}
-          </DetailLabel>
-          <DetailLabel title="Dynamic Sampling Mode">
-            {organization.samplingMode ?? 'n/a'}
           </DetailLabel>
           <DynamicSampling organization={organization} />
         </DescriptionList>
@@ -989,7 +985,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
                     category={categoryInfo.plural}
                     apiName={categoryInfo.plural}
                     customer={customer}
-                    onAction={runAction}
+                    updateMutation={updateMutation}
                     trialName={categoryName}
                     isAdminOnly={!!categoryInfo.adminOnlyProductTrialFeature}
                   />
@@ -1004,7 +1000,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
                       category={category}
                       apiName={addOn.apiName}
                       customer={customer}
-                      onAction={runAction}
+                      updateMutation={updateMutation}
                       trialName={
                         addOn.apiName === AddOnCategory.LEGACY_SEER
                           ? addOn.productName + ' (Legacy)'
@@ -1020,7 +1016,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
         )}
         <Fragment>
           <DetailsHeading>Retention Settings</DetailsHeading>
-          <SimpleTable
+          <Table
             aria-label="Retention Settings"
             columns={[
               {key: 'category', width: '1fr'},
@@ -1028,41 +1024,41 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
               {key: 'downsampled', width: '1fr'},
             ]}
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>Category</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>Standard</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>
+              <Table.HeaderRow>
+                <Table.HeaderCell>Category</Table.HeaderCell>
+                <Table.HeaderCell>Standard</Table.HeaderCell>
+                <Table.HeaderCell>
                   <InfoText
                     variant="inherit"
                     title="Null means use the Downsample default"
                   >
                     Downsampled
                   </InfoText>
-                </SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
+                </Table.HeaderCell>
+              </Table.HeaderRow>
             }
           >
             {sortCategories(customer.categories || {})
               .filter(bmh => RETENTION_SETTINGS_CATEGORIES.has(bmh.category))
               .map(bmh => (
-                <SimpleTable.Row key={bmh.category}>
-                  <SimpleTable.RowCell>
+                <Table.Row key={bmh.category}>
+                  <Table.RowCell>
                     {getPlanCategoryName({
                       plan: customer.planDetails,
                       category: bmh.category,
                     })}
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  </Table.RowCell>
+                  <Table.RowCell>
                     {bmh.retention?.standard === null ? 'null' : bmh.retention?.standard}
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  </Table.RowCell>
+                  <Table.RowCell>
                     {bmh.retention?.downsampled === null
                       ? 'null'
                       : bmh.retention?.downsampled}
-                  </SimpleTable.RowCell>
-                </SimpleTable.Row>
+                  </Table.RowCell>
+                </Table.Row>
               ))}
-          </SimpleTable>
+          </Table>
         </Fragment>
         <SeerPlanSummary customer={customer} />
       </Container>

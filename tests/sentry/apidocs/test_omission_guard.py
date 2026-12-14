@@ -18,7 +18,7 @@ from sentry.api.base import Endpoint
 from sentry.api.serializers.base import Serializer as ResponseSerializer
 from sentry.apidocs.hooks import CustomGenerator
 from sentry.apidocs.omission_guard import omissions_disabled
-from sentry.apidocs.omissions import sentry_schema_serializer
+from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
 from sentry.apidocs.spectacular_ports import resolve_type_hint
 from sentry.apidocs.utils import SentryApiBuildError
 from sentry.conf.server import custom_parameter_sort
@@ -32,7 +32,11 @@ Hook = Callable[..., Any]
         "kind.internal": "Internal.",
         "mode.legacy": "Send mode explicitly.",
     },
-    deprecate={"old_name": "Use name."},
+    deprecate={
+        "old_name": DeprecatedField(
+            "Going away.", replacement=None, no_replacement_reason="Nothing replaces it."
+        )
+    },
 )
 class GuardedParams(serializers.Serializer):
     kind = serializers.ChoiceField(choices=("public", "internal"), help_text="Kind.")
@@ -244,7 +248,15 @@ class NestedShape(serializers.Serializer):
     token = serializers.CharField(help_text="Token.")
 
 
-@sentry_schema_serializer(deprecate={"shape": "Use token directly."})
+@sentry_schema_serializer(
+    deprecate={
+        "shape": DeprecatedField(
+            "Going away.",
+            replacement=None,
+            no_replacement_reason="Nothing replaces it.",
+        )
+    }
+)
 class DeprecatedNestedBody(serializers.Serializer):
     # No help_text: a bare $ref, which only the deprecated build wraps in allOf.
     shape = NestedShape()
@@ -362,7 +374,7 @@ def test_a_typed_dict_omission_that_changes_a_sibling_field_fails_the_build() ->
     assert "name" in str(exc.value)
 
 
-@sentry_schema_serializer(deprecate={"legacy": "Use name."})
+@sentry_schema_serializer(deprecate={"legacy": DeprecatedField("Use name.", replacement="name")})
 class DeprecatingItemBase(TypedDict):
     name: str
     legacy: str
@@ -429,13 +441,13 @@ def test_a_typed_dict_deprecation_that_changes_a_sibling_field_fails_the_build()
     assert "name" in str(exc.value)
 
 
-@sentry_schema_serializer(deprecate={"child": "Use name."})
+@sentry_schema_serializer(deprecate={"child": DeprecatedField("Use name.", replacement="name")})
 class DeprecatesAnOmittingChild(TypedDict):
     name: str
     child: GuardedItem
 
 
-@sentry_schema_serializer(deprecate={"child": "Use name."})
+@sentry_schema_serializer(deprecate={"child": DeprecatedField("Use name.", replacement="name")})
 class DeprecatesADeprecatingChild(TypedDict):
     name: str
     child: DeprecatingItem

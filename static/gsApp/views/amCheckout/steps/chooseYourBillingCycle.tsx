@@ -51,7 +51,6 @@ export function ChooseYourBillingCycle({
           const priceAfterDiscount = utils.getReservedPriceCents({
             plan,
             reserved: formData.reserved,
-            addOns: formData.addOns,
           });
           const formattedPriceAfterDiscount = formatPrice({cents: priceAfterDiscount});
 
