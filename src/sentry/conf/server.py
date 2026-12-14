@@ -2316,7 +2316,7 @@ SENTRY_SCOPE_SETS = (
         ("service_account:read", "Read access to service accounts."),
     ),
     (
-        ("inbox:write", "Mark, restore, and remove items in your personal inbox."),
+        ("inbox:write", "Archive or unarchive inbox items and mark them as read or unread."),
         ("inbox:read", "View items and activity in your personal inbox."),
     ),
     (
