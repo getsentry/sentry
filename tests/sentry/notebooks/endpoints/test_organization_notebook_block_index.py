@@ -205,7 +205,9 @@ class NotebookProducerBlockTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()
         service_account = self.create_service_account(
-            organization=self.organization, scope_list=["org:read"], all_projects=True
+            organization=self.organization,
+            scope_list=["org:read", "seer:write"],
+            all_projects=True,
         )
         self.client.credentials(
             HTTP_X_VIEWER_CONTEXT=encode_viewer_context(
@@ -731,7 +733,7 @@ class NotebookProducerBlockTest(APITestCase):
         token, _ = agent_token.encode_agent_token(
             user_id=self.user.id,
             organization_id=self.organization.id,
-            scopes=["org:read"],
+            scopes=["org:read", "seer:write"],
             session_id="notebook-producer",
         )
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
