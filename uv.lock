@@ -1045,10 +1045,10 @@ wheels = [
 
 [[package]]
 name = "inflection"
-version = "0.5.1"
+version = "0.6.1"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/inflection-0.5.1-py2.py3-none-any.whl", hash = "sha256:f38b2b640938a4f35ade69ac3d053042959b62a0f1076a5bbaa1b9526605a8a2" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/inflection-0.6.1-py3-none-any.whl", hash = "sha256:5e42274ef4b166485d216e58972a06fd4e99bfcc6b4de24ae3ae00d7b0b033c3" },
 ]
 
 [[package]]
