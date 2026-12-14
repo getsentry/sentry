@@ -68,7 +68,7 @@ import {
 import {TracePreferencesDropdown} from './tracePreferencesDropdown';
 import {TraceResetZoomButton} from './traceResetZoomButton';
 import type {TraceReducer} from './traceState';
-import {TraceWaterfallState} from './traceWaterfallState';
+import {LARGE_TRACE_SPANS_COUNT, TraceWaterfallState} from './traceWaterfallState';
 import {traceGridCssVariables} from './traceWaterfallStyles';
 import {useDividerResizeSync} from './useDividerResizeSync';
 import {useTraceOnLoad} from './useTraceOnLoad';
@@ -871,6 +871,12 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
             props.tree.type === 'trace' &&
             onLoadScrollStatus === 'success' && (
               <TraceExpandCollapseAllButtons
+                disabled={
+                  Math.max(
+                    props.meta.data?.spansCount ?? 0,
+                    props.tree.eap_spans_count
+                  ) >= LARGE_TRACE_SPANS_COUNT
+                }
                 onExpandAll={onExpandAll}
                 onCollapseAll={onCollapseAll}
               />

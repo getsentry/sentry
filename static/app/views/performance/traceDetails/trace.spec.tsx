@@ -1308,6 +1308,43 @@ describe('trace view', () => {
       expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
     });
 
+    it('disables expand and collapse all on traces with 100K or more spans', async () => {
+      mockExpandCollapseTrace();
+      mockTraceMetaResponse({
+        body: {
+          errorsCount: 0,
+          logsCount: 0,
+          metricsCount: 0,
+          performanceIssuesCount: 0,
+          spansCount: 100_000,
+          spansCountMap: {},
+          uptimeCount: 0,
+        },
+      });
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      expect(await waterfall.findByText('second transaction')).toBeInTheDocument();
+
+      const expandAll = await screen.findByRole('button', {name: 'Expand All'});
+      expect(expandAll).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('button', {name: 'Collapse All'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+
+      await userEvent.hover(expandAll);
+      expect(
+        await screen.findByText(
+          'This trace has too many spans to expand or collapse all at once. Expand rows one at a time instead.'
+        )
+      ).toBeInTheDocument();
+
+      await userEvent.click(expandAll);
+      expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
+    });
+
     it('clears the search on collapse all', async () => {
       mockExpandCollapseTrace();
 
