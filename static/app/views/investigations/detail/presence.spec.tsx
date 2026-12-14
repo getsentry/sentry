@@ -1,7 +1,7 @@
 import {MemberFixture} from 'sentry-fixture/member';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {useInvestigationViewers} from './presence';
 
@@ -113,7 +113,7 @@ describe('useInvestigationViewers', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(true));
     expect(result.current.users).toEqual([]);
-    act(() => releaseMembers());
+    releaseMembers();
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.users.map(user => user.name)).toEqual(['Alice Smith']);
   });

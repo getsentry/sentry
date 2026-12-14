@@ -4,7 +4,6 @@ import {TeamFixture} from 'sentry-fixture/team';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {
-  act,
   render,
   renderGlobalModal,
   screen,
@@ -49,6 +48,8 @@ async function findEditor(name: string) {
 
 describe('InvestigationActivity', () => {
   beforeEach(() => {
+    // jsdom has no scrollIntoView. A fresh mock per test keeps a test's calls from reaching the next one.
+    Element.prototype.scrollIntoView = jest.fn();
     MockApiClient.addMockResponse({url: detailUrl, body: InvestigationDetailFixture()});
     MockApiClient.addMockResponse({url: `${detailUrl}comment-counts/`, body: {}});
     MockApiClient.addMockResponse({
@@ -472,7 +473,7 @@ describe('InvestigationActivity', () => {
     expect(within(stats).queryByText('Comments')).not.toBeInTheDocument();
     expect(within(stats).queryByRole('link', {name: '0'})).not.toBeInTheDocument();
 
-    act(() => releaseComments());
+    releaseComments();
     expect(await within(stats).findByRole('link', {name: '1'})).toBeInTheDocument();
   });
 
@@ -501,24 +502,20 @@ describe('InvestigationActivity', () => {
     });
     const scrollIntoView = jest.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
-    try {
-      const {router} = renderPage();
+    const {router} = renderPage();
 
-      await userEvent.click(
-        await within(
-          await screen.findByRole('list', {name: 'Investigation stats'})
-        ).findByRole('link', {name: '1'})
-      );
+    await userEvent.click(
+      await within(
+        await screen.findByRole('list', {name: 'Investigation stats'})
+      ).findByRole('link', {name: '1'})
+    );
 
-      expect(scrollIntoView).toHaveBeenCalledTimes(1);
-      expect(scrollIntoView.mock.contexts[0]).toHaveAttribute(
-        'id',
-        'investigation-activity'
-      );
-      expect(router.location.hash).toBe('');
-    } finally {
-      delete (Element.prototype as Partial<Element>).scrollIntoView;
-    }
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.contexts[0]).toHaveAttribute(
+      'id',
+      'investigation-activity'
+    );
+    expect(router.location.hash).toBe('');
   });
 
   it('hides the comment count on an archived investigation without comments', async () => {
