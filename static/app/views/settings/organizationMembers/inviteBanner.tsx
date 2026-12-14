@@ -27,7 +27,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {promptIsDismissed} from 'sentry/utils/promptIsDismissed';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {TopBar} from 'sentry/views/navigation/topBar';
 
 const MAX_MEMBERS_TO_SHOW = 5;
 
@@ -154,60 +153,53 @@ export function InviteBanner({allowedRoles, onSendInvite, onModalClose}: Props) 
   };
 
   return (
-    <Fragment>
-      {/* this is temporary to collect feedback about the banner */}
-      <TopBar.Slot
-        name="feedback"
-        feedbackOptions={{tags: {'feedback.source': 'github_invite_banner'}}}
-      />
-      <StyledCard>
-        <Flex justify="between">
-          <Stack>
-            <CardTitle>{t('Bring your full GitHub team on board in Sentry')}</CardTitle>
-            <Subtitle>
-              {tct('[missingMemberCount] missing members', {
-                missingMemberCount: missingMembers.length,
-              })}
-              <InfoTip
-                title={t(
-                  "Based on the last 30 days of GitHub commit data, there are team members committing code to Sentry projects that aren't in your Sentry organization"
-                )}
-                size="xs"
-              />
-            </Subtitle>
-          </Stack>
-          <Grid flow="column" align="center" gap="md">
-            <Button
-              variant="primary"
-              size="xs"
-              onClick={openInviteModal}
-              analyticsEventName="Github Invite Banner: View All"
-              analyticsEventKey="github_invite_banner.view_all"
-            >
-              {t('View All')}
-            </Button>
-            <DropdownMenu
-              items={menuItems}
-              trigger={triggerProps => (
-                <OverlayTrigger.IconButton
-                  {...triggerProps}
-                  size="xs"
-                  icon={<IconEllipsis direction="down" size="sm" />}
-                  aria-label={t('Actions')}
-                />
+    <StyledCard>
+      <Flex justify="between">
+        <Stack>
+          <CardTitle>{t('Bring your full GitHub team on board in Sentry')}</CardTitle>
+          <Subtitle>
+            {tct('[missingMemberCount] missing members', {
+              missingMemberCount: missingMembers.length,
+            })}
+            <InfoTip
+              title={t(
+                "Based on the last 30 days of GitHub commit data, there are team members committing code to Sentry projects that aren't in your Sentry organization"
               )}
+              size="xs"
             />
-          </Grid>
-        </Flex>
-        <Carousel>
-          <MemberCards
-            missingMembers={missingMembers}
-            handleSendInvite={handleSendInvite}
-            openInviteModal={openInviteModal}
+          </Subtitle>
+        </Stack>
+        <Grid flow="column" align="center" gap="md">
+          <Button
+            variant="primary"
+            size="xs"
+            onClick={openInviteModal}
+            analyticsEventName="Github Invite Banner: View All"
+            analyticsEventKey="github_invite_banner.view_all"
+          >
+            {t('View All')}
+          </Button>
+          <DropdownMenu
+            items={menuItems}
+            trigger={triggerProps => (
+              <OverlayTrigger.IconButton
+                {...triggerProps}
+                size="xs"
+                icon={<IconEllipsis direction="down" size="sm" />}
+                aria-label={t('Actions')}
+              />
+            )}
           />
-        </Carousel>
-      </StyledCard>
-    </Fragment>
+        </Grid>
+      </Flex>
+      <Carousel>
+        <MemberCards
+          missingMembers={missingMembers}
+          handleSendInvite={handleSendInvite}
+          openInviteModal={openInviteModal}
+        />
+      </Carousel>
+    </StyledCard>
   );
 }
 
