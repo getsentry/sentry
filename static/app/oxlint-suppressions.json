@@ -2187,9 +2187,6 @@
   "views/investigations/detail/outline.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2}
   },
-  "views/investigations/detail/runTimer.spec.tsx": {
-    "@sentry/require-fake-timer-cleanup": {"count": 1}
-  },
   "views/investigations/hypotheses/hypothesisCard.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 4}
   },
@@ -2313,10 +2310,6 @@
   },
   "views/issueDetails/sidebar/metricDetectorTriggeredSection.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "views/issueDetails/sidebar/participantList.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2},
-    "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "views/issueDetails/sidebar/resources.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}

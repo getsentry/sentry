@@ -89,6 +89,7 @@ class InboxItemResponse(TypedDict):
         int, ApiDescription("The number of unread events currently available for the item")
     ]
     latestEvent: Annotated[InboxItemEventResponse, ApiDescription("The most recent event")]
+    isArchived: Annotated[bool, ApiDescription("Whether the item is archived")]
     isUnread: Annotated[bool, ApiDescription("Whether the item has unread activity")]
     lastActivityAt: Annotated[datetime, ApiDescription("When the item's latest activity occurred")]
     lastReadAt: Annotated[
@@ -97,7 +98,7 @@ class InboxItemResponse(TypedDict):
 
 
 class InboxCountResponse(TypedDict):
-    """Number of active inbox items matching the filters."""
+    """Number of inbox items matching the filters."""
 
     count: Annotated[int, ApiDescription("The number of inbox items matching the filters")]
 

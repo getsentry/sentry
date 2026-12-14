@@ -264,7 +264,6 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
     ),
   },
   browser_name: {
-    feature: 'inbound-filters-browser-condition',
     label: t('Browser'),
     placeholder: t('Glob pattern, e.g. Chrome*'),
     description: t(
@@ -273,7 +272,6 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
   },
   browser_version: {
     comparable: true,
-    feature: 'inbound-filters-browser-condition',
     label: t('Browser Version'),
     placeholder: t('Glob pattern, e.g. 120.*'),
     description: t(
