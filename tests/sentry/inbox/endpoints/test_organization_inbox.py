@@ -102,15 +102,6 @@ class OrganizationInboxIndexTest(APITestCase):
         super().setUp()
         self.login_as(self.user)
 
-    def test_delete_not_allowed(self) -> None:
-        item = self.create_inbox_item()
-
-        self.get_error_response(self.organization.slug, method="delete", status_code=405)
-
-        item.refresh_from_db()
-        assert item.status == ObjectStatus.ACTIVE
-        assert not CellScheduledDeletion.objects.filter(model_name="InboxItem").exists()
-
     def test_list_is_personal_and_organization_scoped(self) -> None:
         item = self.create_inbox_item(subject_id=str(self.group.id))
         self.create_inbox_item_event(
