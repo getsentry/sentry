@@ -161,15 +161,15 @@ def _build_events_request(
     if dataset == SupportedTraceItemType.SPANS:
         params["sampling"] = "NORMAL"
 
-    data_request = get_display_type_config(display_type).data_request
-    if data_request == "table":
+    config = get_display_type_config(display_type)
+    if config.uses_table_data:
         params["field"] = [*query.columns, *query.aggregates]
         params["per_page"] = 1
         if query.orderby:
             params["sort"] = query.orderby
         return "events", params
 
-    if data_request == "timeseries":
+    if config.needs_interval:
         params["yAxis"] = query.aggregates
         params["interval"] = DRY_RUN_INTERVAL
         if query.columns:
@@ -194,7 +194,7 @@ def _build_widget_request(
     display_type = DashboardWidgetDisplayTypes.get_id_for_type_name(widget.display_type)
     widget_type = DashboardWidgetTypes.get_id_for_type_name(widget.widget_type or "")
     if widget_type == DashboardWidgetTypes.ISSUE:
-        if get_display_type_config(display_type).data_request == "timeseries":
+        if get_display_type_config(display_type).needs_interval:
             # issues-timeseries ignores the search conditions, so a filter the issues
             # endpoint rejects can't break the chart and must not be reported.
             return "issues-timeseries", {

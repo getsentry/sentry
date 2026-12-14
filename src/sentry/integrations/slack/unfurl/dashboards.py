@@ -139,7 +139,7 @@ def _unfurl_dashboards(
 
         # Other display types (table, big number, text, etc.) are not supported
         # for unfurl yet.
-        if get_display_type_config(widget.display_type).data_request != "timeseries":
+        if not get_display_type_config(widget.display_type).needs_interval:
             continue
 
         per_query_params = build_widget_timeseries_params(widget, args["query"])

@@ -24,7 +24,6 @@ from sentry.issues.issue_search import parse_search_query
 from sentry.models.dashboard import Dashboard
 from sentry.models.dashboard_permissions import DashboardPermissions
 from sentry.models.dashboard_widget import (
-    DISPLAY_TYPE_CONFIG,
     DashboardFieldLink,
     DashboardWidget,
     DashboardWidgetDisplayTypes,
@@ -32,7 +31,6 @@ from sentry.models.dashboard_widget import (
     DashboardWidgetQuery,
     DashboardWidgetTypes,
     DatasetSourcesTypes,
-    get_dataset_config,
     get_display_type_config,
 )
 from sentry.models.project import Project
@@ -129,18 +127,94 @@ MAX_WIDGET_DESCRIPTION_LENGTH = 350
 MAX_TEXT_WIDGET_DESCRIPTION_LENGTH = 15_000
 
 
+_DEFAULT_CHART_AND_TABLE_TYPES: frozenset[int] = frozenset(
+    {
+        DashboardWidgetDisplayTypes.LINE_CHART,
+        DashboardWidgetDisplayTypes.AREA_CHART,
+        DashboardWidgetDisplayTypes.BAR_CHART,
+        DashboardWidgetDisplayTypes.TABLE,
+        DashboardWidgetDisplayTypes.BIG_NUMBER,
+        DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART,
+    }
+)
+
+
 @extend_schema_field(
     {
         "type": "string",
         "enum": [
             name
             for type_id, name in DashboardWidgetDisplayTypes.TYPES
-            if not DISPLAY_TYPE_CONFIG[type_id].internal
+            if not get_display_type_config(type_id).is_hidden
         ],
     }
 )
 class DisplayTypeField(serializers.ChoiceField):
     pass
+
+
+class DatasetConfig(TypedDict):
+    supported_display_types: frozenset[int]
+
+
+# Per-dataset config mirroring the frontend dataset configs
+# (``static/app/views/dashboards/datasetConfig/*.tsx``). A display type is
+# allowed for a widget_type iff it appears in ``supported_display_types`` here.
+DATASET_CONFIG: dict[int, DatasetConfig] = {
+    DashboardWidgetTypes.DISCOVER: {"supported_display_types": _DEFAULT_CHART_AND_TABLE_TYPES},
+    # ERROR_EVENTS is intentionally omitted: it's the ``create_widget`` default
+    # when a request omits widget_type, so any system display type a prebuilt
+    # config doesn't tag will land here. Without a config entry the validation
+    # falls through and lets the request pass.
+    DashboardWidgetTypes.TRANSACTION_LIKE: {
+        "supported_display_types": _DEFAULT_CHART_AND_TABLE_TYPES
+    },
+    DashboardWidgetTypes.RELEASE_HEALTH: {
+        "supported_display_types": _DEFAULT_CHART_AND_TABLE_TYPES
+    },
+    DashboardWidgetTypes.METRICS: {"supported_display_types": _DEFAULT_CHART_AND_TABLE_TYPES},
+    DashboardWidgetTypes.LOGS: {"supported_display_types": _DEFAULT_CHART_AND_TABLE_TYPES},
+    DashboardWidgetTypes.ISSUE: {
+        "supported_display_types": frozenset(
+            {
+                DashboardWidgetDisplayTypes.TABLE,
+                DashboardWidgetDisplayTypes.LINE_CHART,
+                DashboardWidgetDisplayTypes.AREA_CHART,
+                DashboardWidgetDisplayTypes.BAR_CHART,
+            }
+        )
+    },
+    DashboardWidgetTypes.SPANS: {
+        "supported_display_types": _DEFAULT_CHART_AND_TABLE_TYPES
+        | frozenset(
+            {
+                DashboardWidgetDisplayTypes.DETAILS,
+                DashboardWidgetDisplayTypes.SERVER_TREE,
+                # WHEEL is used by built-in performance-score widgets.
+                DashboardWidgetDisplayTypes.WHEEL,
+            }
+        )
+    },
+    DashboardWidgetTypes.TRACEMETRICS: {
+        "supported_display_types": frozenset(
+            {
+                DashboardWidgetDisplayTypes.LINE_CHART,
+                DashboardWidgetDisplayTypes.AREA_CHART,
+                DashboardWidgetDisplayTypes.BAR_CHART,
+                DashboardWidgetDisplayTypes.BIG_NUMBER,
+                DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART,
+                DashboardWidgetDisplayTypes.HEATMAP,
+                # WHEEL is used by built-in performance-score widgets.
+                DashboardWidgetDisplayTypes.WHEEL,
+            }
+        )
+    },
+    DashboardWidgetTypes.PREPROD_APP_SIZE: {
+        "supported_display_types": frozenset(
+            {DashboardWidgetDisplayTypes.LINE_CHART, DashboardWidgetDisplayTypes.BAR_CHART}
+        )
+    },
+}
 
 
 class BaseWidgetLayoutSerializer(CamelSnakeSerializer[Dashboard]):
@@ -552,11 +626,11 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         allow_null=True,
         help_text=(
             "Maximum number of series or rows the widget shows. Defaults to 5 on charts with "
-            f"group-by columns. At most {DISPLAY_TYPE_CONFIG[DashboardWidgetDisplayTypes.TABLE].max_limit} for "
+            f"group-by columns. At most {get_display_type_config(DashboardWidgetDisplayTypes.TABLE).max_limit} for "
             "tables, "
-            f"{DISPLAY_TYPE_CONFIG[DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART].max_limit} for "
+            f"{get_display_type_config(DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART).max_limit} for "
             "categorical bar charts, and "
-            f"{DISPLAY_TYPE_CONFIG[DashboardWidgetDisplayTypes.LINE_CHART].max_limit} for other charts."
+            f"{get_display_type_config(DashboardWidgetDisplayTypes.LINE_CHART).max_limit} for other charts."
         ),
     )
     layout: BaseWidgetLayoutSerializer = WidgetLayoutSerializer(
@@ -590,10 +664,10 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         widget_type_name = self.context.get("widget_type")
         if widget_type_name is not None and display_type_id is not None:
             widget_type_id = DashboardWidgetTypes.get_id_for_type_name(widget_type_name)
-            supported_display_types = get_dataset_config(widget_type_id).supported_display_types
+            config = DATASET_CONFIG.get(widget_type_id) if widget_type_id is not None else None
             if (
-                supported_display_types is not None
-                and display_type_id not in supported_display_types
+                config is not None
+                and display_type_id not in config["supported_display_types"]
                 # Existing tracemetrics table widgets (those sent with an ``id``)
                 # are allowed to save. New tracemetrics table widgets are enabled
                 # by the feature flag.
@@ -601,7 +675,7 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
             ):
                 supported_names = sorted(
                     DashboardWidgetDisplayTypes.get_type_name(d) or str(d)
-                    for d in supported_display_types
+                    for d in config["supported_display_types"]
                 )
                 raise serializers.ValidationError(
                     f"Display type '{display_type}' is not supported for the "
@@ -727,7 +801,7 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         # supports a single equation per query. The unified list mixes metrics
         # and equations, so the limit does not apply behind its feature.
         if (
-            get_display_type_config(data.get("display_type")).data_request == "timeseries"
+            get_display_type_config(data.get("display_type")).needs_interval
             and not self._has_unified_tracemetrics_visualize_feature()
         ):
             for query in data.get("queries") or []:
@@ -814,7 +888,12 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
                     has_query_error = True
                 elif (
                     "widget_type" not in data
-                    or get_dataset_config(data.get("widget_type")).discover
+                    or data.get("widget_type")
+                    in [
+                        DashboardWidgetTypes.DISCOVER,
+                        DashboardWidgetTypes.TRANSACTION_LIKE,
+                        DashboardWidgetTypes.ERROR_EVENTS,
+                    ]
                 ) and "discover_query_error" in query:
                     query_errors.append(query["discover_query_error"])
                     has_query_error = True
@@ -898,6 +977,8 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
             and has_columns
         ):
             data["limit"] = 5
+        # Validate limit based on display type: categorical bar charts allow up to 25,
+        # tables up to 20, all other chart types up to 10.
         widget_limit = data.get("limit")
         if widget_limit is not None:
             max_allowed = get_display_type_config(data.get("display_type")).max_limit
@@ -973,7 +1054,10 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
                     }
                 )
         widget_type = data.get("widget_type")
-        if get_dataset_config(widget_type).discover_split:
+        if widget_type and widget_type in {
+            DashboardWidgetTypes.ERROR_EVENTS,
+            DashboardWidgetTypes.TRANSACTION_LIKE,
+        }:
             data["discover_widget_split"] = widget_type
 
         dataset_source = data.get("dataset_source")
@@ -1558,7 +1642,11 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
             if new_dataset_source == DatasetSourcesTypes.USER.value:
                 widget.changed_reason = None
         # we don't want to reset dataset source for spans widgets in case they are part of the migration
-        elif not get_dataset_config(widget.widget_type).discover:
+        elif widget.widget_type not in [
+            DashboardWidgetTypes.DISCOVER,
+            DashboardWidgetTypes.TRANSACTION_LIKE,
+            DashboardWidgetTypes.ERROR_EVENTS,
+        ]:
             # Reset the discover split fields if the widget type is no longer
             # a discover/errors/transactions widget
             setattr(widget, "discover_widget_split", None)
