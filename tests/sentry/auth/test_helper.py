@@ -645,6 +645,100 @@ class HandleAttachIdentityTest(AuthIdentityHandlerTest, HybridCloudTestMixin):
 
 
 @control_silo_test
+class AttachIdentityPendingInviteTest(AuthIdentityHandlerTest, HybridCloudTestMixin):
+    invited_email = "invited@example.com"
+
+    def setUp(self) -> None:
+        super().setUp()
+        messages_patch = mock.patch("sentry.auth.helper.messages")
+        messages_patch.start()
+        self.addCleanup(messages_patch.stop)
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.invite = self.create_member(
+                organization=self.organization,
+                email=self.invited_email,
+                role="owner",
+                token="abc",
+            )
+
+    def _set_up_user_with_email(self, email: str, *, verified: bool) -> User:
+        user = self.create_user(email=email)
+        UserEmail.objects.filter(user=user, email=email).update(is_verified=verified)
+        self.request.user = user
+        return user
+
+    def _membership_for(self, user: User) -> OrganizationMember:
+        with assume_test_silo_mode(SiloMode.CELL):
+            return OrganizationMember.objects.get(organization=self.organization, user_id=user.id)
+
+    def _invite_is_pending(self) -> bool:
+        with assume_test_silo_mode(SiloMode.CELL):
+            return OrganizationMember.objects.get(id=self.invite.id).user_id is None
+
+    def test_unverified_account_email_does_not_claim_invite(self) -> None:
+        # The IdP asserts a different address than the one on the pending invite.
+        user = self._set_up_user_with_email(self.invited_email, verified=False)
+
+        self.handler.handle_attach_identity()
+
+        member = self._membership_for(user)
+        assert member.id != self.invite.id
+        assert member.role == self.organization.default_role
+        assert self._invite_is_pending()
+
+    def test_unverified_invite_request_is_not_consumed(self) -> None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.invite.update(invite_status=InviteStatus.REQUESTED_TO_BE_INVITED.value)
+        user = self._set_up_user_with_email(self.invited_email, verified=False)
+
+        self.handler.handle_attach_identity()
+
+        assert self._membership_for(user).id != self.invite.id
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert OrganizationMember.objects.filter(id=self.invite.id).exists()
+
+    def test_verified_account_email_claims_invite(self) -> None:
+        user = self._set_up_user_with_email(self.invited_email, verified=True)
+
+        self.handler.handle_attach_identity()
+
+        member = self._membership_for(user)
+        assert member.id == self.invite.id
+        assert member.role == "owner"
+
+    def test_idp_email_matching_invite_claims_invite(self) -> None:
+        user = self._set_up_user_with_email(self.invited_email, verified=False)
+        identity = {**self.identity, "email": self.invited_email.upper()}
+
+        self._handler_with(identity).handle_attach_identity()
+
+        assert self._membership_for(user).id == self.invite.id
+
+    def test_invite_token_in_session_claims_invite(self) -> None:
+        user = self._set_up_user_with_email(self.invited_email, verified=False)
+        self.request.session["invite_member_id"] = self.invite.id
+        self.request.session["invite_token"] = self.invite.token
+        self.request.session["invite_organization_id"] = self.organization.id
+        self.save_session()
+
+        self.handler.handle_attach_identity()
+
+        assert self._membership_for(user).id == self.invite.id
+
+    def test_wrong_invite_token_in_session_does_not_claim_invite(self) -> None:
+        user = self._set_up_user_with_email(self.invited_email, verified=False)
+        self.request.session["invite_member_id"] = self.invite.id
+        self.request.session["invite_token"] = "not-the-token"
+        self.request.session["invite_organization_id"] = self.organization.id
+        self.save_session()
+
+        self.handler.handle_attach_identity()
+
+        assert self._membership_for(user).id != self.invite.id
+        assert self._invite_is_pending()
+
+
+@control_silo_test
 class HandleUnknownIdentityTest(AuthIdentityHandlerTest):
     def _test_simple(self, mock_render: MagicMock, expected_template: str) -> dict[str, object]:
         redirect = self.handler.handle_unknown_identity(self.state)
