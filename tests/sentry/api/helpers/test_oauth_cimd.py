@@ -31,7 +31,9 @@ DOCUMENT = {
         "https://client.example.com/client.json#fragment",
         "https://client.example.com/../client.json",
         "https://client.example.com/%2e%2e/client.json",
-        "https://client.example.com/client.json?next=1",
+        "https://client.example.com/client.json#",
+        "https://client.example.com/client%GG.json",
+        "https://client.example.com/client%FF.json",
         "https://client.example.com:0/client.json",
         "https://client.example.com:bad/client.json",
         "https://client.example.com/client.json\n",
@@ -57,10 +59,28 @@ def test_validates_public_client_document() -> None:
     assert metadata.redirect_uris == ("https://client.example.com/callback",)
 
 
-def test_accepts_document_without_client_name() -> None:
+def test_ignores_unused_display_metadata() -> None:
+    document = DOCUMENT | {
+        "client_uri": "example.com",
+        "logo_uri": "/logo.png",
+        "policy_uri": "/policy",
+        "tos_uri": "/terms",
+        "contacts": None,
+        "client_name#fr": 1,
+    }
+    assert validate_metadata(CLIENT_ID, document) == validate_metadata(CLIENT_ID, DOCUMENT)
+
+
+def test_rejects_document_without_client_name() -> None:
     document = DOCUMENT.copy()
     del document["client_name"]
-    assert validate_metadata(CLIENT_ID, document).client_name == ""
+    with pytest.raises(CIMDError, match="Invalid client name"):
+        validate_metadata(CLIENT_ID, document)
+
+
+def test_preserves_client_name_at_storage_limit() -> None:
+    name = " " + "a" * 62 + " "
+    assert validate_metadata(CLIENT_ID, DOCUMENT | {"client_name": name}).client_name == name
 
 
 def test_selects_none_when_client_also_offers_private_key_jwt() -> None:
@@ -76,12 +96,25 @@ def test_selects_none_when_client_also_offers_private_key_jwt() -> None:
     assert metadata.client_id == CLIENT_ID
 
 
+def test_selects_none_with_an_unsupported_preferred_method() -> None:
+    document = DOCUMENT | {
+        "token_endpoint_auth_method": "tls_client_auth",
+        "token_endpoint_auth_methods_supported": ["tls_client_auth", "none"],
+        "jwks": {"keys": [{"kty": "RSA", "n": "public", "e": "AQAB"}]},
+        "redirect_uris": ["http://127.0.0.2:1234/callback"],
+    }
+    assert validate_metadata(CLIENT_ID, document).redirect_uris == (
+        "http://127.0.0.2:1234/callback",
+    )
+
+
 @pytest.mark.parametrize(
     "change",
     [
         {"client_id": "https://other.example.com/client.json"},
         {"client_name": None},
         {"client_name": ""},
+        {"client_name": " \t"},
         {"client_name": "a" * 65},
         {"redirect_uris": ["https://client.example.com/" + "a" * 256]},
         {"redirect_uris": []},
@@ -89,10 +122,24 @@ def test_selects_none_when_client_also_offers_private_key_jwt() -> None:
         {"token_endpoint_auth_method": "client_secret_basic"},
         {"token_endpoint_auth_methods_supported": ["none", "client_secret_basic"]},
         {"token_endpoint_auth_methods_supported": ["private_key_jwt"]},
+        {"token_endpoint_auth_methods_supported": ["none", None]},
+        {"token_endpoint_auth_methods_supported": None},
+        {"token_endpoint_auth_method": None},
+        {"token_endpoint_auth_method": "tls_client_auth"},
+        {
+            "token_endpoint_auth_signing_alg": "RS256",
+            "token_endpoint_auth_signing_alg_values_supported": ["ES256"],
+        },
         {"jwks": {}, "jwks_uri": "https://client.example.com/jwks.json"},
+        {"jwks_uri": "/jwks.json"},
+        {"jwks": {"keys": [{"kty": "oct", "k": "example"}]}},
+        {"jwks": {"keys": [{"kty": "RSA", "d": "example"}]}},
+        {"jwks": {"keys": [None]}},
         {"client_secret": "secret"},
         {"grant_types": ["client_credentials"]},
+        {"grant_types": ["authorization_code", 1]},
         {"response_types": ["token"]},
+        {"response_types": None},
         {"redirect_uris": ["https://client.example.com/callback\nhttps://other.example/callback"]},
     ],
 )
@@ -120,6 +167,20 @@ def test_fetches_bounded_json_without_redirects() -> None:
     )
 
 
+def test_fetches_query_bearing_client_id_without_rewriting_it() -> None:
+    client_id = f"{CLIENT_ID}?version=2"
+    response = MagicMock()
+    response.status_code = 200
+    response.headers = {"Content-Type": "text/plain"}
+    response.iter_content.return_value = [json.dumps(DOCUMENT | {"client_id": client_id}).encode()]
+    response.__enter__.return_value = response
+    with patch("sentry.api.helpers.oauth_cimd.safe_urlopen", return_value=response) as opener:
+        assert fetch_metadata(client_id).client_id == client_id
+        assert opener.call_args.args == (client_id,)
+        with pytest.raises(CIMDError, match="Client ID mismatch"):
+            fetch_metadata(CLIENT_ID)
+
+
 def test_rejects_oversized_document() -> None:
     response = MagicMock()
     response.status_code = 200
@@ -145,9 +206,10 @@ def test_rejects_non_json_response() -> None:
     response = MagicMock()
     response.status_code = 200
     response.headers = {"Content-Type": "text/html"}
+    response.iter_content.return_value = [b"<html>Not a client document</html>"]
     response.__enter__.return_value = response
     with patch("sentry.api.helpers.oauth_cimd.safe_urlopen", return_value=response):
-        with pytest.raises(CIMDError, match="not JSON"):
+        with pytest.raises(CIMDError, match="Invalid client document"):
             fetch_metadata(CLIENT_ID)
 
 
