@@ -327,13 +327,17 @@ class FloatAttributeValue(msgspec.Struct, gc=False):
 
 
 class StatusCodeAttributeValue(msgspec.Struct, gc=False):
-    # Relay reads status codes as either a string or an int, so we do too.
-    value: int | str | None = None
+    # Relay reads status codes as either a string or an int, so we do too. Some clients
+    # send a float or a bool. A bool is never a status code.
+    value: int | float | str | bool | None = None
 
     @property
     def as_int(self) -> int | None:
-        if isinstance(self.value, int):
+        # A bool is an int in Python.
+        if type(self.value) is int:
             return self.value
+        if isinstance(self.value, float):
+            return int(self.value) if self.value.is_integer() else None
         # Longer strings would hit Python's int conversion limit.
         if (
             isinstance(self.value, str)
