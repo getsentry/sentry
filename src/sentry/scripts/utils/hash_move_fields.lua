@@ -10,7 +10,12 @@ for i = 1, #ARGV, 3 do
     local value = redis.call("HGET", key, ARGV[i])
     if value then
         redis.call("HDEL", key, ARGV[i])
-        redis.call("HINCRBY", key, ARGV[i + 1], tonumber(ARGV[i + 2]) * tonumber(value))
+        local delta = tonumber(ARGV[i + 2]) * tonumber(value)
+        -- Lua makes -1 * 0 into -0, and HINCRBY rejects "-0".
+        if delta == 0 then
+            delta = 0
+        end
+        redis.call("HINCRBY", key, ARGV[i + 1], delta)
         moved = moved + 1
     end
 end
