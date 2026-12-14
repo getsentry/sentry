@@ -35,7 +35,6 @@ from sentry.anomaly_detection.correlation.correlator import (
     CorrelationState,
     Correlator,
     FootprintSource,
-    episode_key,
 )
 from sentry.anomaly_detection.correlation.footprint import ERROR_SIGNALS, service_of
 from sentry.anomaly_detection.correlation.shared_dependencies import (
@@ -194,7 +193,7 @@ class Admission:
         state = self.state
         actions: list[EpisodeAction] = []
         for action_kind, episode in proposed:
-            key = episode_key(episode)
+            key = episode.key
             if action_kind == "open":
                 verdict = self.novelty.judge(episode, size_of(episode.open_ratio), minute)
                 service_harm = state.harm.get(service_of(episode.series_key), ())
@@ -284,12 +283,12 @@ class Admission:
             del state.harm[service]
 
     def _promote(self, episode: Episode, minute: Minute) -> EpisodeAction:
-        self.forget([episode_key(episode)])
+        self.forget([episode.key])
         episode.detected_at = minute
         return "open", episode
 
     def _lasted_unusually(self, episode: Episode, minute: Minute) -> bool:
-        key = episode_key(episode)
+        key = episode.key
         next_check_minutes = self.state.next_duration_check_minutes.get(
             key, _FIRST_DURATION_CHECK_MINUTES
         )
@@ -541,20 +540,18 @@ class OrgEvaluator:
         # A low-impact vouch and a later standalone crossing are different milestones
         # of the same episode; only repeated reports of the same milestone are duplicates.
         seen = {
-            (episode_key(episode), _is_standalone_issue(episode))
+            (episode.key, _is_standalone_issue(episode))
             for episode in (*state.known_issues, *state.pending_issues)
         }
         for episode in episodes:
-            key = (episode_key(episode), _is_standalone_issue(episode))
+            key = (episode.key, _is_standalone_issue(episode))
             if episode.change_type != ChangeType.NEW_FAILURE_MODE or key in seen:
                 continue
             if state.next_minute and _available_at(episode) < state.next_minute - CONTEXT_HORIZON:
                 continue
             seen.add(key)
             state.pending_issues.append(episode.replace(ended_at=None, escalations=[]))
-        state.pending_issues.sort(
-            key=lambda episode: (_available_at(episode), episode_key(episode))
-        )
+        state.pending_issues.sort(key=lambda episode: (_available_at(episode), episode.key))
 
     def _step(self, minute: Minute, rows: Sequence[SeriesRow[Minute]]) -> list[AnomalyDecision]:
         state = self.state
