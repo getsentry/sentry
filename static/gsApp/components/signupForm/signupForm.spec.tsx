@@ -8,6 +8,7 @@ import {darkTheme, lightTheme} from '@sentry/scraps/theme';
 import {BrandPageLayout} from 'sentry/components/brandPageLayout';
 import {registerOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
+import type {SignupResult} from 'sentry/types/auth';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import AuthLogin from 'sentry/views/authV2/authLogin';
 import AuthRegister from 'sentry/views/authV2/authRegister';
@@ -66,10 +67,11 @@ it('submits signup from the login page and lets users correct their email', asyn
     } satisfies SaasAuthConfig,
   });
   const verifyUrl = '/auth/signup/verify-email/';
+  const signupResponse = Promise.withResolvers<SignupResult>();
   const signup = MockApiClient.addMockResponse({
     url: '/signup/',
     method: 'POST',
-    body: {pendingVerification: true, verifyUrl},
+    body: () => signupResponse.promise,
   });
 
   render(
@@ -99,7 +101,15 @@ it('submits signup from the login page and lets users correct their email', asyn
   );
   await userEvent.click(screen.getByRole('checkbox', {name: 'I have a promo code'}));
   await userEvent.type(screen.getByRole('textbox', {name: 'Promo code'}), '  LAUNCH  ');
+  expect(screen.getByRole('link', {name: 'Sign in'})).toHaveAttribute(
+    'href',
+    '/auth/login/'
+  );
   await userEvent.click(screen.getByRole('button', {name: 'Create account'}));
+
+  await waitFor(() => expect(signup).toHaveBeenCalledTimes(1));
+  expect(screen.getByText('Sign in')).not.toHaveAttribute('href');
+  act(() => signupResponse.resolve({pendingVerification: true, verifyUrl}));
 
   const heading = await screen.findByRole('heading', {name: 'Check Your Email'});
   await waitFor(() => expect(heading).toBeVisible());
@@ -136,6 +146,10 @@ it('submits signup from the login page and lets users correct their email', asyn
 
   await userEvent.click(screen.getByRole('button', {name: 'Use a different email'}));
   const email = await screen.findByRole('textbox', {name: 'Email'});
+  expect(screen.getByRole('link', {name: 'Sign in'})).toHaveAttribute(
+    'href',
+    '/auth/login/'
+  );
   expect(email).toHaveValue('jane@example.com');
   expect(screen.getByRole('textbox', {name: 'Name'})).toHaveValue('Jane Doe');
   expect(screen.getByRole('textbox', {name: 'Promo code'})).toHaveValue('  LAUNCH  ');

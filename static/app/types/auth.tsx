@@ -1,3 +1,5 @@
+import type {ReactNode} from 'react';
+
 import type {Field} from 'sentry/components/forms/types';
 
 import type {ControlSiloOrganization} from './controlSiloOrganization';
@@ -167,6 +169,8 @@ export type AuthConfig = {
 };
 
 export type AuthConfigResponse = AuthConfig | {nextUri: string};
+
+export type SignupSecondaryAction = (state: {isSubmitting: boolean}) => ReactNode;
 
 export type SignupResult =
   | {nextUrl: string}

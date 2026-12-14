@@ -109,6 +109,7 @@ interface UseChartZoomOptions {
    * Sets the start, end, and statsPeriod query params.
    */
   usePageDate?: boolean;
+  xAxisIndex?: number | number[];
 }
 
 /**
@@ -203,6 +204,7 @@ export function useChartZoom({
   onZoom,
   usePageDate,
   saveOnZoom,
+  xAxisIndex,
 }: UseChartZoomOptions): ZoomRenderProps {
   const {handleChartReady} = useChartZoomCancel(disabled);
   const location = useLocation();
@@ -288,9 +290,9 @@ export function useChartZoom({
   const dataZoomProp = useMemo<DataZoomComponentOption[]>(() => {
     // Keep the inside dataZoom model even when disabled so synced charts can
     // still receive x-range changes without this hook writing URL state.
-    const zoomInside = dataZoomInside({id: 'useChartZoom-inside'});
+    const zoomInside = dataZoomInside({id: 'useChartZoom-inside', xAxisIndex});
     return zoomInside;
-  }, []);
+  }, [xAxisIndex]);
 
   const toolBox = useMemo<ToolboxComponentOption>(() => {
     if (disabled) {

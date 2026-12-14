@@ -850,7 +850,9 @@ class HeaderAuthConnectionData(BaseModel):
     identity_id: int | None = None
     integration_id: int | None = None
     auth_method: str
-    refreshable: bool = True
+    # Whether Seer asks Sentry to renew these headers when the provider rejects them. Org
+    # connections take it from `OrgMonitoringProvider.supports_refresh`.
+    refreshable: bool = False
 
     def __getitem__(self, key: str) -> Any:
         return self.dict()[key]

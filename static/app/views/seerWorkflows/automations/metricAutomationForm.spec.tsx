@@ -28,7 +28,7 @@ import NewAutomationPage from './new';
 
 describe('MetricAutomationForm', () => {
   const organization = OrganizationFixture({
-    features: ['seer-automations', 'service-accounts'],
+    features: ['seer-automations'],
     access: [
       ...OrganizationFixture().access,
       'event:read',

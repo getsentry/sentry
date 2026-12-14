@@ -9,6 +9,7 @@ import {TeamFixture} from 'sentry-fixture/team';
 
 import {
   act,
+  fireEvent,
   render,
   renderGlobalModal,
   renderHookWithProviders,
@@ -384,7 +385,11 @@ describe('Onboarding', () => {
     jest
       .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
       .mockImplementation(() => {
-        return {project: nextJsProject, isProjectActive: false};
+        return {
+          project: nextJsProject,
+          isProjectActive: false,
+          isProjectUnavailable: false,
+        };
       });
 
     render(
@@ -417,6 +422,66 @@ describe('Onboarding', () => {
     expect(
       screen.getAllByTestId('onboarding-step-setup-docs')[0]!.parentElement
     ).toHaveStyle({paddingBottom: '72px', marginBottom: '72px'});
+  });
+
+  it('stops waiting for the first error when the project cannot be loaded', async () => {
+    // Earlier tests spy on the hook, and clearAllMocks keeps their stubs. This
+    // test needs the real hook to see the failed overview request.
+    jest.restoreAllMocks();
+    const organization = OrganizationFixture();
+    const nextJsProject = ProjectFixture({
+      platform: 'javascript-nextjs',
+      id: '2',
+      slug: 'javascript-nextjs-slug',
+      firstEvent: null,
+    });
+    ProjectsStore.loadInitialData([nextJsProject]);
+
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/sdks/`,
+      body: {},
+    });
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${nextJsProject.slug}/docs/javascript-nextjs-with-error-monitoring/`,
+      body: null,
+    });
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${nextJsProject.slug}/keys/`,
+      body: [ProjectKeysFixture()[0]],
+    });
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${nextJsProject.slug}/overview/`,
+      statusCode: 404,
+    });
+
+    render(
+      <OnboardingContextProvider
+        initialValue={{
+          selectedPlatform: {
+            key: nextJsProject.slug as PlatformKey,
+            type: 'framework',
+            language: 'javascript',
+            category: 'browser',
+            name: 'Next.js',
+            link: 'https://docs.sentry.io/platforms/javascript/guides/nextjs/',
+          },
+          createdProject: {slug: nextJsProject.slug},
+        }}
+      >
+        <OnboardingWithoutContext />
+      </OnboardingContextProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/onboarding/${organization.slug}/setup-docs/`},
+          route: '/onboarding/:orgId/:step/',
+        },
+      }
+    );
+
+    expect(await screen.findByText("Can't check for errors")).toBeInTheDocument();
+    expect(screen.queryByText('Waiting for error')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Reload'})).toBeInTheDocument();
   });
 
   it('keeps a legacy session on the setup docs step after a refresh', async () => {
@@ -454,7 +519,11 @@ describe('Onboarding', () => {
 
     const recentCreatedProjectSpy = jest
       .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
-      .mockImplementation(() => ({project: nextJsProject, isProjectActive: false}));
+      .mockImplementation(() => ({
+        project: nextJsProject,
+        isProjectActive: false,
+        isProjectUnavailable: false,
+      }));
 
     sessionStorage.setItem(
       'onboarding',
@@ -522,7 +591,11 @@ describe('Onboarding', () => {
     jest
       .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
       .mockImplementation(() => {
-        return {project: reactProject, isProjectActive: true};
+        return {
+          project: reactProject,
+          isProjectActive: true,
+          isProjectUnavailable: false,
+        };
       });
 
     render(
@@ -841,6 +914,77 @@ describe('Onboarding', () => {
       }
     );
 
+    it('ends the flow on a completed agent run', async () => {
+      const run = AgenticProgressRunFixture({
+        runStatus: 'completed',
+        stages: [{stage: 'connect_mcp', status: null, eventNote: null, extra: null}],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${scmOrganization.slug}/onboarding/agent/runs/${run.runId}/`,
+        body: run,
+      });
+
+      const {router} = renderOnboarding('welcome');
+      expect(screen.getByRole('button', {name: 'Skip setup'})).toBeInTheDocument();
+
+      act(resolveAgenticRunRequest);
+
+      expect(
+        await screen.findByRole('heading', {name: "You're All Set"})
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Skip setup'})).not.toBeInTheDocument();
+      expect(agenticRunRequestMock).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem('onboarding')).not.toBeNull();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Go to Sentry'}));
+
+      expect(router.location.pathname).toBe(
+        `/organizations/${scmOrganization.slug}/issues/`
+      );
+      expect(router.location.query.referrer).toBe('onboarding-agent-setup-complete');
+      expect(sessionStorage.getItem('onboarding')).toBeNull();
+    });
+
+    it('keeps the session when Go to Sentry opens in a new tab', async () => {
+      const run = AgenticProgressRunFixture({
+        runStatus: 'completed',
+        stages: [{stage: 'connect_mcp', status: null, eventNote: null, extra: null}],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${scmOrganization.slug}/onboarding/agent/runs/${run.runId}/`,
+        body: run,
+      });
+
+      renderOnboarding('welcome');
+      act(resolveAgenticRunRequest);
+      const goToSentry = await screen.findByRole('button', {name: 'Go to Sentry'});
+
+      // jsdom can't open a new tab, so stop the link's default navigation. The
+      // listener runs after the app's click handlers, so they still see the click.
+      const preventNavigation = (event: MouseEvent) => event.preventDefault();
+      document.addEventListener('click', preventNavigation);
+      fireEvent.click(goToSentry, {metaKey: true});
+      document.removeEventListener('click', preventNavigation);
+
+      expect(sessionStorage.getItem('onboarding')).not.toBeNull();
+    });
+
+    it('starts one agent run for a session saved with an onboarding code', async () => {
+      sessionStorage.setItem(
+        'onboarding',
+        JSON.stringify({
+          agenticProgressClientRunId: 'stored-client-run',
+          agenticProgressOnboardingCode: 'Lg1iSt2qeQ',
+        })
+      );
+
+      renderOnboarding('welcome');
+      act(resolveAgenticRunRequest);
+
+      expect(await screen.findByText('Agent Connected')).toBeInTheDocument();
+      expect(agenticRunRequestMock).toHaveBeenCalledTimes(1);
+    });
+
     it('fires SCM welcome and agentic setup view events on welcome mount', () => {
       renderOnboarding('welcome');
 
@@ -1000,7 +1144,11 @@ describe('Onboarding', () => {
       });
       jest
         .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
-        .mockImplementation(() => ({project: createdProject, isProjectActive: false}));
+        .mockImplementation(() => ({
+          project: createdProject,
+          isProjectActive: false,
+          isProjectUnavailable: false,
+        }));
       MockApiClient.addMockResponse({
         url: `/organizations/${controlOrganization.slug}/`,
         body: controlOrganization,
@@ -1135,7 +1283,11 @@ describe('Onboarding', () => {
 
         jest
           .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
-          .mockImplementation(() => ({project: nextJsProject, isProjectActive: true}));
+          .mockImplementation(() => ({
+            project: nextJsProject,
+            isProjectActive: true,
+            isProjectUnavailable: false,
+          }));
 
         MockApiClient.addMockResponse({
           url: `/organizations/${scmOrganization.slug}/sdks/`,
@@ -1187,7 +1339,11 @@ describe('Onboarding', () => {
 
       jest
         .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
-        .mockImplementation(() => ({project: nextJsProject, isProjectActive: false}));
+        .mockImplementation(() => ({
+          project: nextJsProject,
+          isProjectActive: false,
+          isProjectUnavailable: false,
+        }));
 
       MockApiClient.addMockResponse({
         url: `/organizations/${scmOrganization.slug}/sdks/`,
@@ -1251,7 +1407,11 @@ describe('Onboarding', () => {
       function renderSetupDocs(project: ReturnType<typeof ProjectFixture>) {
         jest
           .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
-          .mockImplementation(() => ({project, isProjectActive: false}));
+          .mockImplementation(() => ({
+            project,
+            isProjectActive: false,
+            isProjectUnavailable: false,
+          }));
 
         MockApiClient.addMockResponse({
           url: `/organizations/${scmOrganization.slug}/sdks/`,

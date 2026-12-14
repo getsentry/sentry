@@ -338,7 +338,7 @@ class AwsIntegrationProviderTest(IntegrationTestCase):
 
 class AwsOrgMonitoringProviderTest(TestCase):
     def test_issues_no_credentials_for_a_missing_organization(self) -> None:
-        response = AwsOrgMonitoringProvider().issue_credentials(
+        response = AwsOrgMonitoringProvider().refresh_credentials(
             organization_id=self.organization.id + 1000, integration_id=1
         )
         assert response == RefreshMonitoringProviderTokenErrorResponse(
