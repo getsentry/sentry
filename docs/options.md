@@ -1,6 +1,8 @@
 # Options and feature flags
 
-A runtime option has three parts in three repositories. sentry-options serves its values from getsentry's `getsentry` namespace.
+This guide covers automator-managed runtime options in SaaS and temporary FlagPole flags. Deployment settings, application state and self-hosted configuration follow separate workflows.
+
+A runtime option has three parts across three repositories.
 
 | Part         | Where                                                                                |
 | ------------ | ------------------------------------------------------------------------------------ |
@@ -10,30 +12,29 @@ A runtime option has three parts in three repositories. sentry-options serves it
 
 ## Add an option
 
-- Register it with `FLAG_AUTOMATOR_MODIFIABLE`. `tests/sentry/options/test_legacy_options.py` rejects new options without it. Deployment configuration, such as credentials, identifiers, and URLs, is a Django setting in `src/sentry/conf/server.py` instead.
-- Add a schema entry in getsentry with the same type and default. Without one, sentry-options ignores the option's values and reads return the registered default. Automator CI rejects values for keys without a schema entry.
-- Set values in the automator after the schema entry deploys. Until then, running processes ignore them.
+1. Register it with `FLAG_AUTOMATOR_MODIFIABLE`. `tests/sentry/options/test_legacy_options.py` rejects new options without it. Put deployment configuration such as credentials, identifiers and URLs in Django settings in `src/sentry/conf/server.py`.
+2. Add a schema entry in getsentry with the same type and default. The [automator schema coverage check](https://github.com/getsentry/sentry-options-automator/pull/11096) checks keys in values files. It cannot catch a missing schema entry for a registration with no values.
+3. Wait for the schema to deploy to every region and single-tenant deployment before setting values in the automator. Processes without the schema entry ignore those values.
+
+When the schema entry or value is missing, [Sentry's option manager](../src/sentry/options/manager.py) checks `SENTRY_OPTIONS` on disk, then `SENTRY_DEFAULT_OPTIONS`, then the registered default. Removing a value while readers remain can change their behavior.
 
 ## Remove an option
 
-Remove an option in the same change that deletes its last reader. Each step must deploy before the next one merges.
+Verify what each target serves before replacing any reads. Compare the automator's `default` and target overrides with the deployed schema, values and fallbacks. If targets disagree or you cannot verify the effective value, stop and ask the option's owner how to proceed.
 
-1. Collapse every read in sentry and getsentry to the value in effect, and delete the `register()` call in the same PR. Take the value from the automator's `main` across every target, not from the registered default. If targets disagree, ask the option's owner which value wins. Remove getsentry's reads of an option that sentry registers before the registration.
-2. Remove the key from every target in the automator, including `default`.
-3. Remove the schema entry from getsentry.
+Wait for each step to deploy to every region and single-tenant deployment before merging the next.
 
-Out of order, each step breaks something else:
-
-- Removing the registration while code still reads the option raises `UnknownOption`.
-- Removing values while code still reads the option reverts it to the registered default.
-- Removing the schema entry while values remain fails validation on every automator PR.
+1. If getsentry reads an option registered in sentry, replace those reads with the verified behavior and deploy getsentry first.
+2. Replace the remaining reads in the registering repository and delete `register()` in the same PR. A surviving read raises `UnknownOption`.
+3. Remove the key from every target in the automator, including `default`.
+4. Remove the schema entry from getsentry. Any leftover values would fail the automator schema coverage check on unrelated PRs too.
 
 ## Remove a feature flag
 
-Flags are registered with `manager.add(...)` in `src/sentry/features/temporary.py`. Their values are in `option-values/getsentry-features/default/values.yaml` in the automator.
+Check both sentry and getsentry for consumers. Verify the winning behavior across all segments in `option-values/getsentry-features/default/values.yaml`. If the flag gates a plan entitlement, move its registration from `src/sentry/features/temporary.py` to `src/sentry/features/permanent.py` and keep its value. Stop there.
 
-1. If the frontend checks the flag, remove those checks first and wait for the deploy. Frontend and backend deploy separately. Removing the registration of an `api_expose=True` flag drops it from the organization's `features`, so frontend checks that remain evaluate false.
-2. Remove the backend checks and the `manager.add(...)` call in the same PR, and keep the branch that won. Delete code, tests, and fixtures that only the losing branch used.
-3. Remove the flag's entry from the automator. Nothing reports a leftover entry.
+1. Remove frontend checks first and wait for the frontend deploy. Removing an `api_expose=True` registration drops the flag from the organization's `features`, so remaining frontend checks evaluate false.
+2. Deploy changes to any getsentry consumers before removing a sentry registration. In the registering repository, remove the remaining backend checks and the `manager.add(...)` call in the same PR. Keep the winning branch and delete code, tests and fixtures used only by the losing branch.
+3. Wait for the backend changes to deploy to every region and single-tenant deployment before removing the flag's automator entry.
 
-Removing the value first turns the flag off for everyone: sentry falls back to the `default=` of `manager.add`, which is usually `False`. A flag that gates a plan entitlement is permanent. Move it to `src/sentry/features/permanent.py` instead of removing it.
+Removing the value early can enable or disable the feature for remaining readers. If no handler decides, [Sentry checks](../src/sentry/features/manager.py) `SENTRY_FEATURES`, which `manager.add(...)` initializes from `default=` unless already configured.
