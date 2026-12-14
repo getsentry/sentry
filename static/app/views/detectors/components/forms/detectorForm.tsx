@@ -1,7 +1,12 @@
 import {createContext, useContext, useEffect} from 'react';
 import {useQueryStates} from 'nuqs';
 
-import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
+import {
+  defaultFormOptions,
+  setFieldErrors,
+  useScrapsForm,
+  type FieldErrors,
+} from '@sentry/scraps/form';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
@@ -37,15 +42,43 @@ export interface DetectorBaseValues {
 interface DetectorFormOptions<T> {
   defaultValues: T;
   formDataToEndpointPayload: (values: T) => BaseDetectorUpdatePayload;
+  /**
+   * Reshapes an error response so its keys match form fields, for types whose
+   * payload nests fields differently from the form.
+   */
+  mapFormErrors?: (
+    response: RequestError['responseJSON'],
+    values: T
+  ) => RequestError['responseJSON'];
+}
+
+function getMappedFieldErrors<T extends DetectorBaseValues>(
+  response: NonNullable<RequestError['responseJSON']>,
+  formValues: T
+): FieldErrors<T> {
+  const fieldErrors: Record<string, {message: string}> = {};
+
+  for (const [key, value] of Object.entries(response)) {
+    if (!(key in formValues)) {
+      continue;
+    }
+
+    const message = Array.isArray(value) && value.length > 0 ? String(value[0]) : value;
+    if (typeof message === 'string') {
+      fieldErrors[key] = {message};
+    }
+  }
+
+  return fieldErrors;
 }
 
 function useDetectorForm<T extends DetectorBaseValues>({
   defaultValues,
+  mapFormErrors,
   submit,
   onChange,
   onSubmitInvalid,
-}: {
-  defaultValues: T;
+}: Pick<DetectorFormOptions<T>, 'defaultValues' | 'mapFormErrors'> & {
   submit: (value: T) => Promise<void>;
   onChange?: (values: T, previous: T) => void;
   onSubmitInvalid?: () => void;
@@ -63,7 +96,14 @@ function useDetectorForm<T extends DetectorBaseValues>({
       } catch (error) {
         // The mutation hooks toast the error; map field errors onto the form.
         if (error instanceof RequestError) {
-          setFieldErrors(formApi, requestErrorToFieldErrors(error, formApi.state.values));
+          const formValues = formApi.state.values;
+          const mappedResponse = mapFormErrors?.(error.responseJSON, value);
+          setFieldErrors(
+            formApi,
+            mappedResponse
+              ? getMappedFieldErrors(mappedResponse, formValues)
+              : requestErrorToFieldErrors(error, formValues)
+          );
         }
       }
     },
