@@ -622,8 +622,15 @@ describe('GlobalCommandPaletteActions - settings scopes', () => {
   });
 });
 
-describe('GlobalCommandPaletteActions - Seer XRay Mode gating', () => {
-  function renderPalette(organization: ReturnType<typeof OrganizationFixture>) {
+describe('GlobalCommandPaletteActions - UI Debugging', () => {
+  const organization = OrganizationFixture();
+
+  beforeEach(() => {
+    mockOrgApis(organization);
+  });
+
+  it('lists the debug tools in the UI Debugging section for staff', async () => {
+    ConfigStore.set('user', UserFixture({isStaff: true}));
     render(
       <CommandPaletteProvider>
         <GlobalCommandPaletteActions />
@@ -637,31 +644,57 @@ describe('GlobalCommandPaletteActions - Seer XRay Mode gating', () => {
         },
       }
     );
-  }
 
-  it('shows the toggle when the org has the seer-xray feature', async () => {
-    const organization = OrganizationFixture({features: ['seer-xray']});
-    mockOrgApis(organization);
-    renderPalette(organization);
+    const items = [
+      await screen.findByRole('option', {name: 'Enable Analytics Debug Mode'}),
+      screen.getByRole('option', {name: 'Enable Seer XRay Mode'}),
+      screen.getByRole('option', {name: 'Open my current replay session'}),
+      screen.getByRole('option', {name: 'Toggle Translation Markers'}),
+    ];
+    const options = screen.getAllByRole('option');
+    const sectionIndex = options.indexOf(
+      screen.getByRole('option', {name: 'UI Debugging'})
+    );
+    const nextSectionIndex = options.indexOf(screen.getByRole('option', {name: 'Add'}));
 
-    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-    await userEvent.type(input, 'xray');
-
-    expect(
-      await screen.findByRole('option', {name: /Enable Seer XRay Mode/})
-    ).toBeInTheDocument();
+    for (const item of items) {
+      expect(options.indexOf(item)).toBeGreaterThan(sectionIndex);
+      expect(options.indexOf(item)).toBeLessThan(nextSectionIndex);
+    }
   });
 
-  it('hides the toggle without the seer-xray feature', async () => {
-    const organization = OrganizationFixture({features: []});
-    mockOrgApis(organization);
-    renderPalette(organization);
+  it('hides the UI Debugging section from non-staff', async () => {
+    ConfigStore.set(
+      'user',
+      UserFixture({
+        isStaff: false,
+        emails: [{id: '1', email: 'employee@sentry.io', is_verified: true}],
+      })
+    );
+    render(
+      <CommandPaletteProvider>
+        <GlobalCommandPaletteActions />
+        <SlotOutlets />
+        <CommandPalette {...makeRenderProps(jest.fn())} />
+      </CommandPaletteProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/organizations/${organization.slug}/issues/`},
+        },
+      }
+    );
 
-    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-    await userEvent.type(input, 'xray');
-
+    expect(await screen.findByRole('option', {name: 'Add'})).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: 'UI Debugging'})).not.toBeInTheDocument();
     expect(
       screen.queryByRole('option', {name: /Seer XRay Mode/})
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {name: /Analytics XRay Mode/})
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {name: /Tracked Buttons/})
     ).not.toBeInTheDocument();
   });
 });
@@ -683,8 +716,12 @@ describe('GlobalCommandPaletteActions - Analytics XRay gating', () => {
     );
   }
 
-  function setUserEmail(email: string) {
-    ConfigStore.set('user', UserFixture({emails: [{id: '1', email, is_verified: true}]}));
+  // The toggle lives in the staff-only UI Debugging section.
+  function setStaffUserEmail(email: string) {
+    ConfigStore.set(
+      'user',
+      UserFixture({isStaff: true, emails: [{id: '1', email, is_verified: true}]})
+    );
   }
 
   afterEach(() => {
@@ -697,7 +734,7 @@ describe('GlobalCommandPaletteActions - Analytics XRay gating', () => {
   it('lets a Sentry employee turn the areas on', async () => {
     const organization = OrganizationFixture();
     mockOrgApis(organization);
-    setUserEmail('employee@sentry.io');
+    setStaffUserEmail('employee@sentry.io');
     renderPalette(organization);
 
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
@@ -712,7 +749,7 @@ describe('GlobalCommandPaletteActions - Analytics XRay gating', () => {
   it('lets a Sentry employee turn the tracked buttons on', async () => {
     const organization = OrganizationFixture();
     mockOrgApis(organization);
-    setUserEmail('employee@sentry.io');
+    setStaffUserEmail('employee@sentry.io');
     renderPalette(organization);
 
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
@@ -724,10 +761,10 @@ describe('GlobalCommandPaletteActions - Analytics XRay gating', () => {
     expect(localStorage.getItem('analytics-xray-buttons-enabled')).toBe('1');
   });
 
-  it('hides the toggle from users who are not Sentry employees', async () => {
+  it('hides the toggle from staff who are not Sentry employees', async () => {
     const organization = OrganizationFixture();
     mockOrgApis(organization);
-    setUserEmail('someone@example.com');
+    setStaffUserEmail('someone@example.com');
     renderPalette(organization);
 
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
@@ -781,7 +818,7 @@ describe('GlobalCommandPaletteActions - Open my current replay session', () => {
     ConfigStore.set(
       'user',
       UserFixture({
-        isStaff: false,
+        isStaff: true,
         emails: [{id: '1', email: 'employee@sentry.io', is_verified: true}],
       })
     );

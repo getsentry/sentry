@@ -17,7 +17,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from tools.api_guidelines.check_new import FindingRow, write_rows
+from tools.api_guidelines.findings import ApiEnforcementFindingRow, write_rows
 from tools.api_guidelines.rules import RULES, ApiRule
 from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import PublishStatus
@@ -154,7 +154,9 @@ def operations(spec: Mapping[str, Any]) -> dict[tuple[str, str], _Operation]:
     return found
 
 
-def removed_fields(base: Mapping[str, Any], head: Mapping[str, Any]) -> list[FindingRow]:
+def removed_fields(
+    base: Mapping[str, Any], head: Mapping[str, Any]
+) -> list[ApiEnforcementFindingRow]:
     """The response fields head removes that base didn't deprecate
     `base` the spec at the merge base
     `head` the spec at the PR's head
@@ -164,7 +166,7 @@ def removed_fields(base: Mapping[str, Any], head: Mapping[str, Any]) -> list[Fin
     """
     head_operations = operations(head)
     config = RULES[ApiRule.S039]
-    rows: list[FindingRow] = []
+    rows: list[ApiEnforcementFindingRow] = []
     for key, base_operation in operations(base).items():
         head_operation = head_operations.get(key)
         if head_operation is None:

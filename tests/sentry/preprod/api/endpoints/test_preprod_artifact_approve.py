@@ -27,7 +27,6 @@ from sentry.testutils.helpers.analytics import (
     assert_not_analytics_event,
 )
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.features import with_feature
 from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
@@ -153,7 +152,6 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
     @patch(f"{APPROVE_MODULE}.can_approve", new=MagicMock(return_value=True))
     @patch("sentry.preprod.api.endpoints.preprod_artifact_approve.create_preprod_status_check_task")
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_approves_with_no_approver(self, mock_task: MagicMock) -> None:
         service_account = self.create_service_account(
             organization=self.org, scope_list=["project:releases"], project_ids=[self.project_b.id]

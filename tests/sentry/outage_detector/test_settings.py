@@ -28,7 +28,7 @@ def test_parse_settings_overrides_by_name() -> None:
         {"org_min_calls": 2.5},
         {"org_min_real_failures": True},
         {"org_min_calls": -1},
-        {"recent_span_seconds": 0},
+        {"recent_call_rate_weight": 0},
         {"org_min_failed_share": 0},
         {"org_min_failed_share": 1.5},
         {"org_min_calls": 5, "org_min_failed_share": 1.5},
