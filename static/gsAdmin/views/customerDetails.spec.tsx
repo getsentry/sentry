@@ -1714,10 +1714,11 @@ describe('Customer Details', () => {
       renderGlobalModal();
       await userEvent.click(screen.getByText('Set Contract Package'));
 
-      expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+      expect(await screen.findByText('Enter a package UID')).toBeInTheDocument();
       await userEvent.type(
         screen.getByRole('textbox', {name: 'Package UID'}),
-        packageUid
+        ` ${packageUid} `
       );
       await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
 
@@ -1777,7 +1778,11 @@ describe('Customer Details', () => {
         name: 'Billing day of month',
       });
       await userEvent.type(billingDayInput, '32');
-      expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+      expect(
+        await screen.findByText('Enter a whole number from 1 to 31')
+      ).toBeInTheDocument();
+      expect(setBillingDayMock).not.toHaveBeenCalled();
       await userEvent.clear(billingDayInput);
       await userEvent.type(billingDayInput, '1');
       await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
@@ -2388,16 +2393,35 @@ describe('Customer Details', () => {
       const selectSponsoredType = await screen.findByRole('combobox', {
         name: 'Sponsored Type',
       });
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+      expect(await screen.findByText('Select a sponsored type')).toBeInTheDocument();
+      expect(apiMock).not.toHaveBeenCalled();
+
       // Click for dropdown
       await userEvent.click(selectSponsoredType);
       await userEvent.click(screen.getByTestId('open_source'));
 
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'TicketURL'}),
+        'https://example.com/ticket/1'
+      );
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Notes'}),
+        'Open source project'
+      );
       await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
 
       await waitFor(() =>
         expect(apiMock).toHaveBeenCalledWith(
           `/customers/${organization.slug}/`,
-          expect.objectContaining({method: 'PUT', data: {sponsoredType: 'open_source'}})
+          expect.objectContaining({
+            method: 'PUT',
+            data: {
+              sponsoredType: 'open_source',
+              ticketURL: 'https://example.com/ticket/1',
+              notes: 'Open source project',
+            },
+          })
         )
       );
     });
@@ -2495,7 +2519,7 @@ describe('Customer Details', () => {
         const input = await screen.findByRole('textbox', {
           name: `How many ${dataCategory} in multiples of 1,000s? (50 is 50,000 ${dataCategory})`,
         });
-        await userEvent.type(input, '26{enter}');
+        await userEvent.type(input, '26');
 
         expect(screen.getByText('Total: 26,000')).toBeInTheDocument();
         await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
@@ -2544,7 +2568,7 @@ describe('Customer Details', () => {
       name: 'How many replays? (50 is 50 replays)',
     });
 
-    await userEvent.type(input, '50{enter}');
+    await userEvent.type(input, '50');
 
     expect(screen.getByText('Total: 50')).toBeInTheDocument();
 
@@ -2592,7 +2616,7 @@ describe('Customer Details', () => {
       name: 'How many spans in multiples of 100,000s? (50 is 5,000,000 spans)',
     });
 
-    await userEvent.type(input, '50{enter}');
+    await userEvent.type(input, '50');
 
     expect(screen.getByText('Total: 5,000,000')).toBeInTheDocument();
 
@@ -2661,7 +2685,7 @@ describe('Customer Details', () => {
       name: 'How many cron monitors? (50 is 50 cron monitors)',
     });
 
-    await userEvent.type(input, '50{enter}');
+    await userEvent.type(input, '50');
 
     expect(screen.getByText('Total: 50')).toBeInTheDocument();
 
