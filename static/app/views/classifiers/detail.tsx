@@ -1,9 +1,6 @@
-import {Fragment, useCallback, useId, useLayoutEffect, useRef, useState} from 'react';
-import styled from '@emotion/styled';
-import {useResizeObserver} from '@react-aria/utils';
+import {Fragment} from 'react';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
-import {Button} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
@@ -80,7 +77,15 @@ function ClassifierDetails({
         {t('Details')}
       </Heading>
       {description && (
-        <ClassifierDescription key={classifier.id} description={description} />
+        <Text
+          variant="muted"
+          density="comfortable"
+          wrap="pre-wrap"
+          wordBreak="break-word"
+          trim={false}
+        >
+          {description}
+        </Text>
       )}
       <DescriptionList striped columns="min-content auto">
         <DescriptionList.Term>{t('Type')}</DescriptionList.Term>
@@ -168,61 +173,6 @@ function ClassifierSidebarSkeleton() {
     </Stack>
   );
 }
-
-function ClassifierDescription({description}: {description: string}) {
-  const id = useId();
-  const ref = useRef<HTMLSpanElement>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [clipped, setClipped] = useState(false);
-
-  const measure = useCallback(() => {
-    const text = ref.current;
-    if (text && !expanded) {
-      setClipped(text.scrollHeight > text.clientHeight);
-    }
-  }, [expanded]);
-  useLayoutEffect(measure, [measure, description]);
-  useResizeObserver({ref, onResize: measure});
-
-  return (
-    <Stack gap="xs">
-      <DescriptionText
-        ref={ref}
-        id={id}
-        data-expanded={expanded}
-        variant="muted"
-        density="comfortable"
-        wrap="pre-wrap"
-        wordBreak="break-word"
-        trim={false}
-      >
-        {description}
-      </DescriptionText>
-      {clipped && (
-        <Flex>
-          <Button
-            variant="link"
-            size="sm"
-            aria-controls={id}
-            aria-expanded={expanded}
-            onClick={() => setExpanded(value => !value)}
-          >
-            {expanded ? t('Show less') : t('Show more')}
-          </Button>
-        </Flex>
-      )}
-    </Stack>
-  );
-}
-
-const DescriptionText = styled(Text)`
-  &[data-expanded='false'] {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    overflow: hidden;
-  }
-`;
 
 function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
   const prebuiltKey = classifier.prebuiltClassifierKey;
