@@ -453,11 +453,16 @@ describe('Dashboards > Detail', () => {
       jest.clearAllMocks();
     });
 
-    it.each(['push', 'back'])(
-      'allows query updates and asks before leaving a dirty dashboard via %s',
-      async action => {
+    const previousDashboard = '/organizations/org-slug/dashboard/2/';
+    it.each([
+      {action: 'push', target: previousDashboard},
+      {action: 'back', target: -1},
+      {action: 'Create Dashboard', target: '/organizations/org-slug/dashboards/new/'},
+      {action: 'Create Dashboard on a customer domain', target: '/dashboards/new/'},
+    ])(
+      'allows query updates and asks before leaving a dirty dashboard via $action',
+      async ({target}) => {
         const pathname = '/organizations/org-slug/dashboard/1/';
-        const destination = '/organizations/org-slug/dashboard/2/';
         const {router} = render(
           <DashboardDetail
             initialState={DashboardState.EDIT}
@@ -466,7 +471,10 @@ describe('Dashboards > Detail', () => {
           />,
           {
             organization: initialData.organization,
-            ...makeDashboardRouterConfig({pathname: destination, route: DASHBOARD_ROUTE}),
+            ...makeDashboardRouterConfig({
+              pathname: previousDashboard,
+              route: DASHBOARD_ROUTE,
+            }),
           }
         );
 
@@ -477,7 +485,6 @@ describe('Dashboards > Detail', () => {
         expect(router.location.query.statsPeriod).toBe('7d');
         expect(window.confirm).not.toHaveBeenCalled();
 
-        const target = action === 'back' ? -1 : destination;
         jest
           .spyOn(window, 'confirm')
           .mockReturnValueOnce(false)
@@ -490,10 +497,49 @@ describe('Dashboards > Detail', () => {
         ).not.toBeInTheDocument();
 
         router.navigate(target);
-        await waitFor(() => expect(router.location.pathname).toBe(destination));
+        await waitFor(() =>
+          expect(router.location.pathname).toBe(
+            target === -1 ? previousDashboard : target
+          )
+        );
         expect(window.confirm).toHaveBeenCalledTimes(2);
       }
     );
+
+    it('returns to the dashboard list without a second prompt after deleting a dirty dashboard', async () => {
+      const deleteRequest = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/1/',
+        method: 'DELETE',
+        statusCode: 204,
+      });
+      const {router} = render(
+        <DashboardDetail
+          initialState={DashboardState.EDIT}
+          dashboard={DashboardFixture([widgets[0]!], {id: '1'})}
+          onDashboardUpdate={jest.fn()}
+        />,
+        {
+          organization: initialData.organization,
+          ...makeDashboardRouterConfig({
+            pathname: '/organizations/org-slug/dashboard/1/',
+            route: DASHBOARD_ROUTE,
+          }),
+        }
+      );
+      renderGlobalModal({organization: initialData.organization});
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Delete Widget'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Dashboard actions'}));
+      await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Delete'}));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Confirm'}));
+
+      expect(deleteRequest).toHaveBeenCalledTimes(1);
+      await waitFor(() =>
+        expect(router.location.pathname).toBe('/organizations/org-slug/dashboards/')
+      );
+      expect(window.confirm).not.toHaveBeenCalled();
+    });
 
     it('can remove widgets', async () => {
       const updateMock = MockApiClient.addMockResponse({
@@ -2351,30 +2397,45 @@ describe('Dashboards > Detail', () => {
         expect(await screen.findByText('Widget Library')).toBeInTheDocument();
       });
 
-      it('opens the widget library without a prompt when the dashboard has unsaved edits', async () => {
-        const {router} = render(
-          <DashboardDetail
-            initialState={DashboardState.EDIT}
-            dashboard={DashboardFixture([widgets[0]!], {id: '1'})}
-            onDashboardUpdate={jest.fn()}
-          />,
-          {
-            organization: initialData.organization,
-            ...makeDashboardRouterConfig({
-              pathname: '/organizations/org-slug/dashboard/1/',
-              routes: [DASHBOARD_ROUTE, DASHBOARD_NEW_WIDGET_BUILDER_ROUTE],
-            }),
-          }
-        );
-        await userEvent.click(await screen.findByRole('button', {name: 'Delete Widget'}));
+      it.each([
+        {
+          id: '1',
+          initialState: DashboardState.EDIT,
+          pathname: '/organizations/org-slug/dashboard/1/',
+          route: '/organizations/:orgId/dashboard/:dashboardId/*',
+        },
+        {
+          id: '',
+          initialState: DashboardState.CREATE,
+          pathname: '/organizations/org-slug/dashboards/new/',
+          route: '/organizations/:orgId/dashboards/new/*',
+        },
+      ])(
+        'opens the widget library without a prompt for unsaved edits on $pathname',
+        async ({id, initialState, pathname, route}) => {
+          const {router} = render(
+            <DashboardDetail
+              initialState={initialState}
+              dashboard={DashboardFixture([widgets[0]!], {id})}
+              onDashboardUpdate={jest.fn()}
+            />,
+            {
+              organization: initialData.organization,
+              ...makeDashboardRouterConfig({pathname, route}),
+            }
+          );
+          await userEvent.click(
+            await screen.findByRole('button', {name: 'Delete Widget'})
+          );
 
-        router.navigate(
-          '/organizations/org-slug/dashboard/1/widget-builder/widget/new/?openWidgetTemplates=true'
-        );
+          router.navigate(
+            `${pathname}widget-builder/widget/new/?openWidgetTemplates=true`
+          );
 
-        expect(await screen.findByText('Widget Library')).toBeInTheDocument();
-        expect(window.confirm).not.toHaveBeenCalled();
-      });
+          expect(await screen.findByText('Widget Library')).toBeInTheDocument();
+          expect(window.confirm).not.toHaveBeenCalled();
+        }
+      );
 
       it('opens the widget builder slideout when clicking add widget in edit mode', async () => {
         render(
