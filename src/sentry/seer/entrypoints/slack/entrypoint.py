@@ -757,8 +757,9 @@ class SlackAgentEntrypoint(
         # The operator's per-run lock makes this read-then-write safe.
         replies = SlackSeerAgentReplyCache.get(run_id=run_id)
 
-        next_reply = _next_agent_reply(cache_payload=cache_payload, state=state, replies=replies)
-        if next_reply:
+        while next_reply := _next_agent_reply(
+            cache_payload=cache_payload, state=state, replies=replies
+        ):
             key, data = next_reply
             message_ts = send_thread_update(install=install, thread=thread, data=data)
             if message_ts:
@@ -767,6 +768,7 @@ class SlackAgentEntrypoint(
                     reply["pr_status_hash"] = _hash_pr_status(data.repo_pr_states)
                     reply["missing_scope_settings_url"] = data.missing_scope_settings_url
                 SlackSeerAgentReplyCache.set(run_id=run_id, key=key, reply=reply)
+                replies = {**replies, key: reply}
             else:
                 # send_thread_update records why as a halt and doesn't raise, so this refresh isn't
                 # retried. The reply is posted on the run's next Seer completion hook, if there is one.
@@ -779,6 +781,7 @@ class SlackAgentEntrypoint(
                         "reply_key": key,
                     },
                 )
+                break
 
         replies = SlackSeerAgentReplyCache.get(run_id=run_id)
         # Keyed by push: a failed retry leaves the PR's number and commit unchanged.

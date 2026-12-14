@@ -1515,8 +1515,10 @@ class SlackAgentEntrypointTest(TestCase):
         add_message("user", "second")
         add_message("assistant", "Second answer")
         add_message("user", "third")
+        mock_send.return_value = None
         assert refresh() == ["First answer"]
-        assert refresh() == ["Second answer"]
+        mock_send.return_value = "1.1"
+        assert refresh() == ["First answer", "Second answer"]
         assert refresh() == []
 
     @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
