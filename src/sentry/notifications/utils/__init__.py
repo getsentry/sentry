@@ -95,7 +95,7 @@ class _RepoCommitsDict(TypedDict):
 
 def get_repos(
     commits: Iterable[Commit],
-    users_by_email: Mapping[str, RpcUser],
+    users_by_author_id: Mapping[int, RpcUser],
     organization: Organization,
 ) -> list[_RepoCommitsDict]:
     repositories_by_id: dict[int, _RepoCommitsDict] = {
@@ -108,7 +108,9 @@ def get_repos(
     # These commits are in order so they should end up in the list of commits still in order.
     for commit in commits:
         # Get the user object if it exists
-        user_option = users_by_email.get(commit.author.email) if commit.author is not None else None
+        user_option = (
+            users_by_author_id.get(commit.author_id) if commit.author_id is not None else None
+        )
         repositories_by_id[commit.repository_id]["commits"].append((commit, user_option))
 
     return list(repositories_by_id.values())
