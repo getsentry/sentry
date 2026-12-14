@@ -285,6 +285,7 @@ class GitHubEnterpriseIntegration(
                     "identifier": i["full_name"],
                     "external_id": self.get_repo_external_id(i),
                     "default_branch": i.get("default_branch"),
+                    "pushed_at": i.get("pushed_at"),
                 }
                 for i in raw_repos
                 if not i.get("archived")

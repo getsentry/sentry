@@ -474,12 +474,14 @@ class GitHubIntegrationTest(IntegrationTestCase):
                 "name": "example",
                 "external_id": "10",
                 "default_branch": "master",
+                "pushed_at": None,
             },
             {
                 "identifier": "test/exhaust",
                 "name": "exhaust",
                 "external_id": "11",
                 "default_branch": "master",
+                "pushed_at": None,
             },
         ]
 
@@ -501,6 +503,7 @@ class GitHubIntegrationTest(IntegrationTestCase):
                 "identifier": "Test-Organization/foo",
                 "external_id": "1296269",
                 "default_branch": "master",
+                "pushed_at": None,
             },
         ]
 
@@ -570,18 +573,21 @@ class GitHubIntegrationTest(IntegrationTestCase):
                     "identifier": "Test-Organization/foo",
                     "external_id": "1296269",
                     "default_branch": "master",
+                    "pushed_at": None,
                 },
                 {
                     "name": "bar",
                     "identifier": "Test-Organization/bar",
                     "external_id": "9876574",
                     "default_branch": "main",
+                    "pushed_at": None,
                 },
                 {
                     "name": "baz",
                     "identifier": "Test-Organization/baz",
                     "external_id": "1276555",
                     "default_branch": "master",
+                    "pushed_at": None,
                 },
             ]
         assert (
@@ -682,6 +688,7 @@ class GitHubIntegrationTest(IntegrationTestCase):
                     "identifier": "Test-Organization/foo",
                     "external_id": "1296269",
                     "default_branch": "master",
+                    "pushed_at": None,
                 },
             ]
 
