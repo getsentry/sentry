@@ -34,6 +34,7 @@ node_modules
 /src/sentry/static/sentry/admin/
 /src/sentry/static/sentry/rest_framework/
 /src/sentry/integration-docs
+/src/sentry/loader/_bundles.json
 /src/sentry/loader/_registry.json
 /config/chartcuterie/config.*
 /config/*.pem
