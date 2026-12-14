@@ -1093,8 +1093,7 @@ export function CustomerDetails() {
           {
             content: (
               <CustomerOverview
-                onAction={onUpdateMutation.mutate}
-                onActionAsync={onUpdateMutation.mutateAsync}
+                updateMutation={onUpdateMutation}
                 customer={subscription}
                 organization={organization}
               />

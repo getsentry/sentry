@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import type {UseMutationResult} from '@tanstack/react-query';
 import {useQuery} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 
@@ -18,6 +19,7 @@ import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getLocalities} from 'sentry/utils/cells';
 import {defined} from 'sentry/utils/defined';
+import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 import {upperFirst} from 'sentry/utils/string/upperFirst';
 
@@ -63,13 +65,12 @@ import {formatCurrency} from 'getsentry/utils/formatCurrency';
 import {getCountryByCode} from 'getsentry/utils/ISO3166codes';
 import {titleCase} from 'getsentry/utils/titleCase';
 
-type CustomerUpdateAction = (data: Record<string, unknown>) => void;
-type CustomerUpdateActionAsync = (data: Record<string, unknown>) => Promise<unknown>;
+type UpdateMutation = Pick<
+  UseMutationResult<unknown, RequestError, Record<string, unknown>>,
+  'mutate' | 'mutateAsync'
+>;
 
-type SubscriptionSummaryProps = {
-  customer: Subscription;
-  onActionAsync: CustomerUpdateActionAsync;
-};
+type SubscriptionSummaryProps = {customer: Subscription; updateMutation: UpdateMutation};
 
 function SoftCapTypeDetail({
   categories,
@@ -105,7 +106,7 @@ function SoftCapTypeDetail({
   return <Fragment>{softCapTypes.length ? softCapTypes : <Text>None</Text>}</Fragment>;
 }
 
-function SubscriptionSummary({customer, onActionAsync}: SubscriptionSummaryProps) {
+function SubscriptionSummary({customer, updateMutation}: SubscriptionSummaryProps) {
   return (
     <Container>
       <DescriptionList gap="md">
@@ -125,7 +126,7 @@ function SubscriptionSummary({customer, onActionAsync}: SubscriptionSummaryProps
               customer.type === BillingType.INVOICED && (
                 <ChangeContractEndDateAction
                   contractPeriodEnd={customer.billingPeriodEnd}
-                  onAction={onActionAsync}
+                  onAction={updateMutation.mutateAsync}
                 />
               )) ||
               moment(customer.billingPeriodEnd).format('ll')}
@@ -472,9 +473,8 @@ function OnDemandSummary({customer}: OnDemandSummaryProps) {
 
 type Props = {
   customer: Subscription;
-  onAction: CustomerUpdateAction;
-  onActionAsync: CustomerUpdateActionAsync;
   organization: Organization;
+  updateMutation: UpdateMutation;
 };
 
 function isWithinAcceptedMargin(
@@ -584,17 +584,15 @@ function TrialManagementActions({
   category,
   apiName,
   customer,
-  onAction,
-  onActionAsync,
+  updateMutation,
   trialName,
   isAdminOnly = false,
 }: {
   apiName: string;
   category: DataCategory;
   customer: Subscription;
-  onAction: CustomerUpdateAction;
-  onActionAsync: CustomerUpdateActionAsync;
   trialName: string;
+  updateMutation: UpdateMutation;
   isAdminOnly?: boolean;
 }) {
   const formattedApiName = upperFirst(apiName);
@@ -636,7 +634,7 @@ function TrialManagementActions({
         activeProductTrial={activeProductTrial}
         apiName={apiName}
         trialName={formattedTrialName}
-        onConfirm={onActionAsync}
+        onConfirm={updateMutation.mutateAsync}
       />
     ));
   };
@@ -664,7 +662,9 @@ function TrialManagementActions({
         <Flex align="center" wrap="wrap" gap="md">
           <Button
             size="xs"
-            onClick={() => onAction({[`allowTrial${formattedApiName}`]: true})}
+            onClick={() =>
+              updateMutation.mutate({[`allowTrial${formattedApiName}`]: true})
+            }
             disabled={!hasUsedProductTrial || hasActiveProductTrial}
             tooltipProps={{
               title: hasActiveProductTrial
@@ -680,7 +680,9 @@ function TrialManagementActions({
           </Button>
           <Button
             size="xs"
-            onClick={() => onAction({[`startTrial${formattedApiName}`]: true})}
+            onClick={() =>
+              updateMutation.mutate({[`startTrial${formattedApiName}`]: true})
+            }
             disabled={
               blockEnterpriseNonSeerStart || hasActiveProductTrial || hasUsedProductTrial
             }
@@ -698,7 +700,9 @@ function TrialManagementActions({
           </Button>
           <Button
             size="xs"
-            onClick={() => onAction({[`stopTrial${formattedApiName}`]: true})}
+            onClick={() =>
+              updateMutation.mutate({[`stopTrial${formattedApiName}`]: true})
+            }
             disabled={!hasActiveProductTrial || lessThanOneDayLeft}
             tooltipProps={{
               title: lessThanOneDayLeft
@@ -728,12 +732,7 @@ function TrialManagementActions({
   );
 }
 
-export function CustomerOverview({
-  customer,
-  onAction,
-  onActionAsync,
-  organization,
-}: Props) {
+export function CustomerOverview({customer, updateMutation, organization}: Props) {
   let orgUrl = `/organizations/${organization.slug}/issues/`;
   const configFeatures = ConfigStore.get('features');
   if (configFeatures.has('system:multi-region')) {
@@ -779,7 +778,7 @@ export function CustomerOverview({
   );
 
   const updateCustomerStatus = (action: string) => {
-    onAction({[action]: true});
+    updateMutation.mutate({[action]: true});
   };
 
   return (
@@ -805,7 +804,7 @@ export function CustomerOverview({
         </DescriptionList>
 
         <DetailsHeading>Subscription</DetailsHeading>
-        <SubscriptionSummary customer={customer} onActionAsync={onActionAsync} />
+        <SubscriptionSummary customer={customer} updateMutation={updateMutation} />
         <ReservedData customer={customer} />
         <ReservedBudgetsData customer={customer} />
         <DetailsHeading>PCSS</DetailsHeading>
@@ -986,8 +985,7 @@ export function CustomerOverview({
                     category={categoryInfo.plural}
                     apiName={categoryInfo.plural}
                     customer={customer}
-                    onAction={onAction}
-                    onActionAsync={onActionAsync}
+                    updateMutation={updateMutation}
                     trialName={categoryName}
                     isAdminOnly={!!categoryInfo.adminOnlyProductTrialFeature}
                   />
@@ -1002,8 +1000,7 @@ export function CustomerOverview({
                       category={category}
                       apiName={addOn.apiName}
                       customer={customer}
-                      onAction={onAction}
-                      onActionAsync={onActionAsync}
+                      updateMutation={updateMutation}
                       trialName={
                         addOn.apiName === AddOnCategory.LEGACY_SEER
                           ? addOn.productName + ' (Legacy)'
