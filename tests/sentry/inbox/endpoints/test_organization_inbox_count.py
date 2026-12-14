@@ -18,6 +18,7 @@ class OrganizationInboxCountTest(APITestCase):
         read_at = before_now(minutes=1)
         self.create_inbox_item(subject_id="read", last_activity_at=read_at, last_read_at=read_at)
         self.create_inbox_item(subject_id="removed", status=ObjectStatus.PENDING_DELETION)
+        self.create_inbox_item(subject_id="archived", is_archived=True)
         self.create_inbox_item(user=self.create_user())
         self.create_inbox_item(organization=self.create_organization())
 
@@ -30,6 +31,13 @@ class OrganizationInboxCountTest(APITestCase):
 
         response = self.get_success_response(self.organization.slug, is_read="true")
         assert response.data == {"count": 1}
+
+        response = self.get_success_response(self.organization.slug, is_archived="true")
+        assert response.data == {"count": 1}
+        response = self.get_success_response(
+            self.organization.slug, is_archived="true", is_read="true"
+        )
+        assert response.data == {"count": 0}
 
     def test_subject_event_and_id_filters(self) -> None:
         first = self.create_inbox_item(subject_id="1")

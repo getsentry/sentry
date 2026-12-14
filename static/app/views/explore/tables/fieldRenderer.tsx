@@ -51,7 +51,11 @@ import {SpanFields} from 'sentry/views/insights/types';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
 
-import {getSimilarEventsUrl, isPartialSpanOrTraceData} from './tracesTable/utils';
+import {
+  getSimilarEventsUrl,
+  isPartialSpanOrTraceData,
+  type SimilarEventsQueryParams,
+} from './tracesTable/utils';
 
 interface FieldProps {
   data: EventData;
@@ -60,6 +64,10 @@ interface FieldProps {
   column?: TableColumn<keyof TableDataRow>;
   disableTraceLinks?: boolean;
   extraMenuItems?: MenuItemProps[];
+  /**
+   * Explore state that "View similar spans/traces" links on old rows keep.
+   */
+  similarEventsQueryParams?: SimilarEventsQueryParams;
   tooltipTitle?: React.ReactNode;
   unit?: string;
   usePortalOnDropdown?: boolean;
@@ -73,6 +81,7 @@ export function FieldRenderer({
   allowActions,
   disableTraceLinks,
   extraMenuItems,
+  similarEventsQueryParams,
   tooltipTitle,
   usePortalOnDropdown,
 }: FieldProps) {
@@ -88,6 +97,7 @@ export function FieldRenderer({
       allowActions={allowActions}
       disableTraceLinks={disableTraceLinks}
       extraMenuItems={extraMenuItems}
+      similarEventsQueryParams={similarEventsQueryParams}
       tooltipTitle={tooltipTitle}
       userQuery={userQuery}
       setUserQuery={setUserQuery}
@@ -142,6 +152,7 @@ function BaseExploreFieldRenderer({
   allowActions,
   disableTraceLinks,
   extraMenuItems,
+  similarEventsQueryParams,
   userQuery,
   setUserQuery,
   tooltipTitle,
@@ -160,6 +171,7 @@ function BaseExploreFieldRenderer({
       column={column}
       disableTraceLinks={disableTraceLinks}
       queryCaseInsensitive={queryCaseInsensitive}
+      similarEventsQueryParams={similarEventsQueryParams}
     />
   );
 
@@ -200,10 +212,11 @@ function ExploreFieldValue({
   column,
   disableTraceLinks,
   queryCaseInsensitive,
-}: Pick<FieldProps, 'data' | 'meta' | 'unit' | 'disableTraceLinks'> & {
-  column: TableColumn<keyof TableDataRow>;
-  queryCaseInsensitive?: CaseInsensitive;
-}) {
+  similarEventsQueryParams,
+}: Pick<
+  FieldProps,
+  'data' | 'meta' | 'unit' | 'disableTraceLinks' | 'similarEventsQueryParams'
+> & {column: TableColumn<keyof TableDataRow>; queryCaseInsensitive?: CaseInsensitive}) {
   const location = useLocation();
   const navigate = useNavigate();
   const organization = useOrganization();
@@ -211,6 +224,13 @@ function ExploreFieldValue({
   const {selection} = usePageFilters();
   const [pageCaseInsensitive] = useCaseInsensitivity();
   const caseInsensitive = queryCaseInsensitive ?? pageCaseInsensitive;
+  const {query: similarEventsFallbackQuery = '', ...similarEventsUrlParams} =
+    similarEventsQueryParams ?? {};
+  // Parenthesized so an `OR` in it can't bypass filters appended to the link.
+  const similarEventsBaseQuery =
+    data?.['span.name'] || data?.['span.description'] || !similarEventsFallbackQuery
+      ? ''
+      : `(${similarEventsFallbackQuery})`;
   const dateSelection = EventView.fromLocation(location).normalizeDateSelection(location);
   const {projects} = useProjects();
   const projectsMap = useMemo(() => {
@@ -242,7 +262,7 @@ function ExploreFieldValue({
 
   if (field === 'trace' && !disableTraceLinks) {
     if (isPartialSpanOrTraceData(data.timestamp)) {
-      const queryString = new MutableSearch('');
+      const queryString = new MutableSearch(similarEventsBaseQuery);
 
       if (data?.['span.name']) {
         queryString.addFilterValue('span.name', data['span.name']);
@@ -262,6 +282,7 @@ function ExploreFieldValue({
                     similarTraces: (
                       <Link
                         to={getSimilarEventsUrl({
+                          ...similarEventsUrlParams,
                           caseInsensitive,
                           queryString: queryString.formatString(),
                           table: 'trace',
@@ -303,7 +324,7 @@ function ExploreFieldValue({
     const spanId = field === 'transaction.id' ? undefined : (data.span_id ?? data.id);
 
     if (isPartialSpanOrTraceData(data.timestamp)) {
-      const queryString = new MutableSearch('');
+      const queryString = new MutableSearch(similarEventsBaseQuery);
 
       if (field === 'transaction.id') {
         queryString.addFilterValue('is_transaction', 'true');
@@ -326,6 +347,7 @@ function ExploreFieldValue({
                   similarSpans: (
                     <Link
                       to={getSimilarEventsUrl({
+                        ...similarEventsUrlParams,
                         caseInsensitive,
                         queryString: queryString.formatString(),
                         organization,

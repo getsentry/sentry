@@ -32,6 +32,7 @@ DEFAULT_DISALLOWED_SOURCES = (
     "symres://*",
     "resource://*",
     "moz-extension://*",
+    "moz-extension",
     "*.metrext.com",
     "static.image2play.com",
     "*.tlscdn.com",

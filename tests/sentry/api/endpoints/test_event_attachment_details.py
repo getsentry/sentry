@@ -259,7 +259,7 @@ class EventAttachmentDetailsPermissionTest(PermissionTestCase, CreateAttachmentM
         close_streaming_response(self.assert_can_access(self.owner, self.path))
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(["organizations:event-attachments", "organizations:service-accounts"])
+    @with_feature("organizations:event-attachments")
     def test_service_account_cannot_access_for_owner_role(self) -> None:
         self.organization.update_option("sentry:attachments_role", "owner")
         service_account = self.create_service_account(

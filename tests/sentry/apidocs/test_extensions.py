@@ -22,9 +22,6 @@ from sentry.apidocs.extensions import (
 from sentry.apidocs.spectacular_ports import resolve_type_hint
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.investigations.endpoints.validators.investigation import InvestigationStartValidator
-from sentry.investigations.endpoints.validators.orchestration import (
-    InvestigationOrchestrationCommandValidator,
-)
 from sentry.notebooks.endpoints.organization_notebook_block_details import (
     OrganizationNotebookBlockDetailsEndpoint,
 )
@@ -275,27 +272,6 @@ def test_investigation_delete_schema_requires_camel_case_versions() -> None:
         (InvestigationStartValidator, {"source": {"type": "metric_open_period"}}, False),
         (InvestigationStartValidator, {"source": {"type": "unsupported"}}, False),
         (InvestigationStartValidator, {"title": "No source"}, False),
-        (
-            InvestigationOrchestrationCommandValidator,
-            {
-                "requestId": "00000000-0000-4000-8000-000000000001",
-                "expectedWorkflowVersion": 1,
-                "command": {
-                    "type": "add_hypothesis",
-                    "statement": "A deployment increased latency",
-                },
-            },
-            True,
-        ),
-        (
-            InvestigationOrchestrationCommandValidator,
-            {
-                "requestId": "00000000-0000-4000-8000-000000000001",
-                "expectedWorkflowVersion": 1,
-                "command": {"type": "add_hypothesis"},
-            },
-            False,
-        ),
     ],
 )
 def test_investigation_polymorphic_requests_match_validation(

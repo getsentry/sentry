@@ -15,7 +15,6 @@ from sentry.seer import agent_token
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import all_silo_test, assume_test_silo_mode, cell_silo_test
 from sentry.users.models.user import User
@@ -253,7 +252,6 @@ class ServiceAccountAuthenticationMiddlewareTest(TestCase):
     SHARED_SECRET = "a-long-secret-key"
 
     @override_settings(SEER_API_SHARED_SECRET=SHARED_SECRET)
-    @with_feature("organizations:service-accounts")
     def test_service_account_stays_off_the_django_request(self) -> None:
         service_account = self.create_service_account(organization=self.organization)
         context = ViewerContext(

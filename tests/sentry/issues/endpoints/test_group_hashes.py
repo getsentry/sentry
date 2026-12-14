@@ -352,12 +352,12 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         assert operation.group_hashes == [group_hash.hash]
         assert operation.source_group_id == event.group_id
         assert operation.destination_group_id == group_hash.group_id != event.group_id
-        assert operation.batch_cursor == {}
         assert operation.status == OperationStatus.WAITING_FOR_SNUBA
+        assert operation.batch_cursor["eventstream_state"]["hashes"] == [group_hash.hash]
         assert operation.historical_cutoff is not None
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(["organizations:service-accounts", "organizations:resumable-issue-unmerge"])
+    @with_feature("organizations:resumable-issue-unmerge")
     def test_unmerge_service_account(self) -> None:
         group = self.create_group(platform="javascript")
         GroupHash.objects.create(project=group.project, group=group, hash="a" * 32)

@@ -116,7 +116,6 @@ class ExploreSavedQueriesTest(APITestCase):
         assert not response.data[4]["expired"]
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_sees_shared_queries_without_personal_state(self) -> None:
         sync_prebuilt_queries(self.org)
         sync_prebuilt_queries_starred(self.org, self.user)
@@ -1026,7 +1025,7 @@ class ExploreSavedQueriesTest(APITestCase):
             ),
             key="service-account-secret",
         )
-        with self.feature({**self.features, "organizations:service-accounts": True}):
+        with self.feature(self.features):
             response = self.client.post(
                 self.url,
                 {
@@ -1044,7 +1043,6 @@ class ExploreSavedQueriesTest(APITestCase):
         assert model.created_by_org_auth_token_id is None
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_post_starred_as_service_account(self) -> None:
         service_account = self.create_service_account(
             organization=self.org, scope_list=["saved_query:write"], project_ids=self.project_ids

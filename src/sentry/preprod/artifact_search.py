@@ -466,10 +466,12 @@ def apply_filters(
 
         # We don't have to handle boolean operators or parens here
         # since allow_boolean is not set in SearchConfig.
-        if token.is_in_filter:
-            q = Q(**{f"{db_field}__in": token.value.value})
-        elif token.value.is_wildcard():
+        # Check wildcards first: a wildcard IN filter's value is a single regex
+        # alternation string, not a list.
+        if token.value.is_wildcard():
             q = Q(**{f"{db_field}__regex": token.value.value})
+        elif token.is_in_filter:
+            q = Q(**{f"{db_field}__in": token.value.value})
         elif token.operator == ">":
             q = Q(**{f"{db_field}__gt": token.value.value})
         elif token.operator == "<":
