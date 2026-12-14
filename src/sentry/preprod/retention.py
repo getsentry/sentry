@@ -106,8 +106,8 @@ def is_expired(artifact: PreprodArtifact) -> bool:
     """
     Whether the artifact is past its `date_expires` and must no longer be served.
 
-    An artifact without one was created before the column existed and is not backfilled
-    yet. It is deleted by age instead, by the `--days` of the `cleanup` command.
+    An artifact without one predates the column on a self-hosted install, which has no
+    backfill. It is deleted by age instead, by the `--days` of the `cleanup` command.
     """
     return artifact.date_expires is not None and artifact.date_expires <= timezone.now()
 
@@ -119,8 +119,9 @@ def is_size_analysis_expired(artifact: PreprodArtifact, organization: Organizati
 
     This is decided by the date stamped on the artifact when it was created. An
     artifact without one falls back to what applied before the column existed: the
-    organization's current retention, counted from `date_added`. That is a build created
-    before the column existed and not backfilled yet, or a snapshot, which never has one.
+    organization's current retention, counted from `date_added`. That is a build that
+    predates the column on a self-hosted install, which has no backfill, or a snapshot,
+    which never has one.
     """
     now = timezone.now()
     if artifact.date_size_analysis_expires is not None:
