@@ -3,20 +3,15 @@ import {IconNot} from '@sentry/icons/not';
 import {CompactSelect, type SelectOption} from '@sentry/scraps/compactSelect';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Heading} from '@sentry/scraps/text';
-
-import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 
 type Props = {
   actions: Array<{
     key: string;
     name: string;
-    onAction: (params: any) => void;
-    confirmModalOpts?: any;
+    onAction: () => void;
     disabled?: boolean;
     disabledReason?: string;
     help?: string;
-    skipConfirmModal?: boolean;
     visible?: boolean;
   }>;
   label: string;
@@ -67,23 +62,7 @@ export function DropdownActions({actions, label}: Props) {
           return;
         }
 
-        if (action.skipConfirmModal) {
-          action.onAction({});
-          return;
-        }
-
-        const {confirmModalOpts} = action;
-        const {header, modalSpecificContent, showAuditFields} = confirmModalOpts ?? {};
-
-        // We provide some defaults for the openAdminConfirmModal call. But
-        // those defaults may be overridden
-        openAdminConfirmModal({
-          ...confirmModalOpts,
-          header: header ?? <Heading as="h4">{action.name}</Heading>,
-          modalSpecificContent: modalSpecificContent ?? action.help,
-          showAuditFields: showAuditFields ?? true,
-          onConfirm: action.onAction,
-        });
+        action.onAction();
       }}
       trigger={triggerProps => (
         <OverlayTrigger.Button {...triggerProps} data-test-id="detail-actions">

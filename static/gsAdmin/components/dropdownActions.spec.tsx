@@ -8,15 +8,7 @@ describe('DropdownActions', () => {
     render(
       <DropdownActions
         label="Trigger"
-        actions={[
-          {
-            disabled: false,
-            key: 'first',
-            name: 'Option',
-            onAction: cb,
-            skipConfirmModal: true,
-          },
-        ]}
+        actions={[{disabled: false, key: 'first', name: 'Option', onAction: cb}]}
       />
     );
 

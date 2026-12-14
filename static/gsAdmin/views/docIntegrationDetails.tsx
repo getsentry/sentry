@@ -16,6 +16,7 @@ import {useApi} from 'sentry/utils/useApi';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 
+import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
 import type {ActionItem} from 'admin/components/detailsPage';
@@ -94,7 +95,6 @@ export function DocIntegrationDetails() {
         key: 'publish',
         name: 'Publish App',
         help: 'Publishes this Doc Integration',
-        skipConfirmModal: true,
         onAction: () =>
           onUpdateMutation.mutate({
             ...data,
@@ -106,7 +106,6 @@ export function DocIntegrationDetails() {
         key: 'unpublish',
         name: 'Unpublish App',
         help: 'Revert This Doc Integration to Draft Mode',
-        skipConfirmModal: true,
         onAction: () =>
           onUpdateMutation.mutate({
             ...data,
@@ -119,7 +118,6 @@ export function DocIntegrationDetails() {
     key: 'update-details',
     name: 'Update Details',
     help: 'Update the details of this Doc Integration (e.g. popularity)',
-    skipConfirmModal: true,
     onAction: () => {
       openModal(deps => (
         <DocIntegrationModal
@@ -141,12 +139,15 @@ export function DocIntegrationDetails() {
     key: 'delete-doc-integration',
     name: 'Delete Doc Integration',
     help: '🚨 Delete this Doc Integration FOREVER (irreversible) 🚨',
-    confirmModalOpts: {
-      showAuditFields: false,
-      priority: 'danger',
-      confirmText: 'Delete Doc Integration 😨',
-    },
-    onAction: () => onDeleteMutation.mutate(),
+    onAction: () =>
+      openAdminConfirmModal({
+        header: 'Delete Doc Integration',
+        modalSpecificContent: '🚨 Delete this Doc Integration FOREVER (irreversible) 🚨',
+        showAuditFields: false,
+        priority: 'danger',
+        confirmText: 'Delete Doc Integration 😨',
+        onConfirm: () => onDeleteMutation.mutate(),
+      }),
   };
 
   const actions = [updateDetailsAction, publishingAction, deleteAction];
