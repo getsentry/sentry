@@ -1637,9 +1637,8 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
         # We don't want to backfill old issues since that will overwhelm Seer.
         if (timezone.now() - group.first_seen).total_seconds() > 300:
             return
-        # Agentic Triage handles automations for seat-based and token-billed orgs and ranks
-        # issues by fixability. Most self-serve orgs moved to token billing without Agentic
-        # Triage, so the up-front summary and score would go unused for them.
+        # Agentic Triage needs the issue summary and fixability score, so only generate
+        # them for orgs that run it.
         if not is_agentic_triage_scheduled_for_org(group.organization):
             return
         # Generate issue summary and fixability score if not cached.
