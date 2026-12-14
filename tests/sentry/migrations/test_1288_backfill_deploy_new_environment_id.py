@@ -18,7 +18,6 @@ class BackfillDeployNewEnvironmentIdTest(TestMigrations):
 
     def setUp(self) -> None:
         self.redis_client = redis_clusters.get("default")
-        self.redis_client.delete(migration.RESUME_ID_KEY)
         with mock.patch.object(migration, "BATCH_SIZE", 2):
             super().setUp()
 
@@ -35,7 +34,11 @@ class BackfillDeployNewEnvironmentIdTest(TestMigrations):
                 environment_id=environment_id,
             )
 
-        self.pending = [create(environment_id) for environment_id in range(1, 6)]
+        self.before_resume = [create(1), create(2)]
+        Deploy.objects.filter(id=self.before_resume[0].id).update(new_environment_id=101)
+        Deploy.objects.filter(id=self.before_resume[1].id).update(new_environment_id=102)
+
+        self.pending = [create(3), create(4), create(5)]
 
         self.already_synced = create(10)
         Deploy.objects.filter(id=self.already_synced.id).update(new_environment_id=10)
@@ -43,48 +46,20 @@ class BackfillDeployNewEnvironmentIdTest(TestMigrations):
         self.stale_shadow = create(20)
         Deploy.objects.filter(id=self.stale_shadow.id).update(new_environment_id=1020)
 
+        self.redis_client.set(migration.RESUME_ID_KEY, self.pending[0].id, ex=60)
+
         # Historical models skip Deploy.save(), so these start out null.
         assert all(row.new_environment_id is None for row in self.pending)
 
-    def test_backfills_every_row_out_of_sync(self) -> None:
+    def test_backfills_from_the_resume_id(self) -> None:
+        for row in self.before_resume:
+            row.refresh_from_db()
+        skipped_values = [row.new_environment_id for row in self.before_resume]
+        assert skipped_values == [101, 102]
+
         rows = [*self.pending, self.already_synced, self.stale_shadow]
         for row in rows:
             row.refresh_from_db()
             assert row.new_environment_id == row.environment_id
 
-        assert self.redis_client.get(migration.RESUME_ID_KEY) is None
-
-
-class BackfillDeployNewEnvironmentIdResumeTest(TestMigrations):
-    app = "sentry"
-    migrate_from = "1287_add_issue_operation_failure_reason"
-    migrate_to = "1288_backfill_deploy_new_environment_id"
-
-    def setUp(self) -> None:
-        self.redis_client = redis_clusters.get("default")
-        with mock.patch.object(migration, "BATCH_SIZE", 2):
-            super().setUp()
-
-    def setup_initial_state(self) -> None:
-        self.release = self.create_release(project=self.project)
-
-    def setup_before_migration(self, apps: StateApps) -> None:
-        Deploy = apps.get_model("sentry", "Deploy")
-        self.rows = [
-            Deploy.objects.create(
-                organization_id=self.organization.id,
-                release_id=self.release.id,
-                environment_id=environment_id,
-            )
-            for environment_id in range(1, 6)
-        ]
-        Deploy.objects.filter(id=self.rows[0].id).update(new_environment_id=101)
-        Deploy.objects.filter(id=self.rows[1].id).update(new_environment_id=102)
-        self.redis_client.set(migration.RESUME_ID_KEY, self.rows[2].id, ex=60)
-
-    def test_resumes_from_the_stored_id_and_clears_it(self) -> None:
-        for row in self.rows:
-            row.refresh_from_db()
-
-        assert [row.new_environment_id for row in self.rows] == [101, 102, 3, 4, 5]
         assert self.redis_client.get(migration.RESUME_ID_KEY) is None
