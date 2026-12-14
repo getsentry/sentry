@@ -1,7 +1,6 @@
 import {Fragment, useEffect, useState} from 'react';
 import * as Sentry from '@sentry/react';
 
-import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import type {CSS} from '@sentry/scraps/cssTypes';
 import {InfoTip} from '@sentry/scraps/info';
@@ -41,7 +40,6 @@ export function BillingDetailsPanel({
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [expandInitially, setExpandInitially] = useState(shouldExpandInitially);
-  const [formError, setFormError] = useState<string | null>(null);
   const {
     data: billingDetails,
     isLoading,
@@ -97,7 +95,6 @@ export function BillingDetailsPanel({
         <Heading as="h2" size="lg">
           {t('Business address')}
         </Heading>
-        {formError && <Alert variant="danger">{formError}</Alert>}
         {!isEditing && !!accountBalance && (
           <Text>
             {isCredit
@@ -114,19 +111,8 @@ export function BillingDetailsPanel({
             onSubmitSuccess={() => {
               fetchBillingDetails();
               setIsEditing(false);
-              setFormError(null);
             }}
-            onSubmitError={error => {
-              setFormError(
-                (error instanceof RequestError &&
-                  Object.values(error.responseJSON ?? {}).join(' ')) ||
-                  t('An unknown error occurred.')
-              );
-            }}
-            onCancel={() => {
-              setIsEditing(false);
-              setFormError(null);
-            }}
+            onCancel={() => setIsEditing(false)}
             analyticsEvent={analyticsEvent}
           />
         ) : billingDetails && hasSomeBillingDetails(billingDetails) ? (

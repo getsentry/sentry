@@ -204,9 +204,4 @@ function getRegionChoiceCode(
     : undefined;
 }
 
-export {
-  countryHasRegionChoices,
-  countryHasSalesTax,
-  getRegionChoiceCode,
-  getTaxFieldInfo,
-};
+export {countryHasSalesTax, getRegionChoiceCode, getTaxFieldInfo};

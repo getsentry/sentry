@@ -1,3 +1,6 @@
+import {useEffect} from 'react';
+import type {AddressElementProps} from '@stripe/react-stripe-js';
+import type {StripeAddressElementChangeEvent} from '@stripe/stripe-js';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {BillingDetailsFixture} from 'getsentry-test/fixtures/billingDetails';
@@ -6,6 +9,40 @@ import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingL
 import {toast} from '@sentry/scraps/toast';
 
 import {BillingDetailsForm} from './form';
+
+type StripeAddress = StripeAddressElementChangeEvent['value']['address'];
+
+/** Captures the Stripe element's props so tests can change the address. */
+async function mockAddressElement() {
+  const {AddressElement} = await import('@stripe/react-stripe-js');
+  const addressElement = jest.mocked(AddressElement);
+  addressElement.mockClear();
+
+  return (address: Partial<StripeAddress>) => {
+    const {onChange}: AddressElementProps = addressElement.mock.lastCall![0];
+    act(() =>
+      onChange?.({
+        elementType: 'address',
+        elementMode: 'billing',
+        empty: false,
+        complete: true,
+        isNewAddress: true,
+        value: {
+          name: 'New company',
+          address: {
+            line1: '123 Street',
+            line2: null,
+            city: 'San Francisco',
+            state: 'CA',
+            postal_code: '12345',
+            country: 'US',
+            ...address,
+          },
+        },
+      })
+    );
+  };
+}
 
 describe('BillingDetailsForm', () => {
   const organization = OrganizationFixture({access: ['org:billing']});
@@ -198,8 +235,8 @@ describe('BillingDetailsForm', () => {
     expect(updateMock).not.toHaveBeenCalled();
   });
 
-  it('shows field errors from the server and reports the error to the parent', async () => {
-    const onSubmitError = jest.fn();
+  it('shows field errors from the server on the field', async () => {
+    const errorToast = jest.spyOn(toast, 'error');
     MockApiClient.addMockResponse({
       url: `/customers/${organization.slug}/billing-details/`,
       method: 'PUT',
@@ -207,14 +244,150 @@ describe('BillingDetailsForm', () => {
       statusCode: 400,
     });
 
-    render(<BillingDetailsForm {...defaultProps} onSubmitError={onSubmitError} />);
+    render(<BillingDetailsForm {...defaultProps} />);
 
-    await screen.findByRole('textbox', {name: 'Billing email'});
     await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
 
     expect(await screen.findByText('This email is not allowed')).toBeInTheDocument();
-    expect(onSubmitError).toHaveBeenCalledTimes(1);
+    expect(errorToast).not.toHaveBeenCalled();
     expect(defaultProps.onSubmitSuccess).not.toHaveBeenCalled();
+  });
+
+  it('shows address part errors on the address and saves once it is fixed', async () => {
+    const errorToast = jest.spyOn(toast, 'error');
+    const changeAddress = await mockAddressElement();
+    MockApiClient.addMockResponse({
+      url: `/customers/${organization.slug}/billing-details/`,
+      method: 'PUT',
+      body: {
+        city: ['A valid city is required.'],
+        region: ['A valid region is required.'],
+      },
+      statusCode: 400,
+    });
+
+    render(<BillingDetailsForm {...defaultProps} />);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+    expect(
+      await screen.findByText('A valid city is required. A valid region is required.')
+    ).toBeInTheDocument();
+    expect(errorToast).not.toHaveBeenCalled();
+
+    MockApiClient.addMockResponse({
+      url: `/customers/${organization.slug}/billing-details/`,
+      method: 'PUT',
+      body: billingDetails,
+    });
+    changeAddress({city: 'Oakland'});
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+    await waitFor(() => expect(defaultProps.onSubmitSuccess).toHaveBeenCalled());
+  });
+
+  it('saves after a tax number error is fixed by changing the country', async () => {
+    const changeAddress = await mockAddressElement();
+    MockApiClient.addMockResponse({
+      url: `/customers/${organization.slug}/billing-details/`,
+      method: 'PUT',
+      body: {taxNumber: ['The VAT number could not be validated.']},
+      statusCode: 400,
+    });
+
+    render(
+      <BillingDetailsForm
+        {...defaultProps}
+        initialData={BillingDetailsFixture({countryCode: 'IT', taxNumber: '123'})}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+    expect(
+      await screen.findByText('The VAT number could not be validated.')
+    ).toBeInTheDocument();
+
+    const updateMock = MockApiClient.addMockResponse({
+      url: `/customers/${organization.slug}/billing-details/`,
+      method: 'PUT',
+      body: billingDetails,
+    });
+    changeAddress({country: 'US', state: 'CA'});
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+    await waitFor(() => expect(defaultProps.onSubmitSuccess).toHaveBeenCalled());
+    expect(updateMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({data: expect.objectContaining({taxNumber: null})})
+    );
+  });
+
+  it('saves the address entered in the Stripe element', async () => {
+    const changeAddress = await mockAddressElement();
+    const updateMock = MockApiClient.addMockResponse({
+      url: `/customers/${organization.slug}/billing-details/`,
+      method: 'PUT',
+      body: billingDetails,
+    });
+
+    render(<BillingDetailsForm {...defaultProps} />);
+    expect(
+      screen.queryByRole('textbox', {name: 'GST/HST Number'})
+    ).not.toBeInTheDocument();
+
+    changeAddress({
+      line1: '1 King Street',
+      line2: 'Floor 2',
+      city: 'Toronto',
+      state: 'ON',
+      postal_code: 'M5H 1A1',
+      country: 'CA',
+    });
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'GST/HST Number'}),
+      '12345'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+    await waitFor(() => expect(updateMock).toHaveBeenCalled());
+    expect(updateMock).toHaveBeenCalledWith(
+      `/customers/${organization.slug}/billing-details/`,
+      expect.objectContaining({
+        data: {
+          billingEmail: billingDetails.billingEmail,
+          companyName: 'New company',
+          addressLine1: '1 King Street',
+          addressLine2: 'Floor 2',
+          city: 'Toronto',
+          region: 'ON',
+          postalCode: 'M5H 1A1',
+          countryCode: 'CA',
+          taxNumber: '12345',
+        },
+      })
+    );
+  });
+
+  it('shows an invalid saved email when Stripe is blocked', async () => {
+    const stripeImport = await import('@stripe/react-stripe-js');
+    jest.mocked(stripeImport.AddressElement).mockImplementationOnce(({onLoadError}) => {
+      useEffect(() => {
+        onLoadError?.({elementType: 'address', error: {type: 'api_connection_error'}});
+      }, [onLoadError]);
+      return null;
+    });
+
+    render(
+      <BillingDetailsForm
+        {...defaultProps}
+        initialData={BillingDetailsFixture({billingEmail: 'not an email'})}
+      />
+    );
+
+    expect(await screen.findByText(/tracker blocking extensions/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+    expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument();
   });
 
   it('shows request errors without a field in a toast', async () => {

@@ -12,6 +12,7 @@ import {
   setFieldErrors,
   useScrapsForm,
   useStore,
+  type FieldErrors,
 } from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
@@ -32,7 +33,6 @@ import {StripeWrapper} from 'getsentry/components/stripeWrapper';
 import type {BillingDetails} from 'getsentry/types';
 import {countryCodes} from 'getsentry/utils/ISO3166codes';
 import {
-  countryHasRegionChoices,
   countryHasSalesTax,
   getRegionChoiceCode,
   getTaxFieldInfo,
@@ -47,16 +47,22 @@ const GOOGLE_MAPS_API_KEY = ConfigStore.get('getsentry.googleMapsApiKey');
 const schema = z.object({
   billingEmail: z.email({error: t('Enter a valid email address')}).or(z.literal('')),
   taxNumber: z.string(),
-  address: z.object({
-    companyName: z.string().nullable(),
-    addressLine1: z.string(),
-    addressLine2: z.string().nullable(),
-    city: z.string().nullable(),
-    region: z.string().nullable(),
-    postalCode: z.string().nullable(),
-    countryCode: z.string(),
-  }),
+  address: z
+    .object({
+      companyName: z.string().nullable(),
+      addressLine1: z.string(),
+      addressLine2: z.string().nullable(),
+      city: z.string().nullable(),
+      region: z.string().nullable(),
+      postalCode: z.string().nullable(),
+      countryCode: z.string(),
+    })
+    .refine(address => address.addressLine1.trim() !== '', {
+      error: t('Enter your business address'),
+    }),
 });
+
+type BillingDetailsFormValues = z.input<typeof schema>;
 
 type BillingDetailsPayload = Omit<BillingDetails, 'addressType' | 'displayAddress'>;
 
@@ -72,8 +78,25 @@ type Props = {
    */
   initialData?: BillingDetails;
   onCancel?: () => void;
-  onSubmitError?: (error: Error) => void;
 };
+
+/**
+ * The API reports address errors per part (city, region, ...), but Stripe renders
+ * all parts as one control, so they are shown together on the `address` field.
+ */
+function getBillingDetailsFieldErrors(
+  error: RequestError,
+  values: BillingDetailsFormValues
+): FieldErrors<BillingDetailsFormValues> {
+  const addressMessage = Object.values(requestErrorToFieldErrors(error, values.address))
+    .map(({message}) => message)
+    .join(' ');
+
+  return {
+    ...requestErrorToFieldErrors(error, values),
+    ...(addressMessage && {address: {message: addressMessage}}),
+  };
+}
 
 /**
  * Billing details form to be rendered inside a panel. This is
@@ -93,7 +116,6 @@ export function BillingDetailsForm(props: Props) {
 
 function BillingDetailsFormContent({
   initialData,
-  onSubmitError,
   onSubmitSuccess,
   organization,
   onCancel,
@@ -103,9 +125,6 @@ function BillingDetailsFormContent({
   const stripe = useStripe();
   const [stripeIsLoading, setStripeIsLoading] = useState(true);
   const [stripeIsBlocked, setStripeIsBlocked] = useState(false);
-  const [showTaxNumber, setShowTaxNumber] = useState(
-    () => !!initialData?.taxNumber || countryHasSalesTax(initialData?.countryCode)
-  );
   const [referrer] = useQueryState('referrer');
 
   const handleStripeLoadError = useCallback(() => {
@@ -158,12 +177,7 @@ function BillingDetailsFormContent({
     onError: error => {
       const handled =
         error instanceof RequestError &&
-        setFieldErrors(form, requestErrorToFieldErrors(error, form.state.values));
-
-      if (onSubmitError) {
-        onSubmitError(error);
-        return;
-      }
+        setFieldErrors(form, getBillingDetailsFieldErrors(error, form.state.values));
 
       if (!handled) {
         toast.error(
@@ -173,7 +187,7 @@ function BillingDetailsFormContent({
     },
   });
 
-  const defaultValues: z.input<typeof schema> = {
+  const defaultValues: BillingDetailsFormValues = {
     billingEmail: initialData?.billingEmail ?? '',
     taxNumber: initialData?.taxNumber ?? '',
     address: {
@@ -181,9 +195,7 @@ function BillingDetailsFormContent({
       addressLine1: initialData?.addressLine1 ?? '',
       addressLine2: initialData?.addressLine2 ?? null,
       city: initialData?.city ?? null,
-      region: countryHasRegionChoices(initialData?.countryCode)
-        ? (getRegionChoiceCode(initialData?.countryCode, initialData?.region) ?? null)
-        : (initialData?.region ?? null),
+      region: initialData?.region ?? null,
       postalCode: initialData?.postalCode ?? null,
       // The Stripe address element shows the US when no country is saved yet
       countryCode: initialData?.countryCode ?? 'US',
@@ -210,35 +222,26 @@ function BillingDetailsFormContent({
   return (
     <form.AppForm form={form}>
       <Stack gap="xl">
+        <form.AppField name="billingEmail">
+          {field => (
+            <field.Layout.Stack
+              label={t('Billing email')}
+              hintText={t(
+                'If provided, all billing-related notifications will be sent to this address'
+              )}
+              variant="compact"
+            >
+              <field.Input
+                type="email"
+                value={field.state.value}
+                onChange={field.handleChange}
+                placeholder={t('name@example.com (optional)')}
+              />
+            </field.Layout.Stack>
+          )}
+        </form.AppField>
         {stripeIsLoading && <LoadingIndicator />}
-        {!stripeIsLoading && !stripeIsBlocked && (
-          <form.AppField name="billingEmail">
-            {field => (
-              <field.Layout.Stack
-                label={t('Billing email')}
-                hintText={t(
-                  'If provided, all billing-related notifications will be sent to this address'
-                )}
-                variant="compact"
-              >
-                <field.Input
-                  type="email"
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  placeholder={t('name@example.com (optional)')}
-                />
-              </field.Layout.Stack>
-            )}
-          </form.AppField>
-        )}
-        <form.AppField
-          name="address"
-          validators={{
-            onDynamic: schema.shape.address.extend({
-              addressLine1: z.string().trim().min(1, t('Enter your business address')),
-            }),
-          }}
-        >
+        <form.AppField name="address">
           {field => (
             <field.Base>
               {() => (
@@ -284,7 +287,6 @@ function BillingDetailsFormContent({
                           postalCode: address.postal_code,
                           countryCode: address.country,
                         });
-                        setShowTaxNumber(countryHasSalesTax(address.country));
                       }}
                       onReady={handleStripeLoadSuccess}
                       onLoadError={handleStripeLoadError}
@@ -295,7 +297,7 @@ function BillingDetailsFormContent({
             </field.Base>
           )}
         </form.AppField>
-        {showTaxNumber && !stripeIsLoading && !stripeIsBlocked && (
+        {countryHasSalesTax(countryCode) && (
           // TODO: use Stripe's TaxIdElement when it's generally available
           <form.AppField name="taxNumber">
             {field => (
