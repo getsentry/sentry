@@ -4,7 +4,6 @@ import type {SelectValue} from '@sentry/scraps/select';
 import {SelectMembers} from 'sentry/components/selectMembers';
 import {TeamSelector} from 'sentry/components/teamSelector';
 import {AutomationBuilderSelect} from 'sentry/components/workflowEngine/form/automationBuilderSelect';
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {t, tct} from 'sentry/locale';
 import type {DataCondition} from 'sentry/types/workflowEngine/dataConditions';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -12,6 +11,7 @@ import {useTeamsById} from 'sentry/utils/useTeamsById';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {useAutomationBuilderErrorContext} from 'sentry/views/automations/components/automationBuilderErrorContext';
 import type {ValidateDataConditionProps} from 'sentry/views/automations/components/automationFormData';
+import {useAutomationFormProjectIds} from 'sentry/views/automations/components/automationFormValuesContext';
 import {useDataConditionNodeContext} from 'sentry/views/automations/components/dataConditionNodeContext';
 
 import {TargetType} from './constants';
@@ -77,7 +77,7 @@ function IdentifierField() {
   const {condition, condition_id, onUpdate} = useDataConditionNodeContext();
   const {removeError} = useAutomationBuilderErrorContext();
   const organization = useOrganization();
-  const projectIds = useFormField<string[]>('projectIds');
+  const projectIds = useAutomationFormProjectIds();
 
   if (condition.comparison.targetType === TargetType.TEAM) {
     return (
