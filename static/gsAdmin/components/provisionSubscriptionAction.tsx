@@ -21,6 +21,7 @@ import {
   CPE_MULTIPLIER_TO_CENTS,
   MONTHLY,
   RESERVED_BUDGET_QUOTA,
+  UNLIMITED_RESERVED,
 } from 'getsentry/constants';
 import {
   ReservedBudgetCategoryType,
@@ -343,10 +344,22 @@ function getInitialData(
 
   const infoFromMetricHistories: Record<string, any> = {};
   // Billing platform orgs key their fields by line item uid.
-  const metricHistories: Array<[string, Omit<BillingMetricHistory, 'category'>]> =
-    subscription.lineItems
-      ? subscription.lineItems.map(lineItem => [lineItem.uid, lineItem])
-      : Object.entries(subscription.categories);
+  const metricHistories: Array<
+    [
+      string,
+      Pick<BillingMetricHistory, 'customPrice' | 'paygCpe' | 'reserved' | 'softCapType'>,
+    ]
+  > = subscription.lineItems
+    ? subscription.lineItems.map(lineItem => [
+        lineItem.uid,
+        {
+          ...lineItem,
+          customPrice: lineItem.customPrice ?? null,
+          paygCpe: lineItem.paygCpe ?? null,
+          reserved: lineItem.reserved ?? UNLIMITED_RESERVED,
+        },
+      ])
+    : Object.entries(subscription.categories);
   metricHistories.forEach(([category, info]) => {
     const categorySuffix = upperFirst(category);
     infoFromMetricHistories[`reserved${categorySuffix}`] = info.reserved;

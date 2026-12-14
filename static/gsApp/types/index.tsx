@@ -171,11 +171,40 @@ export type UnitInfo = {
 export type SharedLineItemPool = {lineItemUids: string[]; plural: string; uid: string};
 
 /**
- * A line item of a billing platform contract, the counterpart of a
- * `categories` entry. Volumes are in the line item's units, and members of a
- * shared pool report RESERVED_BUDGET_QUOTA as reserved.
+ * A line item of a billing platform contract. Quantities are in the line
+ * item's units, and null when unlimited.
  */
-export type SubscriptionLineItem = Omit<BillingMetricHistory, 'category'> & {uid: string};
+export type SubscriptionLineItem = {
+  /**
+   * Active unit grants
+   */
+  free: number | null;
+  hasRemainingCapacity: boolean;
+  isEnabled: boolean;
+  /**
+   * The line item's own pay-as-you-go cap in cents, if it has one
+   */
+  paygBudget: number | null;
+  /**
+   * Pay-as-you-go spend this period, in cents
+   */
+  paygSpend: number;
+  /**
+   * The rate card's reservation. Shared pool members are reserved through their pool.
+   */
+  reserved: number | null;
+  softCapType: 'ON_DEMAND' | 'TRUE_FORWARD' | null;
+  uid: string;
+  usage: number;
+  /**
+   * Only with billing access. Cents per billing period.
+   */
+  customPrice?: number | null;
+  /**
+   * Only with billing access
+   */
+  paygCpe?: number | null;
+};
 
 /**
  * A shared pool of a billing platform contract, the counterpart of a reserved

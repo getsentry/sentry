@@ -21,7 +21,11 @@ import {DataCategory} from 'sentry/types/core';
 
 import {triggerProvisionSubscription} from 'admin/components/provisionSubscriptionAction';
 import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
-import {OnDemandBudgetMode, type Subscription} from 'getsentry/types';
+import {
+  OnDemandBudgetMode,
+  type Subscription,
+  type SubscriptionLineItem,
+} from 'getsentry/types';
 
 describe('provisionSubscriptionAction', () => {
   const onSuccess = jest.fn();
@@ -2162,9 +2166,24 @@ describe('provisionSubscriptionAction', () => {
       };
     }
 
-    function lineItem(uid: string, params: Parameters<typeof MetricHistoryFixture>[0]) {
-      const {category: _category, ...history} = MetricHistoryFixture(params);
-      return {...history, uid};
+    function lineItem(
+      uid: string,
+      params: Partial<SubscriptionLineItem>
+    ): SubscriptionLineItem {
+      return {
+        uid,
+        reserved: 0,
+        free: 0,
+        isEnabled: true,
+        softCapType: null,
+        usage: 0,
+        paygSpend: 0,
+        paygBudget: null,
+        hasRemainingCapacity: true,
+        customPrice: null,
+        paygCpe: null,
+        ...params,
+      };
     }
 
     async function submit() {
@@ -2191,7 +2210,7 @@ describe('provisionSubscriptionAction', () => {
               customPrice: 10_000_00,
               softCapType: 'ON_DEMAND',
             }),
-            lineItem(attachments.uid, {reserved: 10, customPrice: 2_000_00}),
+            lineItem(attachments.uid, {reserved: null, customPrice: 2_000_00}),
             lineItem(seerCredits.uid, {reserved: 2_000_000, customPrice: 0}),
           ],
         }),
@@ -2202,7 +2221,8 @@ describe('provisionSubscriptionAction', () => {
       await loadModal();
 
       expect(getSpinbutton('Reserved Errors')).toHaveValue(5_000_000);
-      expect(getSpinbutton('Reserved Attachments (in gigabytes)')).toHaveValue(10);
+      // Unlimited reservations are entered as -1.
+      expect(getSpinbutton('Reserved Attachments (in gigabytes)')).toHaveValue(-1);
       expect(getSpinbutton('Reserved Seer Credits')).toHaveValue(2_000_000);
       expect(getSpinbutton('Price for Errors')).toHaveValue(10_000);
       typeNumForField('Reserved Seer Credits', '3000000');
@@ -2216,7 +2236,7 @@ describe('provisionSubscriptionAction', () => {
           customPrice: 10_000_00,
           softCapType: 'ON_DEMAND',
         },
-        {uid: attachments.uid, reserved: 10, customPrice: 2_000_00, softCapType: null},
+        {uid: attachments.uid, reserved: -1, customPrice: 2_000_00, softCapType: null},
         {uid: seerCredits.uid, reserved: 3_000_000, customPrice: 0, softCapType: null},
       ]);
       expect(data.customPrice).toBe(15_000_00);
@@ -2233,7 +2253,7 @@ describe('provisionSubscriptionAction', () => {
           customPricePcss: 0,
           lineItems: [
             lineItem(errors.uid, {reserved: 5_000_000, customPrice: 500_00}),
-            lineItem(issueFixes.uid, {reserved: RESERVED_BUDGET_QUOTA}),
+            lineItem(issueFixes.uid, {}),
           ],
           sharedLineItems: [
             {
