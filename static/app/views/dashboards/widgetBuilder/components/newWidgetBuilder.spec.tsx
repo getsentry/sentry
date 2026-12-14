@@ -359,7 +359,7 @@ describe('NewWidgetBuilder', () => {
       expected: 'bottom: 160px',
     },
   ])(
-    "ends at the content pane's $edge edge with the preview beside the form when the pane has room for it",
+    "ends with its backdrop at the content pane's $edge edge with the preview beside the form when the pane has room for it",
     async ({paneRect, builderSize, expected}) => {
       jest.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1300);
       jest.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800);
@@ -412,6 +412,7 @@ describe('NewWidgetBuilder', () => {
       await waitFor(() => {
         expect(widgetBuilderContainer).toHaveStyle(expected);
       });
+      expect(screen.getByTestId('widget-builder-backdrop')).toHaveStyle(expected);
       expect(await screen.findByPlaceholderText('Name')).toBeInTheDocument();
       expect(screen.getByLabelText('Draggable Preview')).toBeInTheDocument();
       expect(
