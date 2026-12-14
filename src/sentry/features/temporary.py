@@ -409,11 +409,11 @@ def register_temporary_features(manager: FeatureManager) -> None:
     manager.add("organizations:issue-details-native-stack-trace", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Enable double-reading from EAP for issue feed search queries
     manager.add("organizations:issue-feed.eap-search", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
-    # Keep the old registrations until their FlagPole values are retired.
+    # Deprecated. Use organizations:resumable-issue-operations instead.
     manager.add("organizations:issue-merge-operation-tracking", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     manager.add("organizations:resumable-issue-unmerge", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     manager.add("organizations:resumable-issue-merge", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
-    # Use the same organization rollout for resumable issue merges and unmerges.
+
     manager.add("organizations:resumable-issue-operations", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Reject requests that conflict with an unfinished issue merge or unmerge.
     manager.add("organizations:issue-merge-conflict-checks", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
