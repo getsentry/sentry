@@ -14,8 +14,7 @@ from sentry.utils import json
 NOTIFY_TARGET = "sentry.notifications.platform.service.NotificationService.notify_target"
 
 
-@no_silo_test
-class NotificationsSendTest(CliTestCase):
+class NotificationsCliTestCase(CliTestCase):
     command = notifications
 
     def setUp(self) -> None:
@@ -24,6 +23,12 @@ class NotificationsSendTest(CliTestCase):
         configure_patcher = mock.patch("sentry.runner.configure")
         configure_patcher.start()
         self.addCleanup(configure_patcher.stop)
+
+
+@no_silo_test
+class NotificationsSendTest(NotificationsCliTestCase):
+    def setUp(self) -> None:
+        super().setUp()
         self.integration = self.create_integration(
             organization=self.organization,
             provider="discord",
@@ -145,3 +150,32 @@ class NotificationsSendTest(CliTestCase):
         assert rv.exit_code == 1
         assert "Invalid data in data.json" in rv.output
         assert "organization_id" in rv.output
+
+
+@no_silo_test
+class NotificationsRenderTest(NotificationsCliTestCase):
+    def test_render_slack(self) -> None:
+        rv = self.invoke("render", "slack", "-s", "deploy-release")
+
+        assert rv.exit_code == 0, rv.output
+        payload = json.loads(rv.output)
+        assert payload["text"] == "Deployed v1.0.0 of backend, frontend to production"
+        assert payload["blocks"][0] == {
+            "type": "header",
+            "text": {"type": "plain_text", "text": payload["text"]},
+        }
+
+    def test_render_email(self) -> None:
+        rv = self.invoke("render", "email", "-s", "deploy-release")
+
+        assert rv.exit_code == 0, rv.output
+        payload = json.loads(rv.output)
+        assert payload["subject"] == "Deployed v1.0.0 of backend, frontend to production"
+        assert "Release `v1.0.0` has been deployed" in payload["text"]
+        assert "<code" in payload["html"]
+
+    def test_render_unknown_provider(self) -> None:
+        rv = self.invoke("render", "pager", "-s", "deploy-release")
+
+        assert rv.exit_code == 2
+        assert "Invalid value for '{email|slack|discord|msteams}'" in rv.output

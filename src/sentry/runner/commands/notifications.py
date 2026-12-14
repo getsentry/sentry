@@ -41,6 +41,47 @@ def example(source: str) -> None:
     click.echo(_get_template(source).example_data.json(indent=2, exclude={"notification_uuid"}))
 
 
+@notifications.command("render")
+@click.argument("provider", type=click.Choice(["email", "slack", "discord", "msteams"]))
+@click.option(
+    "-s",
+    "--source",
+    help="Registered template source (see `sentry notifications list registry`)",
+    default="error-alert-service",
+)
+@data_option
+def render(provider: str, source: str, data_path: str | None) -> None:
+    """
+    Print the payload a provider would send for a notification as JSON, without sending it.
+    Needs no integration or network access.
+    """
+    from sentry.runner import configure
+
+    configure()
+
+    import meteorjson as orjson
+    from django.core.mail import EmailMultiAlternatives
+
+    from sentry.notifications.platform.registry import provider_registry
+    from sentry.notifications.platform.service import NotificationService
+
+    data = _load_data(source, data_path)
+    renderable, _ = NotificationService.render_template(
+        data=data, template=_get_template(source)(), provider=provider_registry.get(provider)
+    )
+    if isinstance(renderable, EmailMultiAlternatives):
+        renderable = {
+            "subject": renderable.subject,
+            "headers": renderable.extra_headers,
+            "text": renderable.body,
+            "html": renderable.alternatives[0][0],
+        }
+    # Slack payloads hold slack_sdk objects.
+    click.echo(
+        orjson.dumps(renderable, option=orjson.OPT_INDENT_2, default=lambda obj: obj.to_dict())
+    )
+
+
 @notifications.group("send")
 def send_cmd() -> None:
     """
