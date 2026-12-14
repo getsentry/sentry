@@ -4,6 +4,8 @@ import re
 import uuid
 from typing import Any
 
+from django.utils.translation import gettext
+
 from sentry.seer.models import SeerApiError
 from sentry.seer.signed_seer_api import (
     SeerViewerContext,
@@ -91,6 +93,13 @@ def fetch_assisted_query_conversation_state(
         event_type = event["type"]
         if event_type == "run_completed":
             break
+        if event_type == "run_failed" and event.get("errorCode") == "limit_exceeded":
+            return {
+                "status": "error",
+                "unsupported_reason": gettext(
+                    "Seer couldn't finish this search. Try narrowing your query."
+                ),
+            }
         if event_type in ("run_failed", "run_cancelled"):
             return {"status": "error"}
     else:

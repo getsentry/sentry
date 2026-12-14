@@ -134,14 +134,25 @@ class SearchAgentStateEndpointTest(APITestCase):
         detail = Mock(
             status=200, json=lambda: {"createdBy": {"type": "user", "actorId": self.user.id}}
         )
-        for event_type in ("run_failed", "run_cancelled"):
-            with self.subTest(event_type=event_type):
-                feed = {"messages": [], "events": [{"type": event_type, "afterSequence": 0}]}
+        for event, expected_session in (
+            (
+                {"type": "run_failed", "errorCode": "limit_exceeded"},
+                {
+                    "status": "error",
+                    "unsupported_reason": "Seer couldn't finish this search. Try narrowing your query.",
+                },
+            ),
+            ({"type": "run_failed", "errorCode": "execution_error"}, {"status": "error"}),
+            ({"type": "run_failed"}, {"status": "error"}),
+            ({"type": "run_cancelled"}, {"status": "error"}),
+        ):
+            with self.subTest(event=event):
+                feed = {"messages": [], "events": [{**event, "afterSequence": 0}]}
                 mock_request.side_effect = [detail, Mock(status=200, json=Mock(return_value=feed))]
 
                 response = self.get_success_response(self.organization.slug, "conv_1")
 
-                assert response.data == {"session": {"status": "error"}, "sentry_run_id": "conv_1"}
+                assert response.data == {"session": expected_session, "sentry_run_id": "conv_1"}
 
     @patch("sentry.seer.assisted_query.harness.make_agent_conversations_request")
     def test_harness_state_propagates_missing_or_inaccessible_conversation(
