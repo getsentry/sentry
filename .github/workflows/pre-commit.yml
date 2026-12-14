@@ -159,6 +159,7 @@ jobs:
               github,
               context,
               core,
+              tool: 'flake8',
               findingsPath: process.env.NEW_API_FINDINGS_PATH,
               checkFailed: process.env.CHECK_OUTCOME === 'failure',
             });

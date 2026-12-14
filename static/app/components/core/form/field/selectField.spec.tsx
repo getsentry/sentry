@@ -115,7 +115,7 @@ describe('SelectField', () => {
           </form.AppForm>
         );
       }
-      void TypeTestSingleSelect;
+      expect(TypeTestSingleSelect).toBeDefined();
     });
 
     it('should enforce array types for multiple select', () => {
@@ -146,7 +146,7 @@ describe('SelectField', () => {
           </form.AppForm>
         );
       }
-      void TypeTestMultipleSelect;
+      expect(TypeTestMultipleSelect).toBeDefined();
     });
 
     it('should not allow string value with multiple=true', () => {
@@ -172,7 +172,7 @@ describe('SelectField', () => {
           </form.AppForm>
         );
       }
-      void TypeTestInvalidMultiple;
+      expect(TypeTestInvalidMultiple).toBeDefined();
     });
 
     it('should not allow array value with multiple=false', () => {
@@ -194,7 +194,7 @@ describe('SelectField', () => {
           </form.AppForm>
         );
       }
-      void TypeTestInvalidSingle;
+      expect(TypeTestInvalidSingle).toBeDefined();
     });
 
     it('should allow null in onChange when clearable is true', () => {
@@ -222,7 +222,7 @@ describe('SelectField', () => {
           </form.AppForm>
         );
       }
-      void TypeTestClearable;
+      expect(TypeTestClearable).toBeDefined();
     });
 
     it('should not allow null in onChange when clearable is false', () => {
@@ -246,7 +246,7 @@ describe('SelectField', () => {
           </form.AppForm>
         );
       }
-      void TypeTestNotClearable;
+      expect(TypeTestNotClearable).toBeDefined();
     });
 
     it('should allow number values', () => {
@@ -280,7 +280,7 @@ describe('SelectField', () => {
         );
       }
 
-      void TypeTestNumberValues;
+      expect(TypeTestNumberValues).toBeDefined();
     });
 
     it('should allow objects as values', () => {
@@ -314,7 +314,7 @@ describe('SelectField', () => {
         );
       }
 
-      void TypeTestNumberValues;
+      expect(TypeTestNumberValues).toBeDefined();
     });
   });
 

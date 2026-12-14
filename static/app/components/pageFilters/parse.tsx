@@ -1,6 +1,5 @@
 import type {Location} from 'history';
 import identity from 'lodash/identity';
-import pick from 'lodash/pick';
 import pickBy from 'lodash/pickBy';
 import moment from 'moment-timezone';
 
@@ -9,6 +8,7 @@ import type {PageFilters, PageFilterDatetime} from 'sentry/types/core';
 import {toArray} from 'sentry/utils/array/toArray';
 import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
+import {pick} from 'sentry/utils/object/pick';
 
 import {DATE_TIME_KEYS, URL_PARAM} from './constants';
 import type {PageFiltersState} from './types';
@@ -143,7 +143,7 @@ function getProject(maybe: ParamValue) {
   }
 
   if (Array.isArray(maybe)) {
-    return maybe.map(p => parseInt(p, 10));
+    return maybe.map(p => parseInt(p, 10)).filter(id => !isNaN(id));
   }
 
   const projectFromQueryIdInt = parseInt(maybe, 10);

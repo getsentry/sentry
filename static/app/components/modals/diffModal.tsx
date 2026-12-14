@@ -14,7 +14,7 @@ interface Props extends ModalRenderProps, React.ComponentProps<typeof IssueDiff>
   project: Project;
 }
 
-function DiffModal({
+export function DiffModal({
   Body,
   Header: Header,
   Footer: _Footer,
@@ -69,5 +69,3 @@ const modalCss = (theme: Theme) => css`
 `;
 
 export {modalCss};
-
-export default DiffModal;

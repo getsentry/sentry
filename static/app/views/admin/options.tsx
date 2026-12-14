@@ -1,5 +1,3 @@
-import keyBy from 'lodash/keyBy';
-
 import {ExternalLink} from '@sentry/scraps/link';
 
 import {BooleanField} from 'sentry/components/forms/fields/booleanField';
@@ -24,11 +22,8 @@ export type Field = {
   disabledReason?: string;
   help?: React.ReactNode;
   isSet?: boolean;
-  max?: number;
-  min?: number;
   placeholder?: string;
   required?: boolean;
-  step?: number;
 };
 
 // This are ordered based on their display order visually
@@ -178,7 +173,7 @@ const definitions: Field[] = [
   },
 ];
 
-const definitionsMap = keyBy(definitions, def => def.key);
+const definitionsMap = Object.fromEntries(definitions.map(def => [def.key, def]));
 
 const disabledReasons: Record<string, string> = {
   diskPriority:

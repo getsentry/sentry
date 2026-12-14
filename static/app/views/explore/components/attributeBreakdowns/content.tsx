@@ -1,11 +1,11 @@
 import {parseAsString} from 'nuqs';
 
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {
   useQueryParamsQuery,
   useQueryParamsVisualizes,
 } from 'sentry/views/explore/queryParams/context';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
 import {getSpansHeatMapYAxis} from 'sentry/views/explore/spans/charts/spansHeatMap';
 import {useSpansDataset} from 'sentry/views/explore/spans/spansQueryParams';
 

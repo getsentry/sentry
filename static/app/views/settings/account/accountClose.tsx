@@ -58,7 +58,7 @@ function GoodbyeModalContent({Header, Body, Footer}: ModalRenderProps) {
 
 type OwnedOrg = {organization: Organization; singleOwner: boolean};
 
-function AccountClose() {
+export default function AccountClose() {
   const {openModal} = useModal();
   const user = useUser();
 
@@ -205,5 +205,3 @@ function AccountClose() {
     </div>
   );
 }
-
-export default AccountClose;

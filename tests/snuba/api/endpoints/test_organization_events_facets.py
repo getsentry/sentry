@@ -980,6 +980,14 @@ class OrganizationEventsFacetsEndpointTest(SnubaTestCase, APITestCase):
         assert response.status_code == 200, response.content
         assert len(response.data) == 24
 
+    def test_blank_query_and_include_all_are_accepted(self) -> None:
+        with self.feature(self.features):
+            response = self.client.get(
+                self.url, format="json", data={"query": "", "includeAll": ""}
+            )
+
+        assert response.status_code == 200, response.content
+
     @mock.patch("sentry.search.events.builder.base.raw_snql_query")
     def test_dont_turbo_trace_queries(self, mock_run: mock.MagicMock) -> None:
         # Need to create more projects so we'll even want to turbo in the first place

@@ -240,9 +240,9 @@ ALL_KILLSWITCH_OPTIONS = {
     ),
     "unmerge.killswitch-projects": KillswitchInfo(
         description="""
-        Halt the self-chaining unmerge task for the given projects.
-
-        Note that this will orphan any events that havne't been moved to the new group.
+        Stop unmerge workers for the given projects. Resumable unmerges keep their
+        fingerprint locks and saved progress so they can continue once the switch clears.
+        A halted legacy unmerge can leave events that have not yet moved orphaned.
         """,
         fields={
             "project_id": "A project ID to halt unmerge for.",

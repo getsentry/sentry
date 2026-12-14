@@ -1,7 +1,6 @@
 import type React from 'react';
 import {Fragment} from 'react';
 import {IconWarning} from '@sentry/icons/warning';
-import upperFirst from 'lodash/upperFirst';
 
 import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -11,6 +10,7 @@ import {t, tct} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
+import {upperFirst} from 'sentry/utils/string/upperFirst';
 
 import {
   OnDemandBudgetMode,
@@ -31,7 +31,6 @@ import {
   getSingularCategoryName,
 } from 'getsentry/utils/dataCategory';
 import {PerformanceHovercard} from 'getsentry/views/amCheckout/components/volumeSliders';
-import {getProductCheckoutDescription} from 'getsentry/views/amCheckout/steps/productSelect';
 import {BudgetModeSettings} from 'getsentry/views/spendLimits/budgetModeSettings';
 import {
   formatPaygPricePerUnit,
@@ -42,18 +41,19 @@ import {
   SpendLimitInput,
   type PartialSpendLimitUpdate,
 } from 'getsentry/views/spendLimits/spendLimitInput';
+import {getProductCheckoutDescription} from 'getsentry/views/spendLimits/utils';
 
 const LARGE_INPUT_WIDTH = '300px';
 
 export interface SpendLimitSettingsProps {
   activePlan: Plan;
-  addOns: Partial<Record<AddOnCategory, {enabled: boolean}>>;
   currentReserved: Partial<Record<DataCategory, number>>;
   header: React.ReactNode;
   onDemandBudgets: OnDemandBudgets;
   onUpdate: ({onDemandBudgets}: {onDemandBudgets: OnDemandBudgets}) => void;
   organization: Organization;
   subscription: Subscription;
+  addOns?: Partial<Record<AddOnCategory, {enabled: boolean}>>;
   footer?: React.ReactNode;
 }
 
@@ -83,7 +83,7 @@ function InnerSpendLimitSettings({
   onDemandBudgets,
   onUpdate,
   currentReserved,
-  addOns,
+  addOns = {},
   organization,
 }: InnerSpendLimitSettingsProps) {
   const includedAddOns = Object.entries(addOns)

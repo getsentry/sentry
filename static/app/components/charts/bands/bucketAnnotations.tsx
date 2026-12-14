@@ -14,12 +14,12 @@ export interface AnnotationBucket extends BandBucket {
  * bucket is returned, including those without annotations, and annotations
  * outside every bucket are left out.
  */
-export function bucketAnnotations(
-  items: readonly AnnotationItem[],
+export function bucketAnnotations<T extends Pick<AnnotationItem, 'start'>>(
+  items: readonly T[],
   buckets: readonly BandBucket[]
-): AnnotationBucket[] {
+): Array<BandBucket & {items: T[]}> {
   const starts = buckets.map(bucket => bucket.start);
-  const itemsByBucket = new Map<number, AnnotationItem[]>();
+  const itemsByBucket = new Map<number, T[]>();
 
   for (const item of items) {
     const index = sortedLastIndex(starts, item.start) - 1;

@@ -1024,6 +1024,7 @@ def run_bulk_deletes_in_deletes(
 ) -> None:
     from sentry import options
     from sentry.db.deletion import BulkDeleteQuery
+    from sentry.models.artifactbundle import ArtifactBundle, artifact_bundle_retention
     from sentry.models.files.file import File
     from sentry.utils import metrics
 
@@ -1035,14 +1036,23 @@ def run_bulk_deletes_in_deletes(
         if is_filtered(model_tp):
             debug_output(">> Skipping %s" % model_tp.__name__)
         else:
-            debug_output(f"Removing {model_tp.__name__} for days={days} project={project or '*'}")
+            model_days = days
+            if model_tp is ArtifactBundle:
+                # Artifact bundles are kept for 90 days after their last use. A lookup renews
+                # a bundle's `date_added` only once it is older than the renewal threshold, so
+                # deleting on `date_added` keeps that promise only with a cutoff of at least
+                # 90 days plus the threshold. `--days` can extend the cutoff, not shorten it.
+                model_days = max(days, artifact_bundle_retention().days)
+            debug_output(
+                f"Removing {model_tp.__name__} for days={model_days} project={project or '*'}"
+            )
             models_attempted.add(model_tp.__name__.lower())
             try:
                 defer_dt_filter = model_tp is File
                 q = BulkDeleteQuery(
                     model=model_tp,
                     dtfield=dtfield,
-                    days=days,
+                    days=model_days,
                     project_id=project_id,
                     order_by=order_by,
                     defer_dt_filter=defer_dt_filter,

@@ -3,11 +3,11 @@ import {IconEdit} from '@sentry/icons/edit';
 import {Button} from '@sentry/scraps/button';
 import {Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {UserBadge} from 'sentry/components/idBadge/userBadge';
 import {ResultGrid, type ResultGridColumn} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {Truncate} from 'sentry/components/truncate';
 import {ConfigStore} from 'sentry/stores/configStore';
 
@@ -37,7 +37,7 @@ export function SentryEmployees() {
 
   const getRow = (row: any) => {
     const userRow = [
-      <SimpleTable.RowCell key="user" overflow="visible">
+      <Table.RowCell key="user" overflow="visible">
         <Link to={`/_admin/users/${row.id}/`}>
           <UserBadge
             hideEmail
@@ -45,23 +45,23 @@ export function SentryEmployees() {
             displayName={<Truncate maxLength={40} value={row.name} />}
           />
         </Link>
-      </SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="email" justify="center">
+      </Table.RowCell>,
+      <Table.RowCell key="email" justify="center">
         {row.email}
-      </SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="isActive" justify="center">
+      </Table.RowCell>,
+      <Table.RowCell key="isActive" justify="center">
         {row.isActive ? 'True' : 'False'}
-      </SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="isStaff" justify="center">
+      </Table.RowCell>,
+      <Table.RowCell key="isStaff" justify="center">
         {row.isStaff ? 'True' : 'False'}
-      </SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="isSuperuserRead" justify="center">
+      </Table.RowCell>,
+      <Table.RowCell key="isSuperuserRead" justify="center">
         {row.isSuperuser ? 'True' : 'False'}
-      </SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="isSuperuserWrite" justify="center">
+      </Table.RowCell>,
+      <Table.RowCell key="isSuperuserWrite" justify="center">
         {row.permissions.includes('superuser.write') ? 'True' : 'False'}
-      </SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="permissions" justify="center">
+      </Table.RowCell>,
+      <Table.RowCell key="permissions" justify="center">
         <Text align="center">
           {row.permissions.map((perm: any, i: any) => {
             if (row.permissions.length > 1 && i < row.permissions.length - 1) {
@@ -70,11 +70,11 @@ export function SentryEmployees() {
             return perm;
           })}
         </Text>
-      </SimpleTable.RowCell>,
+      </Table.RowCell>,
     ];
     if (ConfigStore.get('user').permissions.has('users.admin')) {
       userRow.push(
-        <SimpleTable.RowCell key="assignPermissions" justify="center">
+        <Table.RowCell key="assignPermissions" justify="center">
           <Button
             aria-label="Edit Permissions"
             onClick={() => {
@@ -92,7 +92,7 @@ export function SentryEmployees() {
             size="sm"
             icon={<IconEdit size="xs" />}
           />
-        </SimpleTable.RowCell>
+        </Table.RowCell>
       );
     }
     return userRow;

@@ -5,8 +5,9 @@
 #
 #   openapi-diff.sh baseline DIR
 #       Write the merge-base's openapi-derefed.json and rpc_method_schema.json
-#       to DIR, and a one-line description of where they came from to
-#       DIR/source.txt. Tries, in order:
+#       to DIR, a one-line description of where they came from to
+#       DIR/source.txt, and which source it was (artifact or release) to
+#       DIR/kind. Tries, in order:
 #         1. the `api-schemas` artifact of the openapi workflow run for the
 #            merge-base, or for the closest earlier master commit that has one;
 #         2. the newest `api@` GitHub release.
@@ -78,6 +79,7 @@ from_artifact() {
       done
       rm -r "$zip" "$dest/artifact"
       printf 'the openapi workflow artifact for %s (merge-base %s)\n' "$sha" "$mb" > "$dest/source.txt"
+      printf 'artifact\n' > "$dest/kind"
       return 0
     fi
   done
@@ -96,6 +98,7 @@ from_release() {
   timeout 300 gh release download "$tag" --repo "$repo" --dir "$dest" --clobber \
     --pattern openapi-derefed.json --pattern rpc_method_schema.json || return 1
   printf 'the %s release, which can be newer than the merge-base\n' "$tag" > "$dest/source.txt"
+  printf 'release\n' > "$dest/kind"
 }
 
 baseline() {

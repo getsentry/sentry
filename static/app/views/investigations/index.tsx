@@ -234,13 +234,6 @@ export function InvestigationsPage() {
     select: selectJsonWithHeaders,
     refetchInterval: queryState => {
       const items = queryState.state.data?.json ?? [];
-      if (
-        items.some(item =>
-          ['pending', 'running'].includes(item.titleGeneration?.status ?? '')
-        )
-      ) {
-        return 2000;
-      }
       return items.some(isRunActive) ? 10_000 : false;
     },
   });

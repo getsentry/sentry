@@ -792,6 +792,8 @@ shared references are:
 - [`test_data_packet.py`](../../../../tests/sentry/workflow_engine/processors/test_data_packet.py)
 - [`test_detector.py`](../../../../tests/sentry/workflow_engine/processors/test_detector.py)
 - [`test_organization_project_detector_index.py`](../../../../tests/sentry/workflow_engine/endpoints/test_organization_project_detector_index.py)
+- [`test_api_availability.py`](../../../../tests/sentry/workflow_engine/endpoints/utils/test_api_availability.py)
+  for how `api_availability` gates resolve
 - [`test_integration.py`](../../../../tests/sentry/workflow_engine/test_integration.py)
 
 ## Recommended Implementations

@@ -10,6 +10,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectEndpoint, ProjectPermission
+from sentry.api.client_kind import ClientKind, get_client_kind
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.project_repository import (
@@ -123,6 +124,8 @@ class ProjectRepoEndpoint(ProjectEndpoint):
             .select_related("repository")
             .order_by("repository__name", "id")
         )
+        if get_client_kind(request) == ClientKind.SEER:
+            qs = qs.filter(repository__integration_id__isnull=False)
 
         if include_mapping_count:
             qs = qs.annotate(mapping_count=Count("repositoryprojectpathconfig"))

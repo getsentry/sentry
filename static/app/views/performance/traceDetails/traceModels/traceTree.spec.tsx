@@ -455,6 +455,175 @@ describe('TraceTree', () => {
       );
     });
 
+    it('collects web vitals from trace metrics', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            children: [],
+          }),
+        ]),
+        {
+          ...traceOptions,
+          webVitalMetrics: [
+            {
+              span_id: null,
+              'sentry.span_id': 'eap-span-1',
+              'metric.name': 'browser.web_vital.lcp',
+              value: 200,
+              'tags[score.ratio.lcp,percentage]': 0.9,
+            },
+          ],
+        }
+      );
+
+      const span1 = tree.root.findChild(n => n.id === 'eap-span-1');
+      expect(tree.vitals.get(span1!)).toEqual([
+        expect.objectContaining({
+          key: 'lcp',
+          measurement: {value: 200},
+          score: 90,
+          timestamp: start * 1e3 + 200,
+        }),
+      ]);
+      expect(tree.vital_types.has('web')).toBe(true);
+      expect(tree.indicators).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({type: 'lcp', label: 'LCP', score: 90}),
+        ])
+      );
+    });
+
+    it('anchors web vital metrics without a span in the trace to the trace', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            children: [],
+          }),
+        ]),
+        {
+          ...traceOptions,
+          webVitalMetrics: [
+            {
+              span_id: null,
+              'metric.name': 'browser.web_vital.lcp',
+              value: 200,
+              'tags[score.ratio.lcp,percentage]': 0.9,
+            },
+            {span_id: 'missing', 'metric.name': 'browser.web_vital.cls', value: 0.1},
+            {span_id: null, 'metric.name': 'browser.web_vital.lcp', value: 300},
+          ],
+        }
+      );
+
+      const traceNode = tree.root.children[0]!;
+      expect(tree.vitals.get(traceNode)).toEqual([
+        expect.objectContaining({
+          key: 'lcp',
+          measurement: {value: 200},
+          score: 90,
+          timestamp: start * 1e3 + 200,
+        }),
+        expect.objectContaining({key: 'cls', measurement: {value: 0.1}}),
+      ]);
+      expect(tree.indicators).toEqual([
+        expect.objectContaining({type: 'lcp', start: start * 1e3 + 200, score: 90}),
+      ]);
+    });
+
+    it('uses the newest metric per web vital and fits its marker in the timeline', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            op: 'ui.webvital.lcp',
+            children: [],
+          }),
+          makeEAPSpan({
+            event_id: 'eap-span-2',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            op: 'ui.webvital.lcp',
+            children: [],
+          }),
+        ]),
+        {
+          ...traceOptions,
+          webVitalMetrics: [
+            {span_id: 'eap-span-1', 'metric.name': 'browser.web_vital.lcp', value: 3000},
+            {span_id: 'eap-span-2', 'metric.name': 'browser.web_vital.lcp', value: 3500},
+          ],
+        }
+      );
+
+      expect(tree.indicators).toEqual([
+        expect.objectContaining({type: 'lcp', start: start * 1e3 + 3000}),
+      ]);
+      expect(tree.root.space).toEqual([start * 1e3, 3000]);
+    });
+
+    it('ignores span web vitals when trace metrics are provided', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            measurements: {'measurements.lcp': 500},
+            children: [],
+          }),
+        ]),
+        {
+          ...traceOptions,
+          webVitalMetrics: [
+            {
+              span_id: 'eap-span-1',
+              'sentry.span_id': '',
+              'metric.name': 'browser.web_vital.lcp',
+              value: 200,
+            },
+          ],
+        }
+      );
+
+      const span1 = tree.root.findChild(n => n.id === 'eap-span-1');
+      expect(tree.vitals.get(span1!)).toEqual([
+        expect.objectContaining({key: 'lcp', measurement: {value: 200}}),
+      ]);
+    });
+
+    it('keeps mobile vitals from spans when trace metrics are provided', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            measurements: {'measurements.lcp': 500, 'measurements.app_start_cold': 100},
+            children: [],
+          }),
+        ]),
+        {...traceOptions, webVitalMetrics: []}
+      );
+
+      const span1 = tree.root.findChild(n => n.id === 'eap-span-1');
+      expect(tree.vitals.get(span1!)).toEqual([
+        expect.objectContaining({key: 'app_start_cold', measurement: {value: 100}}),
+      ]);
+      expect(tree.vital_types).toEqual(new Set(['mobile']));
+    });
+
     it('falls back to browser web vital values for zero measurements', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([

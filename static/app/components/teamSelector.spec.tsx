@@ -37,15 +37,15 @@ function createWrapper(
   } = {},
   org?: Organization
 ) {
+  const {value, ...selectProps} = props;
   return render(
     <TeamSelector
       name="teamSelector"
       aria-label="Select a team"
       onChange={() => {}}
-      {...props}
-      {...(props.multiple
-        ? {multiple: true, value: Array.isArray(props.value) ? props.value : []}
-        : {multiple: false, value: typeof props.value === 'string' ? props.value : null})}
+      {...(selectProps.multiple
+        ? {...selectProps, value: Array.isArray(value) ? value : []}
+        : {...selectProps, value: typeof value === 'string' ? value : null})}
     />,
     {organization: org ?? organization}
   );

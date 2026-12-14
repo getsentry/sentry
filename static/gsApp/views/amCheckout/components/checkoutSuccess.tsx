@@ -2,8 +2,8 @@ import type React from 'react';
 import styled from '@emotion/styled';
 // eslint-disable-next-line no-restricted-imports
 import color from 'color';
-import {motion} from 'framer-motion';
 import moment from 'moment-timezone';
+import {motion} from 'motion/react';
 
 import Barcode from 'sentry-images/checkout/barcode.png';
 import SentryLogo from 'sentry-images/checkout/sentry-receipt-logo.png';
@@ -36,7 +36,6 @@ import {
   getFees,
   getOnDemandItems,
   getPlanIcon,
-  getProductIcon,
 } from 'getsentry/utils/billing';
 import {
   getPlanCategoryName,
@@ -56,7 +55,6 @@ interface ChangesProps {
   creditApplied: number;
   credits: Array<InvoiceItem | PreviewInvoiceItem>;
   fees: Array<InvoiceItem | PreviewInvoiceItem>;
-  products: Array<InvoiceItem | PreviewInvoiceItem>;
   reservedVolume: Array<InvoiceItem | PreviewInvoiceItem>;
   total: number;
   plan?: Plan;
@@ -109,7 +107,6 @@ function ScheduledChanges({
   credits,
   fees,
   planItem,
-  products,
   reservedVolume,
   effectiveDate,
   total,
@@ -181,30 +178,6 @@ function ScheduledChanges({
           })}
         </Stack>
       )}
-      {products.map(item => {
-        const addOn = utils.reservedInvoiceItemTypeToAddOn(item.type);
-        if (!addOn) {
-          return null;
-        }
-
-        return (
-          <Container padding="0 xl" key={item.type}>
-            <ScheduledChangeItem
-              firstItem={
-                <Flex align="center" gap="sm">
-                  {getProductIcon(addOn)}
-                  <Text as="div" bold>
-                    {item.description}
-                  </Text>
-                </Flex>
-              }
-              textItems={[
-                `${displayPrice({cents: item.amount})}${shortInterval && `/${shortInterval}`}`,
-              ]}
-            />
-          </Container>
-        );
-      })}
       {fees.map(item => {
         const adjustedAmount =
           item.type === 'balance_change' ? item.amount * -1 : item.amount;
@@ -292,7 +265,6 @@ function Receipt({
   credits,
   fees,
   onDemandItems,
-  products,
   reservedVolume,
   total,
   plan,
@@ -365,18 +337,6 @@ function Receipt({
                           formattedCategory,
                           item.amount > 0 ? displayPrice({cents: item.amount}) : null,
                         ]}
-                      />
-                    );
-                  })}
-                </ReceiptSection>
-              )}
-              {products.length > 0 && (
-                <ReceiptSection>
-                  {products.map(item => {
-                    return (
-                      <ReceiptItem
-                        key={item.type}
-                        rowItems={[item.description, displayPrice({cents: item.amount})]}
                       />
                     );
                   })}
@@ -486,8 +446,6 @@ export function CheckoutSuccess({
   const reservedVolume = invoiceItems.filter(
     item => item.type.startsWith('reserved_') && !item.type.endsWith('_budget')
   );
-  // TODO(seer): This needs to be updated once we determine how to display Seer enablement and PAYG changes on this page
-  const products = invoiceItems.filter(item => item.type === 'reserved_seer_budget');
   const onDemandItems = getOnDemandItems({invoiceItems});
   const fees = getFees({invoiceItems});
   const credits = getCredits({invoiceItems});
@@ -522,7 +480,6 @@ export function CheckoutSuccess({
     plan: basePlan,
     planItem,
     reservedVolume,
-    products,
     fees,
     creditApplied,
     total,

@@ -10,13 +10,13 @@ import {
   useFetchSpanTimeSeries,
 } from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {useReleaseStats} from 'sentry/utils/useReleaseStats';
 import {formatTraceMetricsFunction} from 'sentry/views/dashboards/datasetConfig/formatTraceMetricsFunction';
 import {webVitalP75Field} from 'sentry/views/dashboards/utils/webVitalTraceMetricFields';
 import {Line} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/line';
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import type {WebVitals} from 'sentry/views/insights/browser/webVitals/types';
 import {useWebVitalsDataset} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
 import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';

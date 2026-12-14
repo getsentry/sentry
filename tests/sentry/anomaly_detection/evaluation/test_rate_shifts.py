@@ -1,33 +1,42 @@
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
-from sentry.anomaly_detection.contracts import ChangeType, Episode, Metric, SeriesKey, Signal
+from sentry.anomaly_detection.contracts import (
+    ChangeType,
+    Episode,
+    Metric,
+    Minute,
+    SeriesKey,
+    Signal,
+    hour_of,
+    utc_minute,
+)
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftTracker, RateShiftTrackerConfig
-from sentry.anomaly_detection.evaluation.series import Series
+from sentry.anomaly_detection.evaluation.series import HourSeries, MinuteSeries
 from sentry.anomaly_detection.inputs.shapes import compute, day_of
 
-START = datetime(2024, 1, 8, 12, tzinfo=UTC)
+START = utc_minute(2024, 1, 8, 12)
 REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)
 ERRORS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT)
 ERROR_RATE = SeriesKey(1, "prod", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
 FAILED_RATE = SeriesKey(1, "prod", Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST)
 # Origin of the step tests below; their series are built per minute from it.
-T0 = datetime(2024, 11, 4, 8, tzinfo=UTC)
+T0 = utc_minute(2024, 11, 4, 8)
 MINUTE = timedelta(minutes=1)
 
 
-def minute(i: int) -> datetime:
+def minute(i: int) -> Minute:
     return START + timedelta(minutes=i)
 
 
-def points(start: int, end: int, value: float | None) -> Series:
+def points(start: int, end: int, value: float | None) -> MinuteSeries:
     return dict.fromkeys((minute(i) for i in range(start, end)), value)
 
 
-def shaped(key: SeriesKey, hourly: Series, at: datetime = START) -> Baseline:
+def shaped(key: SeriesKey, hourly: HourSeries, at: Minute = START) -> Baseline:
     return Baseline(compute({key: hourly}, day_of(at), [key.project_id]).series)
 
 
@@ -83,8 +92,8 @@ def test_change_point_expires_at_hold_while_traffic_is_too_low_to_measure() -> N
 
 def test_change_point_recovery_uses_the_same_seasonal_scale_as_open() -> None:
     # A high-rate hour falls out of the window while the 50% regression is still present.
-    hourly: Series = {
-        START + timedelta(hours=hour, days=-day): 0.008 if hour == 0 else 0.002
+    hourly: HourSeries = {
+        hour_of(START) + timedelta(hours=hour, days=-day): 0.008 if hour == 0 else 0.002
         for day in range(1, 15)
         for hour in range(-3, 6)
     }
@@ -109,8 +118,10 @@ def test_change_point_recovery_uses_the_same_seasonal_scale_as_open() -> None:
     assert episode.ended_at < hold_until  # Recovered, not held at the new level.
 
 
-def rates(error_count: Callable[[int], float], *, minutes: int = 300) -> dict[SeriesKey, Series]:
-    errors: Series = {T0 + i * MINUTE: error_count(i) for i in range(minutes)}
+def rates(
+    error_count: Callable[[int], float], *, minutes: int = 300
+) -> dict[SeriesKey, MinuteSeries]:
+    errors: MinuteSeries = {T0 + i * MINUTE: error_count(i) for i in range(minutes)}
     return {
         REQUESTS: dict.fromkeys(errors, 10_000.0),
         ERRORS: errors,
@@ -233,8 +244,8 @@ def test_long_spike_does_not_open_a_duplicate_change_point() -> None:
 def test_failed_request_steps_require_sampled_excess(sampled_requests: float, opens: bool) -> None:
     # Failures triple from 0.2% to 0.6% of requests: 1.2 extra sampled failures a minute out
     # of 300 sampled requests, or 4 out of 1,000. Only the latter is enough evidence.
-    counts: Series = {T0 + i * MINUTE: 20.0 if i < 170 else 60.0 for i in range(240)}
-    series: dict[SeriesKey, Series] = {
+    counts: MinuteSeries = {T0 + i * MINUTE: 20.0 if i < 170 else 60.0 for i in range(240)}
+    series: dict[SeriesKey, MinuteSeries] = {
         SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT): dict.fromkeys(counts, 10_000.0),
         SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT_SAMPLE): dict.fromkeys(
             counts, sampled_requests

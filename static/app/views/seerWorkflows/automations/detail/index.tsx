@@ -323,7 +323,7 @@ export default function AutomationDetail() {
         <Stack
           gap="lg"
           padding="xl xl 0 xl"
-          background="secondary"
+          background="primary"
           borderBottomColor="primary"
           position="sticky"
           top={pageContentTop}
@@ -363,7 +363,12 @@ export default function AutomationDetail() {
               {headerCosts}
             </Stack>
           </Flex>
-          <LinkTabs value={activeTab} size="sm" onChange={scrollToTop}>
+          <LinkTabs
+            aria-label={t('Automation details')}
+            value={activeTab}
+            size="sm"
+            onChange={scrollToTop}
+          >
             {({TabList}) => (
               <TabList>
                 <TabList.Item

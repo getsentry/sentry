@@ -261,7 +261,7 @@ class ServiceAccountPermission(OrganizationPermission):
 
 
 class OrganizationServiceAccountEndpointBase(ControlSiloOrganizationEndpoint):
-    owner = ApiOwner.COMMUNITY
+    owner = ApiOwner.OWNERS_API
     permission_classes: tuple[type[BasePermission], ...] = (ServiceAccountPermission,)
 
     def convert_args(

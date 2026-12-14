@@ -534,6 +534,7 @@ describe('InvestigationActivity', () => {
       within(activity).getByRole('button', {name: 'Comment actions'})
     );
     await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Delete'}));
+    MockApiClient.addMockResponse({url: commentsUrl, body: []});
     await userEvent.click(
       within(await screen.findByRole('dialog')).getByRole('button', {name: 'Delete'})
     );
@@ -542,6 +543,25 @@ describe('InvestigationActivity', () => {
     await waitFor(() =>
       expect(screen.getByRole('combobox', {name: 'Add a comment'})).toHaveFocus()
     );
+  });
+
+  it('returns focus to the comment actions when deletion is canceled', async () => {
+    MockApiClient.addMockResponse({
+      url: commentsUrl,
+      body: [InvestigationCommentFixture()],
+    });
+    renderPage();
+    renderGlobalModal();
+
+    const activity = await findActivity();
+    const actions = within(activity).getByRole('button', {name: 'Comment actions'});
+    await userEvent.click(actions);
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Delete'}));
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {name: 'Cancel'})
+    );
+
+    await waitFor(() => expect(actions).toHaveFocus());
   });
 
   it('marks a comment edited right after posting', async () => {

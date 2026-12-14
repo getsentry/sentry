@@ -11,7 +11,7 @@ class UnmergeTaskTest(TestCase):
         source = self.create_group()
         hashes = ["a" * 32]
         operation = self.create_issue_unmerge_operation(
-            source.id, hashes, status=OperationStatus.RUNNING
+            source.id, hashes, status=OperationStatus.MOVING
         )
         source.delete()
 

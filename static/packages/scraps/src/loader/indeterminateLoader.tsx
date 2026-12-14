@@ -8,7 +8,7 @@ import {useResizeObserver} from '@react-aria/utils';
 // eslint-disable-next-line unicorn/require-module-specifiers
 import type {} from '@sentry/scraps/theme';
 
-interface IndeterminateLoaderProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface IndeterminateLoaderProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: 'vibrant' | 'monochrome';
 }
 

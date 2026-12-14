@@ -13,6 +13,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {getDuration} from '@sentry/scraps/duration';
+import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {
@@ -32,7 +33,6 @@ import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {StructuredData} from 'sentry/components/structuredEventData';
 import {getDefaultExpanded} from 'sentry/components/structuredEventData/utils';
 import {
@@ -51,12 +51,14 @@ import {useParams} from 'sentry/utils/useParams';
 import {useUser} from 'sentry/utils/useUser';
 import {getIsAiNode} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import {getIsMCPNode} from 'sentry/views/insights/pages/mcp/utils/mcpTraceNodes';
+import {ClockDriftTag} from 'sentry/views/performance/traceDetails/clockDriftIndicators';
 import {traceAnalytics} from 'sentry/views/performance/traceDetails/traceAnalytics';
 import {
   makeTraceContinuousProfilingLink,
   makeTransactionProfilingLink,
 } from 'sentry/views/performance/traceDetails/traceDrawer/traceProfilingLink';
 import {isEAPSpanNode} from 'sentry/views/performance/traceDetails/traceGuards';
+import {getRecordedSubtreeSpace} from 'sentry/views/performance/traceDetails/traceModels/clockDriftCorrection';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 import {
@@ -223,6 +225,7 @@ function Highlights({
                   {comparison.deltaText}
                 </HiglightsDurationComparison>
               ) : null}
+              <ClockDriftTag offsetMs={node.clockDriftOffsetMs} />
             </Flex>
           </Stack>
           <Stack gap="lg">
@@ -359,7 +362,7 @@ const HiglightsDurationComparison = styled('div')<
   Pick<NonNullable<DurationComparison>, 'status'>
 >`
   white-space: nowrap;
-  border-radius: 12px;
+  border-radius: ${p => p.theme.radius.xl};
   color: ${p => makeDurationComparisonStatusColors(p.theme)[p.status].normal};
   background-color: ${p => makeDurationComparisonStatusColors(p.theme)[p.status].light};
   border: solid 1px ${p => makeDurationComparisonStatusColors(p.theme)[p.status].light};
@@ -405,13 +408,14 @@ export function getTraceIssuesTarget({
   // Adding a buffer of 15mins for errors only traces, where there is no concept of
   // trace duration and start equals end timestamps.
   const buffer = node.space[1] > 0 ? 0 : 15 * 60 * 1000;
+  const [recordedStart, recordedDuration] = getRecordedSubtreeSpace(node);
 
   return {
     pathname: `/organizations/${organization.slug}/issues/`,
     query: {
       query: `trace:${traceSlug.trim()}`,
-      start: new Date(node.space[0] - buffer).toISOString(),
-      end: new Date(node.space[0] + node.space[1] + buffer).toISOString(),
+      start: new Date(recordedStart - buffer).toISOString(),
+      end: new Date(recordedStart + recordedDuration + buffer).toISOString(),
       // If we don't pass the project param, the issues page will filter by the last selected project.
       // Traces can have multiple projects, so we query issues by all projects and rely on our search query to filter the results.
       project: -1,
@@ -681,6 +685,7 @@ function MultilineText({
       <Container position="absolute" top={theme.space.xs} right={theme.space.xs}>
         {isHovered && !mode && (
           <SegmentedControl
+            aria-label={t('Data format')}
             size="xs"
             value={showRaw ? 'raw' : 'formatted'}
             onChange={value => setShowRaw(value === 'raw')}
@@ -787,6 +792,7 @@ function MultilineJSON({
           }}
         >
           <SegmentedControl
+            aria-label={t('Data format')}
             size="xs"
             value={showRaw ? 'raw' : 'formatted'}
             onChange={v => setShowRaw(v === 'raw')}
@@ -859,7 +865,7 @@ function SectionTitleWithQuestionTooltip({
   return (
     <Flex gap="xs" align="center">
       <div>{title}</div>
-      <QuestionTooltip title={tooltipText} size="sm" />
+      <InfoTip title={tooltipText} size="sm" />
     </Flex>
   );
 }

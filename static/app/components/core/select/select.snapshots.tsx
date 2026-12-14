@@ -1,7 +1,7 @@
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconSearch} from '@sentry/icons/search';
 
-import {Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Select} from '@sentry/scraps/select';
 import type {FormSize} from '@sentry/scraps/theme';
 
@@ -38,6 +38,23 @@ function renderOpenMultiSelect(
 }
 
 describe('Select', () => {
+  it.snapshot.each(['420px', '190px'] as const)(
+    'long selected label in a %s row',
+    width => (
+      <Flex padding="md" width={width} background="primary">
+        <Select
+          aria-label="Deployment"
+          options={[
+            {label: 'Production deployment in North America', value: 'production'},
+            {label: 'Staging', value: 'staging'},
+          ]}
+          value="production"
+          onChange={() => {}}
+        />
+      </Flex>
+    )
+  );
+
   it.snapshot('matches the control width with long option details', () => (
     <Stack padding="md" width="280px">
       <Select

@@ -76,7 +76,7 @@ from sentry.seer.autofix.utils import (
     is_free_cohort_org,
     read_preference_from_sentry_db,
 )
-from sentry.seer.credits import SeerOperation
+from sentry.seer.credits import SeerOperation, billing_feature_label
 from sentry.seer.entrypoints.operator import (
     SeerActivityAttribution,
     SeerAutofixOperator,
@@ -91,15 +91,20 @@ from sentry.sentry_apps.models.platformexternalissue import PlatformExternalIssu
 from sentry.sentry_apps.tasks.sentry_apps import broadcast_webhooks_for_organization
 from sentry.sentry_apps.utils.webhooks import SeerActionType
 from sentry.utils import json, metrics
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import AnonymousUser
+    from scm.manager import SourceCodeManager
 
     from sentry.models.organization import Organization
     from sentry.users.models.user import User
     from sentry.users.services.user import RpcUser
 
 logger = logging.getLogger(__name__)
+
+# Most provider calls a single autofix kickoff makes at once while pinning repos.
+_REPO_PIN_MAX_WORKERS = 8
 
 
 class StepConfig:
@@ -413,36 +418,65 @@ def _build_repo_pins(group: Group, referrer: AutofixReferrer) -> RepoPins | None
     # import back into sentry.seer.autofix.
     from sentry.scm import factory as scm_factory
 
-    repo_pins: RepoPins = {}
+    # Building a client reads the database, so do it on this thread and run
+    # only the provider calls (one or two per repo) in the pool.
+    clients: list[tuple[SeerRepoDefinition, SourceCodeManager]] = []
     for repo in preference.repositories:
         if repo.repository_id is None:
             continue
-
-        full_name = f"{repo.owner}/{repo.name}"
         try:
             scm = scm_factory.new(group.organization.id, repo.repository_id, referrer.value)
-            if repo.branch_name:
-                branch: str | None = repo.branch_name
-            elif isinstance(scm, GetRepositoryProtocol):
-                branch = scm.get_repository()["data"]["default_branch"]
-            else:
-                continue
-            if not branch:
-                continue
-            if not isinstance(scm, GetBranchProtocol):
-                continue
-            sha = scm.get_branch(branch)["data"]["sha"]
         except Exception:
             logger.exception(
                 "autofix.repo_pins.resolve_failed",
-                extra={"repo": full_name, "group_id": group.id},
+                extra={"repo": f"{repo.owner}/{repo.name}", "group_id": group.id},
             )
             continue
+        clients.append((repo, scm))
 
-        if sha:
-            repo_pins[full_name] = RepoPin(sha=sha, branch=branch, base_sha=sha, base_branch=branch)
+    if not clients:
+        return None
 
+    # Each repo's lookups are independent, so resolve them all at once: a kickoff
+    # waits for the slowest repo instead of the sum of all of them. A project can
+    # have many repos, so cap the pool to keep the burst of provider calls small;
+    # the extra repos queue until a worker is free.
+    with ContextPropagatingThreadPoolExecutor(
+        thread_name_prefix=__name__,
+        max_workers=min(len(clients), _REPO_PIN_MAX_WORKERS),
+    ) as executor:
+        pins = list(executor.map(lambda client: _resolve_repo_pin(group, *client), clients))
+
+    # map keeps input order, so the pins keep the preference's repo order.
+    repo_pins: RepoPins = {
+        f"{repo.owner}/{repo.name}": pin for (repo, _), pin in zip(clients, pins) if pin is not None
+    }
     return repo_pins or None
+
+
+def _resolve_repo_pin(
+    group: Group, repo: SeerRepoDefinition, scm: SourceCodeManager
+) -> RepoPin | None:
+    try:
+        if repo.branch_name:
+            branch: str | None = repo.branch_name
+        elif isinstance(scm, GetRepositoryProtocol):
+            branch = scm.get_repository()["data"]["default_branch"]
+        else:
+            return None
+        if not branch or not isinstance(scm, GetBranchProtocol):
+            return None
+        sha = scm.get_branch(branch)["data"]["sha"]
+    except Exception:
+        logger.exception(
+            "autofix.repo_pins.resolve_failed",
+            extra={"repo": f"{repo.owner}/{repo.name}", "group_id": group.id},
+        )
+        return None
+
+    if not sha:
+        return None
+    return RepoPin(sha=sha, branch=branch, base_sha=sha, base_branch=branch)
 
 
 def _assert_existing_run_belongs_to_group(group: Group, run_id: int) -> None:
@@ -905,12 +939,28 @@ def trigger_push_changes(
     else:
         _validate_run_belongs_to_group(state, group)
 
-    check_autofix_billing(
-        group.organization,
-        get_run_billing_feature(state),
-        SeerOperation.AUTOFIX_OPEN_PR,
-        is_new_run=False,
-    )
+    billing_feature = get_run_billing_feature(state)
+    try:
+        check_autofix_billing(
+            group.organization,
+            billing_feature,
+            SeerOperation.AUTOFIX_OPEN_PR,
+            is_new_run=False,
+        )
+    except SeerOutOfCreditsException as e:
+        logger.info(
+            "autofix.push_changes.out_of_credits",
+            extra={
+                "group_id": group.id,
+                "organization_id": group.organization.id,
+                "run_id": run_id,
+                "referrer": referrer.value,
+                "source": source,
+                "billing_feature": billing_feature_label(billing_feature),
+                "denial_reason": e.denial_reason,
+            },
+        )
+        raise
 
     record_autofix_event(
         AiAutofixPrCreatedStartedEvent(

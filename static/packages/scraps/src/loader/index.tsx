@@ -1,1 +1,1 @@
-export {IndeterminateLoader} from './indeterminateLoader';
+export {IndeterminateLoader, type IndeterminateLoaderProps} from './indeterminateLoader';

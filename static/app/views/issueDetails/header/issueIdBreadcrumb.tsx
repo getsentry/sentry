@@ -199,7 +199,7 @@ export function IssueIdBreadcrumb({project, group}: ShortIdBreadcrumbProps) {
 const StyledShortId = styled(ShortId)`
   font-family: ${p => p.theme.font.family.sans};
   font-size: ${p => p.theme.font.size.md};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
 `;
 
 const ShortIdCopyable = styled('div')`

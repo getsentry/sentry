@@ -20,6 +20,7 @@ type InstallWizardProps = {onConfigured: () => void};
 
 export type InstallWizardOptions = Record<string, {field: Field; value?: unknown}>;
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function InstallWizard({onConfigured}: InstallWizardProps) {
   const {
     data: options,

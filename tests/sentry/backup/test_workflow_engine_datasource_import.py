@@ -3,7 +3,7 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-import orjson
+import meteorjson as orjson
 
 from sentry.backup.imports import import_in_organization_scope
 from sentry.backup.scopes import ExportScope

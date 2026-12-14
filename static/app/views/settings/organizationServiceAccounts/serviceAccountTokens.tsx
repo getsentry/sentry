@@ -12,11 +12,10 @@ import {InfoText} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {openModal} from '@sentry/scraps/modal';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tn} from 'sentry/locale';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -54,18 +53,50 @@ function TokenScopes({
   accountScopes: string[];
   token: ServiceAccountToken;
 }) {
+  // Each request gets only the token scopes that the account still has.
+  const accountScopeSet = new Set(accountScopes);
+  const activeScopes = token.scopes.filter(scope => accountScopeSet.has(scope));
+  const removedScopes = token.scopes.filter(scope => !accountScopeSet.has(scope));
+
   const scopeList = (
-    <Stack gap="2xs">
-      {token.scopes.map(scope => (
-        <Text key={scope} size="sm" monospace>
-          {scope}
-        </Text>
-      ))}
+    <Stack gap="sm">
+      {activeScopes.length > 0 && (
+        <Stack gap="2xs">
+          {activeScopes.map(scope => (
+            <Text key={scope} size="sm" monospace>
+              {scope}
+            </Text>
+          ))}
+        </Stack>
+      )}
+      {removedScopes.length > 0 && (
+        <Stack gap="2xs">
+          <Text size="sm" bold>
+            {t('Removed from the account:')}
+          </Text>
+          {removedScopes.map(scope => (
+            <Text key={scope} size="sm" monospace variant="muted" strikethrough>
+              {scope}
+            </Text>
+          ))}
+          <Text size="sm" variant="muted">
+            {t(
+              'The token can’t use these now. It gets them back if you add them to the account again.'
+            )}
+          </Text>
+        </Stack>
+      )}
     </Stack>
   );
-  const hasAccountScopes =
-    accountScopes.length === token.scopes.length &&
-    accountScopes.every(scope => token.scopes.includes(scope));
+
+  if (removedScopes.length > 0) {
+    return (
+      <InfoText title={scopeList} variant="warning">
+        {t('%s of %s scopes', activeScopes.length, token.scopes.length)}
+      </InfoText>
+    );
+  }
+  const hasAccountScopes = accountScopes.length === token.scopes.length;
   return (
     <InfoText title={scopeList}>
       {hasAccountScopes
@@ -167,26 +198,26 @@ export function ServiceAccountTokens({account}: {account: ServiceAccount}) {
         {hasTokens && createButton}
       </Flex>
 
-      <SimpleTable
+      <Table
         columns={COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Name')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Token')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Scopes')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Created')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Last used')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Expires')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell />
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Name')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Token')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Scopes')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Created')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Last used')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Expires')}</Table.HeaderCell>
+            <Table.HeaderCell />
+          </Table.HeaderRow>
         }
       >
         {isError && (
-          <SimpleTable.Error message={t('Failed to load tokens.')} onRetry={refetch} />
+          <Table.Error message={t('Failed to load tokens.')} onRetry={refetch} />
         )}
-        {!isError && isPending && <SimpleTable.Loading />}
+        {!isError && isPending && <Table.Loading />}
         {!isError && !isPending && !hasTokens && (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <EmptyState
               title={t('No tokens yet')}
               description={t(
@@ -194,39 +225,39 @@ export function ServiceAccountTokens({account}: {account: ServiceAccount}) {
               )}
               action={createButton}
             />
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
         {tokens.map(token => (
-          <SimpleTable.Row key={token.id}>
-            <SimpleTable.RowCell>
+          <Table.Row key={token.id}>
+            <Table.RowCell>
               <Text bold ellipsis>
                 {token.name}
               </Text>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Text variant="muted" monospace>
                 {tokenPreview(token.tokenLastCharacters, SERVICE_ACCOUNT_TOKEN_PREFIX)}
               </Text>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <TokenScopes token={token} accountScopes={account.scopes} />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Text>
                 <DateTime date={token.dateCreated} mode="date" year="always" />
               </Text>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               {token.dateLastUsed ? (
                 <TimeSince date={token.dateLastUsed} />
               ) : (
                 <Text variant="muted">{t('Never')}</Text>
               )}
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <TokenExpiry dateExpires={token.dateExpires} />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Button
                 size="sm"
                 onClick={() => confirmRevoke(token)}
@@ -235,10 +266,10 @@ export function ServiceAccountTokens({account}: {account: ServiceAccount}) {
               >
                 {t('Revoke')}
               </Button>
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         ))}
-      </SimpleTable>
+      </Table>
       <Pagination
         {...getPaginationProps(data?.headers.Link)}
         onCursor={nextCursor => setCursor(nextCursor)}

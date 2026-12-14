@@ -2,7 +2,7 @@ import {useEffect} from 'react';
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconPause} from '@sentry/icons/pause';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Composer, type ComposerValue} from '@sentry/scraps/composer';
@@ -54,7 +54,7 @@ interface InputSectionProps {
   runId?: SeerExplorerRunId | null;
   /**
    * Shown in the toolbar under the editor, before the send or interrupt button.
-   * The chat puts the organization's credit usage here.
+   * The chat puts its model picker here.
    */
   toolbarItems?: React.ReactNode;
 }

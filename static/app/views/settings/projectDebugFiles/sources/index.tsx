@@ -1,5 +1,4 @@
 import {Fragment} from 'react';
-import type {Location} from 'history';
 
 import type {BuiltinSymbolSource, CustomRepo} from 'sentry/types/debugFiles';
 import type {Organization} from 'sentry/types/organization';
@@ -13,7 +12,6 @@ type Props = {
   builtinSymbolSourceOptions: BuiltinSymbolSource[];
   builtinSymbolSources: string[];
   customRepositories: CustomRepo[];
-  location: Location;
   organization: Organization;
   project: DetailedProject;
 };
@@ -24,7 +22,6 @@ export function Sources({
   builtinSymbolSources,
   builtinSymbolSourceOptions,
   project,
-  location,
 }: Props) {
   return (
     <Fragment>
@@ -35,7 +32,6 @@ export function Sources({
         project={project}
       />
       <CustomRepositories
-        location={location}
         organization={organization}
         customRepositories={customRepositories}
         project={project}

@@ -174,7 +174,7 @@ const UploadWell = styled('div')`
   border: 1px solid ${p => p.theme.tokens.border.primary};
   background: ${p => p.theme.tokens.background.secondary};
   padding: ${p => p.theme.space.xl} ${p => p.theme.space['2xl']};
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   text-align: center;
 `;
 

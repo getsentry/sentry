@@ -14,6 +14,7 @@ from sentry.integrations.source_code_management.status_check import (
 from sentry.models.commitcomparison import CommitComparison
 from sentry.models.project import Project
 from sentry.preprod.analytics import PreprodStatusCheckTriggeredRulePostedEvent
+from sentry.preprod.approvals import approval_matches, size_approval_result
 from sentry.preprod.models import (
     PreprodArtifact,
     PreprodArtifactSizeMetrics,
@@ -155,7 +156,9 @@ def evaluate_size_and_format_messages(
             approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
         )
         for approval in approval_qs:
-            approvals_map[approval.preprod_artifact_id] = approval
+            result = size_approval_result(size_metrics_map.get(approval.preprod_artifact_id, []))
+            if approval_matches(approval, result):
+                approvals_map[approval.preprod_artifact_id] = approval
 
     # Filter out artifacts not in the size analysis pipeline (e.g., snapshot-only artifacts).
     # Symmetric with snapshots/tasks.py which filters to snapshot-only artifacts.
