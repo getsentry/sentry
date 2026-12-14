@@ -227,7 +227,7 @@ class Episode:
     """
 
     __slots__ = (
-        "key",
+        "series_key",
         "change_type",
         "start",
         "actual",
@@ -246,7 +246,7 @@ class Episode:
 
     def __init__(
         self,
-        key: SeriesKey,
+        series_key: SeriesKey,
         change_type: ChangeType,
         start: Minute,
         actual: float,
@@ -263,7 +263,7 @@ class Episode:
         sustained_at: Minute | None = None,
         issue_ids: tuple[int, ...] = (),
     ) -> None:
-        self.key = key
+        self.series_key = series_key
         self.change_type = change_type
         self.start = start
         self.actual = actual
@@ -289,7 +289,7 @@ class Episode:
         return Episode(**(fields | changes))
 
     def __repr__(self) -> str:
-        return f"Episode({self.key}, {self.change_type}, start={self.start.isoformat()})"
+        return f"Episode({self.series_key}, {self.change_type}, start={self.start.isoformat()})"
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Episode):
