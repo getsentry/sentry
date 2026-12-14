@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 from django.utils import timezone
 from taskbroker_client.retry import Retry
@@ -29,6 +29,7 @@ from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionEvent,
     SCMIntegrationInteractionType,
 )
+from sentry.integrations.source_code_management.repo_activity import record_last_pushes
 from sentry.integrations.source_code_management.repo_audit import log_repo_change
 from sentry.integrations.source_code_management.repo_rename import get_repo_rename
 from sentry.integrations.source_code_management.repo_sync_status import (
@@ -420,6 +421,17 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
                 }
             )
 
+        record_last_pushes(
+            organization_id=rpc_org.id,
+            integration_id=integration.id,
+            provider=provider,
+            pushed_at_by_external_id={
+                repo["external_id"]: repo.get("pushed_at")
+                for repo in provider_repos
+                if repo["external_id"] not in new_ids
+            },
+        )
+
 
 def _sync_renames_enabled(provider_key: str, organization: RpcOrganization) -> bool:
     return provider_key in RENAME_SYNC_PROVIDERS and features.has(
@@ -524,6 +536,16 @@ def create_repos_batch(
     integration_repo_provider = get_integration_repository_provider(integration)
     created_repos, reactivated_repos, _ = integration_repo_provider.create_repositories(
         configs=repo_configs, organization=rpc_org
+    )
+
+    record_last_pushes(
+        organization_id=rpc_org.id,
+        integration_id=integration.id,
+        provider=f"integrations:{provider_key}",
+        pushed_at_by_external_id={
+            str(config["external_id"]): cast("str | None", config.get("pushed_at"))
+            for config in repo_configs
+        },
     )
 
     for repo in created_repos:

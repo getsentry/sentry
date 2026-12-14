@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -43,6 +44,7 @@ class LinkAllReposTestCase(IntegrationTestCase):
                     {
                         "id": 1,
                         "full_name": "getsentry/sentry",
+                        "pushed_at": "2026-12-01T10:00:00Z",
                     },
                     {
                         "id": 2,
@@ -51,6 +53,23 @@ class LinkAllReposTestCase(IntegrationTestCase):
                 ],
             },
         )
+
+    @responses.activate
+    def test_saves_last_push_on_connect(self, _: MagicMock) -> None:
+        self._add_responses()
+
+        link_all_repos(
+            integration_key=self.key,
+            integration_id=self.integration.id,
+            organization_id=self.organization.id,
+        )
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            last_pushes = dict(Repository.objects.values_list("name", "last_pushed_at"))
+        assert last_pushes == {
+            "getsentry/sentry": datetime(2026, 12, 1, 10, tzinfo=timezone.utc),
+            "getsentry/snuba": None,
+        }
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     def test_link_all_repos_inactive_integration(

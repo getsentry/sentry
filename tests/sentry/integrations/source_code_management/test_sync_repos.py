@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -107,6 +108,45 @@ class SyncReposForOrgTestCase(IntegrationTestCase):
                 event=audit_log.get_event_id("REPO_ADDED"),
             )
             assert entries.count() == 2
+
+    @responses.activate
+    def test_saves_last_push_of_new_and_existing_repos(self, _: MagicMock) -> None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            Repository.objects.create(
+                organization_id=self.organization.id,
+                name="getsentry/existing",
+                external_id="1",
+                provider="integrations:github",
+                integration_id=self.integration.id,
+            )
+        self._add_repos_response(
+            [
+                {
+                    "id": 1,
+                    "full_name": "getsentry/existing",
+                    "name": "existing",
+                    "pushed_at": "2026-12-01T10:00:00Z",
+                },
+                {
+                    "id": 2,
+                    "full_name": "getsentry/new",
+                    "name": "new",
+                    "pushed_at": "2026-12-02T10:00:00Z",
+                },
+                {"id": 3, "full_name": "getsentry/empty", "name": "empty", "pushed_at": None},
+            ]
+        )
+
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            last_pushes = dict(Repository.objects.values_list("name", "last_pushed_at"))
+        assert last_pushes == {
+            "getsentry/existing": datetime(2026, 12, 1, 10, tzinfo=timezone.utc),
+            "getsentry/new": datetime(2026, 12, 2, 10, tzinfo=timezone.utc),
+            "getsentry/empty": None,
+        }
 
     @responses.activate
     def test_creates_new_repos_with_auto_link(self, _: MagicMock) -> None:

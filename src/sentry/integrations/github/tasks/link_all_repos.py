@@ -12,6 +12,7 @@ from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionEvent,
     SCMIntegrationInteractionType,
 )
+from sentry.integrations.source_code_management.repo_activity import record_last_pushes
 from sentry.integrations.source_code_management.repo_sync_status import (
     record_sync_failed,
     record_synced,
@@ -109,6 +110,15 @@ def link_all_repos(
                 organization_id=rpc_org.id, repo_ids=[r.id for r in created_repos]
             )
         record_synced(organization_id, integration_id)
+
+        record_last_pushes(
+            organization_id=rpc_org.id,
+            integration_id=integration_id,
+            provider=f"integrations:{integration.provider}",
+            pushed_at_by_external_id={
+                str(repo["id"]): repo.get("pushed_at") for repo in repositories if "id" in repo
+            },
+        )
 
         if existing_repos:
             lifecycle.record_halt(
