@@ -140,27 +140,20 @@ class ObjectstoreArtifactLookupTest(APITestCase):
         bundle = self.create_bundle()
         location = self._get_redirect(bundle, internal=True)
         assert "/v1/objects/artifact_bundles/" in location
-        assert "os_auth=" in location
-        downloaded = requests.get(location, timeout=10)
-        assert downloaded.status_code == 200
-        assert sha1(downloaded.content).hexdigest() == bundle.get_checksum()
-
-    @override_options({"sourcemaps.artifact-bundles.presigned-urls": True})
-    def test_presigned_internal_redirect(self) -> None:
-        bundle = self.create_bundle()
-        location = self._get_redirect(bundle, internal=True)
+        assert "os_auth=" not in location
         assert "os_sig=" in location
         downloaded = requests.get(location, timeout=10)
         assert downloaded.status_code == 200
         assert sha1(downloaded.content).hexdigest() == bundle.get_checksum()
 
-    @override_options({"sourcemaps.artifact-bundles.presigned-urls": True})
-    def test_presigned_external_redirect(self) -> None:
+    def test_external_redirect(self) -> None:
         bundle = self.create_bundle()
-        location = self._get_redirect(bundle, internal=False)
-        assert (
-            f"/organizations/{self.organization.id}/objectstore/v1/objects/artifact_bundles/"
-            in location
+        with mock.patch(
+            "sentry.api.utils.generate_locality_url", return_value="https://us.sentry.io"
+        ):
+            location = self._get_redirect(bundle, internal=False)
+        assert location.startswith(
+            f"https://us.sentry.io/api/0/organizations/{self.organization.id}/objectstore/v1/objects/artifact_bundles/"
         )
         assert "os_sig=" in location
         assert "os_duration=300" in location

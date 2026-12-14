@@ -35,8 +35,7 @@ if TYPE_CHECKING:
 __all__ = ["UsecaseId", "get_session", "parse_accept_encoding"]
 
 
-# Default validity of the token used for redirecting to Objectstore. This is a
-# short-lived token, as it is only used for a single request.
+# Default lifetime of a presigned Objectstore download URL.
 REDIRECT_VALIDITY = timedelta(minutes=5)
 
 
@@ -268,12 +267,8 @@ def get_internal_download_url(
     if token_validity is None:
         token_validity = REDIRECT_VALIDITY
 
-    # Redirect to a URL pointing to the internal Objectstore ip/hostname.
-    # In dev/test, we potentially need to rewrite this URL to point to the hostname in the docker network
-    # instead, so we need to additionally wrap this with `maybe_rewrite_url_for_symbolicator`.
-    # TODO(lcian): Find a more robust way to do this. Here we assume that the caller is Symbolicator,
-    # which is currently the case in practice, but in theory it could be any other service.
-    return _maybe_rewrite_internal_url(session.object_url(key, token_validity=token_validity))
+    url = session.presigned_object_url("GET", key, duration=token_validity)
+    return _maybe_rewrite_internal_url(url)
 
 
 def get_download_redirect_url(
@@ -283,7 +278,6 @@ def get_download_redirect_url(
     key: str,
     token_validity: timedelta | None = None,
     inline: bool = False,
-    presigned: bool = False,
 ) -> str:
     """
     Returns the URL that `request` should be redirected to in order to download the object at `key`
@@ -298,26 +292,16 @@ def get_download_redirect_url(
     from sentry.api.utils import generate_locality_url
     from sentry.auth import system
 
-    is_internal = system.is_internal_ip(request)
-
     if token_validity is None:
         token_validity = REDIRECT_VALIDITY
 
-    if presigned:
-        url = session.presigned_object_url(
-            "GET",
-            key,
-            duration=token_validity,
-            response_content_disposition="inline" if inline else None,
-        )
-    else:
-        url = session.object_url(
-            key,
-            token_validity=token_validity,
-            response_content_disposition="inline" if inline else None,
-        )
-
-    if is_internal:
+    url = session.presigned_object_url(
+        "GET",
+        key,
+        duration=token_validity,
+        response_content_disposition="inline" if inline else None,
+    )
+    if system.is_internal_ip(request):
         return _maybe_rewrite_internal_url(url)
 
     parts = urlsplit(url)

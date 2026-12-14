@@ -72,6 +72,24 @@ def test_symbolicator_with_function(
 
 
 @django_db_all
+def test_minidump_metadata_presigned_url(default_project: Project) -> None:
+    symbolicator = Symbolicator(
+        task_kind=SymbolicatorTaskKind(function=SymbolicatorFunction.native),
+        on_request=lambda: None,
+        project=default_project,
+        event_id="0" * 32,
+    )
+    with mock.patch.object(Symbolicator, "_invoke_tool") as invoke:
+        symbolicator.get_minidump_metadata("minidump-key")
+
+    url = invoke.call_args.args[1]["request_kind"]["minidump_or_report"]["storage_url"]
+    assert "/minidump-key?" in url
+    assert "os_sig=" in url
+    assert "os_duration=900" in url
+    assert "os_auth=" not in url
+
+
+@django_db_all
 @pytest.mark.parametrize("enabled", [False, True])
 def test_process_payload_apply_source_server_info(default_project: Project, enabled: bool) -> None:
     default_project.update_option("sentry:enable_native_source_server_mapping", enabled)

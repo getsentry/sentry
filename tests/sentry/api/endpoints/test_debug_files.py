@@ -607,7 +607,8 @@ class DebugFileObjectstoreRedirectTest(DebugFilesTestCases):
         assert (
             f"/organizations/{self.organization.id}/objectstore/v1/objects/debug_files/" in location
         )
-        assert "os_auth=" in location
+        assert "os_sig=" in location
+        assert "os_auth=" not in location
 
     def test_file_backed_dif_does_not_redirect(self) -> None:
         response = self._upload_proguard(self.url, PROGUARD_UUID)

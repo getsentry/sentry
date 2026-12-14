@@ -159,7 +159,8 @@ class EventAttachmentDetailsTest(APITestCase, CreateAttachmentMixin):
                 f"/organizations/{self.organization.id}/objectstore/v1/objects/attachments/"
                 in location
             )
-            assert "os_auth=" in location
+            assert "os_sig=" in location
+            assert "os_auth=" not in location
 
     @with_feature("organizations:event-attachments")
     def test_zero_sized_attachment(self) -> None:
