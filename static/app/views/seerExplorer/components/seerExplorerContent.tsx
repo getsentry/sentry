@@ -11,6 +11,7 @@ import {
 import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
 import {IconClose} from '@sentry/icons/close';
+import {IconImage} from '@sentry/icons/image';
 import {skipToken, useQuery} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
@@ -50,7 +51,10 @@ import {useChatSuggestions} from 'sentry/views/seerExplorer/hooks/useChatSuggest
 import {useCopySessionDataToClipboard} from 'sentry/views/seerExplorer/hooks/useCopySessionDataToClipboard';
 import {usePendingUserInput} from 'sentry/views/seerExplorer/hooks/usePendingUserInput';
 import {useSeerExplorer} from 'sentry/views/seerExplorer/hooks/useSeerExplorer';
-import {useSeerHarnessV2Chat} from 'sentry/views/seerExplorer/hooks/useSeerHarnessV2Chat';
+import {
+  HARNESS_IMAGE_TYPES,
+  useSeerHarnessV2Chat,
+} from 'sentry/views/seerExplorer/hooks/useSeerHarnessV2Chat';
 import {useStartInvestigation} from 'sentry/views/seerExplorer/hooks/useStartInvestigation';
 import {
   useSeerExplorerChatDispatch,
@@ -240,6 +244,28 @@ export function SeerExplorerContent({
     hasSentInterrupt,
     chatModelSelection,
   } = isHarnessV2Chat ? harnessV2Chat : explorerChat;
+  const attachments = isHarnessV2Chat ? harnessV2Chat.attachments : null;
+  const addAttachments = attachments?.add;
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  // Prototype: images pasted into the harness chat composer become attachments.
+  useEffect(() => {
+    const composer = composerRef.current;
+    if (!composer || !addAttachments) {
+      return;
+    }
+    const handlePaste = (event: ClipboardEvent) => {
+      const files = Array.from(event.clipboardData?.files ?? []).filter(file =>
+        file.type.startsWith('image/')
+      );
+      if (files.length) {
+        event.preventDefault();
+        addAttachments(files);
+      }
+    };
+    composer.addEventListener('paste', handlePaste);
+    return () => composer.removeEventListener('paste', handlePaste);
+  }, [addAttachments]);
 
   // Persist the input draft per-run so drawer closes / run switches
   // don't lose the user's in-progress text.
@@ -637,7 +663,7 @@ export function SeerExplorerContent({
     // Harness v2 queues messages sent mid-run, once the conversation exists.
     (!isPolling || (isHarnessV2Chat && runId !== null)) &&
     !isSendBlocked &&
-    !!inputValue.text.trim();
+    (!!inputValue.text.trim() || !!attachments?.images.length);
   const restartInFlightRef = useRef(false);
   const handleSend = useCallback(() => {
     // Checked before `/investigate`, which starts a run of its own. The draft stays.
@@ -972,6 +998,24 @@ export function SeerExplorerContent({
           slackConfigurationCount={activeSlackIntegrations.length}
           slackReminderExitDelayMs={getSuggestionsExitDelay(suggestions)}
         />
+        {attachments?.images.length ? (
+          <Flex gap="sm" wrap="wrap" padding="0 md sm md">
+            {attachments.images.map((image, index) => (
+              <AttachmentPreview key={image.previewUrl}>
+                <AttachmentImage src={image.previewUrl} alt={image.file.name} />
+                <AttachmentRemove>
+                  <Button
+                    icon={<IconClose />}
+                    onClick={() => attachments.remove(index)}
+                    variant="transparent"
+                    size="zero"
+                    aria-label={t('Remove %s', image.file.name)}
+                  />
+                </AttachmentRemove>
+              </AttachmentPreview>
+            ))}
+          </Flex>
+        ) : null}
         <InputSection
           enabled={!readOnly && !showLoadError}
           disabledPlaceholder={
@@ -996,6 +1040,29 @@ export function SeerExplorerContent({
           leadingToolbarItems={
             <Flex align="center">
               {toolbarMenu}
+              {attachments ? (
+                <Fragment>
+                  <Button
+                    icon={<IconImage />}
+                    onClick={() => imageInputRef.current?.click()}
+                    variant="transparent"
+                    size="xs"
+                    aria-label={t('Attach image')}
+                    tooltipProps={{title: t('Attach image')}}
+                  />
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept={HARNESS_IMAGE_TYPES.join(',')}
+                    multiple
+                    hidden
+                    onChange={event => {
+                      attachments.add(Array.from(event.target.files ?? []));
+                      event.target.value = '';
+                    }}
+                  />
+                </Fragment>
+              ) : null}
               <SeerExplorerSettingsMenu
                 isPipSupported={isPipSupported}
                 isPoppedOut={isPoppedOut}
@@ -1117,4 +1184,24 @@ const BlocksContainer = styled(Stack)`
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
+`;
+
+const AttachmentPreview = styled('div')`
+  position: relative;
+`;
+
+const AttachmentImage = styled('img')`
+  display: block;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: ${p => p.theme.radius.md};
+  border: 1px solid ${p => p.theme.tokens.border.primary};
+`;
+
+const AttachmentRemove = styled('div')`
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  background: ${p => p.theme.tokens.background.primary};
 `;

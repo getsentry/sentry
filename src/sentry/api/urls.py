@@ -605,6 +605,8 @@ from sentry.seer.endpoints.organization_seer_agent_chat import (
     OrganizationSeerAgentChatEndpoint,
 )
 from sentry.seer.endpoints.organization_seer_agent_conversations import (
+    OrganizationSeerAgentConversationBlobDetailsEndpoint,
+    OrganizationSeerAgentConversationBlobsEndpoint,
     OrganizationSeerAgentConversationCancelEndpoint,
     OrganizationSeerAgentConversationDetailsEndpoint,
     OrganizationSeerAgentConversationMessagesEndpoint,
@@ -2664,6 +2666,16 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/conversations/(?P<conversation_id>[^/]+)/cancel/$",
         OrganizationSeerAgentConversationCancelEndpoint.as_view(),
         name="sentry-api-0-organization-seer-agent-conversation-cancel",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/conversations/(?P<conversation_id>[^/]+)/blobs/$",
+        OrganizationSeerAgentConversationBlobsEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-agent-conversation-blobs",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/conversations/(?P<conversation_id>[^/]+)/blobs/(?P<blob_id>[^/]+)/$",
+        OrganizationSeerAgentConversationBlobDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-agent-conversation-blob-details",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/seer/chat-model-selection/$",

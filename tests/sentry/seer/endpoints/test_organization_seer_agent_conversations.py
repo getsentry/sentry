@@ -1,7 +1,9 @@
 from unittest.mock import MagicMock, patch
 
 import meteorjson as orjson
+from django.conf import settings
 from django.test import override_settings
+from rest_framework.test import APIClient
 from urllib3 import HTTPResponse
 from urllib3.exceptions import TimeoutError
 
@@ -331,3 +333,36 @@ class OrganizationSeerAgentConversationCancelEndpointTest(
         )
 
         assert response.data == error
+
+
+BLOB_ID = "blob_" + "a" * 64
+PNG = b"\x89PNG\r\n\x1a\nfake"
+
+
+class OrganizationSeerAgentConversationBlobsEndpointTest(
+    OrganizationSeerAgentConversationsTestBase
+):
+    endpoint = "sentry-api-0-organization-seer-agent-conversation-blobs"
+
+    @patch(REQUEST_PATH)
+    def test_upload_forwards_the_raw_bytes_and_content_type(self, mock_request: MagicMock) -> None:
+        uploaded = {"id": BLOB_ID, "contentType": "image/png", "size": len(PNG)}
+        mock_request.return_value = seer_response(uploaded, status=201)
+        url = f"/api/0/organizations/{self.organization.slug}/agents/{AGENT}/conversations/{CONVERSATION_ID}/blobs/"
+        # A browser upload is session-authenticated, so DRF runs Django's CSRF check on it.
+        self.client = APIClient(enforce_csrf_checks=True)
+        self.login_as(user=self.user)
+        csrf_token = "a" * 32
+        self.client.cookies[settings.CSRF_COOKIE_NAME] = csrf_token
+
+        response = self.client.post(
+            url, data=PNG, content_type="image/png", HTTP_X_CSRFTOKEN=csrf_token
+        )
+
+        assert response.status_code == 201
+        assert response.json() == uploaded
+        assert mock_request.call_args.args == ("POST", AGENT, CONVERSATION_ID)
+        assert mock_request.call_args.kwargs["suffix"] == "blobs"
+        assert mock_request.call_args.kwargs["raw_body"] == (PNG, "image/png")
+        assert mock_request.call_args.kwargs["body"] is None
+        self.assert_viewer_context(mock_request)

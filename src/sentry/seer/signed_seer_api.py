@@ -186,6 +186,7 @@ def make_signed_seer_api_request(
     viewer_context: SeerViewerContext | None = None,
     metrics_endpoint: str | None = None,
     extra_headers: Mapping[str, str] | None = None,
+    content_type: str = "application/json;charset=utf-8",
 ) -> BaseHTTPResponse:
     """Send a signed request to Seer.
 
@@ -210,7 +211,7 @@ def make_signed_seer_api_request(
 
     headers: dict[str, str] = {
         **(extra_headers or {}),
-        "content-type": "application/json;charset=utf-8",
+        "content-type": content_type,
         **auth_headers,
         "X-Viewer-Context": viewer_context_header,
     }
@@ -696,13 +697,16 @@ def make_agent_conversations_request(
     agent: str,
     conversation_id: str | None = None,
     *,
-    suffix: Literal["messages", "cancel"] | None = None,
+    suffix: Literal["messages", "cancel", "blobs"] | None = None,
+    blob_id: str | None = None,
     query: dict[str, str] | None = None,
     body: dict[str, Any] | None = None,
+    raw_body: tuple[bytes, str] | None = None,
     timeout: int | float | None = None,
     viewer_context: SeerViewerContext | None = None,
     idempotency_key: str | None = None,
 ) -> BaseHTTPResponse:
+    """`raw_body` is a `(bytes, content type)` pair sent as is, in place of a JSON `body`."""
     path = f"/v1/agents/{quote(agent, safe='')}/conversations/"
     metrics_endpoint = "/v1/agents/:agent/conversations/"
     if conversation_id is not None:
@@ -711,17 +715,26 @@ def make_agent_conversations_request(
     if suffix is not None:
         path += f"{suffix}/"
         metrics_endpoint += f"{suffix}/"
+    if blob_id is not None:
+        path += f"{quote(blob_id, safe='')}/"
+        metrics_endpoint += ":blob_id/"
     if query:
         path += f"?{urlencode(query)}"
+    if raw_body is not None:
+        payload, content_type = raw_body
+    else:
+        payload = orjson.dumps(body) if body is not None else b""
+        content_type = "application/json;charset=utf-8"
     return make_signed_seer_api_request(
         seer_autofix_default_connection_pool,
         path,
-        body=orjson.dumps(body) if body is not None else b"",
+        body=payload,
         method=method,
         timeout=timeout,
         viewer_context=viewer_context,
         metrics_endpoint=metrics_endpoint,
         extra_headers={"Idempotency-Key": idempotency_key} if idempotency_key else None,
+        content_type=content_type,
     )
 
 
