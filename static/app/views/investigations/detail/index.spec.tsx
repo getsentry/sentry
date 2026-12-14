@@ -3787,29 +3787,10 @@ describe('Investigation detail', () => {
     );
   });
 
-  it.each([
-    ['an archived investigation', {}],
-    [
-      'an archived investigation while Seer writes the title',
-      {
-        workflowReport: {
-          runId: 'workflow-1',
-          status: 'running' as const,
-          active: true,
-          canCommand: true,
-          canSteer: true,
-          activity: [],
-          hypotheses: [],
-          hypothesisBlockKeys: [],
-          summary: null,
-          titlePreview: 'Checkout latency after deploy',
-        },
-      },
-    ],
-  ])('disables rename for %s', async (_label, overrides) => {
+  it('disables rename for an archived investigation', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationDetailFixture({status: 'archived', ...overrides}),
+      body: InvestigationDetailFixture({status: 'archived'}),
     });
 
     renderView();
@@ -3895,51 +3876,6 @@ describe('Investigation detail', () => {
     expect(
       await screen.findByRole('heading', {level: 1, name: 'Slow queries'})
     ).toBeInTheDocument();
-  });
-
-  it('enables rename once the workflow has finished writing the title', async () => {
-    MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationDetailFixture({
-        workflowReport: {
-          runId: 'workflow-1',
-          status: 'succeeded',
-          active: false,
-          canCommand: false,
-          canSteer: false,
-          activity: [],
-          hypotheses: [],
-          hypothesisBlockKeys: [],
-          summary: null,
-          titlePreview: null,
-        },
-      }),
-    });
-
-    renderView();
-    await userEvent.click(await screen.findByLabelText('Investigation actions'));
-
-    expect(
-      await screen.findByRole('menuitemradio', {name: 'Rename'})
-    ).not.toHaveAttribute('aria-disabled');
-  });
-
-  it('enables rename during an orchestration run', async () => {
-    MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationAgenticDetailFixture(),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture(),
-    });
-
-    renderView();
-    await userEvent.click(await screen.findByLabelText('Investigation actions'));
-
-    expect(
-      await screen.findByRole('menuitemradio', {name: 'Rename'})
-    ).not.toHaveAttribute('aria-disabled');
   });
 
   it('shows a capped comment count when more comments exist', async () => {

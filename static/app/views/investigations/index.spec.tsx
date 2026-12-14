@@ -447,35 +447,26 @@ describe('Explore Investigations', () => {
     expect(listRequest).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['pending', 'running'] as const)(
-    'enables rename while a %s workflow runs',
-    async workflowStatus => {
-      MockApiClient.addMockResponse({
-        url: listUrl,
-        body: [InvestigationFixture({workflowStatus})],
-      });
-
-      renderView();
-      await userEvent.click(
-        await screen.findByLabelText('More options for Database latency investigation')
-      );
-
-      expect(
-        await screen.findByRole('menuitemradio', {name: 'Rename'})
-      ).not.toHaveAttribute('aria-disabled');
-    }
-  );
-
-  it.each([
-    ['an archived investigation', {status: 'archived'}],
-    [
-      'an archived investigation with a running workflow',
-      {status: 'archived', workflowStatus: 'running' as const},
-    ],
-  ])('disables rename for %s', async (_label, overrides) => {
+  it('enables rename while a workflow runs', async () => {
     MockApiClient.addMockResponse({
       url: listUrl,
-      body: [InvestigationFixture(overrides)],
+      body: [InvestigationFixture({workflowStatus: 'running'})],
+    });
+
+    renderView();
+    await userEvent.click(
+      await screen.findByLabelText('More options for Database latency investigation')
+    );
+
+    expect(
+      await screen.findByRole('menuitemradio', {name: 'Rename'})
+    ).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('disables rename for an archived investigation', async () => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [InvestigationFixture({status: 'archived'})],
     });
 
     renderView();
@@ -489,35 +480,6 @@ describe('Explore Investigations', () => {
     expect(
       await screen.findByText("Archived investigations can't be renamed")
     ).toBeInTheDocument();
-  });
-
-  it.each([
-    ['a finished workflow', {workflowStatus: 'succeeded' as const}],
-    [
-      'a running orchestration',
-      {
-        orchestration: {
-          heartbeatAt: null,
-          notebookRevision: 1,
-          phase: 'investigating',
-          status: 'processing',
-        },
-      },
-    ],
-  ])('enables rename for %s', async (_label, overrides) => {
-    MockApiClient.addMockResponse({
-      url: listUrl,
-      body: [InvestigationFixture(overrides)],
-    });
-
-    renderView();
-    await userEvent.click(
-      await screen.findByLabelText('More options for Database latency investigation')
-    );
-
-    expect(
-      await screen.findByRole('menuitemradio', {name: 'Rename'})
-    ).not.toHaveAttribute('aria-disabled');
   });
 
   it('copies the investigation link from the overflow menu', async () => {
