@@ -47,6 +47,7 @@ describe('transformSeerResponse', () => {
 
   it('transforms a response with responses array', () => {
     const rawResponse = {
+      unsupported_reason: null,
       responses: [
         {
           query: 'is:unresolved',
@@ -60,7 +61,7 @@ describe('transformSeerResponse', () => {
       ],
     };
 
-    const result = transformSeerResponse(rawResponse as any, mapItem);
+    const result = transformSeerResponse(rawResponse, mapItem);
 
     expect(result).toEqual([
       {
@@ -90,13 +91,14 @@ describe('transformSeerResponse', () => {
   });
 
   it('handles empty responses array', () => {
-    const rawResponse = {responses: []};
-    const result = transformSeerResponse(rawResponse as any, mapItem);
+    const rawResponse = {responses: [], unsupported_reason: null};
+    const result = transformSeerResponse(rawResponse, mapItem);
     expect(result).toEqual([]);
   });
 
   it('maps visualization fields when present', () => {
     const rawResponse = {
+      unsupported_reason: null,
       responses: [
         {
           query: 'span.op:db',
@@ -120,7 +122,7 @@ describe('transformSeerResponse', () => {
         })) ?? [],
     });
 
-    const result = transformSeerResponse(rawResponse as any, mapWithViz);
+    const result = transformSeerResponse(rawResponse, mapWithViz);
 
     expect(result).toEqual([
       {query: 'span.op:db', visualizations: [{chartType: 1, yAxes: ['count()']}]},
@@ -130,6 +132,7 @@ describe('transformSeerResponse', () => {
   it('attaches expandedProjectIds when Seer broadened beyond the selection', () => {
     const rawResponse = {
       project_ids: [1, 2, 3],
+      unsupported_reason: null,
       responses: [
         {
           query: 'is:unresolved',
@@ -143,7 +146,7 @@ describe('transformSeerResponse', () => {
       ],
     };
 
-    const result = transformSeerResponse(rawResponse as any, mapItem, [1, 2]);
+    const result = transformSeerResponse(rawResponse, mapItem, [1, 2]);
 
     expect(result[0]).toEqual(expect.objectContaining({expandedProjectIds: [1, 2, 3]}));
   });
@@ -151,6 +154,7 @@ describe('transformSeerResponse', () => {
   it('omits expandedProjectIds when the scope matches the selection', () => {
     const rawResponse = {
       project_ids: [1, 2],
+      unsupported_reason: null,
       responses: [
         {
           query: 'is:unresolved',
@@ -164,7 +168,7 @@ describe('transformSeerResponse', () => {
       ],
     };
 
-    const result = transformSeerResponse(rawResponse as any, mapItem, [1, 2]);
+    const result = transformSeerResponse(rawResponse, mapItem, [1, 2]);
 
     expect(result[0]).not.toHaveProperty('expandedProjectIds');
   });

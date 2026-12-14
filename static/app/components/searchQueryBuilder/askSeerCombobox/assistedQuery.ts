@@ -1,32 +1,23 @@
 import {uuid4} from '@sentry/core';
+import {queryOptions} from '@tanstack/react-query';
 
 import {t} from 'sentry/locale';
-import {apiFetch} from 'sentry/utils/api/apiFetch';
-import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import {isRateLimitError} from 'sentry/utils/requestError/requestError';
+import {
+  harnessMessagesApiOptions,
+  type HarnessMessagesPage,
+} from 'sentry/utils/seer/harnessV2';
 
-import type {
-  AskSeerPollingResponse,
-  AskSeerStrategy,
-  QueryTokensProps,
-  SeerRawResponse,
-} from './types';
+import type {AskSeerSession, AskSeerStrategy, SeerRawResponse} from './types';
 
 const AGENT = 'assisted_query';
+const POLL_INTERVAL = 1000; // The proxy allows 100 GETs per user per minute.
+const RATE_LIMIT_RETRIES = 4;
+const RATE_LIMIT_RETRY_DELAY = 5000;
 
-interface AssistedQueryFeed {
-  messages: Array<{
-    content: Array<{
-      type: string;
-      structuredContent?: {assisted_query_result?: SeerRawResponse} | null;
-    }>;
-  }>;
-  events?: Array<{
-    type: 'run_completed' | 'run_failed' | 'run_cancelled';
-    errorCode?: string | null;
-  }>;
-}
+type AssistedQueryResult = {assisted_query_result?: SeerRawResponse};
 
 export async function startAssistedQuery(
   orgSlug: string,
@@ -51,28 +42,23 @@ export async function startAssistedQuery(
   return response.conversation?.id;
 }
 
-export function assistedQueryApiOptions<T extends QueryTokensProps>(
-  orgSlug: string,
-  conversationId: string
-) {
-  const options = apiOptions.as<AskSeerPollingResponse<T>>()(
-    '/organizations/$organizationIdOrSlug/agents/$agent/conversations/$conversationId/messages/',
-    {path: {organizationIdOrSlug: orgSlug, agent: AGENT, conversationId}, staleTime: 0}
-  );
-
-  return {
-    ...options,
-    queryFn: async () => {
-      const {json, ...response} = await apiFetch<AssistedQueryFeed>(options);
-      return {...response, json: {session: getSession<T>(json)}};
-    },
-  };
+export function assistedQueryApiOptions(orgSlug: string, conversationId?: string) {
+  return queryOptions({
+    ...harnessMessagesApiOptions<AssistedQueryResult>(orgSlug, AGENT, conversationId),
+    select: ({json}) => getSession(json),
+    retry: (failureCount, error) =>
+      failureCount < RATE_LIMIT_RETRIES && isRateLimitError(error),
+    // Back off through the proxy's one-minute quota window before surfacing an error.
+    retryDelay: failureCount => RATE_LIMIT_RETRY_DELAY * 2 ** failureCount,
+    refetchInterval: ({state}) =>
+      state.status === 'error' || state.data?.json.events?.length ? false : POLL_INTERVAL,
+  });
 }
 
-function getSession<T extends QueryTokensProps>({
+function getSession({
   events,
   messages,
-}: AssistedQueryFeed): NonNullable<AskSeerPollingResponse<T>['session']> {
+}: HarnessMessagesPage<AssistedQueryResult>): AskSeerSession {
   const event = events?.at(-1);
   if (!event) {
     return {status: 'processing'};
@@ -92,11 +78,10 @@ function getSession<T extends QueryTokensProps>({
   // A retry can leave earlier structured results in the conversation.
   const result = messages
     .flatMap(message => message.content)
-    .findLast(
-      part =>
-        part.type === 'tool_result' &&
-        Array.isArray(part.structuredContent?.assisted_query_result?.responses)
-    )?.structuredContent?.assisted_query_result;
+    .map(part =>
+      part.type === 'tool_result' ? part.structuredContent?.assisted_query_result : null
+    )
+    .findLast(candidate => Array.isArray(candidate?.responses));
 
   if (!result) {
     return {status: 'error'};
@@ -104,8 +89,7 @@ function getSession<T extends QueryTokensProps>({
 
   return {
     status: 'completed',
-    // The existing search-bar transforms unpack this response envelope.
-    final_response: result as unknown as T,
+    final_response: result,
     final_query: result.responses[0]?.query,
     unsupported_reason: result.unsupported_reason,
   };

@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -12,7 +12,7 @@ import {getConversationsUrlForExternalUse} from 'sentry/views/explore/conversati
 import {AskSeerComboBox, type AskSeerComboBoxProps} from './askSeerComboBox';
 import {AskSeerLoadingStatus} from './askSeerLoadingStatus';
 import {BaseAskSeerComboBox} from './baseAskSeerComboBox';
-import type {AskSeerStrategy, QueryTokensProps} from './types';
+import type {AskSeerFinalResponse, AskSeerStrategy, QueryTokensProps} from './types';
 import {useAskSeerPolling} from './useAskSeerPolling';
 import {formatQueryToNaturalLanguage, getAskSeerErrorMessage} from './utils';
 
@@ -36,7 +36,7 @@ interface AskSeerPollingComboBoxProps<T extends QueryTokensProps> {
    * Transform the final response from the polling API to the expected format.
    * This allows customization of how the response is converted to query items.
    */
-  transformResponse?: (response: T) => T[];
+  transformResponse?: (response: AskSeerFinalResponse<T>) => T[];
 }
 
 export function AskSeerPollingComboBox<T extends QueryTokensProps>({
@@ -62,6 +62,7 @@ export function AskSeerPollingComboBox<T extends QueryTokensProps>({
     isPolling,
     isSessionError,
     finalResponse,
+    queries,
     unsupportedReason,
     currentStep,
     completedSteps,
@@ -70,11 +71,12 @@ export function AskSeerPollingComboBox<T extends QueryTokensProps>({
     requestError,
     isCompleted,
     runId,
-  } = useAskSeerPolling<T>({
+  } = useAskSeerPolling({
     projectIds,
     strategy,
     referrer: 'search_bar',
     options: extraOptions,
+    transformResponse,
     onError: error => {
       toast.error(
         getAskSeerErrorMessage(
@@ -91,13 +93,6 @@ export function AskSeerPollingComboBox<T extends QueryTokensProps>({
       });
     },
   });
-
-  const queries = useMemo(() => {
-    if (!finalResponse) {
-      return [];
-    }
-    return transformResponse ? transformResponse(finalResponse) : [finalResponse];
-  }, [finalResponse, transformResponse]);
 
   // Track how often an error message is shown in ComboBox content. Guarded by a ref so
   // we only fire once per error occurrence (and reset once the error clears).
