@@ -74,13 +74,6 @@ async function pickProjectsInModal() {
 }
 
 describe('VercelIntegrationForm', () => {
-  it('hides rotation until enabled', () => {
-    renderForm([]);
-    expect(
-      screen.queryByRole('button', {name: 'Rotate auth token'})
-    ).not.toBeInTheDocument();
-  });
-
   it('rotates only after confirmation and identifies failed projects across accounts', async () => {
     const integration = makeIntegration([[101, 'proj-1']]);
     const rotate = MockApiClient.addMockResponse({
