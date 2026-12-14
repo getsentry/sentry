@@ -367,18 +367,19 @@ def run_agentic_triage_for_org(
     scheduled_token_billed = is_scheduled and features.has(
         "organizations:token-billed-seer-enabled", organization
     )
+    scheduled_run_allowed = _scheduled_run_allowed(
+        organization,
+        token_billed=scheduled_token_billed,
+        cohort_gating=cohort_gating,
+        cohort=cohort,
+    )
 
     if cohort_gating:
-        # After the move to token billing, only orgs in a pre-migration cohort keep
-        # scheduled runs; the quota check passes for every token-billed org.
+        # The quota check passes for every token-billed org.
         passes_quota_check = cohort is not None or has_autofix_quota()
-        scheduled_run_allowed = not scheduled_token_billed or cohort is not None
     else:
         # Free-cohort orgs receive Agentic triage without a subscription.
         passes_quota_check = is_free_cohort_org(organization) or has_autofix_quota()
-        scheduled_run_allowed = (
-            not scheduled_token_billed or _had_scheduled_run_before_token_billing(organization)
-        )
         if is_scheduled:
             _record_cohort_gating_shadow(
                 organization,
@@ -746,20 +747,32 @@ def is_agentic_triage_scheduled_for_org(organization: Organization) -> bool:
     if cached is not None:
         return bool(cached)
 
-    scheduled = (
-        _is_agentic_triage_enabled(organization)
-        and bool(_get_eligible_orgs_from_batch([organization]))
-        and _keeps_scheduled_runs_after_token_billing(organization)
-    )
+    scheduled = False
+    if _is_agentic_triage_enabled(organization) and _get_eligible_orgs_from_batch([organization]):
+        cohort_gating = features.has(COHORT_GATING_FEATURE, organization)
+        scheduled = _scheduled_run_allowed(
+            organization,
+            token_billed=features.has("organizations:token-billed-seer-enabled", organization),
+            cohort_gating=cohort_gating,
+            cohort=get_agentic_triage_cohort(organization) if cohort_gating else None,
+        )
     cache.set(cache_key, scheduled, timeout=60 * 60)
     return scheduled
 
 
-def _keeps_scheduled_runs_after_token_billing(organization: Organization) -> bool:
-    if not features.has("organizations:token-billed-seer-enabled", organization):
+def _scheduled_run_allowed(
+    organization: Organization,
+    *,
+    token_billed: bool,
+    cohort_gating: bool,
+    cohort: AgenticTriageCohort | None,
+) -> bool:
+    if not token_billed:
         return True
-    if features.has(COHORT_GATING_FEATURE, organization):
-        return get_agentic_triage_cohort(organization) is not None
+    # After the move to token billing, only orgs that had agentic triage before keep
+    # scheduled runs: a pre-migration cohort, or a scheduled run before the cutoff.
+    if cohort_gating:
+        return cohort is not None
     return _had_scheduled_run_before_token_billing(organization)
 
 
