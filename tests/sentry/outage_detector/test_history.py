@@ -120,7 +120,7 @@ def test_delete_since_drops_recent_slots_from_totals(client: Client) -> None:
     record(client, NOW - 600, active=100, failing=40)
     record(client, NOW - 570, active=100, failing=60)
 
-    # Start mid-slot. The whole slot still goes.
+    # `since` is mid-slot, but the whole slot goes.
     delete_baseline_since(client, KEY, NOW - 570)
 
     baseline = read(client)

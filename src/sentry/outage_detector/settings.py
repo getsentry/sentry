@@ -38,8 +38,8 @@ class ClassSettings(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
 
     # A dependency's recent active orgs is the median of this many recent windows.
     active_orgs_windows: Annotated[int, msgspec.Meta(ge=1)] = 10
-    # A dependency can't open an outage until its first recorded window is this old and it has
-    # this many windows. It keeps at most this much history.
+    # A dependency can't open an outage until its first usable window is baseline_min_hours old
+    # and it has baseline_min_windows usable windows. It keeps baseline_max_days of history.
     baseline_min_hours: Annotated[int, msgspec.Meta(ge=1)] = 24
     baseline_min_windows: Annotated[int, msgspec.Meta(ge=1)] = 60
     baseline_max_days: Annotated[int, msgspec.Meta(ge=1)] = 7

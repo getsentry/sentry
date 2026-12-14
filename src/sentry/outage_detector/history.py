@@ -18,7 +18,8 @@ _FIRST = "first"
 # Start of the first window recorded, usable or not.
 _SEEN = "seen"
 _COMPACTED = "compacted"
-# A level shift moves the old baseline's fields under this prefix, in case the shift ends.
+# A level shift moves the old baseline's fields under this prefix, so we can put them
+# back if the shift ends.
 _STASH = "stash:"
 _STASH_HEALTHY = "stash:healthy"
 _STASH_AT = "stash:at"
@@ -47,16 +48,16 @@ class Baseline:
     windows: int
     active: int
     failing: int
-    # Start of the first window ever recorded.
+    # Start of the first usable window.
     first: int | None
     compacted_at: int | None
-    # Active orgs in the dependency's last scored windows, newest first.
+    # Active orgs in the dependency's recent windows outside outages, newest first.
     recent_active: tuple[int, ...] = ()
     # The last window recorded for the dependency, usable or not.
     last_window: int | None = None
     seen: int | None = None
-    # The baseline from before a level shift, as windows, active and failing, how many windows in
-    # a row have been healthy against it, and when it was stashed.
+    # The baseline from before a level shift as (windows, active, failing), how many windows in
+    # a row have been healthy against it, and when we stashed it.
     stash: tuple[int, int, int] | None = None
     stash_healthy: int = 0
     stash_at: int | None = None
@@ -83,16 +84,17 @@ class Baseline:
         )
 
     def excludes_high_shares(self, now: float, settings: ClassSettings) -> bool:
-        """Whether a warming baseline leaves out windows with a high failing share.
+        """Whether a baseline that's still warming up leaves out windows with a high failing share.
 
-        It stops after baseline_min_hours, so a dependency that's always that high still warms up.
+        Only for baseline_min_hours after we first see the dependency, so one that always fails
+        that much still warms up.
         """
         return self.windows < settings.baseline_min_windows and (
             self.seen is None or now - self.seen < settings.baseline_min_hours * 3600
         )
 
     def needs_compaction(self, now: float, dependency: str) -> bool:
-        """Due once an hour, at a per-dependency offset so they don't all compact in one window."""
+        """Due once an hour, offset per dependency so they don't all compact in the same window."""
         if self.compacted_at is None:
             return True
         offset = zlib.crc32(dependency.encode()) % OLD_SLOT_SECONDS
@@ -151,8 +153,8 @@ class WindowRecord:
     failing: int
     # Usable windows feed the baseline.
     usable: bool
-    # Orgs whose calls hang drop out of an outage's windows, so those don't feed the recent
-    # active orgs. Every other window does.
+    # Orgs whose calls hang drop out of an outage's windows, so leave those windows out of the
+    # recent active orgs.
     in_outage: bool = False
 
 
@@ -289,9 +291,9 @@ def count_stash_healthy(client: Client, healthy: Mapping[str, bool]) -> None:
 def recent_volume(
     client: Client, window_seconds: int, client_class: str, bucket: int, settings: ClassSettings
 ) -> float | None:
-    """Median final volume of the windows that ended at least the max wait before this one.
+    """Median volume of the windows that started at least ready_max_wait before this one.
 
-    Returns None if they're all empty.
+    Their volumes are final by now. Returns None if they're all empty.
     """
     last = bucket_start(bucket - settings.ready_max_wait, window_seconds)
     pipeline = client.pipeline(transaction=False)
