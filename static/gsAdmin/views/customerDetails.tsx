@@ -693,7 +693,6 @@ export function CustomerDetails() {
               openModal(deps => (
                 <SetContractPackageAction
                   {...deps}
-
                   onConfirm={params => onSetContractPackageMutation.mutateAsync(params)}
                 />
               )),
@@ -709,7 +708,6 @@ export function CustomerDetails() {
               openModal(deps => (
                 <SetContractBillingDayAction
                   {...deps}
-
                   onConfirm={params =>
                     onSetContractBillingDayMutation.mutateAsync(params)
                   }
