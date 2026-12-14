@@ -22,7 +22,6 @@ import {
   TWENTY_FOUR_HOURS,
   TWO_WEEKS,
 } from 'sentry/components/charts/utils';
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {Panel} from 'sentry/components/panels/panel';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
@@ -82,7 +81,6 @@ export function ProjectCharts({
   query,
 }: Props) {
   const api = useApi();
-  const {selection} = usePageFilters();
   const theme = useResolvedTheme();
   const [totalValues, setTotalValues] = useState<number | null>(null);
   const chartParsers = useMemo(
@@ -311,7 +309,6 @@ export function ProjectCharts({
                 yAxis="apdex(span.duration,300)"
                 field={['apdex(span.duration,300)']}
                 api={api}
-                selection={selection}
                 location={location}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
@@ -332,7 +329,6 @@ export function ProjectCharts({
                 yAxis="failure_rate()"
                 field={['failure_rate()']}
                 api={api}
-                selection={selection}
                 location={location}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
@@ -353,7 +349,6 @@ export function ProjectCharts({
                 yAxis="tpm()"
                 field={['tpm()']}
                 api={api}
-                selection={selection}
                 location={location}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
@@ -375,7 +370,6 @@ export function ProjectCharts({
                   yAxis="count()"
                   field={['count()']}
                   api={api}
-                  selection={selection}
                   location={location}
                   organization={organization}
                   onTotalValuesChange={handleTotalValuesChange}
@@ -404,7 +398,6 @@ export function ProjectCharts({
                 yAxis="count()"
                 field={['count()']}
                 api={api}
-                selection={selection}
                 location={location}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
