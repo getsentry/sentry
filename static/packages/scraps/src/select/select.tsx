@@ -81,8 +81,6 @@ export type BaseSelectProps<
   inputValue?: string;
   isInsideModal?: boolean;
   isLoading?: boolean;
-  /** Controlled menu state. */
-  isOpen?: boolean;
   /** Compare object values. Values are compared with === by default. */
   isValueEqual?: (a: TValue, b: TValue) => boolean;
   /** Centered content inside the control, before the selected value and input. */
@@ -117,13 +115,25 @@ export type BaseSelectProps<
   /** Virtualize when the number of options, including grouped options, exceeds this threshold. Defaults to 150. */
   virtualizeThreshold?: number;
 } & (
-  | {openMenuOnFocus?: never; searchable?: boolean}
   | {
-      searchable: true;
-      /** Open the menu when the search input gets focus. */
-      openMenuOnFocus?: boolean;
+      /** Inline mode keeps the options visible below the control whenever it is enabled. */
+      mode: 'inline';
+      isOpen?: never;
+    }
+  | {
+      /** Controlled menu state. */
+      isOpen?: boolean;
+      mode?: never;
     }
 ) &
+  (
+    | {openMenuOnFocus?: never; searchable?: boolean}
+    | {
+        searchable: true;
+        /** Open the menu when the search input gets focus. */
+        openMenuOnFocus?: boolean;
+      }
+  ) &
   (
     | {
         /** Content after the options in an inline menu, outside the scroll container. */
@@ -207,9 +217,11 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     minMenuHeight,
     openMenuOnClick = true,
     openMenuOnFocus = false,
-    menuPortalTarget,
+    menuPortalTarget: portalTarget,
     name,
   } = props;
+  const isInline = props.mode === 'inline';
+  const menuPortalTarget = isInline ? null : portalTarget;
   const {t} = useTranslation();
   const theme = useTheme();
   const inputRef = useObjectRef(providedInputRef);
@@ -245,14 +257,16 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     overlayProps: {ref: setOverlayElement, style: overlayStyle},
     triggerProps: {ref: setTriggerElement},
   } = useOverlay({
-    isOpen: disabled ? false : props.isOpen,
+    isOpen: disabled ? false : isInline || props.isOpen,
     onOpenChange: open => {
       if (open) {
         cancelSelectionBlur();
       } else {
         updateQuery('', 'reset');
       }
-      props.onOpenChange?.(open);
+      if (!isInline) {
+        props.onOpenChange?.(open);
+      }
     },
     position: `bottom-${menuAlign}`,
     offset: MENU_GAP,
@@ -411,6 +425,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   const {maxMenuWidth} = props;
   const baseMenuStyle: CSSObject = {
     ...selectStyles.menu,
+    ...(isInline && {position: 'initial'}),
     maxWidth: maxMenuWidth === '100%' ? (overlayStyle?.minWidth ?? '100%') : maxMenuWidth,
   };
   const menuStyle = applyStyleSlot(styles, 'menu', baseMenuStyle, {});

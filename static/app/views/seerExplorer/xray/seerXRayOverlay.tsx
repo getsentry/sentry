@@ -277,7 +277,7 @@ const NodeLabel = styled('button')<{color: (typeof DEPTH_COLORS)[number]; flip: 
   pointer-events: auto;
   cursor: pointer;
   border: none;
-  padding: 1px 6px;
+  padding: 1px ${p => p.theme.space.sm};
   background: ${p => p.theme.colors[p.color]};
   color: ${p => p.theme.colors.white};
   font-family: ${p => p.theme.font.family.mono};

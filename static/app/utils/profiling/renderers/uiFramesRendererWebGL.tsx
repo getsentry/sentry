@@ -23,6 +23,7 @@ import {UIFramesRenderer} from './UIFramesRenderer';
 const PHYSICAL_SPACE_PX = new Rect(0, 0, 1, 1);
 const CONFIG_TO_PHYSICAL_SPACE = mat3.create();
 const VERTICES_PER_FRAME = 6;
+const UNIFORMS = ['u_border_width', 'u_model', 'u_projection'] as const;
 
 class UIFramesRendererWebGL extends UIFramesRenderer {
   ctx: WebGLRenderingContext | null = null;
@@ -41,11 +42,11 @@ class UIFramesRendererWebGL extends UIFramesRenderer {
     a_position: number | null;
   } = {a_bounds: null, a_frame_type: null, a_position: null};
 
-  uniforms: {
-    u_border_width: WebGLUniformLocation | null;
-    u_model: WebGLUniformLocation | null;
-    u_projection: WebGLUniformLocation | null;
-  } = {u_border_width: null, u_model: null, u_projection: null};
+  uniforms: Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null> = {
+    u_border_width: null,
+    u_model: null,
+    u_projection: null,
+  };
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -171,8 +172,7 @@ class UIFramesRendererWebGL extends UIFramesRenderer {
     this.program = createProgram(this.ctx, vertexShader, fragmentShader);
 
     // initialize uniforms
-    for (const uniform in this.uniforms) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+    for (const uniform of UNIFORMS) {
       this.uniforms[uniform] = getUniform(this.ctx, this.program, uniform);
     }
 

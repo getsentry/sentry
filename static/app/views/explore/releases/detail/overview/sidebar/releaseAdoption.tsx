@@ -7,7 +7,7 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import ChartZoom from 'sentry/components/charts/chartZoom';
+import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import type {LineChartProps} from 'sentry/components/charts/lineChart';
 import {LineChart} from 'sentry/components/charts/lineChart';
@@ -170,8 +170,9 @@ export function ReleaseAdoption({
         const {axisIndex, dataIndex} = seriesParams || {};
         const absoluteCount = getCountAtIndex(
           releaseSessions?.groups,
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          axisIndexToSessionsField[axisIndex ?? 0],
+          axisIndexToSessionsField[
+            (axisIndex ?? 0) as keyof typeof axisIndexToSessionsField
+          ],
           dataIndex ?? 0
         );
 

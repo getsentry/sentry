@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from sentry.integrations.github.webhook_types import GithubWebhookType
+from sentry.integrations.services.integration import integration_service
 from sentry.models.commitcomparison import CommitComparison
 from sentry.models.repository import Repository
 from sentry.preprod.analytics import PreprodStatusCheckApprovalCreatedEvent
@@ -220,6 +221,52 @@ class HandlePreprodCheckRunEventTest(TestCase):
                 source="vcs",
             ),
         )
+
+    def _approve_via_github_with_mapping(self, mapped_login: str) -> PreprodComparisonApproval:
+        integration = self.create_integration(
+            organization=self.organization, external_id="github:1", provider="github"
+        )
+        self.create_external_user(
+            user=self.user,
+            organization=self.organization,
+            integration=integration,
+            external_name=f"@{mapped_login}",
+        )
+        rpc_integration = integration_service.get_integration(integration_id=integration.id)
+        assert rpc_integration is not None
+        artifact = self._create_preprod_artifact()
+        event = self._create_webhook_event(
+            action="requested_action",
+            identifier=APPROVE_SIZE_ACTION_IDENTIFIER,
+            external_id=str(artifact.id),
+            sender_id=12345,
+            sender_login="octocat",
+        )
+
+        with patch("sentry.preprod.vcs.webhooks.github_check_run.create_preprod_status_check_task"):
+            handle_preprod_check_run_event(
+                github_event=GithubWebhookType.CHECK_RUN,
+                event=event,
+                organization=self.organization,
+                repo=self.repo,
+                integration=rpc_integration,
+            )
+
+        return PreprodComparisonApproval.objects.get(preprod_artifact=artifact)
+
+    def test_maps_github_approver_to_sentry_user(self) -> None:
+        approval = self._approve_via_github_with_mapping(mapped_login="octocat")
+
+        assert approval.approved_by_id == self.user.id
+        assert approval.extras is not None
+        assert approval.extras["github"] == {"id": 12345, "login": "octocat"}
+
+    def test_unmapped_github_approver_has_no_sentry_user(self) -> None:
+        approval = self._approve_via_github_with_mapping(mapped_login="someone-else")
+
+        assert approval.approved_by_id is None
+        assert approval.extras is not None
+        assert approval.extras["github"] == {"id": 12345, "login": "octocat"}
 
     def test_creates_approvals_for_all_sibling_artifacts(self) -> None:
         artifact1 = self._create_preprod_artifact(app_id="com.example.app1")

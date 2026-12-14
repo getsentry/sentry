@@ -27,7 +27,7 @@ export function InboxIssueSeen({
   }
 
   const time = (
-    <TimeSince date={date} unitStyle="short" tooltipPrefix={label} variant="primary" />
+    <TimeSince date={date} unitStyle="narrow" tooltipPrefix={label} variant="primary" />
   );
 
   return (

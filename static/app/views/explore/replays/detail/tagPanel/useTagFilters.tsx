@@ -1,9 +1,9 @@
 import {useCallback, useMemo} from 'react';
 
+import type {ReplayRecord} from 'sentry/types/replay';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {useFiltersInLocationQuery} from 'sentry/utils/replays/hooks/useFiltersInLocationQuery';
 import {filterItems} from 'sentry/views/explore/replays/detail/utils';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 type Options = {tags: ReplayRecord['tags']};
 

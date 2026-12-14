@@ -4,7 +4,6 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {keepPreviousData, useQuery} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
-import xor from 'lodash/xor';
 
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {
@@ -423,7 +422,8 @@ export function FilterSelector({
 
   const {dispatch} = stagedSelect;
   const hasStagedChanges =
-    xor(stagedSelect.value, activeFilterValues).length > 0 || hasOperatorChanges;
+    new Set(stagedSelect.value).symmetricDifference(new Set(activeFilterValues)).size >
+      0 || hasOperatorChanges;
 
   const loadingFooter = isFetching ? (
     <Flex justify="center" padding="xs">

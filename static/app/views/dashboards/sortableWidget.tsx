@@ -1,6 +1,5 @@
 import {useEffect, useRef, useState, type ComponentProps} from 'react';
 import styled from '@emotion/styled';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {t} from 'sentry/locale';
 import type {User} from 'sentry/types/user';
@@ -67,7 +66,6 @@ export function SortableWidget(props: Props) {
     onDuplicate,
     isEmbedded,
     isPreview,
-    isMobile,
     windowWidth,
     index,
     dashboardFilters,
@@ -114,7 +112,7 @@ export function SortableWidget(props: Props) {
   const onWidgetTableSort = (sort: Sort) => {
     const newOrderBy = `${sort.kind === 'desc' ? '-' : ''}${sort.field}`;
     // Override the widget queries to pass the temporary sort to the widget and expanded modal
-    const widgetQueries = cloneDeep(widget.queries);
+    const widgetQueries = structuredClone(widget.queries);
     if (widgetQueries[0]) {
       widgetQueries[0].orderby = newOrderBy;
     }
@@ -139,7 +137,6 @@ export function SortableWidget(props: Props) {
     index,
     dashboardFilters,
     widgetLegendState,
-    isMobile,
     windowWidth,
     tableItemLimit:
       widget.displayType === DisplayType.TABLE

@@ -18,7 +18,11 @@ Before writing anything, read the closest existing rule in the chosen plugin and
 
 For Scraps rules, also read [references/rule-archetypes.md](references/rule-archetypes.md) and pick the archetype that matches. Scraps has shared AST helpers in `src/ast/` (import tracking, styled-call detection, CSS template parsing); reuse them rather than re-walking the AST. Rules that inspect Emotion styles also need [references/styled-css-guide.md](references/styled-css-guide.md).
 
-For Sentry rules, `utils/styled.ts` detects styled and `css` templates, and `fixtures/` holds real files for specs whose rule reads other files or depends on the file path (see `noDefaultExports.spec.ts`). For a rule that only applies to test files, start from `preferFakeTimers.ts` or `requireFakeTimerCleanup.ts`.
+For Sentry rules:
+
+- Styled or `css` templates: use the helpers in `utils/styled.ts`.
+- Rules that read other files: put real files in `fixtures/`, like `noRedundantDefaultArgument.spec.ts` does.
+- Rules for test files only: start from `preferFakeTimers.ts` or `requireFakeTimerCleanup.ts`.
 
 ## Step 2: Create the Files
 

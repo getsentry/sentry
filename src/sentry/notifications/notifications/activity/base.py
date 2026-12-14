@@ -4,7 +4,6 @@ import abc
 from collections.abc import Mapping, MutableMapping
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlparse, urlunparse
 
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
@@ -21,6 +20,7 @@ from sentry.notifications.utils.participants import ParticipantMap, get_particip
 from sentry.types.actor import Actor
 from sentry.users.services.user import RpcUser
 from sentry.users.services.user.service import user_service
+from sentry.utils.urls import add_params_to_url
 
 if TYPE_CHECKING:
     from sentry.models.activity import Activity
@@ -154,15 +154,12 @@ class GroupActivityNotification(ActivityNotification, abc.ABC):
 
     def get_group_context(self) -> MutableMapping[str, Any]:
         group_link = self.get_group_link()
-        parts = list(urlparse(group_link))
-        parts[2] = parts[2].rstrip("/") + "/activity/"
-        activity_link = urlunparse(parts)
 
         return {
             "organization": self.group.project.organization,
             "group": self.group,
             "link": group_link,
-            "activity_link": activity_link,
+            "activity_link": add_params_to_url(group_link, {"drawer": "activity"}),
             "referrer": self.__class__.__name__,
         }
 

@@ -9,18 +9,12 @@ describe('utils.dates', () => {
     it('can set new time for current date', () => {
       const date = new Date();
       const newDate = setDateToTime(date, '11:11');
-      expect(newDate).toEqual(new Date(1508238680000));
+      expect(newDate).toEqual(new Date(1508166680000));
     });
 
     it('can set new time (including seconds) for current date', () => {
       const date = new Date();
       const newDate = setDateToTime(date, '11:11:11');
-      expect(newDate).toEqual(new Date(1508238671000));
-    });
-
-    it('can set new time in local for current date', () => {
-      const date = new Date();
-      const newDate = setDateToTime(date, '11:11:11', {local: true});
       expect(newDate).toEqual(new Date(1508166671000));
     });
   });

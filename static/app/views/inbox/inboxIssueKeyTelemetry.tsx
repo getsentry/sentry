@@ -11,7 +11,6 @@ import {useSyncDetectorDetails} from 'sentry/views/issueDetails/useSyncDetectorD
 interface InboxIssueKeyTelemetryProps {
   event: Event | undefined;
   group: Group;
-  isEventPending: boolean;
   onZoom: (zoomRange: ZoomRangeMs) => void;
   project: Project;
 }
@@ -19,7 +18,6 @@ interface InboxIssueKeyTelemetryProps {
 export function InboxIssueKeyTelemetry({
   event,
   group,
-  isEventPending,
   onZoom,
   project,
 }: InboxIssueKeyTelemetryProps) {
@@ -30,7 +28,7 @@ export function InboxIssueKeyTelemetry({
     return null;
   }
   // Without a detector from the event, the chart would show a placeholder forever
-  if (!isEventPending && !event?.occurrence?.evidenceData?.detectorId) {
+  if (!event?.occurrence?.evidenceData?.detectorId) {
     return null;
   }
 

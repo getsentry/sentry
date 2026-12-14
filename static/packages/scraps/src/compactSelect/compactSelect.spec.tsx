@@ -26,6 +26,45 @@ describe('getEscapedKey', () => {
 });
 
 describe('CompactSelect', () => {
+  it('lets a link in an option tooltip take focus and handle a click', async () => {
+    const onChange = jest.fn();
+    const onLinkClick = jest.fn((event: React.MouseEvent) => event.preventDefault());
+    render(
+      <CompactSelect
+        value={undefined}
+        options={[
+          {
+            value: 'apple',
+            label: 'Apple',
+            tooltip: (
+              <a href="#apples" onClick={onLinkClick}>
+                Apple docs
+              </a>
+            ),
+          },
+        ]}
+        onChange={onChange}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button'));
+    const option = screen.getByRole('option', {name: 'Apple'});
+    await waitFor(() => expect(option).toHaveFocus());
+    await userEvent.hover(screen.getByText('Apple'));
+
+    const link = await screen.findByRole('link', {name: 'Apple docs'});
+    await userEvent.click(link);
+
+    expect(link).toHaveFocus();
+    expect(onLinkClick).toHaveBeenCalledTimes(1);
+    expect(option).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+
+    await userEvent.click(document.body);
+    expect(option).not.toBeInTheDocument();
+  });
+
   describe('types', () => {
     it('should enforce correct types for onChange for SingleSelect', () => {
       expect(

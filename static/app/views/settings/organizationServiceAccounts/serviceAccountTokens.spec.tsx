@@ -10,6 +10,7 @@ import {
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {textWithMarkupMatcher} from 'sentry-test/utils';
 
 import {ServiceAccountTokens} from './serviceAccountTokens';
 import type {ServiceAccount, ServiceAccountToken} from './types';
@@ -72,12 +73,18 @@ describe('ServiceAccountTokens', () => {
     expect(screen.getAllByText('Never')).toHaveLength(2);
   });
 
-  it('shows the scope count when the account has fewer scopes than the token', async () => {
-    MockApiClient.addMockResponse({url: tokensUrl, body: [token]});
+  it('counts only the scopes the account still has', async () => {
+    MockApiClient.addMockResponse({
+      url: tokensUrl,
+      body: [{...token, scopes: ['org:read', 'project:read']}],
+    });
 
-    renderTokens({...account, scopes: []});
+    renderTokens({...account, scopes: ['org:read']});
 
-    expect(await screen.findByText('1 scope')).toBeInTheDocument();
+    const scopes = await screen.findByText('1 of 2 scopes');
+    await userEvent.hover(scopes);
+    expect(await screen.findByText('Removed from the account:')).toBeInTheDocument();
+    expect(screen.getByText('project:read')).toBeInTheDocument();
   });
 
   it('shows same as account for matching scopes in a different order', async () => {
@@ -154,6 +161,9 @@ describe('ServiceAccountTokens', () => {
 
     await userEvent.click(await screen.findByRole('button', {name: 'Create Token'}));
     await userEvent.type(await screen.findByRole('textbox', {name: 'Name'}), 'Scripts');
+    expect(
+      screen.getByText(textWithMarkupMatcher(/This account also has event:read/))
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', {name: 'Choose scopes'}));
     await userEvent.click(screen.getByRole('checkbox', {name: 'project:write'}));
     await userEvent.click(screen.getByRole('checkbox', {name: 'org:read'}));

@@ -37,10 +37,6 @@
   hr {
     border-top-color: #accda2; /* darken(alert-success-border-color, 5%) */
   }
-
-  .alert-link {
-    color: #132513; /* darken(state-success-text, 10%) */
-  }
 }
 
 .alert-info {
@@ -50,10 +46,6 @@
 
   hr {
     border-top-color: #a0cbe8; /* darken(alert-info-border-color, 5%) */
-  }
-
-  .alert-link {
-    color: #08101f; /* darken(state-info-text, 10%) */
   }
 }
 
@@ -65,10 +57,6 @@
   hr {
     border-top-color: #dbce83; /* darken(alert-warning-border-color, 5%) */
   }
-
-  .alert-link {
-    color: #3b2f19; /* darken(state-warning-text, 10%) */
-  }
 }
 
 .alert-danger {
@@ -78,9 +66,5 @@
 
   hr {
     border-top-color: #e0aea9; /* darken(alert-danger-border-color, 5%) */
-  }
-
-  .alert-link {
-    color: #421b1a; /* darken(state-danger-text, 10%) */
   }
 }

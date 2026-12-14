@@ -34,7 +34,7 @@ export function MessageTitle({feedbackItem, eventData}: Props) {
                 'This feedback was automatically marked as spam. Learn more by [link:reading our docs.]',
                 {
                   link: (
-                    <ExternalLink href="https://docs.sentry.io/product/user-feedback/#spam-detection-for-user-feedback" />
+                    <ExternalLink href="https://docs.sentry.io/product/user-feedback/#spam-detection-for-feedback" />
                   ),
                 }
               )}

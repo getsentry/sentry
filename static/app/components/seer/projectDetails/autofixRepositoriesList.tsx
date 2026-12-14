@@ -8,13 +8,12 @@ import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading} from '@sentry/scraps/text';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {AddAutofixRepoModal} from 'sentry/components/seer/legacy/addAutofixRepoModal';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -130,14 +129,14 @@ export function AutofixRepositoriesList({canWrite, includeInstructions, project}
 
   if (!data.length) {
     return (
-      <SimpleTable
+      <Table
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{tableHeaders[0]}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{tableHeaders[0]}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        <SimpleTable.Empty>
+        <Table.Empty>
           <Flex padding="2xl" align="center" justify="center" gap="xl">
             <img src={seerConfigBug1} alt="" width="130px" height="130px" />
             <Stack gap="lg">
@@ -161,8 +160,8 @@ export function AutofixRepositoriesList({canWrite, includeInstructions, project}
               </Button>
             </Stack>
           </Flex>
-        </SimpleTable.Empty>
-      </SimpleTable>
+        </Table.Empty>
+      </Table>
     );
   }
   return (
@@ -181,11 +180,11 @@ export function AutofixRepositoriesList({canWrite, includeInstructions, project}
       <StyledSimpleTable
         columns={isTokenBilled ? REPOSITORY_COLUMNS.slice(0, 2) : REPOSITORY_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
+          <Table.HeaderRow>
             {tableHeaders.map((header, i) => (
-              <SimpleTable.HeaderCell key={i}>{header}</SimpleTable.HeaderCell>
+              <Table.HeaderCell key={i}>{header}</Table.HeaderCell>
             ))}
-          </SimpleTable.HeaderRow>
+          </Table.HeaderRow>
         }
       >
         {data.map(repository => (
@@ -204,6 +203,6 @@ export function AutofixRepositoriesList({canWrite, includeInstructions, project}
   );
 }
 
-const StyledSimpleTable = styled(SimpleTable)`
+const StyledSimpleTable = styled(Table)`
   margin-bottom: 0;
 `;

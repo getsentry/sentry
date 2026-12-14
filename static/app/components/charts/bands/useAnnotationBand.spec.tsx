@@ -6,7 +6,10 @@ import type {
 
 import {render, renderHookWithProviders, screen} from 'sentry-test/reactTestingLibrary';
 
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import type {
+  AnnotationCategory,
+  AnnotationCount,
+} from 'sentry/components/charts/annotations/types';
 
 import {useAnnotationBand} from './useAnnotationBand';
 
@@ -17,8 +20,12 @@ const buckets = Array.from({length: 10}, (_, index) => ({
   end: (index + 1) * MINUTE,
 }));
 
-function release(version: string, time: number): AnnotationItem {
-  return {id: version, kind: 'release', category: 'release', start: time, title: version};
+function releases(count: number, time: number): AnnotationCount {
+  return {category: 'release', count, start: time};
+}
+
+function counted(category: AnnotationCategory, count: number, time: number) {
+  return {category, count, start: time};
 }
 
 function bar(minute: number) {
@@ -61,7 +68,9 @@ function renderBucket(
 
 describe('useAnnotationBand', () => {
   it('returns no band without annotations', () => {
-    const {result} = renderHookWithProviders(() => useAnnotationBand({buckets}));
+    const {result} = renderHookWithProviders(() =>
+      useAnnotationBand({buckets, counts: []})
+    );
 
     expect(result.current).toBeNull();
   });
@@ -70,12 +79,7 @@ describe('useAnnotationBand', () => {
     const {result} = renderHookWithProviders(() =>
       useAnnotationBand({
         buckets,
-        items: [
-          release('1.0.0', 2 * MINUTE),
-          release('1.1.0', 5 * MINUTE),
-          release('1.1.1', 5 * MINUTE),
-          release('1.1.2', 5 * MINUTE),
-        ],
+        counts: [releases(1, 2 * MINUTE), releases(3, 5 * MINUTE)],
       })
     );
 
@@ -112,16 +116,12 @@ describe('useAnnotationBand', () => {
 
   it('spans each pill across the bars it groups', () => {
     const {result} = renderHookWithProviders(() =>
-      useAnnotationBand({
-        buckets,
-        barsPerBucket: 4,
-        items: [release('1.0.0', 5 * MINUTE)],
-      })
+      useAnnotationBand({buckets, barsPerBucket: 4, counts: [releases(1, 5 * MINUTE)]})
     );
 
     expect(result.current?.buckets).toEqual([
       {...bar(0), end: 4 * MINUTE, items: []},
-      {...bar(4), end: 8 * MINUTE, items: [release('1.0.0', 5 * MINUTE)]},
+      {...bar(4), end: 8 * MINUTE, items: [releases(1, 5 * MINUTE)]},
       {...bar(8), end: 10 * MINUTE, items: []},
     ]);
 
@@ -132,14 +132,7 @@ describe('useAnnotationBand', () => {
 
   it('gives the shared tooltip the release count of every bucket', () => {
     const {result} = renderHookWithProviders(() =>
-      useAnnotationBand({
-        buckets,
-        items: [
-          release('1.1.0', 5 * MINUTE),
-          release('1.1.1', 5 * MINUTE + 1000),
-          release('1.1.2', 5 * MINUTE + 2000),
-        ],
-      })
+      useAnnotationBand({buckets, counts: [releases(3, 5 * MINUTE)]})
     );
     const band = result.current!;
 
@@ -159,68 +152,37 @@ describe('useAnnotationBand', () => {
       useAnnotationBand({
         buckets,
         barsPerBucket: 4,
-        items: [release('1.0.0', 4 * MINUTE), release('1.1.0', 6 * MINUTE)],
+        counts: [releases(1, 4 * MINUTE), releases(2, 6 * MINUTE)],
       })
     );
     const band = result.current!;
 
     const {unmount} = render(band.tooltipSection!({start: 4 * MINUTE, end: 8 * MINUTE})!);
-    expect(screen.getByText('2')).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
     unmount();
 
     render(band.tooltipSection!(bar(6))!);
-    expect(screen.getByText('1')).toBeInTheDocument();
+    expect(screen.getByText('2')).toBeInTheDocument();
   });
 
-  it('passes the range and annotations of a clicked bucket to onClick, even when it has none', () => {
+  it('passes the range of a clicked bucket to onClick, even when it has no annotations', () => {
     const onClick = jest.fn();
-    const items = [release('1.1.0', 5 * MINUTE), release('1.1.1', 5 * MINUTE)];
     const {result} = renderHookWithProviders(() =>
-      useAnnotationBand({
-        buckets,
-        items: [release('1.0.0', 2 * MINUTE), ...items],
-        onClick,
-      })
+      useAnnotationBand({buckets, counts: [releases(2, 5 * MINUTE)], onClick})
     );
 
     result.current!.onClick?.(5 * MINUTE);
-    expect(onClick).toHaveBeenCalledWith({...bar(5), items});
+    expect(onClick).toHaveBeenCalledWith(bar(5));
 
     result.current!.onClick?.(3 * MINUTE);
-    expect(onClick).toHaveBeenLastCalledWith({...bar(3), items: []});
-  });
-
-  it('counts ranges that started before the chart and are still running in the first bucket', () => {
-    const onClick = jest.fn();
-    const ongoing: AnnotationItem = {
-      id: 'ongoing',
-      kind: 'timeseriesAnnotation',
-      category: 'sentry_outage',
-      start: -5 * MINUTE,
-      end: 'ongoing',
-      title: 'Ingestion outage',
-    };
-    const ended: AnnotationItem = {...ongoing, id: 'ended', end: -2 * MINUTE};
-    const {result} = renderHookWithProviders(() =>
-      useAnnotationBand({buckets, items: [ongoing, ended], onClick})
-    );
-
-    result.current!.onClick?.(0);
-    expect(onClick).toHaveBeenCalledWith({...bar(0), items: [ongoing]});
+    expect(onClick).toHaveBeenLastCalledWith(bar(3));
   });
 
   it('counts each category in the band on its own tooltip row', () => {
-    const flag: AnnotationItem = {
-      id: 'flag-1',
-      kind: 'flag',
-      category: 'feature_flag_change',
-      start: 2 * MINUTE,
-      title: 'my-flag',
-    };
     const {result} = renderHookWithProviders(() =>
       useAnnotationBand({
         buckets,
-        items: [release('1.1.0', 5 * MINUTE), release('1.1.1', 5 * MINUTE), flag],
+        counts: [releases(2, 5 * MINUTE), counted('feature_flag_change', 1, 2 * MINUTE)],
       })
     );
 
@@ -230,6 +192,6 @@ describe('useAnnotationBand', () => {
     expect(screen.getByText('2')).toBeInTheDocument();
     expect(screen.getByText('Feature flags')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.queryByText('Sentry outage')).not.toBeInTheDocument();
+    expect(screen.queryByText('Infrastructure change')).not.toBeInTheDocument();
   });
 });

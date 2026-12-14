@@ -298,7 +298,7 @@ const StyledLoadingIndicator = styled(LoadingIndicator)`
   }
 
   .scraps-spinner-ring {
-    border-width: 2px;
+    border-width: ${p => p.theme.border.xl};
   }
   .scraps-spinner-message {
     display: none;

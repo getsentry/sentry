@@ -471,6 +471,7 @@ class SlackNotificationProviderSendTest(TestCase):
             blocks=renderable["blocks"],
             text=renderable["text"],
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )
@@ -549,6 +550,7 @@ class SlackNotificationProviderSendTest(TestCase):
             blocks=renderable["blocks"],
             text=renderable["text"],
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )

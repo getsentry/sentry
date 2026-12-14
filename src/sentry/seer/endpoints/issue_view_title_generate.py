@@ -8,7 +8,7 @@ from rest_framework.response import Response
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
 from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
@@ -22,8 +22,11 @@ class IssueViewTitleGenerateSerializer(serializers.Serializer):
 
 
 class IssueViewTitleGeneratePermission(OrganizationPermission):
+    # Suggests a name for a new issue view. It saves nothing, so POST takes the read
+    # scope. Only the UI calls this private endpoint, so it accepts only saved_query;
+    # tokens holding org:read still get in through deprecated scope translation.
     scope_map = {
-        "POST": ["org:read"],
+        "POST": ["saved_query:read"],
     }
 
 
@@ -48,6 +51,7 @@ class IssueViewTitleGenerateEndpoint(OrganizationEndpoint):
     }
     owner = ApiOwner.ISSUES
     permission_classes = (IssueViewTitleGeneratePermission,)
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     def post(self, request: Request, organization: Organization) -> Response:
         serializer = IssueViewTitleGenerateSerializer(data=request.data)

@@ -6,11 +6,11 @@ import math
 import statistics
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from itertools import chain, pairwise
 from typing import TYPE_CHECKING, Literal, Protocol
 
-from sentry.anomaly_detection.contracts import Episode, Metric, SeriesKey, Signal
+from sentry.anomaly_detection.contracts import Episode, Metric, Minute, SeriesKey, Signal
 from sentry.anomaly_detection.correlation import call_graph
 from sentry.anomaly_detection.correlation.call_graph import CallDirection
 from sentry.anomaly_detection.correlation.footprint import (
@@ -66,13 +66,13 @@ class _Evidence(Protocol):
     def cfg(self) -> CorrelatorConfig: ...
 
     @property
-    def series(self) -> Mapping[SeriesKey, Mapping[datetime, float | None]]: ...
+    def series(self) -> Mapping[SeriesKey, Mapping[Minute, float | None]]: ...
 
     @property
     def shared(self) -> SharedDependencies: ...
 
     def footprint(
-        self, member: MemberState, observation_minute: datetime, /
+        self, member: MemberState, observation_minute: Minute, /
     ) -> TraceFootprint | None: ...
 
     def direction(
@@ -115,7 +115,7 @@ class Link:
 
 def link(
     evidence: _Evidence,
-    observation_minute: datetime,
+    observation_minute: Minute,
     incoming_member: MemberState,
     existing_member: MemberState,
 ) -> Link | None:
@@ -289,7 +289,7 @@ def link(
 
 def _trace_share(
     evidence: _Evidence,
-    observation_minute: datetime,
+    observation_minute: Minute,
     incoming_member: MemberState,
     existing_member: MemberState,
     *,
@@ -332,7 +332,7 @@ def is_restart(episode: Episode, member: MemberState, tolerance: timedelta) -> b
 
 
 def is_downstream_support(
-    evidence: _Evidence, t: datetime, source: MemberState, routine: Episode
+    evidence: _Evidence, t: Minute, source: MemberState, routine: Episode
 ) -> bool:
     episode = source.episode
     tolerance = evidence.cfg.tolerance
@@ -355,9 +355,9 @@ def is_downstream_support(
 
 
 def _movement_correlation(
-    series: Mapping[SeriesKey, Mapping[datetime, float | None]],
+    series: Mapping[SeriesKey, Mapping[Minute, float | None]],
     min_overlap: timedelta,
-    observation_minute: datetime,
+    observation_minute: Minute,
     incoming_member: MemberState,
     existing_member: MemberState,
     *,
@@ -407,12 +407,12 @@ def _error_path(source: SeriesKey, target: SeriesKey, footprint: TraceFootprint)
     return callee in call_graph.CallGraph(footprint.edges).services_called_by(caller)
 
 
-def onset(episode: Episode) -> datetime:
+def onset(episode: Episode) -> Minute:
     return episode.unusual_since or episode.start
 
 
 def worsened_near(
-    episode: Episode, at: datetime, tolerance: timedelta, observation_minute: datetime
+    episode: Episode, at: Minute, tolerance: timedelta, observation_minute: Minute
 ) -> bool:
     """Whether `episode` became unusual or escalated within `tolerance` of `at`, as seen at
     `observation_minute`."""
@@ -425,7 +425,7 @@ def worsened_near(
     )
 
 
-def _last_onset(episode: Episode, cutoff: datetime, observation_minute: datetime) -> datetime:
+def _last_onset(episode: Episode, cutoff: Minute, observation_minute: Minute) -> Minute:
     onsets = chain((episode.start, onset(episode)), (when for when, _ in episode.escalations))
     return max(
         (when for when in onsets if when <= min(cutoff, observation_minute)), default=episode.start
@@ -453,9 +453,9 @@ def shared_detail(evidence: SharedDependencyEvidence) -> str:
 
 
 def _binned_log_medians(
-    series: Mapping[datetime, float | None],
-    start: datetime,
-    end: datetime,
+    series: Mapping[Minute, float | None],
+    start: Minute,
+    end: Minute,
     failure_family: bool,
 ) -> Iterable[float | None]:
     offset = _FAILURE_SHARE_LOG_OFFSET if failure_family else _LOG_OFFSET

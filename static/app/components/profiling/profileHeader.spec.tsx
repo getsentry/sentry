@@ -22,6 +22,7 @@ const transactionSpan = {
 };
 
 interface RenderOptions {
+  organization?: ReturnType<typeof OrganizationFixture>;
   profileId?: string;
   query?: Record<string, string>;
   span?: typeof transactionSpan;
@@ -44,6 +45,7 @@ describe('ProfileHeader', () => {
 
   function renderHeader(options: RenderOptions = {}) {
     const {
+      organization: renderOrganization = organization,
       profileId = PROFILE_ID,
       query = {project: project.id, environment: 'prod', statsPeriod: '7d'},
       transactionName = TRANSACTION_NAME,
@@ -65,7 +67,7 @@ describe('ProfileHeader', () => {
           variant={variant}
         />
       </TopBar.Slot.Provider>,
-      {organization, initialRouterConfig}
+      {organization: renderOrganization, initialRouterConfig}
     );
   }
 
@@ -112,6 +114,18 @@ describe('ProfileHeader', () => {
     expect(
       screen.queryByRole('menuitemradio', {name: 'Open Trace'})
     ).not.toBeInTheDocument();
+  });
+
+  it('links View Logs to the logs for the transaction trace when logs are enabled', async () => {
+    renderHeader({organization: OrganizationFixture({features: ['ourlogs-enabled']})});
+
+    await userEvent.click(
+      within(screen.getByRole('banner')).getByRole('button', {name: 'Profile Actions'})
+    );
+
+    const viewLogs = screen.getByRole('menuitemradio', {name: 'View Logs'});
+    expect(viewLogs).toHaveAttribute('href', expect.stringContaining('/explore/logs/'));
+    expect(queryOf(viewLogs).get('logsQuery')).toBe(`trace:${transactionSpan.trace}`);
   });
 
   it('renders the project badge as a decorative graphic only', () => {

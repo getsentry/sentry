@@ -80,7 +80,9 @@ export function WidgetFrame(props: WidgetFrameProps) {
               <Flex flexShrink={0}>{props.titleSummary}</Flex>
             </Flex>
           ) : (
-            <Widget.WidgetTitle title={props.title} />
+            <Container minWidth="0">
+              <Widget.WidgetTitle title={props.title} />
+            </Container>
           )}
 
           {props.badgeProps &&

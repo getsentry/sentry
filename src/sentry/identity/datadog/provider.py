@@ -6,7 +6,7 @@ import secrets
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.http.request import HttpRequest
 from django.http.response import HttpResponseBase

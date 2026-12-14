@@ -4,10 +4,12 @@ import {
 } from 'sentry-fixture/detectors';
 import {EventFixture} from 'sentry-fixture/event';
 import {EventsStatsFixture} from 'sentry-fixture/events';
+import {EventStacktraceExceptionFixture} from 'sentry-fixture/eventStacktraceException';
 import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ReleaseFixture} from 'sentry-fixture/release';
+import {UserFixture} from 'sentry-fixture/user';
 
 import {
   render,
@@ -27,7 +29,7 @@ describe('InboxIssuePreview', () => {
   const project = ProjectFixture();
   const group = GroupFixture({
     project,
-    firstSeen: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+    firstSeen: new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString(),
     lastSeen: new Date(Date.now() - 60 * 1000).toISOString(),
   });
   const metricGroup = GroupFixture({
@@ -141,7 +143,7 @@ describe('InboxIssuePreview', () => {
     expect(
       within(sidebar).getByRole('heading', {name: 'First seen'})
     ).toBeInTheDocument();
-    expect(sidebar).toHaveTextContent(/Last seen\s*1min ago\s*First seen\s*2d ago/);
+    expect(sidebar).toHaveTextContent(/Last seen\s*1m ago\s*First seen\s*12h ago/);
     expect(sidebar).not.toHaveTextContent('in release');
     expect(await within(sidebar).findByText('No related resources')).toBeInTheDocument();
     expect(
@@ -150,6 +152,45 @@ describe('InboxIssuePreview', () => {
     expect(
       within(sidebar).queryByRole('button', {name: 'Collapse Section'})
     ).not.toBeInTheDocument();
+  });
+
+  it('opens the people list for an issue with viewers and no participants', async () => {
+    const viewer = UserFixture({id: '2', name: 'Sam Lee'});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/`,
+      body: {...group, participants: [], seenBy: [viewer]},
+    });
+    render(<InboxIssuePreview groupId={group.id} />, {organization});
+
+    await userEvent.hover(
+      await screen.findByRole('group', {name: 'Participants and viewers'})
+    );
+    const viewers = screen.getByRole('region', {name: 'Viewers'});
+    expect(within(viewers).getByText(viewer.name)).toBeVisible();
+  });
+
+  it('shows the stack trace and links to the full trace in Telemetry', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/events/recommended/`,
+      body: EventStacktraceExceptionFixture({id: event.id}),
+    });
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/stacktrace-link/`,
+      body: {config: null, sourceUrl: null, integrations: []},
+    });
+
+    const pathname = `/organizations/${organization.slug}/inbox/issue/${group.id}/`;
+    render(<InboxIssuePreview groupId={group.id} />, {
+      organization,
+      initialRouterConfig: {location: {pathname}},
+    });
+
+    const trace = within(await screen.findByRole('region', {name: 'Stack Trace'}));
+    expect(trace.getByText('doThing')).toBeVisible();
+    expect(trace.getByRole('link', {name: 'View full stack trace'})).toHaveAttribute(
+      'href',
+      `${pathname}?preview=telemetry#exception`
+    );
   });
 
   it('shows the impact assessment in the sidebar', async () => {
@@ -260,8 +301,8 @@ describe('InboxIssuePreview', () => {
 
     const sidebar = await screen.findByRole('complementary', {name: 'Issue overview'});
     expect(await within(sidebar).findByRole('link', {name: '1.1.0'})).toBeInTheDocument();
-    expect(sidebar).toHaveTextContent(/Last seen\s*1min ago\s*in release\s*1\.1\.0/);
-    expect(sidebar).toHaveTextContent(/First seen\s*2d ago\s*in release\s*1\.0\.0/);
+    expect(sidebar).toHaveTextContent(/Last seen\s*1m ago\s*in release\s*1\.1\.0/);
+    expect(sidebar).toHaveTextContent(/First seen\s*12h ago\s*in release\s*1\.0\.0/);
   });
 
   it('links to the linked investigation and the top related issues', async () => {
@@ -495,6 +536,26 @@ describe('InboxIssuePreview', () => {
     expect(
       await screen.findByRole('button', {name: 'Copy Event ID'})
     ).toBeInTheDocument();
+  });
+
+  it('handles missing events cleanly', async () => {
+    mockTelemetryResponses();
+    const eventRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/events/recommended/`,
+      statusCode: 404,
+    });
+    render(<InboxIssuePreview groupId={group.id} />, {organization});
+
+    await userEvent.click(await screen.findByRole('tab', {name: 'Telemetry'}));
+
+    expect(
+      await screen.findByText("We couldn't track down an event")
+    ).toBeInTheDocument();
+    expect(screen.getByRole('tab', {name: 'Telemetry'})).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(eventRequest).toHaveBeenCalledTimes(1);
   });
 
   it('returns to the overview when going back from the telemetry tab', async () => {

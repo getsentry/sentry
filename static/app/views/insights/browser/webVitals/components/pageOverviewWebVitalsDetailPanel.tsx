@@ -58,9 +58,10 @@ import {DeviceTypeDrawerHeader, useDeviceType} from './deviceTypeSelector';
 import {PerformanceBadge} from './performanceBadge';
 import {WebVitalDetailHeader} from './webVitalDescription';
 
-type Column = GridColumnHeader;
+type ColumnKey = keyof SpanSampleRowWithScore | 'score' | 'webVital';
+type Column = GridColumnHeader<ColumnKey>;
 
-const PAGELOADS_COLUMN_ORDER: GridColumnOrder[] = [
+const PAGELOADS_COLUMN_ORDER: Array<GridColumnOrder<ColumnKey>> = [
   {key: 'id', width: COL_WIDTH_UNDEFINED, name: t('Transaction')},
   {key: 'profile.id', width: COL_WIDTH_UNDEFINED, name: t('Profile')},
   {key: 'replayId', width: COL_WIDTH_UNDEFINED, name: t('Replay')},
@@ -68,7 +69,9 @@ const PAGELOADS_COLUMN_ORDER: GridColumnOrder[] = [
   {key: 'score', width: COL_WIDTH_UNDEFINED, name: t('Score')},
 ];
 
-const SPANS_SAMPLES_SUBJECT_COLUMNS: Partial<Record<WebVitals, GridColumnOrder>> = {
+const SPANS_SAMPLES_SUBJECT_COLUMNS: Partial<
+  Record<WebVitals, GridColumnOrder<ColumnKey>>
+> = {
   lcp: {
     key: SpanFields.BROWSER_WEB_VITAL_LCP_ELEMENT,
     width: COL_WIDTH_UNDEFINED,
@@ -82,20 +85,24 @@ const SPANS_SAMPLES_SUBJECT_COLUMNS: Partial<Record<WebVitals, GridColumnOrder>>
   inp: {key: SpanFields.NAME, width: COL_WIDTH_UNDEFINED, name: t('Interaction Target')},
 };
 
-const DEFAULT_SPANS_SAMPLES_SUBJECT_COLUMN: GridColumnOrder = {
+const DEFAULT_SPANS_SAMPLES_SUBJECT_COLUMN: GridColumnOrder<ColumnKey> = {
   key: SpanFields.NAME,
   width: COL_WIDTH_UNDEFINED,
   name: t('Name'),
 };
 
-function getSpansSamplesSubjectColumn(webVital: WebVitals | null): GridColumnOrder {
+function getSpansSamplesSubjectColumn(
+  webVital: WebVitals | null
+): GridColumnOrder<ColumnKey> {
   return (
     (webVital && SPANS_SAMPLES_SUBJECT_COLUMNS[webVital]) ??
     DEFAULT_SPANS_SAMPLES_SUBJECT_COLUMN
   );
 }
 
-function getSpansSamplesColumnOrder(webVital: WebVitals | null): GridColumnOrder[] {
+function getSpansSamplesColumnOrder(
+  webVital: WebVitals | null
+): Array<GridColumnOrder<ColumnKey>> {
   return [
     {key: 'id', width: COL_WIDTH_UNDEFINED, name: t('Trace')},
     getSpansSamplesSubjectColumn(webVital),
@@ -207,7 +214,7 @@ export function PageOverviewWebVitalsDetailPanel({
 
   const spansSamplesColumnOrder = getSpansSamplesColumnOrder(webVital);
 
-  const renderHeadCell = (col: Column) => {
+  const renderHeadCell = (col: GridColumnHeader) => {
     if (col.key === 'webVital') {
       return <ColumnLabel align="right" column={{name: `${webVital?.toUpperCase()}`}} />;
     }
@@ -250,7 +257,7 @@ export function PageOverviewWebVitalsDetailPanel({
       }
       return null;
     }
-    if (col.key === 'webVital') {
+    if (key === 'webVital') {
       const value = webVital ? row[WEB_VITAL_TO_FIELD[webVital]] : undefined;
       if (value === undefined) {
         return (
@@ -346,12 +353,10 @@ export function PageOverviewWebVitalsDetailPanel({
         </NoOverflow>
       );
     }
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     return <AlignRight>{row[key]}</AlignRight>;
   };
 
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  const webVitalScore = projectScore[`${webVital}Score`];
+  const webVitalScore = webVital ? projectScore[`${webVital}Score`] : undefined;
   const webVitalValue = webVital
     ? projectData?.[0]?.[`p75(${WEB_VITAL_TO_FIELD[webVital]})`]
     : undefined;

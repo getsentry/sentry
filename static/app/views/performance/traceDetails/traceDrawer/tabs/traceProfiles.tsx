@@ -2,10 +2,9 @@ import {useMemo} from 'react';
 import {PlatformIcon} from 'platformicons';
 
 import {Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {
@@ -53,14 +52,14 @@ export function TraceProfiles({tree}: {tree: TraceTree}) {
   };
 
   return (
-    <SimpleTable
+    <Table
       aria-label={t('Profiled Events')}
       columns={COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Profiled Events')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Profile')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Profiled Events')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Profile')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       {profiles.map((node, index) => {
@@ -93,8 +92,8 @@ export function TraceProfiles({tree}: {tree: TraceTree}) {
         const profileOrProfilerId = profilerId || profileId;
 
         return (
-          <SimpleTable.Row key={index}>
-            <SimpleTable.RowCell gap="xs">
+          <Table.Row key={index}>
+            <Table.RowCell gap="xs">
               {node.projectSlug && (
                 <PlatformIcon
                   platform={projectLookup[node.projectSlug] ?? 'default'}
@@ -109,8 +108,8 @@ export function TraceProfiles({tree}: {tree: TraceTree}) {
                     : (node.id ?? 'unknown')}
                 </span>
               </Text>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Link
                 to={link}
                 onClick={() =>
@@ -119,11 +118,11 @@ export function TraceProfiles({tree}: {tree: TraceTree}) {
               >
                 {profileOrProfilerId!.substring(0, 8)}
               </Link>
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         );
       })}
-    </SimpleTable>
+    </Table>
   );
 }
 

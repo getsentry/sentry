@@ -145,7 +145,7 @@ function FilesChangedList({organization, releaseRepos, projectSlug}: FilesChange
   );
 }
 
-function FilesChanged() {
+export default function FilesChanged() {
   const organization = useOrganization();
   const params = useParams<{release: string}>();
   const releaseContext = useContext(ReleaseContext);
@@ -200,5 +200,3 @@ function FilesChanged() {
     />
   );
 }
-
-export default FilesChanged;

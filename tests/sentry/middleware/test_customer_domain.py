@@ -22,7 +22,6 @@ from sentry.testutils.silo import (
     create_test_cells,
     no_silo_test,
 )
-from sentry.web.frontend.auth_logout import AuthLogoutView
 
 
 def _session(d: dict[str, str]) -> SessionBase:
@@ -164,6 +163,23 @@ class CustomerDomainMiddlewareTest(TestCase):
         assert response["Location"] == "/organizations/sentry/issues/"
 
     @with_feature("system:multi-region")
+    def test_service_accounts_settings_routes(self) -> None:
+        self.create_organization(name="test")
+
+        for path in (
+            "/settings/service-accounts/",
+            "/settings/service-accounts/new/",
+            "/settings/service-accounts/42/",
+            "/settings/service-accounts/42/edit/",
+        ):
+            request = RequestFactory().get(path)
+            request.subdomain = "test"
+            request.session = _session({"activeorg": "test"})
+            response = CustomerDomainMiddleware(lambda request: mock.sentinel.response)(request)
+
+            assert response == mock.sentinel.response, path
+
+    @with_feature("system:multi-region")
     def test_billing_route(self) -> None:
         non_staff_user = self.create_user(is_staff=False)
         self.login_as(user=non_staff_user)
@@ -232,7 +248,7 @@ urlpatterns = [
         OrganizationIdOrSlugTestEndpoint.as_view(),
         name="org-events-endpoint-id-or-slug",
     ),
-    re_path(r"^logout/$", AuthLogoutView.as_view(), name="sentry-logout"),
+    re_path(r"^logout/$", lambda request: HttpResponse(), name="sentry-logout"),
 ]
 
 

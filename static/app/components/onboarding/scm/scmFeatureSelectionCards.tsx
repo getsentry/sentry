@@ -1,7 +1,7 @@
 import {Fragment, useId} from 'react';
 import {css} from '@emotion/react';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Separator} from '@sentry/scraps/separator';

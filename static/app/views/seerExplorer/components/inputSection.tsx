@@ -2,7 +2,7 @@ import {useEffect} from 'react';
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconPause} from '@sentry/icons/pause';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Composer, type ComposerValue} from '@sentry/scraps/composer';
@@ -52,6 +52,11 @@ interface InputSectionProps {
   leadingToolbarItems?: React.ReactNode;
   questionActions?: QuestionActions;
   runId?: SeerExplorerRunId | null;
+  /**
+   * Shown in the toolbar under the editor, before the send or interrupt button.
+   * The chat puts its model picker here.
+   */
+  toolbarItems?: React.ReactNode;
 }
 
 export function InputSection({
@@ -71,6 +76,7 @@ export function InputSection({
   questionActions,
   runId,
   isSingleRun,
+  toolbarItems,
   leadingToolbarItems,
 }: InputSectionProps) {
   const organization = useOrganization({allowNull: true});
@@ -304,6 +310,7 @@ export function InputSection({
           >
             {leadingToolbarItems}
             <Container flex="1" pointerEvents="none" />
+            {toolbarItems}
             {interruptState === 'can-interrupt' || interruptState === 'requested' ? (
               <Button
                 icon={<IconPause />}

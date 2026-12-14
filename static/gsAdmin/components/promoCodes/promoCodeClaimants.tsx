@@ -1,10 +1,10 @@
 import moment from 'moment-timezone';
 
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {User} from 'sentry/types/user';
 
 import {CustomerContact} from 'admin/components/customerContact';
@@ -24,18 +24,18 @@ const getRow = (row: PromoClaimant) => {
 
   if (!customer) {
     return [
-      <SimpleTable.RowCell key="customer">(unknown organization)</SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="clamimant">
+      <Table.RowCell key="customer">(unknown organization)</Table.RowCell>,
+      <Table.RowCell key="clamimant">
         {user ? <CustomerContact owner={user} /> : '(unknown user)'}
-      </SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="date" justify="end">
+      </Table.RowCell>,
+      <Table.RowCell key="date" justify="end">
         {moment(row.dateCreated).format('MMMM YYYY')}
-      </SimpleTable.RowCell>,
+      </Table.RowCell>,
     ];
   }
 
   return [
-    <SimpleTable.RowCell key="customer">
+    <Table.RowCell key="customer">
       <Text>
         <strong>
           <Link to={`/_admin/customers/${customer.slug}/`}>
@@ -44,13 +44,13 @@ const getRow = (row: PromoClaimant) => {
         </strong>
         <Text size="xs"> — {customer.slug}</Text>
       </Text>
-    </SimpleTable.RowCell>,
-    <SimpleTable.RowCell key="claimant">
+    </Table.RowCell>,
+    <Table.RowCell key="claimant">
       {user ? <CustomerContact owner={user} /> : '(unknown user)'}
-    </SimpleTable.RowCell>,
-    <SimpleTable.RowCell key="date" justify="end">
+    </Table.RowCell>,
+    <Table.RowCell key="date" justify="end">
       {moment(row.dateCreated).format('MMMM YYYY')}
-    </SimpleTable.RowCell>,
+    </Table.RowCell>,
   ];
 };
 

@@ -1,4 +1,6 @@
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef} from 'react';
+import {useLocation, useNavigate} from 'react-router';
+import {createSerializer, parseAsString, useQueryState} from 'nuqs';
 
 import NavigationTourSvg from 'sentry-images/spot/stacked-nav-tour.svg';
 
@@ -15,9 +17,8 @@ import {useAssistant, useMutateAssistant} from 'sentry/components/tours/useAssis
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
 import {DEFAULT_PREBUILT_SORT} from 'sentry/views/dashboards/manage/settings';
@@ -37,6 +38,12 @@ export const enum NavigationTour {
 // Started rolling out to GA users on June 18, 2025
 const TOUR_MODAL_DATE_THRESHOLD = new Date(2025, 5, 18);
 const NAVIGATION_TOUR_REFERRER = 'nav-tour';
+const serializeTourQuery = createSerializer({
+  filter: parseAsString,
+  referrer: parseAsString,
+  sort: parseAsString,
+});
+const tourSearch = serializeTourQuery({referrer: NAVIGATION_TOUR_REFERRER});
 
 const ORDERED_NAVIGATION_TOUR = [
   NavigationTour.ISSUES,
@@ -160,27 +167,29 @@ export function NavigationTourProvider({children}: {children: React.ReactNode}) 
       switch (stepId) {
         case NavigationTour.ISSUES:
           if (activeGroup !== 'issues') {
-            const target = normalizeUrl({
-              pathname: `/${prefix}/issues/`,
-              query: {referrer: NAVIGATION_TOUR_REFERRER},
-            });
+            const target = {
+              pathname: normalizeUrl(`/${prefix}/issues/`),
+              search: tourSearch,
+            };
             navigate(target, {replace: true});
           }
           break;
         case NavigationTour.EXPLORE:
           if (activeGroup !== 'explore') {
-            const target = normalizeUrl({
-              pathname: `/${prefix}/explore/${getDefaultExploreRoute(organization)}/`,
-              query: {referrer: NAVIGATION_TOUR_REFERRER},
-            });
+            const target = {
+              pathname: normalizeUrl(
+                `/${prefix}/explore/${getDefaultExploreRoute(organization)}/`
+              ),
+              search: tourSearch,
+            };
             navigate(target, {replace: true});
           }
           break;
         case NavigationTour.DASHBOARDS: {
-          const target = normalizeUrl({
-            pathname: `/${prefix}/dashboards/`,
-            query: {referrer: NAVIGATION_TOUR_REFERRER},
-          });
+          const target = {
+            pathname: normalizeUrl(`/${prefix}/dashboards/`),
+            search: tourSearch,
+          };
           navigate(target, {replace: true});
           break;
         }
@@ -189,27 +198,27 @@ export function NavigationTourProvider({children}: {children: React.ReactNode}) 
             'dashboards-prebuilt-insights-dashboards'
           );
           const target = hasPrebuiltDashboards
-            ? normalizeUrl({
-                pathname: `/${prefix}/dashboards/`,
-                query: {
+            ? {
+                pathname: normalizeUrl(`/${prefix}/dashboards/`),
+                search: serializeTourQuery({
                   filter: DashboardFilter.ONLY_PREBUILT,
-                  sort: DEFAULT_PREBUILT_SORT,
                   referrer: NAVIGATION_TOUR_REFERRER,
-                },
-              })
-            : normalizeUrl({
-                pathname: `/${prefix}/insights/frontend/`,
-                query: {referrer: NAVIGATION_TOUR_REFERRER},
-              });
+                  sort: DEFAULT_PREBUILT_SORT,
+                }),
+              }
+            : {
+                pathname: normalizeUrl(`/${prefix}/insights/frontend/`),
+                search: tourSearch,
+              };
           navigate(target, {replace: true});
           break;
         }
         case NavigationTour.SETTINGS:
           if (activeGroup !== 'settings') {
-            const target = normalizeUrl({
-              pathname: `/settings/${organization.slug}/`,
-              query: {referrer: NAVIGATION_TOUR_REFERRER},
-            });
+            const target = {
+              pathname: normalizeUrl(`/settings/${organization.slug}/`),
+              search: tourSearch,
+            };
             navigate(target, {replace: true});
           }
           break;
@@ -312,6 +321,6 @@ export function useNavigationTourModal() {
 }
 
 export function useIsNavigationTourActive() {
-  const location = useLocation();
-  return location.query.referrer === NAVIGATION_TOUR_REFERRER;
+  const [referrers] = useQueryState('referrer', parseAsRawList);
+  return referrers?.length === 1 && referrers[0] === NAVIGATION_TOUR_REFERRER;
 }

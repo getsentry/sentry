@@ -112,6 +112,39 @@ describe('InputSection', () => {
     expect(placeholderRules.at(-1)?.style.color).toBe(expectedStyle.color);
   });
 
+  it('shows toolbar items between the composer and the send button', () => {
+    render(<InputSection {...makeProps({toolbarItems: 'Toolbar item'})} />);
+
+    const item = screen.getByText('Toolbar item');
+    expect(
+      screen.getByTestId('seer-explorer-input').compareDocumentPosition(item) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      item.compareDocumentPosition(screen.getByRole('button', {name: 'Send message'})) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it('keeps toolbar items while Seer is responding', () => {
+    render(
+      <InputSection
+        {...makeProps({toolbarItems: 'Toolbar item', interruptState: 'can-interrupt'})}
+      />
+    );
+
+    expect(screen.getByText('Toolbar item')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Interrupt button'})).toBeInTheDocument();
+  });
+
+  it('leaves toolbar items out of a read-only conversation', () => {
+    render(
+      <InputSection {...makeProps({toolbarItems: 'Toolbar item', enabled: false})} />
+    );
+
+    expect(screen.queryByText('Toolbar item')).not.toBeInTheDocument();
+  });
+
   describe('with ask-seer-create-pr', () => {
     const organization = OrganizationFixture({features: ['ask-seer-create-pr']});
 

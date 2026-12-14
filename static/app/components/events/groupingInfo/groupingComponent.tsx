@@ -166,7 +166,9 @@ const GroupingValue = styled('code')<{valueType: string; contributes?: boolean}>
   ${({valueType, theme, contributes}) =>
     (valueType === 'function' || valueType === 'symbol') &&
     css`
-      font-weight: ${contributes ? theme.font.weight.sans.medium : 'normal'};
+      font-weight: ${
+        contributes ? theme.font.weight.sans.medium : theme.font.weight.sans.regular
+      };
       color: ${
         contributes ? theme.tokens.content.primary : theme.tokens.content.secondary
       };

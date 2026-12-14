@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
@@ -13,10 +13,13 @@ from sentry.anomaly_detection.contracts import (
     ChangeType,
     Episode,
     Metric,
+    Minute,
     SeriesKey,
     SeriesRow,
     Signal,
     Urgency,
+    hour_of,
+    utc_minute,
 )
 from sentry.anomaly_detection.correlation.correlator import Anomaly, AnomalyAction
 from sentry.anomaly_detection.evaluation.deviations import FrozenBaseline, SeriesState
@@ -29,19 +32,19 @@ from sentry.anomaly_detection.evaluation.organization import (
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 from tests.sentry.anomaly_detection.test_helpers import NoFootprints
 
-T0 = datetime(2020, 11, 2, 12, tzinfo=UTC)
+T0 = utc_minute(2020, 11, 2, 12)
 MINUTE = timedelta(minutes=1)
 PROJECT = 42
 
 
-def _db_row(t: datetime, metric: Metric, value: float) -> SeriesRow:
+def _db_row(t: Minute, metric: Metric, value: float) -> SeriesRow[Minute]:
     return SeriesRow(t, SeriesKey(PROJECT, "prod", Signal.OUTBOUND_DB, metric, "primary"), value)
 
 
 def latency_rows(
     *, spike_end: int, missing_from: int | None = None, end: int = 250
-) -> list[SeriesRow]:
-    rows: list[SeriesRow] = []
+) -> list[SeriesRow[Minute]]:
+    rows: list[SeriesRow[Minute]] = []
     for i in range(end):
         t = T0 + i * MINUTE
         if missing_from is not None and missing_from <= i < spike_end:
@@ -127,8 +130,8 @@ def test_unusual_but_short_single_slowdown_does_not_qualify() -> None:
     assert opened.timestamp >= start + 30 * MINUTE
 
 
-def _routine_slowdown_rows(*, episode_minutes: int = 5) -> list[SeriesRow]:
-    rows: list[SeriesRow] = []
+def _routine_slowdown_rows(*, episode_minutes: int = 5) -> list[SeriesRow[Minute]]:
+    rows: list[SeriesRow[Minute]] = []
     short_episodes = [(i, i + episode_minutes) for i in range(120, 480, 60)]
     for i in range(550):
         t = T0 + i * MINUTE
@@ -161,11 +164,11 @@ def test_routine_slowdown_qualifies_when_it_lasts_unusually_long() -> None:
 
 
 def _routine_slowdown_with_gap_rows(
-    gap_start: datetime, healthy_return: datetime, unsupported_return: datetime
-) -> list[SeriesRow]:
+    gap_start: Minute, healthy_return: Minute, unsupported_return: Minute
+) -> list[SeriesRow[Minute]]:
     """No rows in [gap_start, healthy_return), then a healthy minute, then a slow minute
     without enough samples, then the slowdown again."""
-    rows: list[SeriesRow] = []
+    rows: list[SeriesRow[Minute]] = []
     for row in _routine_slowdown_rows():
         if gap_start <= row.ts < healthy_return:
             continue
@@ -214,9 +217,9 @@ def test_duration_promotion_waits_for_supported_anomaly_after_gap() -> None:
     assert list(restarted) == [opened]
 
 
-def _key_latency_rows(key: SeriesKey, p95s: list[float], samples: float) -> list[SeriesRow]:
+def _key_latency_rows(key: SeriesKey, p95s: list[float], samples: float) -> list[SeriesRow[Minute]]:
     """A p95 and sample count for `key` at each minute from T0."""
-    rows = []
+    rows: list[SeriesRow[Minute]] = []
     for i, p95 in enumerate(p95s):
         for metric, value in ((key.metric, p95), (Metric.COUNT_SAMPLE, samples)):
             rows.append(
@@ -235,7 +238,7 @@ def _recorded_verdicts(novelty: Novelty, method: str) -> Iterator[dict[SeriesKey
     verdicts: dict[SeriesKey, Verdict] = {}
     judge = getattr(novelty, method)
 
-    def record(episode: Episode, amount: float, minute: datetime) -> Verdict:
+    def record(episode: Episode, amount: float, minute: Minute) -> Verdict:
         verdicts[episode.key] = verdict = judge(episode, amount, minute)
         return verdict
 
@@ -367,9 +370,7 @@ def test_first_qualification_pins_the_owner_through_reroot_and_merge() -> None:
     assert resolved == replace(updated, timestamp=T0 + 3 * MINUTE, is_resolved=True)
 
 
-def _new_issue(
-    lead: str, *, detected_at: datetime | None = None, project: int = PROJECT
-) -> Episode:
+def _new_issue(lead: str, *, detected_at: Minute | None = None, project: int = PROJECT) -> Episode:
     return Episode(
         SeriesKey(project, "prod", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, lead),
         ChangeType.NEW_FAILURE_MODE,
@@ -443,7 +444,7 @@ def test_shape_support_keeps_shapes_of_open_totals_and_slices() -> None:
     total = SeriesKey(PROJECT, "prod", Signal.ERRORS, Metric.COUNT)
     endpoint = SeriesKey(PROJECT, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/a")
     idle = endpoint._replace(dim_value="/b")
-    shape = SeriesShape(T0, 1.0, bytes(48))
+    shape = SeriesShape(hour_of(T0), 1.0, bytes(48))
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
     series_states = evaluator.deviations.state.series_states
     for key in (total, endpoint):
@@ -503,9 +504,9 @@ def test_healthy_measurements_restore_latency_detection() -> None:
     assert key in evaluator.deviations.state.watched_rules
 
 
-def _error_step_rows() -> list[SeriesRow]:
+def _error_step_rows() -> list[SeriesRow[Minute]]:
     # A sustained 1.45x error increase: large enough for a change point, not a 1.5x spike.
-    rows = []
+    rows: list[SeriesRow[Minute]] = []
     for i in range(250):
         errors = 145.0 if 140 <= i < 205 else 100.0
         for signal, metric, value in (
@@ -572,7 +573,7 @@ def test_novelty_admission_config_gates_routine_episodes(
 def test_shared_dependency_config_gates_midnight_learning(
     config: EvaluatorConfig, learned: bool
 ) -> None:
-    midnight = datetime(2020, 11, 5, tzinfo=UTC)
+    midnight = utc_minute(2020, 11, 5)
     primary = SeriesKey(PROJECT, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "orders")
     replica = primary._replace(project_id=PROJECT + 1)
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT, replica.project_id), config=config)

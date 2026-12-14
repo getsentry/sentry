@@ -158,7 +158,7 @@ class TestFormulaDetails(BaseFormulaTest):
         formula = self.create_formula()
         formula.update(created_by_id=self.user.id, updated_by_id=self.user.id)
         service_account = self.create_service_account(
-            organization=self.org, scope_list=["org:read", "org:write"]
+            organization=self.org, scope_list=["saved_query:read", "saved_query:write"]
         )
         viewer_context = encode_viewer_context(
             ViewerContext(
@@ -314,7 +314,7 @@ class TestFormulas(BaseFormulaTest):
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
     def test_create_explore_formula_as_service_account(self) -> None:
         service_account = self.create_service_account(
-            organization=self.org, scope_list=["org:read", "org:write"]
+            organization=self.org, scope_list=["saved_query:read", "saved_query:write"]
         )
         viewer_context = encode_viewer_context(
             ViewerContext(
@@ -886,6 +886,6 @@ class ExploreSavedFormulaScopeTest(APITestCase):
     @override_settings(DEPRECATED_SCOPE_TRANSLATIONS={})
     @override_options({"auth.deprecated-scope-translation.enabled": True})
     @with_feature({"organizations:granular-permission-scopes": False})
-    def test_org_read_accepted_without_granular_scopes(self) -> None:
+    def test_org_read_rejected_without_granular_scopes(self) -> None:
         self._use_token(["org:read"])
-        assert self.client.get(self.url).status_code == 200
+        assert self.client.get(self.url).status_code == 403

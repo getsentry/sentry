@@ -56,7 +56,7 @@ describe('TraceSpanLinks', () => {
       </TraceStateProvider>
     );
     // The section is collapsed by default.
-    await userEvent.click(screen.getByRole('button', {name: 'View Section'}));
+    await userEvent.click(screen.getByRole('button', {name: /^Links/}));
   }
 
   it('gives each link its own group, named after its link type', async () => {

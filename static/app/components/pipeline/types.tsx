@@ -72,6 +72,12 @@ export interface PipelineDefinition<
    * The pipeline type (e.g. 'integration', 'identity').
    */
   type: T;
+  /**
+   * Set to false when `initialData` is a single-use grant, such as an OAuth
+   * code from a marketplace install. Restarting would try to redeem it again,
+   * so the modal hides its restart actions.
+   */
+  restartable?: boolean;
 }
 
 /**

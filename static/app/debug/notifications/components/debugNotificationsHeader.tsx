@@ -1,11 +1,10 @@
-import styled from '@emotion/styled';
 import {IconGithub} from '@sentry/icons/github';
 import {IconLink} from '@sentry/icons/link';
 import {IconMoon} from '@sentry/icons/moon';
 import {useStore} from 'zustand';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Flex} from '@sentry/scraps/layout';
+import {Flex, Grid} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Heading} from '@sentry/scraps/text';
 
@@ -17,7 +16,16 @@ import {DebugNotificationsSearch} from './debugNotificationsSearch';
 export function DebugNotificationsHeader() {
   const location = useLocation();
   return (
-    <HeaderGrid>
+    <Grid
+      columns="200px minmax(auto, 820px) auto"
+      gap="md"
+      align="center"
+      padding="0 md"
+      height="53px"
+      borderBottomColor="primary"
+      position="sticky"
+      top="0"
+    >
       <Link to={location.pathname}>
         <Heading as="h1" variant="success">
           <Flex align="center" gap="md">
@@ -41,7 +49,7 @@ export function DebugNotificationsHeader() {
         <span />
         <ThemeSwitcher />
       </Flex>
-    </HeaderGrid>
+    </Grid>
   );
 }
 
@@ -63,18 +71,6 @@ function SentryNotificationsLogo() {
     </svg>
   );
 }
-
-const HeaderGrid = styled('div')`
-  display: grid;
-  grid-template-columns: 200px minmax(auto, 820px) auto;
-  gap: ${p => p.theme.space.md};
-  align-items: center;
-  padding: 0 ${p => p.theme.space.md};
-  height: 53px;
-  border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
-  position: sticky;
-  top: 0;
-`;
 
 function ThemeSwitcher() {
   const isDark = useStore(ConfigStore, state => state.theme === 'dark');

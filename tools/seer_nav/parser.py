@@ -46,26 +46,21 @@ _STRING_CONST_RE = re.compile(r"""^(?:export )?const (\w+) = ['"]([^'"]*)['"]"""
 _SETTINGS_SECTION_NAME_RE = re.compile(r"name: t\('([^']+)'\)")
 _SETTINGS_ITEM_RE = re.compile(r"path: `([^`]*)`")
 _SETTINGS_TITLE_RE = re.compile(r"title: t\('([^']+)'\)")
-_SETTINGS_TERNARY_TITLE_RE = re.compile(r"title: ([\w.?!]+) \? t\('([^']+)'\) : t\('([^']+)'\)")
 # Hook results and helpers the nav branches on, with the check each one performs.
 _KNOWN_ALIASES = {
-    # views/settings/useSettingsV3.ts
-    "settingsV3": "organization.features.includes('settings-v3')",
     # utils/seer/showNewSeer.ts, with orgHasNewSeerPlan.ts inlined
     "showNewSeer(organization)": (
         "organization.features.includes('seat-based-seer-enabled') || "
         "organization.features.includes('token-billed-seer-enabled') || ("
         "!organization.features.includes('seer-added') && "
-        "!organization.features.includes('code-review-beta') && "
         "organization.features.includes('seer-user-billing-launch'))"
     ),
 }
 # Source files the hand-copied aliases above were written from, with a hash of their code
 # (comments and whitespace ignored). A changed file means the alias may be stale.
 _ALIAS_SOURCES = {
-    "utils/seer/showNewSeer.ts": "96a95fd07e5ce7da",
+    "utils/seer/showNewSeer.ts": "561eb28cc31ec473",
     "utils/seer/orgHasNewSeerPlan.ts": "ec7683ec625ced39",
-    "views/settings/useSettingsV3.ts": "360452eb683738f5",
 }
 _SETTINGS_FUNCTION_SPLIT_RE = re.compile(r"\n(?:export )?function ")
 _SETTINGS_SHOW_RE = re.compile(r"\bshow:\s*")
@@ -451,15 +446,8 @@ def _settings_nav_entries(frontend_dir: str, gsapp_dir: str | None = None) -> li
             for i, item in enumerate(items):
                 end = items[i + 1].start() if i + 1 < len(items) else len(function_body)
                 segment = function_body[item.start() : end]
-                # A title can depend on a flag (`settingsV3 ? t('General') : t('...')`);
-                # emit one entry per label, each under its branch's condition.
-                titles: list[tuple[str, Condition | None]]
-                if ternary := _SETTINGS_TERNARY_TITLE_RE.search(segment):
-                    branch = _js_condition(ternary.group(1))
-                    titles = [(ternary.group(2), branch), (ternary.group(3), _negate(branch))]
-                elif title := _SETTINGS_TITLE_RE.search(segment):
-                    titles = [(title.group(1), None)]
-                else:
+                title = _SETTINGS_TITLE_RE.search(segment)
+                if title is None:
                     continue
                 when = _settings_item_condition(segment)
                 if when == _NEVER:
@@ -474,14 +462,13 @@ def _settings_nav_entries(frontend_dir: str, gsapp_dir: str | None = None) -> li
                 org_path = _org_relative_path(path)
                 if org_path is None:
                     continue
-                for label, label_when in titles:
-                    entries.append(
-                        NavEntry(
-                            crumbs=CRUMB_SEPARATOR.join([*prefix, section, label]),
-                            path=org_path,
-                            when=_all_of([when, label_when]),
-                        )
+                entries.append(
+                    NavEntry(
+                        crumbs=CRUMB_SEPARATOR.join([*prefix, section, title.group(1)]),
+                        path=org_path,
+                        when=when,
                     )
+                )
     return entries
 
 

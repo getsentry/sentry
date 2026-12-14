@@ -75,6 +75,10 @@ from sentry.models.team import Team, TeamStatus
 from sentry.organizations.absolute_url import generate_organization_url
 from sentry.organizations.services.organization import RpcOrganizationSummary
 from sentry.replays.models import OrganizationMemberReplayAccess
+from sentry.seer.agent.model_selection import (
+    ModelSelection,
+    get_org_set_chat_model_selection,
+)
 from sentry.seer.autofix.utils import (
     AGENTIC_TRIAGE_COHORT_OPTION,
     get_agentic_triage_cohort,
@@ -635,6 +639,16 @@ class OnboardingTasksSerializer(Serializer[OnboardingTasksSerializerResponse]):
         }
 
 
+# omitted here, where the fields are defined, so every subclass and union branch leaves them out
+@sentry_schema_serializer(
+    omit_from_public_schema={
+        "ingestThroughTrustedRelaysOnly": "Internal relay ingestion setting.",
+        "enabledConsolePlatforms": "Internal console-platform allowlist.",
+        "consoleSdkInviteQuota": "Internal console SDK invite quota.",
+        "dashboardsAsyncQueueParallelLimit": "Internal query-queue tuning value.",
+        "storedAgenticTriageCohort": "Internal Seer billing cohort as stored, set by staff.",
+    }
+)
 class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerResponse, total=False):
     # TODO: replace with enum/literal
     role: Annotated[str, ApiDescription("Deprecated, use orgRole")]
@@ -650,11 +664,22 @@ class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerRespo
     consoleSdkInviteQuota: int
     dashboardsAsyncQueueParallelLimit: int
     storedAgenticTriageCohort: str | None
+    defaultSeerChatModelSelection: Annotated[
+        ModelSelection | None,
+        ApiDescription(
+            "Model and reasoning effort that Seer chats and Slack conversations run on when nobody picked one, for organizations on token-billed Seer. Null when the organization follows Sentry's default, including when Seer chat no longer offers the model it set"
+        ),
+    ]
 
 
 @sentry_schema_serializer(
     omit_from_public_schema={
         "availableRoles": "Deprecated, superseded by orgRoleList.",
+        "genAIConsent": "Internal consent flag surfaced only to the Sentry UI.",
+        "rollbackEnabled": "Internal feature toggle surfaced only to the Sentry UI.",
+        "streamlineOnly": "Internal UI preference flag.",
+        "hasGranularReplayPermissions": "Internal replay permission flag surfaced only to the Sentry UI.",
+        "replayAccessMembers": "Internal replay access list surfaced only to the Sentry UI.",
     }
 )
 class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
@@ -1051,6 +1076,10 @@ class OrganizationSerializer(OrganizationSummarySerializer):
             },
         )
 
+        # Only token-billed organizations choose the model, so other organizations see no default.
+        if features.has("organizations:token-billed-seer-enabled", obj, actor=user):
+            context["defaultSeerChatModelSelection"] = get_org_set_chat_model_selection(obj)
+
         context["ingestThroughTrustedRelaysOnly"] = obj.get_option(
             "sentry:ingest-through-trusted-relays-only",
             INGEST_THROUGH_TRUSTED_RELAYS_ONLY_DEFAULT,
@@ -1084,21 +1113,6 @@ class OrganizationSerializer(OrganizationSummarySerializer):
         return context
 
 
-@sentry_schema_serializer(
-    omit_from_public_schema={
-        "availableRoles": "Deprecated, superseded by orgRoleList.",
-        "genAIConsent": "Internal consent flag surfaced only to the Sentry UI.",
-        "rollbackEnabled": "Internal feature toggle surfaced only to the Sentry UI.",
-        "streamlineOnly": "Internal UI preference flag.",
-        "ingestThroughTrustedRelaysOnly": "Internal relay ingestion setting.",
-        "enabledConsolePlatforms": "Internal console-platform allowlist.",
-        "consoleSdkInviteQuota": "Internal console SDK invite quota.",
-        "dashboardsAsyncQueueParallelLimit": "Internal query-queue tuning value.",
-        "storedAgenticTriageCohort": "Internal Seer billing cohort as stored, set by staff.",
-        "hasGranularReplayPermissions": "Internal replay permission flag surfaced only to the Sentry UI.",
-        "replayAccessMembers": "Internal replay access list surfaced only to the Sentry UI.",
-    }
-)
 class OrganizationWithProjectsAndTeamsSerializerResponse(OrganizationSerializerResponse):
     teams: Annotated[
         list[TeamSerializerResponse], ApiDescription("Active teams of the organization")

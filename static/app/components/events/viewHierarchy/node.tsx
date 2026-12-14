@@ -75,7 +75,7 @@ const IconWrapper = styled('button')<{collapsible: boolean; isExpanded: boolean}
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  margin-right: 4px;
+  margin-right: ${p => p.theme.space.xs};
   ${p =>
     p.isExpanded
       ? css`

@@ -23,7 +23,7 @@
     <div class="charts">
       {% for chart_url in charts %}
         <div>{{ chart_url.title }}</div>
-        <img src="{{ chart_url.chart }}" />
+        <img src="{{ chart_url.chart }}" {% if chart_url.width %}width="{{ chart_url.width }}"{% endif %} />
       {% endfor %}
     </div>
   </body>

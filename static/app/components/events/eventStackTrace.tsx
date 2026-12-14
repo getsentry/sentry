@@ -3,12 +3,13 @@ import {Fragment, useMemo} from 'react';
 import {IssueStackTrace} from 'sentry/components/stackTrace/issueStackTrace';
 import {getOrderedExceptions} from 'sentry/components/stackTrace/issueStackTrace/utils';
 import {IssueThreadStackTrace} from 'sentry/components/stackTrace/issueThreadStackTrace';
-import type {Event} from 'sentry/types/event';
+import type {Event, ExceptionValue} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {defined} from 'sentry/utils/defined';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
+import {SectionKey} from 'sentry/views/issueDetails/context';
 import {
   getHangProfileData,
   MetricKitHangProfileSection,
@@ -47,11 +48,36 @@ function getEventStackTraceData(event: Event, group: Group) {
 }
 
 export function hasEventStackTrace(event: Event, group: Group): boolean {
+  return getEventStackTraceSectionKey(event, group) !== null;
+}
+
+export function getEventStackTraceSectionKey(
+  event: Event,
+  group: Group
+): SectionKey | null {
   const {exception, stacktrace, threads, hangProfileData} = getEventStackTraceData(
     event,
     group
   );
-  return Boolean(hangProfileData || exception || stacktrace || threads);
+  if (hangProfileData) {
+    return SectionKey.STACKTRACE_FLAMEGRAPH;
+  }
+  // Threads render the exception inside their own section.
+  if (threads) {
+    return (threads.data.values?.length ?? 0) > 1
+      ? SectionKey.STACKTRACE
+      : SectionKey.THREADS;
+  }
+  if (
+    exception &&
+    (!stacktrace ||
+      exception.data.values?.some(
+        (value: ExceptionValue) => value.stacktrace?.frames?.length
+      ))
+  ) {
+    return SectionKey.EXCEPTION;
+  }
+  return stacktrace ? SectionKey.STACKTRACE : null;
 }
 
 export function EventStackTrace({

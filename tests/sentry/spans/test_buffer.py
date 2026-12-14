@@ -5,7 +5,7 @@ from collections.abc import Iterator, Sequence
 from typing import cast
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 import sentry_kafka_schemas
 from sentry_redis_tools.clients import RedisCluster, StrictRedis
@@ -53,6 +53,7 @@ DEFAULT_OPTIONS = {
     "spans.buffer.evalsha-cumulative-logger-enabled": True,
     "spans.buffer.debug-traces": [],
     "spans.process-segments.schema-validation": 1.0,
+    "outage_detector.collect": False,
 }
 
 

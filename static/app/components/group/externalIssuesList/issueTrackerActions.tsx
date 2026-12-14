@@ -297,28 +297,34 @@ export function IssueTrackerActionDropdown({
       items={issueTrackerActionGroups.map<MenuItemProps>(({integration, actions}) => ({
         key: integration.key,
         children: actions.map(
-          ({action, details, isDisabled, label, onAction, textValue, tooltipTitle}) => ({
-            key: `${integration.key}-${action.id}`,
-            label,
-            textValue,
-            details: isDisabled ? tooltipTitle : details,
-            leadingItems: (
-              <Flex
-                as="span"
-                display="inline-flex"
-                justify="center"
-                align="center"
-                flexShrink={0}
-                width="14px"
-                height="14px"
-                style={{transform: 'translateY(3px)'}}
-              >
-                {integration.displayIcon}
-              </Flex>
-            ),
-            disabled: isDisabled,
-            onAction,
-          })
+          ({action, details, isDisabled, label, onAction, textValue, tooltipTitle}) => {
+            const itemDetails = isDisabled ? tooltipTitle : details;
+
+            return {
+              key: `${integration.key}-${action.id}`,
+              label,
+              textValue,
+              details: itemDetails,
+              leadingItems: (
+                <Flex
+                  as="span"
+                  display="inline-flex"
+                  justify="center"
+                  align="center"
+                  flexShrink={0}
+                  width="14px"
+                  height="14px"
+                  // Line the icon up with the label when a details line
+                  // makes the row taller; single-line rows are already aligned.
+                  style={itemDetails ? {transform: 'translateY(3px)'} : undefined}
+                >
+                  {integration.displayIcon}
+                </Flex>
+              ),
+              disabled: isDisabled,
+              onAction,
+            };
+          }
         ),
       }))}
     />
@@ -329,7 +335,7 @@ const IssueActionWrapper = styled('span')`
   display: flex;
   flex-wrap: wrap;
   gap: ${p => p.theme.space.md};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const IssueActionButton = styled(Button)`
@@ -338,7 +344,7 @@ const IssueActionButton = styled(Button)`
   padding: ${p => p.theme.space.xs} ${p => p.theme.space.sm};
   border: 1px dashed ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.md};
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
 `;
 
 const IssueActionDropdownMenu = styled(OverlayTrigger.Button)`
@@ -347,7 +353,7 @@ const IssueActionDropdownMenu = styled(OverlayTrigger.Button)`
   padding: ${p => p.theme.space.xs} ${p => p.theme.space.sm};
   border: 1px dashed ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.md};
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
 
   &[aria-expanded='true'] {
     border: 1px solid ${p => p.theme.tokens.border.primary};

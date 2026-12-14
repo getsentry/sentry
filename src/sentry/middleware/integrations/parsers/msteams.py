@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from functools import cached_property
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.http.response import HttpResponseBase
 

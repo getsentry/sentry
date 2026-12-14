@@ -108,7 +108,7 @@ export function DashboardChatPanel({
       margin="0 auto"
       // Sit above dashboard widgets/tiles, but below dropdown menus (e.g. Add Widget)
       // so they aren't hidden behind the chat panel when it overlaps them.
-      style={{zIndex: theme.zIndex.dropdown - 1, marginBottom: '24px'}}
+      style={{zIndex: theme.zIndex.dropdown - 1, marginBottom: theme.space['2xl']}}
     >
       <Flex justify="between">
         <ChatHistoryToggle
