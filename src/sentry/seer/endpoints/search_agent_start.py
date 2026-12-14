@@ -24,7 +24,7 @@ from sentry.seer.assisted_query.capabilities import (
     get_transformation_capabilities,
     validate_search_agent_options,
 )
-from sentry.seer.assisted_query.harness import (
+from sentry.seer.assisted_query.harness_v2 import (
     ASSISTED_QUERY_FLAG,
     start_assisted_query_conversation,
 )

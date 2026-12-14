@@ -14,7 +14,7 @@ from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import OrganizationEndpoint
 from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
-from sentry.seer.assisted_query.harness import (
+from sentry.seer.assisted_query.harness_v2 import (
     CONVERSATION_ID_RE,
     fetch_assisted_query_conversation_state,
 )
