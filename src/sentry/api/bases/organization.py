@@ -243,7 +243,6 @@ TRACE_ITEM_TYPE_RESOURCES: dict[SupportedTraceItemType, str] = {
     SupportedTraceItemType.ATTACHMENTS: "attachment",
     SupportedTraceItemType.REPLAYS: "replay",
 }
-TRACE_ITEM_SCOPES = sorted({f"{resource}:read" for resource in TRACE_ITEM_TYPE_RESOURCES.values()})
 
 
 def trace_item_type_scopes(item_type: str | None, broad_scopes: frozenset[str]) -> set[str]:
@@ -271,7 +270,16 @@ class OrganizationTraceItemPermission(OrganizationPermission):
     `TRACE_ITEM_TYPE_RESOURCES`."""
 
     broad_scopes = frozenset({"org:read", "org:write", "org:admin"})
-    scope_map = {"GET": [*sorted(broad_scopes), *TRACE_ITEM_SCOPES]}
+    scope_map = {
+        "GET": [
+            "org:read",
+            "org:write",
+            "org:admin",
+            "attachment:read",
+            "replay:read",
+            "telemetry:read",
+        ],
+    }
 
     def item_type_scopes(self, request: Request) -> set[str]:
         # `dataset` replaces `itemType` and wins when both are set, as in the endpoints.

@@ -19,7 +19,6 @@ from rest_framework.views import APIView
 
 from sentry.api.authentication import ViewerContextAuthentication
 from sentry.api.bases.organization import (
-    TRACE_ITEM_SCOPES,
     TRACE_ITEM_TYPE_RESOURCES,
     ControlSiloOrganizationEndpoint,
     FilterParams,
@@ -32,6 +31,7 @@ from sentry.api.bases.organization import (
     OrganizationTelemetryPermission,
     OrganizationTraceItemPermission,
 )
+from sentry.api.bases.project import ProjectTraceItemPermission
 from sentry.api.endpoints.organization_recent_searches import OrganizationRecentSearchPermission
 from sentry.api.endpoints.prompts_activity import PromptsActivityPermission
 from sentry.api.exceptions import (
@@ -618,6 +618,9 @@ class OrganizationTelemetryPermissionTest(TestCase):
         assert not self.has_perm(["event:read"])
 
 
+TRACE_ITEM_SCOPES = {f"{resource}:read" for resource in TRACE_ITEM_TYPE_RESOURCES.values()}
+
+
 class OrganizationTraceItemPermissionTest(TestCase):
     def has_perm(self, scope_list: list[str], params: dict[str, str]) -> bool:
         with assume_test_silo_mode(SiloMode.CONTROL):
@@ -637,7 +640,7 @@ class OrganizationTraceItemPermissionTest(TestCase):
                 params = {param: item_type.value}
                 assert self.has_perm([scope], params), params
                 assert self.has_perm(["org:read"], params), params
-                for other_scope in set(TRACE_ITEM_SCOPES) - {scope}:
+                for other_scope in TRACE_ITEM_SCOPES - {scope}:
                     assert not self.has_perm([other_scope], params), (params, other_scope)
 
     def test_dataset_wins_over_item_type(self) -> None:
@@ -662,7 +665,11 @@ class OrganizationTraceItemPermissionTest(TestCase):
 
 def test_every_trace_item_type_has_a_resource() -> None:
     assert set(TRACE_ITEM_TYPE_RESOURCES) == set(SupportedTraceItemType)
-    assert set(TRACE_ITEM_SCOPES) <= settings.SENTRY_SCOPES
+    for permission_cls in (OrganizationTraceItemPermission, ProjectTraceItemPermission):
+        assert (
+            set(permission_cls.scope_map["GET"]) == permission_cls.broad_scopes | TRACE_ITEM_SCOPES
+        ), permission_cls
+    assert TRACE_ITEM_SCOPES <= settings.SENTRY_SCOPES
 
 
 # Every permission class that stops accepting deprecated scopes in orgs with granular scopes.

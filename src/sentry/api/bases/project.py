@@ -26,7 +26,6 @@ from sentry.utils.sdk import Scope, bind_organization_context
 from sentry.viewer_context import set_viewer_context_project
 
 from .organization import (
-    TRACE_ITEM_SCOPES,
     OrganizationPermission,
     token_has_any_scope,
     trace_item_type_scopes,
@@ -183,7 +182,16 @@ class ProjectTraceItemPermission(ProjectPermission):
     `TRACE_ITEM_TYPE_RESOURCES`."""
 
     broad_scopes = frozenset({"project:read", "project:write", "project:admin"})
-    scope_map = {"GET": [*sorted(broad_scopes), *TRACE_ITEM_SCOPES]}
+    scope_map = {
+        "GET": [
+            "project:read",
+            "project:write",
+            "project:admin",
+            "attachment:read",
+            "replay:read",
+            "telemetry:read",
+        ],
+    }
 
     def item_type_scopes(self, request: Request) -> set[str]:
         return trace_item_type_scopes(request.GET.get("item_type"), self.broad_scopes)
