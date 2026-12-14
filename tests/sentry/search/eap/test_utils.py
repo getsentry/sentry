@@ -106,6 +106,27 @@ def test_attribute_name_exists_gives_up_past_the_page_bound() -> None:
     assert offsets == [0, page_limit, page_limit * 2]
 
 
+def test_attribute_name_exists_escapes_like_wildcards() -> None:
+    requests = []
+
+    def attribute_names_rpc(
+        request: TraceItemAttributeNamesRequest,
+    ) -> TraceItemAttributeNamesResponse:
+        requests.append(request)
+        return TraceItemAttributeNamesResponse(
+            attributes=[
+                TraceItemAttributeNamesResponse.Attribute(name="my_tag%", type=request.type)
+            ]
+        )
+
+    with mock.patch("sentry.search.eap.utils.snuba_rpc.attribute_names_rpc", attribute_names_rpc):
+        found = attribute_name_exists(RequestMeta(), AttributeKey.TYPE_STRING, "my_tag%")
+
+    assert found
+    # Snuba wraps the match in a LIKE pattern, so `_` and `%` must not act as wildcards.
+    assert [request.value_substring_match for request in requests] == ["my\\_tag\\%"]
+
+
 def test_check_attribute_names_exist_gives_up_past_the_page_bound() -> None:
     page_limit = 5
     # Every page comes back full of names nobody asked about, so paging never narrows
