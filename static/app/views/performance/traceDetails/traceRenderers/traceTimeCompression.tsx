@@ -185,7 +185,7 @@ function collectVisibleIntervals(options: TraceTimeCompressionOptions): Interval
   const intervals: Interval[] = [];
 
   for (const node of options.nodes) {
-    if (node.type === 'trace' || node.type === 'root') {
+    if (node.type === 'trace' || node.type === 'root' || node.type === 'hs') {
       continue;
     }
 

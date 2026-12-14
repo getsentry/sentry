@@ -2,6 +2,7 @@ import type {TraceTree} from './traceModels/traceTree';
 import type {BaseNode} from './traceModels/traceTreeNode/baseNode';
 import type {CollapsedNode} from './traceModels/traceTreeNode/collapsedNode';
 import type {EapSpanNode} from './traceModels/traceTreeNode/eapSpanNode';
+import type {HiddenSpansNode} from './traceModels/traceTreeNode/hiddenSpansNode';
 import type {NoInstrumentationNode} from './traceModels/traceTreeNode/noInstrumentationNode';
 import type {ParentAutogroupNode} from './traceModels/traceTreeNode/parentAutogroupNode';
 import type {ServerRenderNode} from './traceModels/traceTreeNode/serverRenderNode';
@@ -66,6 +67,10 @@ export function isSiblingAutogroupedNode(node: BaseNode): node is SiblingAutogro
 
 export function isCollapsedNode(node: BaseNode): node is CollapsedNode {
   return !!(node.value && 'type' in node.value && node.value.type === 'collapsed');
+}
+
+export function isHiddenSpansNode(node: BaseNode): node is HiddenSpansNode {
+  return !!(node.value && 'type' in node.value && node.value.type === 'hidden_spans');
 }
 
 export function isTraceError(value: TraceTree.NodeValue): value is TraceTree.TraceError {

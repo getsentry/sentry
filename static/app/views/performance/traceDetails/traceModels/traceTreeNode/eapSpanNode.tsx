@@ -15,6 +15,7 @@ import type {TraceRowProps} from 'sentry/views/performance/traceDetails/traceRow
 
 import {BaseNode, type TraceTreeNodeExtra} from './baseNode';
 import {HTTP_ERROR_STATUSES} from './constants';
+import {HiddenSpansNode} from './hiddenSpansNode';
 import {traceChronologicalSort} from './utils';
 
 const BROWSER_WEB_VITAL_MEASUREMENTS: Record<string, string> = {
@@ -42,6 +43,10 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
   opsBreakdown: TraceTree.OpsBreakdown = [];
 
   private showInitialTransactionSummary: boolean;
+
+  private hiddenSpansNode: HiddenSpansNode | null = null;
+
+  private hasHiddenSpans: boolean | null = null;
 
   constructor(
     parent: BaseNode | null,
@@ -147,6 +152,43 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     }
 
     return collapsedChildren.sort(traceChronologicalSort);
+  }
+
+  private getHiddenSpansNode(): HiddenSpansNode | null {
+    if (!this.extra?.showHiddenSpans) {
+      return null;
+    }
+
+    this.hasHiddenSpans ??= !this.hiddenSpans().next().done;
+
+    if (!this.hasHiddenSpans) {
+      return null;
+    }
+
+    this.hiddenSpansNode ??= new HiddenSpansNode(this);
+    return this.hiddenSpansNode;
+  }
+
+  *hiddenSpans(): Generator<EapSpanNode> {
+    const queue: BaseNode[] = [...this.children];
+    const visited = new Set<BaseNode>([this]);
+
+    while (queue.length > 0) {
+      const node = queue.pop()!;
+
+      if (visited.has(node)) {
+        continue;
+      }
+      visited.add(node);
+
+      if (isEAPSpanNode(node)) {
+        yield node;
+      }
+
+      for (const next of node.getNextTraversalNodes()) {
+        queue.push(next);
+      }
+    }
   }
 
   get drawerTabsTitle(): string {
@@ -260,11 +302,25 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
   }
 
   get directVisibleChildren(): BaseNode[] {
-    if (this.showInitialTransactionSummary && !this.expanded) {
-      return this.getCollapsedTransactionChildren();
+    if (this.expanded) {
+      return super.directVisibleChildren;
     }
 
-    return super.directVisibleChildren;
+    if (this.showInitialTransactionSummary) {
+      const collapsedChildren = this.getCollapsedTransactionChildren();
+      if (collapsedChildren.length > 0) {
+        return collapsedChildren;
+      }
+    }
+
+    const hiddenSpansNode = this.getHiddenSpansNode();
+    return hiddenSpansNode ? [hiddenSpansNode] : [];
+  }
+
+  invalidate() {
+    super.invalidate();
+    this.hasHiddenSpans = null;
+    this.hiddenSpansNode?.invalidate();
   }
 
   get canCollapse(): boolean {

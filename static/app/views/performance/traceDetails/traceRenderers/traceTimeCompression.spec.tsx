@@ -156,6 +156,24 @@ describe('TraceTimeCompression', () => {
     expect(compression.gaps[1]).toMatchObject({start: 648, end: 1000});
   });
 
+  it('collapses gaps under hidden spans rows when only they cover the gap', () => {
+    const compression = TraceTimeCompression.FromVisibleItems({
+      enabled: true,
+      traceSpace: [0, 1000],
+      physicalWidth: 1000,
+      nodes: [
+        node('transaction', [0, 100]),
+        node('hs', [0, 600]),
+        node('span', [500, 100]),
+      ],
+      indicators: [],
+    });
+
+    expect(compression.gaps).toHaveLength(2);
+    expect(compression.gaps[0]).toMatchObject({start: 148, end: 452});
+    expect(compression.gaps[1]).toMatchObject({start: 648, end: 1000});
+  });
+
   it('keeps a pixel-derived duration label buffer around visible spans', () => {
     const compression = TraceTimeCompression.FromVisibleItems({
       enabled: true,

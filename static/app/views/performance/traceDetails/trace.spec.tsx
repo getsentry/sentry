@@ -1248,6 +1248,85 @@ describe('trace view', () => {
       expect(waterfall.queryByText('third transaction')).not.toBeInTheDocument();
     });
 
+    it('shows hidden spans rows only under collapsed transactions that show nothing else when the feature is on', async () => {
+      setupEAPTraceView();
+      mockTransactionSummaryTrace({nested: true});
+
+      render(<TraceView />, {
+        initialRouterConfig,
+        organization: OrganizationFixture({features: ['trace-waterfall-hidden-spans']}),
+      });
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      await waterfall.findByText('root transaction');
+
+      expect(waterfall.queryByText('1 hidden span')).not.toBeInTheDocument();
+      expect(waterfall.getByText('100 hidden spans')).toBeInTheDocument();
+    });
+
+    it('expands the transaction and focuses it when its hidden spans row is clicked', async () => {
+      setupEAPTraceView();
+      mockTransactionSummaryTrace({nested: false});
+
+      render(<TraceView />, {
+        initialRouterConfig,
+        organization: OrganizationFixture({features: ['trace-waterfall-hidden-spans']}),
+      });
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      await userEvent.click(await waterfall.findByText('100 hidden spans'));
+
+      expect(waterfall.queryByText('100 hidden spans')).not.toBeInTheDocument();
+      expect(waterfall.getByText('hidden span 0')).toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          waterfall.getByText('second transaction').closest(VISIBLE_TRACE_ROW_SELECTOR)
+        ).toHaveFocus()
+      );
+    });
+
+    it('expands the transaction and focuses it when its hidden spans row gets the right arrow key', async () => {
+      setupEAPTraceView();
+      mockTransactionSummaryTrace({nested: false});
+
+      render(<TraceView />, {
+        initialRouterConfig,
+        organization: OrganizationFixture({features: ['trace-waterfall-hidden-spans']}),
+      });
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      const hiddenRow = (await waterfall.findByText('100 hidden spans')).closest(
+        VISIBLE_TRACE_ROW_SELECTOR
+      );
+      await userEvent.click(waterfall.getByText('second transaction'));
+      await userEvent.keyboard('{arrowdown}');
+      await waitFor(() => expect(hiddenRow).toHaveFocus());
+      await userEvent.keyboard('{arrowright}');
+
+      expect(waterfall.queryByText('100 hidden spans')).not.toBeInTheDocument();
+      expect(waterfall.getByText('hidden span 0')).toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          waterfall.getByText('second transaction').closest(VISIBLE_TRACE_ROW_SELECTOR)
+        ).toHaveFocus()
+      );
+    });
+
+    it('does not show hidden spans rows when the feature is off', async () => {
+      setupEAPTraceView();
+      mockTransactionSummaryTrace({nested: true});
+
+      render(<TraceView />, {
+        initialRouterConfig,
+        organization: OrganizationFixture({features: []}),
+      });
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      await waterfall.findByText('root transaction');
+
+      expect(waterfall.queryByText(/hidden spans?$/)).not.toBeInTheDocument();
+    });
+
     it('hides nested transactions on collapse and restores their expansion states', async () => {
       setupEAPTraceView();
       mockTraceResponse({
