@@ -32,12 +32,10 @@ export function SetContractPackageAction({
     ...defaultFormOptions,
     defaultValues,
     validators: {onDynamic: schema},
-    onSubmit: ({value}) => {
-      const {packageUid, ...audit} = schema.parse(value);
-      return onConfirm({packageUid, ...adminAuditParams(audit)})
+    onSubmit: ({value}) =>
+      onConfirm({packageUid: value.packageUid.trim(), ...adminAuditParams(value)})
         .then(closeModal)
-        .catch(() => {});
-    },
+        .catch(() => {}),
   });
 
   return (

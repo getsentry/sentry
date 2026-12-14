@@ -1718,7 +1718,7 @@ describe('Customer Details', () => {
       expect(await screen.findByText('Enter a package UID')).toBeInTheDocument();
       await userEvent.type(
         screen.getByRole('textbox', {name: 'Package UID'}),
-        packageUid
+        ` ${packageUid} `
       );
       await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
 
@@ -2401,12 +2401,27 @@ describe('Customer Details', () => {
       await userEvent.click(selectSponsoredType);
       await userEvent.click(screen.getByTestId('open_source'));
 
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'TicketURL'}),
+        'https://example.com/ticket/1'
+      );
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Notes'}),
+        'Open source project'
+      );
       await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
 
       await waitFor(() =>
         expect(apiMock).toHaveBeenCalledWith(
           `/customers/${organization.slug}/`,
-          expect.objectContaining({method: 'PUT', data: {sponsoredType: 'open_source'}})
+          expect.objectContaining({
+            method: 'PUT',
+            data: {
+              sponsoredType: 'open_source',
+              ticketURL: 'https://example.com/ticket/1',
+              notes: 'Open source project',
+            },
+          })
         )
       );
     });
