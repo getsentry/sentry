@@ -16,7 +16,7 @@ import {type OAuthCallbackData, OAuthLoginStep} from './oauthLoginStep';
 interface OAuthIntegrationPipelineOptions<P extends string> {
   /** Shown when the provider redirects back with an error, such as access_denied. */
   canceledMessage: string;
-  description: string;
+  description: React.ReactNode;
   provider: P;
   serviceName: string;
 }
