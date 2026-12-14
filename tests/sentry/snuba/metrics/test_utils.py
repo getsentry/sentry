@@ -1,5 +1,7 @@
+import os
 import time
 from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 import pytest
 
@@ -375,15 +377,14 @@ def test_to_intervals(
     assert expected_num_intervals == actual_num_intervals, test_message
 
 
-def test_to_intervals_treats_naive_datetimes_as_utc(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TZ", "America/New_York")
-    time.tzset()
+def test_to_intervals_treats_naive_datetimes_as_utc() -> None:
     try:
-        actual_start, actual_end, _ = to_intervals(
-            datetime(2000, 1, 1, 10, 20), datetime(2000, 1, 1, 10, 40), HOUR
-        )
+        with mock.patch.dict(os.environ, {"TZ": "America/New_York"}):
+            time.tzset()
+            actual_start, actual_end, _ = to_intervals(
+                datetime(2000, 1, 1, 10, 20), datetime(2000, 1, 1, 10, 40), HOUR
+            )
     finally:
-        monkeypatch.undo()
         time.tzset()
 
     assert actual_start == datetime(2000, 1, 1, 10, tzinfo=timezone.utc)
