@@ -1,12 +1,10 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useLocation} from 'react-router';
 import {uuid4} from '@sentry/core';
+import {observer} from 'mobx-react-lite';
 import {useQueryState} from 'nuqs';
 
-import {Alert} from '@sentry/scraps/alert';
-
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
-import {t} from 'sentry/locale';
+import type {FormModel} from 'sentry/components/forms/model';
 import type {NewAutomationDataConditionGroup} from 'sentry/types/workflowEngine/automations';
 import type {DataConditionGroup} from 'sentry/types/workflowEngine/dataConditions';
 import {
@@ -71,72 +69,37 @@ export function useAutomationDraft() {
   return {initialParams, state, actions};
 }
 
-/** Sync committed form and builder edits. nuqs batches and rate-limits URL writes. */
-export function AutomationDraftSync() {
+/** The model and builder reducer update independently. Save their committed state together. */
+export const AutomationDraftSync = observer(function AutomationDraftSync({
+  model,
+}: {
+  model: FormModel;
+}) {
   const [, setDraft] = useQueryState('draft', parseAsAutomationDraft);
+  const {pathname, search, hash} = useLocation();
   const {state} = useAutomationBuilderContext();
   const {hasSetAutomationName} = useAutomationFormContext();
-  const name = useFormField<string>('name');
-  const customName = hasSetAutomationName ? name : undefined;
-  const allProjects = useFormField<boolean>('allProjects');
-  const specificMonitors = useFormField<boolean>('specificMonitors');
-  const projectIds = useFormField<string[]>('projectIds');
-  const detectorIds = useFormField<string[]>('detectorIds');
-  const environment = useFormField<string | null>('environment');
-  const frequency = useFormField<number>('frequency');
-  const draft = useMemo(
-    () =>
-      automationDraftSchema.parse({
-        allProjects,
-        specificMonitors,
-        projectIds,
-        detectorIds,
-        environment,
-        frequency,
-        name: customName,
-        triggers: stripDataConditionGroupId(state.triggers),
-        actionFilters: state.actionFilters.map(stripDataConditionGroupId),
-      }),
-    [
-      allProjects,
-      specificMonitors,
-      projectIds,
-      detectorIds,
-      environment,
-      frequency,
-      customName,
-      state,
-    ]
-  );
+  const {name, ...fields} = model.getData();
+  const draft = automationDraftSchema.parse({
+    ...fields,
+    name: hasSetAutomationName ? name : undefined,
+    triggers: stripDataConditionGroupId(state.triggers),
+    actionFilters: state.actionFilters.map(stripDataConditionGroupId),
+  });
 
-  const {pathname, search, hash} = useLocation();
-  const tooLarge = useMemo(() => {
-    const url = new URL(pathname + hash, window.location.origin);
-    url.search = serializeAutomationDraftParams(search, {draft});
-    return url.href.length > MAX_DRAFT_URL_LENGTH;
-  }, [pathname, search, hash, draft]);
-
-  // Clear a stale draft if the latest edits no longer fit.
-  const nextDraft = tooLarge ? null : draft;
-  const lastDraft = useRef(nextDraft);
+  const lastDraft = useRef(draft);
   useEffect(() => {
     // Skip the initial render and changes to fields excluded from the URL.
-    const previous = lastDraft.current;
-    if (
-      previous === nextDraft ||
-      (previous && nextDraft && parseAsAutomationDraft.eq(previous, nextDraft))
-    ) {
+    if (parseAsAutomationDraft.eq(lastDraft.current, draft)) {
       return;
     }
-    lastDraft.current = nextDraft;
-    setDraft(nextDraft);
-  }, [nextDraft, setDraft]);
+    lastDraft.current = draft;
 
-  return tooLarge ? (
-    <Alert variant="warning">
-      {t(
-        'This draft is too large to save in the URL. Keep this page open until you create the alert.'
-      )}
-    </Alert>
-  ) : null;
-}
+    // Don't leave a stale draft in the URL if the latest edits no longer fit.
+    const url = new URL(pathname + hash, window.location.origin);
+    url.search = serializeAutomationDraftParams(search, {draft});
+    setDraft(url.href.length > MAX_DRAFT_URL_LENGTH ? null : draft);
+  }, [draft, setDraft, pathname, search, hash]);
+
+  return null;
+});

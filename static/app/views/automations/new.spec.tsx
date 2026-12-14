@@ -38,7 +38,7 @@ import {getFeedbackAlertDraft} from 'sentry/views/feedback/getFeedbackAlertDraft
 
 import {
   loadAutomationDraftParams,
-  parseAsAutomationDraft,
+  type AutomationDraftParams,
   serializeAutomationDraftParams,
 } from './automationDraftParams';
 import AutomationNewSettings from './new';
@@ -51,6 +51,14 @@ describe('AutomationNewSettings', () => {
     user: UserFixture({id: '1', name: 'Moo Deng', email: 'moo.deng@sentry.io'}),
   });
 
+  function renderWithParams(params: Partial<AutomationDraftParams>, org = organization) {
+    const pathname = serializeAutomationDraftParams('/', params);
+    return render(<AutomationNewSettings />, {
+      organization: org,
+      initialRouterConfig: {location: {pathname}},
+    });
+  }
+
   function reloadForm({router, unmount}: ReturnType<typeof render>) {
     const {pathname, search} = router.location;
     unmount();
@@ -58,6 +66,17 @@ describe('AutomationNewSettings', () => {
       organization,
       initialRouterConfig: {location: {pathname: pathname + search}},
     });
+  }
+
+  async function addMemberAction() {
+    await selectEvent.select(
+      await screen.findByRole('combobox', {name: 'Add action'}),
+      'Notify on preferred channel'
+    );
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Notification target type'}),
+      'Member'
+    );
   }
 
   beforeEach(() => {
@@ -686,17 +705,7 @@ describe('AutomationNewSettings', () => {
       selection: PageFiltersFixture({projects: [2, 3], environments: ['production']}),
     });
 
-    render(<AutomationNewSettings />, {
-      organization,
-      initialRouterConfig: {
-        location: {
-          pathname: serializeAutomationDraftParams('/', {
-            project: previousProject.id,
-            draft,
-          }),
-        },
-      },
-    });
+    renderWithParams({project: previousProject.id, draft});
 
     expect(await screen.findByText('first-project')).toBeInTheDocument();
     expect(screen.getByText('second-project')).toBeInTheDocument();
@@ -716,14 +725,7 @@ describe('AutomationNewSettings', () => {
       selection: PageFiltersFixture({projects: [ALL_ACCESS_PROJECTS]}),
     });
 
-    render(<AutomationNewSettings />, {
-      organization,
-      initialRouterConfig: {
-        location: {
-          pathname: serializeAutomationDraftParams('/', {connectedIds: ['123'], draft}),
-        },
-      },
-    });
+    renderWithParams({connectedIds: ['123'], draft});
 
     expect(
       await screen.findByRole('radio', {name: 'Alert on all issues in all projects'})
@@ -745,20 +747,10 @@ describe('AutomationNewSettings', () => {
     });
     ProjectsStore.loadInitialData([project, readOnlyProject]);
 
-    render(<AutomationNewSettings />, {
-      organization: OrganizationFixture({access: ['org:read', 'alerts:read']}),
-      initialRouterConfig: {
-        location: {
-          pathname: '/',
-          query: {
-            draft: parseAsAutomationDraft.serialize({
-              allProjects: true,
-              projectIds: [project.id, readOnlyProject.id],
-            }),
-          },
-        },
-      },
-    });
+    renderWithParams(
+      {draft: {allProjects: true, projectIds: [project.id, readOnlyProject.id]}},
+      OrganizationFixture({access: ['org:read', 'alerts:read']})
+    );
 
     expect(
       await screen.findByRole('radio', {name: 'Alert on all issues in selected projects'})
@@ -771,18 +763,7 @@ describe('AutomationNewSettings', () => {
     const project = ProjectFixture({id: '2', slug: 'original-project'});
     ProjectsStore.loadInitialData([project]);
 
-    render(<AutomationNewSettings />, {
-      organization,
-      initialRouterConfig: {
-        location: {
-          pathname: '/',
-          query: {
-            project: project.id,
-            draft: parseAsAutomationDraft.serialize({projectIds: [], detectorIds: []}),
-          },
-        },
-      },
-    });
+    renderWithParams({project: project.id, draft: {projectIds: [], detectorIds: []}});
 
     expect(await screen.findByText('Select projects')).toBeInTheDocument();
     expect(screen.queryByText('original-project')).not.toBeInTheDocument();
@@ -824,14 +805,7 @@ describe('AutomationNewSettings', () => {
       organization,
       initialRouterConfig: {location: {pathname: '/', query: {project: project.id}}},
     });
-    await selectEvent.select(
-      await screen.findByRole('combobox', {name: 'Add action'}),
-      'Notify on preferred channel'
-    );
-    await selectEvent.select(
-      screen.getByRole('combobox', {name: 'Notification target type'}),
-      'Member'
-    );
+    await addMemberAction();
     await selectEvent.select(screen.getByRole('combobox', {name: 'User'}), /Moo Deng/);
     expect(screen.getByText('Moo Deng')).toBeInTheDocument();
 
@@ -848,21 +822,9 @@ describe('AutomationNewSettings', () => {
       projects: [],
       selection: PageFiltersFixture(),
     });
-    const form = render(<AutomationNewSettings />, {
-      organization,
-      initialRouterConfig: {
-        location: {pathname: serializeAutomationDraftParams('/', {draft})},
-      },
-    });
+    const form = renderWithParams({draft});
 
-    await selectEvent.select(
-      await screen.findByRole('combobox', {name: 'Add action'}),
-      'Notify on preferred channel'
-    );
-    await selectEvent.select(
-      screen.getByRole('combobox', {name: 'Notification target type'}),
-      'Member'
-    );
+    await addMemberAction();
     await userEvent.click(
       screen.getByRole('radio', {name: 'Alert on all issues in all projects'})
     );
@@ -899,10 +861,7 @@ describe('AutomationNewSettings', () => {
       method: 'POST',
       body: AutomationFixture(),
     });
-    const form = render(<AutomationNewSettings />, {
-      organization,
-      initialRouterConfig: {location: {pathname: '/', query: {connectedIds: '123'}}},
-    });
+    const form = renderWithParams({connectedIds: ['123']});
 
     await selectEvent.select(
       await screen.findByRole('combobox', {name: 'Add filter'}),
@@ -962,7 +921,7 @@ describe('AutomationNewSettings', () => {
         {key: 'region', match: 'ne'},
       ],
     };
-    const pathname = serializeAutomationDraftParams('/', {
+    const {router} = renderWithParams({
       draft: {
         triggers: {
           logicType: DataConditionGroupLogicType.ANY_SHORT_CIRCUIT,
@@ -972,13 +931,10 @@ describe('AutomationNewSettings', () => {
           {
             logicType: DataConditionGroupLogicType.ALL,
             conditions: [{type: DataConditionType.EVENT_FREQUENCY_COUNT, comparison}],
+            actions: [],
           },
         ],
       },
-    });
-    const {router} = render(<AutomationNewSettings />, {
-      organization,
-      initialRouterConfig: {location: {pathname}},
     });
 
     const remove = await screen.findAllByRole('button', {name: 'Delete Subfilter'});
@@ -1044,17 +1000,13 @@ describe('AutomationNewSettings', () => {
   it('measures the actual nuqs URL and preserves other parameters when editing', async () => {
     // nuqs leaves colons unescaped. URLSearchParams would put this over 2,000 characters.
     const referrer = 'a:'.repeat(350);
-    const {router} = render(<AutomationNewSettings />, {
-      organization,
-      initialRouterConfig: {location: {pathname: '/', query: {referrer}}},
-    });
+    const {router} = renderWithParams({referrer});
     const addAction = await screen.findByRole('combobox', {name: 'Add action'});
     expect(router.location.query.draft).toBeUndefined();
     await selectEvent.select(addAction, 'Slack');
     await waitFor(() => expect(router.location.query.draft).toContain('slack'));
     expect(router.historyAction).toBe('REPLACE');
     expect(router.location.query.referrer).toBe(referrer);
-    expect(screen.queryByText(/draft is too large/i)).not.toBeInTheDocument();
   });
 
   it('removes stale drafts when the URL gets too long and resumes saving after edits', async () => {
@@ -1069,14 +1021,12 @@ describe('AutomationNewSettings', () => {
     const longTarget = 'a'.repeat(2000);
     await userEvent.click(target);
     await userEvent.paste(longTarget);
-    expect(await screen.findByText(/draft is too large/i)).toBeInTheDocument();
     await waitFor(() => expect(router.location.query.draft).toBeUndefined());
     expect(target).toHaveValue(longTarget);
 
     await userEvent.clear(target);
     await userEvent.paste('#alerts');
     await waitFor(() => expect(router.location.query.draft).toContain('#alerts'));
-    expect(screen.queryByText(/draft is too large/i)).not.toBeInTheDocument();
   });
 
   it('creates an alert from a draft', async () => {
@@ -1086,24 +1036,12 @@ describe('AutomationNewSettings', () => {
       body: AutomationFixture({id: '123'}),
     });
 
-    render(<AutomationNewSettings />, {
+    const draft = getFeedbackAlertDraft({
       organization,
-      initialRouterConfig: {
-        location: {
-          pathname: '/',
-          query: {
-            draft: parseAsAutomationDraft.serialize({
-              ...getFeedbackAlertDraft({
-                organization,
-                projects: [],
-                selection: PageFiltersFixture(),
-              }),
-              detectorIds: ['123'],
-            }),
-          },
-        },
-      },
+      projects: [],
+      selection: PageFiltersFixture(),
     });
+    renderWithParams({draft: {...draft, detectorIds: ['123']}});
 
     await selectEvent.select(
       await screen.findByRole('combobox', {name: 'Add action'}),

@@ -9,24 +9,10 @@ import {
 import {z} from 'zod';
 
 import {ActionTarget, ActionType} from 'sentry/types/workflowEngine/actions';
-import type {NewAutomationDataConditionGroup} from 'sentry/types/workflowEngine/automations';
 import {
   DataConditionGroupLogicType,
   DataConditionType,
 } from 'sentry/types/workflowEngine/dataConditions';
-
-/** Shareable fields of the new alert form. */
-export interface AutomationDraft {
-  actionFilters?: NewAutomationDataConditionGroup[];
-  allProjects?: boolean;
-  detectorIds?: string[];
-  environment?: string | null;
-  frequency?: number | null;
-  name?: string;
-  projectIds?: string[];
-  specificMonitors?: boolean;
-  triggers?: NewAutomationDataConditionGroup;
-}
 
 function draftField<T extends z.ZodType>(schema: T) {
   return schema.optional().catch(undefined);
@@ -87,7 +73,7 @@ const conditionGroupSchema = z.object({
   actions: z.array(actionSchema).default([]),
 });
 
-export const automationDraftSchema: z.ZodType<AutomationDraft> = z.object({
+export const automationDraftSchema = z.object({
   actionFilters: draftField(z.array(conditionGroupSchema)),
   allProjects: draftField(z.boolean()),
   detectorIds: draftField(z.array(z.string())),
@@ -104,6 +90,7 @@ export const automationDraftSchema: z.ZodType<AutomationDraft> = z.object({
   ),
 });
 
+export type AutomationDraft = z.infer<typeof automationDraftSchema>;
 export const parseAsAutomationDraft = parseAsJson(automationDraftSchema.parse);
 
 const automationDraftParsers = {

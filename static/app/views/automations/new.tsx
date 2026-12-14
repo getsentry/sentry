@@ -56,15 +56,6 @@ function AutomationDocumentTitle() {
   );
 }
 
-const INITIAL_FORM_DATA_DEFAULTS = {
-  allProjects: false,
-  environment: null,
-  frequency: 0,
-  enabled: true,
-  projectIds: [],
-  detectorIds: [],
-};
-
 function useInitialFormData({
   draft,
   connectedIds,
@@ -77,11 +68,14 @@ function useInitialFormData({
     hasAutomationWriteAccess({organization, project})
   );
 
-  const defaults = {
-    ...INITIAL_FORM_DATA_DEFAULTS,
+  const defaults: AutomationFormData = {
+    allProjects: false,
+    detectorIds: [],
+    enabled: true,
+    projectIds: [],
     name: draft?.name ?? '',
     environment: draft?.environment ?? null,
-    frequency: draft?.frequency ?? INITIAL_FORM_DATA_DEFAULTS.frequency,
+    frequency: draft?.frequency ?? 0,
   };
 
   // A saved source supersedes the original link, even after clearing its selection.
@@ -254,7 +248,7 @@ export default function AutomationNewSettings() {
             <Layout.Main width="full">
               <AutomationBuilderErrorContext.Provider value={errorContextValue}>
                 <AutomationBuilderContext.Provider value={builderContextValue}>
-                  <AutomationDraftSync />
+                  <AutomationDraftSync model={model} />
                   <AutomationForm model={model} />
                 </AutomationBuilderContext.Provider>
               </AutomationBuilderErrorContext.Provider>
