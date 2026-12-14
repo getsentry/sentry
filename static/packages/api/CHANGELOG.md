@@ -1,3 +1,9 @@
+## 3.36.0
+
+### New Features ✨
+
+- (dashboards) Default widget limits instead of requiring them by @DominikB2014 with @sentry-junior in [#134568](https://github.com/getsentry/sentry/pull/134568)
+
 ## 3.35.0
 
 ### New Features ✨
