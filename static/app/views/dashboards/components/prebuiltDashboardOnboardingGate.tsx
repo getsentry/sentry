@@ -9,11 +9,14 @@ import * as ModuleLayout from 'sentry/views/insights/common/components/moduleLay
 import {ModulesOnboardingPanel} from 'sentry/views/insights/common/components/modulesOnboarding';
 import {useHasFirstSpan} from 'sentry/views/insights/common/queries/useHasFirstSpan';
 import {useOnboardingProject} from 'sentry/views/insights/common/queries/useOnboardingProject';
+import {AgentTracingEmptyState} from 'sentry/views/insights/pages/agents/agentTracingEmptyState';
 import {useHasAgentSpans} from 'sentry/views/insights/pages/agents/hooks/useHasAgentSpans';
 import {Onboarding as AgentOnboarding} from 'sentry/views/insights/pages/agents/onboarding';
+import {useAgentTracingOnboardingVariant} from 'sentry/views/insights/pages/agents/useAgentTracingOnboardingVariant';
 import {ElixirRuntimeMetricsOnboarding} from 'sentry/views/insights/pages/elixirRuntime/onboarding';
 import {Onboarding as MCPOnboarding} from 'sentry/views/insights/pages/mcp/onboarding';
 import {NodeRuntimeMetricsOnboarding} from 'sentry/views/insights/pages/nodeRuntime/onboarding';
+import {useOnboardingProject as useAgentOnboardingProject} from 'sentry/views/insights/pages/onboardingUtils';
 import {ModuleName} from 'sentry/views/insights/types';
 import {LegacyOnboarding} from 'sentry/views/performance/onboarding';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
@@ -155,9 +158,15 @@ function AgentDashboardOnboardingGate({
 
   return (
     <DashboardOnboarding title={title}>
-      <AgentOnboarding />
+      <AgentTracingOnboarding />
     </DashboardOnboarding>
   );
+}
+
+function AgentTracingOnboarding() {
+  const project = useAgentOnboardingProject();
+  const variant = useAgentTracingOnboardingVariant({page: 'agents', project});
+  return variant === 'agent_handoff' ? <AgentTracingEmptyState /> : <AgentOnboarding />;
 }
 
 function DashboardOnboardingInner({
