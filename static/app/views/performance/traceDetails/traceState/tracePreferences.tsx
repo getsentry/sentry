@@ -36,10 +36,6 @@ type StoredTracePreferences = {
   autogroup: TracePreferencesState['autogroup'];
   drawer_layout: TraceLayoutPreferences;
   missing_instrumentation: boolean;
-  /**
-   * Stored under a new key since the correction is on by default: the old `clock_drift_correction`
-   * key holds `false` for anyone who opened the trace view while it was off by default.
-   */
   clock_drift_correction_enabled?: boolean;
   compressed_timeline?: boolean;
 };
