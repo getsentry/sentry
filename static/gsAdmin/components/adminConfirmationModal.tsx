@@ -18,13 +18,15 @@ export type AdminConfirmParams = {
   ticketURL?: string;
 };
 
-export const adminAuditSchema = z.object({
-  ticketURL: z.union([
-    z.literal(''),
-    z.url({protocol: /^https?$/, error: 'Invalid ticket URL'}),
-  ]),
-  notes: z.string(),
-});
+/**
+ * An optional ticket URL. Empty is valid, anything else must be http or https.
+ */
+export const ticketUrlSchema = z.union([
+  z.literal(''),
+  z.url({protocol: /^https?$/, error: 'Invalid ticket URL'}),
+]);
+
+export const adminAuditSchema = z.object({ticketURL: ticketUrlSchema, notes: z.string()});
 
 export const adminAuditDefaults: z.input<typeof adminAuditSchema> = {
   ticketURL: '',
