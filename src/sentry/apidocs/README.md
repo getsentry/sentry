@@ -189,6 +189,14 @@ published reference complete, such as tags and descriptions, skip unpublished
 operations. An unpublished operation that doesn't describe a successful response,
 such as a method drf-spectacular couldn't read, is left out.
 
-The test response check (`SENTRY_OPENAPI_RESPONSE_CHECK`) checks test responses
-against every operation in it. For an unpublished operation it only checks
-successful responses, since those are what the frontend's types describe.
+Two things read it:
+
+- The frontend's API types. `make build-internal-api-contracts` writes the
+  operations that the app's `@sentry/api` version doesn't have to
+  `static/app/utils/api/internalApiRoutes.generated.ts`, so `apiOptions()` can
+  infer their responses. CI fails when that file is out of date. When you change
+  the response of an unpublished endpoint that declares a schema, run the target
+  and commit the file.
+- The test response check (`SENTRY_OPENAPI_RESPONSE_CHECK`), which checks test
+  responses against every operation in it. For an unpublished operation it only
+  checks successful responses, since those are what the frontend's types describe.
