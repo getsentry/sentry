@@ -1,0 +1,148 @@
+import zlib
+from collections import Counter
+from datetime import datetime, timedelta
+from unittest.mock import MagicMock, patch
+
+import msgspec
+import pytest
+
+from sentry.anomaly_detection.checkpoint import capture
+from sentry.anomaly_detection.contracts import (
+    Metric,
+    Minute,
+    SeriesKey,
+    SeriesRow,
+    Service,
+    Signal,
+    hour_of,
+    utc_minute,
+)
+from sentry.anomaly_detection.correlation.footprint import (
+    ServiceSlice,
+    SliceStats,
+    TraceFootprint,
+)
+from sentry.anomaly_detection.evaluation.series import build
+from sentry.anomaly_detection.inputs.shapes import DailyShapes, compute
+from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
+from sentry.models.project import Project
+from sentry.testutils.cases import TestCase
+from sentry.testutils.silo import cell_silo_test
+
+START = utc_minute(2025, 1, 1, 12, 0)
+WARMUP = timedelta(hours=5)
+
+
+ENVIRONMENTS = ("production", "staging")
+
+
+def users_key(project: Project, env: str = "production") -> SeriesKey:
+    return SeriesKey(project.id, env, Signal.ERRORS, Metric.COUNT_UNIQUE_USER)
+
+
+def shaped(project: Project, day: datetime) -> DailyShapes:
+    """A day's shapes from a flat week of hourly users in each environment."""
+    hourly = [
+        SeriesRow(hour_of(START) - timedelta(days=days, hours=hours), users_key(project, env), 10.0)
+        for env in ENVIRONMENTS
+        for days in range(1, 8)
+        for hours in (0, 1, 2)
+    ]
+    return compute(build(hourly), day, [project.id])
+
+
+def users_spike(project: Project, start: datetime, end: datetime) -> list[SeriesRow[Minute]]:
+    """Ten users a minute in each environment, then 200 a minute from START - 5 minutes.
+
+    Two series open together, so the evaluator asks for their footprints.
+    """
+    minutes = int((end - start) / timedelta(minutes=1))
+    rows = []
+    for env in ENVIRONMENTS:
+        for index in range(minutes):
+            ts = Minute(start + index * timedelta(minutes=1))
+            value = 200.0 if ts >= START - timedelta(minutes=5) else 10.0
+            rows.append(SeriesRow(ts, users_key(project, env), value))
+    return rows
+
+
+@cell_silo_test
+class TestCapture(TestCase):
+    def run_capture(
+        self, start: Minute, end: Minute, footprint: TraceFootprint | None = None
+    ) -> tuple[capture.Capture, MagicMock, MagicMock, MagicMock]:
+        def collect(
+            org: object, projects: object, fetch_start: datetime, run_end: datetime, interval: str
+        ) -> list[SeriesRow[Minute]]:
+            return users_spike(self.project, fetch_start, run_end)
+
+        with (
+            patch.object(capture, "collect", side_effect=collect) as collect_rows,
+            patch.object(capture, "collect_new_failure_modes", return_value=[]) as collect_issues,
+            patch.object(
+                capture,
+                "collect_shapes",
+                side_effect=lambda org, projects, day: shaped(self.project, day),
+            ) as collect_shapes,
+            patch.object(TraceLookup, "footprint", return_value=footprint),
+        ):
+            captured = capture.capture(self.organization, [self.project], start, end)
+        return captured, collect_rows, collect_issues, collect_shapes
+
+    def test_collects_each_minute_like_the_worker(self) -> None:
+        end = START + timedelta(minutes=3)
+
+        captured, collect_rows, collect_issues, collect_shapes = self.run_capture(START, end)
+
+        windows = [
+            (START - WARMUP, START + timedelta(minutes=1)),
+            (START + timedelta(minutes=1), START + timedelta(minutes=2)),
+            (START + timedelta(minutes=2), end),
+        ]
+        assert [entry.args[2:4] for entry in collect_rows.call_args_list] == windows
+        assert [entry.args[3:5] for entry in collect_issues.call_args_list] == windows
+        assert [(run.fetch_start, run.end) for run in captured.runs] == windows
+        assert [run.publish_from for run in captured.runs] == [
+            START,
+            START + timedelta(minutes=1),
+            START + timedelta(minutes=2),
+        ]
+        collect_shapes.assert_called_once()
+        assert captured.project_ids == [self.project.id]
+        assert (captured.start, captured.end) == (START, end)
+
+    def test_collects_shapes_for_each_day_it_crosses(self) -> None:
+        start = utc_minute(2025, 1, 1, 23, 58)
+
+        captured, _, _, collect_shapes = self.run_capture(start, start + timedelta(minutes=3))
+
+        days = [utc_minute(2025, 1, 1), utc_minute(2025, 1, 2)]
+        assert [entry.args[2] for entry in collect_shapes.call_args_list] == days
+        assert [shapes.day for shapes in captured.shapes] == days
+
+    def test_records_footprints_and_round_trips(self) -> None:
+        footprint = TraceFootprint(
+            {ServiceSlice(Service(self.project.id, "production"), None, ""): SliceStats(1.0, None)},
+            Counter(),
+        )
+
+        captured, _, _, _ = self.run_capture(START, START + timedelta(minutes=2), footprint)
+
+        assert captured.footprints
+        recorded = captured.footprints[0]
+        assert recorded.episode.series_key in {users_key(self.project, env) for env in ENVIRONMENTS}
+        assert recorded.footprint == footprint
+        assert not recorded.deferred
+        assert capture.decode(capture.encode(captured)) == captured
+
+    def test_decode_rejects_another_version(self) -> None:
+        envelope = capture._Envelope(
+            capture.CAPTURE_VERSION + 1, msgspec.Raw(msgspec.msgpack.encode(None))
+        )
+
+        with pytest.raises(ValueError):
+            capture.decode(zlib.compress(msgspec.msgpack.encode(envelope)))
+
+    def test_rejects_an_empty_window(self) -> None:
+        with pytest.raises(ValueError):
+            capture.capture(self.organization, [self.project], START, START)

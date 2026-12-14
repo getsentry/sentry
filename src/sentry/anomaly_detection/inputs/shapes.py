@@ -251,9 +251,6 @@ def build_shapes(
 
     One build of an organization's day runs at a time: this returns None while another
     holds it, and the stored shapes when they already cover `projects`.
-
-    Every series and service belongs to one project, so projects are shaped one at a time
-    and merged: the result is the same, but a build holds one project's history at once.
     """
     by_id = project_map(organization, projects)
     # Validates the day before any query and holds the merged shapes.
@@ -274,12 +271,35 @@ def build_shapes(
         stored = load(organization.id, day)
         if stored is not None and stored.projects >= shapes.projects:
             return stored
-        for project in by_id.values():
-            part = compute(
-                build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ()
-            )
-            shapes.series.update(part.series)
-            for covered, medians in part.users.items():
-                shapes.users[covered].update(medians)
+        _collect_into(shapes, organization, by_id.values())
         store(organization.id, shapes)
     return shapes
+
+
+def collect_shapes(
+    organization: Organization, projects: Sequence[Project], day: datetime
+) -> DailyShapes:
+    """Collect the hourly history behind `day` and shape it, without storing anything.
+
+    `build_shapes` computes the same value; this is for reading a past day's shapes.
+    """
+    by_id = project_map(organization, projects)
+    shapes = compute({}, day, by_id)
+    _collect_into(shapes, organization, by_id.values())
+    return shapes
+
+
+def _collect_into(
+    shapes: DailyShapes, organization: Organization, projects: Iterable[Project]
+) -> None:
+    """Shape each project's hourly history for `shapes.day` and merge it into `shapes`.
+
+    Every series and service belongs to one project, so projects are shaped one at a time
+    and merged: the result is the same, but only one project's history is held at once.
+    """
+    day = shapes.day
+    for project in projects:
+        part = compute(build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ())
+        shapes.series.update(part.series)
+        for covered, medians in part.users.items():
+            shapes.users[covered].update(medians)
