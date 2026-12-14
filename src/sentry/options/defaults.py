@@ -1225,6 +1225,14 @@ register(
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Use presigned Objectstore URLs for artifact bundle download redirects.
+register(
+    "sourcemaps.artifact-bundles.presigned-urls",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Decide whether a release is fully indexed from its newest bundles only, instead of
 # counting every bundle in the release on each artifact-lookup request.
 register(
@@ -3951,6 +3959,32 @@ register(
     type=Int,
     default=30,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Span outcomes the detector counts as failed calls. A 4xx is the caller's fault, so it's left out.
+register(
+    "outage_detector.failure_outcomes",
+    type=Sequence,
+    default=["5xx", "no_resp"],
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Overrides for each client class's detector thresholds, by name. See ClassSettings.
+register(
+    "outage_detector.thresholds.backend",
+    type=Dict,
+    default={},
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "outage_detector.thresholds.mobile",
+    type=Dict,
+    default={},
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "outage_detector.thresholds.browser",
+    type=Dict,
+    default={},
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 

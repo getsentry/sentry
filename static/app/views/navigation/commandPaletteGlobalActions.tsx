@@ -822,6 +822,7 @@ export function GlobalCommandPaletteActions() {
               onAction={() => exitSuperuser()}
             />
           )}
+          <Override name="cmdk:admin-actions" />
         </CMDKAction>
       )}
 
