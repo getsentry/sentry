@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import {parseAsString} from 'nuqs';
+import {parseAsString, useQueryState} from 'nuqs';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -69,6 +69,27 @@ function Wrapper({children}: {children: ReactNode}) {
 }
 
 describe('ExploreQueryParamsProvider', () => {
+  it('applies the latest query when an earlier edit is still queued', async () => {
+    function QueuedQuery() {
+      const [, setQuery] = useQueryState('q', parseAsString);
+      return (
+        <div onClickCapture={() => setQuery('queued')}>
+          <TestComponent />
+        </div>
+      );
+    }
+
+    const {router} = render(
+      <Wrapper>
+        <QueuedQuery />
+      </Wrapper>,
+      {initialRouterConfig: {location: {pathname: '/traces/', query: {q: 'start'}}}}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'set changed'}));
+    await waitFor(() => expect(router.location.query.q).toBe('changed'));
+  });
+
   it('navigates when the query changes', async () => {
     const {router} = render(
       <Wrapper>
