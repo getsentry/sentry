@@ -358,9 +358,8 @@ class User(Model, AbstractBaseUser):
             self.send_confirm_email_singular(email, is_new_user)
 
     def outboxes_for_update(self, is_user_delete: bool = False) -> list[ControlOutboxBase]:
-        involves_staff = self.is_staff or self.is_superuser
         return User.outboxes_for_user_update(
-            self.id, is_user_delete=is_user_delete, involves_staff=involves_staff
+            self.id, is_user_delete=is_user_delete, involves_staff=self.is_staff
         )
 
     @staticmethod
