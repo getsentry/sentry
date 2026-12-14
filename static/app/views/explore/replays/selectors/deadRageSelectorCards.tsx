@@ -300,5 +300,5 @@ const EmptyHeader = styled(Flex)`
 `;
 
 const StyledEmptyStateWarning = styled(EmptyStateWarning)`
-  padding: 24px;
+  padding: ${p => p.theme.space['2xl']};
 `;

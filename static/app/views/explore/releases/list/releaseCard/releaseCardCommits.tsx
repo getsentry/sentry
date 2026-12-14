@@ -38,7 +38,7 @@ export function ReleaseCardCommits({release, withHeading}: Props) {
   return (
     <Flex className="release-stats" align="center">
       {withHeading && <ReleaseSummaryHeading>{releaseSummary}</ReleaseSummaryHeading>}
-      <AvatarList users={authors} avatarSize={25} typeAvatars="authors" />
+      <AvatarList users={authors} avatarSize={25} />
     </Flex>
   );
 }
@@ -46,7 +46,7 @@ export function ReleaseCardCommits({release, withHeading}: Props) {
 const ReleaseSummaryHeading = styled('div')`
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.sm};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   font-weight: ${p => p.theme.font.weight.sans.medium};
   text-transform: uppercase;
   margin-bottom: ${p => p.theme.space.xs};

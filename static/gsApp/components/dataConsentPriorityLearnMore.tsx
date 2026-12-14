@@ -125,5 +125,5 @@ const BannerStar3 = styled('img')`
   transform: rotate(60deg) scale(0.85);
 `;
 const LearnMoreButton = styled(Button)`
-  margin-top: 2px;
+  margin-top: ${p => p.theme.space['2xs']};
 `;

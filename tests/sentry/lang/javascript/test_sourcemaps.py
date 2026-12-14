@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-import orjson
+import meteorjson as orjson
 from symbolic.sourcemap import SourceMapTokenMatch, SourceMapView
 
 sourcemap = b"""{

@@ -1,4 +1,5 @@
 import {MemoryRouter} from 'react-router';
+import {PlatformIcon} from 'platformicons';
 
 import {DateTimeProvider} from '@sentry/scraps/dateTime';
 import type {EntityHeaderProps} from '@sentry/scraps/entityHeader';
@@ -241,6 +242,39 @@ describe('EntityHeader', () => {
     viewport: 480,
     tags: {area: 'core'},
   });
+
+  // The list's label comes before the first entry's graphic, so every graphic
+  // sits beside its own value.
+  it.snapshot.each([240, 480])(
+    'metadata list with entry graphics at %s',
+    () => (
+      <EntityHeader
+        title={{type: 'text', label: 'Issue type', value: 'ValueError'}}
+        metadata={{
+          label: 'Issue properties',
+          items: [
+            {
+              label: 'Browsers',
+              type: 'list',
+              mode: 'full',
+              items: [
+                {platform: 'chrome', name: 'Chrome'},
+                {platform: 'firefox', name: 'Firefox'},
+                {platform: 'safari', name: 'Safari'},
+              ].map(({platform, name}) => ({
+                key: platform,
+                type: 'text',
+                value: name,
+                leadingGraphic: <PlatformIcon platform={platform} size="16px" />,
+              })),
+            },
+            {label: 'Started at', type: 'text', value: '2h ago'},
+          ],
+        }}
+      />
+    ),
+    viewport => ({viewport, tags: {area: 'core'}})
+  );
 
   // A value wider than the header truncates, so the pipe after it follows the
   // text that shows rather than landing on top of it.

@@ -341,6 +341,5 @@ def fetch_historical_data(
                 else Referrer.ANOMALY_DETECTION_RETURN_HISTORICAL_ANOMALIES.value
             ),
             zerofill_results=True,
-            allow_metric_aggregates=True,
         )
     return historical_data

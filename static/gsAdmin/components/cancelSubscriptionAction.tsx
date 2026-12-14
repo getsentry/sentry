@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useEffect, useState} from 'react';
+import {useTheme} from '@emotion/react';
 import moment from 'moment-timezone';
 
 import type {
@@ -17,6 +18,7 @@ export function CancelSubscriptionAction({
   onConfirm,
   setConfirmCallback,
 }: Props) {
+  const theme = useTheme();
   const [cancelAtPeriodEnd, setCancelAtPeriodEnd] = useState(true);
   const [applyBalance, setApplyBalance] = useState(true);
 
@@ -60,7 +62,7 @@ export function CancelSubscriptionAction({
             <div style={{marginLeft: 25}}>
               <strong>{label}</strong>
               <br />
-              <small style={{fontWeight: 'normal'}}>{help}</small>
+              <small style={{fontWeight: theme.font.weight.sans.regular}}>{help}</small>
             </div>
           </label>
           {enabled ? null : (

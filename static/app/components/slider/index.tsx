@@ -325,7 +325,7 @@ const SliderTrack = styled('div', {
   position: relative;
   width: calc(100% - 2px);
   height: 3px;
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   /* oxlint-disable-next-line @sentry/scraps/use-semantic-token */
   background: ${p => p.theme.tokens.border.primary};
   margin-left: 1px; /* to better align track with label */

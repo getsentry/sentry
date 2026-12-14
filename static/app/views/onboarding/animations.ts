@@ -1,4 +1,4 @@
-import type {MotionProps, Variants} from 'framer-motion';
+import type {MotionProps, Variants} from 'motion/react';
 
 /**
  * One timing for the whole onboarding flow. Entries are quick and small: a

@@ -1311,6 +1311,47 @@ class EnableUptimeDetectorTest(UptimeTestCase):
         detector.refresh_from_db()
         assert detector.enabled
 
+    def test_enable_updates_regions(self) -> None:
+        with override_settings(
+            UPTIME_REGIONS=[UptimeRegionConfig(slug="old_region", name="old_region")]
+        ):
+            detector = create_uptime_detector(
+                self.project,
+                self.environment,
+                url="https://sentry.io",
+                interval_seconds=3600,
+                timeout_ms=1000,
+                mode=UptimeMonitorMode.MANUAL,
+            )
+            disable_uptime_detector(detector, skip_quotas=True)
+        uptime_subscription = get_uptime_subscription(detector)
+        uptime_subscription.refresh_from_db()
+        assert uptime_subscription.status == UptimeSubscription.Status.DISABLED.value
+
+        with (
+            override_settings(
+                UPTIME_REGIONS=[
+                    UptimeRegionConfig(slug="old_region", name="old_region"),
+                    UptimeRegionConfig(slug="new_region", name="new_region"),
+                ]
+            ),
+            override_options(
+                {
+                    "uptime.checker-regions-mode-override": {
+                        "old_region": UptimeSubscriptionRegion.RegionMode.INACTIVE
+                    }
+                }
+            ),
+            self.tasks(),
+        ):
+            enable_uptime_detector(detector, skip_quotas=True)
+
+        uptime_subscription.refresh_from_db()
+        assert uptime_subscription.status == UptimeSubscription.Status.ACTIVE.value
+        assert [(r.region_slug, r.mode) for r in uptime_subscription.regions.all()] == [
+            ("new_region", UptimeSubscriptionRegion.RegionMode.ACTIVE)
+        ]
+
     @mock.patch(
         "sentry.quotas.backend.assign_seat",
         return_value=Outcome.ACCEPTED,

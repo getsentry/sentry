@@ -390,6 +390,65 @@ RELATED_ISSUES_RESPONSE: RelatedIssuesResponse = {
 }
 
 
+ISSUE_NOTE_AUTHOR = {
+    "id": "1",
+    "name": "Jane Doe",
+    "username": "jane@example.com",
+    "email": "jane@example.com",
+    "avatarUrl": "https://gravatar.com/avatar/example",
+    "isActive": True,
+    "isSuspended": False,
+    "hasPasswordAuth": True,
+    "isManaged": False,
+    "dateJoined": "2018-11-01T12:00:00Z",
+    "lastLogin": "2018-12-06T21:00:00Z",
+    "has2fa": True,
+    "lastActive": "2018-12-06T21:30:00Z",
+    "isSuperuser": False,
+    "isStaff": False,
+    "experiments": {},
+    "emails": [{"id": "1", "email": "jane@example.com", "is_verified": True}],
+    "avatar": {"avatarType": "letter_avatar", "avatarUuid": None, "avatarUrl": None},
+}
+
+ISSUE_NOTE = {
+    "id": "4",
+    "commentId": "4",
+    "user": ISSUE_NOTE_AUTHOR,
+    "sentry_app": None,
+    "type": "note",
+    "data": {"text": "Looks like the payment provider timed out.", "comment_id": 4},
+    "dateCreated": "2018-12-06T21:40:00Z",
+    "source": "web",
+}
+
+ISSUE_ACTIVITIES = {
+    "activity": [
+        ISSUE_NOTE,
+        {
+            "id": "3",
+            "commentId": None,
+            "user": ISSUE_NOTE_AUTHOR,
+            "sentry_app": None,
+            "type": "set_resolved",
+            "data": {},
+            "dateCreated": "2018-12-06T21:35:00Z",
+            "source": "web",
+        },
+        {
+            "id": "0",
+            "commentId": None,
+            "user": None,
+            "sentry_app": None,
+            "type": "first_seen",
+            "data": {"priority": "high"},
+            "dateCreated": "2018-11-06T21:19:55Z",
+            "source": None,
+        },
+    ]
+}
+
+
 class IssueExamples:
     ORGANIZATION_GROUP_INDEX_GET = [
         OpenApiExample(
@@ -412,6 +471,35 @@ class IssueExamples:
             response_only=True,
             status_codes=["200"],
         ),
+    ]
+    LIST_ISSUE_NOTES = [
+        OpenApiExample(
+            "Return an issue's comments",
+            value=[ISSUE_NOTE],
+            response_only=True,
+            status_codes=["200"],
+        )
+    ]
+    CREATE_ISSUE_NOTE = [
+        OpenApiExample(
+            "Add a comment to an issue",
+            value={"text": "Looks like the payment provider timed out."},
+            request_only=True,
+        ),
+        OpenApiExample(
+            "Return the added comment",
+            value=ISSUE_NOTE,
+            response_only=True,
+            status_codes=["201"],
+        ),
+    ]
+    LIST_ISSUE_ACTIVITIES = [
+        OpenApiExample(
+            "Return an issue's activity",
+            value=ISSUE_ACTIVITIES,
+            response_only=True,
+            status_codes=["200"],
+        )
     ]
     GROUP_DETAILS = [
         OpenApiExample(

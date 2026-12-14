@@ -156,17 +156,15 @@ export function NotificationActionManager({
     }
 
     // Renders the notif actions grouped together by kind
-    return Object.keys(actionsMap).map(serviceType => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+    return (Object.keys(actionsMap) as NotificationActionService[]).map(serviceType => {
       const services = actionsMap[serviceType];
-      return services.map(({action, index}: any) => (
+      return services.map(({action, index}) => (
         <NotificationActionItem
           key={index}
           index={index}
           defaultEdit={!action.id}
           action={action}
           recipientRoles={recipientRoles}
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
           availableActions={availableServices[serviceType]}
           opsgenieIntegrations={opsgenieIntegrations}
           pagerdutyIntegrations={pagerdutyIntegrations}

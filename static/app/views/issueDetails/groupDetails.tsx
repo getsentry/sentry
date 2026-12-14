@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {Navigate, Outlet} from 'react-router';
+import {Navigate, Outlet, useNavigate} from 'react-router';
 import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
@@ -24,7 +24,6 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TourContextProvider} from 'sentry/components/tours/components';
 import {useAssistant} from 'sentry/components/tours/useAssistant';
 import {t} from 'sentry/locale';
-import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
 import {GroupStore} from 'sentry/stores/groupStore';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -52,7 +51,6 @@ import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocat
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useMemoWithPrevious} from 'sentry/utils/useMemoWithPrevious';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -181,17 +179,17 @@ function getReprocessingNewRoute({
       });
     }
 
-    return normalizeUrl({
-      pathname: `/organizations/${orgSlug}/issues/${nextGroupId}/`,
-      query: location.query,
-    });
+    return {
+      pathname: normalizeUrl(`/organizations/${orgSlug}/issues/${nextGroupId}/`),
+      search: location.search,
+    };
   }
 
   if (
     reprocessingStatus === ReprocessingStatus.REPROCESSING &&
     currentTab !== Tab.DETAILS
   ) {
-    return {pathname: baseUrl, query: location.query};
+    return {pathname: baseUrl, search: location.search};
   }
 
   if (
@@ -726,14 +724,12 @@ function GroupDetailsContentInner({
     return (
       <Navigate
         replace
-        to={legacyLocationDescriptorToTo(
-          makeSeerLocation({
-            organization,
-            groupId: group.id,
-            action: seerRedirectQuery.seerDrawerAction ?? undefined,
-            query: location.query,
-          })
-        )}
+        to={makeSeerLocation({
+          organization,
+          groupId: group.id,
+          action: seerRedirectQuery.seerDrawerAction ?? undefined,
+          query: location.query,
+        })}
       />
     );
   }
@@ -883,17 +879,17 @@ function GroupDetails() {
   );
 }
 
-function GroupDetailsContainer() {
+export default function GroupDetailsContainer() {
   const params = useParams<{groupId: string}>();
 
   return (
-    <GroupIdProvider groupId={params.groupId}>
-      <GroupDetails />
-    </GroupIdProvider>
+    <Sentry.Profiler name="GroupDetailsContainer" updateProps={{}}>
+      <GroupIdProvider groupId={params.groupId}>
+        <GroupDetails />
+      </GroupIdProvider>
+    </Sentry.Profiler>
   );
 }
-
-export default Sentry.withProfiler(GroupDetailsContainer);
 
 function GroupLoadingError(props: React.ComponentProps<typeof LoadingError>) {
   return (

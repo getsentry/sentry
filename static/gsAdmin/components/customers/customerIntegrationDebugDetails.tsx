@@ -189,7 +189,7 @@ export function CustomerIntegrationDebugDetails({orgId}: Props) {
 const MetadataContent = styled('pre')`
   margin: 0;
   padding: ${p => p.theme.space.lg};
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
   overflow-x: auto;
   font-size: ${p => p.theme.font.size.sm};
   font-family: ${p => p.theme.font.family.mono};

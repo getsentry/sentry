@@ -5,11 +5,11 @@ import type {Location} from 'history';
 import type {Client} from 'sentry/api';
 import type {Level, Measurement} from 'sentry/types/event';
 import type {Organization} from 'sentry/types/organization';
+import type {HydratedReplayRecord} from 'sentry/types/replay';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import * as qs from 'sentry/utils/url/qs';
 import type {OurLogsResponseItem} from 'sentry/views/explore/logs/types';
 import type {ReplayTrace} from 'sentry/views/explore/replays/detail/trace/useReplayTraces';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   getServerRenderingType,
   getStaticPart,
@@ -23,6 +23,7 @@ import {getTraceQueryParams} from 'sentry/views/performance/traceDetails/traceAp
 import type {WebVitalMetricRow} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
 import {isBrowserRequestNode} from 'sentry/views/performance/traceDetails/traceApi/utils';
 import {
+  isCollapsedNode,
   isEAPError,
   isEAPSpan,
   isEAPSpanNode,
@@ -931,6 +932,13 @@ export class TraceTree extends TraceTreeEventDispatcher {
         tail
       );
 
+      // An expanded group shows the chain and a collapsed one shows the tail's
+      // children, so a span collapsed before grouping would drop rows.
+      for (let chainNode = head; chainNode !== tail; chainNode = chainNode.children[0]!) {
+        chainNode.expanded = true;
+      }
+      tail.expanded = true;
+
       autogroupCount++;
       children[index] = autoGroupedNode;
 
@@ -1165,6 +1173,23 @@ export class TraceTree extends TraceTreeEventDispatcher {
     }
 
     return index;
+  }
+
+  /**
+   * Expands every node. Autogroups keep their state because grouping is
+   * controlled by its own preference. Returns whether any node changed.
+   */
+  static ExpandAll(tree: TraceTree): boolean {
+    return setAllExpanded(tree, true);
+  }
+
+  /**
+   * Collapses every node, including hidden ones, so only the trace roots stay
+   * visible and expanding a node later reveals a single level. Autogroups keep
+   * their state. Returns whether any node changed.
+   */
+  static CollapseAll(tree: TraceTree): boolean {
+    return setAllExpanded(tree, false);
   }
 
   static ExpandToEventID(
@@ -1547,4 +1572,40 @@ function isJavascriptSDKEvent(value: TraceTree.NodeValue): boolean {
 function isRootEvent(value: TraceTree.NodeValue): boolean {
   // Root events has no parent_span_id
   return !!value && 'parent_span_id' in value && value.parent_span_id === null;
+}
+
+// Sets the state of every node in one pass and rebuilds the list once.
+// Toggling nodes one by one splices the list for each node, which is quadratic
+// on large traces.
+function setAllExpanded(tree: TraceTree, expanding: boolean): boolean {
+  let changed = false;
+  // The spans from head to tail of a parent autogroup stay expanded either way:
+  // an expanded group shows the chain and a collapsed one shows the tail's
+  // children, so a collapsed span in the chain drops rows when the group is toggled.
+  const autogroupChains = new Set<BaseNode>();
+
+  // forEachChild visits a node before its children, and reads the children
+  // after the callback, which sees any reparenting that setExpanded does.
+  tree.root.forEachChild(node => {
+    if (isParentAutogroupedNode(node)) {
+      let chainNode: BaseNode | undefined = node.head;
+      while (chainNode) {
+        autogroupChains.add(chainNode);
+        chainNode = chainNode === node.tail ? undefined : chainNode.children[0];
+      }
+    } else if (autogroupChains.has(node)) {
+      changed = node.setExpanded(true) || changed;
+    } else if (
+      node.children.length > 0 &&
+      !isSiblingAutogroupedNode(node) &&
+      !isCollapsedNode(node)
+    ) {
+      changed = node.setExpanded(expanding) || changed;
+    }
+  });
+
+  if (changed) {
+    tree.rebuild();
+  }
+  return changed;
 }

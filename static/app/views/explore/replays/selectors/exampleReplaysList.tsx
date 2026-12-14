@@ -12,14 +12,14 @@ import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ReplayBadge} from 'sentry/components/replays/replayBadge';
 import {t} from 'sentry/locale';
+import type {ReplayListRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 import {useReplayList} from 'sentry/utils/replays/hooks/useReplayList';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
 
 export function ExampleReplaysList({
   location,

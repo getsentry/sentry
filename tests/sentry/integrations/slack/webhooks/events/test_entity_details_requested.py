@@ -55,6 +55,15 @@ class EntityDetailsRequestedEventTest(BaseEventTest):
             "text": "Spike"
         }
 
+    def test_presents_the_alert_details(self, mock_present: MagicMock) -> None:
+        self.investigation.update(summary="A deploy slowed checkout.")
+        self.link_identity(SLACK_USER_ID)
+
+        self.request_details()
+
+        payload = mock_present.call_args.kwargs["metadata"].to_dict()["entity_payload"]
+        assert payload["display_order"] == ["summary"]
+
     def test_asks_unlinked_user_to_link(self, mock_present: MagicMock) -> None:
         self.request_details()
 

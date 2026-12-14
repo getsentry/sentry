@@ -21,12 +21,14 @@ type SingleQueryProps = {
   query: string;
   visualizes: BaseVisualize[];
   agent?: string[];
+  allowCrossAttribute?: boolean;
   allowRegexOperators?: boolean;
   errorsOnly?: boolean;
   groupBys?: string[]; // This needs to be passed in because saveQuery relies on being within the Explore PageParamsContext to fetch params
 };
 
 export function ExploreParams({
+  allowCrossAttribute,
   allowRegexOperators,
   query,
   visualizes,
@@ -99,8 +101,11 @@ export function ExploreParams({
     });
   }
   const parsedQuery = useMemo(() => {
-    return parseQueryBuilderValue(query, key => getFieldDefinition(key));
-  }, [query]);
+    return parseQueryBuilderValue(query, key => getFieldDefinition(key), {
+      allowCrossAttribute,
+      filterKeys: {},
+    });
+  }, [allowCrossAttribute, query]);
   if (query) {
     tokens.push(
       <Flex as="span" wrap="wrap" gap="xs" overflow="hidden" key="filter">
@@ -114,6 +119,7 @@ export function ExploreParams({
           <Flex as="span" wrap="wrap" gap="xs" overflow="hidden" key={`filter-${index}`}>
             <FormattedQueryWrapper>
               <ProvidedFormattedQuery
+                allowCrossAttribute={allowCrossAttribute}
                 allowRegexOperators={allowRegexOperators}
                 query={text}
               />

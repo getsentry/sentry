@@ -179,8 +179,8 @@ source: tests/sentry/grouping/test_grouping_info.py::test_grouping_info
                     ]
                   },
                   {
-                    "contributes": true,
-                    "hint": "marked in-app by the client",
+                    "contributes": false,
+                    "hint": "marked out of app by built-in stacktrace rule (family:native function:SentrySDK.capture* -app)",
                     "id": "frame",
                     "name": null,
                     "values": [
@@ -272,8 +272,8 @@ source: tests/sentry/grouping/test_grouping_info.py::test_grouping_info
                     ]
                   },
                   {
-                    "contributes": true,
-                    "hint": "marked in-app by the client",
+                    "contributes": false,
+                    "hint": "marked out of app by built-in stacktrace rule (family:native function:SentryDefaultThreadInspector.getCurrentThreads* -app)",
                     "id": "frame",
                     "name": null,
                     "values": [
@@ -396,8 +396,8 @@ source: tests/sentry/grouping/test_grouping_info.py::test_grouping_info
                     ]
                   },
                   {
-                    "contributes": true,
-                    "hint": "marked in-app by the client",
+                    "contributes": false,
+                    "hint": "marked out of app by built-in stacktrace rule (family:native function:SentrySDK.capture* -app)",
                     "id": "frame",
                     "name": null,
                     "values": [
@@ -427,8 +427,8 @@ source: tests/sentry/grouping/test_grouping_info.py::test_grouping_info
                     ]
                   },
                   {
-                    "contributes": true,
-                    "hint": "marked in-app by the client",
+                    "contributes": false,
+                    "hint": "marked out of app by built-in stacktrace rule (family:native function:* SentrySDK.capture* -app)",
                     "id": "frame",
                     "name": null,
                     "values": [
@@ -520,8 +520,8 @@ source: tests/sentry/grouping/test_grouping_info.py::test_grouping_info
                     ]
                   },
                   {
-                    "contributes": true,
-                    "hint": "marked in-app by the client",
+                    "contributes": false,
+                    "hint": "marked out of app by built-in stacktrace rule (family:native function:SentryDefaultThreadInspector.getCurrentThreads* -app)",
                     "id": "frame",
                     "name": null,
                     "values": [
@@ -552,7 +552,7 @@ source: tests/sentry/grouping/test_grouping_info.py::test_grouping_info
                   },
                   {
                     "contributes": false,
-                    "hint": "marked in-app by the client but ignored due to recursion",
+                    "hint": "marked out of app by built-in stacktrace rule (family:native function:SentryDefaultThreadInspector.getCurrentThreads* -app)",
                     "id": "frame",
                     "name": null,
                     "values": [
@@ -589,7 +589,7 @@ source: tests/sentry/grouping/test_grouping_info.py::test_grouping_info
       },
       "contributes": true,
       "description": "thread stacktrace — in-app frames",
-      "hash": "e0573985fdf5e4bcc0d1f920cf42a8ca",
+      "hash": "e12feb7d0066b3d9803f4c92b75169fc",
       "hint": null,
       "key": "app_thread_stacktrace",
       "type": "component"

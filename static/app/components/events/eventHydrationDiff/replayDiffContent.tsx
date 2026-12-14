@@ -28,6 +28,7 @@ interface Props {
   replaySlug: string;
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function ReplayDiffContent({event, group, orgSlug, replaySlug}: Props) {
   const organization = useOrganization();
   const readerResult = useLoadReplayReader({

@@ -1,7 +1,6 @@
 import type {UseMutationOptions, UseQueryOptions} from '@tanstack/react-query';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import type {LocationDescriptor} from 'history';
-import pick from 'lodash/pick';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -23,6 +22,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import type {LocationQuery} from 'sentry/utils/discover/eventView';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {getPeriod} from 'sentry/utils/duration/getPeriod';
+import {pick} from 'sentry/utils/object/pick';
 import {PERFORMANCE_URL_PARAM} from 'sentry/utils/performance/constants';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';

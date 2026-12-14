@@ -7,10 +7,6 @@ import {DateTime} from '@sentry/scraps/dateTime';
 import {openWidgetViewerModal} from 'sentry/actionCreators/modal';
 import {ChartLayersControl} from 'sentry/components/charts/chartLayersControl';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {
-  isWidgetViewerPath,
-  WidgetViewerQueryField,
-} from 'sentry/components/modals/widgetViewerModal/utils';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {PanelAlert} from 'sentry/components/panels/panelAlert';
 import {parseQueryBuilderValue} from 'sentry/components/searchQueryBuilder/utils';
@@ -34,6 +30,10 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useDashboardQueryPriority} from 'sentry/views/dashboards/hooks/useDashboardQueryPriority';
+import {
+  isWidgetViewerPath,
+  WidgetViewerQueryField,
+} from 'sentry/views/dashboards/modals/widgetViewerModal/utils';
 import type {DashboardFilters, Widget as TWidget} from 'sentry/views/dashboards/types';
 import {
   DashboardFilterKeys,
@@ -460,6 +460,9 @@ function WidgetCard(props: Props) {
               showConfidence={chartLayers.showConfidence}
               droppedData={chartLayers.droppedData.band}
               isDroppedDataLoading={chartLayers.droppedData.isLoading}
+              annotationCounts={chartLayers.annotationCounts}
+              pinnedAnnotations={chartLayers.pinnedAnnotations}
+              onAnnotationClick={chartLayers.onAnnotationClick}
             />
           </WidgetFrame>
         </VisuallyCompleteWithData>
@@ -512,6 +515,7 @@ function WidgetCard(props: Props) {
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default registerLLMContext('widget', WidgetCard);
 
 function useTimeRangeWarning({widget}: {widget: TWidget}) {

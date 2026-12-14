@@ -1,5 +1,3 @@
-import type {TooltipProps} from '@sentry/scraps/tooltip';
-
 /**
  * Props that control UI elements that are part of a Form Group
  */
@@ -97,7 +95,7 @@ export interface FieldGroupProps {
    * Displays the help element in the tooltip. Tooltip props may be passed to
    * customize the help tooltip.
    */
-  showHelpInTooltip?: boolean | Omit<TooltipProps, 'title'>;
+  showHelpInTooltip?: boolean;
   /**
    * When stacking forms the bottom border is hidden and padding is adjusted
    * for form elements to be stacked on each other.
