@@ -387,8 +387,8 @@ export async function syncNewApiFindingsComment({
   checkFailed,
   pingsEnabled = JUNIOR_PINGS_ENABLED,
 }: SyncArgs): Promise<void> {
-  // the shared workflow passes tool as a plain string, so a typo would write a section no run
-  // reads back
+  // the Tool type only holds inside this file. The value comes from the workflow's TOOL env,
+  // a plain string, so a typo in a caller would write a section no run reads back
   if (!TOOLS.includes(tool)) {
     throw new Error(`Unknown tool "${tool}", expected one of: ${TOOLS.join(', ')}`);
   }
