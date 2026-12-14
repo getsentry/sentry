@@ -228,16 +228,20 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   }, [props.tree]);
 
   const searchingRaf = useRef<{id: number | null} | null>(null);
+  const cancelTraceSearch = useCallback(() => {
+    if (searchingRaf.current?.id) {
+      window.cancelAnimationFrame(searchingRaf.current.id);
+      searchingRaf.current = null;
+    }
+  }, []);
+
   const onTraceSearch = useCallback(
     (
       query: string,
       activeNode: BaseNode | null,
       behavior: 'track result' | 'persist'
     ) => {
-      if (searchingRaf.current?.id) {
-        window.cancelAnimationFrame(searchingRaf.current.id);
-        searchingRaf.current = null;
-      }
+      cancelTraceSearch();
 
       function done([matches, lookup, activeNodeSearchResult]: TraceSearchResults) {
         // If the previous node is still in the results set, we want to keep it
@@ -295,7 +299,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
         searchingRaf.current = searchInTraceTreeText(props.tree, query, activeNode, done);
       }
     },
-    [traceDispatch, props.tree]
+    [traceDispatch, props.tree, cancelTraceSearch]
   );
 
   // We need to heavily debounce query string updates because the rest of the app is so slow
@@ -827,6 +831,8 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     }
     // Searching expands the rows of every match, which would undo the collapse,
     // so clear the search instead of leaving results that point at hidden rows.
+    // A search still running from an earlier frame would expand them too.
+    cancelTraceSearch();
     if (traceStateRef.current.search.query) {
       traceDispatch({type: 'clear query'});
     }
@@ -847,7 +853,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
       });
     }
     rerender();
-  }, [props.tree, props.organization, traceDispatch, viewManager]);
+  }, [props.tree, props.organization, traceDispatch, viewManager, cancelTraceSearch]);
 
   let waterfallTraceId: string | undefined = props.traceSlug;
   if (props.source === 'replay') {

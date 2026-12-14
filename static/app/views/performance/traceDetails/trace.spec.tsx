@@ -1345,6 +1345,43 @@ describe('trace view', () => {
       expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
     });
 
+    it('keeps rows collapsed when collapse all runs before a pending search finishes', async () => {
+      mockExpandCollapseTrace();
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      expect(await waterfall.findByText('second transaction')).toBeInTheDocument();
+
+      await userEvent.type(screen.getByPlaceholderText('Search in trace'), 'transaction');
+      const iterator = screen.getByTestId('trace-search-result-iterator');
+      await waitFor(() => expect(iterator).toHaveTextContent('/3'));
+
+      // Hold animation frames so the search that Expand All starts is still
+      // pending when Collapse All runs.
+      const frames = new Map<number, FrameRequestCallback>();
+      let nextFrame = 1;
+      const requestFrame = jest
+        .spyOn(window, 'requestAnimationFrame')
+        .mockImplementation(callback => {
+          frames.set(nextFrame, callback);
+          return nextFrame++;
+        });
+      const cancelFrame = jest
+        .spyOn(window, 'cancelAnimationFrame')
+        .mockImplementation(id => frames.delete(id));
+
+      await userEvent.click(screen.getByRole('button', {name: 'Expand All'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Collapse All'}));
+
+      requestFrame.mockRestore();
+      cancelFrame.mockRestore();
+      act(() => frames.forEach(callback => callback(performance.now())));
+
+      expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
+      expect(iterator).toBeEmptyDOMElement();
+    });
+
     it('moves the roving index to the first row when collapse all hides the focused row', async () => {
       mockExpandCollapseTrace();
 
