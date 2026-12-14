@@ -40,7 +40,7 @@ export function renderAnomalyDelta(
   threshold: number | null,
   {formatValue, renderToString}: Omit<AnomalyTooltipOptions, 'utc'>
 ): string {
-  if (threshold === null || value <= threshold) {
+  if (threshold === null || !Number.isFinite(value) || value <= threshold) {
     return '';
   }
   return renderToString(

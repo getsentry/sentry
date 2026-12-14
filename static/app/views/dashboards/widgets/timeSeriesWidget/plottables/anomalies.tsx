@@ -147,7 +147,7 @@ export class Anomalies implements Plottable {
   }
 
   toSeries({theme, bounds}: AnomaliesPlottingOptions): SeriesOption[] {
-    const color = theme.colors.red400;
+    const color = theme.tokens.graphics.danger.vibrant;
     const upperData = this.buckets.map((bucket): [number, number | null] => [
       bucket.timestamp,
       bucket.yhatUpper ?? null,

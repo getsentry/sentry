@@ -4,6 +4,8 @@ import {act, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import {useRenderToString} from '@sentry/scraps/renderToString';
 
+import {ECHARTS_MISSING_DATA_VALUE} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';
+
 import {renderAnomalyDelta, renderAnomalyDetails} from './anomalyTooltip';
 
 const threshold = 5.2;
@@ -47,6 +49,12 @@ describe('renderAnomalyDelta', () => {
     expect(renderAnomalyDelta(4, threshold, options)).toBe('');
     expect(renderAnomalyDelta(5.2, threshold, options)).toBe('');
     expect(renderAnomalyDelta(7.2, null, options)).toBe('');
+  });
+
+  it('shows nothing for missing values', () => {
+    // ECharts passes `'-'` for empty buckets
+    const missing = ECHARTS_MISSING_DATA_VALUE as unknown as number;
+    expect(renderAnomalyDelta(missing, threshold, getOptions())).toBe('');
   });
 });
 
