@@ -177,3 +177,18 @@ python -m sentry.apidocs.response_coverage --prune
 ```
 
 Don't add entries to the baseline; describe and type new fields instead.
+
+# Internal spec
+
+`make build-internal-api-docs` builds a spec that is never published, in
+`.artifacts/internal-api-docs/openapi.json`. It has every public operation, and
+every unpublished (`PRIVATE` or `EXPERIMENTAL`) endpoint method that declares a
+schema with `@extend_schema`, on the method or on its class. Each operation has
+its publish status in `x-sentry-publish-status`. The checks that keep the
+published reference complete, such as tags and descriptions, skip unpublished
+operations. An unpublished operation that doesn't describe a successful response,
+such as a method drf-spectacular couldn't read, is left out.
+
+The test response check (`SENTRY_OPENAPI_RESPONSE_CHECK`) checks test responses
+against every operation in it. For an unpublished operation it only checks
+successful responses, since those are what the frontend's types describe.

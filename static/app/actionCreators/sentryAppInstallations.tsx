@@ -7,10 +7,10 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 
 export function sentryAppInstallationsApiOptions({orgSlug}: {orgSlug: string}) {
-  return apiOptions.as<SentryAppInstallation[]>()(
-    '/organizations/$organizationIdOrSlug/sentry-app-installations/',
-    {path: {organizationIdOrSlug: orgSlug}, staleTime: Infinity}
-  );
+  return apiOptions('/organizations/$organizationIdOrSlug/sentry-app-installations/', {
+    path: {organizationIdOrSlug: orgSlug},
+    staleTime: Infinity,
+  });
 }
 
 /**

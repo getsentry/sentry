@@ -21,7 +21,7 @@ from sentry.apidocs.omission_guard import (
     omissions_enabled,
     recording_omissions,
 )
-from sentry.apidocs.utils import SentryApiBuildError
+from sentry.apidocs.utils import SentryApiBuildError, is_internal_build
 from sentry.silo.base import SiloLimit, SiloMode
 
 HTTP_METHOD_NAME = Literal[
@@ -157,6 +157,12 @@ _ENDPOINT_SERVERS: dict[str, list[dict[str, Any]]] = {}
 # filters endpoint tuples, so the marker has to be stamped onto the operation later.
 _EXPERIMENTAL_OPERATIONS: set[tuple[str, str]] = set()
 
+# Unpublished (path, lowercased method) pairs that the internal build adds, with their
+# status. Postprocessing marks every operation of that build with PUBLISH_STATUS_EXTENSION.
+_INTERNAL_OPERATIONS: dict[tuple[str, str], ApiPublishStatus] = {}
+
+PUBLISH_STATUS_EXTENSION = "x-sentry-publish-status"
+
 DeclaredSilo = Literal["control", "cell", "both", "unknown"]
 
 
@@ -270,9 +276,28 @@ def _declared_silo(view_class: type) -> DeclaredSilo:
 EXPERIMENTAL_NOTICE = "**Experimental:** This API is under active development and may change."
 
 
+def _declares_schema(view_class: type, method: str) -> bool:
+    """Whether `method` of `view_class` has an `@extend_schema`, on the handler or the class.
+
+    drf-spectacular keeps a handler's decorator in `handler.kwargs["schema"]`. A class
+    decorator sets `schema` on the decorated class itself; DRF's `APIView` has one too,
+    so only Sentry's own classes count.
+    """
+    handler = getattr(view_class, method.lower(), None)
+    if handler is not None and "schema" in getattr(handler, "kwargs", {}):
+        return True
+    return any(
+        "schema" in vars(cls)
+        for cls in view_class.__mro__
+        if cls.__module__.startswith(("sentry.", "getsentry."))
+    )
+
+
 def custom_preprocessing_hook(endpoints: Any) -> Any:  # TODO: organize method, rename
     _ENDPOINT_SERVERS.clear()
     _EXPERIMENTAL_OPERATIONS.clear()
+    _INTERNAL_OPERATIONS.clear()
+    internal_build = is_internal_build()
     _OPERATION_SILOS.clear()
     _IDEMPOTENT_OPERATIONS.clear()
     _PROJECT_SCOPE_OPERATIONS.clear()
@@ -360,6 +385,15 @@ def custom_preprocessing_hook(endpoints: Any) -> Any:  # TODO: organize method, 
                 filtered.append((path, path_regex, method, callback))
                 if status is ApiPublishStatus.PUBLIC_EXPERIMENTAL:
                     _EXPERIMENTAL_OPERATIONS.add((path, method.lower()))
+            elif (
+                status is not None
+                and internal_build
+                and _declares_schema(callback.view_class, method)
+            ):
+                # An unpublished method that doesn't declare a schema would add an
+                # operation that says nothing about its response, so it stays out.
+                filtered.append((path, path_regex, method, callback))
+                _INTERNAL_OPERATIONS[(path, method.lower())] = status
 
         ownership_data[owner_team][callback.view_class.publish_status[method]].add(
             f"{callback.view_class.__name__}::{method}"
@@ -459,6 +493,9 @@ def custom_postprocessing_hook(
             for method_info in result["paths"][path].values():
                 method_info["servers"] = servers
 
+    if is_internal_build():
+        _mark_publish_status(result)
+
     # Must run before _fix_issue_paths, which rewrites the path keys this is keyed on.
     for path, method in _EXPERIMENTAL_OPERATIONS:
         method_info = result["paths"].get(path, {}).get(method)
@@ -472,6 +509,8 @@ def custom_postprocessing_hook(
 
     _fix_issue_paths(result)
     _fix_nullable_enums(result)
+    if is_internal_build():
+        _drop_undescribed_unpublished_operations(result)
 
     # Fetch schema component references
     schema_components = result["components"]["schemas"]
@@ -499,6 +538,11 @@ def custom_postprocessing_hook(
                 )
 
             endpoint_name = f"'{method_info['operationId']}'"
+
+            if _is_unpublished(method_info):
+                # The internal build has unpublished operations for their types only. The
+                # checks below keep the published reference complete, so they skip them.
+                continue
 
             summary = method_info.get("summary")
             if summary is not None:
@@ -556,6 +600,52 @@ def relative_paths_hook(result: dict[str, Any], generator: Any, **kwargs: Any) -
         paths[path.removeprefix(base_path)] = path_item
     result["paths"] = paths
     return result
+
+
+def _mark_publish_status(result: dict[str, Any]) -> None:
+    """Mark each operation with its publish status, before `_fix_issue_paths` renames paths."""
+    for path, operations in result["paths"].items():
+        for method, operation in operations.items():
+            status = _INTERNAL_OPERATIONS.get((path, method), ApiPublishStatus.PUBLIC)
+            if status is ApiPublishStatus.PUBLIC and (path, method) in _EXPERIMENTAL_OPERATIONS:
+                status = ApiPublishStatus.PUBLIC_EXPERIMENTAL
+            operation[PUBLISH_STATUS_EXTENSION] = status.value
+
+
+def _describes_success(operation: Mapping[str, Any]) -> bool:
+    """Whether `operation` declares what it returns when it succeeds.
+
+    drf-spectacular gives a method it can't read a 200 without a body, so a 200 has to
+    have one. Other successes, like a 204, may not.
+    """
+    successes = {
+        status: response
+        for status, response in operation.get("responses", {}).items()
+        if status.startswith("2")
+    }
+    return bool(successes) and "content" in successes.get("200", {"content": None})
+
+
+def _drop_undescribed_unpublished_operations(result: dict[str, Any]) -> None:
+    """Remove the unpublished operations whose types would say nothing.
+
+    Those that don't describe a success, and those whose path still has an alias that
+    the build can't name, such as `{var}` for `(?:issues|groups)`. Their callers keep
+    a hand-written response type, and the test response check skips them.
+    """
+    for path, operations in list(result["paths"].items()):
+        for method, operation in list(operations.items()):
+            if _is_unpublished(operation) and (
+                "{var}" in path or not _describes_success(operation)
+            ):
+                del operations[method]
+        if not operations:
+            del result["paths"][path]
+
+
+def _is_unpublished(operation: Mapping[str, Any]) -> bool:
+    status = operation.get(PUBLISH_STATUS_EXTENSION)
+    return status is not None and not ApiPublishStatus(status).is_published
 
 
 def _check_tag(method_info: Mapping[str, Any], endpoint_name: str) -> None:

@@ -60,6 +60,21 @@ def inline_sentry_response_serializer(name: str, t: ResponseTypeHint) -> type:
     return serializer_class
 
 
+INTERNAL_BUILD_ENV_VAR = "SENTRY_OPENAPI_INTERNAL"
+
+
+def is_internal_build() -> bool:
+    """
+    Whether this build is the internal spec, which the frontend's private API
+    types and the test response check read. It is never published.
+
+    The internal spec adds every unpublished endpoint method that declares a schema
+    to the public ones, and marks each operation with `x-sentry-publish-status`.
+    See `make build-internal-api-docs`.
+    """
+    return bool(os.environ.get(INTERNAL_BUILD_ENV_VAR))
+
+
 class SentryApiBuildError(UnableToProceedError):
     def __init__(self, msg: str = "", *args: Any, **kwargs: Any) -> None:
         super().__init__(

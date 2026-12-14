@@ -6,7 +6,7 @@ import {sentryAppApiOptions} from 'sentry/actionCreators/sentryApps';
 import {Placeholder} from 'sentry/components/placeholder';
 import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
-import type {Integration, IntegrationProvider} from 'sentry/types/integrations';
+import type {Integration} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
@@ -19,8 +19,6 @@ import {IntegrationIcon} from 'sentry/views/settings/organizationIntegrations/in
 
 import {SettingsBreadcrumbSelector} from './settingsBreadcrumbSelector';
 import type {SettingsBreadcrumbSelectorProps} from './types';
-
-type IntegrationProviderResponse = {providers: IntegrationProvider[]};
 
 export function IntegrationCrumb({
   to,
@@ -48,10 +46,10 @@ export function IntegrationCrumb({
     )
   );
   const {data, isPending} = useQuery(
-    apiOptions.as<IntegrationProviderResponse>()(
-      '/organizations/$organizationIdOrSlug/config/integrations/',
-      {path: {organizationIdOrSlug: organization.slug}, staleTime: Infinity}
-    )
+    apiOptions('/organizations/$organizationIdOrSlug/config/integrations/', {
+      path: {organizationIdOrSlug: organization.slug},
+      staleTime: Infinity,
+    })
   );
 
   if (!activeProviderKey) {

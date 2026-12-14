@@ -4,7 +4,6 @@ import type {SelectValue} from '@sentry/scraps/select';
 
 import {AutomationBuilderSelect} from 'sentry/components/workflowEngine/form/automationBuilderSelect';
 import {t, tct} from 'sentry/locale';
-import type {Environment} from 'sentry/types/project';
 import type {DataCondition} from 'sentry/types/workflowEngine/dataConditions';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -104,7 +103,7 @@ function EnvironmentField() {
 function useOrganizationEnvironments() {
   const organization = useOrganization();
   const {data: environments = [], isLoading} = useQuery(
-    apiOptions.as<Environment[]>()('/organizations/$organizationIdOrSlug/environments/', {
+    apiOptions('/organizations/$organizationIdOrSlug/environments/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {visibility: 'visible'},
       staleTime: 30_000,

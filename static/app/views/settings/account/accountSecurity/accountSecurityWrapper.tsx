@@ -22,7 +22,7 @@ export default function AccountSecurityWrapper() {
   const links = useStore(ConfigStore, state => state.links);
 
   const orgRequest = useQuery(
-    apiOptions.as<OrganizationSummary[]>()('/organizations/', {
+    apiOptions('/organizations/', {
       // Organizations span every region, so list them from the control silo
       host: links.sentryUrl,
       staleTime: 0,

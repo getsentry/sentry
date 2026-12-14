@@ -1,3 +1,4 @@
+import os
 from collections.abc import Iterator
 from typing import Any
 from unittest import TestCase
@@ -15,16 +16,18 @@ from sentry.apidocs.hooks import (
     _ENDPOINT_SERVERS,
     _EXPERIMENTAL_OPERATIONS,
     _IDEMPOTENT_OPERATIONS,
+    _INTERNAL_OPERATIONS,
     _OPERATION_SILOS,
     _PROJECT_SCOPE_OPERATIONS,
     EXPERIMENTAL_NOTICE,
+    PUBLISH_STATUS_EXTENSION,
     CustomEndpointEnumerator,
     _fix_nullable_enums,
     custom_postprocessing_hook,
     custom_preprocessing_hook,
     relative_paths_hook,
 )
-from sentry.apidocs.utils import SentryApiBuildError
+from sentry.apidocs.utils import INTERNAL_BUILD_ENV_VAR, SentryApiBuildError
 from sentry.core.endpoints.organization_index import OrganizationIndexEndpoint
 from sentry.core.endpoints.project_details import ProjectDetailsEndpoint
 from sentry.core.endpoints.team_details import TeamDetailsEndpoint
@@ -1097,3 +1100,113 @@ class FixNullableEnumsTest(TestCase):
                 {"type": "object", "nullable": True},
             ],
         }
+
+
+class TestInternalBuild:
+    """The internal spec adds unpublished methods that declare a schema, for their types."""
+
+    @pytest.fixture(autouse=True)
+    def internal_build(self) -> Iterator[None]:
+        with (
+            patch.dict(os.environ, {INTERNAL_BUILD_ENV_VAR: "1"}),
+            patch("sentry.apidocs.hooks.__write_ownership_data"),
+        ):
+            yield
+        _ENDPOINT_SERVERS.clear()
+        _EXPERIMENTAL_OPERATIONS.clear()
+        _IDEMPOTENT_OPERATIONS.clear()
+        _INTERNAL_OPERATIONS.clear()
+        _OPERATION_SILOS.clear()
+        _PROJECT_SCOPE_OPERATIONS.clear()
+
+    def endpoint(
+        self, path: str, status: ApiPublishStatus, **attributes: Any
+    ) -> tuple[str, str, str, Any]:
+        view_class = type(
+            "FakeEndpoint",
+            (),
+            {
+                "__module__": "sentry.api.endpoints.fake",
+                "owner": ApiOwner.CRONS,
+                "publish_status": {"GET": status},
+                "servers": None,
+                **attributes,
+            },
+        )
+        callback = type("FakeCallback", (), {"view_class": view_class})
+        return (path, path, "GET", callback)
+
+    def test_adds_unpublished_methods_that_declare_a_schema(self) -> None:
+        def get(self: Any, request: Any) -> None:
+            pass
+
+        # what @extend_schema leaves on a handler
+        get.kwargs = {"schema": object()}  # type: ignore[attr-defined]
+
+        filtered = custom_preprocessing_hook(
+            [
+                self.endpoint("/api/0/public/", ApiPublishStatus.PUBLIC),
+                self.endpoint("/api/0/method/", ApiPublishStatus.PRIVATE, get=get),
+                self.endpoint("/api/0/class/", ApiPublishStatus.EXPERIMENTAL, schema=object()),
+                self.endpoint("/api/0/undocumented/", ApiPublishStatus.PRIVATE),
+            ]
+        )
+
+        assert [path for path, *_ in filtered] == [
+            "/api/0/public/",
+            "/api/0/method/",
+            "/api/0/class/",
+        ]
+        assert _INTERNAL_OPERATIONS == {
+            ("/api/0/method/", "get"): ApiPublishStatus.PRIVATE,
+            ("/api/0/class/", "get"): ApiPublishStatus.EXPERIMENTAL,
+        }
+
+    def test_marks_publish_status_and_skips_reference_checks_for_unpublished(self) -> None:
+        _INTERNAL_OPERATIONS[("/api/0/private/", "get")] = ApiPublishStatus.PRIVATE
+        body = {"200": {"content": {"application/json": {"schema": {"type": "object"}}}}}
+        result = {
+            "components": {"schemas": {}},
+            "paths": {
+                "/api/0/public/": {
+                    "get": {
+                        "tags": ["Events"],
+                        "description": "Documented",
+                        "operationId": "public",
+                        "parameters": [],
+                        "responses": body,
+                    }
+                },
+                # without a tag or a description, a published operation fails the build
+                "/api/0/private/": {
+                    "get": {"operationId": "private", "parameters": [], "responses": body}
+                },
+            },
+        }
+
+        paths = custom_postprocessing_hook(result, None)["paths"]
+
+        assert paths["/api/0/public/"]["get"][PUBLISH_STATUS_EXTENSION] == "public"
+        assert paths["/api/0/private/"]["get"][PUBLISH_STATUS_EXTENSION] == "private"
+
+    def test_drops_unpublished_operations_that_describe_no_success(self) -> None:
+        body = {"content": {"application/json": {"schema": {"type": "object"}}}}
+        responses = {
+            "body": {"200": body},
+            "no-content": {"204": {"description": "No response body"}},
+            # drf-spectacular's fallback for a method it can't read
+            "fallback": {"200": {"description": "No response body"}},
+            "errors-only": {"403": {"description": "Forbidden"}},
+            "{var}": {"200": body},
+        }
+        result: dict[str, Any] = {"components": {"schemas": {}}, "paths": {}}
+        for name, operation_responses in responses.items():
+            path = f"/api/0/{name}/"
+            _INTERNAL_OPERATIONS[(path, "get")] = ApiPublishStatus.PRIVATE
+            result["paths"][path] = {
+                "get": {"operationId": name, "parameters": [], "responses": operation_responses}
+            }
+
+        paths = custom_postprocessing_hook(result, None)["paths"]
+
+        assert sorted(paths) == ["/api/0/body/", "/api/0/no-content/"]

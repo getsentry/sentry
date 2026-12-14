@@ -128,6 +128,21 @@ def test_reports_undocumented_status_and_body_drift_keyed_by_endpoint_method() -
     assert checker.exercised == {SCOPE}
 
 
+def test_unpublished_operations_only_check_successful_responses() -> None:
+    spec = orjson.loads(orjson.dumps(SPEC))
+    spec["paths"][ISSUE]["get"]["x-sentry-publish-status"] = "private"
+    checker = Checker(spec, set())
+    path = "/api/0/organizations/acme/issues/1/"
+    get(checker, path, response(402, {"code": "no_budget"}))
+    get(checker, path, response(201, {"id": "1"}))
+    get(checker, path, response(200, {"id": 1}))
+
+    assert sorted(checker.findings) == [
+        ("S036", *SCOPE, "status:201"),
+        ("S037", *SCOPE, "status:200"),
+    ]
+
+
 def test_unchecked_statuses() -> None:
     checker = Checker(SPEC, set())
     for status in (304, 429, 500, 504):
