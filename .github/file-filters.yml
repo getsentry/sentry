@@ -68,6 +68,7 @@ frontend_lint:
 
 api_url_codegen:
   - added|modified: 'static/app/utils/api/knownSentryApiUrls.generated.ts'
+  - added|modified: 'static/app/utils/api/internalApiRoutes.generated.ts'
 
 embed_widget_schema:
   - added|modified: 'static/app/components/seer/markdown/embeds/schemas.ts'
@@ -168,9 +169,17 @@ api_docs: &api_docs
 
 # The @sentry/api package builds from the API spec, so it rebuilds whenever
 # the spec might change, and when the package itself does.
-api_client:
+api_client: &api_client
   - *api_docs
   - 'static/packages/api/**'
+
+# The frontend's types for the routes @sentry/api doesn't have
+# (static/app/utils/api/internalApiRoutes.generated.ts) come from the internal
+# spec, and from the version of @sentry/api the app depends on.
+api_contracts:
+  - *api_client
+  - 'static/app/package.json'
+  - 'static/app/utils/api/internalApiRoutes.generated.ts'
 
 # This is the ultimate controller for backend.yml
 backend_any_type: &backend_any_type

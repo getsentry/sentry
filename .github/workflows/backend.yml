@@ -37,6 +37,7 @@ jobs:
     outputs:
       api_docs: ${{ steps.changes.outputs.api_docs }}
       api_client: ${{ steps.changes.outputs.api_client }}
+      api_contracts: ${{ steps.changes.outputs.api_contracts }}
       backend: ${{ steps.changes.outputs.backend_all_without_acceptance }}
       backend_dependencies: ${{ steps.changes.outputs.backend_dependencies }}
       backend_api_urls: ${{ steps.changes.outputs.backend_api_urls }}
@@ -169,6 +170,41 @@ jobs:
 
       - name: Check the packed package on Bun
         run: bun static/packages/api/test/consumers/check.mjs "$SENTRY_API_TARBALL"
+
+  # Checks that the committed internal API types match the ones the internal spec generates.
+  api-contracts:
+    if: needs.files-changed.outputs.api_contracts == 'true'
+    needs: files-changed
+    name: api contracts
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup sentry python env
+        uses: $/.github/actions/setup-sentry
+        with:
+          skip-devservices: 'true'
+
+      - uses: $/.github/actions/setup-node-pnpm
+
+      - name: Configure sentry
+        run: sentry init
+
+      - name: Check the frontend's internal API types are up to date
+        run: make check-internal-api-contracts
+
+      - name: Upload the regenerated types
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: internal-api-routes-${{ github.run_id }}
+          path: static/app/utils/api/internalApiRoutes.generated.ts
+          if-no-files-found: ignore
 
   # Selective testing - only on PRs, determine which tests to run based on coverage data.
   # This job is skipped on push-to-master where the full suite runs instead.
@@ -800,6 +836,7 @@ jobs:
     needs:
       [
         api-client,
+        api-contracts,
         api-docs,
         backend-test,
         backend-migration-tests,
