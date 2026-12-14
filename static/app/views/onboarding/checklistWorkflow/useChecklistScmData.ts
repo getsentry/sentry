@@ -10,7 +10,7 @@ import type {PlatformKey} from 'sentry/types/platform';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-interface DetectedPlatform {
+export interface DetectedPlatform {
   bytes: number;
   confidence: string;
   language: string;
@@ -56,12 +56,22 @@ export type SelectedRepoScan =
       status: 'scanned';
     };
 
-export function useChecklistScmData(selection: RepoSelection | null) {
+export function useChecklistScmData({
+  providerKey,
+  selection,
+}: {
+  providerKey: string | null;
+  selection: RepoSelection | null;
+}) {
   const organization = useOrganization();
   const providers = useScmProviders();
 
+  // A provider can be installed more than once, e.g. for several GitHub orgs.
+  const providerIntegrations = providers.activeIntegrations.filter(
+    integration => integration.provider.key === providerKey
+  );
   const integrationRepoResults = useQueries({
-    queries: providers.activeIntegrations.map(integration =>
+    queries: providerIntegrations.map(integration =>
       apiOptions.as<{repos: IntegrationRepository[]}>()(
         '/organizations/$organizationIdOrSlug/integrations/$integrationId/repos/',
         {
@@ -71,7 +81,7 @@ export function useChecklistScmData(selection: RepoSelection | null) {
       )
     ),
   });
-  const integrationRepos = providers.activeIntegrations.map(
+  const integrationRepos = providerIntegrations.map(
     (integration, index): IntegrationRepos => {
       const result = integrationRepoResults[index];
       return {

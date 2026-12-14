@@ -31,7 +31,12 @@ const linkedRepo = RepositoryFixture({
   provider: {id: 'integrations:github', name: 'GitHub'},
 });
 
+function currentStep(title: string) {
+  return screen.getByRole('region', {name: title});
+}
+
 describe('OnboardingChecklistWorkflow', () => {
+  let reposRequest: jest.Mock;
   let scanRequest: jest.Mock;
 
   beforeEach(() => {
@@ -44,7 +49,7 @@ describe('OnboardingChecklistWorkflow', () => {
       url: '/organizations/org-slug/integrations/',
       body: [githubIntegration],
     });
-    MockApiClient.addMockResponse({
+    reposRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/integrations/7/repos/',
       body: {
         repos: [
@@ -81,7 +86,7 @@ describe('OnboardingChecklistWorkflow', () => {
     MockApiClient.clearMockResponses();
   });
 
-  it('dumps every step in order once the data loads', async () => {
+  it('steps from provider to install, each pick shaping the next step', async () => {
     ProjectsStore.loadInitialData([
       ProjectFixture({id: '1', slug: 'frontend', firstEvent: null}),
       ProjectFixture({
@@ -94,91 +99,116 @@ describe('OnboardingChecklistWorkflow', () => {
 
     render(<OnboardingChecklistWorkflow />);
 
-    const headings = screen.getAllByRole('heading', {level: 2}).map(h => h.textContent);
-    expect(headings).toEqual([
-      '1. Project',
-      '2. Source control',
-      '3. Repo scan',
-      '4. Framework',
-      '5. Products',
-      '6. Install',
-    ]);
+    // 1. Provider. Repos are not loaded until a provider is picked.
+    expect(screen.getByText('Step 1 of 5')).toBeInTheDocument();
+    expect(reposRequest).not.toHaveBeenCalled();
+    await userEvent.click(
+      await within(currentStep('Source control provider')).findByRole('button', {
+        name: 'GitHub (1 connected)',
+      })
+    );
 
-    const project = screen.getByRole('region', {name: 'Project'});
-    expect(
-      within(project).getByText('Picked from 2 projects: backend')
-    ).toBeInTheDocument();
-    expect(
-      within(project).getByRole('button', {name: 'Ranked projects (2)'})
-    ).toHaveAttribute('aria-expanded', 'false');
-
-    const scm = screen.getByRole('region', {name: 'Source control'});
-    expect(
-      await within(scm).findByRole('button', {name: 'Connected (1)'})
-    ).toBeInTheDocument();
-    expect(within(scm).getByText('Repos in example-org (github)')).toBeInTheDocument();
-
-    const scan = screen.getByRole('region', {name: 'Repo scan'});
-    expect(within(scan).getByText('Pick a repo in step 2.')).toBeInTheDocument();
-
-    await userEvent.click(within(scm).getByRole('button', {name: 'Pick a repo (2)'}));
+    // 2. Repo, from the picked provider's integrations.
+    expect(screen.getByText('Step 2 of 5')).toBeInTheDocument();
+    const repoStep = currentStep('Repository');
+    expect(within(repoStep).getByText('Repos in example-org')).toBeInTheDocument();
+    await userEvent.click(
+      await within(repoStep).findByRole('button', {name: 'Pick a repo (2)'})
+    );
     await userEvent.click(screen.getByRole('option', {name: 'web'}));
 
-    expect(await within(scan).findByText('web: 1 detected')).toBeInTheDocument();
-    expect(within(scan).getByText(/"platform": "javascript-react"/)).toBeInTheDocument();
+    // 3. Framework, offered from the scan of the picked repo.
+    expect(screen.getByText('Step 3 of 5')).toBeInTheDocument();
+    const frameworkStep = currentStep('Framework');
+    expect(await within(frameworkStep).findByText('web: 1 detected')).toBeInTheDocument();
     expect(scanRequest).toHaveBeenCalledTimes(1);
-
-    const framework = screen.getByRole('region', {name: 'Framework'});
-    expect(within(framework).getByText(/"source": "repo scan"/)).toBeInTheDocument();
     expect(
-      within(framework).getByText(
-        'Would set the platform of backend to javascript-react.'
+      within(frameworkStep).getByRole('button', {name: /^Pick from \d+ frameworks$/})
+    ).toBeInTheDocument();
+    await userEvent.click(within(frameworkStep).getByRole('button', {name: 'React'}));
+
+    // 4. Products the framework supports. Error monitoring cannot be unticked.
+    expect(screen.getByText('Step 4 of 5')).toBeInTheDocument();
+    const productsStep = currentStep('Products');
+    const errorMonitoring = within(productsStep).getByRole('checkbox', {
+      name: 'error-monitoring',
+    });
+    expect(errorMonitoring).toBeChecked();
+    expect(errorMonitoring).toBeDisabled();
+    await userEvent.click(
+      within(productsStep).getByRole('checkbox', {name: 'session-replay'})
+    );
+    await userEvent.click(within(productsStep).getByRole('button', {name: 'Submit'}));
+
+    // 5. Install, for the project and products picked along the way.
+    expect(screen.getByText('Step 5 of 5')).toBeInTheDocument();
+    const installStep = currentStep('Install');
+    expect(
+      within(installStep).getByText(
+        'Would use backend and set its platform to javascript-react.'
       )
     ).toBeInTheDocument();
-
-    const products = screen.getByRole('region', {name: 'Products'});
-    expect(within(products).getByText(/"session-replay"/)).toBeInTheDocument();
-    expect(within(products).getByText(/"user-feedback"/)).toBeInTheDocument();
-
-    const install = screen.getByRole('region', {name: 'Install'});
-    expect(within(install).getByText(/sntryh_\*\*\*\*/)).toBeInTheDocument();
+    expect(within(installStep).getByText(/"user-feedback"/)).toBeInTheDocument();
+    expect(within(installStep).queryByText(/"session-replay"/)).not.toBeInTheDocument();
+    expect(within(installStep).getByText(/sntryh_\*\*\*\*/)).toBeInTheDocument();
     expect(
-      within(install).getByText('curl https://cli.sentry.dev/install/[token] | bash')
+      within(installStep).getByText('curl https://cli.sentry.dev/install/[token] | bash')
     ).toBeInTheDocument();
     expect(
-      await within(install).findByRole('button', {name: /^React docs \(\d+ sections\)$/})
+      await within(installStep).findByRole('button', {
+        name: /^React docs \(\d+ sections\)$/,
+      })
     ).toBeInTheDocument();
   });
 
-  it('does not scan a repo that is not linked to Sentry', async () => {
+  it('goes back to change the repo and does not scan one that is not linked', async () => {
     ProjectsStore.loadInitialData([ProjectFixture()]);
 
     render(<OnboardingChecklistWorkflow />);
 
-    const scm = screen.getByRole('region', {name: 'Source control'});
     await userEvent.click(
-      await within(scm).findByRole('button', {name: 'Pick a repo (2)'})
+      await screen.findByRole('button', {name: 'GitHub (1 connected)'})
+    );
+    await userEvent.click(await screen.findByRole('button', {name: 'Pick a repo (2)'}));
+    await userEvent.click(screen.getByRole('option', {name: 'web'}));
+    expect(await screen.findByText('web: 1 detected')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Back'}));
+    const repoStep = currentStep('Repository');
+    await userEvent.click(
+      within(repoStep).getByRole('button', {name: 'example-org/web'})
     );
     await userEvent.click(screen.getByRole('option', {name: 'api'}));
 
-    const scan = screen.getByRole('region', {name: 'Repo scan'});
+    const frameworkStep = currentStep('Framework');
     expect(
-      await within(scan).findByText(
+      await within(frameworkStep).findByText(
         'api is not linked to Sentry yet. Linking it is a write, so it is not scanned here.'
       )
     ).toBeInTheDocument();
-    expect(scanRequest).not.toHaveBeenCalled();
+    expect(
+      within(frameworkStep).queryByText('Detected in the repo')
+    ).not.toBeInTheDocument();
+    expect(scanRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('plans a new project when the organization has none', () => {
-    ProjectsStore.loadInitialData([]);
+  it('skips the repo step when going on without source control', async () => {
+    ProjectsStore.loadInitialData([ProjectFixture()]);
 
     render(<OnboardingChecklistWorkflow />);
 
-    const project = screen.getByRole('region', {name: 'Project'});
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Continue without source control'})
+    );
+    expect(screen.getByText('Step 3 of 5')).toBeInTheDocument();
     expect(
-      within(project).getByText('No projects. Would create one with:')
+      within(currentStep('Framework')).getByText(
+        'No repo picked, so nothing was scanned.'
+      )
     ).toBeInTheDocument();
-    expect(within(project).getByText(/"platform": "other"/)).toBeInTheDocument();
+    expect(reposRequest).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Back'}));
+    expect(screen.getByText('Step 1 of 5')).toBeInTheDocument();
   });
 });
