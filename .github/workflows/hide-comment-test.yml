@@ -1,0 +1,43 @@
+name: hide-comment-test
+# [DO NOT MERGE] checks that the workflow token can hide a comment with the same
+# permissions as the API findings comment job, before the comment script relies on it
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  hide-comment:
+    name: Hide a comment with the workflow token
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # the same scopes the API findings comment job has
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const {data: comment} = await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number: context.payload.pull_request.number,
+              body: `hide test for ${context.payload.pull_request.head.sha}, this comment should end up hidden`,
+            });
+            core.info(`Posted ${comment.id} (${comment.node_id}).`);
+            await github.graphql(
+              `mutation($id: ID!) {
+                minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { clientMutationId }
+              }`,
+              {id: comment.node_id}
+            );
+            const {node} = await github.graphql(
+              `query($id: ID!) { node(id: $id) { ... on IssueComment { isMinimized minimizedReason } } }`,
+              {id: comment.node_id}
+            );
+            core.info(`isMinimized=${node.isMinimized} minimizedReason=${node.minimizedReason}`);
+            if (!node.isMinimized) {
+              core.setFailed('The workflow token could not hide the comment.');
+            }
