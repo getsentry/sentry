@@ -464,7 +464,7 @@ const security = {
           value: 'TRUE',
           description:
             'A lookup keyword takes request.user.id, a member or object user id, a nullable foreign key, or an optional parameter that can be None, with no None check, so None silently matches rows where the column IS NULL.',
-          severity: 'warn',
+          severity: 'error',
           report:
             "`filter(field=None)` matches rows where the column is NULL. Decide what None means here: no rows (check for None first, or use `owned_by_acting_user()` for the caller's own rows), no filter (leave the lookup out), or NULL rows (pass None or use `__isnull=True`). See src/AGENTS.md, Request Principals.",
         },
@@ -485,7 +485,7 @@ const security = {
           value: 'TRUE',
           description:
             'A caller-supplied secret and the expected secret are compared with == or !=, directly or after hashing one side.',
-          severity: 'warn',
+          severity: 'error',
           report:
             'Secrets supplied in a request should be compared with `constant_time_compare` or `hmac.compare_digest`. This file compares one with `==` or `!=`.',
         },
@@ -506,7 +506,7 @@ const security = {
           value: 'TRUE',
           description:
             'A write method that changes shared organization, project, team, or member data is reachable with only read scopes or without authentication, and the file shows no compensating check.',
-          severity: 'warn',
+          severity: 'error',
           report:
             "Write methods that change shared data should require write or admin scopes, or have an explicit permission check. This file lets read-only or unauthenticated callers use one. If that's intended, add a comment explaining why.",
         },
@@ -527,7 +527,7 @@ const security = {
           value: 'TRUE',
           description:
             'A credential value, or the whole incoming request body, headers, or parsed payload, reaches one of those sinks. Formatting a dict that contains a token, such as an OAuth token response, counts.',
-          severity: 'warn',
+          severity: 'error',
           report:
             "Credentials and whole request payloads shouldn't be sent to logs, metrics, spans, or error reports. This file sends one of them. Log an ID or a redacted value instead.",
         },
@@ -546,7 +546,7 @@ const security = {
           value: 'TRUE',
           description:
             'A user- or customer-supplied URL or host reaches requests.get, requests.post, a requests session, urllib.request.urlopen, httpx, or urllib3 without safe_urlopen, build_session, or an is_safe_hostname check.',
-          severity: 'warn',
+          severity: 'error',
           report:
             'Customer-supplied URLs should be fetched with `sentry.http.safe_urlopen` or a session from `build_session`. This file fetches one with a plain HTTP client.',
         },
@@ -565,7 +565,7 @@ const security = {
           value: 'TRUE',
           description:
             'A redirect target comes from request parameters, headers, or cookies and is not validated against allowed hosts before the redirect.',
-          severity: 'warn',
+          severity: 'error',
           report:
             'Redirects to URLs taken from the request should be checked with `url_has_allowed_host_and_scheme` or `is_valid_redirect`. This file redirects to one without that check.',
         },
@@ -586,7 +586,7 @@ const security = {
           value: 'TRUE',
           description:
             'A value that is not a constant or allowlisted identifier is formatted into the SQL text itself before it runs.',
-          severity: 'warn',
+          severity: 'error',
           report:
             'Values in raw SQL should be passed as query parameters, and table or column names allowlisted. This file formats a value into the SQL text.',
         },
@@ -605,7 +605,7 @@ const security = {
           value: 'TRUE',
           description:
             'User-supplied or database content reaches mark_safe, SafeString, Markup, a format_html format string, or an unescaped template output without escaping first.',
-          severity: 'warn',
+          severity: 'error',
           report:
             "User content should be escaped before it's marked safe, or passed as an argument to `format_html`. This file marks user content as safe HTML.",
         },
@@ -624,7 +624,7 @@ const security = {
           value: 'TRUE',
           description:
             'A value that grants access or proves identity is generated with the random module instead of secrets or os.urandom.',
-          severity: 'warn',
+          severity: 'error',
           report:
             'Tokens, codes, and passwords should be generated with the `secrets` module. This file generates one with the `random` module.',
         },
@@ -789,7 +789,7 @@ const orgCiGuardrails = {
           value: 'TRUE',
           description:
             'The endpoint is a GET that returns repository or source-control content reachable by an org:ci token (its GET scope_map lists "org:ci", or it uses OrganizationIntegrationsLoosePermission, OrganizationCodeMappingsBulkPermission, OrganizationReleasePermission, or ProjectReleasePermission), and no comment or docstring explains that this org:ci access is intentional.',
-          severity: 'warn',
+          severity: 'error',
           report:
             'The `org:ci` scope is for CI automation (releases and artifact uploads), not for reading repository contents. An endpoint in this file returns source-control data but is reachable by an `org:ci` token, with no comment marking it as intentional. Find the endpoint whose permission grants `org:ci` and either use a permission class whose GET scope omits `org:ci` (for example `OrganizationIntegrationsPermission`), reject `org:ci` tokens explicitly, or add a comment on it explaining why the access is intended.',
         },
