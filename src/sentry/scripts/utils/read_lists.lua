@@ -1,6 +1,4 @@
--- Read several lists in one step, so no write lands between the reads.
--- KEYS: the lists to read.
--- Returns each list's items, in KEYS order. On redis-cluster all keys must share a hash slot.
+-- Read all KEYS in one step.
 assert(#KEYS >= 1, "provide at least one list to read")
 
 local lists = {}

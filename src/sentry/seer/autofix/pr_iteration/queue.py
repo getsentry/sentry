@@ -19,8 +19,7 @@ move_list_items_to_front = load_redis_script("utils/move_list_items_to_front.lua
 read_lists = load_redis_script("utils/read_lists.lua")
 
 _QUEUE_TTL_SECONDS = 60 * 60 * 24
-# As long as the consume task's processing deadline: Seer has the feedback, or
-# the task is gone, by then. Each drain restarts it for the whole list.
+# Matches the consume task's processing deadline.
 _IN_FLIGHT_TTL_SECONDS = 60
 _REDIS_CLUSTER = "default"
 
@@ -31,8 +30,7 @@ class QueuedAutofixFeedback(BaseModel):
     feedback: Feedback
     referrer: AutofixReferrer
     actor_user_id: int | None = None
-    # The exact string read from Redis, so the item can be removed from a list
-    # by value. Re-serializing may not match it byte for byte.
+    # The exact Redis string: LREM matches by value, and re-serializing may differ.
     _raw: str | None = PrivateAttr(default=None)
 
 
@@ -41,8 +39,7 @@ def _feedback_queue_key(run_id: int) -> str:
 
 
 def _in_flight_key(run_id: int) -> str:
-    # The hash tag puts this key in the queue key's cluster slot, so one script
-    # can move items between them.
+    # The hash tag puts this key in the queue key's cluster slot, for the Lua scripts.
     return f"{{{_feedback_queue_key(run_id)}}}:inflight"
 
 
@@ -104,11 +101,7 @@ def enqueue_autofix_feedback(
 
 
 def requeue_autofix_feedback(run_id: int, items: Sequence[QueuedAutofixFeedback]) -> None:
-    """Move popped items from the in-flight list back to the front of the queue.
-
-    They keep their original order. The move is one script, so a poll never
-    sees the items in neither list.
-    """
+    """Move popped items back to the front of the queue, in their original order."""
     if not items:
         return
 
@@ -191,22 +184,14 @@ def peek_queued_autofix_feedback(run_id: int) -> list[QueuedAutofixFeedback]:
 
 
 def peek_in_flight_autofix_feedback(run_id: int) -> list[QueuedAutofixFeedback]:
-    """Feedback popped by a drain that Seer may not have recorded yet.
-
-    For display only. Nothing consumes this list, so feedback in it can't run twice.
-    """
+    """Popped feedback that Seer may not have recorded yet. For display only."""
     return _read_list(_in_flight_key(run_id))
 
 
 def peek_queued_and_in_flight_autofix_feedback(
     run_id: int,
 ) -> tuple[list[QueuedAutofixFeedback], list[QueuedAutofixFeedback]]:
-    """Read the queue and the in-flight list, in that order, in one step.
-
-    Items move both ways between the two lists: a drain moves them to the
-    in-flight list, and a requeue moves them back. Two separate reads can miss
-    an item that moves between them, whichever order they run in.
-    """
+    """Read both lists in one step, so an item moving between them isn't missed."""
     queued, in_flight = read_lists(
         [_feedback_queue_key(run_id), _in_flight_key(run_id)],
         [],
@@ -216,17 +201,9 @@ def peek_queued_and_in_flight_autofix_feedback(
 
 
 def pop_queued_autofix_feedback(run_id: int) -> list[QueuedAutofixFeedback]:
-    """Drain the queue, moving its items to the in-flight list for the UI.
+    """Drain the queue into the in-flight list, which the UI shows until Seer has the items.
 
-    Without that list, feedback is in neither the queue nor a Seer block between
-    this pop and Seer recording the iteration. A poll landing there sees an idle
-    run with nothing queued, so the UI hides the item and slows its polling.
-
-    The move is one script, so a poll never sees the items in neither list. Once
-    Seer has an item, the UI state stops showing it (see ``ui_state``). Items
-    that won't reach Seer must be taken off with
-    ``release_in_flight_autofix_feedback``, or put back on the queue with
-    ``requeue_autofix_feedback``; the rest are left to expire.
+    Release or requeue any item that won't reach Seer. The rest expire.
     """
     client = redis_clusters.get(_REDIS_CLUSTER)
     raw_items = drain_list_into(
@@ -239,15 +216,7 @@ def pop_queued_autofix_feedback(run_id: int) -> list[QueuedAutofixFeedback]:
 
 
 def release_in_flight_autofix_feedback(run_id: int, items: Sequence[QueuedAutofixFeedback]) -> None:
-    """Take drained feedback that won't reach Seer off the in-flight list.
-
-    The UI shows in-flight items that no Seer block has, so without this a
-    dropped item stays "queued" until the list expires, and every later drain
-    restarts that clock. Removes one copy per item, by its exact Redis value.
-
-    Display only, so a failure is logged rather than raised: it must not fail
-    the drain or replace the error the drain is already handling.
-    """
+    """Stop showing popped feedback that won't reach Seer. Display only, so never raises."""
     if not items:
         return
 

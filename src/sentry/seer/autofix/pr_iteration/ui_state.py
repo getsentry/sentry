@@ -37,11 +37,9 @@ from sentry.seer.models.run import SeerRun
 
 
 def _feedback_key(feedback: Feedback) -> tuple[str, str]:
-    # Paired with the type because ids from different sources can collide.
     source = feedback.source
     if isinstance(source, CheckSuiteFeedbackSource):
-        # A re-run keeps the suite id, so an earlier attempt in a block must not
-        # hide it. Same attempt key as the consume dedupe.
+        # A re-run keeps the suite id, so key on the attempt.
         return (source.type, str(source.check_suite_attempt_key()))
     return (source.type, feedback.feedback_id)
 
@@ -51,12 +49,7 @@ def _in_flight_items(
     in_flight: Sequence[QueuedAutofixFeedback],
     queued_items: Sequence[QueuedAutofixFeedback],
 ) -> list[QueuedAutofixFeedback]:
-    """Drained feedback that this response would otherwise show nowhere.
-
-    ``state`` was read from Seer before Redis, so a drain can finish between the
-    two reads. Showing the in-flight copy keeps the item on screen; anything
-    already in the queue or a block is skipped so it isn't shown twice.
-    """
+    """In-flight feedback that isn't already in the queue or a Seer block."""
     if not in_flight:
         return []
 
@@ -73,8 +66,6 @@ def get_pr_iteration_state_fields(
 
     ``run`` is the run's SeerRun row, or None for a legacy run that has none.
     """
-    # One read for both lists: a drain or a requeue moving items between them
-    # can't land between two reads and hide an item from this poll.
     queued_items, in_flight = peek_queued_and_in_flight_autofix_feedback(state.run_id)
 
     missing_perms = get_blocked_pr_iteration_permissions(
