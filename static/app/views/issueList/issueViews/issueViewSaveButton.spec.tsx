@@ -196,6 +196,56 @@ describe('IssueViewSaveButton', () => {
     );
   });
 
+  it.each([
+    {sort: '&sort=freq&sort=new', expected: IssueSortOptions.FREQ},
+    {sort: '', expected: IssueSortOptions.USER},
+  ])(
+    'saves the copied filters with sort parameters "$sort"',
+    async ({sort, expected}) => {
+      PageFiltersStore.onInitializeUrlState(defaultPageFilters);
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/group-search-views/100/',
+        body: {...mockGroupSearchView, querySort: IssueSortOptions.USER},
+      });
+      const filters = {
+        projects: [42, 51],
+        environments: ['qa', 'dev+test'],
+        query: 'is:ignored',
+        querySort: expected,
+        timeFilters: {period: '24h', utc: null, start: null, end: null},
+      };
+      const updateView = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/group-search-views/100/',
+        method: 'PUT',
+        body: {...mockGroupSearchView, ...filters},
+      });
+
+      render(<IssueViewSaveButton {...defaultProps} />, {
+        organization,
+        initialRouterConfig: {
+          ...initialRouterConfigView,
+          location: {
+            pathname:
+              '/organizations/org-slug/issues/views/100/?project=42&project=bad&project=51' +
+              '&environment=qa&environment=dev%2Btest&statsPeriod=24h' +
+              `&query=is%3Aignored&query=other${sort}`,
+          },
+        },
+      });
+
+      await screen.findByTestId('save-button-unsaved');
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      await waitFor(() => {
+        expect(updateView).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({data: {...filters, name: mockGroupSearchView.name}})
+        );
+      });
+      expect(await screen.findByTestId('save-button')).toBeInTheDocument();
+    }
+  );
+
   it('can save as a new view when user has no edit access', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/group-search-views/100/',
