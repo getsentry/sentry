@@ -91,7 +91,6 @@ type OnboardingConfig =
       moduleName: ModulesWithOnboarding;
       // Single-module onboarding: shows ModulesOnboardingPanel
       type: 'module';
-      // Skips onboarding when ANY of the listed project flags are set
       requiredProjectFlags?: ProjectTelemetryFlag[];
     }
   | {
