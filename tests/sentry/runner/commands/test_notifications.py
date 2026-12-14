@@ -71,7 +71,43 @@ class NotificationsSendTest(CliTestCase):
         rv = self.invoke("send", "discord", "-o", self.organization.slug, "-i", "Nope")
 
         assert rv.exit_code == 1
-        assert "Discord integration 'Nope' not found!" in rv.output
+        assert "Discord integration 'Nope' not found! Available: 'Debug Server'." in rv.output
+
+    @mock.patch(NOTIFY_TARGET, return_value=SendSuccessResult())
+    def test_integration_lookup_is_scoped_to_organization(
+        self, mock_notify_target: mock.MagicMock
+    ) -> None:
+        other_integration = self.create_integration(
+            organization=self.create_organization(),
+            provider="discord",
+            name="Debug Server",
+            external_id="4321",
+        )
+
+        rv = self.invoke(*self.discord_args)
+
+        assert rv.exit_code == 0, rv.output
+        target = mock_notify_target.call_args.kwargs["target"]
+        assert target.integration_id == self.integration.id != other_integration.id
+
+    def test_unknown_source_exits_non_zero(self) -> None:
+        rv = self.invoke(*self.discord_args, "-s", "not-a-source")
+
+        assert rv.exit_code == 1
+        assert "Unknown source 'not-a-source'" in rv.output
+
+    def test_missing_channel_exits_non_zero(self) -> None:
+        rv = self.invoke("send", "discord", "-o", self.organization.slug, "-i", "Debug Server")
+
+        assert rv.exit_code == 1
+        assert "requires a Discord channel ID. Provide it with `-c`" in rv.output
+        assert "`discord.debug-channel`" in rv.output
+
+    def test_slack_requires_organization(self) -> None:
+        rv = self.invoke("send", "slack")
+
+        assert rv.exit_code == 2
+        assert "Missing option '-o'" in rv.output
 
     def test_msteams_exits_non_zero(self) -> None:
         rv = self.invoke("send", "msteams")
