@@ -893,14 +893,6 @@ class TestIsAgenticTriageScheduledForOrg(AgenticTriageFixtures, TestCase):
             assert is_agentic_triage_scheduled_for_org(with_prior_run) is True
             assert is_agentic_triage_scheduled_for_org(without_prior_run) is False
 
-    def test_caches_result(self) -> None:
-        org = self.create_organization()
-
-        with self.feature("organizations:seat-based-seer-enabled"):
-            assert is_agentic_triage_scheduled_for_org(org) is True
-
-        assert is_agentic_triage_scheduled_for_org(org) is True
-
 
 @override_settings(SENTRY_SELF_HOSTED=False)
 @django_db_all
