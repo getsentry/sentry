@@ -62,6 +62,7 @@ from sentry.notifications.notifications.activity.resolved_in_release import (
 from sentry.notifications.notifications.activity.unassigned import UnassignedActivityNotification
 from sentry.notifications.notifications.activity.unresolved import UnresolvedActivityNotification
 from sentry.notifications.notifications.base import BaseNotification
+from sentry.notifications.platform.threading import INBOX_GROUP_THREAD_KEY
 from sentry.notifications.platform.types import SLACK_PROVIDERS, NotificationSource
 from sentry.notifications.utils.open_period import open_period_start_for_group
 from sentry.silo.base import SiloMode
@@ -255,12 +256,13 @@ class SlackService:
                 )
 
         # Also query platform threads for issue alerts sent via notification platform.
+        # Inbox DM threads share the issue's key type and object, but aren't issue alert threads.
         platform_threads = NotificationThread.objects.filter(
             object_type=NotificationThreadObjectType.GROUP,
             object_id=group.id,
             key_type=NotificationSource.ISSUE.value,
             provider_key__in=SLACK_PROVIDERS,
-        )
+        ).exclude(key_data__has_key=INBOX_GROUP_THREAD_KEY)
         if use_open_period_start:
             # The platform thread key stores the open period start as an ISO string
             platform_threads = platform_threads.filter(

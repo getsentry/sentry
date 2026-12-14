@@ -25,7 +25,7 @@ from sentry.models.pullrequest import parse_pull_request_url
 from sentry.models.team import TeamStatus
 from sentry.notifications.models.notificationthread import NotificationThreadObjectType
 from sentry.notifications.platform.templates.activity.base import build_activity_notification_data
-from sentry.notifications.platform.threading import ThreadKey
+from sentry.notifications.platform.threading import INBOX_GROUP_THREAD_KEY, ThreadKey
 from sentry.notifications.platform.types import NotificationSource
 from sentry.notifications.types import NotificationSettingEnum
 
@@ -116,7 +116,7 @@ class IssueItemType(InboxItemType[Group]):
     def get_thread_key(cls, *, subject: Group) -> ThreadKey:
         return ThreadKey(
             key_type=NotificationSource.ISSUE,
-            key_data={"inbox_group_id": subject.id},
+            key_data={INBOX_GROUP_THREAD_KEY: subject.id},
             object_type=NotificationThreadObjectType.GROUP,
             object_id=subject.id,
         )
