@@ -88,6 +88,16 @@
     {% include "sentry/partial/alerts.html" %}
     {% endblock %}
 
+    {% script %}
+    <script>
+      document.querySelectorAll('.messages-container .alert .close').forEach(function (closeLink) {
+        closeLink.addEventListener('click', function () {
+          closeLink.closest('.alert').remove();
+        });
+      });
+    </script>
+    {% endscript %}
+
     <div class="container">
       <div class="content">
         {% block content %}{% endblock %}
