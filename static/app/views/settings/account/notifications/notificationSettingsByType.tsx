@@ -451,7 +451,9 @@ export function NotificationSettingsByType({notificationType}: Props) {
       },
     });
 
-  const isInboxCategoryOn = (type: string) => initialTopOptionData[type] !== 'never';
+  const assignmentRecipients = INBOX_ASSIGNMENT_RECIPIENTS.map(({value}) => value).filter(
+    value => initialTopOptionData[value] !== 'never'
+  );
 
   // Saves only the recipients that changed, so an untouched one keeps following its
   // default.
@@ -460,7 +462,8 @@ export function NotificationSettingsByType({notificationType}: Props) {
       Promise.all(
         INBOX_ASSIGNMENT_RECIPIENTS.filter(
           ({value}) =>
-            data.assignmentRecipients.includes(value) !== isInboxCategoryOn(value)
+            data.assignmentRecipients.includes(value) !==
+            assignmentRecipients.includes(value)
         ).map(({value}) =>
           fetchMutation<NotificationOptionsObject>({
             method: 'PUT',
@@ -528,9 +531,7 @@ export function NotificationSettingsByType({notificationType}: Props) {
                   key={field.name}
                   name="assignmentRecipients"
                   schema={assignmentRecipientsSchema}
-                  initialValue={INBOX_ASSIGNMENT_RECIPIENTS.filter(({value}) =>
-                    isInboxCategoryOn(value)
-                  ).map(({value}) => value)}
+                  initialValue={assignmentRecipients}
                   mutationOptions={assignmentRecipientsMutationOptions}
                 >
                   {fieldApi => (
