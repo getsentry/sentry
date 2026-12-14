@@ -103,16 +103,9 @@ export interface AskSeerStartResponse {
  * Session data returned from the /search-agent/state/ endpoint.
  */
 interface AskSeerSession<T extends QueryTokensProps> {
-  completed_steps: AskSeerStep[];
-  created_at: string;
-  current_step: AskSeerStep | null;
-  natural_language_query: string;
-  org_id: number;
-  org_slug: string;
-  run_id: number;
   status: 'processing' | 'completed' | 'error';
-  strategy: string;
-  updated_at: string;
+  completed_steps?: AskSeerStep[];
+  current_step?: AskSeerStep | null;
   final_query?: string | null;
   final_response?: T | null;
   unsupported_reason?: string | null;
