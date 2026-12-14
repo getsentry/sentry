@@ -193,6 +193,7 @@ class ServiceAccountReplicationTest(TestCase):
         assert replica.scope_list == ["org:read", "project:read"]
         assert replica.is_active
         assert not replica.all_projects
+        assert replica.account_date_added == self.service_account.date_added
         assert self.get_replica_project_ids() == {project.id for project in self.projects}
 
     def test_update_replicates(self) -> None:
@@ -204,6 +205,19 @@ class ServiceAccountReplicationTest(TestCase):
         assert not replica.is_active
         assert replica.scope_list == ["org:read"]
         assert replica.all_projects
+
+    def test_update_copies_the_date_to_an_existing_replica(self) -> None:
+        # As for replicas the migration gave its own time, until the backfill rewrites them.
+        with assume_test_silo_mode(SiloMode.CELL):
+            ServiceAccountReplica.objects.filter(service_account_id=self.service_account_id).update(
+                account_date_added=timezone.now() + timedelta(days=1)
+            )
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            self.service_account.update(name="renamed")
+
+        replica = self.get_replica()
+        assert replica is not None
+        assert replica.account_date_added == self.service_account.date_added
 
     def test_project_link_changes_replicate(self) -> None:
         new_project = self.create_project(organization=self.organization)
