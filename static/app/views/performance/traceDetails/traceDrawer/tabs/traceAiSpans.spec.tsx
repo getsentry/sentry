@@ -11,7 +11,7 @@ import {
   makeEAPTrace,
 } from 'sentry/views/performance/traceDetails/traceModels/traceTreeTestUtils';
 
-import {TraceAiSpans} from './traceAiSpans';
+import {AiSpansSplitView, TraceAiSpans} from './traceAiSpans';
 
 function makeAiNodes(ids: string[]): AITraceSpanNode[] {
   const tree = TraceTree.FromTrace(
@@ -37,36 +37,42 @@ function makeAiNodes(ids: string[]): AITraceSpanNode[] {
   );
 }
 
+const organization = OrganizationFixture();
+const originalUrl = window.location.href;
+
+beforeEach(() => {
+  Element.prototype.scrollTo = jest.fn();
+  Element.prototype.scrollIntoView = jest.fn();
+  MockApiClient.clearMockResponses();
+  MockApiClient.addMockResponse({
+    url: `/organizations/${organization.slug}/trace/trace-id/`,
+    body: [],
+  });
+  MockApiClient.addMockResponse({
+    url: `/organizations/${organization.slug}/projects/`,
+    body: [],
+  });
+  MockApiClient.addMockResponse({
+    url: `/organizations/${organization.slug}/events/`,
+    body: {data: []},
+  });
+  MockApiClient.addMockResponse({
+    url: `/organizations/${organization.slug}/trace-items/attributes/`,
+    body: [],
+  });
+});
+
+afterEach(() => {
+  window.history.replaceState({}, '', originalUrl);
+});
+
 describe('TraceAiSpans', () => {
-  const organization = OrganizationFixture();
   const initialRouterConfig = {
     location: {
       pathname: '/performance/trace/trace-id/',
       query: {tab: 'ai-spans', node: ['span-first-agent', 'txn-root']},
     },
   };
-
-  beforeEach(() => {
-    Element.prototype.scrollTo = jest.fn();
-    Element.prototype.scrollIntoView = jest.fn();
-    MockApiClient.clearMockResponses();
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/trace/trace-id/`,
-      body: [],
-    });
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/projects/`,
-      body: [],
-    });
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/events/`,
-      body: {data: []},
-    });
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/trace-items/attributes/`,
-      body: [],
-    });
-  });
 
   it('links to the waterfall tab of the current trace when rendered', () => {
     render(
@@ -101,5 +107,85 @@ describe('TraceAiSpans', () => {
     await waitFor(() => expect(router.location.query.node).toBe('span-second-agent'));
     expect(router.location.query.tab).toBe('ai-spans');
     expect(router.historyAction).toBe('REPLACE');
+  });
+
+  it('scrolls to the span selected in the URL when rendered', () => {
+    window.history.replaceState({}, '', '/?node=span-second-agent');
+    const scrollIntoView = jest.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+
+    render(
+      <TraceAiSpans
+        traceSlug="trace-id"
+        nodes={makeAiNodes(['first-agent', 'second-agent'])}
+        isLoading={false}
+        error={false}
+      />,
+      {organization, initialRouterConfig}
+    );
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.contexts[0]).toContainElement(
+      screen.getByRole('button', {name: /^second-agent/})
+    );
+  });
+
+  it('does not scroll when the URL selects no AI span', () => {
+    window.history.replaceState({}, '', '/?node=txn-root');
+    const scrollIntoView = jest.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+
+    render(
+      <TraceAiSpans
+        traceSlug="trace-id"
+        nodes={makeAiNodes(['first-agent', 'second-agent'])}
+        isLoading={false}
+        error={false}
+      />,
+      {organization, initialRouterConfig}
+    );
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+});
+
+describe('AiSpansSplitView', () => {
+  beforeEach(() => {
+    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+  });
+
+  it('scrolls to the span selected in the URL when rendered', () => {
+    window.history.replaceState({}, '', '/?node=span-second-agent');
+    const scrollIntoView = jest.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+
+    render(
+      <AiSpansSplitView
+        traceSlug="trace-id"
+        nodes={makeAiNodes(['first-agent', 'second-agent'])}
+      />,
+      {organization}
+    );
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.contexts[0]).toContainElement(
+      screen.getByRole('button', {name: /^second-agent/})
+    );
+  });
+
+  it('does not scroll when the URL selects no AI span', () => {
+    window.history.replaceState({}, '', '/?node=txn-root');
+    const scrollIntoView = jest.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+
+    render(
+      <AiSpansSplitView
+        traceSlug="trace-id"
+        nodes={makeAiNodes(['first-agent', 'second-agent'])}
+      />,
+      {organization}
+    );
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
