@@ -882,7 +882,8 @@ def _load_json(path: str) -> Any:
     try:
         with open(path, "rb") as fp:
             return json.load(fp)
-    except json.JSONDecodeError as e:
+    # ValueError covers JSONDecodeError and invalid UTF-8; deep nesting raises RecursionError.
+    except (ValueError, RecursionError) as e:
         logger.debug("File failed to load as JSON: %s", path)
         raise BadDif("Invalid JSON: %s" % e)
 

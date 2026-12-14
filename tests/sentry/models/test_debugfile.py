@@ -1014,6 +1014,21 @@ def test_wasm_source_map_index_map_rejected(tmp_path: Path) -> None:
         _detect_json_file(tmp_path, content, debug_id="bda18fd8-5d4a-4eb8-9302-2d6bfad846b1")
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(b'{"version": 3, "mappings": "\xff"}', id="invalid utf-8"),
+        pytest.param(b'{"a": ' + b"[" * 200_000 + b"]" * 200_000 + b"}", id="deep nesting"),
+    ],
+)
+def test_json_debug_file_unreadable_is_bad_dif(tmp_path: Path, content: bytes) -> None:
+    path = tmp_path / "main.wasm.map"
+    path.write_bytes(content)
+
+    with pytest.raises(BadDif, match="Invalid JSON"):
+        detect_dif_from_path(str(path), name="main.wasm.map", debug_id=None)
+
+
 def test_wasm_source_map_missing_debug_id(tmp_path: Path) -> None:
     with pytest.raises(BadDif, match="Missing debug_id for wasmsourcemap"):
         _detect_json_file(tmp_path, WASM_SOURCE_MAP, debug_id=None)
