@@ -77,6 +77,17 @@ const marked = {id: 99, body: '<!-- NEW_API_FINDINGS -->\nold'};
 const FIXED_MARKER = '<!-- NEW_API_FINDINGS_FIXED -->';
 const PING_MARKER = '<!-- NEW_API_FINDINGS_PING -->';
 
+// the state each tool's section marker records, so tests don't depend on the wording
+function sectionStates(body: string): Record<string, string> {
+  const states: Record<string, string> = {};
+  for (const match of body.matchAll(/<!-- FINDINGS:([a-z0-9-]+) state=([a-z]+)/g)) {
+    states[match[1]!] = match[2]!;
+  }
+  return states;
+}
+
+const ALL_CLEAN = {[Tool.FLAKE8]: 'clean', [Tool.SCHEMA_DIFF]: 'clean'};
+
 function writeFindings(findings: unknown): string {
   const findingsPath = join(mkdtempSync(join(tmpdir(), 'api-findings-')), 'out.json');
   writeFileSync(findingsPath, JSON.stringify(findings));
@@ -338,7 +349,7 @@ describe('syncNewApiFindingsComment', () => {
 
     const calls = await run(writeFindings([]), {comments: [failed]});
 
-    assert.ok(calls.update[0]!.body!.includes('No new API findings left'));
+    assert.deepEqual(sectionStates(calls.update[0]!.body!), ALL_CLEAN);
     assert.equal(calls.update[0]!.body!.includes(FIXED_MARKER), false);
   });
 
@@ -506,7 +517,7 @@ describe('syncNewApiFindingsComment', () => {
     });
 
     assert.deepEqual(flake8Clean, {create: [], update: [], hide: []});
-    assert.ok(schemaDiffClean.update[0]!.body!.includes('No new API findings left'));
+    assert.deepEqual(sectionStates(schemaDiffClean.update[0]!.body!), ALL_CLEAN);
   });
 
   it('shows the findings next to a section whose check failed', async () => {
@@ -521,7 +532,7 @@ describe('syncNewApiFindingsComment', () => {
 
     const body = calls.update[0]!.body!;
     assert.ok(body.includes('example.py#L12)'));
-    assert.ok(body.includes("couldn't run the breaking API change check"));
+    assert.equal(sectionStates(body)[Tool.SCHEMA_DIFF], 'failed');
     assert.equal(body.includes('<!-- NEW_API_FINDINGS_FAILED -->'), false);
   });
 
@@ -551,17 +562,13 @@ describe('syncNewApiFindingsComment', () => {
   it("shows a tool that hasn't reported on the head commit as running", async () => {
     const calls = await run(writeFindings([FINDING]), {toolsDone: []});
 
-    assert.ok(
-      calls.create[0]!.body!.includes(
-        "⚠️ **schema-diff** - hasn't reported on `deadbee` yet"
-      )
-    );
+    assert.equal(sectionStates(calls.create[0]!.body!)[Tool.SCHEMA_DIFF], 'running');
   });
 
   it('shows a tool that found nothing before the comment existed as clean', async () => {
     const calls = await run(writeFindings([FINDING]), {toolsDone: [Tool.SCHEMA_DIFF]});
 
-    assert.ok(calls.create[0]!.body!.includes('✅ **schema-diff** - no new findings'));
+    assert.equal(sectionStates(calls.create[0]!.body!)[Tool.SCHEMA_DIFF], 'clean');
   });
 
   it('resolves only once every tool reports on the new commit', async () => {
@@ -575,10 +582,7 @@ describe('syncNewApiFindingsComment', () => {
       tool: Tool.SCHEMA_DIFF,
     });
 
-    assert.ok(
-      flake8Fixed.body.includes("⚠️ **schema-diff** - hasn't reported on `cafef00` yet")
-    );
-    assert.equal(flake8Fixed.body.includes('No new API findings left'), false);
+    assert.equal(sectionStates(flake8Fixed.body)[Tool.SCHEMA_DIFF], 'running');
     assert.equal(flake8Fixed.body.includes(FIXED_MARKER), false);
     assert.ok(schemaDiffClean.update[0]!.body!.includes(FIXED_MARKER));
   });
@@ -690,10 +694,8 @@ describe('syncNewApiFindingsComment', () => {
     });
 
     assert.equal(calls.update[0]!.comment_id, 99);
-    assert.ok(
-      calls.update[0]!.body!.includes(
-        "❌ **flake8** - couldn't run the API findings check, see [the run](https://github.com/getsentry/sentry/actions/runs/7)."
-      )
-    );
+    const body = calls.update[0]!.body!;
+    assert.equal(sectionStates(body)[Tool.FLAKE8], 'failed');
+    assert.ok(body.includes('(https://github.com/getsentry/sentry/actions/runs/7)'));
   });
 });

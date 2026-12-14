@@ -151,31 +151,30 @@ const SECTION_PATTERN = new RegExp(
   `<!-- FINDINGS:(${TOOLS.join('|')}) state=(${SECTION_STATES.join('|')})(?: sha=([0-9a-f]+))?(?: data=(.*?))? -->\\n([\\s\\S]*?)\\n<!-- /FINDINGS:\\1 -->`,
   'g'
 );
-// what each tool checks, for the line saying its check couldn't run
-const TOOL_CHECKS: Record<Tool, string> = {
-  [Tool.FLAKE8]: 'API findings',
-  [Tool.SCHEMA_DIFF]: 'breaking API change',
+// what each tool's section is called, since a tool's name means nothing to a PR author
+const TOOL_LABELS: Record<Tool, string> = {
+  [Tool.FLAKE8]: 'Undeclared inputs',
+  [Tool.SCHEMA_DIFF]: 'Removed response fields',
 };
 // what each tool's findings mean, at the top of its section
 const TOOL_INTROS: Record<Tool, string> = {
   [Tool.FLAKE8]:
-    "This PR adds API inputs the schema doesn't declare, so the docs drift from what the code accepts and changes can break customers without anyone noticing. Heads-up only, doesn't block merge.",
+    "This PR reads inputs the API schema doesn't declare, so the docs won't match what the endpoint accepts, and changes can break clients unnoticed. Doesn't block merge.",
   [Tool.SCHEMA_DIFF]:
-    "This PR removes response fields that weren't deprecated first, which breaks clients that read them. Heads-up only, doesn't block merge.",
+    "This PR removes response fields without deprecating them first, which breaks clients that read them. Doesn't block merge.",
 };
 // what follows a tool's findings, i.e how to mark one as intentional
 const TOOL_NOTES: Record<Tool, string> = {
   [Tool.FLAKE8]: `
-If a method reads the same input more than once and we can't tell which read this PR added, every read is listed.
+Every read is listed when the PR didn't add any of them, i.e. it made the endpoint public or removed a declaration.
 
-Add \`# api-exception: <rule> <status> - <reason>\` next to the error if it's intentional. Use \`debt-breaking\` as the status if a fix would reject input that works today. Note: the comment doesn't silence anything yet but will be used in the future to bypass these checks.`,
+To mark one as intentional, add \`# api-exception: <rule> <status> - <reason>\` on that line. Use \`debt-breaking\` as the status if fixing it would reject input that works today. These don't silence the check yet.`,
   [Tool.SCHEMA_DIFF]: '',
 };
 const APIS_ARE_PUBLIC_DOCS_URL =
   'https://develop.sentry.dev/backend/api/design/#apis-are-public';
 // where to ask about a finding or the check itself, on the comments people have to act on
-const CONTACT_LINE =
-  'Questions or concerns about this comment? Reach out in #proj-fix-the-api on Slack.';
+const CONTACT_LINE = 'Questions? Ask in #proj-fix-the-api.';
 
 // keeps the comment well under githubs character limit since a renamed file's
 // findings all show as new
@@ -322,7 +321,7 @@ function cleanSection(tool: Tool, sha: string): Section {
     state: SectionState.CLEAN,
     sha,
     data: {newSignatures: [], ping: '', pingSignatures: [], askedSignatures: []},
-    content: `✅ **${tool}** - no new findings`,
+    content: `✅ **${TOOL_LABELS[tool]}** - no new findings`,
   };
 }
 
@@ -338,7 +337,7 @@ function runningSection(tool: Tool, sha: string | null, head: string): Section {
     state: SectionState.RUNNING,
     sha,
     data: null,
-    content: `⚠️ **${tool}** - hasn't reported on \`${head.slice(0, 7)}\` yet`,
+    content: `⚠️ **${TOOL_LABELS[tool]}** - hasn't reported on \`${head.slice(0, 7)}\` yet, this tool is still running.`,
   };
 }
 
@@ -463,7 +462,7 @@ function findingsContent(
     sections.push(
       `**${title}** · \`${rule}\` · ${count}`,
       '',
-      `${fix} See [the docs on how you can fix it](${docs_url}).`,
+      `${fix} [Docs](${docs_url})`,
       '',
       ...files,
       ''
@@ -478,10 +477,10 @@ function findingsContent(
 
   // the fix links go to the publishing docs, so say why a private endpoint is held to them too
   const privateNote = findings.some(finding => finding.publish_status === 'private')
-    ? `Private endpoints count too: [every endpoint is public](${APIS_ARE_PUBLIC_DOCS_URL}), even if it isn't documented, so the same rules apply.\n\n`
+    ? `Private endpoints count too, since [every endpoint is public](${APIS_ARE_PUBLIC_DOCS_URL}).\n\n`
     : '';
   const noun = findings.length === 1 ? 'finding' : 'findings';
-  return `❗ **${tool}** - ${findings.length} new ${noun}
+  return `❗ **${TOOL_LABELS[tool]}** - ${findings.length} new ${noun}
 
 ${TOOL_INTROS[tool]}
 
@@ -521,13 +520,11 @@ ${blocks.join('\n\n')}
 ${footer}`;
 }
 
-const FINDINGS_FOOTER = `Is this accurate? React with 👍 or 👎. If it's 👎, please reply with which finding is wrong so that we know what edge case to fix in our tooling
-
-${CONTACT_LINE}`;
+const FINDINGS_FOOTER = `Is this accurate? React 👍 or 👎, and if 👎, reply with the wrong finding. ${CONTACT_LINE}`;
 // replaces the findings once every section is clean, so the comment's reactions stay
 const RESOLVED_FOOTER = `✅ No new API findings left, thanks!
 
-Was the earlier comment accurate (it's in the edit history)? React with 👍 or 👎.`;
+Was the earlier version accurate? It's in the edit history. React 👍 or 👎.`;
 
 /**
  * The ping lines for one tool's findings
@@ -539,7 +536,7 @@ function pingLines(findings: Finding[], blobUrl: string): string {
   const sections: string[] = [];
   for (const [rule, ruleFindings] of groupByRule(findings)) {
     const {title, fix, docs_url} = ruleFindings[0]!;
-    sections.push(`**${title}** · \`${rule}\`: ${fix} See [the docs](${docs_url}).`, '');
+    sections.push(`**${title}** · \`${rule}\`: ${fix} [Docs](${docs_url})`, '');
     for (const finding of ruleFindings) {
       if (finding.line === null) {
         sections.push(`- ${plainLocation(finding)}`);
@@ -567,9 +564,11 @@ function pingBody(parts: string[], signatures: Set<string>): string {
   const sorted = [...signatures].sort();
   return `${PING_MARKER}
 ${PING_SIGNATURES_MARKER_PREFIX}${markerJson(sorted)}${MARKER_SUFFIX}
-@sentry-junior please suggest fixes for these new API findings. Use \`suggestion\` blocks on lines in the diff, and a regular comment with a diff for anything outside it.
+@sentry-junior please suggest fixes for these new API findings.
 
-If a finding looks like a false positive, don't suggest a fix for it. Reply with one line starting with "this may be a false positive:" and why, and still suggest fixes for the others. Don't react to any comment.
+- Use \`suggestion\` blocks for lines in the diff, and a regular comment with a diff for anything outside it.
+- If a finding looks like a false positive, don't suggest a fix for it. Reply with one line starting with "this may be a false positive:" and why, and still suggest fixes for the others.
+- Don't react to any comment.
 
 ${parts.join('\n')}`;
 }
@@ -699,7 +698,7 @@ export async function syncNewApiFindingsComment({
       state: SectionState.FAILED,
       sha: head,
       data: null,
-      content: `❌ **${tool}** - couldn't run the ${TOOL_CHECKS[tool]} check, see [the run](${runUrl}).`,
+      content: `❌ **${TOOL_LABELS[tool]}** - couldn't run, see [the run](${runUrl})`,
     });
   } else if (findings.length > 0) {
     const askedByPings = pingedSignatures(comments);
