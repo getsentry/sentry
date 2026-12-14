@@ -24,6 +24,10 @@ from sentry.seer.assisted_query.capabilities import (
     get_transformation_capabilities,
     validate_search_agent_options,
 )
+from sentry.seer.assisted_query.harness import (
+    ASSISTED_QUERY_FLAG,
+    start_assisted_query_conversation,
+)
 from sentry.seer.endpoints.utils import OrganizationTraceExplorerAIPermission
 from sentry.seer.models import SeerApiError
 from sentry.seer.models.run import SeerRun, SeerRunType
@@ -243,6 +247,34 @@ class SearchAgentStartEndpoint(OrganizationEndpoint):
         user_id = acting_user_id(request.user)
         try:
             viewer_context = SeerViewerContext(organization_id=organization.id, user_id=user_id)
+            cross_event = features.has(
+                "organizations:seer-assisted-query-cross-event-explorer",
+                organization,
+                actor=request.user,
+            )
+            transformation_capabilities = get_transformation_capabilities(
+                organization, actor=request.user
+            )
+            if (
+                result_target == SearchAgentResultTarget.UI_SEARCH
+                and referrer == SearchAgentReferrer.SEARCH_BAR
+                and user_id is not None
+                and project_ids
+                and model_name is None
+                and features.has(ASSISTED_QUERY_FLAG, organization, actor=request.user)
+            ):
+                conversation_id = start_assisted_query_conversation(
+                    viewer_context=viewer_context,
+                    prompt=natural_language_query,
+                    project_ids=project_ids,
+                    strategy=strategy,
+                    timezone=timezone,
+                    metric_context=metric_context,
+                    cross_event=cross_event,
+                    transformation_capabilities=transformation_capabilities,
+                )
+                return Response({"run_id": None, "sentry_run_id": conversation_id})
+
             result = send_search_agent_start_request(
                 organization=organization,
                 user_id=user_id,
@@ -254,11 +286,7 @@ class SearchAgentStartEndpoint(OrganizationEndpoint):
                 model_name=model_name,
                 metric_context=metric_context,
                 viewer_context=viewer_context,
-                cross_event=features.has(
-                    "organizations:seer-assisted-query-cross-event-explorer",
-                    organization,
-                    actor=request.user,
-                ),
+                cross_event=cross_event,
                 code_mode=features.has(
                     "organizations:seer-assisted-query-codemode",
                     organization,
@@ -266,9 +294,7 @@ class SearchAgentStartEndpoint(OrganizationEndpoint):
                 ),
                 result_target=result_target,
                 referrer=referrer,
-                transformation_capabilities=get_transformation_capabilities(
-                    organization, actor=request.user
-                ),
+                transformation_capabilities=transformation_capabilities,
             )
             return Response(
                 {

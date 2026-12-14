@@ -100,6 +100,14 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         assert not mock_request.called
 
     @patch(REQUEST_PATH)
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    def test_assisted_query_is_not_available_through_the_generic_proxy(
+        self, mock_request: MagicMock
+    ) -> None:
+        self.get_error_response(self.organization.slug, "assisted_query", status_code=404)
+        mock_request.assert_not_called()
+
+    @patch(REQUEST_PATH)
     def test_unknown_agent_passes_through_seer_not_found(self, mock_request: MagicMock) -> None:
         mock_request.return_value = seer_response({"detail": "Not Found"}, status=404)
 

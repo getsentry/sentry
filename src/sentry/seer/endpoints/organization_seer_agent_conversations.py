@@ -19,6 +19,7 @@ from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client_utils import has_seer_agent_access_with_detail
+from sentry.seer.assisted_query.harness import ASSISTED_QUERY_AGENT
 from sentry.seer.endpoints.utils import refuse_service_account_token
 from sentry.seer.signed_seer_api import SeerViewerContext, make_agent_conversations_request
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
@@ -78,6 +79,9 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         suffix: Literal["messages", "cancel"] | None = None,
     ) -> Response:
         self.check_access(request, organization)
+        # Assisted Query uses the search-agent endpoints for creator-only access.
+        if agent == ASSISTED_QUERY_AGENT:
+            raise NotFound
         if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
             raise NotFound
 

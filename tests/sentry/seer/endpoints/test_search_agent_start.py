@@ -184,7 +184,7 @@ class SearchAgentStartEndpointTest(APITestCase):
         """Options are False when the org has none of the flags."""
         mock_send_request.return_value = Mock(seer_run_state_id=42, uuid="run-uuid")
 
-        response = self._post()
+        response = self._post(referrer="search_bar")
 
         assert response.status_code == status.HTTP_200_OK
         kwargs = mock_send_request.call_args.kwargs
@@ -239,6 +239,51 @@ class SearchAgentStartEndpointTest(APITestCase):
             mock_send_request.call_args.kwargs["result_target"]
             == SearchAgentResultTarget.AGENT_SEARCH
         )
+
+    @patch("sentry.seer.assisted_query.harness.make_agent_conversations_request")
+    @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
+    @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    def test_search_bar_starts_harness_conversation(
+        self, mock_legacy: MagicMock, mock_harness: MagicMock
+    ) -> None:
+        mock_harness.return_value = Mock(
+            status=201, json=lambda: {"conversation": {"id": "conv_1"}}
+        )
+        metric_context = {"metric_name": "duration", "metric_type": "distribution"}
+
+        response = self._post(
+            strategy="Metrics", referrer="search_bar", options={"metric_context": metric_context}
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data == {"run_id": None, "sentry_run_id": "conv_1"}
+        assert mock_harness.call_args.args == ("POST", "assisted_query")
+        kwargs = mock_harness.call_args.kwargs
+        assert kwargs["viewer_context"] == {
+            "organization_id": self.organization.id,
+            "user_id": self.user.id,
+        }
+        assert kwargs["idempotency_key"]
+        assert kwargs["body"]["message"] == {"content": [{"type": "text", "text": "show errors"}]}
+        assert kwargs["body"]["parameters"]["projectIds"] == [self.project.id]
+        assert kwargs["body"]["parameters"]["strategy"] == "Metrics"
+        assert kwargs["body"]["parameters"]["metricContext"] == metric_context
+        mock_legacy.assert_not_called()
+
+    @patch("sentry.seer.assisted_query.harness.make_agent_conversations_request")
+    @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
+    @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    def test_token_request_stays_on_legacy_api(
+        self, mock_legacy: MagicMock, mock_harness: MagicMock
+    ) -> None:
+        mock_legacy.return_value = Mock(seer_run_state_id=42, uuid="run-uuid")
+
+        response = self._post_with_token(referrer="search_bar")
+
+        assert response.data == {"run_id": 42, "sentry_run_id": "run-uuid"}
+        mock_harness.assert_not_called()
 
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")

@@ -14,6 +14,10 @@ from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import OrganizationEndpoint
 from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
+from sentry.seer.assisted_query.harness import (
+    CONVERSATION_ID_RE,
+    fetch_assisted_query_conversation_state,
+)
 from sentry.seer.endpoints.utils import OrganizationTraceExplorerAIPermission, resolve_seer_run
 from sentry.seer.models import SeerApiError
 from sentry.seer.seer_setup import has_seer_access_with_detail
@@ -101,24 +105,34 @@ class SearchAgentStateEndpoint(OrganizationEndpoint):
                 {"detail": "You do not have access to this run."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        resolved = resolve_seer_run(run_id, organization, user_id=user_id)
-        if isinstance(resolved, Response):
-            return resolved
-        seer_run_id = resolved.seer_run_state_id
-
+        upstream_run_id: str | int = run_id
         try:
             viewer_context = SeerViewerContext(organization_id=organization.id, user_id=user_id)
+            if CONVERSATION_ID_RE.fullmatch(run_id):
+                # Poll by ID so flag changes do not strand in-flight conversations.
+                session = fetch_assisted_query_conversation_state(run_id, viewer_context)
+                return Response({"session": session, "sentry_run_id": run_id})
+
+            resolved = resolve_seer_run(run_id, organization, user_id=user_id)
+            if isinstance(resolved, Response):
+                return resolved
+            upstream_run_id = resolved.seer_run_state_id
             data = fetch_search_agent_state(
-                seer_run_id, organization.id, viewer_context=viewer_context
+                resolved.seer_run_state_id, organization.id, viewer_context=viewer_context
             )
             data["sentry_run_id"] = resolved.uuid
             return Response(data)
 
         except SeerApiError as e:
+            if e.status == 403 and CONVERSATION_ID_RE.fullmatch(run_id):
+                return Response(
+                    {"detail": "You do not have access to this run."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             if e.status == 404:
                 logger.warning(
                     "search_agent.state_not_found",
-                    extra={"run_id": seer_run_id},
+                    extra={"run_id": upstream_run_id},
                 )
                 return Response(
                     {"session": None},
@@ -126,7 +140,7 @@ class SearchAgentStateEndpoint(OrganizationEndpoint):
                 )
             logger.exception(
                 "search_agent.state_error",
-                extra={"run_id": seer_run_id, "status_code": e.status},
+                extra={"run_id": upstream_run_id, "status_code": e.status},
             )
             return Response(
                 {"detail": "Failed to fetch run state"},
@@ -135,7 +149,7 @@ class SearchAgentStateEndpoint(OrganizationEndpoint):
         except Exception:
             logger.exception(
                 "search_agent.state_error",
-                extra={"run_id": seer_run_id},
+                extra={"run_id": upstream_run_id},
             )
             return Response(
                 {"detail": "Failed to fetch run state"},
