@@ -73,7 +73,7 @@ import {
   InvestigationOutline,
   SUMMARY_ELEMENT_ID,
 } from './outline';
-import {useInvestigationRun} from './runTimer';
+import {useInvestigationRun} from './useInvestigationRun';
 
 /**
  * Action requests come with the investigation, which stops polling once the run is done

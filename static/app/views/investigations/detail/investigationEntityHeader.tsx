@@ -23,7 +23,7 @@ import {
 
 import {ACTIVITY_ELEMENT_ID} from './outline';
 import {useInvestigationViewers} from './presence';
-import {useRunSeconds, type InvestigationRun} from './runTimer';
+import {useRunSeconds, type InvestigationRun} from './useInvestigationRun';
 
 const STATUS_TAG_VARIANT = {
   running: 'info',

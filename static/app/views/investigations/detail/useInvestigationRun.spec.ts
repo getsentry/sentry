@@ -17,7 +17,7 @@ import type {
   WorkflowReport,
 } from 'sentry/views/investigations/types';
 
-import {useInvestigationRun, useRunSeconds} from './runTimer';
+import {useInvestigationRun, useRunSeconds} from './useInvestigationRun';
 
 const timing = {
   startedAt: '2025-01-01T00:00:00Z',
