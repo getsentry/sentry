@@ -81,7 +81,8 @@ class UserEmail(ControlOutboxProducingModel):
         # lazy import: user.py imports this module
         from sentry.users.models.user import User
 
-        involves_staff = User.read_staff_access(self.user_id)
+        user = self.user
+        involves_staff = user.is_staff or user.is_superuser
         return User.outboxes_for_user_update(self.user_id, involves_staff=involves_staff)
 
     def set_hash(self) -> None:
