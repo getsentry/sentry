@@ -8,54 +8,30 @@ import type {
 } from 'echarts';
 
 import type {AreaChartSeries} from 'sentry/components/charts/areaChart';
-import {markLine} from 'sentry/components/charts/components/markLine';
+import {t} from 'sentry/locale';
+import type {SeriesDataUnit} from 'sentry/types/echarts';
+import type {GroupOpenPeriod} from 'sentry/types/group';
 import {DetectorPriorityLevel} from 'sentry/types/workflowEngine/dataConditions';
 import {
   ALERT_CHART_MIN_MAX_BUFFER,
   alertAxisFormatter,
   shouldScaleAlertChart,
 } from 'sentry/views/alerts/utils';
+import {convertOpenPeriodsToIncidentPeriods} from 'sentry/views/detectors/utils/convertOpenPeriodsToIncidentPeriods';
+import {
+  createIncidentMarkerSeries,
+  INCIDENT_MARKER_GRID,
+  INCIDENT_MARKER_SERIES_ID,
+  INCIDENT_MARKER_X_AXIS_CONFIG,
+  INCIDENT_MARKER_Y_AXIS,
+} from 'sentry/views/detectors/utils/incidentMarkers';
 import {isCrashFreeAlert} from 'sentry/views/detectors/utils/isCrashFreeAlert';
 import {getMetricDetectorThresholdSeries} from 'sentry/views/detectors/utils/metricDetectorThresholdSeries';
 import {shiftSeriesToBucketEnd} from 'sentry/views/detectors/utils/shiftSeriesToBucketEnd';
 
 import type {MetricDetectorChartData} from './metricDetectorChartOptions';
 
-function createStatusAreaSeries(
-  lineColor: string,
-  startTime: number,
-  endTime: number,
-  yPosition: number
-): AreaChartSeries {
-  return {
-    seriesName: 'Status Area',
-    type: 'line',
-    markLine: markLine({
-      silent: true,
-      lineStyle: {color: lineColor, type: 'solid', width: 4},
-      data: [[{coord: [startTime, yPosition]}, {coord: [endTime, yPosition]}]],
-    }),
-    data: [],
-  };
-}
-
-function createIncidentSeries(
-  lineColor: string,
-  incidentTimestamp: number
-): AreaChartSeries {
-  return {
-    seriesName: 'Incident Line',
-    type: 'line',
-    markLine: markLine({
-      silent: false,
-      lineStyle: {color: lineColor, type: 'solid'},
-      data: [{xAxis: incidentTimestamp}],
-      // Match the metric detector UI, which doesn't label open period lines
-      label: {show: false},
-    }),
-    data: [],
-  };
-}
+const OPEN_PERIOD_MARKER_Y_AXIS_INDEX = 1;
 
 export interface HigherResolutionMetricDetectorChartOption {
   additionalSeries: Array<LineSeriesOption | CustomSeriesOption>;
@@ -66,8 +42,62 @@ export interface HigherResolutionMetricDetectorChartOption {
   yAxis: YAXisComponentOption;
 }
 
+type OpenPeriodMarkerOptions = Pick<
+  HigherResolutionMetricDetectorChartOption,
+  'additionalSeries' | 'additionalYAxes' | 'grid' | 'xAxis'
+>;
+
+interface OpenPeriodMarkerOptionsParams {
+  chartEndTimestampMs: number | undefined;
+  intervalMs: number;
+  openPeriods: GroupOpenPeriod[];
+  theme: Theme;
+}
+
+function createOpenPeriodMarkerOptions({
+  openPeriods,
+  intervalMs,
+  chartEndTimestampMs,
+  theme,
+}: OpenPeriodMarkerOptionsParams): OpenPeriodMarkerOptions {
+  const incidentPeriods = convertOpenPeriodsToIncidentPeriods({
+    openPeriods,
+    intervalMs,
+    chartEndTimestampMs,
+  });
+
+  const openPeriodSegments = incidentPeriods.filter(
+    period => period.type !== 'trigger-interval'
+  );
+
+  const openPeriodMarkerSeries = createIncidentMarkerSeries({
+    incidentPeriods: openPeriodSegments,
+    theme,
+    seriesId: INCIDENT_MARKER_SERIES_ID,
+    seriesName: t('Open Periods'),
+    yAxisIndex: OPEN_PERIOD_MARKER_Y_AXIS_INDEX,
+    seriesTooltip: undefined,
+    markLineTooltip: undefined,
+  });
+
+  if (!openPeriodMarkerSeries) {
+    return {additionalSeries: [], additionalYAxes: [], xAxis: {}, grid: {}};
+  }
+
+  return {
+    additionalSeries: [openPeriodMarkerSeries],
+    additionalYAxes: [INCIDENT_MARKER_Y_AXIS],
+    xAxis: INCIDENT_MARKER_X_AXIS_CONFIG,
+    grid: INCIDENT_MARKER_GRID,
+  };
+}
+
+function getTimestampMs(point: SeriesDataUnit | undefined): number | undefined {
+  return point === undefined ? undefined : new Date(point.name).getTime();
+}
+
 export function getHigherResolutionMetricDetectorChartOption(
-  {timeseriesData, detector, openPeriods}: MetricDetectorChartData,
+  {timeseriesData, detector, openPeriods = []}: MetricDetectorChartData,
   theme: Theme
 ): HigherResolutionMetricDetectorChartOption {
   const criticalCondition = detector.conditionGroup?.conditions?.find(
@@ -119,93 +149,24 @@ export function getHigherResolutionMetricDetectorChartOption(
         ) / ALERT_CHART_MIN_MAX_BUFFER
       )
     : 0;
-  const startDate = new Date(dataArr[0]?.name!);
 
-  const endDate = dataArr.length > 1 ? new Date(dataArr.at(-1)!.name) : new Date();
-  const firstPoint = startDate.getTime();
-  const lastPoint = endDate.getTime();
+  const firstTimestampMs = getTimestampMs(dataArr[0]);
 
-  series.push(
-    createStatusAreaSeries(
-      theme.tokens.graphics.success.vibrant,
-      firstPoint,
-      lastPoint,
-      minChartValue
-    )
+  const lastTimestampMs = getTimestampMs(dataArr.at(-1));
+
+  const openPeriodsOnChart = openPeriods.filter(
+    openPeriod =>
+      !openPeriod.end ||
+      firstTimestampMs === undefined ||
+      new Date(openPeriod.end).getTime() > firstTimestampMs
   );
 
-  if (openPeriods) {
-    openPeriods
-      .filter(
-        openPeriod => !openPeriod.end || new Date(openPeriod.end).getTime() > firstPoint
-      )
-      .forEach(openPeriod => {
-        const statusChanges = openPeriod.activities
-          .filter(
-            ({type, value}) =>
-              (type === 'status_change' || type === 'opened') &&
-              (value === 'medium' || value === 'high')
-          )
-          .sort(
-            (a, b) =>
-              new Date(a.dateCreated).getTime() - new Date(b.dateCreated).getTime()
-          );
-
-        const incidentEnd = openPeriod.end ?? Date.now();
-
-        const timeWindowMs = snubaQuery.timeWindow * 1000;
-        const incidentColor =
-          warningCondition && !statusChanges.some(({value}) => value === 'high')
-            ? theme.tokens.graphics.warning.vibrant
-            : theme.tokens.graphics.danger.vibrant;
-
-        const incidentStartDate = new Date(openPeriod.start).getTime();
-        series.push(createIncidentSeries(incidentColor, incidentStartDate));
-        const areaStart = Math.max(new Date(openPeriod.start).getTime(), firstPoint);
-        const areaEnd = Math.min(
-          statusChanges.length && statusChanges[0]!.dateCreated
-            ? new Date(statusChanges[0]!.dateCreated).getTime() - timeWindowMs
-            : new Date(incidentEnd).getTime(),
-          lastPoint
-        );
-        const areaColor = warningCondition
-          ? theme.tokens.graphics.warning.vibrant
-          : theme.tokens.graphics.danger.vibrant;
-
-        if (areaEnd > areaStart) {
-          series.push(
-            createStatusAreaSeries(areaColor, areaStart, areaEnd, minChartValue)
-          );
-        }
-
-        statusChanges.forEach((activity, idx) => {
-          const statusAreaStart = Math.max(
-            new Date(activity.dateCreated).getTime() - timeWindowMs,
-            firstPoint
-          );
-          const statusAreaEnd = Math.min(
-            idx === statusChanges.length - 1
-              ? new Date(incidentEnd).getTime()
-              : new Date(statusChanges[idx + 1]!.dateCreated).getTime() - timeWindowMs,
-            lastPoint
-          );
-          const statusAreaColor =
-            activity.value === 'high'
-              ? theme.tokens.graphics.danger.vibrant
-              : theme.tokens.graphics.warning.vibrant;
-          if (statusAreaEnd > statusAreaStart) {
-            series.push(
-              createStatusAreaSeries(
-                statusAreaColor,
-                statusAreaStart,
-                statusAreaEnd,
-                minChartValue
-              )
-            );
-          }
-        });
-      });
-  }
+  const openPeriodMarkerOptions = createOpenPeriodMarkerOptions({
+    openPeriods: openPeriodsOnChart,
+    intervalMs: snubaQuery.timeWindow * 1000,
+    chartEndTimestampMs: lastTimestampMs,
+    theme,
+  });
 
   const thresholdSeries = getMetricDetectorThresholdSeries({
     aggregate: snubaQuery.aggregate,
@@ -231,10 +192,13 @@ export function getHigherResolutionMetricDetectorChartOption(
 
   return {
     series,
-    additionalSeries: thresholdSeries.additionalSeries,
+    additionalSeries: [
+      ...thresholdSeries.additionalSeries,
+      ...openPeriodMarkerOptions.additionalSeries,
+    ],
     yAxis,
-    additionalYAxes: [],
-    xAxis: {},
-    grid: {},
+    additionalYAxes: openPeriodMarkerOptions.additionalYAxes,
+    xAxis: openPeriodMarkerOptions.xAxis,
+    grid: openPeriodMarkerOptions.grid,
   };
 }

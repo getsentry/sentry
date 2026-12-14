@@ -2,6 +2,10 @@ import {
   MetricDetectorFixture,
   SnubaQueryDataSourceFixture,
 } from 'sentry-fixture/detectors';
+import {
+  GroupOpenPeriodActivityFixture,
+  GroupOpenPeriodFixture,
+} from 'sentry-fixture/groupOpenPeriod';
 import {SessionsFieldFixture} from 'sentry-fixture/sessions';
 import {ThemeFixture} from 'sentry-fixture/theme';
 
@@ -22,6 +26,38 @@ const eventsChartData = {
   timeseriesData: [{seriesName: 'count()', data: [{name: 1650571200000, value: 3}]}],
   openPeriods: [],
 };
+
+const ongoingOpenPeriod = GroupOpenPeriodFixture({
+  start: '2022-04-21T20:01:00Z',
+  end: null,
+  isOpen: true,
+  activities: [
+    GroupOpenPeriodActivityFixture({
+      type: 'opened',
+      value: 'high',
+      dateCreated: '2022-04-21T20:01:00Z',
+    }),
+  ],
+});
+
+const eventsChartDataWithOpenPeriod = {
+  ...eventsChartData,
+  openPeriods: [ongoingOpenPeriod],
+};
+
+function collectFontFamilies(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap(collectFontFamilies);
+  }
+
+  if (value === null || typeof value !== 'object') {
+    return [];
+  }
+
+  return Object.entries(value).flatMap(([key, nestedValue]) =>
+    key === 'fontFamily' ? [String(nestedValue)] : collectFontFamilies(nestedValue)
+  );
+}
 
 const eventsDataSource = SnubaQueryDataSourceFixture();
 
@@ -85,6 +121,33 @@ describe('makeMetricDetectorCharts', () => {
     expect(higherResolutionChart.getOption(eventsChartData)).toMatchObject({
       xAxis: {axisLabel: {fontFamily: 'Rubik'}},
       yAxis: [{axisLabel: {fontFamily: 'Rubik'}}],
+    });
+  });
+
+  it('uses no font other than Rubik anywhere in the higher resolution chart', () => {
+    const higherResolutionChart = findChart(
+      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
+    );
+
+    const chartOption = higherResolutionChart.getOption(eventsChartDataWithOpenPeriod);
+
+    const fontFamilies = new Set(collectFontFamilies(chartOption));
+
+    expect(fontFamilies).toEqual(new Set(['Rubik']));
+  });
+
+  it('keeps the x-axis line color when open periods move the axis down', () => {
+    const higherResolutionChart = findChart(
+      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
+    );
+
+    const chartOption = higherResolutionChart.getOption(eventsChartDataWithOpenPeriod);
+
+    expect(chartOption).toMatchObject({
+      xAxis: {
+        offset: expect.any(Number),
+        axisLine: {onZero: false, lineStyle: {color: expect.any(String)}},
+      },
     });
   });
 

@@ -1,5 +1,6 @@
 import type {Theme} from '@emotion/react';
 import type {LineSeriesOption, XAXisComponentOption, YAXisComponentOption} from 'echarts';
+import merge from 'lodash/merge';
 
 import type {AreaChartSeries} from 'sentry/components/charts/areaChart';
 import {createXAxisOptions} from 'sentry/components/charts/components/xAxis';
@@ -124,7 +125,7 @@ function createHigherResolutionChartOption(
   return {
     backgroundColor: theme.tokens.background.primary,
     series: [...transformAreaSeries(series, RUBIK_FONT_FAMILY), ...additionalSeries],
-    xAxis: {...createMetricDetectorXAxis(theme, RUBIK_FONT_FAMILY), ...xAxis},
+    xAxis: merge(createMetricDetectorXAxis(theme, RUBIK_FONT_FAMILY), xAxis),
     yAxis: [
       {
         ...yAxis,
