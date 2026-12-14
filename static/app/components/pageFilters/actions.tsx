@@ -1,6 +1,7 @@
 import type {Location as RouterLocation} from 'react-router';
 import * as Sentry from '@sentry/react';
 
+import type {LocationReader} from 'sentry/router/locationReaderContext';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import type {
   DateString,
@@ -521,12 +522,12 @@ function applyFilterUpdate(
     | {project: number[]; environment?: EnvironmentId[]}
     | {environment: EnvironmentId[] | null}
     | DateTimeUpdate,
-  location?: Location,
-  navigate?: ReactRouter3Navigate,
+  location?: FilterLocation,
+  navigate?: Navigate & {getCurrentLocation?: LocationReader},
   options?: Options
 ) {
-  const current = location && (navigate?.getCurrentLocation?.() ?? location);
-  if (current?.pathname !== location?.pathname) {
+  const current = location && navigate?.getCurrentLocation?.();
+  if (current && current.pathname !== location?.pathname) {
     return;
   }
 
@@ -554,7 +555,7 @@ function applyFilterUpdate(
     }
   }
 
-  updateParams(update, current, navigate, options);
+  updateParams(update, current ?? location, navigate, options);
 }
 
 /**

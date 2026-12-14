@@ -873,7 +873,8 @@ describe('PageFilters ActionCreators', () => {
       expect(nav).toHaveBeenCalledWith(
         {
           pathname: '/test/',
-          query: {project: ['2'], environment: ['prod'], statsPeriod: '7d'},
+          search: '?project=2&environment=prod&statsPeriod=7d',
+          hash: '',
         },
         {replace: true}
       );
@@ -889,7 +890,7 @@ describe('PageFilters ActionCreators', () => {
       updateProjects([2], location, nav, {environments: []});
 
       expect(nav).toHaveBeenCalledWith(
-        {pathname: '/test/', query: {project: ['2'], environment: []}},
+        {pathname: '/test/', search: '?project=2', hash: ''},
         {replace: undefined}
       );
     });
