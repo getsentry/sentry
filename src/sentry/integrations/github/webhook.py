@@ -8,7 +8,7 @@ import time
 from abc import ABC
 from collections.abc import Mapping, MutableMapping, Sequence
 from contextlib import nullcontext
-from datetime import timezone
+from datetime import datetime, timezone
 from typing import Any, Protocol
 
 import meteorjson as orjson
@@ -924,6 +924,7 @@ class PushEventWebhook(GitHubWebhook):
         repo.languages = list(
             set(repo.languages or []).union({lang for lang in languages if lang is not None})
         )
+        repo.last_pushed_at = datetime.now(timezone.utc)
         repo.save()
 
         # Hand the authors seen in this push off to an async task to look up

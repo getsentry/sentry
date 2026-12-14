@@ -11,6 +11,7 @@ from sentry.hybridcloud.rpc.service import RpcService, cell_rpc_method
 from sentry.integrations.services.repository import RpcRepository
 from sentry.integrations.services.repository.model import (
     RpcCreateRepository,
+    RpcRepositoryActivity,
     RpcRepositoryRename,
 )
 from sentry.silo.base import SiloMode
@@ -123,6 +124,18 @@ class RepositoryService(RpcService):
         provider, and external id, or whose name, URL, or ``config["name"]`` changed
         since the caller read them.
         """
+
+    @cell_rpc_method(resolve=ByOrganizationId())
+    @abstractmethod
+    def record_repository_activity(
+        self,
+        *,
+        organization_id: int,
+        integration_id: int,
+        provider: str,
+        activity: list[RpcRepositoryActivity],
+    ) -> None:
+        pass
 
     @cell_rpc_method(resolve=ByOrganizationId())
     @abstractmethod

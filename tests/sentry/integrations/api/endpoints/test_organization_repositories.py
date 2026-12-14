@@ -1,7 +1,9 @@
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.urls import reverse
+from django.utils import timezone
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.example import ExampleRepositoryProvider
@@ -305,6 +307,44 @@ class OrganizationRepositoriesListTest(APITestCase):
                 "sourceRoots": ["packages/shared/", "packages/web/"],
             }
         ]
+
+    def test_sort_by_last_push(self) -> None:
+        project = self.create_project(organization=self.org)
+        now = timezone.now()
+        unknown_b = self.create_repo(project, name="getsentry/b-unknown")
+        unknown_a = self.create_repo(project, name="getsentry/a-unknown")
+        stale = self.create_repo(project, name="getsentry/c-stale")
+        stale.update(last_pushed_at=now - timedelta(days=30))
+        recent = self.create_repo(project, name="getsentry/d-recent")
+        recent.update(last_pushed_at=now - timedelta(days=1))
+        expected = [str(repo.id) for repo in (recent, stale, unknown_a, unknown_b)]
+
+        paged = []
+        for page in range(2):
+            response = self.client.get(
+                f"{self.url}?sort=-last_push&per_page=2&cursor=2:{page}:0", format="json"
+            )
+            assert response.status_code == 200, response.content
+            assert int(response["X-Hits"]) == 4
+            paged += [row["id"] for row in response.data]
+        assert paged == expected
+
+    def test_sorts_by_name_by_default(self) -> None:
+        project = self.create_project(organization=self.org)
+        second = self.create_repo(project, name="getsentry/b")
+        second.update(last_pushed_at=timezone.now())
+        first = self.create_repo(project, name="getsentry/a")
+
+        response = self.client.get(self.url, format="json")
+
+        assert response.status_code == 200, response.content
+        assert [row["id"] for row in response.data] == [str(first.id), str(second.id)]
+
+    def test_invalid_sort(self) -> None:
+        response = self.client.get(f"{self.url}?sort=stars", format="json")
+
+        assert response.status_code == 400
+        assert "sort" in response.data["detail"]
 
     def test_expand_projects_leaves_out_projects_without_access(self) -> None:
         self.org.flags.allow_joinleave = False

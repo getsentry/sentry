@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import Any
 
 from django.db import IntegrityError, router, transaction
-from django.db.models import Func, JSONField, TextField, Value
+from django.db.models import Func, JSONField, Q, TextField, Value
 from django.db.models.functions import Cast, Coalesce, NullIf
 from django.utils import timezone
 
@@ -16,6 +16,7 @@ from sentry.integrations.models.repository_project_path_config import Repository
 from sentry.integrations.services.repository import RepositoryService, RpcRepository
 from sentry.integrations.services.repository.model import (
     RpcCreateRepository,
+    RpcRepositoryActivity,
     RpcRepositoryRename,
 )
 from sentry.integrations.services.repository.serial import serialize_repository
@@ -238,6 +239,30 @@ class DatabaseBackedRepositoryService(RepositoryService):
                 ):
                     renamed.add(rename.id)
         return sorted(renamed)
+
+    def record_repository_activity(
+        self,
+        *,
+        organization_id: int,
+        integration_id: int,
+        provider: str,
+        activity: list[RpcRepositoryActivity],
+    ) -> None:
+        last_pushes = {item.external_id: item.last_pushed_at for item in activity}
+        repositories = Repository.objects.filter(
+            organization_id=organization_id,
+            integration_id=integration_id,
+            provider=provider,
+            external_id__in=last_pushes,
+        ).values_list("id", "external_id", "last_pushed_at")
+        for repository_id, external_id, stored in repositories:
+            assert external_id is not None
+            last_pushed_at = last_pushes[external_id]
+            if stored is None or stored < last_pushed_at:
+                Repository.objects.filter(
+                    Q(last_pushed_at__isnull=True) | Q(last_pushed_at__lt=last_pushed_at),
+                    id=repository_id,
+                ).update(last_pushed_at=last_pushed_at)
 
     def enable_repositories_by_external_ids(
         self,

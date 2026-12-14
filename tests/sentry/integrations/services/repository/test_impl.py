@@ -1,6 +1,7 @@
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -11,13 +12,14 @@ from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import dispatch_to_local_service
 from sentry.integrations.services.repository.model import (
     RpcRepository,
+    RpcRepositoryActivity,
     RpcRepositoryRename,
 )
 from sentry.integrations.services.repository.serial import serialize_repository
 from sentry.integrations.services.repository.service import repository_service
 from sentry.models.repository import Repository
 from sentry.testutils.cases import TestCase, TransactionTestCase
-from sentry.testutils.silo import all_silo_test, cell_silo_test
+from sentry.testutils.silo import all_silo_test, assume_test_silo_mode_of, cell_silo_test
 
 
 @all_silo_test
@@ -50,6 +52,59 @@ class ScheduleGitlabProjectWebhooksTest(TestCase):
         delay.assert_called_once_with(
             organization_id=self.organization.id, integration_id=123, force=True
         )
+
+
+@all_silo_test
+class RecordRepositoryActivityTest(TestCase):
+    OLD = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    NEW = datetime(2024, 2, 1, tzinfo=timezone.utc)
+
+    def _last_pushed_at(self, stored: datetime | None, *, integration_id: int = 1) -> Any:
+        with assume_test_silo_mode_of(Repository):
+            repo = self.create_repo(
+                project=self.project,
+                external_id="100",
+                provider="integrations:github",
+                integration_id=integration_id,
+            )
+            repo.update(last_pushed_at=stored)
+        repository_service.record_repository_activity(
+            organization_id=self.organization.id,
+            integration_id=1,
+            provider="integrations:github",
+            activity=[
+                RpcRepositoryActivity(
+                    external_id="100", last_pushed_at=self.OLD if stored == self.NEW else self.NEW
+                )
+            ],
+        )
+        with assume_test_silo_mode_of(Repository):
+            repo.refresh_from_db()
+        return repo.last_pushed_at
+
+    def test_fills_in_unknown_push(self) -> None:
+        assert self._last_pushed_at(None) == self.NEW
+
+    def test_moves_forward(self) -> None:
+        assert self._last_pushed_at(self.OLD) == self.NEW
+
+    def test_ignores_older_push(self) -> None:
+        assert self._last_pushed_at(self.NEW) == self.NEW
+
+    def test_keeps_newer_push_saved_after_the_read(self) -> None:
+        newest = datetime(2024, 3, 1, tzinfo=timezone.utc)
+        real_filter = Repository.objects.filter
+
+        def push_before_update(*args: Any, **kwargs: Any) -> Any:
+            if "id" in kwargs:
+                real_filter(id=kwargs["id"]).update(last_pushed_at=newest)
+            return real_filter(*args, **kwargs)
+
+        with patch.object(Repository.objects, "filter", side_effect=push_before_update):
+            assert self._last_pushed_at(self.OLD) == newest
+
+    def test_leaves_repo_on_other_integration(self) -> None:
+        assert self._last_pushed_at(None, integration_id=2) is None
 
 
 @all_silo_test
