@@ -19,10 +19,7 @@ import {
   TermOperator,
   Token,
   wildcardOperators,
-  type WildcardOperator,
 } from './tokens';
-import {getKeyName} from './utils';
-
 export {
   BooleanOperator,
   FilterType,
@@ -30,8 +27,9 @@ export {
   TermOperator,
   Token,
   wildcardOperators,
-};
-export type {WildcardOperator};
+} from './tokens';
+export type {WildcardOperator} from './tokens';
+import {getKeyName} from './utils';
 
 type TextFn = () => string;
 type LocationFn = () => LocationRange;

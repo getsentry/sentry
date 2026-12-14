@@ -53,7 +53,7 @@ type ReleaseContextType = {
   releaseBounds: ReleaseBounds;
   releaseMeta: ReleaseMeta;
 };
-const ReleaseContext = createContext({} as ReleaseContextType);
+export const ReleaseContext = createContext({} as ReleaseContextType);
 
 const releaseDetailParsers = {
   start: parseAsString,
@@ -304,4 +304,3 @@ export default function ReleasesDetailContainer() {
     </PageFiltersContainer>
   );
 }
-export {ReleaseContext};
