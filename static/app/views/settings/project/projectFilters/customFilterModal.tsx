@@ -244,7 +244,6 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
     },
   },
   environment: {
-    feature: 'inbound-filters-environment-condition',
     label: t('Environment'),
     placeholder: t('Glob pattern, e.g. staging'),
     description: {
