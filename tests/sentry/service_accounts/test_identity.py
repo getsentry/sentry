@@ -2,8 +2,12 @@ from collections.abc import Mapping
 from typing import Any
 from unittest.mock import patch
 
+from django.db import router
+
+from sentry.service_accounts.models import ServiceAccount, reserve_public_user_id
 from sentry.service_accounts.tokens import generate_token, stored_token_fields
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import control_silo_test
 
 
@@ -58,8 +62,61 @@ class WhoAmITest(APITestCase):
         assert response.status_code == 200, response.content
         self.assert_is_account(response.data["user"])
 
+    def test_users_me(self) -> None:
+        response = self.get("/api/0/users/me/")
+        assert response.status_code == 200, response.content
+        self.assert_is_account(response.data)
+
     def test_personal_endpoints_still_need_a_user(self) -> None:
-        # The CLI's whoami falls back from `/users/me/` to `/auth/` on this 403.
-        assert self.get("/api/0/users/me/").status_code == 403
         assert self.get("/api/0/users/me/emails/").status_code == 403
         assert self.get(f"/api/0/users/{self.user.id}/").status_code == 403
+
+    def test_users_by_own_id(self) -> None:
+        response = self.get(f"/api/0/users/{self.service_account.public_user_id}/")
+        assert response.status_code == 200, response.content
+        self.assert_is_account(response.data)
+
+    def test_users_by_another_accounts_id(self) -> None:
+        other = self.create_service_account(organization=self.organization, scope_list=[])
+        assert self.get(f"/api/0/users/{other.public_user_id}/").status_code == 403
+
+    def test_users_by_an_unused_public_id(self) -> None:
+        # Nobody has a reserved id, so it reads as a person's id, which an account can't open.
+        unused = reserve_public_user_id(router.db_for_write(ServiceAccount))
+        assert self.get(f"/api/0/users/{unused}/").status_code == 403
+
+    def test_users_by_the_accounts_own_id(self) -> None:
+        # Only the public id names the account in the user API.
+        assert self.get(f"/api/0/users/{self.service_account.id}/").status_code == 403
+
+    def test_person_cannot_read_an_account(self) -> None:
+        self.login_as(self.user)
+        url = f"/api/0/users/{self.service_account.public_user_id}/"
+        assert self.client.get(url).status_code == 403
+
+    @override_options({"staff.ga-rollout": True})
+    def test_users_by_out_of_range_id(self) -> None:
+        assert self.get(f"/api/0/users/{2**63 + 1}/").status_code == 403
+
+    def test_staff_cannot_write_to_an_account(self) -> None:
+        staff = self.create_user(is_staff=True)
+        self.login_as(staff, staff=True)
+        url = f"/api/0/users/{self.service_account.public_user_id}/"
+        assert self.client.put(url, {"name": "renamed"}).status_code == 404
+        assert self.client.delete(url).status_code == 404
+
+    @override_options({"staff.ga-rollout": True})
+    def test_superuser_reads_an_account(self) -> None:
+        superuser = self.create_user(is_superuser=True)
+        self.login_as(superuser, superuser=True)
+        response = self.client.get(f"/api/0/users/{self.service_account.public_user_id}/")
+        assert response.status_code == 200, response.content
+        self.assert_is_account(response.data)
+
+    @override_options({"staff.ga-rollout": True})
+    def test_staff_reads_an_account(self) -> None:
+        staff = self.create_user(is_staff=True)
+        self.login_as(staff, staff=True)
+        response = self.client.get(f"/api/0/users/{self.service_account.public_user_id}/")
+        assert response.status_code == 200, response.content
+        self.assert_is_account(response.data)
