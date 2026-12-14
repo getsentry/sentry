@@ -27,6 +27,16 @@ def public_user_id(service_account_id: int) -> NumericIdStr:
     return numeric_id(SERVICE_ACCOUNT_USER_ID_OFFSET + service_account_id)
 
 
+def service_account_id_from_user_id(user_id: int | str | None) -> int | None:
+    """The service account a user id names, or None for a person's id or a non-id like `me`."""
+    if user_id is None or not str(user_id).isdigit():
+        return None
+    number = int(user_id)
+    if number < SERVICE_ACCOUNT_USER_ID_OFFSET:
+        return None
+    return number - SERVICE_ACCOUNT_USER_ID_OFFSET
+
+
 def service_account_email(service_account_id: int) -> str:
     return f"service-account-{service_account_id}@{SERVICE_ACCOUNT_EMAIL_DOMAIN}"
 
