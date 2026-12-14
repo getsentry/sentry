@@ -401,19 +401,26 @@ def _append_output_from_parts(
 
 def _parse_json_string(value: str, *, fallback: Any) -> Any:
     try:
-        return json.loads(value)
-    except (json.JSONDecodeError, TypeError, RecursionError):
+        return _ensure_utf8_encodable(json.loads(value))
+    except (json.JSONDecodeError, TypeError, RecursionError, UnicodeEncodeError):
         return fallback
 
 
 def _try_literal_eval(value: str) -> Any:
     try:
-        result = ast.literal_eval(value)
-    except (ValueError, SyntaxError, RecursionError):
+        result = _ensure_utf8_encodable(ast.literal_eval(value))
+    except (ValueError, SyntaxError, RecursionError, UnicodeEncodeError):
         return _INVALID_JSON
     if isinstance(result, (list, dict)):
         return result
     return _INVALID_JSON
+
+
+def _ensure_utf8_encodable(value: Any) -> Any:
+    # Escaped surrogates can decode to lone surrogates, which make the whole API
+    # response fail to encode.
+    json.dumps(value, ensure_ascii=False, skipkeys=True, default=str).encode("utf-8")
+    return value
 
 
 def _looks_like_json(raw: str) -> bool:

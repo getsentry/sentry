@@ -332,6 +332,20 @@ class TestExtractAssistantOutput:
         assert result["response_text"] == "Completion text"
 
 
+class TestLoneSurrogates:
+    def test_drops_json_that_decodes_to_lone_surrogates(self) -> None:
+        raw = r'[{"role": "user", "content": "Cut \ud83d"}]'
+        assert normalize_to_messages(raw, "user") is None
+
+    def test_drops_python_literal_that_decodes_to_lone_surrogates(self) -> None:
+        raw = r"[{'role': 'assistant', 'content': 'On \ud83d\udfe2'}]"
+        assert extract_assistant_output(raw, "assistant")["response_text"] is None
+
+    def test_keeps_escaped_surrogate_pairs_in_json(self) -> None:
+        raw = r'[{"role": "user", "content": "On \ud83d\udfe2"}]'
+        assert normalize_to_messages(raw, "user") == [{"role": "user", "content": "On \U0001f7e2"}]
+
+
 class TestReasoningParts:
     def test_reasoning_excluded_from_normalize_to_messages(self) -> None:
         messages = json_string(
