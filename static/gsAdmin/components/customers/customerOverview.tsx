@@ -8,6 +8,7 @@ import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {openModal} from '@sentry/scraps/modal';
 import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
@@ -20,7 +21,6 @@ import {defined} from 'sentry/utils/defined';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 import {upperFirst} from 'sentry/utils/string/upperFirst';
 
-import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 import {ChangeContractEndDateAction} from 'admin/components/changeContractEndDateAction';
 import {CustomerContact} from 'admin/components/customerContact';
 import {CustomerStatus} from 'admin/components/customerStatus';
@@ -63,9 +63,13 @@ import {formatCurrency} from 'getsentry/utils/formatCurrency';
 import {getCountryByCode} from 'getsentry/utils/ISO3166codes';
 import {titleCase} from 'getsentry/utils/titleCase';
 
-type CustomerUpdateAction = (data: Record<string, unknown>) => Promise<unknown>;
+type CustomerUpdateAction = (data: Record<string, unknown>) => void;
+type CustomerUpdateActionAsync = (data: Record<string, unknown>) => Promise<unknown>;
 
-type SubscriptionSummaryProps = {customer: Subscription; onAction: CustomerUpdateAction};
+type SubscriptionSummaryProps = {
+  customer: Subscription;
+  onActionAsync: CustomerUpdateActionAsync;
+};
 
 function SoftCapTypeDetail({
   categories,
@@ -101,7 +105,7 @@ function SoftCapTypeDetail({
   return <Fragment>{softCapTypes.length ? softCapTypes : <Text>None</Text>}</Fragment>;
 }
 
-function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
+function SubscriptionSummary({customer, onActionAsync}: SubscriptionSummaryProps) {
   return (
     <Container>
       <DescriptionList gap="md">
@@ -121,7 +125,7 @@ function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
               customer.type === BillingType.INVOICED && (
                 <ChangeContractEndDateAction
                   contractPeriodEnd={customer.billingPeriodEnd}
-                  onAction={onAction}
+                  onAction={onActionAsync}
                 />
               )) ||
               moment(customer.billingPeriodEnd).format('ll')}
@@ -469,6 +473,7 @@ function OnDemandSummary({customer}: OnDemandSummaryProps) {
 type Props = {
   customer: Subscription;
   onAction: CustomerUpdateAction;
+  onActionAsync: CustomerUpdateActionAsync;
   organization: Organization;
 };
 
@@ -580,13 +585,15 @@ function TrialManagementActions({
   apiName,
   customer,
   onAction,
+  onActionAsync,
   trialName,
   isAdminOnly = false,
 }: {
   apiName: string;
   category: DataCategory;
   customer: Subscription;
-  onAction: (data: Record<string, unknown>) => void;
+  onAction: CustomerUpdateAction;
+  onActionAsync: CustomerUpdateActionAsync;
   trialName: string;
   isAdminOnly?: boolean;
 }) {
@@ -623,19 +630,15 @@ function TrialManagementActions({
     if (!activeProductTrial) {
       return;
     }
-    openAdminConfirmModal({
-      header: <h4>Extend {formattedTrialName} Trial</h4>,
-      confirmText: 'Extend Trial',
-      renderModalSpecificContent: deps => (
-        <ExtendProductTrialAction
-          activeProductTrial={activeProductTrial}
-          apiName={apiName}
-          trialName={formattedTrialName}
-          {...deps}
-        />
-      ),
-      onConfirm: onAction,
-    });
+    openModal(deps => (
+      <ExtendProductTrialAction
+        {...deps}
+        activeProductTrial={activeProductTrial}
+        apiName={apiName}
+        trialName={formattedTrialName}
+        onConfirm={onActionAsync}
+      />
+    ));
   };
 
   return (
@@ -725,13 +728,12 @@ function TrialManagementActions({
   );
 }
 
-export function CustomerOverview({customer, onAction, organization}: Props) {
-  const runAction = (data: Record<string, unknown>) => {
-    onAction(data).catch(() => {
-      // The mutation's onError callback surfaces the failure to the user.
-    });
-  };
-
+export function CustomerOverview({
+  customer,
+  onAction,
+  onActionAsync,
+  organization,
+}: Props) {
   let orgUrl = `/organizations/${organization.slug}/issues/`;
   const configFeatures = ConfigStore.get('features');
   if (configFeatures.has('system:multi-region')) {
@@ -777,9 +779,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
   );
 
   const updateCustomerStatus = (action: string) => {
-    const data = {[action]: true};
-
-    runAction(data);
+    onAction({[action]: true});
   };
 
   return (
@@ -805,7 +805,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
         </DescriptionList>
 
         <DetailsHeading>Subscription</DetailsHeading>
-        <SubscriptionSummary customer={customer} onAction={onAction} />
+        <SubscriptionSummary customer={customer} onActionAsync={onActionAsync} />
         <ReservedData customer={customer} />
         <ReservedBudgetsData customer={customer} />
         <DetailsHeading>PCSS</DetailsHeading>
@@ -986,7 +986,8 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
                     category={categoryInfo.plural}
                     apiName={categoryInfo.plural}
                     customer={customer}
-                    onAction={runAction}
+                    onAction={onAction}
+                    onActionAsync={onActionAsync}
                     trialName={categoryName}
                     isAdminOnly={!!categoryInfo.adminOnlyProductTrialFeature}
                   />
@@ -1001,7 +1002,8 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
                       category={category}
                       apiName={addOn.apiName}
                       customer={customer}
-                      onAction={runAction}
+                      onAction={onAction}
+                      onActionAsync={onActionAsync}
                       trialName={
                         addOn.apiName === AddOnCategory.LEGACY_SEER
                           ? addOn.productName + ' (Legacy)'
