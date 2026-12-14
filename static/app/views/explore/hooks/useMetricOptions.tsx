@@ -5,10 +5,10 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {PageFilters, PageFilterDatetime} from 'sentry/types/core';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {EXEMPLAR_METRIC_TYPE} from 'sentry/views/explore/metrics/constants';
 import {
   TraceMetricKnownFieldKey,
   type TraceMetricEventsResult,
@@ -23,6 +23,7 @@ interface UseMetricOptionsProps {
    * Searching should be case-insensitive, but selected metrics should be case-sensitive
    */
   exactNameIgnoresCase?: boolean;
+  hideHistograms?: boolean;
   orgSlug?: string;
   projectIds?: PageFilters['projects'];
   search?: string;
@@ -36,6 +37,7 @@ function metricOptionsQueryKey({
   exactName,
   exactNameIgnoresCase,
   environments,
+  hideHistograms,
 }: UseMetricOptionsProps = {}) {
   const queryFields = [
     TraceMetricKnownFieldKey.METRIC_NAME,
@@ -45,12 +47,14 @@ function metricOptionsQueryKey({
     TraceMetricKnownFieldKey.METRIC_UNIT,
   ];
 
-  let searchValue: MutableSearch | undefined;
+  // Exemplars are samples of an OTLP metric, not metrics of their own
+  const searchValue = new MutableSearch('').addFilterValueList(
+    `!${TraceMetricKnownFieldKey.METRIC_TYPE}`,
+    hideHistograms ? ['histogram', EXEMPLAR_METRIC_TYPE] : [EXEMPLAR_METRIC_TYPE]
+  );
   if (exactName) {
-    searchValue = new MutableSearch('');
     searchValue.addFilterValue(TraceMetricKnownFieldKey.METRIC_NAME, exactName);
   } else if (search) {
-    searchValue = new MutableSearch('');
     searchValue.addContainsFilterValue(TraceMetricKnownFieldKey.METRIC_NAME, search);
   }
 
@@ -58,9 +62,9 @@ function metricOptionsQueryKey({
     dataset: DiscoverDatasets.TRACEMETRICS,
     field: queryFields,
     referrer: 'api.explore.metric-options',
-    query: defined(searchValue) ? searchValue.formatString() : undefined,
+    query: searchValue.formatString(),
     caseInsensitive:
-      defined(searchValue) && (!exactName || exactNameIgnoresCase) ? '1' : undefined,
+      (exactName && exactNameIgnoresCase) || (!exactName && search) ? '1' : undefined,
     project: projectIds?.length ? projectIds?.map(String) : undefined,
     environment: environments?.length ? environments : undefined,
   };
@@ -91,6 +95,7 @@ export function useMetricOptions({
   datetime,
   environments,
   enabled = true,
+  hideHistograms = false,
 }: UseMetricOptionsProps = {}) {
   const organization = useOrganization();
   const {selection} = usePageFilters();
@@ -108,6 +113,8 @@ export function useMetricOptions({
       projectIds: projectIds ?? selection.projects,
       datetime: datetime ?? selection.datetime,
       environments: environments ?? selection.environments,
+      hideHistograms:
+        hideHistograms || !organization.features.includes('tracemetrics-otlp-histograms'),
     }),
 
     refetchOnWindowFocus: false,

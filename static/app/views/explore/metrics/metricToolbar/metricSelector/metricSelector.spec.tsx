@@ -864,12 +864,20 @@ describe('MetricSelector', () => {
             },
           ],
         },
-        match: [MockApiClient.matchQuery({query: 'metric.name:foo'})],
+        match: [
+          MockApiClient.matchQuery({
+            query: '!metric.type:[histogram,exemplar] metric.name:foo',
+          }),
+        ],
       });
       const virtualNameLookup = MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events/`,
         body: {data: []},
-        match: [MockApiClient.matchQuery({query: 'metric.name:foo.score'})],
+        match: [
+          MockApiClient.matchQuery({
+            query: '!metric.type:[histogram,exemplar] metric.name:foo.score',
+          }),
+        ],
       });
       render(
         <MetricSelector
@@ -1175,7 +1183,11 @@ describe('MetricSelector', () => {
             },
           ],
         },
-        match: [MockApiClient.matchQuery({query: 'metric.name:cart'})],
+        match: [
+          MockApiClient.matchQuery({
+            query: '!metric.type:[histogram,exemplar] metric.name:cart',
+          }),
+        ],
       });
       const onChange = jest.fn();
       render(
@@ -1212,7 +1224,11 @@ describe('MetricSelector', () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events/`,
         body: {data: [{...row, 'count(metric.name)': 30000}]},
-        match: [MockApiClient.matchQuery({query: 'metric.name:checkout'})],
+        match: [
+          MockApiClient.matchQuery({
+            query: '!metric.type:[histogram,exemplar] metric.name:checkout',
+          }),
+        ],
       });
       render(
         <MetricSelector
@@ -1406,7 +1422,7 @@ describe('MetricSelector', () => {
         },
         match: [
           MockApiClient.matchQuery({
-            query: 'metric.name:Checkout.Latency',
+            query: '!metric.type:[histogram,exemplar] metric.name:Checkout.Latency',
             caseInsensitive: '1',
           }),
         ],
@@ -1440,7 +1456,11 @@ describe('MetricSelector', () => {
       const exactNameMock = MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events/`,
         body: {data: []},
-        match: [MockApiClient.matchQuery({query: 'metric.name:checkout.latency'})],
+        match: [
+          MockApiClient.matchQuery({
+            query: '!metric.type:[histogram,exemplar] metric.name:checkout.latency',
+          }),
+        ],
       });
       render(
         <MetricSelector
@@ -1456,7 +1476,7 @@ describe('MetricSelector', () => {
           `/organizations/${organization.slug}/events/`,
           expect.objectContaining({
             query: expect.objectContaining({
-              query: 'metric.name:checkout.latency',
+              query: '!metric.type:[histogram,exemplar] metric.name:checkout.latency',
               statsPeriod: '30d',
             }),
           })
@@ -1504,7 +1524,11 @@ describe('MetricSelector', () => {
               },
             ],
           },
-          match: [MockApiClient.matchQuery({query: 'metric.name:checkout.latency'})],
+          match: [
+            MockApiClient.matchQuery({
+              query: '!metric.type:[histogram,exemplar] metric.name:checkout.latency',
+            }),
+          ],
         });
         render(
           <MetricSelector

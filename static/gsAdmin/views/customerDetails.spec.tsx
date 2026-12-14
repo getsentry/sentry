@@ -1120,7 +1120,7 @@ describe('Customer Details', () => {
 
       await expectDisabledReason(
         'endTrialEarly',
-        'End Trial Early',
+        'End Trial Tomorrow',
         'This trial already stops at Oct 18, 2017 00:00 UTC, in 21 hours 19 minutes.'
       );
       await expectDisabledReason(
@@ -1137,7 +1137,7 @@ describe('Customer Details', () => {
 
       await expectDisabledReason(
         'endTrialEarly',
-        'End Trial Early',
+        'End Trial Tomorrow',
         'This trial stopped at Oct 17, 2017 00:00 UTC. Reload the page.'
       );
       await expectDisabledReason(
@@ -1714,10 +1714,11 @@ describe('Customer Details', () => {
       renderGlobalModal();
       await userEvent.click(screen.getByText('Set Contract Package'));
 
-      expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+      expect(await screen.findByText('Enter a package UID')).toBeInTheDocument();
       await userEvent.type(
         screen.getByRole('textbox', {name: 'Package UID'}),
-        packageUid
+        ` ${packageUid} `
       );
       await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
 
@@ -1728,6 +1729,75 @@ describe('Customer Details', () => {
         )
       );
       await waitFor(() => expect(contractsMock).toHaveBeenCalledTimes(2));
+    });
+  });
+
+  describe('set billing day', () => {
+    const billingDayOrg = OrganizationFixture({slug: 'billing-day-org'});
+
+    function renderBillingDayOrg() {
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${billingDayOrg.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization: billingDayOrg,
+      });
+    }
+
+    it('is hidden for orgs on legacy billing', async () => {
+      ConfigStore.set('user', UserFixture({permissions: new Set(['billing.admin'])}));
+      setUpMocks(billingDayOrg, {hasMigratedToBillingPlatform: false});
+      renderBillingDayOrg();
+
+      await openCustomerActions();
+
+      expect(screen.queryByText('Set Billing Day')).not.toBeInTheDocument();
+    });
+
+    it('posts the billing day and reports the new period ends', async () => {
+      ConfigStore.set('user', UserFixture({permissions: new Set(['billing.admin'])}));
+      setUpMocks(billingDayOrg, {hasMigratedToBillingPlatform: true});
+      MockApiClient.addMockResponse({
+        url: `/_admin/customers/${billingDayOrg.slug}/contracts/`,
+        body: [],
+      });
+      const setBillingDayMock = MockApiClient.addMockResponse({
+        url: `/_admin/customers/${billingDayOrg.slug}/contract/billing-day/`,
+        method: 'POST',
+        body: {onDemandPeriodEnd: '2026-12-31', billingPeriodEnd: '2027-11-30'},
+      });
+      const successMessage = jest.spyOn(toast, 'success');
+      renderBillingDayOrg();
+
+      await openCustomerActions();
+      renderGlobalModal();
+      await userEvent.click(screen.getByText('Set Billing Day'));
+
+      const billingDayInput = screen.getByRole('spinbutton', {
+        name: 'Billing day of month',
+      });
+      await userEvent.type(billingDayInput, '32');
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+      expect(
+        await screen.findByText('Enter a whole number from 1 to 31')
+      ).toBeInTheDocument();
+      expect(setBillingDayMock).not.toHaveBeenCalled();
+      await userEvent.clear(billingDayInput);
+      await userEvent.type(billingDayInput, '1');
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+
+      await waitFor(() =>
+        expect(setBillingDayMock).toHaveBeenCalledWith(
+          `/_admin/customers/${billingDayOrg.slug}/contract/billing-day/`,
+          expect.objectContaining({method: 'POST', data: {billingDayOfMonth: 1}})
+        )
+      );
+      await waitFor(() =>
+        expect(successMessage).toHaveBeenCalledWith(
+          'Set the billing day to 1. The on-demand period now ends Dec 31, 2026 and the billing period ends Nov 30, 2027.'
+        )
+      );
     });
   });
 
@@ -2118,7 +2188,7 @@ describe('Customer Details', () => {
   });
 
   describe('early end', () => {
-    it('can end trial early', async () => {
+    it('can end trial tomorrow', async () => {
       const trialOrg = OrganizationFixture();
 
       setUpMocks(trialOrg, {trialPlan: 'am1_t'});
@@ -2143,7 +2213,7 @@ describe('Customer Details', () => {
 
       renderGlobalModal();
 
-      await userEvent.click(screen.getByText('End Trial Early'));
+      await userEvent.click(screen.getByText('End Trial Tomorrow'));
 
       await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
 
@@ -2323,16 +2393,35 @@ describe('Customer Details', () => {
       const selectSponsoredType = await screen.findByRole('combobox', {
         name: 'Sponsored Type',
       });
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+      expect(await screen.findByText('Select a sponsored type')).toBeInTheDocument();
+      expect(apiMock).not.toHaveBeenCalled();
+
       // Click for dropdown
       await userEvent.click(selectSponsoredType);
       await userEvent.click(screen.getByTestId('open_source'));
 
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'TicketURL'}),
+        'https://example.com/ticket/1'
+      );
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Notes'}),
+        'Open source project'
+      );
       await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
 
       await waitFor(() =>
         expect(apiMock).toHaveBeenCalledWith(
           `/customers/${organization.slug}/`,
-          expect.objectContaining({method: 'PUT', data: {sponsoredType: 'open_source'}})
+          expect.objectContaining({
+            method: 'PUT',
+            data: {
+              sponsoredType: 'open_source',
+              ticketURL: 'https://example.com/ticket/1',
+              notes: 'Open source project',
+            },
+          })
         )
       );
     });
@@ -2430,7 +2519,7 @@ describe('Customer Details', () => {
         const input = await screen.findByRole('textbox', {
           name: `How many ${dataCategory} in multiples of 1,000s? (50 is 50,000 ${dataCategory})`,
         });
-        await userEvent.type(input, '26{enter}');
+        await userEvent.type(input, '26');
 
         expect(screen.getByText('Total: 26,000')).toBeInTheDocument();
         await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
@@ -2479,7 +2568,7 @@ describe('Customer Details', () => {
       name: 'How many replays? (50 is 50 replays)',
     });
 
-    await userEvent.type(input, '50{enter}');
+    await userEvent.type(input, '50');
 
     expect(screen.getByText('Total: 50')).toBeInTheDocument();
 
@@ -2527,7 +2616,7 @@ describe('Customer Details', () => {
       name: 'How many spans in multiples of 100,000s? (50 is 5,000,000 spans)',
     });
 
-    await userEvent.type(input, '50{enter}');
+    await userEvent.type(input, '50');
 
     expect(screen.getByText('Total: 5,000,000')).toBeInTheDocument();
 
@@ -2596,7 +2685,7 @@ describe('Customer Details', () => {
       name: 'How many cron monitors? (50 is 50 cron monitors)',
     });
 
-    await userEvent.type(input, '50{enter}');
+    await userEvent.type(input, '50');
 
     expect(screen.getByText('Total: 50')).toBeInTheDocument();
 

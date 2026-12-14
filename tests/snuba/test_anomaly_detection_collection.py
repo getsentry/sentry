@@ -378,7 +378,7 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
             11,
             0.9,
         )
-        assert weak.key == strong.key
+        assert weak.series_key == strong.series_key
         assert weak.start == strong.start == start
 
     def test_daily_thresholds_scale_with_service_audience(self) -> None:
@@ -422,7 +422,7 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
             {Service(self.project.id, "prod"): 11.0}, start, start + timedelta(minutes=3)
         )
 
-        assert episode.key.dim_value == str(first.id)
+        assert episode.series_key.dim_value == str(first.id)
         assert episode.issue_ids == (first.id, second.id)
         assert (episode.detected_at, episode.actual, episode.confidence) == (
             start + timedelta(minutes=2),
@@ -466,7 +466,7 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
 
         (episode,) = self._collect({Service(self.project.id, "prod"): 10.0}, start, end)
 
-        assert episode.key.env == "prod"
+        assert episode.series_key.env == "prod"
         assert episode.detected_at == end
         assert episode.actual == 10
 
@@ -491,7 +491,7 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
         group.update(first_seen=onset - timedelta(days=2))
         (strong,) = self._collect(thresholds, start, start + timedelta(minutes=1))
 
-        assert weak.key == strong.key
+        assert weak.series_key == strong.series_key
         assert weak.start == strong.start == onset
         # The skewed error happened before the report delay allows, so it does not count.
         assert (strong.detected_at, strong.actual, strong.confidence) == (
@@ -519,7 +519,7 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
             {Service(self.project.id, "prod"): 11.0}, start, start + timedelta(minutes=3)
         )
 
-        assert episode.key.dim_value == str(first.id)
+        assert episode.series_key.dim_value == str(first.id)
         assert episode.issue_ids == (first.id, second.id)
         assert (episode.detected_at, episode.actual) == (start + timedelta(minutes=2), 10)
 
@@ -559,7 +559,7 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
             {Service(self.project.id, "prod"): 10.0}, start, start + timedelta(minutes=1)
         )
 
-        assert episode.key.dim_value == str(group.id)
+        assert episode.series_key.dim_value == str(group.id)
         assert episode.issue_ids == (group.id, member.id)
         # Users from before the regression do not count toward the new episode.
         assert (episode.start, episode.detected_at, episode.actual) == (
