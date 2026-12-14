@@ -67,7 +67,7 @@ frontend_lint:
   - added|deleted|modified: '**/oxlint-suppressions.json'
 
 frontend_codegen:
-  - added|modified: 'static/**/*.generated.*'
+  - added|modified: 'static/**/*.generated.{d.ts,ts,tsx,js,jsx,mjs,json}'
 
 embed_widget_schema:
   - added|modified: 'static/app/components/seer/markdown/embeds/schemas.ts'
