@@ -7,7 +7,6 @@ import {IconCompass} from '@sentry/icons/compass';
 import {IconDashboard} from '@sentry/icons/dashboard';
 import {IconDiscord} from '@sentry/icons/discord';
 import {IconDocs} from '@sentry/icons/docs';
-import {IconFlag} from '@sentry/icons/flag';
 import {IconGithub} from '@sentry/icons/github';
 import {IconGraph} from '@sentry/icons/graph';
 import {IconGroup} from '@sentry/icons/group';
@@ -15,15 +14,11 @@ import {IconIssues} from '@sentry/icons/issues';
 import {IconList} from '@sentry/icons/list';
 import {IconLock} from '@sentry/icons/lock';
 import {IconOpen} from '@sentry/icons/open';
-import {IconPlay} from '@sentry/icons/play';
 import {IconSearch} from '@sentry/icons/search';
-import {IconSeer} from '@sentry/icons/seer';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconSiren} from '@sentry/icons/siren';
 import {IconStar} from '@sentry/icons/star';
-import {IconSubscribed} from '@sentry/icons/subscribed';
 import {IconUser} from '@sentry/icons/user';
-import * as Sentry from '@sentry/react';
 import {skipToken, useMutation, useQuery} from '@tanstack/react-query';
 import DOMPurify from 'dompurify';
 import {useQueryState} from 'nuqs';
@@ -52,8 +47,7 @@ import {
   getDsnNavTargets,
 } from 'sentry/components/search/sources/dsnLookupUtils';
 import type {DsnLookupResponse} from 'sentry/components/search/sources/dsnLookupUtils';
-import {DEPLOY_PREVIEW_CONFIG, NODE_ENV} from 'sentry/constants';
-import {t, toggleLocaleDebug} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import type {EventIdResponse} from 'sentry/types/event';
@@ -65,7 +59,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {dashboardsApiOptions} from 'sentry/utils/dashboards/dashboardsApiOptions';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
-import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {useOrganizationSwitcher} from 'sentry/utils/organization/useOrganizationSwitcher';
 import {sortProjects} from 'sentry/utils/project/sortProjects';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -73,8 +66,6 @@ import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
-import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
-import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useUserOptionsMutationOptions} from 'sentry/utils/useMutateUserOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -97,10 +88,6 @@ import {MCP_LANDING_SUB_PATH} from 'sentry/views/insights/pages/mcp/settings';
 import {MOBILE_LANDING_SUB_PATH} from 'sentry/views/insights/pages/mobile/settings';
 import {ISSUE_TAXONOMY_CONFIG} from 'sentry/views/issueList/taxonomies';
 import {
-  toggleXRayMode,
-  useXRayModeEnabled,
-} from 'sentry/views/seerExplorer/xray/xrayModeStore';
-import {
   getUserNavigationConfiguration,
   getUserOrgNavigationConfiguration,
 } from 'sentry/views/settings/organization/userOrgNavigationConfiguration';
@@ -117,6 +104,7 @@ import type {
 } from 'sentry/views/settings/types';
 
 import {useStarredIssueViews} from './secondary/sections/issues/issueViews/useStarredIssueViews';
+import {UIDebuggingCommandPaletteActions} from './uiDebuggingCommandPaletteActions';
 
 /**
  * Returns true if a settings navigation item should be shown in cmd+k.
@@ -132,8 +120,6 @@ export function isNavItemVisible(
   return typeof item.show === 'function' ? item.show(context) : item.show;
 }
 import {toast} from '@sentry/scraps/toast';
-
-import {useNotificationPermission} from 'sentry/serviceWorker/client/useNotificationPermission';
 
 const DSN_ICONS: React.ReactElement[] = [
   <IconIssues key="issues" />,
@@ -251,40 +237,6 @@ function ResolvedIdentifierCommandPaletteAction() {
 }
 
 /**
- * Opens the session replay recording the current browser session (in
- * Sentry's own org) and copies its link, so it can be shared in a bug report.
- */
-async function openCurrentReplay() {
-  const replay = Sentry.getReplay();
-  if (!replay) {
-    toast.error(t('Session Replay is not enabled for this session'));
-    return;
-  }
-
-  // Upgrades a buffered replay to a session replay (keeping its id) so the
-  // link resolves, or starts recording if nothing is recording yet.
-  const flushed = replay.flush();
-
-  // Only wait when there's no id yet (a buffered replay already has one), so
-  // window.open stays within the user gesture and isn't popup-blocked.
-  let replayId = replay.getReplayId();
-  if (!replayId) {
-    await flushed;
-    replayId = replay.getReplayId();
-  }
-  if (!replayId) {
-    toast.error(t('No replay is currently recording'));
-    return;
-  }
-
-  const url = `https://sentry.sentry.io/explore/replays/${replayId}/`;
-  // Copy first: the new tab takes focus, and the clipboard rejects writes from
-  // an unfocused document.
-  copyToClipboard(url, {successMessage: t('Copied replay link to clipboard')});
-  window.open(url, '_blank', 'noreferrer');
-}
-
-/**
  * Registers globally-available actions into the CMDK collection via JSX.
  * Must be mounted inside CMDKProvider (which requires CommandPaletteStateProvider).
  */
@@ -292,7 +244,6 @@ export function GlobalCommandPaletteActions() {
   const organization = useOrganization();
   const {switchTo} = useOrganizationSwitcher();
   const user = useUser();
-  const isSentryEmployee = useIsSentryEmployee();
   const {projects} = useProjects();
   const organizations = useStore(OrganizationsStore, state => state.organizations);
   const {isSelfHosted, singleOrganization} = useStore(
@@ -375,9 +326,6 @@ export function GlobalCommandPaletteActions() {
     'dashboards-prebuilt-insights-dashboards'
   );
 
-  const {supportsNotifications, permission, askNotificationPermission} =
-    useNotificationPermission();
-  const xrayModeEnabled = useXRayModeEnabled();
   return (
     <CommandPaletteSlot name="global">
       <CMDKAction display={{label: t('Go to...')}}>
@@ -826,6 +774,8 @@ export function GlobalCommandPaletteActions() {
         </CMDKAction>
       )}
 
+      <UIDebuggingCommandPaletteActions />
+
       <CMDKAction display={{label: t('Add')}}>
         <CMDKAction
           display={{label: t('Create Dashboard'), icon: <IconAdd />}}
@@ -1119,113 +1069,7 @@ export function GlobalCommandPaletteActions() {
             }}
           />
         </CMDKAction>
-
-        {organization.features.includes('seer-xray') && (
-          <CMDKAction
-            display={{
-              label: xrayModeEnabled
-                ? t('Disable Seer XRay Mode')
-                : t('Enable Seer XRay Mode'),
-              icon: <IconSeer />,
-            }}
-            keywords={[
-              'xray',
-              'x-ray',
-              'seer',
-              'llm context',
-              'debug',
-              'inspect',
-              'overlay',
-            ]}
-            onAction={() => toggleXRayMode()}
-          />
-        )}
       </CMDKAction>
-
-      {isSentryEmployee && (
-        <CMDKAction
-          display={{label: t('Open my current replay session'), icon: <IconPlay />}}
-          keywords={[t('replay'), t('session'), t('bug'), t('report'), t('share')]}
-          onAction={openCurrentReplay}
-        />
-      )}
-
-      {(NODE_ENV === 'development' || DEPLOY_PREVIEW_CONFIG) && (
-        <CMDKAction
-          display={{label: t('Open in Production'), icon: <IconOpen />}}
-          keywords={['production', 'prod', 'live']}
-          onAction={() => {
-            window.open(
-              `https://${organization.slug}.sentry.io${location.pathname}${location.search}`,
-              '_blank',
-              'noreferrer'
-            );
-          }}
-        />
-      )}
-
-      {NODE_ENV === 'production' && user.isStaff && (
-        <CMDKAction
-          display={{label: t('Open in Development'), icon: <IconOpen />}}
-          keywords={['development', 'dev', 'dev-ui', 'localhost', 'local']}
-          onAction={() => {
-            window.open(
-              `https://${organization.slug}.dev.getsentry.net:7999${location.pathname}${location.search}`,
-              '_blank',
-              'noreferrer'
-            );
-          }}
-        />
-      )}
-
-      {(NODE_ENV === 'development' || user.isStaff) && (
-        <CMDKAction
-          display={{label: t('Toggle Translation Markers'), icon: <IconFlag />}}
-          keywords={['locale', 'debug', 'i18n', 'translation', 'markers']}
-          onAction={() => {
-            toggleLocaleDebug();
-          }}
-        />
-      )}
-
-      {user.isStaff &&
-        (localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1' ? (
-          <CMDKAction
-            display={{label: 'Disable Analytics Debug Mode', icon: <IconOpen />}}
-            keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
-            onAction={() => {
-              localStorageWrapper.setItem('DEBUG_ANALYTICS', '0');
-            }}
-          />
-        ) : (
-          <CMDKAction
-            display={{label: 'Enable Analytics Debug Mode', icon: <IconOpen />}}
-            keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
-            onAction={() => {
-              localStorageWrapper.setItem('DEBUG_ANALYTICS', '1');
-            }}
-          />
-        ))}
-
-      {user.isStaff &&
-        supportsNotifications &&
-        (permission === 'granted' ? (
-          <CMDKAction
-            display={{label: 'Browser Notifications (granted)', icon: <IconSubscribed />}}
-            keywords={['notifications', 'browser', 'allow', 'permission', 'toggle']}
-            onAction={() => {
-              askNotificationPermission();
-            }}
-          />
-        ) : (
-          <CMDKAction
-            display={{label: 'Allow Browser Notifications', icon: <IconSubscribed />}}
-            keywords={['notifications', 'browser', 'allow', 'permission', 'toggle']}
-            onAction={() => {
-              askNotificationPermission();
-            }}
-          />
-        ))}
     </CommandPaletteSlot>
   );
 }
