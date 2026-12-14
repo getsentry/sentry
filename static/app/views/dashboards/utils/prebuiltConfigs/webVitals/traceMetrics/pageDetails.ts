@@ -4,7 +4,6 @@ import {type PrebuiltDashboard} from 'sentry/views/dashboards/utils/prebuiltConf
 import {DETAILS_DASHBOARD_TITLE} from 'sentry/views/dashboards/utils/prebuiltConfigs/webVitals/settings';
 import {ISSUE_TYPES} from 'sentry/views/dashboards/utils/prebuiltConfigs/webVitals/webVitals';
 import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
-import {ModuleName} from 'sentry/views/insights/types';
 
 import {
   INTERACTIONS_FIELD,
@@ -156,5 +155,9 @@ export const WEB_VITALS_DETAILS_TRACE_METRICS_PREBUILT_CONFIG: PrebuiltDashboard
       layout: {y: 10, w: 5, h: 2, x: 0, minH: 2},
     }),
   ],
-  onboarding: {type: 'module', moduleName: ModuleName.VITAL},
+  onboarding: {
+    type: 'custom',
+    componentId: 'web-vital-metrics',
+    requiredProjectFlags: ['hasInsightsVitals', 'hasTraceMetrics'],
+  },
 };

@@ -83,7 +83,7 @@ export enum PrebuiltDashboardId {
 /** Boolean flags on Project that indicate whether telemetry data has been received. */
 type ProjectTelemetryFlag = Extract<
   keyof Project,
-  `hasInsights${string}` | 'hasSessions' | 'firstTransactionEvent'
+  `hasInsights${string}` | 'hasSessions' | 'hasTraceMetrics' | 'firstTransactionEvent'
 >;
 
 type OnboardingConfig =
@@ -98,9 +98,10 @@ type OnboardingConfig =
         | 'agent-monitoring'
         | 'mcp'
         | 'node-runtime-metrics'
-        | 'elixir-runtime-metrics';
+        | 'elixir-runtime-metrics'
+        | 'web-vital-metrics';
       requiredProjectFlags: ProjectTelemetryFlag[];
-      // Custom onboarding component (AI Agents, MCP, Node.js and Elixir Runtime Metrics)
+      // Custom onboarding component (AI Agents, MCP, Node.js and Elixir Runtime Metrics, Web Vitals)
       type: 'custom';
     }
   | {

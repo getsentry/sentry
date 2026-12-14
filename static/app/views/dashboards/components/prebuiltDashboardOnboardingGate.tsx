@@ -24,6 +24,7 @@ import {
 } from 'sentry/views/seerExplorer/utils/selectedProjectsForLLMContext';
 
 import {GenericOnboarding} from './genericOnboarding';
+import {WebVitalMetricsOnboarding} from './webVitalMetricsOnboarding';
 
 interface PrebuiltDashboardOnboardingGateProps {
   children: React.ReactNode;
@@ -117,6 +118,14 @@ export function PrebuiltDashboardOnboardingGate({
       return (
         <DashboardOnboarding title={prebuiltDashboard?.title}>
           <ElixirRuntimeMetricsOnboarding />
+        </DashboardOnboarding>
+      );
+    }
+
+    if (onboarding.componentId === 'web-vital-metrics') {
+      return (
+        <DashboardOnboarding title={prebuiltDashboard?.title}>
+          <WebVitalMetricsOnboarding />
         </DashboardOnboarding>
       );
     }
