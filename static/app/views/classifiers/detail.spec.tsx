@@ -189,7 +189,11 @@ describe('ClassifierDetail', () => {
     renderDetail();
 
     expect(await screen.findByText('User frustration')).toBeInTheDocument();
-    expect(screen.getByText('When users express frustration.')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('complementary')).getByText(
+        'When users express frustration.'
+      )
+    ).toBeInTheDocument();
     expect(screen.getByText('Type')).toBeInTheDocument();
   });
 
@@ -202,7 +206,9 @@ describe('ClassifierDetail', () => {
     renderDetail();
 
     expect(await screen.findByText('Custom')).toBeInTheDocument();
-    expect(screen.getByText('Find repeated requests.')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('complementary')).getByText('Find repeated requests.')
+    ).toBeInTheDocument();
   });
 
   it('uses the prompt when the description is blank', async () => {

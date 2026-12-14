@@ -65,8 +65,10 @@ function OverflowValue({value}: {value: string}) {
 function ClassifierDetails({
   classifier,
   typeLabel,
+  description,
 }: {
   classifier: TelemetryClassifier;
+  description: string | undefined;
   typeLabel: string;
 }) {
   const project = useProjectFromId({project_id: classifier.projectId});
@@ -77,6 +79,9 @@ function ClassifierDetails({
       <Heading as="h3" size="md">
         {t('Details')}
       </Heading>
+      {description && (
+        <ClassifierDescription key={classifier.id} description={description} />
+      )}
       <DescriptionList striped columns="min-content auto">
         <DescriptionList.Term>{t('Type')}</DescriptionList.Term>
         <DescriptionList.Details>
@@ -219,7 +224,7 @@ const DescriptionText = styled(Text)`
   }
 `;
 
-function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}) {
+function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
   const prebuiltKey = classifier.prebuiltClassifierKey;
   const {data: prebuiltClassifiers, isPending} = usePrebuiltClassifiers(
     classifier.dataset,
@@ -228,15 +233,30 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
   const prebuilt = prebuiltClassifiers?.find(({key}) => key === prebuiltKey);
   const description =
     prebuilt?.description?.trim() || classifier.naturalLanguagePrompt?.trim();
+
+  if (prebuiltKey !== null && isPending) {
+    return <ClassifierSidebarSkeleton />;
+  }
+
+  return (
+    <Stack gap="2xl">
+      <ClassifierDetails
+        classifier={classifier}
+        typeLabel={prebuilt?.name ?? prebuiltKey ?? t('Custom')}
+        description={description}
+      />
+      <ClassifierFilters classifier={classifier} />
+    </Stack>
+  );
+}
+
+function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}) {
   const showEnvironmentFilter = !filterQueryHasEnvironment(classifier.filterQuery);
 
   return (
     <Layout.Body gap="2xl">
       <Layout.Main>
         <Stack gap="xl">
-          {description && (
-            <ClassifierDescription key={classifier.id} description={description} />
-          )}
           <Flex align="center" gap="sm" justify="between" wrap="wrap">
             <Flex align="center" gap="sm" wrap="wrap">
               <PageFilterBar condensed>
@@ -263,17 +283,7 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
         </Stack>
       </Layout.Main>
       <Layout.Side>
-        {prebuiltKey !== null && isPending ? (
-          <ClassifierSidebarSkeleton />
-        ) : (
-          <Stack gap="2xl">
-            <ClassifierDetails
-              classifier={classifier}
-              typeLabel={prebuilt?.name ?? prebuiltKey ?? t('Custom')}
-            />
-            <ClassifierFilters classifier={classifier} />
-          </Stack>
-        )}
+        <ClassifierSidebar classifier={classifier} />
       </Layout.Side>
     </Layout.Body>
   );
