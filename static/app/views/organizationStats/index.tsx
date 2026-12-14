@@ -197,9 +197,7 @@ function CategoryPageControl({
       return organization.features.includes('span-stats');
     }
     if (opt.value === DataCategory.TRANSACTIONS) {
-      return (
-        showTransactions ?? !organization.features.includes('spans-usage-tracking')
-      );
+      return showTransactions ?? !organization.features.includes('spans-usage-tracking');
     }
     if ([DataCategory.SEER_AUTOFIX, DataCategory.SEER_SCANNER].includes(opt.value)) {
       return (
