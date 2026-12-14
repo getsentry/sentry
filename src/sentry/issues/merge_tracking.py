@@ -7,7 +7,7 @@ from django.db.models.functions import Now
 
 from sentry import features
 from sentry.api.helpers.creator import CreatorReference
-from sentry.issues.grouptype import GroupCategory
+from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
@@ -36,19 +36,25 @@ def uses_legacy_similarity(project: Project) -> bool:
     ) and not project_uses_seer_similarity(project)
 
 
-def record_merge_request(
+def uses_resumable_merge(project: Project) -> bool:
+    return features.has(
+        "organizations:resumable-issue-merge", project.organization
+    ) and not uses_legacy_similarity(project)
+
+
+def uses_resumable_unmerge(project: Project) -> bool:
+    return features.has(
+        "organizations:resumable-issue-unmerge", project.organization
+    ) and not uses_legacy_similarity(project)
+
+
+def create_merge_operation(
     project: Project,
     source_ids: list[int],
     destination_id: int,
     creator: CreatorReference,
     eventstream_state: Mapping[str, Any],
-) -> IssueMergeOperation | None:
-    if not features.has("organizations:resumable-issue-merge", project.organization):
-        return None
-
-    # Merging a legacy MinHash index changes Redis outside the operation's transaction.
-    if uses_legacy_similarity(project):
-        return None
+) -> IssueMergeOperation:
     hashes = GroupHash.objects.filter(project=project, group_id__in=source_ids)
     return IssueMergeOperation.objects.create(
         project=project,
@@ -61,25 +67,18 @@ def record_merge_request(
     )
 
 
-def record_unmerge_request(
+def create_unmerge_operation(
     source: Group, hashes: Sequence[str], creator: CreatorReference
-) -> IssueUnmergeOperation | None:
-    if source.issue_category != GroupCategory.ERROR or not features.has(
-        "organizations:resumable-issue-unmerge", source.project.organization
-    ):
-        return None
-
-    # Rebuilding legacy MinHash similarity requires all source events, including the ones
-    # that stay behind. The resumable worker only reads events for the selected hashes.
-    if uses_legacy_similarity(source.project):
-        return None
-    return IssueUnmergeOperation.objects.create(
+) -> IssueUnmergeOperation:
+    operation = IssueUnmergeOperation.objects.create(
         project_id=source.project_id,
         source_group_id=source.id,
         group_hashes=list(hashes),
         actor_id=creator["created_by_id"],
         service_account_id=creator["created_by_service_account_id"],
     )
+    log_operation(operation, "issue_unmerge.operation_created", fingerprint_count=len(hashes))
+    return operation
 
 
 def record_progress(

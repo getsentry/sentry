@@ -7,7 +7,7 @@ from time import time
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 from django.db import router
 from django.test import override_settings
 from django.urls import reverse

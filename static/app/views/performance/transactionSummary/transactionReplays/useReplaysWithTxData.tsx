@@ -1,4 +1,4 @@
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
+import type {ReplayListRecord} from 'sentry/types/replay';
 
 import type {EventSpanData} from './useReplaysFromTransaction';
 
@@ -22,7 +22,7 @@ export function useReplaysWithTxData({events, replays}: Opts): Return {
         : slowest;
     }, {});
 
-    return {...replay, txEvent: slowestEvent ?? {}};
+    return {...replay, txEvent: slowestEvent};
   });
 
   return replaysWithTx;

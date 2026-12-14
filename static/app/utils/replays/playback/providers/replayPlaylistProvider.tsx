@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 import {createContext, useContext, useMemo} from 'react';
 
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
+import type {ReplayListRecord} from 'sentry/types/replay';
 
 interface Props {
   children: ReactNode;

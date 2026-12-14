@@ -8,6 +8,7 @@ import type {
   Organization,
   SavedQuery as DiscoverSavedQueryBase,
 } from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {User} from 'sentry/types/user';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -16,7 +17,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
 import type {CrossEvent} from 'sentry/views/explore/queryParams/crossEvent';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import type {ExploreQueryChangedReason} from './useSaveQuery';
 

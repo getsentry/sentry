@@ -6,7 +6,7 @@ from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.db.models import Case, Exists, IntegerField, OuterRef, Q, QuerySet, Value, When
 from sentry_relay.exceptions import RelayError
 from sentry_relay.processing import parse_release

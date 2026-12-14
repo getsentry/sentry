@@ -231,6 +231,9 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
             VisibilityParams.FIELD,
             VisibilityParams.PER_PAGE,
             VisibilityParams.EXPLORE_QUERY,
+            VisibilityParams.SPAN_QUERY,
+            VisibilityParams.LOG_QUERY,
+            VisibilityParams.METRIC_QUERY,
             VisibilityParams.SORT,
             VisibilityParams.DATASET,
             VisibilityParams.ALLOW_AGGREGATE_CONDITIONS,
@@ -678,6 +681,11 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
                         extrapolation_mode=extrapolation_mode,
                         disable_array_attributes=disable_array_attributes,
                         saved_formulas=saved_formulas,
+                        otlp_histograms=features.has(
+                            "organizations:tracemetrics-otlp-histograms",
+                            organization,
+                            actor=request.user,
+                        ),
                     )
                 elif scoped_dataset == ProfileFunctions:
                     # profile_functions uses aggregate conditions

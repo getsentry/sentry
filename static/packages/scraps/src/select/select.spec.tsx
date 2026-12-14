@@ -1,4 +1,4 @@
-import {createRef, Fragment, useState} from 'react';
+import {createRef, Fragment, useState, type MouseEvent} from 'react';
 import * as FloatingUI from '@floating-ui/react-dom';
 import {act, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -42,6 +42,52 @@ it.each([
   expect(FloatingUI.useFloating).toHaveBeenLastCalledWith(
     expect.objectContaining({placement})
   );
+});
+
+it('keeps the menu open when clicking option tooltip text and links', async () => {
+  const onChange = jest.fn();
+  const onBlur = jest.fn();
+  const onLinkClick = jest.fn((event: MouseEvent) => event.preventDefault());
+  render(
+    <Select
+      value={null}
+      options={[
+        {
+          value: 'apple',
+          label: 'Apple',
+          tooltip: (
+            <Fragment>
+              <Text>About apples</Text>
+              <a href="#apples" onClick={onLinkClick}>
+                Apple docs
+              </a>
+            </Fragment>
+          ),
+        },
+      ]}
+      onBlur={onBlur}
+      onChange={onChange}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  const input = screen.getByRole('combobox');
+  await userEvent.click(input);
+  await userEvent.hover(screen.getByText('Apple'));
+  await userEvent.click(await screen.findByText('About apples'));
+  expect(input).toHaveAttribute('aria-expanded', 'true');
+
+  const link = screen.getByRole('link', {name: 'Apple docs'});
+  await userEvent.click(link);
+
+  expect(link).toHaveFocus();
+  expect(onLinkClick).toHaveBeenCalledTimes(1);
+  expect(input).toHaveAttribute('aria-expanded', 'true');
+  expect(onChange).not.toHaveBeenCalled();
+  expect(onBlur).not.toHaveBeenCalled();
+
+  await userEvent.click(document.body);
+  expect(input).toHaveAttribute('aria-expanded', 'false');
 });
 
 describe('scrolling to the selected option', () => {

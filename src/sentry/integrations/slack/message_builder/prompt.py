@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 
 from sentry.integrations.slack.message_builder.types import SlackBody
 

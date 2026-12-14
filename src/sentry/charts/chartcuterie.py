@@ -3,7 +3,7 @@ from typing import Any
 from urllib.parse import urljoin
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import requests
 from django.conf import settings
 from sentry_sdk import traces

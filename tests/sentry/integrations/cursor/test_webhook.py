@@ -3,7 +3,7 @@ import hmac
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.urls import reverse
 from rest_framework.exceptions import MethodNotAllowed

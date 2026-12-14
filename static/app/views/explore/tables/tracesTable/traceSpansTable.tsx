@@ -57,7 +57,7 @@ export function TraceSpansTable({trace}: {trace: TraceResult}) {
   const [caseInsensitive] = useCaseInsensitivity();
 
   const highlightTerms = useMemo(
-    () => getBodySearchTerms(new MutableSearch(query), 'span.description'),
+    () => getBodySearchTerms(new MutableSearch(query), ['span.description']),
     [query]
   );
 

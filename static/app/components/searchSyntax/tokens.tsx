@@ -1,5 +1,6 @@
 export {
   BooleanOperator,
+  CROSS_ATTRIBUTE_KEY,
   FilterType,
   regexOperators,
   TermOperator,

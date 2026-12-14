@@ -1,7 +1,7 @@
 from unittest.mock import patch
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 from django.test import override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 
 from fixtures.gitlab import (
     EXTERNAL_ID,

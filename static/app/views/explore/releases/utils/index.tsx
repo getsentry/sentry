@@ -1,5 +1,4 @@
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 import round from 'lodash/round';
 import moment from 'moment-timezone';
 
@@ -15,6 +14,7 @@ import type {PlatformKey} from 'sentry/types/platform';
 import type {Release, SemverVersion, VersionInfo} from 'sentry/types/release';
 import {ReleaseStatus} from 'sentry/types/release';
 import {defined} from 'sentry/utils/defined';
+import {pick} from 'sentry/utils/object/pick';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {IssueSortOptions} from 'sentry/views/issueList/utils';
 

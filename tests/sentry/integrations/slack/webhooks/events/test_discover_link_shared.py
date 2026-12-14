@@ -4,7 +4,7 @@ from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 from urllib.parse import parse_qsl
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from slack_sdk.web import SlackResponse

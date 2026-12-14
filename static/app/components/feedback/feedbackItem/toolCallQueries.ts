@@ -5,16 +5,15 @@ import {
   SEARCH_MCP__TOOL__NAME,
   SEARCH_USER__EMAIL,
   SEARCH_USER__ID,
-  SEARCH_USER__USERNAME,
 } from '@sentry/conventions/attributes/search';
 import {skipToken} from '@tanstack/react-query';
 
 import {eventHasSyntheticTrace} from 'sentry/components/events/interfaces/performance/utils';
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import type {Event} from 'sentry/types/event';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 export const TOOL_CALL_LOOKBACK_MINUTES = 10;
 const TOOL_CALL_FIELDS = [
@@ -49,7 +48,6 @@ function getToolCallUser(event: Event) {
   const userFields = [
     [SEARCH_USER__ID, event.user?.id],
     [SEARCH_USER__EMAIL, event.user?.email],
-    [SEARCH_USER__USERNAME, event.user?.username],
   ] as const;
   for (const [key, value] of userFields) {
     if (value) {

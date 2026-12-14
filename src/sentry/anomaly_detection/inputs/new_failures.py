@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, NamedTuple
 
 from django.db.models import F
+from sentry_sdk import traces
 from snuba_sdk import (
     And,
     BooleanCondition,
@@ -220,6 +221,7 @@ def new_failure_thresholds(shapes: DailyShapes) -> NewFailureThresholds:
     return NewFailureThresholds(shapes.users)
 
 
+@traces.trace
 def collect_new_failure_modes(
     organization: Organization,
     projects: Sequence[Project],
