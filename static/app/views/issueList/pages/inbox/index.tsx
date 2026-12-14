@@ -13,7 +13,6 @@ import {IconArrow} from '@sentry/icons/arrow';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconPullRequest} from '@sentry/icons/pullRequest';
 import {useInfiniteQuery, useQuery} from '@tanstack/react-query';
-import orderBy from 'lodash/orderBy';
 import {createSerializer, parseAsString, useQueryStates} from 'nuqs';
 
 import {ActorAvatar, ProjectAvatar, UserAvatar} from '@sentry/scraps/avatar';
@@ -626,23 +625,21 @@ function useIssueSuggestedAssignees(group: Group): Actor[] {
   const memberTeamIds = new Set(
     ownerTeams.filter(team => team.isMember).map(team => team.id)
   );
-  return orderBy(
-    [
-      ...ownerUsers.map<Actor>(owner => ({
-        id: owner.id,
-        name: owner.name,
-        email: owner.email,
-        type: 'user',
-      })),
-      ...ownerTeams.map<Actor>(team => ({id: team.id, name: team.name, type: 'team'})),
-    ],
-    [
-      // If the current user is in the list, sort it to the top
-      owner => owner.type === 'user' && owner.id === user.id,
-      // Secondarily, sort teams that the current user is a member of to the top
-      owner => owner.type === 'team' && memberTeamIds.has(owner.id),
-    ],
-    ['desc', 'desc']
+  const isCurrentUser = (owner: Actor) => owner.type === 'user' && owner.id === user.id;
+  const isMemberTeam = (owner: Actor) =>
+    owner.type === 'team' && memberTeamIds.has(owner.id);
+  return [
+    ...ownerUsers.map<Actor>(owner => ({
+      id: owner.id,
+      name: owner.name,
+      email: owner.email,
+      type: 'user',
+    })),
+    ...ownerTeams.map<Actor>(team => ({id: team.id, name: team.name, type: 'team'})),
+  ].toSorted(
+    (a, b) =>
+      Number(isCurrentUser(b)) - Number(isCurrentUser(a)) ||
+      Number(isMemberTeam(b)) - Number(isMemberTeam(a))
   );
 }
 

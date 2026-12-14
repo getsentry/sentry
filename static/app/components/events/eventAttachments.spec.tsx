@@ -63,10 +63,6 @@ describe('EventAttachments', () => {
   });
 
   describe('attachments quota exceeded', () => {
-    const quotaOrganization = {
-      ...organization,
-      features: [...organization.features, 'attachments-quota-exceeded-notice'],
-    };
     const rateLimitedEvent = (reasonCode: string) => ({
       ...event,
       contexts: {
@@ -87,7 +83,7 @@ describe('EventAttachments', () => {
       MockApiClient.addMockResponse({url: attachmentsUrl, body: []});
 
       render(<EventAttachments {...props} event={rateLimitedEvent(reasonCode)} />, {
-        organization: quotaOrganization,
+        organization,
       });
 
       expect(await screen.findByText('Attachments (0)')).toBeInTheDocument();
@@ -111,9 +107,7 @@ describe('EventAttachments', () => {
         body: [EventAttachmentFixture()],
       });
 
-      render(<EventAttachments {...props} event={quotaExceededEvent} />, {
-        organization: quotaOrganization,
-      });
+      render(<EventAttachments {...props} event={quotaExceededEvent} />, {organization});
 
       expect(await screen.findByText('Attachments (1)')).toBeInTheDocument();
       expect(
@@ -131,7 +125,7 @@ describe('EventAttachments', () => {
 
         const {container} = render(
           <EventAttachments {...props} event={rateLimitedEvent(reasonCode)} />,
-          {organization: quotaOrganization}
+          {organization}
         );
 
         await tick();
@@ -139,19 +133,6 @@ describe('EventAttachments', () => {
         expect(container).toBeEmptyDOMElement();
       }
     );
-
-    it('does not render without the feature flag', async () => {
-      MockApiClient.addMockResponse({url: attachmentsUrl, body: []});
-
-      const {container} = render(
-        <EventAttachments {...props} event={quotaExceededEvent} />,
-        {organization}
-      );
-
-      await tick();
-
-      expect(container).toBeEmptyDOMElement();
-    });
   });
 
   it('does not render anything if no attachments (nor stripped) are available', async () => {

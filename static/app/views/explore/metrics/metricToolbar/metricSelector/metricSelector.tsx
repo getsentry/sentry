@@ -18,6 +18,7 @@ import {mergeProps} from '@react-aria/utils';
 import {Item} from '@react-stately/collections';
 import {useComboBoxState} from '@react-stately/combobox';
 import {IconCheckmark} from '@sentry/icons/checkmark';
+import {IconRefresh} from '@sentry/icons/refresh';
 import {IconSearch} from '@sentry/icons/search';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 
@@ -80,6 +81,7 @@ const METRIC_SELECTOR_DROPDOWN_MAX_HEIGHT = 400;
 const METRIC_SELECTOR_DROPDOWN_MIN_HEIGHT = 0;
 const FIELD_OPTION_VALUE = '__field__';
 const FREEFORM_OPTION_VALUE = '__freeform__';
+const FREEFORM_RECREATE_OPTION_VALUE = '__freeform_recreate__';
 const FREEFORM_METRIC_TYPE_OPTION_PREFIX = '__freeform_metric_type__:';
 const FREEFORM_METRIC_UNIT_OPTION_PREFIX = '__freeform_metric_unit__:';
 // Keeps the overlay on the side it opened on (see `freeformPlacement`).
@@ -528,6 +530,13 @@ export function MetricSelector({
         )
       : null;
 
+  // Typing the exact name of the selected freeform metric offers to recreate it
+  // with a new type and unit, reusing the same steps as adding one.
+  const canEditSelectedFreeform =
+    Boolean(allowFreeformMetric && hasNoRecentData && traceMetricType) &&
+    !selectedVirtualMetric &&
+    searchInputValue.trim() === traceMetric.name;
+
   const displayedOptions = useMemo((): MetricSelectorItem[] => {
     if (pendingFreeformName && pendingFreeformType) {
       const unitSearch = stepSearchValue.trim().toLowerCase();
@@ -559,7 +568,25 @@ export function MetricSelector({
         ),
       }));
     }
-    const options = isFetching ? previousOptions : metricOptions;
+    const searchOptions = isFetching ? previousOptions : metricOptions;
+    const options: MetricSelectorItem[] = canEditSelectedFreeform
+      ? [
+          {
+            kind: 'freeform',
+            metricName: traceMetric.name,
+            label: (
+              <FreeformOptionLabel icon={<IconRefresh size="xs" />}>
+                {tct('Recreate freeform metric [name]', {
+                  name: <FreeformName name={traceMetric.name} />,
+                })}
+              </FreeformOptionLabel>
+            ),
+            textValue: t('Recreate freeform metric %s', traceMetric.name),
+            value: FREEFORM_RECREATE_OPTION_VALUE,
+          },
+          ...searchOptions,
+        ]
+      : searchOptions;
     if (!freeformName) {
       return options;
     }
@@ -593,9 +620,11 @@ export function MetricSelector({
       ...options,
     ];
   }, [
+    canEditSelectedFreeform,
     freeformName,
     isFetching,
     stepSearchValue,
+    traceMetric.name,
     pendingFreeformName,
     pendingFreeformType,
     previousOptions,

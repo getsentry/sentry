@@ -274,7 +274,6 @@ class GroupListTest(APITestCase, SnubaTestCase, SearchIssueTestMixin):
         assert [item["id"] for item in response.data] == [str(group_1.id), str(group_2.id)]
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_has_no_teams_or_self_to_search_by(self) -> None:
         group = self.store_event(
             data={"timestamp": before_now(seconds=1).isoformat(), "fingerprint": ["group-1"]},
@@ -4543,7 +4542,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         assert not r4.exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(["organizations:service-accounts", "organizations:resumable-issue-merge"])
+    @with_feature("organizations:resumable-issue-merge")
     def test_merge_records_service_account(self) -> None:
         groups = [self.create_group(), self.create_group()]
         service_account = self.create_service_account(

@@ -1,4 +1,4 @@
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Container, Flex, type FlexProps} from '@sentry/scraps/layout';
