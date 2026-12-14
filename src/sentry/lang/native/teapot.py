@@ -16,7 +16,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
-import orjson
+import meteorjson as orjson
 import requests
 import sentry_sdk
 from django.conf import settings

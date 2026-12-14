@@ -1,5 +1,4 @@
 import {useEffect, useMemo, useState} from 'react';
-import trimStart from 'lodash/trimStart';
 import uniqBy from 'lodash/uniqBy';
 
 import {Container, Grid} from '@sentry/scraps/layout';
@@ -76,11 +75,11 @@ export function SortBySelectors({
     sortDirection: values.sortDirection,
   });
   useEffect(() => {
-    const isSortingByEquation = isEquation(trimStart(values.sortBy, '-'));
+    const isSortingByEquation = isEquation(values.sortBy.replace(/^-+/, ''));
     if (isSortingByEquation) {
       // oxlint-disable-next-line react/set-state-in-effect, react-you-might-not-need-an-effect/no-derived-state
       setCustomEquation({
-        sortBy: trimStart(values.sortBy, '-'),
+        sortBy: values.sortBy.replace(/^-+/, ''),
         sortDirection: values.sortDirection,
       });
     }

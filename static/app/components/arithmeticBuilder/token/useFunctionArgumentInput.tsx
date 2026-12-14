@@ -223,12 +223,13 @@ export function useFunctionArgumentInput({
   }, [argumentItem.key, argumentsListState]);
 
   const commitFunctionToken = useCallback(
-    (value: string) => {
+    (value: string, commit?: boolean) => {
       skipBlurFlushRef.current = true;
       dispatch({
         text: `${functionToken.function}(${updateAttrsWith(value)})`,
         type: 'REPLACE_TOKEN',
         token: functionToken,
+        commit,
         focusOverride: {
           itemKey: nextTokenKeyOfKind(
             functionListState,

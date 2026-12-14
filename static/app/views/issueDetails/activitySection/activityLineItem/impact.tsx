@@ -62,7 +62,13 @@ export function ActivityLineImpact({
       }
     >
       <Container paddingTop="sm">
-        <Container width="100%" padding="sm md" borderColor="secondary" radius="md">
+        <Container
+          width="100%"
+          padding="sm md"
+          background="primary"
+          borderColor="secondary"
+          radius="md"
+        >
           <ImpactActivityDetails activity={activity} group={group} />
         </Container>
       </Container>

@@ -2,7 +2,6 @@ import {useCallback, useMemo, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
-import orderBy from 'lodash/orderBy';
 import {Observer} from 'mobx-react-lite';
 import {parseAsNativeArrayOf, parseAsString, useQueryState} from 'nuqs';
 
@@ -20,6 +19,10 @@ import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {StickyFooter} from 'sentry/components/workflowEngine/ui/footer';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {
+  makeAutomationBasePathname,
+  makeAutomationDetailsPathname,
+} from 'sentry/utils/url/automationPathnames';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -53,7 +56,6 @@ import {
 } from './utils/permissions';
 import {resolveDetectorIdsForProjects} from './utils/resolveDetectorIdsForProjects';
 import {useCreateAutomation} from './hooks';
-import {makeAutomationBasePathname, makeAutomationDetailsPathname} from './pathnames';
 
 function AutomationDocumentTitle() {
   const title = useFormField('name');
@@ -117,10 +119,10 @@ function useInitialFormData(draft: AutomationDraft | null) {
   }
 
   // Otherwise use the first project where the user can create an alert.
-  const sortedUserProjects = orderBy(
-    writableProjects,
-    ['isMember', 'isBookmarked'],
-    ['desc', 'desc']
+  const sortedUserProjects = writableProjects.toSorted(
+    (a, b) =>
+      Number(b.isMember) - Number(a.isMember) ||
+      Number(b.isBookmarked) - Number(a.isBookmarked)
   );
   const firstUserProject = sortedUserProjects[0];
   return {...defaults, projectIds: firstUserProject ? [firstUserProject.id] : []};

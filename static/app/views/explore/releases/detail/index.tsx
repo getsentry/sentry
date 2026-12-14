@@ -231,7 +231,7 @@ function ReleasesDetail({
   );
 }
 
-function ReleasesDetailContainer() {
+export default function ReleasesDetailContainer() {
   const params = useParams<{release: string}>();
   const organization = useOrganization();
   const [{start, end, statsPeriod, utc, project}, setQueryParams] =
@@ -305,4 +305,3 @@ function ReleasesDetailContainer() {
   );
 }
 export {ReleaseContext};
-export default ReleasesDetailContainer;

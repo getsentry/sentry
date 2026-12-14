@@ -9,7 +9,7 @@ import {ProjectsStore} from 'sentry/stores/projectsStore';
 import OrganizationServiceAccounts from '.';
 
 describe('OrganizationServiceAccounts', () => {
-  const organization = OrganizationFixture({features: ['service-accounts']});
+  const organization = OrganizationFixture();
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();

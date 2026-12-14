@@ -11,11 +11,41 @@ import {
   type MetricDetectorChartData,
 } from 'sentry/views/detectors/components/details/metric/charts/metricDetectorChartOptions';
 
-import {DEFAULT_FONT_FAMILY, makeSlackChartDefaults, slackChartSize} from './slack';
+import {
+  DEFAULT_FONT_FAMILY,
+  higherResolutionSlackChartSize,
+  makeSlackChartDefaults,
+  RUBIK_FONT_FAMILY,
+  slackChartSize,
+} from './slack';
 import type {RenderDescriptor} from './types';
 import {ChartType} from './types';
 
-function transformAreaSeries(series: AreaChartSeries[]): LineSeriesOption[] {
+interface MetricDetectorChartVariant {
+  eventsChartType: ChartType;
+  fontFamily: string;
+  sessionsChartType: ChartType;
+  size: Pick<RenderDescriptor, 'devicePixelRatio' | 'height' | 'width'>;
+}
+
+const STANDARD_VARIANT: MetricDetectorChartVariant = {
+  eventsChartType: ChartType.SLACK_METRIC_DETECTOR_EVENTS,
+  sessionsChartType: ChartType.SLACK_METRIC_DETECTOR_SESSIONS,
+  fontFamily: DEFAULT_FONT_FAMILY,
+  size: slackChartSize,
+};
+
+const HIGHER_RESOLUTION_VARIANT: MetricDetectorChartVariant = {
+  eventsChartType: ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS,
+  sessionsChartType: ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS,
+  fontFamily: RUBIK_FONT_FAMILY,
+  size: higherResolutionSlackChartSize,
+};
+
+function transformAreaSeries(
+  series: AreaChartSeries[],
+  fontFamily: string
+): LineSeriesOption[] {
   return series.map(({seriesName, data, ...otherSeriesProps}) => {
     const areaSeries = createAreaSeries({
       name: seriesName,
@@ -28,17 +58,18 @@ function transformAreaSeries(series: AreaChartSeries[]): LineSeriesOption[] {
       ...otherSeriesProps,
     });
 
-    // Fix incident label font family, cannot use Rubik
+    // The incident label does not pick up the font family of the axis labels
     if (areaSeries.markLine?.label) {
-      areaSeries.markLine.label.fontFamily = DEFAULT_FONT_FAMILY;
+      areaSeries.markLine.label.fontFamily = fontFamily;
     }
 
     return areaSeries;
   });
 }
 
-export function makeMetricDetectorCharts(
-  theme: Theme
+function makeMetricDetectorChartVariant(
+  theme: Theme,
+  variant: MetricDetectorChartVariant
 ): Array<RenderDescriptor<ChartType>> {
   const slackChartDefaults = makeSlackChartDefaults(theme);
   const metricDetectorCharts: Array<RenderDescriptor<ChartType>> = [];
@@ -47,22 +78,22 @@ export function makeMetricDetectorCharts(
     theme,
     splitNumber: 3,
     isGroupedByDate: true,
-    axisLabel: {fontSize: 11, fontFamily: DEFAULT_FONT_FAMILY},
+    axisLabel: {fontSize: 11, fontFamily: variant.fontFamily},
   });
   const metricDetectorYaxis: YAXisComponentOption = {
-    axisLabel: {fontSize: 11, fontFamily: DEFAULT_FONT_FAMILY},
+    axisLabel: {fontSize: 11, fontFamily: variant.fontFamily},
     splitLine: {lineStyle: {color: theme.colors.gray300, opacity: 0.3}},
   };
 
   metricDetectorCharts.push({
-    key: ChartType.SLACK_METRIC_DETECTOR_EVENTS,
+    key: variant.eventsChartType,
     getOption: (data: MetricDetectorChartData) => {
       const {chartOption} = getMetricDetectorChartOption(data, theme);
 
       return {
         ...chartOption,
         backgroundColor: theme.tokens.background.primary,
-        series: transformAreaSeries(chartOption.series),
+        series: transformAreaSeries(chartOption.series, variant.fontFamily),
         xAxis: metricDetectorXaxis,
         yAxis: {
           ...chartOption.yAxis,
@@ -72,7 +103,7 @@ export function makeMetricDetectorCharts(
         grid: slackChartDefaults.grid,
       };
     },
-    ...slackChartSize,
+    ...variant.size,
   });
 
   interface MetricDetectorSessionData extends Omit<
@@ -83,7 +114,7 @@ export function makeMetricDetectorCharts(
   }
 
   metricDetectorCharts.push({
-    key: ChartType.SLACK_METRIC_DETECTOR_SESSIONS,
+    key: variant.sessionsChartType,
     getOption: (data: MetricDetectorSessionData) => {
       const {sessionResponse, detector, ...rest} = data;
       const {chartOption} = getMetricDetectorChartOption(
@@ -98,7 +129,7 @@ export function makeMetricDetectorCharts(
       return {
         ...chartOption,
         backgroundColor: theme.tokens.background.primary,
-        series: transformAreaSeries(chartOption.series),
+        series: transformAreaSeries(chartOption.series, variant.fontFamily),
         xAxis: metricDetectorXaxis,
         yAxis: {
           ...chartOption.yAxis,
@@ -108,8 +139,21 @@ export function makeMetricDetectorCharts(
         grid: slackChartDefaults.grid,
       };
     },
-    ...slackChartSize,
+    ...variant.size,
   });
 
   return metricDetectorCharts;
+}
+
+export function makeMetricDetectorCharts(
+  theme: Theme
+): Array<RenderDescriptor<ChartType>> {
+  const metricDetectorChartVariants: MetricDetectorChartVariant[] = [
+    STANDARD_VARIANT,
+    HIGHER_RESOLUTION_VARIANT,
+  ];
+
+  return metricDetectorChartVariants.flatMap(variant =>
+    makeMetricDetectorChartVariant(theme, variant)
+  );
 }

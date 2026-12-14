@@ -42,7 +42,6 @@ import type {PlatformKey} from 'sentry/types/platform';
 import type {DetailedProject} from 'sentry/types/project';
 import {convertMultilineFieldValue, extractMultilineFields} from 'sentry/utils';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
 import {useUpdateProjectMutationOptions} from 'sentry/utils/project/useUpdateProject';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -56,7 +55,6 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 import {ProjectPermissionAlert} from 'sentry/views/settings/project/projectPermissionAlert';
 import {useProjectSettingsOutlet} from 'sentry/views/settings/project/projectSettingsLayout';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {ConnectedRepositoriesPanel} from './connectedRepositoriesPanel';
 
@@ -398,12 +396,7 @@ function SecurityTokenForm({
 
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {
-      securityToken: getDynamicText({
-        value: project.securityToken ?? '',
-        fixed: '__SECURITY_TOKEN__',
-      }),
-    },
+    defaultValues: {securityToken: project.securityToken ?? ''},
     validators: {onDynamic: securityTokenSchema},
     onSubmit: ({value, formApi}) =>
       updateProject
@@ -631,7 +624,6 @@ function TransferProjectModal({
 }
 
 export function ProjectGeneralSettings({project, onChangeSlug}: Props) {
-  const settingsV3 = useSettingsV3();
   const navigate = useNavigate();
   const isSelfHosted = useStore(ConfigStore, state => state.isSelfHosted);
 
@@ -735,7 +727,7 @@ export function ProjectGeneralSettings({project, onChangeSlug}: Props) {
         title={getSettingsScopeTitle('project')}
         projectSlug={project.slug}
       />
-      <SettingsPageHeader title={settingsV3 ? t('General') : t('Project Settings')} />
+      <SettingsPageHeader title={t('General')} />
       <ProjectPermissionAlert project={project} />
 
       <FormSearch route="/settings/:orgId/projects/:projectId/">

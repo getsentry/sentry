@@ -8,7 +8,7 @@ from unittest import mock
 from unittest.mock import patch
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.urls import reverse
@@ -2217,7 +2217,7 @@ class GitHubIntegrationApiPipelineTest(APITestCase):
         assert resp.status_code == 200
         assert resp.data["step"] == "org_selection"
         data = resp.data["data"]
-        assert "installAppUrl" in data
+        assert data["installAppUrl"].endswith("/installations/new")
         assert "installationInfo" in data
         assert len(data["installationInfo"]) > 0
 

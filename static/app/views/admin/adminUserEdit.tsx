@@ -261,7 +261,7 @@ function AdminUserEditForm({
   );
 }
 
-function AdminUserEdit() {
+export default function AdminUserEdit() {
   const {id} = useParams<{id: string}>();
   const userEndpoint = getApiUrl('/users/$userId/', {path: {userId: id}});
   const queryClient = useQueryClient();
@@ -305,5 +305,3 @@ function AdminUserEdit() {
     </Fragment>
   );
 }
-
-export default AdminUserEdit;

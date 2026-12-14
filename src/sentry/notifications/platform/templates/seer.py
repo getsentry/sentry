@@ -84,8 +84,8 @@ class SeerAutofixStoppedTemplate(NotificationTemplate[SeerAutofixStopped]):
 
 
 # NO_RELOADS is for when auto-reload is already on.
-AUTOFIX_OUT_OF_CREDITS_MESSAGE = "Your organization does not have enough credits to run Autofix. Set up auto-reload to keep your flow uninterrupted."
-AUTOFIX_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credits to run Autofix, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
+AUTOFIX_OUT_OF_CREDITS_MESSAGE = "Your organization does not have enough credit to run Autofix. Set up auto-reload to keep your flow uninterrupted."
+AUTOFIX_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credit to run Autofix, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
 AUTOFIX_DAILY_LIMIT_MESSAGE = (
     "Your organization hit its daily usage limit, so you cannot run Autofix."
 )
@@ -152,6 +152,8 @@ class SeerAutofixUpdate(NotificationData):
     summary: str | None = None
     handoff_target: CodingAgentProviderType | None = None
     hide_next_trigger: bool = False
+    earlier_stages: list[SeerAutofixUpdate] = Field(default_factory=list)
+    ending: SeerAutofixError | SeerAutofixStopped | SeerAutofixOutOfCredits | None = None
     source: NotificationSource = NotificationSource.SEER_AUTOFIX_UPDATE
 
     @property
@@ -262,8 +264,8 @@ class SeerAgentErrorTemplate(NotificationTemplate[SeerAgentError]):
         )
 
 
-AGENT_OUT_OF_CREDITS_MESSAGE = "Your organization does not have enough credits left for you to message Seer. Adjust your spend and turn on auto-reload."
-AGENT_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credits left for you to message Seer, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
+AGENT_OUT_OF_CREDITS_MESSAGE = "Your organization does not have enough credit left for you to message Seer. Adjust your spend and turn on auto-reload."
+AGENT_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credit left for you to message Seer, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
 AGENT_DAILY_LIMIT_MESSAGE = (
     "Your organization hit its daily usage limit, so you cannot continue messaging Seer."
 )
@@ -491,36 +493,6 @@ class SeerInvestigationStatusTemplate(NotificationTemplate[SeerInvestigationStat
                 NotificationRenderedAction(
                     label="View full investigation", link=data.investigation_url
                 )
-            ],
-        )
-
-
-class SeerInvestigationAnnouncement(NotificationData):
-    """The channel message telling people about an investigation that needs their attention."""
-
-    headline: str
-    summary: str
-    investigation_url: str
-    source: NotificationSource = NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT
-
-
-@template_registry.register(NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT)
-class SeerInvestigationAnnouncementTemplate(NotificationTemplate[SeerInvestigationAnnouncement]):
-    category = NotificationCategory.SEER
-    example_data = SeerInvestigationAnnouncement(
-        organization_id=1,
-        headline="Investigating Checkout p95 latency",
-        summary="A render-blocking font slowed the login page",
-        investigation_url="https://sentry.io/organizations/example/seer/investigations/1/",
-    )
-    hide_from_debugger = True
-
-    def render(self, data: SeerInvestigationAnnouncement) -> NotificationRenderedTemplate:
-        return NotificationRenderedTemplate(
-            subject=data.headline,
-            body=[ParagraphSection(blocks=[PlainTextBlock(text=data.summary)])],
-            actions=[
-                NotificationRenderedAction(label="View investigation", link=data.investigation_url)
             ],
         )
 

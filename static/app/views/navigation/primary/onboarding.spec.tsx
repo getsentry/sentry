@@ -10,8 +10,8 @@ import {PrimaryNavigationContextProvider} from 'sentry/views/navigation/primaryN
 
 import {PrimaryNavigationOnboarding} from './onboarding';
 
-jest.mock('framer-motion', () => ({
-  ...jest.requireActual('framer-motion'),
+jest.mock('motion/react', () => ({
+  ...jest.requireActual('motion/react'),
   AnimatePresence: jest.fn(({children}) => children),
 }));
 

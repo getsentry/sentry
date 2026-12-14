@@ -29,6 +29,7 @@ import {
   DataConditionGroupLogicType,
   DataConditionType,
 } from 'sentry/types/workflowEngine/dataConditions';
+import {makeAutomationCreatePathname} from 'sentry/utils/url/automationPathnames';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -36,7 +37,6 @@ import {
   parseAsAutomationDraft,
   type AutomationDraft,
 } from 'sentry/views/automations/components/automationDraft';
-import {makeAutomationCreatePathname} from 'sentry/views/automations/pathnames';
 import {hasAllProjectsAutomationWriteAccess} from 'sentry/views/automations/utils/permissions';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
@@ -120,7 +120,7 @@ function PageContent({
   return (
     <PageFiltersContainer>
       <ErrorBoundary>
-        <Stack flex={1} align="stretch" gap="xl" background="primary" overflow="hidden">
+        <Stack flex={1} align="stretch" gap="xl" overflow="hidden">
           <Grid
             columns={{
               zero: '1fr',
@@ -320,7 +320,14 @@ export default function FeedbackListPage() {
 
 function FeedbackPanel({children}: {children: ReactNode}) {
   return (
-    <Stack borderColor="primary" radius="md" flex={1} minHeight={0} overflow="hidden">
+    <Stack
+      background="primary"
+      borderColor="primary"
+      radius="md"
+      flex={1}
+      minHeight={0}
+      overflow="hidden"
+    >
       {children}
     </Stack>
   );

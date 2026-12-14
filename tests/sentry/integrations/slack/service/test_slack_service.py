@@ -3,7 +3,7 @@ from unittest import mock
 from unittest.mock import MagicMock
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.utils import timezone
 from slack_sdk.errors import SlackApiError

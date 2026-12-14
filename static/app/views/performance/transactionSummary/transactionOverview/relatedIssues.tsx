@@ -1,7 +1,6 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 import {parseAsString} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
@@ -13,10 +12,11 @@ import {GroupList} from 'sentry/components/issues/groupList';
 import {URL_PARAM} from 'sentry/components/pageFilters/constants';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
-import {DEFAULT_RELATIVE_PERIODS} from 'sentry/constants';
+import {getDefaultRelativePeriodLabel} from 'sentry/components/timeRangeSelector/utils';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {pick} from 'sentry/utils/object/pick';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {removeTracingKeysFromSearch} from 'sentry/views/performance/utils';
@@ -68,9 +68,7 @@ export function RelatedIssues({
     });
   };
 
-  const selectedTimePeriod =
-    statsPeriod &&
-    DEFAULT_RELATIVE_PERIODS[statsPeriod as keyof typeof DEFAULT_RELATIVE_PERIODS];
+  const selectedTimePeriod = statsPeriod && getDefaultRelativePeriodLabel(statsPeriod);
   const displayedPeriod = selectedTimePeriod
     ? selectedTimePeriod.toLowerCase()
     : t('given timeframe');

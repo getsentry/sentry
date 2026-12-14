@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypedDict
 
-import sentry_sdk
 from slack_sdk.models.metadata import EventAndEntityMetadata
 
 from sentry import features
@@ -24,8 +23,6 @@ from sentry.notifications.platform.registry import provider_registry, template_r
 from sentry.notifications.platform.service import NotificationService
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.templates.seer import (
-    SeerInvestigationAnnouncement,
-    SeerInvestigationAnnouncementTemplate,
     SeerInvestigationError,
     SeerInvestigationNextStep,
     SeerInvestigationNextSteps,
@@ -554,7 +551,7 @@ def _announce_once(
         lifecycle.record_halt(halt_reason="not_staging_app")
         return
     provider_key = NotificationProviderKey(install.model.provider)
-    data, renderable, links = _render_announcement(
+    renderable = _render_announcement(
         investigation=investigation, install=install, headline=headline, summary=summary
     )
     try:
@@ -575,7 +572,7 @@ def _announce_once(
     if not message_ts:
         lifecycle.record_halt(halt_reason="announcement_not_sent")
         return
-    _record_sent(data=data, links=links, provider=provider_key)
+    # TODO(alexsohn): add back the metrics
     thread = _get_investigation_thread(
         investigation_id=investigation_id,
         integration_id=integration_id,
@@ -632,7 +629,7 @@ def update_investigation_work_object(*, investigation: Notebook) -> None:
             else:
                 headline = state.get("alert_headline") or investigation.title
                 summary = state.get("alert_summary") or investigation.summary or ""
-            _data, renderable, _links = _render_announcement(
+            renderable = _render_announcement(
                 investigation=investigation, install=install, headline=headline, summary=summary
             )
             try:
@@ -660,42 +657,22 @@ def has_written_metadata(*, investigation: Notebook, workflow_run_id: str) -> bo
 
 def _render_announcement(
     *, investigation: Notebook, install: SlackIntegration, headline: str, summary: str
-) -> tuple[SeerInvestigationAnnouncement, SlackRenderable, set[NotificationLink]]:
+) -> SlackRenderable:
     """
-    The announcement message: a line leading into the investigation's Work Object card, which
-    shows the headline, summary, status and chart.
+    The announcement message: the investigation's Work Object card alone, which shows the
+    headline, summary, status, chart and a link to the investigation.
     """
-    from sentry.integrations.slack.utils.escape import escape_slack_text
     from sentry.integrations.slack.work_objects.investigations import build_investigation_entity
 
-    data = SeerInvestigationAnnouncement(
-        organization_id=investigation.organization_id,
-        headline=headline,
-        summary=summary,
-        investigation_url=investigation.get_absolute_url(),
+    entity = build_investigation_entity(
+        notebook=investigation, integration=install.model, title=headline, summary=summary
     )
-    renderable, links = NotificationService.render_template(
-        data=data,
-        template=SeerInvestigationAnnouncementTemplate(),
-        provider=provider_registry.get(NotificationProviderKey.SLACK),
-    )
-    try:
-        entity = build_investigation_entity(
-            notebook=investigation, integration=install.model, title=headline, summary=summary
-        )
-    except Exception as e:
-        # The announcement still goes out as plain blocks without its Work Object.
-        sentry_sdk.capture_exception(e)
-        return data, renderable, links
-    monitor = (investigation.source.get("snapshot") or {}).get("monitor") or {}
-    if monitor.get("name"):
-        renderable["text"] = f"Seer looked into the {escape_slack_text(monitor['name'])} alert"
-    else:
-        renderable["text"] = "Seer looked into an alert"
-    # The blocks held the tracked link, so the message no longer has one.
-    renderable["blocks"] = []
-    renderable["metadata"] = EventAndEntityMetadata(entities=[entity])
-    return data, renderable, set()
+    renderable: SlackRenderable = {
+        "blocks": [],
+        "text": "",
+        "metadata": EventAndEntityMetadata(entities=[entity]),
+    }
+    return renderable
 
 
 def reply_with_next_steps(

@@ -1,18 +1,17 @@
-import {useCallback, useRef, useState} from 'react';
-
-function maybeCleanupObserver(
-  observerRef: React.MutableRefObject<IntersectionObserver | null>
-) {
-  if (!observerRef.current) {
-    return;
-  }
-
-  observerRef.current.disconnect();
-  observerRef.current = null;
-}
+import {useCallback, useState} from 'react';
 
 function supportsIntersectionObserver(): boolean {
   return 'IntersectionObserver' in window;
+}
+
+function getScrollParent(node: HTMLElement): HTMLElement | null {
+  for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+    const {overflow, overflowX, overflowY} = window.getComputedStyle(parent);
+    if (/(auto|scroll)/.test(overflow + overflowX + overflowY)) {
+      return parent;
+    }
+  }
+  return null;
 }
 
 const DEFAULT_OPTIONS: IntersectionObserverInit = {
@@ -28,7 +27,9 @@ export interface LazyRenderProps {
    * When true, skips lazy loading and renders children immediately.
    */
   disabled?: boolean;
+  observeScrollParent?: boolean;
   observerOptions?: Partial<IntersectionObserverInit>;
+  unmountWhenHidden?: boolean;
   /**
    * Removes the wrapping div once visible
    */
@@ -47,51 +48,53 @@ export function LazyRender(props: LazyRenderProps) {
   const [visible, setVisible] = useState(
     !!props.disabled || !supportsIntersectionObserver()
   );
-  const observerRef = useRef<IntersectionObserver | null>(null);
+  const [hiddenHeight, setHiddenHeight] = useState<number | undefined>(undefined);
+  const keepObserving = !props.disabled && !!props.unmountWhenHidden;
 
   const onRefNode = useCallback(
     (node: HTMLDivElement | null) => {
-      // If element is already visible or ref was called with null element, cleanup
-      // the observer if it is present and bailout early.
-      if (!node || visible) {
-        maybeCleanupObserver(observerRef);
+      if (!node || (visible && !keepObserving) || !supportsIntersectionObserver()) {
         return;
-      }
-
-      if (typeof props.containerHeight === 'number') {
-        node.style.height = `${props.containerHeight}px`;
       }
 
       const observerOptions: IntersectionObserverInit = {
         ...DEFAULT_OPTIONS,
+        ...(props.observeScrollParent && {root: getScrollParent(node)}),
         ...props.observerOptions,
       };
 
-      const intersectionObserverCallback: IntersectionObserverCallback = entries => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setVisible(true);
-            if (node) {
-              // clear the placeholder container height
-              node.style.height = '';
-            }
-            maybeCleanupObserver(observerRef);
-          }
+      const observer = new IntersectionObserver(entries => {
+        const entry = entries.at(-1);
+        if (entry?.isIntersecting) {
+          setVisible(true);
+        } else if (entry && keepObserving) {
+          // Keeps the rendered height so hiding can't shift layout and re-show it
+          setHiddenHeight(entry.boundingClientRect.height);
+          setVisible(false);
         }
-      };
-
-      observerRef.current = new IntersectionObserver(
-        intersectionObserverCallback,
-        observerOptions
-      );
-      observerRef.current.observe(node);
+      }, observerOptions);
+      observer.observe(node);
+      return () => observer.disconnect();
     },
-    [visible, props.observerOptions, props.containerHeight]
+    [visible, keepObserving, props.observeScrollParent, props.observerOptions]
   );
 
   if (visible && props.withoutContainer) {
     return props.children;
   }
 
-  return <div ref={onRefNode}>{visible ? props.children : null}</div>;
+  const placeholderHeight = hiddenHeight ?? props.containerHeight;
+
+  return (
+    <div
+      ref={onRefNode}
+      style={
+        !visible && typeof placeholderHeight === 'number'
+          ? {height: placeholderHeight}
+          : undefined
+      }
+    >
+      {visible ? props.children : null}
+    </div>
+  );
 }

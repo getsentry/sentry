@@ -161,7 +161,7 @@ function UsageCsvDownloads({
 /**
  * Invoice/Payment list view.
  */
-function PaymentHistory() {
+export default function PaymentHistory() {
   const organization = useOrganization();
   const [cursor] = useQueryState('cursor');
   const hasBillingPerms = organization.access?.includes('org:billing');
@@ -315,5 +315,3 @@ function ReceiptTable({
     </Table>
   );
 }
-
-export default PaymentHistory;

@@ -58,6 +58,8 @@ export const ALLOWED_SCOPES = [
   'project:write',
   'replay:read',
   'replay:write',
+  'seer:read',
+  'seer:write',
   'service_account:read',
   'service_account:write',
   'team:admin',

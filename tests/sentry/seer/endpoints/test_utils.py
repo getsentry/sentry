@@ -87,6 +87,15 @@ class ResolveSeerRunTest(TestCase):
 
         assert result == ResolvedSeerRun(555, str(run.uuid), owner_only=False)
 
+    def test_carries_the_feature_that_started_the_run(self) -> None:
+        run = self.create_seer_run(organization=self.organization, seer_run_state_id=555)
+        self.create_seer_agent_run(run=run, source="slack_thread")
+
+        result = resolve_seer_run("555", self.organization)
+
+        assert isinstance(result, ResolvedSeerRun)
+        assert result.source == "slack_thread"
+
     def test_numeric_id_without_row_passes_through(self) -> None:
         # Legacy run created before SeerRun mirroring: no row exists, so we fall
         # back to a bare passthrough with a None uuid.
