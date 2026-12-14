@@ -91,7 +91,7 @@ export function ForkCustomerAction({
         </form.AppField>
       </Body>
       <Footer>
-        <Flex align="center" gap="xl">
+        <Flex gap="md" justify="end">
           <Button onClick={closeModal}>Cancel</Button>
           <form.SubmitButton variant="danger">
             Fork Customer into Another Region
