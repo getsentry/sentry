@@ -1,5 +1,3 @@
-import groupBy from 'lodash/groupBy';
-
 import type {AvatarProps} from '@sentry/scraps/avatar';
 import {TeamAvatar, UserAvatar} from '@sentry/scraps/avatar';
 import type {SelectValue} from '@sentry/scraps/select';
@@ -64,7 +62,7 @@ export function useOwnerOptions({
       tooltipOptions: {position: 'left'},
     }) satisfies SelectValue<string>;
 
-  const {disabledTeams, memberTeams, otherTeams} = groupBy(
+  const {disabledTeams, memberTeams, otherTeams} = Object.groupBy(
     teams as DetailedTeam[],
     team => {
       if (

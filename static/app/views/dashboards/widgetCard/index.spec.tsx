@@ -12,6 +12,7 @@ import {
   screen,
   userEvent,
   waitFor,
+  within,
 } from 'sentry-test/reactTestingLibrary';
 
 import * as modal from 'sentry/actionCreators/modal';
@@ -149,7 +150,6 @@ describe('Dashboards > WidgetCard', () => {
   });
 
   it('renders with Open in Explore button and opens the Query Selector Modal when clicked', async () => {
-    const spy = jest.spyOn(modal, 'openDashboardWidgetQuerySelectorModal');
     renderWithProviders(
       <WidgetCard
         widget={multipleQueryWidget}
@@ -165,7 +165,12 @@ describe('Dashboards > WidgetCard', () => {
 
     await userEvent.click(await screen.findByLabelText('Widget actions'));
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Open in Explore'}));
-    expect(spy).toHaveBeenCalledWith({organization, widget: multipleQueryWidget});
+    renderGlobalModal();
+
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getAllByRole('button', {name: 'Open in Explore'})).toHaveLength(
+      multipleQueryWidget.queries.length
+    );
   });
 
   it('renders with Open in Explore button', async () => {

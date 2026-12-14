@@ -1,4 +1,4 @@
-import {Fragment, memo, useContext, useMemo} from 'react';
+import {memo, useContext, useMemo} from 'react';
 import styled from '@emotion/styled';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
@@ -17,7 +17,6 @@ import {getInterval, getPreviousSeriesName} from 'sentry/components/charts/utils
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Panel} from 'sentry/components/panels/panel';
-import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
@@ -32,7 +31,6 @@ import {
   TOP_EVENT_MODES,
   TOP_N,
 } from 'sentry/utils/discover/types';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {useApi} from 'sentry/utils/useApi';
 import {usePrevious} from 'sentry/utils/usePrevious';
@@ -138,46 +136,39 @@ const ResultsChart = memo(
     ];
 
     return (
-      <Fragment>
-        {getDynamicText({
-          value: (
-            <EventsChart
-              api={api}
-              location={location}
-              query={apiPayload.query}
-              dataset={apiPayload.dataset}
-              organization={organization}
-              showLegend
-              yAxis={yAxisValue}
-              projects={globalSelection.projects}
-              environments={globalSelection.environments}
-              start={start}
-              end={end}
-              period={globalSelection.datetime.period}
-              disablePrevious={!isPrevious}
-              disableReleases={!isPeriod}
-              field={isTopEvents ? apiPayload.field : undefined}
-              interval={interval}
-              showDaily={isDaily}
-              topEvents={isTopEvents ? topEvents : undefined}
-              orderby={isTopEvents ? decodeScalar(apiPayload.sort) : undefined}
-              utc={utc === 'true'}
-              confirmedQuery={confirmedQuery}
-              chartComponent={chartComponent}
-              referrer={referrer}
-              fromDiscover
-              disableableSeries={disableableSeries}
-              droppedData={droppedData}
-              annotationCounts={annotationCounts}
-              pinnedAnnotations={pinnedAnnotations}
-              onAnnotationClick={onAnnotationClick}
-              loadingAdditionalSeries={loadingDroppedData}
-              reloadingAdditionalSeries={reloadingDroppedData}
-            />
-          ),
-          fixed: <Placeholder height="200px" testId="skeleton-ui" />,
-        })}
-      </Fragment>
+      <EventsChart
+        api={api}
+        location={location}
+        query={apiPayload.query}
+        dataset={apiPayload.dataset}
+        organization={organization}
+        showLegend
+        yAxis={yAxisValue}
+        projects={globalSelection.projects}
+        environments={globalSelection.environments}
+        start={start}
+        end={end}
+        period={globalSelection.datetime.period}
+        disablePrevious={!isPrevious}
+        disableReleases={!isPeriod}
+        field={isTopEvents ? apiPayload.field : undefined}
+        interval={interval}
+        showDaily={isDaily}
+        topEvents={isTopEvents ? topEvents : undefined}
+        orderby={isTopEvents ? decodeScalar(apiPayload.sort) : undefined}
+        utc={utc === 'true'}
+        confirmedQuery={confirmedQuery}
+        chartComponent={chartComponent}
+        referrer={referrer}
+        fromDiscover
+        disableableSeries={disableableSeries}
+        droppedData={droppedData}
+        annotationCounts={annotationCounts}
+        pinnedAnnotations={pinnedAnnotations}
+        onAnnotationClick={onAnnotationClick}
+        loadingAdditionalSeries={loadingDroppedData}
+        reloadingAdditionalSeries={reloadingDroppedData}
+      />
     );
   },
   function areEqual(prev: ResultsChartProps, next: ResultsChartProps) {

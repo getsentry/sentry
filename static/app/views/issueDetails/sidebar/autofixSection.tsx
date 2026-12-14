@@ -25,24 +25,6 @@ import {
   isSolutionSection,
   useExplorerAutofix,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
-import {
-  CodeChangesPreview,
-  CodingAgentPreview,
-  PullRequestsPreview,
-  RootCausePreview,
-  SolutionPreview,
-} from 'sentry/components/events/autofix/v3/autofixPreviews';
-import {
-  AutofixSetupCard,
-  useAutofixSetupStep,
-} from 'sentry/components/events/autofix/v3/autofixSetupCard';
-import {AutofixStartCard} from 'sentry/components/events/autofix/v3/autofixStartCard';
-import {useAutoTriggerAutofix} from 'sentry/components/events/autofix/v3/useAutoTriggerAutofix';
-import {
-  useIsSingleRunChatOpen,
-  useOpenSingleRunChat,
-} from 'sentry/components/events/autofix/v3/useToggleSingleRunChat';
-import {artifactToMarkdown} from 'sentry/components/events/autofix/v3/utils';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
@@ -59,6 +41,24 @@ import {SidebarFoldSection} from 'sentry/views/issueDetails/foldSection';
 import {useAiConfig} from 'sentry/views/issueDetails/hooks/useAiConfig';
 import {Tab} from 'sentry/views/issueDetails/types';
 import {useCurrentTab} from 'sentry/views/issueDetails/useGroupDetailsRoute';
+import {
+  CodeChangesPreview,
+  CodingAgentPreview,
+  PullRequestsPreview,
+  RootCausePreview,
+  SolutionPreview,
+} from 'sentry/views/seer/autofix/autofixPreviews';
+import {
+  AutofixSetupCard,
+  useAutofixSetupStep,
+} from 'sentry/views/seer/autofix/autofixSetupCard';
+import {AutofixStartCard} from 'sentry/views/seer/autofix/autofixStartCard';
+import {useAutoTriggerAutofix} from 'sentry/views/seer/autofix/useAutoTriggerAutofix';
+import {
+  useIsSingleRunChatOpen,
+  useOpenSingleRunChat,
+} from 'sentry/views/seer/autofix/useToggleSingleRunChat';
+import {artifactToMarkdown} from 'sentry/views/seer/autofix/utils';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import type {SeerExplorerRunId} from 'sentry/views/seerExplorer/types';

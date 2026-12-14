@@ -2,7 +2,6 @@ import {Fragment, memo, useCallback, useMemo, useRef} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
-import cloneDeep from 'lodash/cloneDeep';
 import startCase from 'lodash/startCase';
 import moment from 'moment-timezone';
 
@@ -23,7 +22,6 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {useLocation} from 'sentry/utils/useLocation';
 import {getReasonGroupName} from 'sentry/views/organizationStats/getReasonGroupName';
 
@@ -197,7 +195,7 @@ export function populateChartData(
   series: Record<string, SeriesItem>
 ): SeriesItem[] {
   const {accepted, totalFiltered, totalDiscarded, totalDropped, overQuota} =
-    cloneDeep(series);
+    structuredClone(series);
 
   const outcomeMapping: Record<string, SeriesItem | undefined> = {
     accepted,
@@ -656,48 +654,41 @@ export const CustomerStats = memo(function CustomerStatsComponent({
   );
 
   return (
-    <Fragment>
-      {getDynamicText({
-        value: (
-          <ChartZoom
-            period={dataDatetime.period}
-            start={dataDatetime.start}
-            end={dataDatetime.end}
-            utc={dataDatetime.utc}
-          >
-            {zoomRenderProps => (
-              <Fragment>
-                <Container position="relative" onMouseLeave={handleChartMouseLeave}>
-                  <BarChart
-                    onHighlight={handleBarHighlight}
-                    onMouseOut={(_params, instance) => dismissAbuseTooltip(instance)}
-                    isGroupedByDate
-                    stacked
-                    animation={false}
-                    series={chartSeries}
-                    colors={Object.values(series)
-                      .map(serie => serie.color)
-                      .filter(defined)}
-                    tooltip={{subLabels}}
-                    legend={makeLegend({right: 10, top: 0, data: legend, theme})}
-                    grid={{top: 30, bottom: 0, left: 0, right: 0}}
-                    {...zoomRenderProps}
-                  />
-                  <AbuseTooltip ref={abuseTooltipRef}>
-                    <AbuseDot />
-                    <span data-abuse-text />
-                  </AbuseTooltip>
-                </Container>
-                <Footer>
-                  <FooterLegend points={stats} />
-                </Footer>
-              </Fragment>
-            )}
-          </ChartZoom>
-        ),
-        fixed: 'Customer Stats Chart',
-      })}
-    </Fragment>
+    <ChartZoom
+      period={dataDatetime.period}
+      start={dataDatetime.start}
+      end={dataDatetime.end}
+      utc={dataDatetime.utc}
+    >
+      {zoomRenderProps => (
+        <Fragment>
+          <Container position="relative" onMouseLeave={handleChartMouseLeave}>
+            <BarChart
+              onHighlight={handleBarHighlight}
+              onMouseOut={(_params, instance) => dismissAbuseTooltip(instance)}
+              isGroupedByDate
+              stacked
+              animation={false}
+              series={chartSeries}
+              colors={Object.values(series)
+                .map(serie => serie.color)
+                .filter(defined)}
+              tooltip={{subLabels}}
+              legend={makeLegend({right: 10, top: 0, data: legend, theme})}
+              grid={{top: 30, bottom: 0, left: 0, right: 0}}
+              {...zoomRenderProps}
+            />
+            <AbuseTooltip ref={abuseTooltipRef}>
+              <AbuseDot />
+              <span data-abuse-text />
+            </AbuseTooltip>
+          </Container>
+          <Footer>
+            <FooterLegend points={stats} />
+          </Footer>
+        </Fragment>
+      )}
+    </ChartZoom>
   );
 });
 

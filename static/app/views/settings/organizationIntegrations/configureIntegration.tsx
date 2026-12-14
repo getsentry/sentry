@@ -125,6 +125,20 @@ function withJiraStatusMappingRemovals(
   return {...data, sync_status_forward: {...submittedMappings, ...removedMappings}};
 }
 
+/** Providers whose shared OAuth grant is refreshed by authorizing again. */
+function getReconnectLabel(providerKey: string): string | null {
+  switch (providerKey) {
+    case 'linear':
+      return t('Reconnect Linear');
+    case 'supabase':
+      return t('Reconnect Supabase');
+    case 'planetscale':
+      return t('Reconnect PlanetScale');
+    default:
+      return null;
+  }
+}
+
 function IntegrationAction({
   integration,
   onUpdateIntegration,
@@ -138,7 +152,8 @@ function IntegrationAction({
 }) {
   const {startFlow} = useAddIntegration();
 
-  if (provider.key === 'linear' || provider.key === 'supabase') {
+  const reconnectLabel = getReconnectLabel(provider.key);
+  if (reconnectLabel) {
     return (
       <Button
         onClick={() =>
@@ -157,7 +172,7 @@ function IntegrationAction({
         disabled={!canManageIntegrations(organization)}
         size="sm"
       >
-        {provider.key === 'linear' ? t('Reconnect Linear') : t('Reconnect Supabase')}
+        {reconnectLabel}
       </Button>
     );
   }

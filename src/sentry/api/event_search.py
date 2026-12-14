@@ -1870,14 +1870,17 @@ class SearchVisitor(NodeVisitor[list[QueryToken]]):
     ) -> str:
         return children[0].name
 
-    def visit_search_key(self, node: Node, children: tuple[str | SearchKey]) -> SearchKey:
-        key = children[0]
+    def _raise_if_key_is_not_allowed(self, key: str | SearchKey) -> None:
         if (
             self.config.allowed_keys
             and key not in self.config.allowed_keys
             or key in self.config.blocked_keys
         ):
             raise InvalidSearchQuery(f"Invalid key for this search: {key}")
+
+    def visit_search_key(self, node: Node, children: tuple[str | SearchKey]) -> SearchKey:
+        key = children[0]
+        self._raise_if_key_is_not_allowed(key)
         if isinstance(key, SearchKey):
             return key
         return SearchKey(self.key_mappings_lookup.get(key, key))
@@ -2110,6 +2113,7 @@ class SearchVisitor(NodeVisitor[list[QueryToken]]):
         inner, _ = children
         if isinstance(inner, list):
             inner = inner[0]
+        self._raise_if_key_is_not_allowed(inner)
         return SearchKey(f"{inner}")
 
     def visit_array_includes_key(self, node: Node, children: tuple[SearchKey]) -> SearchKey:

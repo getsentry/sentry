@@ -1,7 +1,6 @@
 import styled from '@emotion/styled';
 import {IconCalendar} from '@sentry/icons/calendar';
 import {IconDelete} from '@sentry/icons/delete';
-import invariant from 'invariant';
 
 import {ProjectAvatar, UserAvatar} from '@sentry/scraps/avatar';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
@@ -50,10 +49,11 @@ export function ReplayListItem({replay, onClick}: Props) {
     );
   }
 
-  invariant(
-    replay.started_at,
-    'For TypeScript: replay.started_at is implied because replay.is_archived is false'
-  );
+  if (!replay.started_at) {
+    throw new Error(
+      'For TypeScript: replay.started_at is implied because replay.is_archived is false'
+    );
+  }
 
   return (
     <Container padding="xs xs 0 xs" position="relative">

@@ -1,5 +1,4 @@
 import {useCallback, useMemo} from 'react';
-import dropRightWhile from 'lodash/dropRightWhile';
 import {parseAsNativeArrayOf, parseAsString, useQueryState} from 'nuqs';
 
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
@@ -36,7 +35,9 @@ export function useQueryBasedColumnResize<Col extends GridColumnOrder<unknown>>(
             decodeInteger(previousWidths[i], column.width ?? COL_WIDTH_UNDEFINED)
           )
           .with(columnIndex, resizedColumn.width ?? COL_WIDTH_UNDEFINED);
-        return dropRightWhile(widths, width => width === COL_WIDTH_UNDEFINED).map(String);
+        return widths
+          .slice(0, widths.findLastIndex(width => width !== COL_WIDTH_UNDEFINED) + 1)
+          .map(String);
       });
     },
     [columns, setWidthParam]
