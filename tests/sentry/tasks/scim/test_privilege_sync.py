@@ -553,6 +553,22 @@ class FullSyncScimTeamPrivilegesTaskTest(TestCase):
 
         assert self.permissions(self.user_one) == {"broadcasts.admin"}
 
+    def test_reads_uncached_permissions(self) -> None:
+        self.create_member(
+            organization=self.organization, user=self.user_one, teams=[self.broadcasts_team]
+        )
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            UserPermission.objects.create(user_id=self.user_one.id, permission="broadcasts.admin")
+        assert (
+            "broadcasts.admin" in user_service.get_many_by_id(ids=[self.user_one.id])[0].permissions
+        )
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            UserPermission.objects.filter(user_id=self.user_one.id).delete()
+
+        self.run_full_sync()
+
+        assert self.permissions(self.user_one) == {"broadcasts.admin"}
+
     def test_ignores_users_outside_organization(self) -> None:
         user_service.update_user(user_id=self.user_two.id, attrs={"is_staff": True})
 
