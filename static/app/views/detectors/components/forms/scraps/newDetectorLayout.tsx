@@ -24,11 +24,13 @@ export function NewDetectorLayout<T extends DetectorBaseValues>({
   children,
   form,
   disabledCreate,
+  extraFooterButton,
   previewChart,
 }: {
   children: React.ReactNode;
   form: DetectorForm<T>;
   disabledCreate?: string;
+  extraFooterButton?: React.ReactNode;
   previewChart?: React.ReactNode;
 }) {
   const theme = useTheme();
@@ -59,6 +61,7 @@ export function NewDetectorLayout<T extends DetectorBaseValues>({
             <LinkButton variant="secondary" to={backPath}>
               {duplicateDetector ? t('Cancel') : t('Back')}
             </LinkButton>
+            {extraFooterButton}
             <form.SubmitButton
               disabled={Boolean(disabledCreate)}
               tooltipProps={{title: disabledCreate}}

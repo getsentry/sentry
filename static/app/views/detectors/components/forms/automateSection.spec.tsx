@@ -19,7 +19,6 @@ import {selectEvent} from 'sentry-test/selectEvent';
 
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 
-import {Form} from 'sentry/components/forms/form';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {Scope} from 'sentry/types/core';
 import {ActionGroup, ActionType} from 'sentry/types/workflowEngine/actions';
@@ -29,8 +28,7 @@ import {
   DataConditionType,
 } from 'sentry/types/workflowEngine/dataConditions';
 
-import {AutomateSection, AutomateSectionDeprecated} from './automateSection';
-import {DetectorFormProvider} from './context';
+import {AutomateSection} from './automateSection';
 
 const automation1 = AutomationFixture();
 const project = ProjectFixture({id: '1', slug: 'test-project'});
@@ -285,71 +283,5 @@ describe('AutomateSection', () => {
 
     expect(await screen.findByText('Connected Alerts')).toBeInTheDocument();
     expect(await screen.findByText('My New Alert')).toBeInTheDocument();
-  });
-});
-
-describe('AutomateSectionDeprecated', () => {
-  beforeEach(setupSharedMocks);
-
-  it('can connect an existing automation', async () => {
-    render(
-      <DetectorFormProvider detectorType="metric_issue">
-        <Form initialData={{projectId: project.id}}>
-          <AutomateSectionDeprecated />
-        </Form>
-      </DetectorFormProvider>
-    );
-
-    expect(await screen.findByText('Alert')).toBeInTheDocument();
-
-    await userEvent.click(screen.getByText('Connect Existing Alerts'));
-
-    const drawer = await screen.findByRole('complementary', {name: 'Connect Alerts'});
-    await within(drawer).findByText(automation1.name);
-
-    const connectedAutomationsList = await screen.findByTestId(
-      'drawer-connected-automations-list'
-    );
-    const allAutomationsList = await screen.findByTestId('drawer-all-automations-list');
-    expect(within(allAutomationsList).getByText(automation1.name)).toBeInTheDocument();
-
-    await userEvent.click(within(drawer).getByRole('button', {name: 'Connect'}));
-    await waitFor(() => {
-      expect(
-        within(connectedAutomationsList).getByText(automation1.name)
-      ).toBeInTheDocument();
-    });
-  });
-
-  it('can disconnect an existing automation', async () => {
-    render(
-      <DetectorFormProvider detectorType="metric_issue">
-        <Form initialData={{projectId: project.id, workflowIds: [automation1.id]}}>
-          <AutomateSectionDeprecated />
-        </Form>
-      </DetectorFormProvider>
-    );
-
-    expect(screen.getByText('Connected Alerts')).toBeInTheDocument();
-    expect(await screen.findByText(automation1.name)).toBeInTheDocument();
-
-    await userEvent.click(screen.getByText('Edit Alerts'));
-    const drawer = await screen.findByRole('complementary', {name: 'Connect Alerts'});
-
-    const connectedAutomationsList = await screen.findByTestId(
-      'drawer-connected-automations-list'
-    );
-    expect(
-      within(connectedAutomationsList).getByText(automation1.name)
-    ).toBeInTheDocument();
-
-    await userEvent.click(
-      within(drawer).getAllByRole('button', {name: 'Disconnect'})[0]!
-    );
-    await waitFor(() => {
-      expect(
-        within(connectedAutomationsList).queryByText(automation1.name)
-      ).not.toBeInTheDocument();
-    });
   });
 });

@@ -8,6 +8,7 @@ import {
 } from 'sentry/views/detectors/components/uptime/types';
 
 import {
+  DEFAULT_UPTIME_DETECTOR_FORM_DATA_MAP,
   UPTIME_DEFAULT_DOWNTIME_THRESHOLD,
   UPTIME_DEFAULT_RECOVERY_THRESHOLD,
   uptimeFormDataToEndpointPayload,
@@ -15,6 +16,37 @@ import {
 } from './fields';
 
 describe('uptimeFormDataToEndpointPayload', () => {
+  it('normalizes edited assertions in the request payload', () => {
+    const payload = uptimeFormDataToEndpointPayload({
+      ...DEFAULT_UPTIME_DETECTOR_FORM_DATA_MAP,
+      assertion: {
+        root: {
+          id: 'root',
+          op: UptimeOpType.AND,
+          children: [
+            {
+              id: 'cleared-status',
+              op: UptimeOpType.STATUS_CODE_CHECK,
+              operator: {cmp: UptimeComparisonType.EQUALS},
+              value: NaN,
+            },
+            {
+              id: 'out-of-range-status',
+              op: UptimeOpType.STATUS_CODE_CHECK,
+              operator: {cmp: UptimeComparisonType.LESS_THAN},
+              value: 999,
+            },
+          ],
+        },
+      },
+    });
+
+    expect(payload.dataSources[0]?.assertion?.root.children).toEqual([
+      expect.objectContaining({id: 'cleared-status', value: 200}),
+      expect.objectContaining({id: 'out-of-range-status', value: 599}),
+    ]);
+  });
+
   it('converts form data to endpoint payload', () => {
     const formData = {
       name: 'Test Monitor',

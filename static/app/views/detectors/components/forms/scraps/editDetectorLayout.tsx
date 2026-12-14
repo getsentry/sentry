@@ -31,11 +31,13 @@ export function EditDetectorLayout<T extends DetectorBaseValues>({
   children,
   detector,
   form,
+  extraFooterButton,
   previewChart,
 }: {
   children: React.ReactNode;
   detector: Detector;
   form: DetectorForm<T>;
+  extraFooterButton?: React.ReactNode;
   previewChart?: React.ReactNode;
 }) {
   const theme = useTheme();
@@ -71,7 +73,10 @@ export function EditDetectorLayout<T extends DetectorBaseValues>({
           <EditLayout.Footer maxWidth={maxWidth}>
             <DisableDetectorAction detector={detector} />
             <DeleteDetectorAction detector={detector} />
-            {canEditDetector && <Separator orientation="vertical" />}
+            {extraFooterButton}
+            {(canEditDetector || extraFooterButton) && (
+              <Separator orientation="vertical" />
+            )}
             <LinkButton
               variant="secondary"
               size="sm"
