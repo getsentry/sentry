@@ -268,12 +268,7 @@ export function InvestigationPageContent({
         getInvestigationDetailQueryOptions(organization.slug, investigation.id).queryKey
       )?.dataUpdatedAt
     );
-  const run = useInvestigationRun({
-    investigation,
-    orchestration,
-    orchestrationPending,
-    workflowStatus,
-  });
+  const run = useInvestigationRun({investigation, orchestration, orchestrationPending});
 
   const visibleBlocks = (investigation.blocks ?? []).filter(
     block =>

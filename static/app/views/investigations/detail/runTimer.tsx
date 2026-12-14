@@ -4,7 +4,10 @@ import {
   getInvestigationActiveTime,
   isOnlyNextStepPending,
 } from 'sentry/views/investigations/runState';
-import {getSeerStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
+import {
+  getSeerStatusBlock,
+  getWorkflowStatusBlock,
+} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
 import type {SeerStatusBlockVariant} from 'sentry/views/investigations/statusBlock/seerStatusBlock';
 import type {
   InvestigationDetail,
@@ -44,32 +47,32 @@ export function useInvestigationRun({
   investigation,
   orchestration,
   orchestrationPending,
-  workflowStatus,
 }: {
   investigation: InvestigationDetail;
   orchestration: InvestigationOrchestration | undefined;
   /** The orchestration query's `isPending`, which ends when it errors too. */
   orchestrationPending: boolean;
-  workflowStatus: RunStatus | null | undefined;
 }): InvestigationRun | null {
   const workflow = investigation.workflowReport;
   const orchestrationTiming = useOrchestrationTiming(
     workflow ? undefined : orchestration
   );
-  const timing = workflow ? getWorkflowTiming(workflow) : orchestrationTiming;
 
-  if (!workflow && !investigation.orchestration) {
-    return null;
+  if (workflow) {
+    return {
+      status: getWorkflowStatusBlock(workflow),
+      timing: getWorkflowTiming(workflow),
+      isLoading: false,
+    };
   }
-  return {
-    status:
-      workflowStatus ??
-      (investigation.orchestration && orchestration
-        ? getSeerStatusBlock(orchestration)
-        : null),
-    timing,
-    isLoading: !workflow && orchestrationPending,
-  };
+  if (investigation.orchestration) {
+    return {
+      status: orchestration ? getSeerStatusBlock(orchestration) : null,
+      timing: orchestrationTiming,
+      isLoading: orchestrationPending,
+    };
+  }
+  return null;
 }
 
 function getWorkflowTiming(report: WorkflowReport): RunTiming {

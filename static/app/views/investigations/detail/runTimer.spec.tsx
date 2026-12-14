@@ -7,7 +7,10 @@ import {
   InvestigationDetailFixture,
   InvestigationOrchestrationFixture,
 } from 'sentry/views/investigations/fixtures';
-import {getSeerStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
+import {
+  getSeerStatusBlock,
+  getWorkflowStatusBlock,
+} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
 import type {
   InvestigationDetail,
   InvestigationOrchestration,
@@ -31,7 +34,6 @@ function useShownRunTime({orchestration}: {orchestration: InvestigationOrchestra
     investigation: agenticInvestigation,
     orchestration,
     orchestrationPending: false,
-    workflowStatus: undefined,
   });
   const seconds = useRunSeconds(run?.timing);
   return seconds === null ? null : formatElapsedDuration(seconds * 1000);
@@ -46,7 +48,6 @@ function useWorkflowSeconds({investigation}: {investigation: InvestigationDetail
     investigation,
     orchestration: undefined,
     orchestrationPending: false,
-    workflowStatus: undefined,
   });
   return useRunSeconds(run?.timing);
 }
@@ -70,28 +71,30 @@ describe('useInvestigationRun', () => {
         investigation: InvestigationDetailFixture(),
         orchestration: undefined,
         orchestrationPending: false,
-        workflowStatus: undefined,
       })
     );
     expect(result.current).toBeNull();
   });
 
   it('prefers the workflow report over the orchestration', () => {
+    const report = workflowReport({
+      status: 'succeeded',
+      activeSeconds: 72,
+      clockRunning: false,
+    });
     const {result} = renderHook(() =>
       useInvestigationRun({
-        investigation: InvestigationAgenticDetailFixture({
-          workflowReport: workflowReport({activeSeconds: 72, clockRunning: false}),
-        }),
+        investigation: InvestigationAgenticDetailFixture({workflowReport: report}),
         orchestration: InvestigationOrchestrationFixture(timing),
-        orchestrationPending: false,
-        workflowStatus: {statusLabel: 'Complete', variant: 'complete'},
+        orchestrationPending: true,
       })
     );
     expect(result.current).toEqual({
-      status: {statusLabel: 'Complete', variant: 'complete'},
+      status: getWorkflowStatusBlock(report),
       timing: expect.objectContaining({seconds: 72, ticking: false}),
       isLoading: false,
     });
+    expect(result.current?.status?.variant).toBe('complete');
   });
 
   it("takes the orchestration's status without a workflow report", () => {
@@ -101,7 +104,6 @@ describe('useInvestigationRun', () => {
         investigation: agenticInvestigation,
         orchestration,
         orchestrationPending: false,
-        workflowStatus: undefined,
       })
     );
     expect(result.current?.status).toEqual(getSeerStatusBlock(orchestration));
@@ -114,7 +116,6 @@ describe('useInvestigationRun', () => {
         investigation: agenticInvestigation,
         orchestration: undefined,
         orchestrationPending: true,
-        workflowStatus: undefined,
       })
     );
     expect(result.current).toEqual({
@@ -130,7 +131,6 @@ describe('useInvestigationRun', () => {
         investigation: agenticInvestigation,
         orchestration: undefined,
         orchestrationPending: false,
-        workflowStatus: undefined,
       })
     );
     expect(result.current).toEqual({
@@ -358,7 +358,6 @@ describe('useInvestigationRun', () => {
           investigation,
           orchestration: undefined,
           orchestrationPending: false,
-          workflowStatus: undefined,
         });
       });
       expect(result.current?.timing).toEqual(
