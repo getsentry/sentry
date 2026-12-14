@@ -50,11 +50,11 @@ const TRACE_EXPLORER_DOCS_URL = 'https://docs.sentry.io/product/trace-explorer/'
 
 function TraceProcessingIndicator() {
   return (
-    <Flex role="status" gap="md" align="center">
-      <LoadingIndicator mini relative size={16} />
+    <Flex role="status" gap="sm" align="center">
       <Text size="md" variant="muted">
-        {t('Processing your trace. Your traces will load here when it’s ready.')}
+        {t('Processing your trace')}
       </Text>
+      <InlineLoadingIndicator mini size={16} />
     </Flex>
   );
 }
@@ -230,13 +230,11 @@ export function TracingEmptyState({organization, project, onFirstTraceReady}: Pr
     );
   }
 
-  // Once a trace can be queried, the page switches to the traces it shows, so
-  // there is no step after processing here.
   const footer = received ? (
-    <Stack gap="sm">
+    <Flex align="center" gap="xs" wrap="wrap">
       <EventReceivedIndicator />
       <TraceProcessingIndicator />
-    </Stack>
+    </Flex>
   ) : (
     <EventWaitingIndicator />
   );
@@ -306,7 +304,16 @@ const EventReceivedIndicator = styled((p: React.HTMLAttributes<HTMLDivElement>) 
 ))`
   display: flex;
   align-items: center;
-  flex-grow: 1;
   font-size: ${p => p.theme.font.size.md};
   color: ${p => p.theme.tokens.content.success};
+`;
+
+// The mini loader reserves a 24px box with margins, which leaves its 16px ring
+// sitting above the text it's centered with.
+const InlineLoadingIndicator = styled(LoadingIndicator)`
+  && {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+  }
 `;

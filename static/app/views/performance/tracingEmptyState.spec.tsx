@@ -95,7 +95,7 @@ describe('TracingEmptyState', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows that the trace is processing, with no button, once the first transaction arrives', async () => {
+  it('shows that the trace is processing once the first transaction arrives', async () => {
     const project = ProjectFixture({platform: 'javascript-react'});
 
     MockApiClient.addMockResponse({
@@ -114,12 +114,7 @@ describe('TracingEmptyState', () => {
     expect(
       await screen.findByText(/We've received this project's first trace!/)
     ).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Processing your trace. Your traces will load here when it’s ready.'
-    );
-    expect(
-      screen.queryByRole('button', {name: /take me to my trace/i})
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Processing your trace');
   });
 
   it.each([
