@@ -1622,7 +1622,7 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
     from sentry.seer.autofix.trigger import get_default_seer_automation_skip_reason
     from sentry.seer.autofix.utils import (
         get_agentic_triage_cohort,
-        is_seer_seat_or_token_billed_enabled,
+        is_seer_seat_based_tier_enabled,
     )
     from sentry.tasks.seer.autofix import (
         generate_issue_summary_only,
@@ -1633,7 +1633,11 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
     group = event.group
     organization = group.organization
 
-    if is_seer_seat_or_token_billed_enabled(organization):
+    # Inlines is_seer_seat_or_token_billed_enabled so the token-billed check, which
+    # reads billing entitlements, runs once and is reused for the cohort gate below.
+    is_token_billed = features.has("organizations:token-billed-seer-enabled", organization)
+
+    if is_token_billed or is_seer_seat_based_tier_enabled(organization):
         if group.seer_fixability_score is not None:
             return
         # Issues created in last 5 minutes only. This can be removed once this is live past 1 week.
@@ -1643,8 +1647,8 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
         # Token-billed orgs only get Agentic Triage with a cohort, so skip the
         # summary and fixability it would use.
         if (
-            features.has("organizations:seer-agentic-triage-cohort-gating", organization)
-            and features.has("organizations:token-billed-seer-enabled", organization)
+            is_token_billed
+            and features.has("organizations:seer-agentic-triage-cohort-gating", organization)
             and get_agentic_triage_cohort(organization) is None
         ):
             return
