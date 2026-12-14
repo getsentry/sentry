@@ -193,6 +193,7 @@ class ServiceAccountReplicationTest(TestCase):
         assert replica.scope_list == ["org:read", "project:read"]
         assert replica.is_active
         assert not replica.all_projects
+        assert replica.date_added == self.service_account.date_added
         assert self.get_replica_project_ids() == {project.id for project in self.projects}
 
     def test_update_replicates(self) -> None:
