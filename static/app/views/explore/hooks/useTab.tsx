@@ -1,14 +1,14 @@
 import {useCallback, useMemo} from 'react';
 
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {
+  applyQueryParamsUpdates,
+  loadQueryParamsFromLocation,
+} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {useQueryParamsMode} from 'sentry/views/explore/queryParams/context';
-import {
-  applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
 import {getTargetWithReadableQueryParams} from 'sentry/views/explore/spans/spansQueryParams';
 
 export enum Tab {

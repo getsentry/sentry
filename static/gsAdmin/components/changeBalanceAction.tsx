@@ -51,7 +51,7 @@ function ChangeBalanceModal({
         url: getApiUrl('/_admin/customers/$organizationIdOrSlug/balance-changes/', {
           path: {organizationIdOrSlug: orgId},
         }),
-        data: {...data, creditAmount: data.creditAmount * 100},
+        data: {...data, creditAmount: Math.round(data.creditAmount * 100)},
       }),
     onSuccess: () => {
       toast.success('Customer balance updated');

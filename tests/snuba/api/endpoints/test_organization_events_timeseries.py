@@ -17,6 +17,7 @@ from sentry.api.endpoints.timeseries import IncompleteReason
 from sentry.ingestion_delay.status import IngestionDelayStatus, IngestionStatus
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
+from sentry.testutils.helpers.options import override_options
 from sentry.utils.samples import load_data
 from tests.sentry.issues.test_utils import SearchIssueTestMixin
 
@@ -81,7 +82,6 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
             "transactions",
             "metrics",
             "metricsEnhanced",
-            "spansMetrics",
             "profiles",
             "profileFunctions",
             "issuePlatform",
@@ -225,6 +225,7 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
     def test_supported_transformations_with_no_projects(self) -> None:
         for dataset in [
             "spans",
+            "spansMetrics",
             "logs",
             "ourlogs",
             "tracemetrics",
@@ -912,7 +913,14 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
             kwargs={"organization_id_or_slug": self.organization.slug},
         )
 
-    def _do_request(self, features: dict[str, bool], dataset: str = "spans") -> Response:
+    def _do_request(
+        self,
+        features: dict[str, bool],
+        dataset: str = "spans",
+        skip_past_windows: bool | None = False,
+    ) -> Response:
+        # The default window ended about a day ago, so the past window skip is off by default
+        # here to exercise the lookup. Pass None to use the registered option default.
         data: dict[str, Any] = {
             "start": self.start,
             "end": self.end,
@@ -920,9 +928,73 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
             "project": [self.project.id],
             "dataset": dataset,
         }
-        with self.feature(features):
+        option_overrides = (
+            {}
+            if skip_past_windows is None
+            else {"ingestion-delay.skip-for-past-windows": skip_past_windows}
+        )
+        with self.feature(features), override_options(option_overrides):
             response: Response = self.client.get(self.url, data=data, format="json")
             return response
+
+    @mock.patch("sentry.api.endpoints.organization_events_timeseries.get_ingestion_delay_status")
+    def test_ingestion_delay_skipped_for_window_ended_over_a_day_ago(
+        self, mock_lookup: MagicMock
+    ) -> None:
+        self.end = before_now(hours=25)
+        self.start = self.end - timedelta(hours=1)
+        response = self._do_request(
+            {
+                "organizations:visibility-explore-view": True,
+                "organizations:measured-ingestion-delay-metadata": True,
+            },
+            skip_past_windows=None,
+        )
+        assert response.status_code == 200, response.content
+        assert not mock_lookup.called
+        assert "ingestion" not in response.data["meta"]
+
+    @mock.patch("sentry.api.endpoints.organization_events_timeseries.get_ingestion_delay_status")
+    def test_ingestion_delay_runs_for_old_window_when_skip_disabled(
+        self, mock_lookup: MagicMock
+    ) -> None:
+        mock_lookup.return_value = IngestionDelayStatus(
+            delay_seconds=None,
+            complete_through=None,
+            status=IngestionStatus.UNKNOWN,
+        )
+        self.end = before_now(hours=25)
+        self.start = self.end - timedelta(hours=1)
+        response = self._do_request(
+            {
+                "organizations:visibility-explore-view": True,
+                "organizations:measured-ingestion-delay-metadata": True,
+            },
+            skip_past_windows=False,
+        )
+        assert response.status_code == 200, response.content
+        assert mock_lookup.call_count == 1
+        assert response.data["meta"]["ingestion"] == {"status": "unknown"}
+
+    @mock.patch("sentry.api.endpoints.organization_events_timeseries.get_ingestion_delay_status")
+    def test_ingestion_delay_runs_for_window_ending_now(self, mock_lookup: MagicMock) -> None:
+        mock_lookup.return_value = IngestionDelayStatus(
+            delay_seconds=None,
+            complete_through=None,
+            status=IngestionStatus.UNKNOWN,
+        )
+        self.end = before_now()
+        self.start = self.end - timedelta(hours=1)
+        response = self._do_request(
+            {
+                "organizations:visibility-explore-view": True,
+                "organizations:measured-ingestion-delay-metadata": True,
+            },
+            skip_past_windows=True,
+        )
+        assert response.status_code == 200, response.content
+        assert mock_lookup.call_count == 1
+        assert response.data["meta"]["ingestion"] == {"status": "unknown"}
 
     @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
     def test_ingestion_delay_absent_without_flag(self, mock_measure: MagicMock) -> None:

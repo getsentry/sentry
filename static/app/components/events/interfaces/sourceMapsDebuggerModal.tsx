@@ -644,7 +644,11 @@ export function SourceMapsDebuggerModal({
               )}
             </p>
           )}
-          <Tabs value={activeTab} onChange={setActiveTab}>
+          <Tabs
+            aria-label={t('Source map debug details')}
+            value={activeTab}
+            onChange={setActiveTab}
+          >
             {({TabList, TabPanels}) => (
               <Fragment>
                 <TabList>
@@ -1150,7 +1154,7 @@ function SentryCliMessage({
           'Since you are utilizing [sentryCliLink:Sentry CLI], ensure that you deploy the exact files that the [injectCommand] command has modified.',
           {
             sentryCliLink: <ExternalLinkWithIcon href={sourceMapsDocLinks.sentryCli} />,
-            injectCommand: <MonoBlock>sentry-cli sourcemaps inject</MonoBlock>,
+            injectCommand: <MonoBlock>sentry sourcemap inject</MonoBlock>,
           }
         )}
       </p>
@@ -1163,7 +1167,7 @@ function SentryCliMessage({
         'If you are utilizing [sentryCliLink:Sentry CLI], ensure that you deploy the exact files that the [injectCommand] command has modified.',
         {
           sentryCliLink: <ExternalLinkWithIcon href={sourceMapsDocLinks.sentryCli} />,
-          injectCommand: <MonoBlock>sentry-cli sourcemaps inject</MonoBlock>,
+          injectCommand: <MonoBlock>sentry sourcemap inject</MonoBlock>,
         }
       )}
     </p>

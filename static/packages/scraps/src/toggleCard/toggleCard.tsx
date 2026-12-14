@@ -3,7 +3,7 @@ import {useCallback, useId} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconCheckmark} from '@sentry/icons/checkmark';
-import {AnimatePresence, motion, useReducedMotion} from 'framer-motion';
+import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
 
 import {Container, Flex, Stack, type ContainerProps} from '@sentry/scraps/layout';
 import type {Theme} from '@sentry/scraps/theme';

@@ -1183,18 +1183,6 @@ class Group(Model):
             end=end,
         )
 
-    def get_oldest_event_for_environments(
-        self, environments: Sequence[str] = ()
-    ) -> GroupEvent | None:
-        """
-        Legacy special case of `self.get_oldest_event` for environments and no date range.
-        Kept for compatability, but it's advised to use `self.get_oldest_event` directly.
-        """
-        conditions = (
-            [Condition(Column("environment"), Op.IN, environments)] if len(environments) > 0 else []
-        )
-        return self.get_oldest_event(conditions=conditions)
-
     def get_recommended_event(
         self,
         conditions: Sequence[Condition] | None = None,

@@ -1,10 +1,8 @@
 import type {Location} from 'history';
 
 import type {Project} from 'sentry/types/project';
-import {
-  loadQueryParamsFromLocation,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import type {TrendFunction, TrendParameter} from 'sentry/views/performance/trends/types';
 import {
   TrendFunctionField,

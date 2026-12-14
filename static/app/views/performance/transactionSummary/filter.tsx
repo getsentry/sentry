@@ -3,7 +3,7 @@ import type {Location} from 'history';
 import {parseAsStringEnum} from 'nuqs';
 
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 
 import {decodeHistogramZoom} from './transactionOverview/latencyChart/utils';
 

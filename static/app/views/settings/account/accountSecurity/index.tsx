@@ -90,7 +90,7 @@ export default function AccountSecurity() {
     <SentryDocumentTitle title={t('Security')}>
       <SettingsPageHeader title={t('Security')} />
       <Container marginBottom="xl">
-        <LinkTabs value={activeTab}>
+        <LinkTabs aria-label={t('Account security')} value={activeTab}>
           {({TabList}) => (
             <TabList>
               <TabList.Item key="settings" to={routePrefix}>

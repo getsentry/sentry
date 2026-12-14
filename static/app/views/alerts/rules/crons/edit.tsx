@@ -23,7 +23,7 @@ type Props = {
 };
 
 export function CronRulesEdit({onChangeTitle, project, organization}: Props) {
-  const {monitorSlug, projectId} = useParams<{monitorSlug: string; projectId: string}>();
+  const {monitorSlug} = useParams<{monitorSlug: string; projectId: string}>();
 
   const navigate = useNavigate();
   const {selection} = usePageFilters();
@@ -74,12 +74,7 @@ export function CronRulesEdit({onChangeTitle, project, organization}: Props) {
 
   return (
     <Layout.Main width="full">
-      <MonitorForm
-        monitor={monitor}
-        apiMethod="PUT"
-        apiEndpoint={`/projects/${organization.slug}/${projectId}/monitors/${monitor.slug}/`}
-        onSubmitSuccess={onSubmitSuccess}
-      />
+      <MonitorForm monitor={monitor} onSubmitSuccess={onSubmitSuccess} />
     </Layout.Main>
   );
 }

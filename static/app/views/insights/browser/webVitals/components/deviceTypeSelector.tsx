@@ -45,9 +45,14 @@ export function DeviceTypeDrawerHeader({
 
   return (
     <DrawerHeader>
-      <Tabs<DeviceType> value={value} onChange={onChange} size="sm">
+      <Tabs<DeviceType>
+        aria-label={t('Device type')}
+        value={value}
+        onChange={onChange}
+        size="sm"
+      >
         {({TabList}) => (
-          <TabList aria-label={t('Device type')} variant="floating">
+          <TabList variant="floating">
             <TabList.Item key="desktop">{t('Desktop Web')}</TabList.Item>
             <TabList.Item key="mobile">{t('Mobile Web')}</TabList.Item>
           </TabList>

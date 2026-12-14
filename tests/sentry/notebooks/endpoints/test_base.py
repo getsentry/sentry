@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 from uuid import uuid4
 
@@ -10,7 +11,6 @@ from rest_framework.test import APIClient
 from sentry.investigations.models import InvestigationOrchestrationCommand
 from sentry.notebooks.models import Notebook, NotebookBlock, NotebookProject, NotebookStatus
 from sentry.seer import agent_token
-from sentry.tasks.seer.investigation import _dispatch_viewer_scope
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.notebook_producer_sources import register_example_source_type
@@ -18,6 +18,7 @@ from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 SECRET = "notebook-writer-test-secret-thirty-two-bytes"
+WRITE_SCOPES = ("org:read", "seer:write")
 
 
 @override_settings(SEER_API_SHARED_SECRET=SECRET)
@@ -42,7 +43,7 @@ class NotebookWriterTest(APITestCase):
         token, _ = agent_token.encode_agent_token(
             user_id=self.user.id,
             organization_id=self.organization.id,
-            scopes=["org:read"],
+            scopes=WRITE_SCOPES,
             session_id="notebook-writer",
         )
         client = APIClient()
@@ -58,12 +59,14 @@ class NotebookWriterTest(APITestCase):
         )
         return client
 
-    def service_account_client(self, project_ids: list[int] | None = None) -> tuple[APIClient, int]:
+    def service_account_client(
+        self, project_ids: list[int] | None = None, scope_list: Sequence[str] = WRITE_SCOPES
+    ) -> tuple[APIClient, int]:
         """An account linked to `project_ids`, or to every project when it's None."""
         service_account = self.create_service_account(
             organization=self.organization,
             name="all-projects" if project_ids is None else "limited-projects",
-            scope_list=["org:read"],
+            scope_list=scope_list,
             project_ids=project_ids or (),
             all_projects=project_ids is None,
         )
@@ -364,7 +367,7 @@ class NotebookWriterTest(APITestCase):
             investigation=self.notebook,
             projection={"workflowVersion": 1, "report": {"revision": 0, "status": "running"}},
         )
-        client, service_account_id = self.service_account_client()
+        client, _ = self.service_account_client()
         url = self.url("sentry-api-0-organization-notebook-details", notebook_id=self.notebook.id)
 
         with self.captureOnCommitCallbacks(execute=False):
@@ -373,13 +376,7 @@ class NotebookWriterTest(APITestCase):
         assert response.status_code == 204, response.data
         self.notebook.refresh_from_db()
         assert self.notebook.status == NotebookStatus.ARCHIVED
-        command = InvestigationOrchestrationCommand.objects.get(orchestration_run=run)
-        assert command.type == "cancel"
-        assert command.actor_id is None
-        assert command.requested_by_service_account_id == service_account_id
-        # Dispatch checks the account again; the cancel only reaches Seer if this passes.
-        with _dispatch_viewer_scope(self.notebook, command=command):
-            pass
+        assert not InvestigationOrchestrationCommand.objects.filter(orchestration_run=run).exists()
 
     def test_project_limited_service_account_cannot_change_other_notebooks(self) -> None:
         other = self.create_project(organization=self.organization)

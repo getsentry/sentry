@@ -1,7 +1,7 @@
 import {useMemo} from 'react';
 
+import type {ReplayRecord} from 'sentry/types/replay';
 import {useProjects} from 'sentry/utils/useProjects';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 interface Props {
   replayRecord: ReplayRecord | undefined;

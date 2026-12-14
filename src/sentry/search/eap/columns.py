@@ -367,6 +367,8 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
     is_aggregate: bool = field(default=True, init=False)
     trace_metric: TraceMetric | None
     trace_filter: TraceItemFilter | None
+    # Only required for ordered aggregates such as `last`
+    ranked_by: RankedBy | None = None
 
     @property
     def proto_definition(
@@ -380,6 +382,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                         key=self.key,
                         label=self.public_alias,
                         extrapolation_mode=self.extrapolation_mode,
+                        ranked_by=self.ranked_by,
                         default_value_int64=int(self.default_value),
                     )
                 else:
@@ -388,6 +391,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                         key=self.key,
                         label=self.public_alias,
                         extrapolation_mode=self.extrapolation_mode,
+                        ranked_by=self.ranked_by,
                         default_value_double=self.default_value,
                     )
             else:
@@ -396,6 +400,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                     key=self.key,
                     label=self.public_alias,
                     extrapolation_mode=self.extrapolation_mode,
+                    ranked_by=self.ranked_by,
                 )
 
         if self.trace_filter is None and self.trace_metric is not None:
@@ -415,6 +420,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                     filter=trace_filter,
                     label=self.public_alias,
                     extrapolation_mode=self.extrapolation_mode,
+                    ranked_by=self.ranked_by,
                     default_value_int64=int(self.default_value),
                 )
             else:
@@ -424,6 +430,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                     filter=trace_filter,
                     label=self.public_alias,
                     extrapolation_mode=self.extrapolation_mode,
+                    ranked_by=self.ranked_by,
                     default_value_double=self.default_value,
                 )
         else:
@@ -433,6 +440,7 @@ class ResolvedTraceMetricAggregate(ResolvedFunction):
                 filter=trace_filter,
                 label=self.public_alias,
                 extrapolation_mode=self.extrapolation_mode,
+                ranked_by=self.ranked_by,
             )
 
 
@@ -697,6 +705,8 @@ class OrderedAggregationDefinition(AggregateDefinition):
 class TraceMetricAggregateDefinition(AggregateDefinition):
     offset = 0
     expected_args = 4
+    # Ordered aggregates such as `last` pick the value at the max/min of this attribute
+    ranked_by: AttributeKey | None = None
 
     def __post_init__(self) -> None:
         validate_trace_metric_aggregate_arguments(self.arguments, self.offset, self.expected_args)
@@ -717,13 +727,31 @@ class TraceMetricAggregateDefinition(AggregateDefinition):
                 f"Trace metric aggregates expect argument {self.offset} to be of type AttributeArgumentDefinition"
             )
 
-        resolved_attribute = resolved_arguments[self.offset]
-        if self.attribute_resolver is not None:
-            resolved_attribute = self.attribute_resolver(resolved_attribute)
-
         trace_metric = extract_trace_metric_aggregate_arguments(
             resolved_arguments, offset=self.offset
         )
+        resolved_attribute = resolved_arguments[self.offset]
+        is_histogram = is_histogram_metric(search_config, trace_metric)
+        # Snuba only reads histogram buckets for 'value'
+        if is_histogram and (
+            self.internal_function not in HISTOGRAM_BUCKET_FUNCTIONS
+            or resolved_attribute
+            != AttributeKey(name="sentry.value", type=AttributeKey.Type.TYPE_DOUBLE)
+        ):
+            raise InvalidSearchQuery(f"{alias} is not supported for histogram metrics")
+        # For histograms we do not want the resolver optimizing sentry.value away.
+        if self.attribute_resolver is not None and not is_histogram:
+            resolved_attribute = self.attribute_resolver(resolved_attribute)
+
+        if (
+            trace_metric is not None
+            and trace_metric.metric_type == "counter"
+            and self.internal_function == Function.FUNCTION_COUNT
+        ):
+            # A count of 'counter' rows is irrelevant, but here is a nice error for robots.
+            raise InvalidSearchQuery(
+                "count is not supported for counter metrics, use sum, per_second, or per_minute instead"
+            )
 
         # The unit in the metric_unit field belongs to the metric's value, so only
         # aggregates of `value` take it. Other attributes keep their own search type.
@@ -756,6 +784,7 @@ class TraceMetricAggregateDefinition(AggregateDefinition):
                 if isinstance(self, ConditionalTraceMetricAggregateDefinition)
                 else None
             ),
+            ranked_by=RankedBy(key=self.ranked_by) if self.ranked_by is not None else None,
             default_value=default_value,
             externally_scoped=externally_scoped,
         )
@@ -1075,6 +1104,30 @@ def validate_trace_metric_aggregate_arguments(
             raise InvalidSearchQuery(
                 f"Trace metric aggregates expects argument {i} to be of type ValueArgumentDefinition"
             )
+
+
+HISTOGRAM_BUCKET_FUNCTIONS = {
+    Function.FUNCTION_COUNT,
+    Function.FUNCTION_SUM,
+    Function.FUNCTION_AVG,
+    Function.FUNCTION_MIN,
+    Function.FUNCTION_MAX,
+    Function.FUNCTION_P50,
+    Function.FUNCTION_P75,
+    Function.FUNCTION_P90,
+    Function.FUNCTION_P95,
+    Function.FUNCTION_P99,
+}
+
+
+def is_histogram_metric(
+    search_config: SearchResolverConfig, trace_metric: TraceMetric | None
+) -> bool:
+    if trace_metric is None or trace_metric.metric_type != "histogram":
+        return False
+    if not search_config.otlp_histograms:
+        raise InvalidSearchQuery("Invalid parameter histogram")
+    return True
 
 
 def extract_trace_metric_aggregate_arguments(

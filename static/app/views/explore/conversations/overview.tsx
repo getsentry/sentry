@@ -84,7 +84,7 @@ function MissingMessagesAlert({conversations}: {conversations: Conversation[]}) 
   );
 }
 
-function ConversationsOverviewPage() {
+export default function ConversationsOverviewPage() {
   const theme = useTheme();
   const organization = useOrganization();
   const datePageFilterProps = useDatePageFilterProps({
@@ -307,5 +307,3 @@ function ConversationsOverviewPage() {
     </SearchQueryBuilderProvider>
   );
 }
-
-export default ConversationsOverviewPage;

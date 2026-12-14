@@ -44,28 +44,34 @@ export const useSemanticToken = defineRule({
       ? new Set(options.enabledCategories)
       : null; // null means all enabled
 
-    return createStyleVisitors(context, (property, {node, tokenPath}) => {
-      if (property.startsWith('--')) {
-        return;
-      }
-      const rule = findRuleForToken(tokenPath);
-      if (
-        !rule ||
-        (enabledCategories && !enabledCategories.has(rule.name)) ||
-        rule.allowedProperties.has(property)
-      ) {
-        return;
-      }
-      const suggestedCategory = PROPERTY_TO_RULE.get(property);
-      if (suggestedCategory) {
-        context.report({
-          node,
-          messageId: 'invalidPropertyWithSuggestion',
-          data: {tokenPath, property, suggestedCategory},
-        });
-      } else {
-        context.report({node, messageId: 'invalidProperty', data: {tokenPath, property}});
-      }
+    return createStyleVisitors(context, {
+      token: (property, {node, tokenPath}) => {
+        if (property.startsWith('--')) {
+          return;
+        }
+        const rule = findRuleForToken(tokenPath);
+        if (
+          !rule ||
+          (enabledCategories && !enabledCategories.has(rule.name)) ||
+          rule.allowedProperties.has(property)
+        ) {
+          return;
+        }
+        const suggestedCategory = PROPERTY_TO_RULE.get(property);
+        if (suggestedCategory) {
+          context.report({
+            node,
+            messageId: 'invalidPropertyWithSuggestion',
+            data: {tokenPath, property, suggestedCategory},
+          });
+        } else {
+          context.report({
+            node,
+            messageId: 'invalidProperty',
+            data: {tokenPath, property},
+          });
+        }
+      },
     });
   },
 });

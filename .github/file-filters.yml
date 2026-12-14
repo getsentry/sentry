@@ -2,6 +2,7 @@
 
 sentry_frontend_workflow_file: &sentry_frontend_workflow_file
   - added|modified: '.github/workflows/frontend.yml'
+  - added|modified: '.github/actions/setup-node-{pnpm,toolchain}/action.yml'
 
 sentry_frontend_snapshots_workflow_file: &sentry_frontend_snapshots_workflow_file
   - added|modified: '.github/workflows/frontend-snapshots.yml'
@@ -69,7 +70,7 @@ api_url_codegen:
   - added|modified: 'static/app/utils/api/knownSentryApiUrls.generated.ts'
 
 embed_widget_schema:
-  - added|modified: 'static/app/components/seer/markdown/embeds/schemas.ts'
+  - added|modified: 'static/app/views/seer/markdown/embeds/schemas.ts'
   - added|modified: 'scripts/genEmbedWidgets.ts'
 
 embed_widget_codegen:

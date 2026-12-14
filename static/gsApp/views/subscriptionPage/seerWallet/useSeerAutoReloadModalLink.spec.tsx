@@ -120,7 +120,7 @@ describe('useSeerAutoReloadModalLink', () => {
     const {router} = renderLink(organization, `${path}#open-seer-auto-reload-modal`);
     await waitFor(() => expect(router.location.hash).toBe(''));
 
-    // The credit meter links to the same page.
+    // Another email or Slack link to the same page.
     act(() => router.navigate(`${path}#open-seer-auto-reload-modal`));
 
     await waitFor(() => expect(openModal).toHaveBeenCalledTimes(2));

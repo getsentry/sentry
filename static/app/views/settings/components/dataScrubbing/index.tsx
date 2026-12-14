@@ -1,8 +1,8 @@
 import {useCallback, useEffect, useState} from 'react';
-import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
+import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
@@ -195,25 +195,22 @@ export function DataScrubbing({
             {t('You have no data scrubbing rules')}
           </EmptyMessage>
         )}
-        <PanelAction>
+        <Grid
+          columns="auto auto"
+          gap="md"
+          justify="end"
+          padding="md xl"
+          position="relative"
+          borderTopColor="primary"
+        >
           <LinkButton href={ADVANCED_DATASCRUBBING_LINK} external>
             {t('Read Docs')}
           </LinkButton>
           <Button disabled={disabled} onClick={handleAdd} variant="primary">
             {t('Add Rule')}
           </Button>
-        </PanelAction>
+        </Grid>
       </PanelBody>
     </Panel>
   );
 }
-
-const PanelAction = styled('div')`
-  padding: ${p => p.theme.space.md} ${p => p.theme.space.xl};
-  position: relative;
-  display: grid;
-  gap: ${p => p.theme.space.md};
-  grid-template-columns: auto auto;
-  justify-content: flex-end;
-  border-top: 1px solid ${p => p.theme.tokens.border.primary};
-`;

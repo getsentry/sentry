@@ -6,9 +6,9 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Quote} from '@sentry/scraps/quote';
 import {Separator} from '@sentry/scraps/separator';
+import {Table} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {COLUMN_ALIGN_JUSTIFY} from 'sentry/components/tables/sortableHeaderCell';
 
 import {stripAnnotations} from './annotation';
@@ -179,28 +179,28 @@ export function DefaultTable({
   rows: ReactNode[][];
 }) {
   return (
-    <SimpleTable
+    <Table
       scrollable
       columns={columns.map((_, index) => ({
         key: String(index),
         width: 'minmax(min-content, auto)',
       }))}
       header={
-        <SimpleTable.HeaderRow>
+        <Table.HeaderRow>
           {header.map((cell, index) => (
-            <SimpleTable.HeaderCell key={index} align={columns[index]?.align}>
+            <Table.HeaderCell key={index} align={columns[index]?.align}>
               {cell}
-            </SimpleTable.HeaderCell>
+            </Table.HeaderCell>
           ))}
-        </SimpleTable.HeaderRow>
+        </Table.HeaderRow>
       }
     >
       {rows.map((row, rowIndex) => (
-        <SimpleTable.Row key={rowIndex}>
+        <Table.Row key={rowIndex}>
           {row.map((cell, cellIndex) => {
             const align = columns[cellIndex]?.align ?? 'left';
             return (
-              <SimpleTable.RowCell
+              <Table.RowCell
                 key={cellIndex}
                 alignSelf="baseline"
                 justify={COLUMN_ALIGN_JUSTIFY[align]}
@@ -208,12 +208,12 @@ export function DefaultTable({
                 <Text align={align} variant="inherit">
                   {cell}
                 </Text>
-              </SimpleTable.RowCell>
+              </Table.RowCell>
             );
           })}
-        </SimpleTable.Row>
+        </Table.Row>
       ))}
-    </SimpleTable>
+    </Table>
   );
 }
 

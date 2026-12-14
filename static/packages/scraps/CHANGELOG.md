@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.9.0
+
+### Breaking Changes 🛠
+
+- (scraps) Require accessible names for SegmentedControl and Tabs by @TkDodo in [#133191](https://github.com/getsentry/sentry/pull/133191)
+
+### New Features ✨
+
+#### Scraps
+
+- Publish simple components in the shadcn registry by @priscilawebdev with @sentry-junior in [#133355](https://github.com/getsentry/sentry/pull/133355)
+- Export the props types of 10 components by @priscilawebdev in [#133369](https://github.com/getsentry/sentry/pull/133369)
+- Add a shadcn theme provider that keeps dark mode in sync by @natemoo-re with @sentry-junior in [#133311](https://github.com/getsentry/sentry/pull/133311)
+
+### Bug Fixes 🐛
+
+#### Scraps
+
+- Disallow non-searchable Selects and openMenuOnFocus by @TkDodo in [#133361](https://github.com/getsentry/sentry/pull/133361)
+- Preserve Select footer focus and blur by @TkDodo in [#133358](https://github.com/getsentry/sentry/pull/133358)
+- Keep Select option data out of the DOM by @TkDodo in [#133362](https://github.com/getsentry/sentry/pull/133362)
+- Require columns on Table by @priscilawebdev in [#133354](https://github.com/getsentry/sentry/pull/133354)
+- Match accented and non-ASCII labels in search by @TkDodo in [#133190](https://github.com/getsentry/sentry/pull/133190)
+- Wait for Select menu positioning before scrolling by @TkDodo in [#133230](https://github.com/getsentry/sentry/pull/133230)
+
 ## 0.8.0
 
 ### New Features ✨

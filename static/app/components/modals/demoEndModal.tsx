@@ -20,6 +20,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 // tour is a string that tells which tour the user is completing in the walkthrough
 type Props = ModalRenderProps & {tour: string};
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function DemoEndingModal({tour, closeModal, CloseButton}: Props) {
   const navigate = useNavigate();
   const org = useOrganization();
@@ -146,7 +147,7 @@ const EndModal = styled('div')`
 
 const ModalHeader = styled('div')`
   p {
-    font-size: 16px;
+    font-size: ${p => p.theme.font.size.lg};
     text-align: center;
     margin: 0;
   }

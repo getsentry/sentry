@@ -39,10 +39,8 @@ type Props = {
   // Fired when columns are added/removed/modified
   onChange: (columns: Column[]) => void;
   organization: Organization;
-  className?: string;
   filterAggregateParameters?: (option: FieldValueOption) => boolean;
   filterPrimaryOptions?: (option: FieldValueOption) => boolean;
-  supportsEquations?: boolean;
 };
 
 type State = {
@@ -73,8 +71,6 @@ function ColumnEditCollection({
   filterPrimaryOptions,
   onChange,
   organization,
-  className,
-  supportsEquations,
 }: Props) {
   const theme = useTheme();
 
@@ -505,7 +501,7 @@ function ColumnEditCollection({
   );
 
   return (
-    <div className={className}>
+    <div>
       {/* oxlint-disable-next-line react/refs */}
       {renderGhost({gridColumns})}
       <RowContainer>
@@ -529,18 +525,16 @@ function ColumnEditCollection({
           >
             {t('Add a Column')}
           </Button>
-          {supportsEquations && (
-            <Button
-              size="sm"
-              aria-label={t('Add an Equation')}
-              onClick={handleAddEquation}
-              tooltipProps={{title}}
-              disabled={!canAdd}
-              icon={<IconAdd />}
-            >
-              {t('Add an Equation')}
-            </Button>
-          )}
+          <Button
+            size="sm"
+            aria-label={t('Add an Equation')}
+            onClick={handleAddEquation}
+            tooltipProps={{title}}
+            disabled={!canAdd}
+            icon={<IconAdd />}
+          >
+            {t('Add an Equation')}
+          </Button>
         </Actions>
       </RowContainer>
     </div>

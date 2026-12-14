@@ -7,7 +7,6 @@ from typing import Any, NoReturn, cast
 
 from django.urls import reverse
 
-from sentry import features
 from sentry.auth.principal import RequestPrincipal
 from sentry.constants import ObjectStatus
 from sentry.integrations.mixins.issues import MAX_CHAR
@@ -191,21 +190,10 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
 
         params_obj: object = kwargs.pop("params", dict[str, object]())
         params: Mapping[str, object] = cast(Mapping[str, object], params_obj)
-        prefetch_options = features.has("organizations:github-issue-form-prefetch", org, actor=user)
-        if prefetch_options:
-            defaults = self.get_project_defaults(group.project_id) if group else {}
-            configured_repo = params.get("repo") or defaults.get("repo")
-            default_repo = str(configured_repo) if configured_repo else ""
-            repo_choices = [self.create_default_repo_choice(default_repo)] if default_repo else []
-            assignees: Sequence[tuple[str, str]] = []
-            labels: Sequence[tuple[str, str]] = []
-        else:
-            default_repo, repo_choices = self.get_repository_choices(group, params, PAGE_LIMIT)
-            assignees = self.get_allowed_assignees(default_repo) if default_repo else []
-            labels = []
-            if default_repo:
-                owner, repo = default_repo.split("/")
-                labels = self.get_repo_labels(owner, repo, PAGE_LIMIT)
+        defaults = self.get_project_defaults(group.project_id) if group else {}
+        configured_repo = params.get("repo") or defaults.get("repo")
+        default_repo = str(configured_repo) if configured_repo else ""
+        repo_choices = [self.create_default_repo_choice(default_repo)] if default_repo else []
 
         autocomplete_url = reverse(
             "sentry-integration-github-search", args=[org.slug, self.model.id]
@@ -220,6 +208,7 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
             "url": autocomplete_url,
             "updatesForm": True,
             "required": True,
+            "prefetch": True,
         }
         assignee_field: IntegrationIssueConfigField = {
             "name": "assignee",
@@ -227,7 +216,10 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
             "default": "",
             "type": "select",
             "required": False,
-            "choices": assignees,
+            "choices": [],
+            "prefetch": True,
+            "dependsOn": ["repo"],
+            "url": autocomplete_url,
         }
         label_field: IntegrationIssueConfigField = {
             "name": "labels",
@@ -236,17 +228,11 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
             "type": "select",
             "multiple": True,
             "required": False,
-            "choices": labels,
+            "choices": [],
+            "prefetch": True,
+            "dependsOn": ["repo"],
+            "url": autocomplete_url,
         }
-
-        if prefetch_options:
-            repo_field["prefetch"] = True
-            assignee_field["prefetch"] = True
-            assignee_field["dependsOn"] = ["repo"]
-            assignee_field["url"] = autocomplete_url
-            label_field["prefetch"] = True
-            label_field["dependsOn"] = ["repo"]
-            label_field["url"] = autocomplete_url
 
         return [repo_field, *fields, assignee_field, label_field]
 

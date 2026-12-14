@@ -446,7 +446,11 @@ export function ProjectKeyCredentials({
 
       {availableTabs.length > 0 && (
         <Fragment>
-          <Tabs value={activeTab} onChange={setActiveTab}>
+          <Tabs
+            aria-label={t('Client key settings')}
+            value={activeTab}
+            onChange={setActiveTab}
+          >
             {({TabList}) => (
               <TabList>
                 {availableTabs.map(tab => (

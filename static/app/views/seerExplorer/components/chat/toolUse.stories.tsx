@@ -4,8 +4,8 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import * as Storybook from 'sentry/stories';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
 import {AgentWriteApprovalBlock} from 'sentry/views/seerExplorer/components/agentWriteApprovalBlock';
 import {BlockComponent} from 'sentry/views/seerExplorer/components/chat';
 import type {

@@ -311,6 +311,36 @@ class ProjectReplayDeletionJobsIndexTest(APITestCase):
             )
         assert response.status_code == 201
 
+    def test_permission_granted_with_replay_write(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = ApiToken.objects.create(user=self.user, scope_list=["replay:write"])
+
+        url = f"/api/0/projects/{self.organization.slug}/{self.project.slug}/replays/jobs/delete/"
+        response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {token.token}", format="json")
+        assert response.status_code == 200
+
+        data = {
+            "data": {
+                "rangeStart": "2023-01-01T00:00:00Z",
+                "rangeEnd": "2023-01-02T00:00:00Z",
+                "environments": ["production"],
+                "query": "test query",
+            }
+        }
+        with patch("sentry.replays.tasks.run_bulk_replay_delete_job.delay"):
+            response = self.client.post(
+                url, data=data, HTTP_AUTHORIZATION=f"Bearer {token.token}", format="json"
+            )
+        assert response.status_code == 201
+
+    def test_permission_denied_with_replay_read(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = ApiToken.objects.create(user=self.user, scope_list=["replay:read"])
+
+        url = f"/api/0/projects/{self.organization.slug}/{self.project.slug}/replays/jobs/delete/"
+        response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {token.token}", format="json")
+        assert response.status_code == 403
+
     def test_permission_granted_with_project_admin(self) -> None:
         """Test that users with project:admin permissions can access endpoints"""
         with assume_test_silo_mode(SiloMode.CONTROL):

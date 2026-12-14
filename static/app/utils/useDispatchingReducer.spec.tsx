@@ -48,21 +48,6 @@ describe('useDispatchingReducer', () => {
       });
       expect(result.current[0]).toEqual({type: 'action'});
     });
-    it('calls before action with state and action args', () => {
-      const initialState = {type: 'initial'};
-      const {result} = renderHook(() => useDispatchingReducer(reducer, initialState));
-
-      const beforeAction = jest.fn();
-      result.current[2].on('before action', beforeAction);
-
-      act(() => result.current[1]('action'));
-      act(() => {
-        jest.runAllTimers();
-      });
-
-      expect(beforeAction).toHaveBeenCalledTimes(1);
-      expect(beforeAction).toHaveBeenCalledWith(initialState, 'action');
-    });
     it('calls after action with previous, new state and action args', () => {
       const initialState = {type: 'initial'};
       const {result} = renderHook(() => useDispatchingReducer(reducer, initialState));
@@ -152,11 +137,14 @@ describe('useDispatchingReducer', () => {
     const initialState = {};
     const {result} = renderHook(() => useDispatchingReducer(reducer, initialState));
 
-    result.current[2].on('before action', (_state: any, action: any) => {
-      if (action === 'a') {
-        result.current[1]('b');
+    result.current[2].on(
+      'before next state',
+      (_prevState: any, _nextState: any, action: any) => {
+        if (action === 'a') {
+          result.current[1]('b');
+        }
       }
-    });
+    );
 
     act(() => result.current[1]('a'));
     act(() => {

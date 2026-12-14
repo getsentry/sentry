@@ -97,6 +97,7 @@ interface UseChartZoomOptions {
    * inside dataZoom model for synced charts.
    */
   disabled?: boolean;
+  onZoom?: (range: {end: number; start: number}) => void;
   /**
    * Use either `saveOnZoom` or `usePageDate` not both
    * Will persist zoom state to page filters
@@ -199,6 +200,7 @@ function useChartZoomCancel(disabled?: boolean) {
  */
 export function useChartZoom({
   disabled,
+  onZoom,
   usePageDate,
   saveOnZoom,
 }: UseChartZoomOptions): ZoomRenderProps {
@@ -253,13 +255,18 @@ export function useChartZoom({
 
       const {startValue, endValue} = roundedRange;
 
+      if (onZoom) {
+        onZoom({start: startValue, end: endValue});
+        return;
+      }
+
       setPeriod({
         period: null,
         start: getUtcDateString(startValue),
         end: getUtcDateString(endValue),
       });
     },
-    [disabled, setPeriod]
+    [disabled, onZoom, setPeriod]
   );
 
   /**

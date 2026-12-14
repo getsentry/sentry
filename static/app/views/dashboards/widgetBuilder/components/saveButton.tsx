@@ -8,6 +8,7 @@ import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
+import {isEquation} from 'sentry/utils/discover/fields';
 import {DatasetSource} from 'sentry/utils/discover/types';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -33,13 +34,15 @@ export function SaveButton({isEditing, onSave, setError}: SaveButtonProps) {
   const disableTransactionWidget = useDisableTransactionWidget();
 
   const handleSave = async () => {
+    const widget = convertBuilderStateToWidget(state);
+    const aggregates = widget.queries.flatMap(query => query.aggregates);
     trackAnalytics('dashboards_views.widget_builder.save', {
       builder_version: WidgetBuilderVersion.SLIDEOUT,
       data_set: state.dataset ?? '',
+      equation_count: aggregates.filter(isEquation).length,
       new_widget: !isEditing,
       organization,
     });
-    const widget = convertBuilderStateToWidget(state);
     if (widget.widgetType === WidgetType.SPANS) {
       widget.datasetSource = DatasetSource.USER;
     }

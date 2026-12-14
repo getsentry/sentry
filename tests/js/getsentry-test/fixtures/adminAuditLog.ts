@@ -2,7 +2,7 @@ import {UserFixture} from 'sentry-fixture/user';
 
 type AdminAuditLogEntry = {
   actor: {email: string; name: string | null} | null;
-  data: Record<string, string>;
+  data: Record<string, unknown>;
   eventCode: number;
   eventType: string;
   id: string;

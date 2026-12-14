@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from urllib3 import HTTPResponse
 
 from sentry.deletions.tasks.scheduled import run_scheduled_deletions

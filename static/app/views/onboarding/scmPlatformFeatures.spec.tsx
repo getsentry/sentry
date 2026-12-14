@@ -15,7 +15,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
-import type {CreatedProject} from 'sentry/components/onboarding/scm/scmMessagingSetup';
+import type {CreatedProject} from 'sentry/components/onboarding/scm/useScmProjectCreation';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {Repository} from 'sentry/types/integrations';
@@ -72,7 +72,6 @@ function defaultProps(state: StateOverrides = {}) {
     selectedPlatform: state.selectedPlatform,
     selectedFeatures: state.selectedFeatures,
     createdProject: state.createdProject,
-    deferProjectCreation: false,
     onPlatformChange: jest.fn(),
     onFeaturesChange: jest.fn(),
     onCreatedProjectChange: jest.fn(),
@@ -616,31 +615,6 @@ describe('ScmPlatformFeatures', () => {
       });
     });
 
-    it('defers project creation for the messaging treatment', async () => {
-      const createRequest = MockApiClient.addMockResponse({
-        url: `/teams/${organization.slug}/${adminTeam.slug}/projects/`,
-        method: 'POST',
-        body: ProjectFixture(),
-      });
-      const props = {
-        ...defaultProps({
-          selectedPlatform: nextJsPlatform,
-          selectedFeatures: [ProductSolution.ERROR_MONITORING],
-        }),
-        deferProjectCreation: true,
-      };
-
-      render(<ScmPlatformFeatures {...props} />, {organization});
-
-      await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
-
-      expect(createRequest).not.toHaveBeenCalled();
-      expect(props.onCreatedProjectChange).not.toHaveBeenCalled();
-      expect(props.onComplete).toHaveBeenCalledWith(nextJsPlatform, {
-        product: [ProductSolution.ERROR_MONITORING],
-      });
-    });
-
     it('auto-creates the project on Continue and forwards selected features', async () => {
       const createdProject = ProjectFixture({
         slug: 'javascript-nextjs',
@@ -681,7 +655,6 @@ describe('ScmPlatformFeatures', () => {
       });
       expect(props.onCreatedProjectChange).toHaveBeenCalledWith({
         slug: createdProject.slug,
-        messagingSelection: undefined,
       });
     });
 
@@ -795,7 +768,7 @@ describe('ScmPlatformFeatures', () => {
       const props = defaultProps({
         selectedPlatform: nextJsPlatform,
         selectedFeatures: [ProductSolution.ERROR_MONITORING],
-        createdProject: {slug: existingProject.slug, messagingSelection: undefined},
+        createdProject: {slug: existingProject.slug},
       });
       render(<ScmPlatformFeatures {...props} />, {organization});
 
@@ -828,7 +801,7 @@ describe('ScmPlatformFeatures', () => {
       const props = defaultProps({
         selectedPlatform: nextJsPlatform,
         selectedFeatures: [ProductSolution.ERROR_MONITORING],
-        createdProject: {slug: stalePythonProject.slug, messagingSelection: undefined},
+        createdProject: {slug: stalePythonProject.slug},
       });
       render(<ScmPlatformFeatures {...props} />, {organization});
 

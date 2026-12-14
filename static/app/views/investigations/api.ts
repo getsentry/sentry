@@ -22,9 +22,6 @@ import type {
   InvestigationExecutionDetail,
   InvestigationListItem,
   InvestigationOrchestration,
-  InvestigationOrchestrationCommandResponse,
-  InvestigationOrchestrationCommandVariables,
-  InvestigationTitleGeneration,
   InvestigationViewer,
   ManualInvestigationSource,
   MetricOpenPeriodInvestigationSource,
@@ -272,19 +269,6 @@ export function investigationExecutionDetailQueryOptions({
   );
 }
 
-export function investigationTitleGenerationQueryOptions(
-  organizationSlug: string,
-  investigationId: string
-) {
-  return apiOptions.as<InvestigationTitleGeneration>()(
-    '/organizations/$organizationIdOrSlug/notebooks/$notebookId/title-generation/',
-    {
-      path: {organizationIdOrSlug: organizationSlug, notebookId: investigationId},
-      staleTime: 0,
-    }
-  );
-}
-
 /**
  * Records a presence heartbeat and returns the other viewers, active ones first,
  * up to `limit`. `total` counts all of them.
@@ -326,52 +310,6 @@ export function investigationOrchestrationQueryOptions(
       staleTime: 0,
     }
   );
-}
-
-/**
- * Send a viewer command to a running workflow. The only one sent today is
- * `provide_input`, the question a run started without.
- *
- * The response carries the post-command projection, so it is written straight
- * into the orchestration cache instead of triggering another fetch.
- */
-export function useInvestigationOrchestrationCommandMutation(
-  organizationSlug: string,
-  investigationId: string,
-  options?: MutationOptions<
-    InvestigationOrchestrationCommandResponse,
-    InvestigationOrchestrationCommandVariables
-  >
-) {
-  const queryClient = useQueryClient();
-  const orchestrationOptions = investigationOrchestrationQueryOptions(
-    organizationSlug,
-    investigationId
-  );
-
-  return useMutation({
-    ...options,
-    mutationFn: ({command, expectedWorkflowVersion, requestId}) =>
-      fetchMutation<InvestigationOrchestrationCommandResponse>({
-        url: getApiUrl(
-          '/organizations/$organizationIdOrSlug/investigations/$notebookId/orchestration/commands/',
-          {path: {organizationIdOrSlug: organizationSlug, notebookId: investigationId}}
-        ),
-        method: 'POST',
-        data: {requestId, expectedWorkflowVersion, command},
-      }),
-    onSuccess: async (response, variables, onMutateResult, context) => {
-      queryClient.setQueryData(orchestrationOptions.queryKey, current =>
-        current ? {...current, json: response.projection} : current
-      );
-      await options?.onSuccess?.(response, variables, onMutateResult, context);
-    },
-    onError: async (error, variables, onMutateResult, context) => {
-      // A rejected command usually means the projection moved on beneath us.
-      await queryClient.invalidateQueries({queryKey: orchestrationOptions.queryKey});
-      await options?.onError?.(error, variables, onMutateResult, context);
-    },
-  });
 }
 
 export function investigationCandidatesQueryOptions({
@@ -483,6 +421,7 @@ export function useStartManualInvestigationMutation(
         // A manual run can only read the investigation's own projects, so
         // without any it has nothing to query.
         data: {source, projectIds},
+        options: {query: {version: 2}},
       }),
     options
   );

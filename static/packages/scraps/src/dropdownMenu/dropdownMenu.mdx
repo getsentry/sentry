@@ -15,16 +15,17 @@ resources:
 
 import {useState} from 'react';
 
-import {Button} from '@sentry/scraps/button';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
-import {Flex} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {Footer} from '@sentry/scraps/menu';
+import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 
 import {IconCopy} from '@sentry/icons/copy';
 import {IconDelete} from '@sentry/icons/delete';
 import {IconDownload} from '@sentry/icons/download';
 import {IconEdit} from '@sentry/icons/edit';
+import {IconEllipsis} from '@sentry/icons/ellipsis';
 import * as Storybook from 'sentry/stories';
 
 export const documentation = import('!!type-loader!@sentry/scraps/dropdownMenu');
@@ -137,7 +138,7 @@ Only add icons where they help. When any item in a menu has `leadingItems`, item
 Group related items by adding `children` without setting `submenu`. Use `to` for internal links and `externalHref` for external links. Set `submenu` and `children` together to create a nested menu.
 
 <Storybook.Demo>
-  <Flex direction="column" gap="md">
+  <Stack gap="md">
     <DropdownMenu
       triggerLabel="Organized actions"
       items={[
@@ -167,7 +168,7 @@ Group related items by adding `children` without setting `submenu`. Use `to` for
         {key: 'docs', label: 'Documentation', externalHref: 'https://docs.sentry.io'},
       ]}
     />
-  </Flex>
+  </Stack>
 </Storybook.Demo>
 
 ```jsx
@@ -204,7 +205,7 @@ Choose Left or Right to change the submenu direction. Move the pointer diagonall
 export function SubmenuNavigationDemo() {
   const [position, setPosition] = useState('right-start');
   return (
-    <Flex direction="column" align="center" gap="xl">
+    <Stack align="center" gap="xl">
       <SegmentedControl
         aria-label="Submenu direction"
         value={position}
@@ -240,7 +241,7 @@ export function SubmenuNavigationDemo() {
           {key: 'archive', label: 'Archive'},
         ]}
       />
-    </Flex>
+    </Stack>
   );
 }
 
@@ -252,7 +253,7 @@ export function SubmenuNavigationDemo() {
 function SubmenuNavigationDemo() {
   const [position, setPosition] = useState('right-start');
   return (
-    <Flex direction="column" align="center" gap="xl">
+    <Stack align="center" gap="xl">
       <SegmentedControl
         aria-label="Submenu direction"
         value={position}
@@ -288,19 +289,19 @@ function SubmenuNavigationDemo() {
           {key: 'archive', label: 'Archive'},
         ]}
       />
-    </Flex>
+    </Stack>
   );
 }
 ```
 
-## Sizes, Custom Triggers, and Footers
+## Sizes and Footers
 
 The `size` prop controls the trigger and menu item size. The available values are `md` (default), `sm`, and `xs`. Set `isDisabled` to disable the trigger and menu.
 
-Use `trigger` when the default trigger does not fit the layout. The custom trigger must forward the props and ref it receives. Add `menuFooter` for supporting content below the items.
+Add `menuFooter` for supporting content below the items.
 
 <Storybook.Demo>
-  <Flex direction="column" gap="md">
+  <Stack gap="md">
     <DropdownMenu
       size="sm"
       triggerLabel="Small"
@@ -312,30 +313,75 @@ Use `trigger` when the default trigger does not fit the layout. The custom trigg
       items={[{key: 'item', label: 'Unavailable item', onAction: () => {}}]}
     />
     <DropdownMenu
-      trigger={(triggerProps, isOpen) => (
-        <Button {...triggerProps} aria-expanded={isOpen} variant="primary">
-          Custom trigger
-        </Button>
-      )}
+      triggerLabel="With footer"
       items={[{key: 'item', label: 'Menu item', onAction: () => {}}]}
       menuFooter={<Footer>Footer content</Footer>}
     />
-  </Flex>
+  </Stack>
 </Storybook.Demo>
 
 ```jsx
 <DropdownMenu size="sm" triggerLabel="Small" items={items} />
 <DropdownMenu isDisabled triggerLabel="Disabled" items={items} />
 <DropdownMenu
-  trigger={(triggerProps, isOpen) => (
-    <Button {...triggerProps} aria-expanded={isOpen} variant="primary">
-      Custom trigger
-    </Button>
-  )}
+  triggerLabel="With footer"
   items={items}
   menuFooter={<Footer>Footer content</Footer>}
 />
 ```
+
+## Custom Triggers
+
+Use `trigger` when the default button does not fit the layout. It receives the trigger props and the open state, and must return `OverlayTrigger.Button` or `OverlayTrigger.IconButton` from `@sentry/scraps/overlayTrigger` with those props spread onto it. The trigger props carry the ref, ARIA attributes, and event handlers that open the menu.
+
+`OverlayTrigger` reads `size`, open state, and `isDisabled` from the menu, so you don't pass them yourself. It accepts the same styling props as `Button`, such as `variant`, `icon`, and `prefix`.
+
+<Storybook.Demo>
+  <DropdownMenu
+    trigger={triggerProps => (
+      <OverlayTrigger.Button {...triggerProps} variant="primary">
+        Custom trigger
+      </OverlayTrigger.Button>
+    )}
+    items={[{key: 'item', label: 'Menu item', onAction: () => {}}]}
+  />
+  <DropdownMenu
+    trigger={triggerProps => (
+      <OverlayTrigger.IconButton
+        {...triggerProps}
+        aria-label="More actions"
+        icon={<IconEllipsis />}
+        variant="transparent"
+      />
+    )}
+    items={[{key: 'item', label: 'Menu item', onAction: () => {}}]}
+  />
+</Storybook.Demo>
+```jsx import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+
+<DropdownMenu
+  trigger={triggerProps => (
+    <OverlayTrigger.Button {...triggerProps} variant="primary">
+      Custom trigger
+    </OverlayTrigger.Button>
+  )}
+  items={items}
+/>
+<DropdownMenu
+  trigger={triggerProps => (
+    <OverlayTrigger.IconButton
+      {...triggerProps}
+      aria-label="More actions"
+      icon={<IconEllipsis />}
+      variant="transparent"
+    />
+  )}
+  items={items}
+/>
+```
+
+> [!WARNING]
+> Don't spread the trigger props onto `Button` or another component. It fails type-checking with an error that ends in "only use `OverlayTrigger.Button` or `OverlayTrigger.IconButton` for the trigger prop!".
 
 ## Accessibility
 
@@ -352,8 +398,8 @@ Use `trigger` when the default trigger does not fit the layout. The custom trigg
 ### Developer responsibilities
 
 - Give every menu item a unique `key`, including items in submenus.
-- Use visible `triggerLabel` text or provide an accessible name when using a custom trigger.
-- Forward all trigger props and the ref when using `trigger`.
+- Use visible `triggerLabel` text, or give `OverlayTrigger.IconButton` an `aria-label`.
+- Spread all trigger props onto the `OverlayTrigger` component when using `trigger`.
 - Use `textValue` when an item label is not plain text and needs a searchable keyboard value.
 
 ## See Also

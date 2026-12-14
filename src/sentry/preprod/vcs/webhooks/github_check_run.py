@@ -12,10 +12,11 @@ from django.db.models.functions import RowNumber
 from sentry import analytics
 from sentry.integrations.github.webhook_types import GithubWebhookType
 from sentry.integrations.services.integration.model import RpcIntegration
+from sentry.integrations.utils.scm_actors import find_user_for_scm_actor
 from sentry.models.organization import Organization
 from sentry.models.repository import Repository
 from sentry.preprod.analytics import PreprodStatusCheckApprovalCreatedEvent
-from sentry.preprod.approvals import can_approve
+from sentry.preprod.approvals import approval_matches, can_approve, get_approval_result
 from sentry.preprod.models import PreprodArtifact, PreprodComparisonApproval
 from sentry.preprod.vcs.status_checks.size.tasks import (
     APPROVE_SIZE_ACTION_IDENTIFIER,
@@ -61,7 +62,7 @@ def handle_preprod_check_run_event(
         event: The webhook event payload
         organization: The Sentry organization receiving the webhook
         repo: The repository the webhook is for
-        integration: The GitHub integration (unused but required by protocol)
+        integration: The GitHub integration, used to map the approver to a Sentry user
         **kwargs: Additional keyword arguments
     """
     if github_event != GithubWebhookType.CHECK_RUN:
@@ -124,6 +125,16 @@ def handle_preprod_check_run_event(
 
     approved_ids: list[int] = []
     github_user_info = {"github": {"id": sender.get("id"), "login": sender.get("login")}}
+    sentry_user = (
+        find_user_for_scm_actor(
+            organization_id=organization.id,
+            integration_id=integration.id,
+            username=sender["login"],
+            external_id=sender.get("id"),
+        )
+        if integration is not None and sender.get("login")
+        else None
+    )
 
     # Determine feature type based on the action identifier
     product_name: Literal["size", "snapshots"]
@@ -164,10 +175,11 @@ def handle_preprod_check_run_event(
 
     for sibling in sibling_artifacts:
         latest_approval = latest_approval_by_artifact.get(sibling.id)
+        result = get_approval_result(sibling, feature_type)
 
         if latest_approval:
             existing_github_id = (latest_approval.extras or {}).get("github", {}).get("id")
-            if existing_github_id == sender.get("id"):
+            if existing_github_id == sender.get("id") and approval_matches(latest_approval, result):
                 logger.info(
                     Log.APPROVAL_ALREADY_EXISTS,
                     extra={**extra, "sibling_artifact_id": sibling.id},
@@ -182,8 +194,10 @@ def handle_preprod_check_run_event(
             preprod_feature_type=feature_type,
             approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
             approved_at=datetime.now(timezone.utc),
-            approved_by_id=None,
-            extras=github_user_info,
+            # The github extras stay even when mapped: the duplicate check above
+            # keys on the GitHub id.
+            approved_by_id=sentry_user.id if sentry_user else None,
+            extras={**github_user_info, "result": result},
         )
         approved_ids.append(sibling.id)
 

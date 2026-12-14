@@ -3,7 +3,6 @@ from sentry.issues.merge import handle_merge
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     OperationStatus,
-    OperationStep,
 )
 from sentry.models.grouphash import GroupHash
 from sentry.testutils.cases import SnubaTestCase, TestCase
@@ -12,7 +11,7 @@ from sentry.testutils.requests import drf_request_from_request
 
 
 class TrackedMergeTest(TestCase, SnubaTestCase):
-    def test_track_merge_through_end_message(self) -> None:
+    def test_resumable_merge_through_end_message(self) -> None:
         # The survivor already has an event. Only events from the original sources
         # can serve as evidence that their history later reached the survivor.
         original = self.store_event(
@@ -43,7 +42,7 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
                 "hash", flat=True
             )
         )
-        with self.feature("organizations:issue-merge-operation-tracking"), self.tasks():
+        with self.feature("organizations:resumable-issue-merge"), self.tasks():
             request = drf_request_from_request(self.make_request(user=self.user))
             result = handle_merge(
                 [survivor, *sources],
@@ -58,7 +57,6 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
         assert operation.service_account_id is None
         assert set(operation.source_group_ids) == {source.id for source in sources}
         assert set(operation.source_hashes_at_acceptance) == hashes
-        assert operation.batch_cursor == {"completed_source_id": operation.source_group_ids[-1]}
         assert operation.sample_event_ids_by_source == {
             str(first.group_id): {
                 "event_id": first.event_id,
@@ -70,6 +68,13 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
             },
             str(empty.id): None,
         }
-        assert operation.status == OperationStatus.RUNNING
-        assert operation.step == OperationStep.WAIT_FOR_SNUBA
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
         assert operation.historical_cutoff is not None
+        assert set(
+            GroupHash.objects.filter(project=self.project, hash__in=hashes).values_list(
+                "group_id", flat=True
+            )
+        ) == {survivor.id}
+        assert operation.batch_cursor["eventstream_state"]["new_group_id"] == survivor.id
+        assert operation.worker_token is None
+        assert operation.lease_expires_at is None
