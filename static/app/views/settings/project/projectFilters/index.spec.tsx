@@ -65,11 +65,6 @@ describe('ProjectFilters', () => {
     features: ['inbound-filters-v2', 'inbound-filters-v2-ui'],
   });
 
-  const environmentConditionOrg = OrganizationFixture({
-    ...inboundFiltersV2Org,
-    features: [...inboundFiltersV2Org.features, 'inbound-filters-environment-condition'],
-  });
-
   const browserConditionOrg = OrganizationFixture({
     ...inboundFiltersV2Org,
     features: [...inboundFiltersV2Org.features, 'inbound-filters-browser-condition'],
@@ -1555,7 +1550,6 @@ describe('ProjectFilters', () => {
         features: [
           'inbound-filters-v2',
           'inbound-filters-v2-ui',
-          'inbound-filters-environment-condition',
           'ourlogs-ingestion',
           'tracemetrics-ingestion',
         ],
@@ -1718,18 +1712,6 @@ describe('ProjectFilters', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('hides the environment condition without its feature', async () => {
-    renderInboundFilters([]);
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Add Filter'}));
-    const dialog = await screen.findByRole('dialog');
-    await userEvent.click(
-      within(dialog).getAllByRole('combobox', {name: 'Add a search term'}).at(-1)!
-    );
-    expect(await screen.findByRole('option', {name: 'release'})).toBeInTheDocument();
-    expect(screen.queryByRole('option', {name: 'environment'})).not.toBeInTheDocument();
-  });
-
   it('hides the browser conditions without their feature', async () => {
     renderInboundFilters([]);
 
@@ -1867,7 +1849,7 @@ describe('ProjectFilters', () => {
   });
 
   it('creates a catch-all filter that applies to every data type', async () => {
-    renderInboundFilters([], businessProject, environmentConditionOrg);
+    renderInboundFilters([]);
     expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
 
     const createMock = MockApiClient.addMockResponse({
