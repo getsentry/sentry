@@ -333,13 +333,16 @@ class TestExtractAssistantOutput:
 
 
 class TestLoneSurrogates:
-    def test_drops_json_that_decodes_to_lone_surrogates(self) -> None:
-        raw = r'[{"role": "user", "content": "Cut \ud83d"}]'
-        assert normalize_to_messages(raw, "user") is None
+    def test_strips_lone_surrogates_from_json(self) -> None:
+        raw = r'[{"role": "user", "content": "Cut \ud83d"}, {"role": "user", "content": "Next"}]'
+        assert normalize_to_messages(raw, "user") == [
+            {"role": "user", "content": "Cut "},
+            {"role": "user", "content": "Next"},
+        ]
 
-    def test_drops_python_literal_that_decodes_to_lone_surrogates(self) -> None:
+    def test_strips_lone_surrogates_from_python_literals(self) -> None:
         raw = r"[{'role': 'assistant', 'content': 'On \ud83d\udfe2'}]"
-        assert extract_assistant_output(raw, "assistant")["response_text"] is None
+        assert extract_assistant_output(raw, "assistant")["response_text"] == "On "
 
     def test_keeps_escaped_surrogate_pairs_in_json(self) -> None:
         raw = r'[{"role": "user", "content": "On \ud83d\udfe2"}]'
