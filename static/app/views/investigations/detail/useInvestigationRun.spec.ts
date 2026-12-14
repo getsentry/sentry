@@ -147,7 +147,14 @@ describe('useInvestigationRun', () => {
     });
 
     afterEach(() => {
-      jest.useRealTimers();
+      try {
+        cleanup();
+        act(() => {
+          jest.runOnlyPendingTimers();
+        });
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('ticks from accumulated work plus the server interval despite clock skew or changes', () => {
