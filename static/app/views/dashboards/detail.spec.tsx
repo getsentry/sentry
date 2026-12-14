@@ -1242,6 +1242,33 @@ describe('Dashboards > Detail', () => {
       });
     });
 
+    it('asks only once per attempt to discard a new dashboard with unsaved edits', async () => {
+      const pathname = '/organizations/org-slug/dashboards/new/';
+      const {router} = render(<CreateDashboard />, {
+        ...makeDashboardRouterConfig({
+          pathname,
+          route: DASHBOARD_NEW_ROUTE,
+          state: {widgets: [widgets[0]!]},
+          query: {statsPeriod: '7d'},
+        }),
+        organization: initialData.organization,
+      });
+      await userEvent.click(await screen.findByRole('button', {name: 'Delete Widget'}));
+
+      jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+      await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+      expect(window.confirm).toHaveBeenCalledTimes(1);
+      expect(router.location.pathname).toBe(pathname);
+      expect(
+        screen.queryByRole('button', {name: 'Delete Widget'})
+      ).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+      expect(window.confirm).toHaveBeenCalledTimes(2);
+      expect(router.location.pathname).toBe('/organizations/org-slug/dashboards/');
+      expect(router.location.query.statsPeriod).toBe('7d');
+    });
+
     it('saves a new dashboard with the page filters', async () => {
       const mockPOST = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/',
