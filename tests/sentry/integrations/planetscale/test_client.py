@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from typing import Any
+from unittest import mock
 
 import pytest
 import responses
@@ -49,6 +50,28 @@ def test_rejects_incorrect_scopes(scope: Any) -> None:
     with pytest.raises(IntegrationConfigurationError) as excinfo:
         PLANETSCALE.refresh_access_token("refresh-token")
     assert str(excinfo.value) == PLANETSCALE.permissions_error
+
+
+@responses.activate
+@mock.patch("sentry.integrations.seer_context.oauth.logger")
+def test_unexpected_scope_is_logged_for_the_operator(logger: mock.MagicMock) -> None:
+    # The person connecting can't fix Sentry's OAuth app, so the fix goes to the log.
+    granted = " ".join(PLANETSCALE.scopes) + " read_deploy_requests"
+    responses.add(
+        responses.POST, PLANETSCALE.token_url, json=PLANETSCALE_SPEC.token_response(scope=granted)
+    )
+    with pytest.raises(IntegrationConfigurationError) as excinfo:
+        PLANETSCALE.exchange_authorization_code(
+            "authorization-code", "https://example.com/extensions/planetscale/setup/", "verifier"
+        )
+    assert "OAuth app settings" not in str(excinfo.value)
+    logger.warning.assert_called_once()
+    message, extra = logger.warning.call_args.args[0], logger.warning.call_args.kwargs["extra"]
+    assert message == "seer_context.oauth.unexpected_scope"
+    assert extra["provider"] == "planetscale"
+    assert extra["granted_scope"] == granted
+    assert extra["expected_scopes"] == list(PLANETSCALE.scopes)
+    assert "read_insights" in extra["fix"]
 
 
 @responses.activate

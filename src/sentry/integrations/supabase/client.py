@@ -20,7 +20,7 @@ class SupabaseOAuthApp(SeerContextOAuthApp):
     scopes = ("organizations:read", "projects:read", "analytics:read")
     client_id_setting = "SUPABASE_FOR_SEER_CLIENT_ID"
     client_secret_setting = "SUPABASE_FOR_SEER_CLIENT_SECRET"
-    permissions_error = (
+    app_scope_instructions = (
         "In the Supabase OAuth app settings, set Analytics, Organizations, and Projects "
         "to Read-only and all other permissions to No access. Save the changes, then connect again."
     )

@@ -23,7 +23,7 @@ class PlanetScaleOAuthApp(SeerContextOAuthApp):
     scopes = PLANETSCALE_SCOPES
     client_id_setting = "PLANETSCALE_FOR_SEER_CLIENT_ID"
     client_secret_setting = "PLANETSCALE_FOR_SEER_CLIENT_SECRET"
-    permissions_error = (
+    app_scope_instructions = (
         "In the PlanetScale OAuth app settings, grant only these access scopes: "
         f"{', '.join(PLANETSCALE_SCOPES)}. Save the changes, then connect again."
     )

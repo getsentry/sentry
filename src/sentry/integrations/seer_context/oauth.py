@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import logging
 from abc import ABC, abstractmethod
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, TypedDict
@@ -30,6 +31,8 @@ from sentry.utils.locking.lock import Lock
 
 if TYPE_CHECKING:
     from sentry.integrations.services.integration import RpcIntegration
+
+logger = logging.getLogger(__name__)
 
 FORCED_REFRESH_REUSE_WINDOW = timedelta(seconds=30)
 TOKEN_METADATA_KEYS = frozenset({"access_token", "refresh_token", "expires_at"})
@@ -83,7 +86,8 @@ class SeerContextOAuthApp(ABC):
     scopes: tuple[str, ...]
     client_id_setting: str
     client_secret_setting: str
-    permissions_error: str
+    # For whoever runs Sentry's OAuth app; logged, never shown to the person connecting.
+    app_scope_instructions: str
     max_token_lifetime = timedelta(days=30)
     token_success_statuses: frozenset[int] = frozenset({200})
     revoke_success_statuses: frozenset[int] = frozenset({200})
@@ -91,6 +95,14 @@ class SeerContextOAuthApp(ABC):
     @property
     def authorization_error(self) -> str:
         return f"{self.name} authorization failed. Connect your organization again."
+
+    @property
+    def permissions_error(self) -> str:
+        # The person connecting can't change the OAuth app's scopes, Sentry's operator can.
+        return (
+            f"{self.name} granted different access than Sentry expects, so the connection "
+            "was not saved. Contact Sentry support."
+        )
 
     @property
     def unreachable_error(self) -> str:
@@ -200,6 +212,16 @@ class SeerContextOAuthApp(ABC):
         # refreshing can't widen it, so only check a refresh response's scope when it has one.
         scope_unchanged = params["grant_type"] == "refresh_token" and "scope" not in body
         if not scope_unchanged and not self.scope_is_valid(body):
+            logger.warning(
+                "seer_context.oauth.unexpected_scope",
+                extra={
+                    "provider": self.key,
+                    "grant_type": params["grant_type"],
+                    "granted_scope": body.get("scope"),
+                    "expected_scopes": list(self.scopes),
+                    "fix": self.app_scope_instructions,
+                },
+            )
             raise IntegrationConfigurationError(self.permissions_error)
         return OAuthToken(
             access_token=SecretStr(access_token),
