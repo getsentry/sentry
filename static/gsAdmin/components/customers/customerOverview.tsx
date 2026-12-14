@@ -63,12 +63,13 @@ import {formatCurrency} from 'getsentry/utils/formatCurrency';
 import {getCountryByCode} from 'getsentry/utils/ISO3166codes';
 import {titleCase} from 'getsentry/utils/titleCase';
 
-type CustomerUpdateAction = (data: Record<string, unknown>) => Promise<unknown>;
+type CustomerUpdateAction = (data: Record<string, unknown>) => void;
+type CustomerUpdateActionAsync = (data: Record<string, unknown>) => Promise<unknown>;
 
-// The mutation's onError callback already surfaces the failure to the user.
-const ignoreError = () => {};
-
-type SubscriptionSummaryProps = {customer: Subscription; onAction: CustomerUpdateAction};
+type SubscriptionSummaryProps = {
+  customer: Subscription;
+  onActionAsync: CustomerUpdateActionAsync;
+};
 
 function SoftCapTypeDetail({
   categories,
@@ -104,7 +105,7 @@ function SoftCapTypeDetail({
   return <Fragment>{softCapTypes.length ? softCapTypes : <Text>None</Text>}</Fragment>;
 }
 
-function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
+function SubscriptionSummary({customer, onActionAsync}: SubscriptionSummaryProps) {
   return (
     <Container>
       <DescriptionList gap="md">
@@ -124,7 +125,7 @@ function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
               customer.type === BillingType.INVOICED && (
                 <ChangeContractEndDateAction
                   contractPeriodEnd={customer.billingPeriodEnd}
-                  onAction={onAction}
+                  onAction={onActionAsync}
                 />
               )) ||
               moment(customer.billingPeriodEnd).format('ll')}
@@ -472,6 +473,7 @@ function OnDemandSummary({customer}: OnDemandSummaryProps) {
 type Props = {
   customer: Subscription;
   onAction: CustomerUpdateAction;
+  onActionAsync: CustomerUpdateActionAsync;
   organization: Organization;
 };
 
@@ -583,6 +585,7 @@ function TrialManagementActions({
   apiName,
   customer,
   onAction,
+  onActionAsync,
   trialName,
   isAdminOnly = false,
 }: {
@@ -590,6 +593,7 @@ function TrialManagementActions({
   category: DataCategory;
   customer: Subscription;
   onAction: CustomerUpdateAction;
+  onActionAsync: CustomerUpdateActionAsync;
   trialName: string;
   isAdminOnly?: boolean;
 }) {
@@ -632,7 +636,7 @@ function TrialManagementActions({
         activeProductTrial={activeProductTrial}
         apiName={apiName}
         trialName={formattedTrialName}
-        onConfirm={onAction}
+        onConfirm={onActionAsync}
       />
     ));
   };
@@ -660,9 +664,7 @@ function TrialManagementActions({
         <Flex align="center" wrap="wrap" gap="md">
           <Button
             size="xs"
-            onClick={() =>
-              onAction({[`allowTrial${formattedApiName}`]: true}).catch(ignoreError)
-            }
+            onClick={() => onAction({[`allowTrial${formattedApiName}`]: true})}
             disabled={!hasUsedProductTrial || hasActiveProductTrial}
             tooltipProps={{
               title: hasActiveProductTrial
@@ -678,9 +680,7 @@ function TrialManagementActions({
           </Button>
           <Button
             size="xs"
-            onClick={() =>
-              onAction({[`startTrial${formattedApiName}`]: true}).catch(ignoreError)
-            }
+            onClick={() => onAction({[`startTrial${formattedApiName}`]: true})}
             disabled={
               blockEnterpriseNonSeerStart || hasActiveProductTrial || hasUsedProductTrial
             }
@@ -698,9 +698,7 @@ function TrialManagementActions({
           </Button>
           <Button
             size="xs"
-            onClick={() =>
-              onAction({[`stopTrial${formattedApiName}`]: true}).catch(ignoreError)
-            }
+            onClick={() => onAction({[`stopTrial${formattedApiName}`]: true})}
             disabled={!hasActiveProductTrial || lessThanOneDayLeft}
             tooltipProps={{
               title: lessThanOneDayLeft
@@ -730,7 +728,12 @@ function TrialManagementActions({
   );
 }
 
-export function CustomerOverview({customer, onAction, organization}: Props) {
+export function CustomerOverview({
+  customer,
+  onAction,
+  onActionAsync,
+  organization,
+}: Props) {
   let orgUrl = `/organizations/${organization.slug}/issues/`;
   const configFeatures = ConfigStore.get('features');
   if (configFeatures.has('system:multi-region')) {
@@ -776,9 +779,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
   );
 
   const updateCustomerStatus = (action: string) => {
-    const data = {[action]: true};
-
-    onAction(data).catch(ignoreError);
+    onAction({[action]: true});
   };
 
   return (
@@ -804,7 +805,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
         </DescriptionList>
 
         <DetailsHeading>Subscription</DetailsHeading>
-        <SubscriptionSummary customer={customer} onAction={onAction} />
+        <SubscriptionSummary customer={customer} onActionAsync={onActionAsync} />
         <ReservedData customer={customer} />
         <ReservedBudgetsData customer={customer} />
         <DetailsHeading>PCSS</DetailsHeading>
@@ -986,6 +987,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
                     apiName={categoryInfo.plural}
                     customer={customer}
                     onAction={onAction}
+                    onActionAsync={onActionAsync}
                     trialName={categoryName}
                     isAdminOnly={!!categoryInfo.adminOnlyProductTrialFeature}
                   />
@@ -1001,6 +1003,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
                       apiName={addOn.apiName}
                       customer={customer}
                       onAction={onAction}
+                      onActionAsync={onActionAsync}
                       trialName={
                         addOn.apiName === AddOnCategory.LEGACY_SEER
                           ? addOn.productName + ' (Legacy)'

@@ -30,6 +30,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -53,6 +54,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -72,6 +74,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -92,6 +95,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -132,6 +136,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -188,6 +193,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -255,6 +261,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={partnerSubscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -282,6 +289,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={partnerSubscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -310,12 +318,13 @@ describe('CustomerOverview', () => {
       },
     });
 
-    const mockOnAction = jest.fn().mockResolvedValue(undefined);
+    const mockOnAction = jest.fn();
 
     render(
       <CustomerOverview
         customer={partnerSubscription}
         onAction={mockOnAction}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -350,6 +359,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={partnerSubscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -376,12 +386,13 @@ describe('CustomerOverview', () => {
       sponsoredType: 'XX',
     });
 
-    const mockOnAction = jest.fn().mockResolvedValue(undefined);
+    const mockOnAction = jest.fn();
 
     render(
       <CustomerOverview
         customer={partnerSubscription}
         onAction={mockOnAction}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -409,6 +420,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -448,6 +460,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={mm2_subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -473,6 +486,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={enterprise_subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -507,6 +521,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={enterpriseSubscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -573,6 +588,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={enterpriseSubscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -618,6 +634,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -672,6 +689,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={am3Subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -804,6 +822,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={am3Subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -832,6 +851,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -861,6 +881,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -889,6 +910,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -911,6 +933,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -933,6 +956,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -960,6 +984,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -1001,6 +1026,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -1028,6 +1054,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -1050,6 +1077,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -1069,6 +1097,7 @@ describe('CustomerOverview', () => {
       <CustomerOverview
         customer={subscription}
         onAction={jest.fn()}
+        onActionAsync={jest.fn()}
         organization={organization}
       />
     );
@@ -1103,6 +1132,7 @@ describe('CustomerOverview', () => {
         <CustomerOverview
           customer={subscription}
           onAction={jest.fn()}
+          onActionAsync={jest.fn()}
           organization={organization}
         />
       );
@@ -1127,6 +1157,7 @@ describe('CustomerOverview', () => {
         <CustomerOverview
           customer={subscription}
           onAction={jest.fn()}
+          onActionAsync={jest.fn()}
           organization={organization}
         />
       );
@@ -1148,6 +1179,7 @@ describe('CustomerOverview', () => {
         <CustomerOverview
           customer={subscription}
           onAction={jest.fn()}
+          onActionAsync={jest.fn()}
           organization={organization}
         />
       );
@@ -1175,6 +1207,7 @@ describe('CustomerOverview', () => {
         <CustomerOverview
           customer={subscription}
           onAction={jest.fn()}
+          onActionAsync={jest.fn()}
           organization={organization}
         />
       );
@@ -1193,6 +1226,7 @@ describe('CustomerOverview', () => {
         <CustomerOverview
           customer={subscription}
           onAction={jest.fn()}
+          onActionAsync={jest.fn()}
           organization={organization}
         />
       );
@@ -1211,6 +1245,7 @@ describe('CustomerOverview', () => {
         <CustomerOverview
           customer={subscription}
           onAction={jest.fn()}
+          onActionAsync={jest.fn()}
           organization={organization}
         />
       );
@@ -1228,6 +1263,7 @@ describe('CustomerOverview', () => {
         <CustomerOverview
           customer={subscription}
           onAction={jest.fn()}
+          onActionAsync={jest.fn()}
           organization={organization}
         />
       );
@@ -1248,6 +1284,7 @@ describe('CustomerOverview', () => {
         <CustomerOverview
           customer={subscription}
           onAction={jest.fn()}
+          onActionAsync={jest.fn()}
           organization={organization}
         />
       );
@@ -1263,6 +1300,7 @@ describe('CustomerOverview', () => {
         <CustomerOverview
           customer={subscription}
           onAction={jest.fn()}
+          onActionAsync={jest.fn()}
           organization={organization}
         />
       );
@@ -1286,6 +1324,7 @@ describe('CustomerOverview', () => {
         <CustomerOverview
           customer={subscription}
           onAction={jest.fn()}
+          onActionAsync={jest.fn()}
           organization={organization}
         />
       );
