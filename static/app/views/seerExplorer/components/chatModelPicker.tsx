@@ -8,11 +8,29 @@ import {
   getSeerModel,
   getSeerModelSelectionLabel,
   getReasoningEffortLabel,
+  type ReasoningEffort,
   type SeerModel,
   type SeerModelSelection,
 } from 'sentry/views/seerExplorer/chatModels';
 
 const DEFAULT_OPTION = 'default';
+
+function getEffortOptionLabel(effort: ReasoningEffort): string {
+  switch (effort) {
+    case 'low':
+      return t('Low effort');
+    case 'medium':
+      return t('Medium effort');
+    case 'high':
+      return t('High effort');
+    case 'xhigh':
+      return t('Extra high effort');
+    case 'max':
+      return t('Maximum effort');
+    default:
+      return effort;
+  }
+}
 
 interface ChatModelPickerProps {
   defaultSelection: SeerModelSelection | undefined;
@@ -48,6 +66,8 @@ export function ChatModelPicker({
       size="sm"
       position="top-end"
       usePortal
+      // Wide enough that the org default's model and effort stay on one line.
+      menuMinWidth="220px"
       preventOverflowOptions={{boundary: document.body}}
       disabled={readOnly}
       trigger={triggerProps => (
@@ -110,7 +130,7 @@ export function ChatModelPicker({
         }}
         options={(model?.efforts ?? [selection.reasoning_effort]).map(effort => ({
           value: effort,
-          label: getReasoningEffortLabel(effort),
+          label: getEffortOptionLabel(effort),
         }))}
       />
     </CompositeSelect>
