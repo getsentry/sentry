@@ -1,5 +1,5 @@
 import type {Location} from 'history';
-import type {inferParserType} from 'nuqs';
+import {parseAsString, type inferParserType} from 'nuqs';
 
 import {defined} from 'sentry/utils/defined';
 import type {Sort} from 'sentry/utils/discover/fields';
@@ -63,10 +63,10 @@ export function useSpansDataset(): DiscoverDatasets {
 export const SPANS_QUERY_PARSERS = {
   [SPANS_EXTRAPOLATE_KEY]: parseAsScalar,
   [SPANS_MODE_KEY]: parseAsMode,
-  [SPANS_QUERY_KEY]: parseAsScalar,
+  [SPANS_QUERY_KEY]: parseAsString,
   [SPANS_CURSOR_KEY]: parseAsScalar,
   [SPANS_BREAKDOWN_CURSOR_KEY]: parseAsScalar,
-  [SPANS_BREAKDOWN_QUERY_KEY]: parseAsScalar,
+  [SPANS_BREAKDOWN_QUERY_KEY]: parseAsString,
   [SPANS_FIELD_KEY]: parseAsFieldList,
   [SPANS_SORT_KEY]: parseAsRawList,
   [SPANS_AGGREGATE_CURSOR]: parseAsScalar,
@@ -95,7 +95,7 @@ export function getReadableSpansQueryParams(
 
   const cursor = values[SPANS_CURSOR_KEY] ?? defaultCursor();
   const breakdownCursor = values[SPANS_BREAKDOWN_CURSOR_KEY] ?? undefined;
-  const breakdownQuery = values[SPANS_BREAKDOWN_QUERY_KEY] ?? undefined;
+  const breakdownQuery = values[SPANS_BREAKDOWN_QUERY_KEY] || undefined;
   const fields = fieldsOverride ?? getFields(values[SPANS_FIELD_KEY]) ?? defaultFields();
   const sortBys = getSortBys(values[SPANS_SORT_KEY], fields) ?? defaultSortBys(fields);
 

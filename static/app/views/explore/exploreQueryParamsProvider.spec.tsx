@@ -5,6 +5,9 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 
 import {Button} from '@sentry/scraps/button';
 
+import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
+
+import {LogsQueryParamsProvider} from './logs/logsQueryParamsProvider';
 import {
   useQueryParamsQuery,
   useSetQueryParams,
@@ -13,6 +16,7 @@ import {
 import {Mode} from './queryParams/mode';
 import {ReadableQueryParams} from './queryParams/readableQueryParams';
 import type {WritableQueryParams} from './queryParams/writableQueryParams';
+import {SpansQueryParamsProvider} from './spans/spansQueryParamsProvider';
 import {ExploreQueryParamsProvider} from './exploreQueryParamsProvider';
 
 const parsers = {q: parseAsString};
@@ -89,6 +93,55 @@ describe('ExploreQueryParamsProvider', () => {
     await userEvent.click(screen.getByRole('button', {name: 'set changed'}));
     await waitFor(() => expect(router.location.query.q).toBe('changed'));
   });
+
+  it.each(['query', 'logsQuery', 'breakdownQuery'])(
+    'does not push a duplicate entry when resubmitting a blank %s',
+    async key => {
+      function SubmitEmptyQuery() {
+        const setQuery = useSetQueryParamsQuery();
+        const setParams = useSetQueryParams();
+        return (
+          <Button
+            onClick={() =>
+              key === 'breakdownQuery' ? setParams({breakdownQuery: ''}) : setQuery('')
+            }
+          >
+            Submit empty query
+          </Button>
+        );
+      }
+
+      const {router} = render(
+        key === 'logsQuery' ? (
+          <LogsQueryParamsProvider
+            analyticsPageSource={LogsAnalyticsPageSource.EXPLORE_LOGS}
+            source="location"
+          >
+            <SubmitEmptyQuery />
+          </LogsQueryParamsProvider>
+        ) : (
+          <SpansQueryParamsProvider>
+            <SubmitEmptyQuery />
+          </SpansQueryParamsProvider>
+        ),
+        {
+          initialRouterConfig: {
+            location: {pathname: '/explore/', query: {[key]: 'start'}},
+          },
+        }
+      );
+
+      router.navigate(`/explore/?${key}=`);
+      const submit = screen.getByRole('button', {name: 'Submit empty query'});
+      await userEvent.click(submit);
+
+      router.navigate(-1);
+      await waitFor(() => expect(router.location.query[key]).toBe('start'));
+
+      await userEvent.click(submit);
+      await waitFor(() => expect(router.location.query[key]).toBe(''));
+    }
+  );
 
   it('navigates when the query changes', async () => {
     const {router} = render(

@@ -1,6 +1,6 @@
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
-import type {inferParserType} from 'nuqs';
+import {parseAsString, type inferParserType} from 'nuqs';
 
 import {defined} from 'sentry/utils/defined';
 import type {Sort} from 'sentry/utils/discover/fields';
@@ -57,7 +57,7 @@ const LOGS_TITLE_KEY = TITLE_KEY;
 export const LOGS_QUERY_PARSERS = {
   [LOGS_ANCHOR_TIMESTAMP_KEY]: parseAsScalar,
   [LOGS_MODE_KEY]: parseAsMode,
-  [LOGS_QUERY_KEY]: parseAsScalar,
+  [LOGS_QUERY_KEY]: parseAsString,
   [LOGS_CURSOR_KEY]: parseAsScalar,
   [LOGS_FIELDS_KEY]: parseAsFieldList,
   [LOGS_SORT_BYS_KEY]: parseAsRawList,
