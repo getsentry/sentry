@@ -203,13 +203,15 @@ function DashboardLeavePrompt({
       return false;
     }
 
-    const dashboardRoutes = [
-      /^\/organizations\/.+\/dashboards\/new\//,
-      new RegExp(`^/organizations/.+/dashboard/${dashboardId}/`),
-      /^\/dashboards\/new\//,
-      new RegExp(`^/dashboard/${dashboardId}/`),
-    ];
-    return !dashboardRoutes.some(route => route.test(nextLocation.pathname));
+    const nextPath = normalizeUrl(nextLocation.pathname, {forceCustomerDomain: true});
+    if (dashboardId) {
+      return !nextPath.startsWith(`/dashboard/${dashboardId}/`);
+    }
+
+    return (
+      nextPath !== '/dashboards/new/' &&
+      !nextPath.startsWith('/dashboards/new/widget-builder/')
+    );
   });
 
   useEffect(() => {
@@ -519,13 +521,15 @@ class DashboardDetail extends Component<Props, State> {
         .then(() => {
           toast.success(t('Dashboard deleted'));
           trackAnalytics('dashboards2.delete', {organization});
-          navigate(
-            {
-              pathname: `/organizations/${organization.slug}/dashboards/`,
-              query: location.query,
-            },
-            {replace: true}
-          );
+          this.setState({modifiedDashboard: null}, () => {
+            navigate(
+              {
+                pathname: `/organizations/${organization.slug}/dashboards/`,
+                query: location.query,
+              },
+              {replace: true}
+            );
+          });
         })
         .catch(() => {
           this.setState({dashboardState: previousDashboardState});
