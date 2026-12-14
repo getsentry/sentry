@@ -1,7 +1,7 @@
 import {Fragment, useEffect, useEffectEvent} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconRefresh} from '@sentry/icons/refresh';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';

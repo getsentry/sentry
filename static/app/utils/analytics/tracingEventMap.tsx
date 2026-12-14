@@ -7,6 +7,7 @@ import type {
   TracingEmptyStateVariant,
   TracingOnboardingDocsViewedParams,
 } from 'sentry/views/performance/traceDetails/traceAnalytics';
+import type {TraceDrawerSectionKey} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {TraceDrawerActionKind} from 'sentry/views/performance/traceDetails/traceDrawer/details/utils';
 
 export type TracingEventParameters = {
@@ -92,6 +93,11 @@ export type TracingEventParameters = {
     has_profile_details: boolean;
   };
   'trace.trace_drawer_details.gen_ai_span_details_viewed': {operation_type: string};
+  'trace.trace_drawer_details.section_fold': {
+    // State after the click
+    open: boolean;
+    sectionKey: TraceDrawerSectionKey;
+  };
   'trace.trace_drawer_explore_search': {
     key: string;
     kind: TraceDrawerActionKind;
@@ -177,6 +183,7 @@ export const tracingEventMap: Record<TracingEventKey, string | null> = {
   'trace.trace_drawer_details.eap_span_has_details': 'EAP Span has Details',
   'trace.trace_drawer_details.gen_ai_span_details_viewed':
     'Viewed Gen AI Span Details in Trace',
+  'trace.trace_drawer_details.section_fold': 'Trace Drawer: Section Fold',
   'trace.trace_layout.ai_tab_clicked': 'Clicked AI Tab in Trace',
   'trace.trace_layout.attribute_pin_changed': 'Trace Waterfall: Attribute Pin Changed',
   'trace.tracing_onboarding': 'Tracing Onboarding UI',

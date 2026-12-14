@@ -1,17 +1,7 @@
-import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 
-import {Stack} from '@sentry/scraps/layout';
-
-import {MultipleCheckbox} from 'sentry/components/forms/controls/multipleCheckbox';
-import {
-  MessagingIntegrationAnalyticsView,
-  SetupMessagingIntegrationButton,
-} from 'sentry/components/messagingIntegrations/setupMessagingIntegrationButton';
-import {t} from 'sentry/locale';
-import {IssueAlertActionType, type IssueAlertRuleAction} from 'sentry/types/alerts';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
-import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {
   buildIntegrationAction,
@@ -20,18 +10,16 @@ import {
   type IssueAlertNotificationProps,
   MultipleCheckboxOptions,
   type NotificationSelection,
-  providerDetails,
 } from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import type {RequestDataFragment} from './issueAlertOptions';
-import {MessagingIntegrationAlertRule} from './messagingIntegrationAlertRule';
 
 /**
  * Result of resolving the initial notification-picker selection, computed
- * from whatever restore source a caller-specific hook uses (a persisted
- * rule action, a raw stored selection, etc).
+ * from whatever restore source a caller-specific hook uses, such as a raw
+ * stored selection.
  */
 type RestoreOutcome =
   | {kind: 'auto'}
@@ -215,78 +203,6 @@ function useNotificationPicker(resolveRestore: RestoreResolver) {
   };
 }
 
-function getIntegrationId(action: IssueAlertRuleAction): string | undefined {
-  switch (action.id) {
-    case IssueAlertActionType.SLACK:
-      return action.workspace;
-    case IssueAlertActionType.DISCORD:
-      return action.server;
-    case IssueAlertActionType.MS_TEAMS:
-      return action.team;
-    default:
-      return undefined;
-  }
-}
-
-/**
- * Classic notification-picker adapter: restores the selection by decoding a
- * persisted `IssueAlertRuleAction` (e.g. from a previously created rule, in
- * the API's flattened action shape). Used by the standalone Create Project
- * page, whose only restore source is a real created rule.
- */
-export function useCreateNotificationAction({
-  actions: defaultActions,
-}: Partial<Pick<RequestDataFragment, 'actions'>> = {}) {
-  const resolveRestore = useCallback<RestoreResolver>(
-    providersToIntegrations => {
-      const restoredAction =
-        defaultActions?.find(action => action.id !== IssueAlertActionType.NOTIFY_EMAIL) ??
-        defaultActions?.[0];
-      if (!restoredAction) {
-        return {kind: 'auto'};
-      }
-
-      // Provider key is derived from the action's id; integration is matched
-      // by integrationId if present, falling back to the first in the list.
-      const matchedProviderKey = Object.keys(providerDetails).find(
-        key =>
-          providerDetails[key as keyof typeof providerDetails].action ===
-          restoredAction.id
-      );
-      const integrationId = getIntegrationId(restoredAction);
-      const integrationList = matchedProviderKey
-        ? (providersToIntegrations[matchedProviderKey] ?? [])
-        : [];
-      const matchedIntegration = integrationId
-        ? integrationList.find(i => i.id === integrationId)
-        : integrationList[0];
-
-      const isIntegrationAction = restoredAction.id !== IssueAlertActionType.NOTIFY_EMAIL;
-      if (isIntegrationAction && !matchedIntegration) {
-        return {kind: 'wait'};
-      }
-
-      const restoredChannel = restoredAction.channel ?? restoredAction.channel_id;
-
-      return {
-        kind: 'apply',
-        provider: matchedProviderKey,
-        integration: matchedIntegration,
-        channel: restoredChannel
-          ? {label: restoredChannel, value: restoredChannel}
-          : undefined,
-        actions: isIntegrationAction
-          ? [MultipleCheckboxOptions.EMAIL, MultipleCheckboxOptions.INTEGRATION]
-          : [MultipleCheckboxOptions.EMAIL],
-        shouldRenderSetupButton: !matchedIntegration,
-      };
-    },
-    [defaultActions]
-  );
-
-  return useNotificationPicker(resolveRestore);
-}
-
 /**
  * SCM notification-picker adapter: restores the selection directly from raw
  * `provider`/`integrationId`/`channel` fields (e.g. persisted in the SCM
@@ -310,8 +226,7 @@ export function useScmNotificationAction({
       );
 
       // Named integration not (yet) in the query response: show the setup CTA
-      // and don't latch, so this re-resolves after a refetch delivers it
-      // (mirrors the classic decode resolver's guard).
+      // and don't latch, so this re-resolves after a refetch delivers it.
       if (!matchedIntegration) {
         return {kind: 'wait'};
       }
@@ -333,11 +248,7 @@ export function useScmNotificationAction({
 
 /**
  * Shared shell for the project-creation notification options: derives which
- * sub-controls to show and reports the setup-button impression. The classic
- * (`IssueAlertNotificationOptions`) and SCM (`ScmIssueAlertNotificationOptions`)
- * layouts reuse this and differ only in presentation.
- *
- * @public Consumed by the SCM layout in a downstream PR.
+ * sub-controls to show and reports the setup-button impression.
  */
 export function useIssueAlertNotificationOptions({
   actions,
@@ -353,60 +264,4 @@ export function useIssueAlertNotificationOptions({
   });
 
   return {querySuccess, shouldRenderNotificationConfigs, shouldRenderSetupButton};
-}
-
-export function IssueAlertNotificationOptions(
-  notificationProps: IssueAlertNotificationProps
-) {
-  const {actions, setActions} = notificationProps;
-  const organization = useOrganization();
-  const {querySuccess, shouldRenderNotificationConfigs, shouldRenderSetupButton} =
-    useIssueAlertNotificationOptions(notificationProps);
-
-  if (!querySuccess) {
-    return null;
-  }
-
-  return (
-    <Fragment>
-      <MultipleCheckbox
-        name="notification"
-        value={actions}
-        onChange={values => {
-          const wasEnabled = actions.includes(MultipleCheckboxOptions.INTEGRATION);
-          const isEnabled = values.includes(MultipleCheckboxOptions.INTEGRATION);
-          setActions(values);
-          if (wasEnabled !== isEnabled) {
-            trackAnalytics('project_creation.notify_integration_toggled', {
-              organization,
-              enabled: isEnabled,
-              variant: 'legacy',
-            });
-          }
-        }}
-      >
-        <Stack gap="md">
-          <MultipleCheckbox.Item value={MultipleCheckboxOptions.EMAIL} disabled>
-            {t('Notify via email')}
-          </MultipleCheckbox.Item>
-          {!shouldRenderSetupButton && (
-            <div>
-              <MultipleCheckbox.Item value={MultipleCheckboxOptions.INTEGRATION}>
-                {t('Notify via integration (Slack, Discord, MS Teams, etc.)')}
-              </MultipleCheckbox.Item>
-              {shouldRenderNotificationConfigs && (
-                <MessagingIntegrationAlertRule {...notificationProps} />
-              )}
-            </div>
-          )}
-        </Stack>
-      </MultipleCheckbox>
-      {shouldRenderSetupButton && (
-        <SetupMessagingIntegrationButton
-          analyticsView={MessagingIntegrationAnalyticsView.PROJECT_CREATION}
-          variant="legacy"
-        />
-      )}
-    </Fragment>
-  );
 }

@@ -4,9 +4,9 @@ import {usePress} from '@react-aria/interactions';
 import {Tag} from '@sentry/scraps/badge';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {CrossedOutIcon} from 'sentry/components/seer/markdown/embeds/crossedOutIcon';
-import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import {t} from 'sentry/locale';
+import {CrossedOutIcon} from 'sentry/views/seer/markdown/embeds/crossedOutIcon';
+import {SEER_EMBED_ICONS} from 'sentry/views/seer/markdown/embeds/embedIcons';
 import {
   getSeerSelectionLabel,
   type SeerSelectionItemType,

@@ -47,6 +47,7 @@ export function ChatModelPicker({
     <CompositeSelect
       size="sm"
       position="top-end"
+      usePortal
       preventOverflowOptions={{boundary: document.body}}
       disabled={readOnly}
       trigger={triggerProps => (

@@ -12,7 +12,6 @@ from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
 from rest_framework.exceptions import APIException
 
-from sentry.db.models.fields.bounded import I32_MAX, I64_MAX
 from sentry.inbox.notebook import NOTEBOOK_COMPLETED, NotebookCompletedData
 from sentry.inbox.types import SYSTEM_ACTOR
 from sentry.investigations.contracts import (
@@ -30,12 +29,6 @@ from sentry.investigations.models import (
     InvestigationOrchestrationRerun,
     InvestigationOrchestrationRun,
     InvestigationOrchestrationStatus,
-)
-from sentry.investigations.services.orchestration import (
-    clear_command_dispatch_error,
-    command_can_be_requeued,
-    requeue_commands_behind,
-    schedule_orchestration_commands,
 )
 from sentry.notebooks.access import issue_links_enabled
 from sentry.notebooks.models import (
@@ -117,8 +110,6 @@ __all__ = [
     "InvestigationOrchestrationEventConflict",
     "OrchestrationEventReceipt",
     "deliver_orchestration_event",
-    "reconcile_orchestration_projection",
-    "synchronize_orchestration_projection",
 ]
 
 
@@ -353,28 +344,18 @@ def _schedule_issue_links(run: InvestigationOrchestrationRun) -> None:
 
 def _update_rerun(run: InvestigationOrchestrationRun, payload: dict[str, Any]) -> None:
     """Record whether Seer started or dropped a re-run it held. It can arrive before the
-    command's response, or after Sentry gave up on one that was lost. Either way Seer has the
-    command, so it doesn't hold up the commands behind it. A command Seer turned down is left
-    alone.
+    command's response. A command Seer turned down is left alone.
     """
 
-    # It can settle a command the dispatch task gave up on, so send whatever's still queued.
-    schedule_orchestration_commands(run.id)
     for command in InvestigationOrchestrationCommand.objects.select_for_update().filter(
         orchestration_run=run, request_id=payload["requestId"]
     ):
-        lost_response = command.status == InvestigationOrchestrationCommandStatus.FAILED and (
-            command_can_be_requeued(command)
-        )
-        if not lost_response and command.status not in (
+        if command.status not in (
             InvestigationOrchestrationCommandStatus.ACCEPTED,
             InvestigationOrchestrationCommandStatus.DISPATCHED,
             InvestigationOrchestrationCommandStatus.ACKNOWLEDGED,
         ):
             continue
-        if lost_response:
-            requeue_commands_behind(run, command)
-            clear_command_dispatch_error(run, request_id=command.request_id)
         command.rerun = payload["rerun"]
         if payload["rerun"] == InvestigationOrchestrationRerun.SKIPPED:
             command.status = InvestigationOrchestrationCommandStatus.FAILED
@@ -1272,140 +1253,4 @@ def deliver_orchestration_event(
         application_status=outcome.event.application_status,
         last_applied_sequence=outcome.last_applied_sequence,
         notebook_revision=outcome.notebook_revision,
-    )
-
-
-def _synchronize_orchestration_projection(
-    *,
-    orchestration_run_id: int,
-    seer_run_id: int,
-    projection: dict[str, Any],
-    authoritative: bool,
-    expected_last_event_sequence: int | None = None,
-    expected_workflow_version: int | None = None,
-) -> InvestigationOrchestrationRun:
-    # Imported here to avoid a circular import through the entrypoint and output tasks.
-    from sentry.seer.entrypoints.operator import process_investigation_updates
-    from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
-
-    if (
-        isinstance(seer_run_id, bool)
-        or not isinstance(seer_run_id, int)
-        or not 1 <= seer_run_id <= I64_MAX
-    ):
-        raise serializers.ValidationError({"seer_run_id": "seer_run_id is invalid."})
-    generation = projection.get("generation")
-    if (
-        isinstance(generation, bool)
-        or not isinstance(generation, int)
-        or not 1 <= generation <= I32_MAX
-    ):
-        raise serializers.ValidationError({"projection": "generation is invalid."})
-    database = router.db_for_write(InvestigationOrchestrationRun)
-    with transaction.atomic(using=database):
-        run = _lock_run_after_investigation(orchestration_run_id)
-        if authoritative and (
-            run.last_event_sequence != expected_last_event_sequence
-            or run.workflow_version != expected_workflow_version
-        ):
-            raise InvestigationOrchestrationEventConflict("Run changed while reconciling.")
-        if run.seer_run is not None and run.seer_run.seer_run_state_id != seer_run_id:
-            raise InvestigationOrchestrationEventConflict("Run ID does not match.")
-        run.seer_run = _resolve_seer_run_mirror(
-            seer_run_state_id=seer_run_id,
-            organization_id=run.investigation.organization_id,
-            user_id=run.investigation.created_by_id,
-        )
-        if authoritative or (
-            generation >= run.generation
-            and not _projection_is_stale(run, projection, event_generation=generation)
-        ):
-            notebook_writes_are_fenced = _notebook_writes_are_fenced(
-                run,
-                event_generation=generation,
-            )
-            if notebook_writes_are_fenced:
-                _set_projection(
-                    run,
-                    projection,
-                    event_generation=generation,
-                    authoritative_workflow_version=authoritative,
-                )
-            else:
-                with notebook_writes(run.investigation) as writes:
-                    notebook_changed = _adopt_preserved_report_revision(run, projection, writes)
-                    _set_projection(
-                        run,
-                        projection,
-                        event_generation=generation,
-                        authoritative_workflow_version=authoritative,
-                    )
-                    if run.status == InvestigationOrchestrationStatus.CANCELLED:
-                        notebook_changed = (
-                            bool(_cancel_workflow_report_executions(run)) or notebook_changed
-                        )
-                    if notebook_changed:
-                        _bump_notebook(run, writes)
-            _record_completed_inbox_event(run)
-            _schedule_issue_links(run)
-            investigation_id = run.investigation_id
-            transaction.on_commit(
-                lambda: process_investigation_updates.delay(investigation_id=investigation_id),
-                using=database,
-            )
-            transaction.on_commit(
-                lambda: finish_investigation_executions.delay(investigation_id=investigation_id),
-                using=database,
-            )
-        run.date_updated = timezone.now()
-        run.save(
-            update_fields=[
-                "seer_run",
-                "workflow_version",
-                "generation",
-                "phase",
-                "status",
-                "projection",
-                "notebook_revision",
-                "heartbeat_at",
-                "error",
-                "date_updated",
-            ]
-        )
-        return run
-
-
-def synchronize_orchestration_projection(
-    *,
-    orchestration_run_id: int,
-    seer_run_id: int,
-    projection: dict[str, Any],
-) -> InvestigationOrchestrationRun:
-    """Apply a monotonic create or command response without consuming callback sequence."""
-
-    return _synchronize_orchestration_projection(
-        orchestration_run_id=orchestration_run_id,
-        seer_run_id=seer_run_id,
-        projection=projection,
-        authoritative=False,
-    )
-
-
-def reconcile_orchestration_projection(
-    *,
-    orchestration_run_id: int,
-    seer_run_id: int,
-    projection: dict[str, Any],
-    expected_last_event_sequence: int,
-    expected_workflow_version: int,
-) -> InvestigationOrchestrationRun:
-    """Apply recovery only if the event cursor and version observed before fetching still match."""
-
-    return _synchronize_orchestration_projection(
-        orchestration_run_id=orchestration_run_id,
-        seer_run_id=seer_run_id,
-        projection=projection,
-        authoritative=True,
-        expected_last_event_sequence=expected_last_event_sequence,
-        expected_workflow_version=expected_workflow_version,
     )
