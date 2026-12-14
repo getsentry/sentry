@@ -12,6 +12,7 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {t, tct} from 'sentry/locale';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
+import {scrollIntoViewBelowTopBar} from 'sentry/utils/scrollIntoViewBelowTopBar';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   AnchoredActionRequests,
@@ -71,6 +72,7 @@ import {
   getInvestigationOutline,
   HYPOTHESES_ELEMENT_ID,
   InvestigationOutline,
+  OFFSET_BELOW_TOP_BAR,
   SUMMARY_ELEMENT_ID,
 } from './outline';
 import {useInvestigationRun} from './useInvestigationRun';
@@ -392,7 +394,12 @@ export function InvestigationPageContent({
                 isLoading: commentsPending,
                 onClick: () => {
                   if (isArchived) {
-                    activityRef.current?.scrollIntoView?.({behavior: 'smooth'});
+                    if (activityRef.current) {
+                      scrollIntoViewBelowTopBar(
+                        activityRef.current,
+                        OFFSET_BELOW_TOP_BAR
+                      );
+                    }
                     return;
                   }
                   composerRef.current?.scrollIntoView?.({

@@ -511,10 +511,10 @@ describe('InvestigationActivity', () => {
     );
 
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
-    expect(scrollIntoView.mock.contexts[0]).toHaveAttribute(
-      'id',
-      'investigation-activity'
-    );
+    expect(scrollIntoView).toHaveBeenCalledWith({behavior: 'smooth', block: 'start'});
+    const activity = scrollIntoView.mock.contexts[0] as HTMLElement;
+    expect(activity).toHaveAttribute('id', 'investigation-activity');
+    expect(activity.style.scrollMarginTop).toContain('16px');
     expect(router.location.hash).toBe('');
   });
 
