@@ -197,6 +197,8 @@ def _apply_cuda_symbolication(
         source = to_single_line_str(f"{faulted['filename']}:{faulted['lineno']}")
     block = _cuda_coordinates(focus.get("block"))
     thread = _cuda_coordinates(focus.get("thread"))
+    # The driver's own text for the exception; it comes out of the dump.
+    message = fault.get("message")
 
     contexts = dict(data.get("contexts") or {})
     gpu_ctx = dict(contexts.get("gpu") or {})
@@ -205,10 +207,12 @@ def _apply_cuda_symbolication(
         gpu_ctx["name"] = gpu_state["device_name"]
     if gpu_state.get("sm_arch"):
         gpu_ctx["sm_arch"] = gpu_state["sm_arch"]
-    # The dump records the driver that wrote it. What the SDK put in the context
-    # stays: it describes the same machine and can say more (a full version).
-    if gpu_state.get("driver_version"):
-        gpu_ctx.setdefault("driver_version", gpu_state["driver_version"])
+    # The dump records the driver that wrote it. A version the SDK put in the
+    # context stays: it describes the same machine and can say more (a full
+    # version). An empty one does not count.
+    dump_driver = gpu_state.get("driver_version")
+    if isinstance(dump_driver, str) and dump_driver and not gpu_ctx.get("driver_version"):
+        gpu_ctx["driver_version"] = dump_driver
     gpu_ctx.setdefault("type", "gpu")
 
     crash_ctx = {
@@ -221,7 +225,7 @@ def _apply_cuda_symbolication(
         "symbol": fault.get("symbol") or faulted.get("symbol"),
         "function_offset": fault.get("function_offset"),
         "source": source,
-        "message": to_single_line_str(fault.get("message") or "") or None,
+        "message": to_single_line_str(message) if isinstance(message, str) and message else None,
         "error_pc": fault.get("pc"),
         "pc_source": fault.get("pc_source"),
         "lane_pc": fault.get("lane_pc"),

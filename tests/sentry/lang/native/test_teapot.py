@@ -992,12 +992,93 @@ def test_apply_cuda_carries_the_drivers_message() -> None:
     data = _relay_gpu_event()
     response = _cuda_response()
     response["fault"]["message"] = (
-        "Warp: 0, lane: 0 exceeds stack memory limit, stack pointer: 0x00fff8c0"
+        "Warp: 0, lane: 0 exceeds stack memory limit,\n  stack pointer: 0x00fff8c0"
     )
 
     apply_gpu_crash_symbolication(data, response)
 
-    assert data["contexts"]["gpu_crash"]["message"].startswith("Warp: 0, lane: 0 exceeds")
+    assert data["contexts"]["gpu_crash"]["message"] == (
+        "Warp: 0, lane: 0 exceeds stack memory limit, stack pointer: 0x00fff8c0"
+    )
+
+
+@pytest.mark.parametrize("message", [["error"], {"text": "x"}, 7, "", None])
+def test_apply_cuda_ignores_a_message_that_is_not_text(message: Any) -> None:
+    data = _relay_gpu_event()
+    response = _cuda_response()
+    response["fault"]["message"] = message
+
+    out = apply_gpu_crash_symbolication(data, response)
+
+    assert out is data
+    assert "message" not in data["contexts"]["gpu_crash"]
+    assert data["exception"]["values"][0]["type"] == "CUDA Warp MMU Fault in sample_field"
+
+
+@pytest.mark.parametrize("sdk_version", [None, ""])
+def test_apply_cuda_takes_the_dumps_driver_version_over_an_empty_one(sdk_version: Any) -> None:
+    data = _relay_gpu_event()
+    data["contexts"]["gpu"] = {"type": "gpu", "driver_version": sdk_version}
+
+    apply_gpu_crash_symbolication(data, _cuda_response())
+
+    assert data["contexts"]["gpu"]["driver_version"] == "621.14"
+    assert dict(data["tags"])["gpu.driver"] == "621.14"
+
+
+def test_apply_cuda_ignores_a_driver_version_that_is_not_text() -> None:
+    data = _relay_gpu_event()
+    response = _cuda_response()
+    response["gpu_state"]["driver_version"] = {"major": 621}
+
+    apply_gpu_crash_symbolication(data, response)
+
+    assert "driver_version" not in data["contexts"]["gpu"]
+    assert "gpu.driver" not in dict(data["tags"])
+
+
+def test_apply_cuda_keeps_inlined_frames_that_share_an_address() -> None:
+    # An optimised build: the fault is in code inlined into the kernel. teapot gives
+    # one frame per function, all at the fault's address.
+    data = _relay_gpu_event()
+    response = _cuda_response(
+        frames=[
+            {
+                "function": "integrate",
+                "symbol_addr": "0x1300ea9b00",
+                "lineno": 70,
+                "filename": "sample.cu",
+                "instruction_addr": "0x1300ea9c40",
+            },
+            {
+                "function": "apply_force",
+                "lineno": 45,
+                "filename": "sample.cu",
+                "instruction_addr": "0x1300ea9c40",
+                "data": {"inlined": True},
+            },
+            {
+                "function": "sample_field",
+                "lineno": 41,
+                "filename": "sample.cu",
+                "instruction_addr": "0x1300ea9c40",
+                "data": {"faulted": True, "inlined": True},
+            },
+        ],
+    )
+
+    apply_gpu_crash_symbolication(data, response)
+
+    frames = data["exception"]["values"][0]["stacktrace"]["frames"]
+    assert [(f["function"], f["lineno"]) for f in frames] == [
+        ("integrate", 70),
+        ("apply_force", 45),
+        ("sample_field", 41),
+    ]
+    assert {f["instruction_addr"] for f in frames} == {"0x1300ea9c40"}
+    assert frames[1]["data"]["inlined"] is True
+    assert frames[2]["data"]["inlined"] is True and frames[2]["data"]["faulted"] is True
+    assert data["culprit"] == "sample_field (sample.cu:41)"
 
 
 def test_apply_cuda_keeps_what_the_sdk_put_in_the_gpu_context() -> None:
