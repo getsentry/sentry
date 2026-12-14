@@ -88,17 +88,6 @@
     {% include "sentry/partial/alerts.html" %}
     {% endblock %}
 
-    {% script %}
-    <script>
-      document.addEventListener('click', (event) => {
-        const dismiss = event.target.closest('[data-dismiss="alert"]');
-        if (dismiss) {
-          dismiss.closest('.alert').remove();
-        }
-      });
-    </script>
-    {% endscript %}
-
     <div class="container">
       <div class="content">
         {% block content %}{% endblock %}
@@ -106,6 +95,15 @@
     </div>
   </div>
   {% endblock %}
+
+  {% script %}
+  <script>
+    document.addEventListener('click', (event) => {
+      const dismiss = event.target.closest('[data-dismiss="alert"]');
+      dismiss?.closest('.alert')?.remove();
+    });
+  </script>
+  {% endscript %}
 
   {% block scripts_bottom %}{% endblock %}
 </body>
