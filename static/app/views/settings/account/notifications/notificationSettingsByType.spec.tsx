@@ -417,9 +417,22 @@ describe('NotificationSettingsByType', () => {
   it('adds team assignments from the assignments dropdown', async () => {
     ConfigStore.set('user', UserFixture({id: '1'}));
     renderComponent({notificationType: 'inbox'});
-    const saveSettingMock = MockApiClient.addMockResponse({
+    const saveYouMock = MockApiClient.addMockResponse({
       url: '/users/me/notification-options/',
       method: 'PUT',
+      match: [MockApiClient.matchData({type: 'inboxAssignments'})],
+      body: {
+        id: '7',
+        scopeIdentifier: '1',
+        scopeType: 'user',
+        type: 'inboxAssignments',
+        value: 'always',
+      },
+    });
+    const saveTeamMock = MockApiClient.addMockResponse({
+      url: '/users/me/notification-options/',
+      method: 'PUT',
+      match: [MockApiClient.matchData({type: 'inboxTeamAssignments'})],
       body: {
         id: '8',
         scopeIdentifier: '1',
@@ -441,12 +454,13 @@ describe('NotificationSettingsByType', () => {
     await userEvent.click(screen.getByRole('option', {name: 'Your Team'}));
     await userEvent.keyboard('{Escape}');
 
+    // Both recipients are saved, including the unchanged one.
     await waitFor(() =>
-      expect(saveSettingMock).toHaveBeenCalledWith(
+      expect(saveYouMock).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
           data: {
-            type: 'inboxTeamAssignments',
+            type: 'inboxAssignments',
             scopeType: 'user',
             scopeIdentifier: '1',
             value: 'always',
@@ -454,8 +468,17 @@ describe('NotificationSettingsByType', () => {
         })
       )
     );
-    // Only the recipient that changed is saved.
-    expect(saveSettingMock).toHaveBeenCalledTimes(1);
+    expect(saveTeamMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: {
+          type: 'inboxTeamAssignments',
+          scopeType: 'user',
+          scopeIdentifier: '1',
+          value: 'always',
+        },
+      })
+    );
     expect(screen.getByRole('button', {name: 'Assignments'})).toHaveTextContent(
       'You, Your Team'
     );

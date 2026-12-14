@@ -451,20 +451,11 @@ export function NotificationSettingsByType({notificationType}: Props) {
       },
     });
 
-  const assignmentRecipients = INBOX_ASSIGNMENT_RECIPIENTS.map(({value}) => value).filter(
-    value => initialTopOptionData[value] !== 'never'
-  );
-
-  // Saves only the recipients that changed, so an untouched one keeps following its
-  // default.
+  // Saves every recipient, since the user has now decided on all of them.
   const assignmentRecipientsMutationOptions = mutationOptions({
     mutationFn: (data: {assignmentRecipients: string[]}) =>
       Promise.all(
-        INBOX_ASSIGNMENT_RECIPIENTS.filter(
-          ({value}) =>
-            data.assignmentRecipients.includes(value) !==
-            assignmentRecipients.includes(value)
-        ).map(({value}) =>
+        INBOX_ASSIGNMENT_RECIPIENTS.map(({value}) =>
           fetchMutation<NotificationOptionsObject>({
             method: 'PUT',
             url: getApiUrl('/users/$userId/notification-options/', {
@@ -531,7 +522,9 @@ export function NotificationSettingsByType({notificationType}: Props) {
                   key={field.name}
                   name="assignmentRecipients"
                   schema={assignmentRecipientsSchema}
-                  initialValue={assignmentRecipients}
+                  initialValue={INBOX_ASSIGNMENT_RECIPIENTS.map(
+                    ({value}) => value
+                  ).filter(value => initialTopOptionData[value] !== 'never')}
                   mutationOptions={assignmentRecipientsMutationOptions}
                 >
                   {fieldApi => (
