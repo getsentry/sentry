@@ -13,11 +13,15 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {useLocation} from 'sentry/utils/useLocation';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
-import {optionFormProps, optionsQueryOptions, toFieldName} from './options';
+import {
+  emailSchema,
+  optionFormProps,
+  optionsQueryOptions,
+  rootUrlSchema,
+  toFieldName,
+} from './options';
 
-const optionalEmailSchema = z
-  .email({pattern: z.regexes.html5Email, error: t('Enter a valid email address')})
-  .or(z.literal(''));
+const optionalEmailSchema = emailSchema.or(z.literal(''));
 
 const disabledReasons: Record<string, string> = {
   diskPriority: t(
@@ -80,13 +84,9 @@ function AdminSettingsContent() {
       <FieldGroup title={t('General')}>
         {data['system.url-prefix'] && (
           <AutoSaveForm
-            {...optionFormProps(
-              queryClient,
-              'system.url-prefix',
-              z.url({protocol: /^https?$/, error: t('Enter a valid HTTP or HTTPS URL')})
-            )}
+            {...optionFormProps(queryClient, 'system.url-prefix', rootUrlSchema)}
             initialValue={String(
-              data['system.url-prefix']?.value ??
+              data['system.url-prefix'].value ??
                 `${document.location.protocol}//${document.location.host}`
             )}
           >
@@ -111,16 +111,9 @@ function AdminSettingsContent() {
         )}
         {data['system.admin-email'] && (
           <AutoSaveForm
-            {...optionFormProps(
-              queryClient,
-              'system.admin-email',
-              z.email({
-                pattern: z.regexes.html5Email,
-                error: t('Enter a valid email address'),
-              })
-            )}
+            {...optionFormProps(queryClient, 'system.admin-email', emailSchema)}
             initialValue={String(
-              data['system.admin-email']?.value ?? ConfigStore.get('user').email
+              data['system.admin-email'].value ?? ConfigStore.get('user').email
             )}
           >
             {field => (
@@ -144,7 +137,7 @@ function AdminSettingsContent() {
           <AutoSaveForm
             {...optionFormProps(queryClient, 'system.support-email', optionalEmailSchema)}
             initialValue={String(
-              data['system.support-email']?.value ?? ConfigStore.get('user').email
+              data['system.support-email'].value ?? ConfigStore.get('user').email
             )}
           >
             {field => (
@@ -171,7 +164,7 @@ function AdminSettingsContent() {
               optionalEmailSchema
             )}
             initialValue={String(
-              data['system.security-email']?.value ?? ConfigStore.get('user').email
+              data['system.security-email'].value ?? ConfigStore.get('user').email
             )}
           >
             {field => (
@@ -196,7 +189,7 @@ function AdminSettingsContent() {
         {data['auth.allow-registration'] && (
           <AutoSaveForm
             {...optionFormProps(queryClient, 'auth.allow-registration', z.boolean())}
-            initialValue={Boolean(data['auth.allow-registration']?.value)}
+            initialValue={Boolean(data['auth.allow-registration'].value)}
           >
             {field => (
               <field.Layout.Row
@@ -217,7 +210,7 @@ function AdminSettingsContent() {
         {data['auth.ip-rate-limit'] && (
           <AutoSaveForm
             {...optionFormProps(queryClient, 'auth.ip-rate-limit', z.string())}
-            initialValue={String(data['auth.ip-rate-limit']?.value ?? '')}
+            initialValue={String(data['auth.ip-rate-limit'].value ?? '')}
           >
             {field => (
               <field.Layout.Row
@@ -239,7 +232,7 @@ function AdminSettingsContent() {
         {data['auth.user-rate-limit'] && (
           <AutoSaveForm
             {...optionFormProps(queryClient, 'auth.user-rate-limit', z.string())}
-            initialValue={String(data['auth.user-rate-limit']?.value ?? '')}
+            initialValue={String(data['auth.user-rate-limit'].value ?? '')}
           >
             {field => (
               <field.Layout.Row
@@ -261,7 +254,7 @@ function AdminSettingsContent() {
         {data['api.rate-limit.org-create'] && (
           <AutoSaveForm
             {...optionFormProps(queryClient, 'api.rate-limit.org-create', z.string())}
-            initialValue={String(data['api.rate-limit.org-create']?.value ?? '')}
+            initialValue={String(data['api.rate-limit.org-create'].value ?? '')}
           >
             {field => (
               <field.Layout.Row
@@ -286,7 +279,7 @@ function AdminSettingsContent() {
         {data['beacon.anonymous'] && (
           <AutoSaveForm
             {...optionFormProps(queryClient, 'beacon.anonymous', z.string())}
-            initialValue={String(data['beacon.anonymous']?.value ?? 'false')}
+            initialValue={String(data['beacon.anonymous'].value ?? 'false')}
           >
             {field => (
               <field.Layout.Stack

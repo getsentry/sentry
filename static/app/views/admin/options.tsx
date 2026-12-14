@@ -1,11 +1,26 @@
 import {mutationOptions, type QueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
+import {t} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 
 export type OptionValue = string | boolean;
+
+export const rootUrlSchema = z.url({
+  protocol: /^https?$/,
+  error: t('Enter a valid HTTP or HTTPS URL'),
+});
+
+/**
+ * Uses the HTML5 pattern because self-hosted installs may have addresses like
+ * `root@localhost`, which the default pattern rejects.
+ */
+export const emailSchema = z.email({
+  pattern: z.regexes.html5Email,
+  error: t('Enter a valid email address'),
+});
 
 /**
  * Field metadata the `/internal/options/` endpoint returns for each option.

@@ -20,7 +20,12 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
-import type {OptionResponse, OptionValue} from 'sentry/views/admin/options';
+import {
+  emailSchema,
+  rootUrlSchema,
+  type OptionResponse,
+  type OptionValue,
+} from 'sentry/views/admin/options';
 
 type InstallWizardProps = {onConfigured: () => void};
 
@@ -159,12 +164,7 @@ function InstallWizardForm({
               {show('system.url-prefix') && (
                 <form.AppField
                   name="system.url-prefix"
-                  validators={{
-                    onDynamic: z.url({
-                      protocol: /^https?$/,
-                      error: t('Enter a valid HTTP or HTTPS URL'),
-                    }),
-                  }}
+                  validators={{onDynamic: rootUrlSchema}}
                 >
                   {field => (
                     <field.Layout.Row
@@ -187,12 +187,7 @@ function InstallWizardForm({
               {show('system.admin-email') && (
                 <form.AppField
                   name="system.admin-email"
-                  validators={{
-                    onDynamic: z.email({
-                      pattern: z.regexes.html5Email,
-                      error: t('Enter a valid email address'),
-                    }),
-                  }}
+                  validators={{onDynamic: emailSchema}}
                 >
                   {field => (
                     <field.Layout.Row
@@ -216,15 +211,7 @@ function InstallWizardForm({
           {showSection('mail') && (
             <form.FieldGroup title={t('Outbound email')}>
               {show('mail.from') && (
-                <form.AppField
-                  name="mail.from"
-                  validators={{
-                    onDynamic: z.email({
-                      pattern: z.regexes.html5Email,
-                      error: t('Enter a valid email address'),
-                    }),
-                  }}
-                >
+                <form.AppField name="mail.from" validators={{onDynamic: emailSchema}}>
                   {field => (
                     <field.Layout.Row
                       label={t('Email From')}
