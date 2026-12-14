@@ -131,8 +131,12 @@ export function createIssueLink({
     search: `?${qs.stringify({
       referrer: referrer || 'event-or-group-header',
       query,
+      // Keep all selected environments, including repeated environment keys.
       environment: pageQuery.environment,
+      // Carry over the sort order from the Issue List URL when present.
       sort: pageQuery.sort,
+      // Issue details locks the project filter to the issue's project. If the
+      // list URL had no project filter, _allp lets Back restore all projects.
       _allp: pageQuery.project === undefined ? 1 : undefined,
       project: project?.id,
     })}`,
