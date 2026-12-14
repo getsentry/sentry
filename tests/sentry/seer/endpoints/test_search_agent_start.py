@@ -240,7 +240,7 @@ class SearchAgentStartEndpointTest(APITestCase):
             == SearchAgentResultTarget.AGENT_SEARCH
         )
 
-    @patch("sentry.seer.assisted_query.harness.make_agent_conversations_request")
+    @patch("sentry.seer.assisted_query.harness_v2.make_agent_conversations_request")
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
     @with_feature("organizations:use-harness-v2-for-assisted-query")
@@ -271,7 +271,7 @@ class SearchAgentStartEndpointTest(APITestCase):
         assert kwargs["body"]["parameters"]["metricContext"] == metric_context
         mock_legacy.assert_not_called()
 
-    @patch("sentry.seer.assisted_query.harness.make_agent_conversations_request")
+    @patch("sentry.seer.assisted_query.harness_v2.make_agent_conversations_request")
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
     @with_feature("organizations:use-harness-v2-for-assisted-query")

@@ -19,7 +19,7 @@ from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client_utils import has_seer_agent_access_with_detail
-from sentry.seer.assisted_query.harness import ASSISTED_QUERY_AGENT
+from sentry.seer.assisted_query.harness_v2 import ASSISTED_QUERY_AGENT
 from sentry.seer.endpoints.utils import refuse_service_account_token
 from sentry.seer.signed_seer_api import SeerViewerContext, make_agent_conversations_request
 from sentry.types.ratelimit import RateLimit, RateLimitCategory

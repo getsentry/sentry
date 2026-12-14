@@ -76,7 +76,7 @@ class SearchAgentStateEndpointTest(APITestCase):
         response = self.get_response(self.organization.slug, "not-valid")
         assert response.status_code == 400
 
-    @patch("sentry.seer.assisted_query.harness.make_agent_conversations_request")
+    @patch("sentry.seer.assisted_query.harness_v2.make_agent_conversations_request")
     def test_harness_state_waits_for_the_terminal_run_result(self, mock_request: Mock) -> None:
         result = {"responses": [{"query": "is:unresolved"}], "unsupported_reason": None}
         provisional = {"responses": [], "unsupported_reason": "Retry."}
@@ -129,7 +129,7 @@ class SearchAgentStateEndpointTest(APITestCase):
             viewer_context={"organization_id": self.organization.id, "user_id": self.user.id},
         )
 
-    @patch("sentry.seer.assisted_query.harness.make_agent_conversations_request")
+    @patch("sentry.seer.assisted_query.harness_v2.make_agent_conversations_request")
     def test_harness_state_reports_failed_and_cancelled_runs(self, mock_request: Mock) -> None:
         detail = Mock(
             status=200, json=lambda: {"createdBy": {"type": "user", "actorId": self.user.id}}
@@ -154,7 +154,7 @@ class SearchAgentStateEndpointTest(APITestCase):
 
                 assert response.data == {"session": expected_session, "sentry_run_id": "conv_1"}
 
-    @patch("sentry.seer.assisted_query.harness.make_agent_conversations_request")
+    @patch("sentry.seer.assisted_query.harness_v2.make_agent_conversations_request")
     def test_harness_state_propagates_missing_or_inaccessible_conversation(
         self, mock_request: Mock
     ) -> None:
@@ -165,7 +165,7 @@ class SearchAgentStateEndpointTest(APITestCase):
         assert response.status_code == 404
         assert response.data == {"session": None}
 
-    @patch("sentry.seer.assisted_query.harness.make_agent_conversations_request")
+    @patch("sentry.seer.assisted_query.harness_v2.make_agent_conversations_request")
     def test_harness_state_does_not_fetch_messages_for_another_users_run(
         self, mock_request: Mock
     ) -> None:
