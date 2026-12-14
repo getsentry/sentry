@@ -299,7 +299,7 @@ def test_split_during_change_point_persistence_and_open_episode() -> None:
 def test_closed_anomaly_can_continue_with_pending_issue_after_restart() -> None:
     def issue(start: int, detected: int) -> Episode:
         return Episode(
-            key=SeriesKey(PROJECT, ENV, Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "123"),
+            series_key=SeriesKey(PROJECT, ENV, Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "123"),
             change_type=ChangeType.NEW_FAILURE_MODE,
             start=_at(start),
             detected_at=_at(detected),
@@ -685,9 +685,9 @@ def test_checkpoint_prunes_old_anomaly_members_without_losing_live_aliases() -> 
     anomaly.members[episode_key(root)].closed_at = _at(5)
 
     alias_key = LATENCY._replace(dim_value="/alias")
-    old = root.replace(key=alias_key._replace(project_id=43), start=_at(1), issue_ids=(123,))
-    live = root.replace(key=alias_key, start=_at(400), ended_at=None)
-    recent = root.replace(key=alias_key, start=_at(390), ended_at=_at(395), issue_ids=(456,))
+    old = root.replace(series_key=alias_key._replace(project_id=43), start=_at(1), issue_ids=(123,))
+    live = root.replace(series_key=alias_key, start=_at(400), ended_at=None)
+    recent = root.replace(series_key=alias_key, start=_at(390), ended_at=_at(395), issue_ids=(456,))
     anomaly.members[episode_key(old)] = MemberState(old, 4.0, closed_at=old.ended_at)
     anomaly.members[episode_key(live)] = MemberState(live, 4.0, alias_parent=episode_key(old))
     anomaly.members[episode_key(recent)] = MemberState(
@@ -761,12 +761,12 @@ def test_project_scope_change_retires_mixed_anomaly_without_rebinding(
     )
     evaluator = OrgEvaluator(Footprints(), projects=(PROJECT, disabled))
     for episode in (retained, removed):
-        evaluator.series[episode.key] = {episode.start: episode.actual}
-        evaluator.novelty.observe(episode.key, episode.start)
+        evaluator.series[episode.series_key] = {episode.start: episode.actual}
+        evaluator.novelty.observe(episode.series_key, episode.start)
         evaluator.novelty.record(episode)
     evaluator.deviations.refresh()
     for episode in (retained, removed):
-        evaluator.deviations.state.series_states[episode.key].active_episode = episode
+        evaluator.deviations.state.series_states[episode.series_key].active_episode = episode
 
     record = evaluator.decision_log.record
     record(evaluator.correlator.step(START, [("open", retained)]))
