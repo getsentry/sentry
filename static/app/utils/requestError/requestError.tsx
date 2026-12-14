@@ -38,7 +38,7 @@ export class RequestError extends Error {
     method: 'POST' | 'GET' | 'DELETE' | 'PATCH' | 'PUT' | undefined,
     path: string,
     cause: Error,
-    responseMetadata?: ResponseMeta
+    responseMetadata?: ResponseMeta | RequestError
   ) {
     const options = cause instanceof Error ? {cause} : {};
     super(`${method || 'GET'} ${sanitizePath(path)}`, options);
@@ -54,7 +54,7 @@ export class RequestError extends Error {
   /**
    * Updates Error with XHR response
    */
-  addResponseMetadata(resp: ResponseMeta | undefined) {
+  addResponseMetadata(resp: ResponseMeta | RequestError | undefined) {
     if (resp) {
       // We filter 200's out unless they're the specific case of an undefined
       // body. For the ones which will eventually get filtered, we don't care
@@ -87,7 +87,7 @@ export class RequestError extends Error {
     }
   }
 
-  setNameFromStatus(status: number) {
+  setNameFromStatus(status: number | undefined) {
     const errorName = ERROR_MAP[status as keyof typeof ERROR_MAP];
 
     if (errorName) {
