@@ -63,7 +63,22 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
     )
 
     @staticmethod
+    def check_access(request: Request, organization: Organization, agent: str) -> None:
+        is_assisted_query = agent == ASSISTED_QUERY_AGENT
+        flag = ASSISTED_QUERY_FLAG if is_assisted_query else "organizations:enable-harness-v2"
+        if not features.has(flag, organization, actor=request.user):
+            raise NotFound
+        has_access, detail = (
+            has_seer_access_with_detail(organization)
+            if is_assisted_query
+            else has_seer_agent_access_with_detail(organization, request.user)
+        )
+        if not has_access:
+            raise PermissionDenied(detail)
+
+    @classmethod
     def proxy(
+        cls,
         request: Request,
         organization: Organization,
         method: Literal["GET", "POST"],
@@ -75,19 +90,7 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         body: dict[str, Any] | None = None,
         idempotency_key: str | None = None,
     ) -> Response:
-        if agent == ASSISTED_QUERY_AGENT:
-            if not features.has(ASSISTED_QUERY_FLAG, organization, actor=request.user):
-                raise NotFound
-            has_access, detail = has_seer_access_with_detail(organization)
-        else:
-            if not features.has(
-                "organizations:enable-harness-v2", organization, actor=request.user
-            ):
-                raise NotFound
-            has_access, detail = has_seer_agent_access_with_detail(organization, request.user)
-        if not has_access:
-            raise PermissionDenied(detail)
-
+        cls.check_access(request, organization, agent)
         if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
             raise NotFound
 
