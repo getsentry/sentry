@@ -145,11 +145,11 @@ def _send_notifications[SubjectT, DataT: InboxEventData](
         user_ids=[event.inbox_item.user_id for event in events],
         settings_key=event_type.notification_setting,
     )
-    thread_key = notifier.get_thread_key(subject=subject)
+    thread_key = event_type.item_type.get_thread_key(subject=subject)
     for target in strategy.get_targets():
         threading_options = (
             ThreadingOptions(thread_key=thread_key)
-            if target.provider_key == NotificationProviderKey.EMAIL
+            if thread_key is not None and target.provider_key == NotificationProviderKey.EMAIL
             else None
         )
         NotificationService(

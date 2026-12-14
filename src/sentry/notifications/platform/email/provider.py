@@ -55,12 +55,8 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
         txt_body_blocks = cls.render_body_blocks_to_txt_string(rendered_template.body)
 
         # Email doesn't support rich text in subjects (obviously, lol)
-        subject = cls._format_subject(rendered_template.subject_text, rendered_template)
-        email_subject = (
-            subject
-            if rendered_template.email_subject is None
-            else cls._format_subject(rendered_template.email_subject, rendered_template)
-        )
+        subject = cls._format_subject(rendered_template)
+        email_subject = cls._format_subject(rendered_template, for_header=True)
         footer_html = mark_safe(
             cls.render_text_blocks_to_html_string(rendered_template.footer_blocks)
         )
@@ -108,7 +104,12 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
         return email
 
     @classmethod
-    def _format_subject(cls, subject: str, rendered_template: NotificationRenderedTemplate) -> str:
+    def _format_subject(
+        cls, rendered_template: NotificationRenderedTemplate, *, for_header: bool = False
+    ) -> str:
+        subject = rendered_template.subject_text
+        if for_header and rendered_template.email_subject is not None:
+            subject = rendered_template.email_subject
         if rendered_template.email_subject_prefix is not None:
             subject = f"{rendered_template.email_subject_prefix}{subject}"
         # Avoid BadHeaderError while preserving text from multi-line subjects.

@@ -112,6 +112,14 @@ class IssueItemType(InboxItemType[Group]):
             if roles.get(member.role).is_global or member.id in team_member_ids
         ]
 
+    def get_thread_key(self, *, subject: Group) -> ThreadKey:
+        return ThreadKey(
+            key_type=NotificationSource.ISSUE,
+            key_data={"inbox_group_id": subject.id},
+            object_type=NotificationThreadObjectType.GROUP,
+            object_id=subject.id,
+        )
+
 
 # Why Sentry assigned the issue, for assignments made automatically.
 _AUTOMATIC_ASSIGNMENT_REASONS: dict[ActivityIntegration, str] = {
@@ -208,14 +216,6 @@ class IssueActivityNotifier[DataT: InboxEventData](InboxNotifier[Group, DataT]):
     ) -> NotificationData:
         activity = Activity.objects.get(id=self.get_activity_id(data), group=subject)
         return build_activity_notification_data(activity, target=target, inbox_url=url)
-
-    def get_thread_key(self, *, subject: Group) -> ThreadKey:
-        return ThreadKey(
-            key_type=NotificationSource.ISSUE,
-            key_data={"inbox_group_id": subject.id},
-            object_type=NotificationThreadObjectType.GROUP,
-            object_id=subject.id,
-        )
 
 
 def _get_activity_id(data: IssueAssignedData | IssuePRReadyForReviewData) -> int:

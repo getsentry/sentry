@@ -104,6 +104,10 @@ class InboxItemType[SubjectT](ABC):
     def filter_recipients(self, *, subject: SubjectT, user_ids: Sequence[int]) -> list[int]:
         """The given users who are allowed to see the subject."""
 
+    def get_thread_key(self, *, subject: SubjectT) -> ThreadKey | None:
+        """Threads each recipient's emails about the subject together, unless it returns None."""
+        return None
+
 
 class InboxNotifier[SubjectT, DataT: InboxEventData](ABC):
     """Builds the email and Slack notification a recipient gets for a new inbox event."""
@@ -118,10 +122,6 @@ class InboxNotifier[SubjectT, DataT: InboxEventData](ABC):
         target: NotificationTarget,
     ) -> NotificationData:
         """`url` links to the event in the recipient's inbox."""
-
-    @abstractmethod
-    def get_thread_key(self, *, subject: SubjectT) -> ThreadKey:
-        """Threads each recipient's emails about the subject together."""
 
 
 @dataclass(frozen=True, kw_only=True)
