@@ -5,35 +5,9 @@ from typing import Any
 
 from django.utils.translation import gettext
 
-from sentry.seer.signed_seer_api import TransformationCapabilities
-
 ASSISTED_QUERY_AGENT = "assisted_query"
 ASSISTED_QUERY_FLAG = "organizations:use-harness-v2-for-assisted-query"
 CONVERSATION_ID_RE = re.compile(r"conv_[A-Za-z0-9]+")
-
-
-def build_assisted_query_conversation_body(
-    *,
-    prompt: str,
-    project_ids: list[int],
-    strategy: str,
-    timezone: str | None,
-    metric_context: dict[str, Any] | None,
-    cross_event: bool,
-    transformation_capabilities: TransformationCapabilities,
-) -> dict[str, Any]:
-    parameters: dict[str, Any] = {
-        "strategy": strategy,
-        "projectIds": project_ids,
-        "crossEvent": cross_event,
-        "transformationCapabilities": transformation_capabilities,
-    }
-    if timezone:
-        parameters["timezone"] = timezone
-    if metric_context is not None:
-        parameters["metricContext"] = metric_context
-
-    return {"message": {"content": [{"type": "text", "text": prompt}]}, "parameters": parameters}
 
 
 def parse_assisted_query_conversation_state(feed: dict[str, Any]) -> dict[str, Any]:

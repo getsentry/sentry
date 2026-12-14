@@ -30,7 +30,6 @@ from sentry.seer.assisted_query.harness_v2 import (
     ASSISTED_QUERY_AGENT,
     ASSISTED_QUERY_FLAG,
     CONVERSATION_ID_RE,
-    build_assisted_query_conversation_body,
 )
 from sentry.seer.endpoints.organization_seer_agent_conversations import (
     OrganizationSeerAgentConversationEndpointBase,
@@ -270,21 +269,27 @@ class SearchAgentStartEndpoint(OrganizationEndpoint):
                 and model_name is None
                 and features.has(ASSISTED_QUERY_FLAG, organization, actor=request.user)
             ):
+                parameters: dict[str, Any] = {
+                    "strategy": strategy,
+                    "projectIds": project_ids,
+                    "crossEvent": cross_event,
+                    "transformationCapabilities": transformation_capabilities,
+                }
+                if timezone:
+                    parameters["timezone"] = timezone
+                if metric_context is not None:
+                    parameters["metricContext"] = metric_context
+
                 response = OrganizationSeerAgentConversationEndpointBase.proxy(
                     request,
                     organization,
                     "POST",
                     ASSISTED_QUERY_AGENT,
                     query={},
-                    body=build_assisted_query_conversation_body(
-                        prompt=natural_language_query,
-                        project_ids=project_ids,
-                        strategy=strategy,
-                        timezone=timezone,
-                        metric_context=metric_context,
-                        cross_event=cross_event,
-                        transformation_capabilities=transformation_capabilities,
-                    ),
+                    body={
+                        "message": {"content": [{"type": "text", "text": natural_language_query}]},
+                        "parameters": parameters,
+                    },
                     idempotency_key=str(uuid.uuid4()),
                 )
                 if response.status_code >= 400:
