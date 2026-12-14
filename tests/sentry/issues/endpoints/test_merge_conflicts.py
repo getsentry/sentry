@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 from rest_framework.response import Response
 
+from sentry import eventstream
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
@@ -255,21 +256,57 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             assert row["latestEvent"]["id"] == event.event_id
             assert row["pendingOperation"] == {"id": str(op.id), "kind": "unmerge"}
 
-        with self.feature(WORKER_FLAG), self.tasks():
+        with (
+            self.feature(WORKER_FLAG),
+            self.tasks(),
+            patch.object(eventstream.backend, "end_unmerge"),
+        ):
             run_unmerge_operation(self.project.id, op.id)
             op.refresh_from_db()
             selected.refresh_from_db()
             assert selected.group_id == op.destination_group_id != source.id
             assert op.status == OperationStatus.WAITING_FOR_SNUBA
+            [row] = self.client.get(f"{url}?full=0").data
+            assert row["pendingOperation"] == {"id": str(op.id), "kind": "unmerge"}
             with patch.object(
                 IssueUnmergeOperation, "check_for_snuba_completion", return_value=True
             ):
                 poll_issue_merge_operation("unmerge", op.id, self.project.id)
             op.refresh_from_db()
             assert op.status == OperationStatus.COMPLETE
-            assert all(
-                "pendingOperation" not in row for row in self.client.get(f"{url}?full=0").data
-            )
+            assert self.client.get(f"{url}?full=0").data == []
+
+        # The legacy endpoint still sees the original Snuba row.
+        [row] = self.client.get(f"{url}?full=0").data
+        assert row["id"] == selected.hash
+
+    def test_pagination_skips_stale_hashes_in_both_directions(self) -> None:
+        event = self.store_event(data={"message": "source"}, project_id=self.project.id)
+        hashes = self.hashes
+        GroupHash.objects.filter(project=self.project, hash__in=hashes[::2]).update(
+            group=self.create_group()
+        )
+        rows = [{"primary_hash": h, "event_id": event.event_id} for h in hashes]
+
+        def fetch_page(
+            *, offset: int, limit: int, **kwargs: object
+        ) -> dict[str, list[dict[str, str]]]:
+            return {"data": rows[offset : offset + limit]}
+
+        with (
+            self.feature(WORKER_FLAG),
+            patch("sentry.issues.endpoints.group_hashes.raw_query", side_effect=fetch_page),
+        ):
+            url = f"{self.url}?full=0&per_page=2"
+            first = self.client.get(url)
+            assert [row["id"] for row in first.data] == [hashes[1], hashes[3]]
+            assert 'rel="next"; results="true"' in first["Link"]
+            second = self.client.get(f"{url}&cursor={self.get_cursor_headers(first)[1]}")
+            assert [row["id"] for row in second.data] == [hashes[5]]
+            assert 'rel="next"; results="false"' in second["Link"]
+            previous = self.client.get(f"{url}&cursor={self.get_cursor_headers(second)[0]}")
+            assert previous.data == first.data
+            assert 'rel="previous"; results="false"' in previous["Link"]
 
     def test_worker_does_not_move_the_last_hash_if_ownership_changes_after_dispatch(self) -> None:
         event = self.store_event(

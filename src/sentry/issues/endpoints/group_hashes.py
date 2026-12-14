@@ -14,7 +14,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
 from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.helpers.deprecation import deprecated
-from sentry.api.paginator import GenericOffsetPaginator
+from sentry.api.paginator import MAX_LIMIT, BadPaginationError, GenericOffsetPaginator
 from sentry.api.serializers import EventSerializer, SimpleEventSerializer, serialize
 from sentry.api.serializers.models.event import (
     FULL_PAYLOAD_MAX_PER_PAGE,
@@ -51,6 +51,7 @@ from sentry.tasks.unmerge import start_unmerge
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 from sentry.utils import metrics
+from sentry.utils.cursors import Cursor, CursorResult
 from sentry.utils.snuba import raw_query
 
 logger = logging.getLogger(__name__)
@@ -77,6 +78,86 @@ class GroupHashesResult(TypedDict):
             "Distance between the hash's stack trace and the issue's when Seer merged them. Null when Seer didn't merge the hash"
         ),
     ]
+
+
+type HashRow = tuple[dict[str, str], GroupHash | None]
+
+
+class GroupHashesPaginator(GenericOffsetPaginator):
+    """Page through Snuba rows that still belong to the issue or have a pending move."""
+
+    def __init__(self, group: Group, pending: dict[str, OperationReceipt] | None) -> None:
+        self.group = group
+        self.pending = pending
+        super().__init__(self.fetch_hashes)
+
+    def fetch_hashes(self, offset: int, limit: int) -> list[HashRow]:
+        rows = raw_query(
+            aggregations=[
+                ["argMax(event_id, timestamp)", None, "event_id"],
+                ["max", "timestamp", "latest_event_timestamp"],
+            ],
+            filter_keys={"project_id": [self.group.project_id], "group_id": [self.group.id]},
+            groupby=["primary_hash"],
+            referrer="api.group-hashes",
+            orderby=["-latest_event_timestamp", "primary_hash"],
+            tenant_ids={"organization_id": self.group.project.organization_id},
+            offset=offset,
+            limit=limit,
+        )["data"]
+        hashes = {
+            h.hash: h
+            for h in GroupHash.objects.filter(
+                project_id=self.group.project_id,
+                group_id=self.group.id,
+                hash__in=[row["primary_hash"] for row in rows],
+            ).select_related("_metadata")
+        }
+        return [(row, hashes.get(row["primary_hash"])) for row in rows]
+
+    def get_result(self, limit: int, cursor: Cursor | None = None) -> CursorResult[object]:
+        if self.pending is None:
+            return super().get_result(limit, cursor)
+
+        # Snuba can return a whole page of fingerprints that have already moved.
+        # Keep the cursor in Snuba offsets so skipping them doesn't skip live rows.
+        offset = cursor.offset if cursor is not None else 0
+        if offset < 0:
+            raise BadPaginationError("Pagination offset cannot be negative")
+        backwards = cursor is not None and cursor.is_prev
+        position = offset
+        visible: list[tuple[int, HashRow]] = []
+        batch_size = limit + 1
+        while len(visible) <= limit:
+            size = min(position, batch_size) if backwards else batch_size
+            if not size:
+                break
+            batch = self.fetch_hashes(position - size if backwards else position, size)
+            if backwards:
+                batch.reverse()
+            for item in batch:
+                row, group_hash = item
+                if group_hash is not None or row["primary_hash"] in self.pending:
+                    visible.append((position, item))
+                position += -1 if backwards else 1
+            if len(batch) < size:
+                break
+            batch_size = MAX_LIMIT
+
+        more = len(visible) > limit
+        boundary = visible[limit][0] if more else position
+        results = [item for _, item in visible[:limit]]
+        if backwards:
+            return CursorResult(
+                results[::-1],
+                prev=Cursor(0, boundary, True, more),
+                next=Cursor(0, offset, False, True),
+            )
+        return CursorResult(
+            results,
+            prev=Cursor(0, offset, True, offset > 0),
+            next=Cursor(0, boundary, False, more),
+        )
 
 
 @extend_schema(tags=["Events"])
@@ -136,34 +217,21 @@ class GroupHashesEndpoint(GroupEndpoint):
         """
         full = request.GET.get("full") not in ("0", "false")
 
-        data_fn = partial(
-            lambda *args, **kwargs: raw_query(*args, **kwargs)["data"],
-            aggregations=[
-                ("argMax(event_id, timestamp)", None, "event_id"),
-                ("max", "timestamp", "latest_event_timestamp"),
-            ],
-            filter_keys={"project_id": [group.project_id], "group_id": [group.id]},
-            groupby=["primary_hash"],
-            referrer="api.group-hashes",
-            orderby=["-latest_event_timestamp"],
-            tenant_ids={"organization_id": group.project.organization_id},
-        )
-
         pending = (
             pending_fingerprints(group.project_id, group.id)
             if group.issue_category == GroupCategory.ERROR
             and uses_resumable_issue_operations(group.project)
-            else {}
+            else None
         )
 
         handle_results = partial(
-            self.__handle_results, group.project_id, group.id, request.user, full, pending
+            self.__handle_results, group.project_id, request.user, full, pending or {}
         )
 
         return self.paginate(
             request=request,
             on_results=handle_results,
-            paginator=GenericOffsetPaginator(data_fn=data_fn),
+            paginator=GroupHashesPaginator(group, pending),
         )
 
     @extend_schema(
@@ -257,25 +325,14 @@ class GroupHashesEndpoint(GroupEndpoint):
     def __handle_results(
         self,
         project_id: int,
-        group_id: int,
         user: User | RpcUser | AnonymousUser | ServiceAccountPrincipal | None,
         full: str | bool,
         pending: dict[str, OperationReceipt],
-        results: Sequence[dict[str, str]],
+        results: Sequence[HashRow],
     ) -> list[GroupHashesResult]:
-        primary_hashes = [result["primary_hash"] for result in results]
-        grouphashes = {
-            grouphash.hash: grouphash
-            for grouphash in GroupHash.objects.filter(
-                project_id=project_id, group_id=group_id, hash__in=primary_hashes
-            ).select_related("_metadata")
-        }
-
         rows = [
-            self.__handle_result(
-                user, project_id, group_id, full, result, grouphashes.get(result["primary_hash"])
-            )
-            for result in results
+            self.__handle_result(user, project_id, full, result, group_hash)
+            for result, group_hash in results
         ]
 
         for row in rows:
@@ -287,7 +344,6 @@ class GroupHashesEndpoint(GroupEndpoint):
         self,
         user: User | RpcUser | AnonymousUser | ServiceAccountPrincipal | None,
         project_id: int,
-        group_id: int,
         full: str | bool,
         result: dict[str, str],
         grouphash: GroupHash | None = None,
