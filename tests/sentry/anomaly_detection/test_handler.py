@@ -60,9 +60,7 @@ EVIDENCE: AnomalyEvidence = {
 class TestAnomalyDetectionDetectorHandler(TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.enterContext(
-            self.feature(["organizations:investigations", "organizations:service-accounts"])
-        )
+        self.enterContext(self.feature("organizations:investigations"))
         self.organization.flags.allow_joinleave = True
         self.organization.save()
         self.service_account_id = self.service_account("anomalies", [self.project.id])

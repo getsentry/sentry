@@ -244,7 +244,6 @@ class UpdateSentryAppDetailsTest(SentryAppDetailsTest):
             ).exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_update_app(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization,

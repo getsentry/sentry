@@ -41,9 +41,10 @@ import {
   useVirtualizedList,
   type VirtualizedRow,
 } from './traceRenderers/traceVirtualizedList';
-import type {
-  TraceTimeCompressionManagerOptions,
-  VirtualizedViewManager,
+import {
+  CLOCK_DRIFT_CONNECTOR_FADE_PX,
+  type TraceTimeCompressionManagerOptions,
+  type VirtualizedViewManager,
 } from './traceRenderers/virtualizedViewManager';
 import {TraceLoadingRow} from './traceRow/traceLoadingRow';
 import {
@@ -1668,6 +1669,96 @@ const TraceStylingWrapper = styled('div')`
 
   .TraceClockDriftIcon {
     display: flex;
+  }
+
+  .TraceClockDriftGhost {
+    position: absolute;
+    left: 0;
+    height: 16px;
+    border: 1px dashed ${p => p.theme.tokens.graphics.neutral.moderate};
+    background-color: ${p => p.theme.tokens.graphics.neutral.muted};
+  }
+
+  .TraceClockDriftConnector {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    color: ${p => p.theme.tokens.graphics.neutral.moderate};
+    /* It can span the whole row, so a tooltip would show far from the cursor */
+    pointer-events: none;
+
+    /* The dashed line */
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(50% - 0.5px);
+      height: 1px;
+      background-image: repeating-linear-gradient(
+        to right,
+        currentColor 0 4px,
+        transparent 4px 7px
+      );
+    }
+
+    /* The arrowhead */
+    &::after {
+      content: '';
+      position: absolute;
+      top: calc(50% - 3.5px);
+      border-top: 3.5px solid transparent;
+      border-bottom: 3.5px solid transparent;
+    }
+
+    &[data-direction='right']::after {
+      right: 0;
+      border-left: 5px solid currentColor;
+    }
+
+    &[data-direction='left']::after {
+      left: 0;
+      border-right: 5px solid currentColor;
+    }
+
+    /* An end beyond the edge of the view fades out */
+    &[data-fade='left'] {
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        black ${CLOCK_DRIFT_CONNECTOR_FADE_PX}px
+      );
+    }
+
+    &[data-fade='right'] {
+      mask-image: linear-gradient(
+        to left,
+        transparent,
+        black ${CLOCK_DRIFT_CONNECTOR_FADE_PX}px
+      );
+    }
+
+    &[data-fade='both'] {
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        black ${CLOCK_DRIFT_CONNECTOR_FADE_PX}px,
+        black calc(100% - ${CLOCK_DRIFT_CONNECTOR_FADE_PX}px),
+        transparent
+      );
+    }
+
+    &[data-target-clipped='true']::after {
+      display: none;
+    }
+  }
+
+  .TraceClockDriftConnectorHint {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
   }
 
   .TraceChildrenCount {

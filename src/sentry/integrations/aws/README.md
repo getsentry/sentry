@@ -45,7 +45,8 @@ GCP service account. `_workload_credentials` in `client.py` fetches the token fr
 GKE metadata server (audience `sts.amazonaws.com`) and calls
 `sts:AssumeRoleWithWebIdentity` on a Sentry-owned IAM role, which the AWS SDK
 credential chain cannot do on its own because a Google ID token is not a mountable
-file. The AWS OIDC trust, one role per cell, is provisioned in getsentry/ops. It must
+file. Credentials are cached per process by region and principal until shortly before
+they expire. The AWS OIDC trust, one role per cell, is provisioned in getsentry/ops. It must
 match the audience and the service account the cell runs as. Every workload that
 verifies the role, builds monitoring connections, or handles token refreshes needs
 that identity, along with egress to the GKE metadata server, STS and AWS Sign-In
