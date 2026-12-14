@@ -1633,8 +1633,6 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
     group = event.group
     organization = group.organization
 
-    # Inlines is_seer_seat_or_token_billed_enabled so the token-billed check, which
-    # reads billing entitlements, runs once and is reused for the cohort gate below.
     is_token_billed = features.has("organizations:token-billed-seer-enabled", organization)
 
     if is_token_billed or is_seer_seat_based_tier_enabled(organization):
