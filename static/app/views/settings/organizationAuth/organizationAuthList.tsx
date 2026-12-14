@@ -66,7 +66,14 @@ export function OrganizationAuthList({providerList, activeProvider}: Props) {
   return (
     <div className="sso">
       <SettingsPageHeader title="Authentication" />
-      <OrganizationPermissionAlert />
+      {activeProvider ? (
+        <OrganizationPermissionAlert />
+      ) : (
+        <OrganizationPermissionAlert
+          access={['org:admin']}
+          message={t('Only organization owners can set up Single Sign-on.')}
+        />
+      )}
       <Panel>
         <PanelHeader>{t('Choose a provider')}</PanelHeader>
         <PanelBody>

@@ -37,8 +37,10 @@ export function ProviderItem({provider, active}: Props) {
     <LockedFeature provider={p.provider} features={p.features} />
   );
 
+  // Setting up a provider chooses the identity provider the organization trusts, which
+  // needs org:admin on the server.
   const defaultRenderInstallButton = ({hasFeature}: RenderInstallButtonProps) => (
-    <Access access={['org:write']}>
+    <Access access={['org:admin']}>
       {({hasAccess}) => (
         <Button
           type="submit"
@@ -46,6 +48,9 @@ export function ProviderItem({provider, active}: Props) {
           size="sm"
           value={provider.key}
           disabled={!hasFeature || !hasAccess}
+          tooltipProps={{
+            title: hasAccess ? undefined : t('Only organization owners can set up SSO.'),
+          }}
         >
           {t('Configure')}
         </Button>
