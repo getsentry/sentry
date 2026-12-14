@@ -99,6 +99,11 @@ from sentry.organizations.services.organization.model import (
 )
 from sentry.relay.datascrubbing import validate_pii_config_update, validate_pii_selectors
 from sentry.replays.models import OrganizationMemberReplayAccess
+from sentry.seer.agent.model_selection import (
+    ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+    ModelSelection,
+    ModelSelectionSerializer,
+)
 from sentry.seer.autofix.constants import AutofixAutomationTuningSettings
 from sentry.seer.autofix.utils import (
     AGENTIC_TRIAGE_COHORT_OPTION,
@@ -241,6 +246,13 @@ ORG_OPTIONS = (
         SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT,
     ),
     (
+        "defaultSeerChatModelSelection",
+        ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+        dict,
+        # The default comes from an option, so the audit log records every first value.
+        None,
+    ),
+    (
         "autoEnableCodeReview",
         "sentry:auto_enable_code_review",
         bool,
@@ -373,6 +385,15 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         required=False, allow_null=True, max_length=255
     )
     defaultAutomatedRunStoppingPoint = serializers.CharField(required=False)
+    defaultSeerChatModelSelection = ModelSelectionSerializer(
+        required=False,
+        allow_null=True,
+        help_text=(
+            "The model and reasoning effort that Seer chats and Slack conversations run on when "
+            "nobody picked one. Null follows Sentry's default. Only organizations with "
+            "token-billed Seer can set it."
+        ),
+    )
     autoOpenPrs = serializers.BooleanField(required=False)
     autoEnableCodeReview = serializers.BooleanField(required=False)
     defaultCodeReviewTriggers = serializers.ListField(
@@ -435,6 +456,22 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         if value not in get_valid_automated_run_stopping_points(organization):
             raise serializers.ValidationError(f'"{value}" is not a valid choice.')
         return value
+
+    def validate_defaultSeerChatModelSelection(
+        self, value: dict[str, Any] | None
+    ) -> ModelSelection | None:
+        # Token-billed organizations pay for the model, so only they choose it.
+        if not features.has(
+            "organizations:token-billed-seer-enabled",
+            self.context["organization"],
+            actor=self.context["user"],
+        ):
+            raise serializers.ValidationError(
+                "This organization can't set the default Seer chat model."
+            )
+        if value is None:
+            return None
+        return {"model": value["model"], "reasoning_effort": value["reasoning_effort"]}
 
     def validate_sensitiveFields(self, value: list[str]) -> list[str]:
         if value and not all(value):

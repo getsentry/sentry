@@ -229,7 +229,7 @@ describe('ReplayReader', () => {
       startTimestamp: timestamp,
       endTimestamp: timestamp,
     });
-    const memoryEventWithData = (data: unknown) =>
+    const memoryEventWithData = (data: Record<string, unknown>) =>
       ReplaySpanFrameEventFixture({
         timestamp,
         data: {
@@ -238,7 +238,6 @@ describe('ReplayReader', () => {
               startTimestamp: timestamp,
               endTimestamp: timestamp,
             }),
-            // @ts-expect-error: Explicitly test data that doesn't match the SDK types
             data,
           },
         },

@@ -711,33 +711,39 @@ describe('SearchQueryBuilder', () => {
       expect(getLastInput()).toHaveFocus();
     });
 
-    it('removes enclosing parens when the only selected filter inside them is deleted', async () => {
-      const mockOnChange = jest.fn();
-      render(
-        <SearchQueryBuilder
-          {...defaultProps}
-          onChange={mockOnChange}
-          initialQuery="browser.name:firefox (custom_tag_name:123)"
-        />
-      );
-
-      await userEvent.click(
-        screen.getAllByRole('combobox', {name: 'Add a search term'}).at(-2)!
-      );
-      await userEvent.keyboard('{Shift>}{ArrowLeft}{/Shift}');
-      await waitFor(() => {
-        expect(screen.getByRole('row', {name: 'custom_tag_name:123'})).toHaveAttribute(
-          'aria-selected',
-          'true'
+    it.each([
+      ['Backspace', '{backspace}'],
+      ['Space', ' '],
+    ])(
+      'removes enclosing parens when pressing %s over the only selected filter inside them',
+      async (_keyName, key) => {
+        const mockOnChange = jest.fn();
+        render(
+          <SearchQueryBuilder
+            {...defaultProps}
+            onChange={mockOnChange}
+            initialQuery="browser.name:firefox (custom_tag_name:123)"
+          />
         );
-      });
-      await userEvent.keyboard('{backspace}');
 
-      expect(mockOnChange).toHaveBeenCalledWith(
-        'browser.name:firefox',
-        expect.anything()
-      );
-    });
+        await userEvent.click(
+          screen.getAllByRole('combobox', {name: 'Add a search term'}).at(-2)!
+        );
+        await userEvent.keyboard('{Shift>}{ArrowLeft}{/Shift}');
+        await waitFor(() => {
+          expect(screen.getByRole('row', {name: 'custom_tag_name:123'})).toHaveAttribute(
+            'aria-selected',
+            'true'
+          );
+        });
+        await userEvent.keyboard(key);
+
+        expect(mockOnChange).toHaveBeenCalledWith(
+          'browser.name:firefox',
+          expect.anything()
+        );
+      }
+    );
 
     it('can remove logic ops with the keyboard', async () => {
       render(<SearchQueryBuilder {...defaultProps} initialQuery="and" />);

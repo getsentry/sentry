@@ -21,12 +21,10 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
 import type {IntegrationFeature, SentryAppInstallation} from 'sentry/types/integrations';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getSpecialPermissions, toPermissions} from 'sentry/utils/consolidatedScopes';
-import {
-  getSentryAppInstallStatus,
-  trackIntegrationAnalytics,
-} from 'sentry/utils/integrationUtil';
+import {getSentryAppInstallStatus} from 'sentry/utils/integrationUtil';
 import {addQueryParamsToExistingUrl} from 'sentry/utils/queryString';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useApi} from 'sentry/utils/useApi';
@@ -131,7 +129,7 @@ export default function SentryAppDetailedView() {
   }, [sentryApp?.status, navigate, organization.slug, integrationSlug]);
 
   useEffect(() => {
-    trackIntegrationAnalytics('integrations.integration_viewed', {
+    trackAnalytics('integrations.integration_viewed', {
       view: 'integrations_directory_integration_detail',
       integration: integrationSlug,
       integration_type: integrationType,
@@ -164,7 +162,7 @@ export default function SentryAppDetailedView() {
     if (!sentryApp) {
       return;
     }
-    trackIntegrationAnalytics('integrations.installation_start', {
+    trackAnalytics('integrations.installation_start', {
       view: 'integrations_directory_integration_detail',
       integration: integrationSlug,
       integration_type: integrationType,
@@ -182,7 +180,7 @@ export default function SentryAppDetailedView() {
 
     // installation is complete if the status is installed
     if (newInstall.status === 'installed') {
-      trackIntegrationAnalytics('integrations.installation_complete', {
+      trackAnalytics('integrations.installation_complete', {
         view: 'integrations_directory_integration_detail',
         integration: integrationSlug,
         integration_type: integrationType,
@@ -242,7 +240,7 @@ export default function SentryAppDetailedView() {
         queryClient.invalidateQueries({
           queryKey: sentryAppComponentsApiOptions({orgSlug: organization.slug}).queryKey,
         });
-        trackIntegrationAnalytics('integrations.uninstall_completed', {
+        trackAnalytics('integrations.uninstall_completed', {
           view: 'integrations_directory_integration_detail',
           integration: integrationSlug,
           integration_type: integrationType,
@@ -279,7 +277,7 @@ export default function SentryAppDetailedView() {
   );
 
   const recordUninstallClicked = useCallback(() => {
-    trackIntegrationAnalytics('integrations.uninstall_clicked', {
+    trackAnalytics('integrations.uninstall_clicked', {
       view: 'integrations_directory_integration_detail',
       integration: integrationSlug,
       integration_type: integrationType,
@@ -464,7 +462,7 @@ export default function SentryAppDetailedView() {
 }
 
 const Text = styled('p')`
-  margin: 0px 6px;
+  margin: 0px ${p => p.theme.space.sm};
 `;
 
 const PermissionWrapper = styled('div')`

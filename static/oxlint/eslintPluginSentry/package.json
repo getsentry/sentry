@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@oxlint/plugins": "1.96.0",
-    "typescript": "npm:@typescript/typescript6@6.0.2"
+    "tsrs": "7.1.0-beta.tsrs9"
   },
   "devDependencies": {
     "oxlint": "1.96.0"

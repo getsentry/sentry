@@ -313,7 +313,7 @@ const StyledLink = styled('a')<{hasActiveChild: boolean; isActive: boolean}>`
         left: -${p.theme.space.md};
         width: 4px;
         height: 16px;
-        border-radius: 4px;
+        border-radius: ${p.theme.radius.xs};
         transform: translateX(-2px);
         background: ${p.theme.tokens.graphics.accent.vibrant};
       }

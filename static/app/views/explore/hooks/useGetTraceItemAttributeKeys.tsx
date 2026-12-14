@@ -4,9 +4,9 @@ import {useQueryClient} from '@tanstack/react-query';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {PageFilterDatetime} from 'sentry/types/core';
 import type {TagCollection} from 'sentry/types/group';
+import type {UseTraceItemAttributeBaseProps} from 'sentry/types/traceItem';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {EXPLORE_FIVE_MIN_STALE_TIME} from 'sentry/views/explore/constants';
-import type {UseTraceItemAttributeBaseProps} from 'sentry/views/explore/types';
 import {
   getTraceItemTagCollection,
   traceItemAttributeKeysOptions,

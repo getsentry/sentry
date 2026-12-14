@@ -2,7 +2,7 @@ import re
 from collections.abc import Sequence
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import responses
 from django.core import mail
 from django.core.mail.message import EmailMessage, EmailMultiAlternatives

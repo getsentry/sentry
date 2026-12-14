@@ -65,7 +65,6 @@ class SearchAgentTranslateEndpointTest(APITestCase):
             },
             options={
                 "cross_event": False,
-                "reflection_step": False,
                 "code_mode": False,
                 "source": "frontend",
             },

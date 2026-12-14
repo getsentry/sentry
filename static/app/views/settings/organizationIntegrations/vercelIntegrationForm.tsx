@@ -32,8 +32,8 @@ import type {PlatformKey} from 'sentry/types/platform';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {capitalize} from 'sentry/utils/string/capitalize';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 type ProjectMapping = [sentryProjectId: number, vercelProjectId: string];
 

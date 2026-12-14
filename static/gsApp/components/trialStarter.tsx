@@ -26,7 +26,7 @@ type Props = {
   requestData?: Record<string, unknown>;
 };
 
-function TrialStarter(props: Props) {
+export function TrialStarter(props: Props) {
   // Starting a trial can unmount this component, which would cancel the organization reload.
   const api = useApi({persistInFlight: true});
   const [trialStarting, setTrialStarting] = useState(false);
@@ -82,5 +82,3 @@ function TrialStarter(props: Props) {
     subscription,
   });
 }
-
-export {TrialStarter};

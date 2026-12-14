@@ -10,9 +10,9 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 import {TopBar} from 'sentry/views/navigation/topBar';
+import {ApproveButton} from 'sentry/views/preprod/components/approveButton';
 import type {SnapshotDetailsApiResponse} from 'sentry/views/preprod/types/snapshotTypes';
 
-import {SnapshotApproveButton} from './snapshotApproveButton';
 import {useSnapshotActions} from './useSnapshotActions';
 
 type PageTitleItem = Extract<BreadcrumbTitleItem, {type: 'page-title'}>;
@@ -90,7 +90,7 @@ function SnapshotBreadcrumbsWithActions({
               ? {
                   type: 'button',
                   element: (
-                    <SnapshotApproveButton
+                    <ApproveButton
                       onApprove={actions.onApprove}
                       disabled={actions.isApproving}
                     />

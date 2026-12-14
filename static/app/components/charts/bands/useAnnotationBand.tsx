@@ -9,6 +9,7 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 import {
   ANNOTATION_CATEGORIES,
   annotationCategoriesIn,
+  totalAnnotationCount,
 } from 'sentry/components/charts/annotations/kinds';
 import type {AnnotationCount} from 'sentry/components/charts/annotations/types';
 
@@ -38,10 +39,6 @@ interface AnnotationBandItem extends CountBucket {
   count: number;
   opacity: number;
   value: [start: number, y: number];
-}
-
-function totalCount(counts: readonly AnnotationCount[]): number {
-  return counts.reduce((total, {count}) => total + count, 0);
 }
 
 function markerOpacity(count: number, averageCount: number): number {
@@ -125,7 +122,7 @@ export function useAnnotationBand({
       counts ?? [],
       groupBars(buckets, barsPerBucket)
     );
-    const bucketCounts = countBuckets.map(bucket => totalCount(bucket.items));
+    const bucketCounts = countBuckets.map(bucket => totalAnnotationCount(bucket.items));
     const nonEmptyCounts = bucketCounts.filter(count => count > 0);
     if (nonEmptyCounts.length === 0) {
       return null;
@@ -169,7 +166,7 @@ export function useAnnotationBand({
               <ChartBandTooltipHeading
                 key={category}
                 label={ANNOTATION_CATEGORIES[category].label}
-                value={totalCount(
+                value={totalAnnotationCount(
                   countsInHovered.filter(item => item.category === category)
                 )}
                 padding="0 xl"

@@ -2,7 +2,7 @@ import logging
 from typing import Any
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.core.mail.message import make_msgid
 

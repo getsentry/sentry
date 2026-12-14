@@ -2,8 +2,8 @@ import type {Theme} from '@emotion/react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
-import forOwn from 'lodash/forOwn';
 
+import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 
 import {AnnotatedText} from 'sentry/components/events/meta/annotatedText';
@@ -35,20 +35,20 @@ export function Mechanism({data: mechanism, meta: mechanismMeta}: Props) {
         <Hovercard
           showUnderline
           header={
-            <Details>
+            <Grid as="span" columns="max-content max-content" gap="md" align="center">
               {t('Details')}
               {linkElement}
-            </Details>
+            </Grid>
           }
           body={description}
         >
           {typeName}
         </Hovercard>
       ) : linkElement ? (
-        <Name>
+        <Grid as="span" columns="max-content max-content" gap="xs" align="center">
           {typeName}
           {linkElement}
-        </Name>
+        </Grid>
       ) : (
         typeName
       )}
@@ -81,7 +81,7 @@ export function Mechanism({data: mechanism, meta: mechanismMeta}: Props) {
     pills.push(<Pill key="signal" name="signal" value={value} />);
   }
 
-  forOwn(data, (value, key) => {
+  for (const [key, value] of Object.entries(data)) {
     if (!value || typeof value !== 'object') {
       pills.push(
         <Pill key={`data:${key}`} name={key}>
@@ -93,7 +93,7 @@ export function Mechanism({data: mechanism, meta: mechanismMeta}: Props) {
         </Pill>
       );
     }
-  });
+  }
 
   return <StyledPills>{pills}</StyledPills>;
 }
@@ -109,17 +109,6 @@ const iconStyle = (p: {theme: Theme}) => css`
 const StyledExternalLink = styled(ExternalLink)`
   display: inline-flex !important;
   ${iconStyle};
-`;
-
-const Name = styled('span')`
-  display: grid;
-  grid-template-columns: max-content max-content;
-  gap: ${p => p.theme.space.xs};
-  align-items: center;
-`;
-
-const Details = styled(Name)`
-  gap: ${p => p.theme.space.md};
 `;
 
 const StyledPills = styled(Pills)`

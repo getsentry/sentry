@@ -1,9 +1,7 @@
-import {useEffect, useMemo} from 'react';
 import styled from '@emotion/styled';
 
 import {Container} from '@sentry/scraps/layout';
 
-import {CheckboxField} from 'sentry/components/forms/fields/checkboxField';
 import {InputField} from 'sentry/components/forms/fields/inputField';
 import {RadioField} from 'sentry/components/forms/fields/radioField';
 import {SelectField} from 'sentry/components/forms/fields/selectField';
@@ -14,13 +12,9 @@ import type {Data, OnSubmitCallback} from 'sentry/components/forms/types';
 import {defined} from 'sentry/utils/defined';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
+import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 import {ANNUAL} from 'getsentry/constants';
-import {
-  AddOnCategory,
-  type BillingConfig,
-  type Plan,
-  type Subscription,
-} from 'getsentry/types';
+import type {BillingConfig, Plan, Subscription} from 'getsentry/types';
 import {
   getPlanCategoryName,
   isByteCategory,
@@ -40,6 +34,17 @@ type Props = {
   tierPlans: BillingConfig['planList'];
 };
 
+function validateTicketUrl({
+  id,
+  form,
+}: {
+  form: Record<string, any>;
+  id: string;
+}): Array<[string, string]> {
+  const result = ticketUrlSchema.safeParse(form[id] ?? '');
+  return result.success ? [] : [[id, 'Invalid ticket URL']];
+}
+
 export function PlanList({
   activePlan,
   subscription,
@@ -51,26 +56,6 @@ export function PlanList({
   tierPlans,
   onPlanChange,
 }: Props) {
-  const availableAddOns = useMemo(
-    () =>
-      Object.values(activePlan?.addOnCategories || {})
-        .filter(
-          productInfo => subscription.addOns?.[productInfo.apiName]?.isAvailable ?? false
-        )
-        .map(productInfo => {
-          return productInfo;
-        }),
-    [activePlan?.addOnCategories, subscription.addOns]
-  );
-
-  useEffect(() => {
-    availableAddOns.forEach(productInfo => {
-      const addOnKey = `addOn${toTitleCase(productInfo.apiName, {allowInnerUpperCase: true})}`;
-      const enabled = subscription.addOns?.[productInfo.apiName]?.enabled;
-      formModel.setValue(addOnKey, enabled);
-    });
-  }, [availableAddOns, subscription.addOns, formModel]);
-
   return (
     <Form
       onSubmit={onSubmit}
@@ -155,38 +140,13 @@ export function PlanList({
               })}
           </StyledFormSection>
         )}
-      {availableAddOns.length > 0 && (
-        <StyledFormSection>
-          <h4>Available Products</h4>
-          {availableAddOns.map(productInfo => {
-            const addOnKey = `addOn${toTitleCase(productInfo.apiName, {allowInnerUpperCase: true})}`;
-            const titleCaseName = toTitleCase(productInfo.productName, {
-              allowInnerUpperCase: true,
-            });
-            const label =
-              productInfo.apiName === AddOnCategory.LEGACY_SEER
-                ? `${titleCaseName} (Legacy)`
-                : titleCaseName;
-            return (
-              <CheckboxField
-                key={productInfo.apiName}
-                data-test-id={`checkbox-${productInfo.productName}`}
-                label={label}
-                name={addOnKey}
-                onChange={(value: any) => {
-                  formModel.setValue(addOnKey, value.target.checked);
-                }}
-              />
-            );
-          })}
-        </StyledFormSection>
-      )}
       <Container marginTop="xl">
         <InputField
           data-test-id="url-field"
           name="ticket-url"
           type="url"
           label="TicketUrl"
+          validate={validateTicketUrl}
           inline={false}
           stacked
           flexibleControlStateSize
@@ -225,7 +185,7 @@ const PlanLabel = styled('label')`
 `;
 
 const SubText = styled('small')`
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   color: #999;
 `;
 

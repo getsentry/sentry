@@ -7,6 +7,7 @@ import {
   useSearchQueryBuilderAI,
 } from 'sentry/components/searchQueryBuilder/context';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {prettifyAttributeName} from 'sentry/views/explore/components/traceItemAttributes/utils';
@@ -21,6 +22,7 @@ import {
   SENTRY_TRACEMETRIC_STRING_TAGS,
 } from 'sentry/views/explore/constants';
 import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
+import {useHiddenTraceMetricFields} from 'sentry/views/explore/metrics/hooks/useHiddenTraceMetricFields';
 import {useValidateMetricsTab} from 'sentry/views/explore/metrics/hooks/useValidateMetricsTab';
 import {type TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
 import {MetricsTabSeerComboBox} from 'sentry/views/explore/metrics/metricsTabSeerComboBox';
@@ -29,7 +31,6 @@ import {
   useQueryParamsQuery,
   useSetQueryParamsQuery,
 } from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   selectTraceItemTagCollection,
   traceItemAttributeKeysOptions,
@@ -128,6 +129,10 @@ export function MetricFilterBar({
   const {selection} = usePageFilters();
 
   const supportsArrays = organization.features.includes('trace-item-array-query-support');
+  const hiddenFields = useHiddenTraceMetricFields(
+    [traceMetric],
+    HiddenTraceMetricSearchFields
+  );
 
   const traceMetricFilter = createTraceMetricFilter(traceMetric);
   const attributeQuery = skipTraceMetricFilter ? undefined : traceMetricFilter;
@@ -162,11 +167,11 @@ export function MetricFilterBar({
       ...staticNumberTags,
       ...Object.fromEntries(
         Object.entries(data?.numberAttributes ?? {}).filter(
-          ([key]) => !HiddenTraceMetricSearchFields.includes(key)
+          ([key]) => !hiddenFields.includes(key)
         )
       ),
     };
-  }, [data?.numberAttributes]);
+  }, [data?.numberAttributes, hiddenFields]);
 
   const visibleStringTags = useMemo(() => {
     const staticStringTags = SENTRY_TRACEMETRIC_STRING_TAGS.reduce<TagCollection>(
@@ -312,7 +317,7 @@ export function MetricFilterBar({
         namespace: traceMetric.name,
         defaultToAskSeerOnFreeTextSearch: enableAISearch,
         attributeQuery,
-        hiddenAttributeKeys: HiddenTraceMetricSearchFields,
+        hiddenAttributeKeys: hiddenFields,
         projects: projectIds,
         environments,
         disabled: isSearchBarDisabled,
@@ -327,6 +332,7 @@ export function MetricFilterBar({
       attributeQuery,
       enableAISearch,
       environments,
+      hiddenFields,
       invalidFilterKeys,
       isSearchBarDisabled,
       onSearch,

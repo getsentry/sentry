@@ -2,7 +2,7 @@ import logging
 from typing import Any
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 import responses
 from django.utils.http import urlencode
 from responses.matchers import query_string_matcher

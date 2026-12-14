@@ -27,5 +27,5 @@ export function SetupCardFrame({children}: SetupCardFrameProps) {
 /** An embossed slab: the neutral button chonk, thicker along the bottom edge. */
 const ChonkySurface = styled('div')`
   border: 1px solid ${p => p.theme.tokens.interactive.chonky.embossed.neutral.chonk};
-  border-bottom-width: 4px;
+  border-bottom-width: ${p => p.theme.border['2xl']};
 `;

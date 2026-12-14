@@ -131,7 +131,7 @@ const SlackMessageContainer = styled(Grid)`
   border-right-color: #2eb67d;
   border-bottom-color: #ecb22e;
   border-left-color: #e01e5a;
-  border-radius: 4px 4px 0 0;
+  border-radius: ${p => p.theme.radius.xs} ${p => p.theme.radius.xs} 0 0;
   background: white;
   cursor: default;
   color: black;
@@ -139,7 +139,7 @@ const SlackMessageContainer = styled(Grid)`
 
 const SlackIconBackground = styled('svg')`
   background: #ff537f;
-  border-radius: 6px;
+  border-radius: ${p => p.theme.radius.md};
   grid-row: span 3;
   height: 40px;
   width: 40px;
@@ -148,7 +148,7 @@ const SlackIconBackground = styled('svg')`
 const SlackAppBadge = styled(Text)`
   background-color: #f2f2f2;
   border-radius: 2px;
-  padding: 0 4px;
+  padding: 0 ${p => p.theme.space.xs};
   color: #454447;
 `;
 
@@ -162,14 +162,14 @@ const SlackBodyText = styled(SlackBlackText)`
 `;
 
 const SlackChart = styled(Image)`
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
 `;
 
 const SlackLinkButton = styled('a')`
   display: block;
-  font-size: 12px;
+  font-size: ${p => p.theme.font.size.sm};
   font-weight: bold;
-  border-radius: 6px;
+  border-radius: ${p => p.theme.radius.md};
   padding: ${p => `${p.theme.space.xs} ${p.theme.space.sm}`};
   border: 1px solid #aaa;
   color: black;

@@ -1,8 +1,8 @@
 import {useEffect, useState} from 'react';
 import type {UseQueryResult} from '@tanstack/react-query';
 
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 import {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import {useTraceState} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
 

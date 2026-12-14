@@ -1,9 +1,11 @@
 import {Fragment, useState} from 'react';
+import {useTheme} from '@emotion/react';
 
 import {Button} from '@sentry/scraps/button';
+import {Checkbox} from '@sentry/scraps/checkbox';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
+import {Flex, Stack} from '@sentry/scraps/layout';
 
-import {MultipleCheckbox} from 'sentry/components/forms/controls/multipleCheckbox';
 import {ItemType} from 'sentry/components/searchBar/types';
 import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
 import {InvalidReason} from 'sentry/components/searchSyntax/parser';
@@ -566,11 +568,13 @@ export default Storybook.story('SearchQueryBuilder', story => {
     ];
 
     const [enabledConfigs, setEnabledConfigs] = useState([...configs]);
-    const queryBuilderOptions = enabledConfigs.reduce((acc, config) => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      acc[config] = true;
-      return acc;
-    }, {});
+    const queryBuilderOptions = enabledConfigs.reduce<Record<string, boolean>>(
+      (acc, config) => {
+        acc[config] = true;
+        return acc;
+      },
+      {}
+    );
 
     return (
       <Fragment>
@@ -580,17 +584,22 @@ export default Storybook.story('SearchQueryBuilder', story => {
           support certain operators like boolean logic or wildcards. Use the checkboxes
           below to enable/disable the following options:
         </p>
-        <MultipleCheckbox
-          onChange={setEnabledConfigs}
-          value={enabledConfigs}
-          name="enabled configs"
-        >
+        <Stack gap="sm">
           {configs.map(config => (
-            <MultipleCheckbox.Item key={config} value={config}>
+            <Flex as="label" key={config} align="center" gap="sm">
+              <Checkbox
+                checked={enabledConfigs.includes(config)}
+                onChange={e => {
+                  const {checked} = e.target;
+                  setEnabledConfigs(prev =>
+                    checked ? [...prev, config] : prev.filter(c => c !== config)
+                  );
+                }}
+              />
               <code>{config}</code>
-            </MultipleCheckbox.Item>
+            </Flex>
           ))}
-        </MultipleCheckbox>
+        </Stack>
         <SearchQueryBuilder
           initialQuery="(!browser.name:Firefox OR browser.name:Internet*) unsupported_key:value TypeError"
           filterKeySections={FILTER_KEY_SECTIONS}
@@ -774,11 +783,12 @@ export default Storybook.story('SearchQueryBuilder', story => {
 
   story('SearchQueryBuilderProvider', () => {
     function OpenDropdownButton() {
+      const theme = useTheme();
       const {dispatch} = useSearchQueryBuilderState();
 
       return (
         <Button
-          style={{marginTop: '16px'}}
+          style={{marginTop: theme.space.xl}}
           onClick={() =>
             dispatch({
               type: 'UPDATE_QUERY',

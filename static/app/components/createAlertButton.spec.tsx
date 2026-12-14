@@ -141,4 +141,25 @@ describe('CreateAlertFromViewButton', () => {
       })
     );
   });
+
+  it('uses the first y-axis as the aggregate when the event view has several y-axes', async () => {
+    const projects = [ProjectFixture()];
+    ProjectsStore.loadInitialData(projects);
+
+    const eventView = EventView.fromSavedQuery({
+      ...DEFAULT_EVENT_VIEW,
+      fields: ['title', 'count()', 'count_unique(user)'],
+      yAxis: ['count()', 'count_unique(user)'],
+      projects: [2],
+    });
+    const {router} = render(
+      <CreateAlertFromViewButton
+        organization={organization}
+        eventView={eventView}
+        projects={projects}
+      />
+    );
+    await userEvent.click(screen.getByRole('button'));
+    expect(router.location.query.aggregate).toBe('count()');
+  });
 });

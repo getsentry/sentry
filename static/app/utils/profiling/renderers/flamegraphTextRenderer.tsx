@@ -18,7 +18,7 @@ import {ELLIPSIS} from 'sentry/utils/string/unicode';
 
 import {TextRenderer} from './textRenderer';
 
-class FlamegraphTextRenderer extends TextRenderer {
+export class FlamegraphTextRenderer extends TextRenderer {
   flamegraph: Flamegraph;
 
   constructor(canvas: HTMLCanvasElement, theme: FlamegraphTheme, flamegraph: Flamegraph) {
@@ -167,5 +167,3 @@ class FlamegraphTextRenderer extends TextRenderer {
     }
   }
 }
-
-export {FlamegraphTextRenderer};

@@ -1,4 +1,14 @@
-import {normalizeDateTimeParams, parseStatsPeriod} from './parse';
+import {getStateFromQuery, normalizeDateTimeParams, parseStatsPeriod} from './parse';
+
+describe('getStateFromQuery', () => {
+  it('drops non-numeric project ids from an array of projects', () => {
+    expect(getStateFromQuery({project: ['1', 'abc', '2', '']}).project).toEqual([1, 2]);
+  });
+
+  it('drops a non-numeric single project id', () => {
+    expect(getStateFromQuery({project: 'abc'}).project).toEqual([]);
+  });
+});
 
 describe('normalizeDateTimeParams', () => {
   it('should return default statsPeriod if it is not provided or is invalid', () => {

@@ -6,7 +6,9 @@ import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLib
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {
   useQueryParamsFields,
+  useQueryParamsQuery,
   useSetQueryParamsFields,
+  useSetQueryParamsQuery,
 } from 'sentry/views/explore/queryParams/context';
 import {SpansQueryParamsProvider} from 'sentry/views/explore/spans/spansQueryParamsProvider';
 
@@ -81,6 +83,49 @@ describe('useExploreSpansTable', () => {
           sampling: SAMPLING_MODE.HIGH_ACCURACY,
           query: 'test value',
         }),
+      })
+    );
+  });
+
+  it('starts a new search without the previous page cursor', async () => {
+    const request = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: [], meta: {dataScanned: 'full', fields: {}}},
+      method: 'GET',
+    });
+    const {result, router} = renderHookWithProviders(
+      () => {
+        const query = useQueryParamsQuery();
+        useExploreSpansTable({query, enabled: true, limit: 10});
+        return useSetQueryParamsQuery();
+      },
+      {
+        additionalWrapper: Wrapper,
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/explore/traces/',
+            query: {query: 'span.op:http', cursor: '0:100:0'},
+          },
+        },
+      }
+    );
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        '/organizations/org-slug/events/',
+        expect.objectContaining({
+          query: expect.objectContaining({query: 'span.op:http', cursor: '0:100:0'}),
+        })
+      )
+    );
+    act(() => result.current('span.op:db'));
+
+    await waitFor(() => expect(router.location.query).toEqual({query: 'span.op:db'}));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenLastCalledWith(
+      '/organizations/org-slug/events/',
+      expect.objectContaining({
+        query: expect.objectContaining({query: 'span.op:db', cursor: ''}),
       })
     );
   });

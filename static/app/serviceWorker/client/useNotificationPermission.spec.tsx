@@ -11,11 +11,9 @@ describe('useNotificationPermission', () => {
     });
   });
 
-  function loadHook() {
-    let mod!: typeof import('sentry/serviceWorker/client/useNotificationPermission');
-    jest.isolateModules(() => {
-      mod = require('sentry/serviceWorker/client/useNotificationPermission');
-    });
+  async function loadHook() {
+    jest.resetModules();
+    const mod = await import('sentry/serviceWorker/client/useNotificationPermission');
     return mod.useNotificationPermission;
   }
 
@@ -27,7 +25,7 @@ describe('useNotificationPermission', () => {
     });
     expect('Notification' in window).toBe(true);
 
-    const useNotificationPermission = loadHook();
+    const useNotificationPermission = await loadHook();
     const {result} = renderHook(() => useNotificationPermission());
 
     expect(result.current.permission).toBe('default');
@@ -39,7 +37,7 @@ describe('useNotificationPermission', () => {
     });
   });
 
-  it('reads Notification.permission when supported', () => {
+  it('reads Notification.permission when supported', async () => {
     const MockNotification = Object.assign(jest.fn(), {
       permission: 'granted',
       requestPermission: jest.fn(),
@@ -50,7 +48,7 @@ describe('useNotificationPermission', () => {
       value: MockNotification,
     });
 
-    const useNotificationPermission = loadHook();
+    const useNotificationPermission = await loadHook();
     const {result} = renderHook(() => useNotificationPermission());
 
     expect(result.current.permission).toBe('granted');

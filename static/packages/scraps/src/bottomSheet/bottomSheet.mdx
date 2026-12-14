@@ -21,7 +21,7 @@ import {
 
 export const documentation = import('!!type-loader!@sentry/scraps/bottomSheet');
 
-Use `BottomSheet` to show content or choices in a modal dialog on touch devices. Control it with `isOpen` and `onOpenChange`. The sheet calls `onOpenChange(false)` when a user closes it with Escape, the backdrop, or a drag down.
+Use `BottomSheet` to show content or choices in a modal dialog on touch devices. Control it with `isOpen` and `onOpenChange`. When the content fits, drag down anywhere on the sheet to close it. The sheet calls `onOpenChange(false)` when it closes with a drag, Escape, or a backdrop press.
 
 <Storybook.Demo>
   <BasicDemo />
@@ -56,7 +56,7 @@ function BasicDemo() {
 
 ## Scrolling Content
 
-Long content scrolls inside the sheet while the page stays in place. The sheet's height limit adjusts to the space available when the on-screen keyboard opens.
+Drag inside the list to scroll it. To close the sheet from inside the list, start at the top and pull down. The page stays in place while you scroll. The sheet's height limit adjusts when the on-screen keyboard opens.
 
 <Storybook.Demo>
   <ScrollingDemo />

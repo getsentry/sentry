@@ -14,8 +14,8 @@ const mockMarkdownRender = jest.fn();
 
 // Count every markdown render: parsing markdown is the expensive part of each message, so it is a
 // good proxy for how much of the transcript re-renders.
-jest.mock('sentry/components/seer/markdown', () => {
-  const actual = jest.requireActual('sentry/components/seer/markdown');
+jest.mock('sentry/views/seer/markdown', () => {
+  const actual = jest.requireActual('sentry/views/seer/markdown');
   return {
     ...actual,
     SeerMarkdown: (props: any) => {
@@ -71,6 +71,7 @@ function makeTurn(turn: number): Block[] {
 const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer> = {
   sessionData: null,
   featureId: null,
+  billingFeature: null,
   ownerOnly: true,
   isPolling: false,
   isError: false,
@@ -85,6 +86,7 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
+  chatModelSelection: null,
 };
 
 describe('SeerExplorerContent re-renders', () => {

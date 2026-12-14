@@ -38,6 +38,10 @@ import {ProductSelectionAvailability} from 'getsentry/components/productSelectio
 import {ProductUnavailableCTA} from 'getsentry/components/productUnavailableCTA';
 import {ReplayInit} from 'getsentry/components/replayInit';
 import {
+  AuthSignupForm,
+  hasSignupForm,
+} from 'getsentry/components/signupForm/authSignupForm';
+import {
   shouldExcludeOrg,
   SuperuserWarning,
 } from 'getsentry/components/superuser/superuserWarning';
@@ -77,6 +81,7 @@ import {useScmFeatureMeta} from 'getsentry/overrides/useScmFeatureMeta';
 import {rawTrackAnalyticsEvent} from 'getsentry/utils/rawTrackAnalyticsEvent';
 import SeerAutomationTrial from 'getsentry/views/seerAutomation/trial';
 
+import {GsAdminCommandPaletteActions} from './components/gsAdminCommandPaletteActions';
 import {GsBillingCommandPaletteActions} from './components/gsBillingCommandPaletteActions';
 import {PrimaryNavigationQuotaExceeded} from './components/navBillingStatus';
 import {ContinuousProfilingBillingRequirementBanner} from './components/profiling/alerts';
@@ -149,6 +154,11 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
    * Registers usage & billing org settings as globally-available CMDK actions.
    */
   'cmdk:global-settings-actions': () => <GsBillingCommandPaletteActions />,
+
+  /**
+   * Registers staff-only SaaS actions in the CMDK Admin group.
+   */
+  'cmdk:admin-actions': () => <GsAdminCommandPaletteActions />,
 
   /**
    * Provides billing-related items for the org settings navigation.
@@ -247,6 +257,8 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
     <LazyLoad LazyComponent={PartnershipAgreement} {...p} />
   ),
   'component:dashboards-limit-provider': () => DashboardsLimitProvider,
+  'auth:has-signup-form': hasSignupForm,
+  'component:signup-form': () => AuthSignupForm,
   'component:data-consent-banner': () => DataConsentBanner,
   'component:data-consent-priority-learn-more': () => DataConsentPriorityLearnMore,
   'component:organization-membership-settings': () => OrganizationMembershipSettingsForm,
