@@ -5,6 +5,8 @@ a user; clients written for users still see one, with `kind` saying which it is.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from rest_framework.exceptions import AuthenticationFailed
 
 from sentry.apidocs.formats import NumericIdStr, numeric_id
@@ -22,10 +24,10 @@ from sentry.viewer_context import ActorType, get_viewer_context
 SERVICE_ACCOUNT_EMAIL_DOMAIN = "service-accounts.sentry.invalid"
 
 
-def public_user_id(account: ServiceAccount) -> NumericIdStr:
+def public_user_id(account: ServiceAccount | ServiceAccountReplica) -> NumericIdStr:
     """The account's id in the user shape, taken from the user id sequence so no user has it."""
     if account.public_user_id is None:
-        raise ValueError(f"Service account {account.id} has no public_user_id")
+        raise ValueError(f"Service account {account.name!r} has no public_user_id")
     return numeric_id(account.public_user_id)
 
 
@@ -54,7 +56,7 @@ def is_service_account_user_id(user_id: int, organization_id: int) -> bool:
     ).exists()
 
 
-def service_account_email(account: ServiceAccount) -> str:
+def service_account_email(account: ServiceAccount | ServiceAccountReplica) -> str:
     return f"service-account-{public_user_id(account)}@{SERVICE_ACCOUNT_EMAIL_DOMAIN}"
 
 
@@ -80,7 +82,13 @@ def viewer_service_account() -> ServiceAccount | None:
         raise AuthenticationFailed
 
 
-def serialize_service_account_as_user(account: ServiceAccount) -> UserSerializerResponse:
+def serialize_service_account_as_user(
+    account: ServiceAccount | ServiceAccountReplica,
+) -> UserSerializerResponse:
+    if isinstance(account, ServiceAccountReplica):
+        date_added = account.account_date_added
+    else:
+        date_added = account.date_added
     email = service_account_email(account)
     return {
         "id": public_user_id(account),
@@ -93,7 +101,7 @@ def serialize_service_account_as_user(account: ServiceAccount) -> UserSerializer
         "isSuspended": False,
         "hasPasswordAuth": False,
         "isManaged": True,
-        "dateJoined": account.date_added,
+        "dateJoined": date_added,
         "lastLogin": None,
         "has2fa": False,
         "lastActive": None,
@@ -103,6 +111,22 @@ def serialize_service_account_as_user(account: ServiceAccount) -> UserSerializer
         "experiments": {},
         "avatar": {"avatarType": "letter_avatar", "avatarUuid": None, "avatarUrl": None},
         "identities": [],
+    }
+
+
+def serialize_service_account_creators(
+    service_account_ids: Iterable[int | None],
+) -> dict[int | None, UserSerializerResponse]:
+    """
+    Service accounts that created rows, in the user shape, by account id, for a serializer's
+    `createdBy`. Reads the cell replica, so call it from the cell.
+    """
+    ids = {account_id for account_id in service_account_ids if account_id is not None}
+    if not ids:
+        return {}
+    return {
+        replica.service_account_id: serialize_service_account_as_user(replica)
+        for replica in ServiceAccountReplica.objects.filter(service_account_id__in=ids)
     }
 
 
