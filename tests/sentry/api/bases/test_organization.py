@@ -19,6 +19,8 @@ from rest_framework.views import APIView
 
 from sentry.api.authentication import ViewerContextAuthentication
 from sentry.api.bases.organization import (
+    TRACE_ITEM_SCOPES,
+    TRACE_ITEM_TYPE_SCOPES,
     ControlSiloOrganizationEndpoint,
     FilterParams,
     FilterParamsDateNotNull,
@@ -28,6 +30,7 @@ from sentry.api.bases.organization import (
     OrganizationPermission,
     OrganizationReleasesBaseEndpoint,
     OrganizationTelemetryPermission,
+    OrganizationTraceItemPermission,
 )
 from sentry.api.endpoints.organization_recent_searches import OrganizationRecentSearchPermission
 from sentry.api.endpoints.prompts_activity import PromptsActivityPermission
@@ -85,6 +88,7 @@ from sentry.organizations.services.organization.model import (
     RpcOrganization,
     RpcUserOrganizationContext,
 )
+from sentry.search.eap.types import SupportedTraceItemType
 from sentry.service_accounts.auth import SERVICE_ACCOUNT_TOKEN_KIND
 from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.silo.base import SiloMode
@@ -614,6 +618,52 @@ class OrganizationTelemetryPermissionTest(TestCase):
         assert not self.has_perm(["event:read"])
 
 
+class OrganizationTraceItemPermissionTest(TestCase):
+    def has_perm(self, scope_list: list[str], params: dict[str, str]) -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(user=self.user, auth=token, method="GET", GET=params)
+        )
+        permission = OrganizationTraceItemPermission()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.organization
+        )
+
+    def test_reads_item_type_with_its_scope_or_org_read(self) -> None:
+        for item_type, scope in TRACE_ITEM_TYPE_SCOPES.items():
+            for param in ("dataset", "itemType"):
+                params = {param: item_type.value}
+                assert self.has_perm([scope], params), params
+                assert self.has_perm(["org:read"], params), params
+                for other_scope in set(TRACE_ITEM_SCOPES) - {scope}:
+                    assert not self.has_perm([other_scope], params), (params, other_scope)
+
+    def test_dataset_wins_over_item_type(self) -> None:
+        params = {"dataset": "replays", "itemType": "spans"}
+        assert self.has_perm(["replay:read"], params)
+        assert not self.has_perm(["telemetry:read"], params)
+
+    def test_missing_or_unknown_item_type_needs_org_scope(self) -> None:
+        for params in ({}, {"dataset": "unknown"}):
+            assert self.has_perm(["org:read"], params), params
+            assert not self.has_perm(["telemetry:read"], params), params
+
+    def test_member_scopes_must_read_item_type(self) -> None:
+        request = drf_request_from_request(
+            self.make_request(user=self.user, method="GET", GET={"dataset": "replays"})
+        )
+        allowed_scopes = OrganizationTraceItemPermission().get_allowed_scopes(
+            request, self.organization
+        )
+        assert allowed_scopes == {"org:read", "org:write", "org:admin", "replay:read"}
+
+
+def test_every_trace_item_type_has_a_scope() -> None:
+    assert set(TRACE_ITEM_TYPE_SCOPES) == set(SupportedTraceItemType)
+    assert set(TRACE_ITEM_SCOPES) <= settings.SENTRY_SCOPES
+
+
 # Every permission class that stops accepting deprecated scopes in orgs with granular scopes.
 OPTED_IN_PERMISSIONS: list[type[OrganizationPermission]] = [
     OrganizationDashboardsPermission,
@@ -737,8 +787,8 @@ def test_membership_permissions_accept_one_membership_scope() -> None:
 
 def test_telemetry_read_only_replaces_org_read() -> None:
     """org:read translates to telemetry:read, so telemetry:read must not open anything that
-    org:read doesn't already open. The one exception is project telemetry, which lets org:read
-    tokens read project profiles that they can already read through the org profiling
+    org:read doesn't already open. The exceptions are project endpoints, which let org:read
+    tokens read project profiles and trace items that they can already read through the org
     endpoints."""
     broadened = {
         (permission_cls.__qualname__, method)
@@ -746,7 +796,10 @@ def test_telemetry_read_only_replaces_org_read() -> None:
         for method, scopes in permission_cls.scope_map.items()
         if "telemetry:read" in scopes and "org:read" not in scopes
     }
-    assert broadened == {("ProjectTelemetryPermission", "GET")}
+    assert broadened == {
+        ("ProjectTelemetryPermission", "GET"),
+        ("ProjectTraceItemPermission", "GET"),
+    }
 
 
 class BaseOrganizationEndpointTest(TestCase):

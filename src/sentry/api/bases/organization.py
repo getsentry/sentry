@@ -52,6 +52,7 @@ from sentry.organizations.services.organization import (
     RpcUserOrganizationContext,
     organization_service,
 )
+from sentry.search.eap.types import SupportedTraceItemType
 from sentry.seer.agent_token import is_agent_auth
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.types.cell import subdomain_is_locality
@@ -225,6 +226,72 @@ class OrganizationTelemetryPermission(OrganizationPermission):
     scope_map = {
         "GET": ["org:read", "org:write", "org:admin", "telemetry:read"],
     }
+
+
+# The scope that reads each trace item type. Every type has one, so nothing is left that only
+# the broad org or project scopes read.
+TRACE_ITEM_TYPE_SCOPES: dict[SupportedTraceItemType, str] = {
+    SupportedTraceItemType.LOGS: "telemetry:read",
+    SupportedTraceItemType.SPANS: "telemetry:read",
+    SupportedTraceItemType.UPTIME_RESULTS: "telemetry:read",
+    SupportedTraceItemType.TRACEMETRICS: "telemetry:read",
+    SupportedTraceItemType.PROFILE_FUNCTIONS: "telemetry:read",
+    SupportedTraceItemType.PREPROD: "telemetry:read",
+    SupportedTraceItemType.PROCESSING_ERRORS: "telemetry:read",
+    SupportedTraceItemType.OCCURRENCES: "telemetry:read",
+    SupportedTraceItemType.ENRICHMENT_ATTRIBUTES: "telemetry:read",
+    SupportedTraceItemType.ATTACHMENTS: "attachment:read",
+    SupportedTraceItemType.REPLAYS: "replay:read",
+}
+TRACE_ITEM_SCOPES = sorted(set(TRACE_ITEM_TYPE_SCOPES.values()))
+
+
+def trace_item_type_scopes(item_type: str | None, broad_scopes: frozenset[str]) -> set[str]:
+    """The scopes that read `item_type`: `broad_scopes`, which read every type, and the
+    type's own scope. A missing or unknown type gets only `broad_scopes`, and the endpoint
+    rejects it."""
+    scopes = set(broad_scopes)
+    if item_type in SupportedTraceItemType:
+        scopes.add(TRACE_ITEM_TYPE_SCOPES[SupportedTraceItemType(item_type)])
+    return scopes
+
+
+def token_has_any_scope(request: Request, scopes: set[str]) -> bool:
+    """Whether the request's token, if any, holds one of `scopes`. When it doesn't, records
+    them as the scopes the request lacks."""
+    if request.auth is None or not scopes.isdisjoint(request.auth.get_scopes()):
+        return True
+    setattr(request, INSUFFICIENT_SCOPE_ATTR, scopes)
+    return False
+
+
+class OrganizationTraceItemPermission(OrganizationPermission):
+    """For GET endpoints that read the trace item type named by `dataset` or `itemType`. The
+    token and the member both need an org scope, or the type's scope in
+    `TRACE_ITEM_TYPE_SCOPES`."""
+
+    broad_scopes = frozenset({"org:read", "org:write", "org:admin"})
+    scope_map = {"GET": [*sorted(broad_scopes), *TRACE_ITEM_SCOPES]}
+
+    def item_type_scopes(self, request: Request) -> set[str]:
+        # `dataset` replaces `itemType` and wins when both are set, as in the endpoints.
+        item_type = request.GET.get("dataset") or request.GET.get("itemType")
+        return trace_item_type_scopes(item_type, self.broad_scopes)
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        # The token's scopes, here, and the member's scopes, in `get_allowed_scopes`, must
+        # both read the item type.
+        return super().has_permission(request, view) and token_has_any_scope(
+            request, self.item_type_scopes(request)
+        )
+
+    def get_allowed_scopes(
+        self,
+        request: Request,
+        organization: Organization | RpcOrganization | RpcUserOrganizationContext,
+    ) -> set[str]:
+        allowed_scopes = super().get_allowed_scopes(request, organization)
+        return allowed_scopes & self.item_type_scopes(request)
 
 
 # These are based on ProjectReleasePermission

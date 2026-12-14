@@ -34,6 +34,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTraceItemPermission
 from sentry.api.endpoints.organization_trace_item_attributes_types import (
     TraceItemAttributeContext,
     TraceItemAttributeKey,
@@ -785,6 +786,7 @@ def _can_expose_data_attribute_to_api(
 @extend_schema(tags=["Discover"])
 @cell_silo_endpoint
 class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEndpointBase):
+    permission_classes = (OrganizationTraceItemPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
@@ -1171,6 +1173,8 @@ class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEnd
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationTraceItemAttributeValuesEndpoint(OrganizationTraceItemAttributesEndpointBase):
+    permission_classes = (OrganizationTraceItemPermission,)
+
     @extend_schema(
         operation_id="listOrganizationTraceItemAttributeValues",
         summary="List Trace Item Attribute Values",
