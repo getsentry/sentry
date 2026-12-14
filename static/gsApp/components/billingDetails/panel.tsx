@@ -1,4 +1,4 @@
-import {Fragment, useEffect, useId, useState} from 'react';
+import {Fragment, useEffect, useState} from 'react';
 import * as Sentry from '@sentry/react';
 
 import {Button} from '@sentry/scraps/button';
@@ -38,7 +38,6 @@ export function BillingDetailsPanel({
   maxPanelWidth?: CSS['maxWidth'];
   shouldExpandInitially?: boolean;
 }) {
-  const headingId = useId();
   const [isEditing, setIsEditing] = useState(false);
   const [expandInitially, setExpandInitially] = useState(shouldExpandInitially);
   const {
@@ -83,7 +82,7 @@ export function BillingDetailsPanel({
   return (
     <Flex
       as="section"
-      aria-labelledby={headingId}
+      aria-label={t('Business address')}
       justify={isEditing ? 'start' : 'between'}
       align="start"
       gap="3xl"
@@ -94,7 +93,7 @@ export function BillingDetailsPanel({
       maxWidth={maxPanelWidth}
     >
       <Stack gap="lg" width="100%">
-        <Heading as="h2" size="lg" id={headingId}>
+        <Heading as="h2" size="lg">
           {t('Business address')}
         </Heading>
         {!isEditing && !!accountBalance && (
