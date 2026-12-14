@@ -227,3 +227,28 @@ class NotificationsLoggingTest(NotificationsCliTestCase):
 
         assert rv.exit_code == 0, rv.output
         assert "SENTRY_LOG_LEVEL" not in os.environ
+
+
+@no_silo_test
+class NotificationsSendEmailTest(NotificationsCliTestCase):
+    @mock.patch("sentry.utils.email.backend.subprocess.check_call")
+    def test_preview_opens_mail_client(self, mock_check_call: mock.MagicMock) -> None:
+        with self.settings(EMAIL_BACKEND="django.core.mail.backends.dummy.EmailBackend"):
+            rv = self.invoke("send", "email", "--preview", "-s", "deploy-release")
+
+        assert rv.exit_code == 0, rv.output
+        assert "'deploy-release' email opened in the local mail client." in rv.output
+        assert "Warning" not in rv.output
+        (command,) = mock_check_call.call_args.args
+        assert command[0] == "open"
+        assert command[1].endswith(".eml")
+
+    def test_warns_when_backend_does_not_send(self) -> None:
+        with self.settings(EMAIL_BACKEND="django.core.mail.backends.dummy.EmailBackend"):
+            rv = self.invoke("send", "email", "-s", "deploy-release")
+
+        assert rv.exit_code == 0, rv.output
+        assert (
+            "Warning: the django.core.mail.backends.dummy.EmailBackend mail backend doesn't send email."
+            in rv.output
+        )
