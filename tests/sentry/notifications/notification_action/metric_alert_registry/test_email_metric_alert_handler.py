@@ -32,6 +32,9 @@ from sentry.notifications.notification_action.metric_alert_registry.handlers.ema
 from sentry.notifications.notification_action.metric_alert_registry.handlers.utils import (
     get_detector_serializer,
 )
+from sentry.snuba.dataset import Dataset
+from sentry.snuba.models import SnubaQuery, SnubaQueryEventType
+from sentry.snuba.subscriptions import create_snuba_query
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.types.activity import ActivityType
@@ -413,6 +416,22 @@ class TestMetricAlertEmailLinks(MetricAlertHandlerBase):
             "openPeriod": [str(self.open_period_context.id)],
             "referrer": ["metric_alert_email"],
         }
+
+    def test_trace_metric_aggregate_shows_metric_name(self) -> None:
+        self.metric_issue_context.snuba_query = create_snuba_query(
+            query_type=SnubaQuery.Type.PERFORMANCE,
+            dataset=Dataset.EventsAnalyticsPlatform,
+            query="",
+            aggregate="avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)",
+            time_window=timedelta(minutes=60),
+            resolution=timedelta(minutes=1),
+            environment=None,
+            event_types=[SnubaQueryEventType.EventType.TRACE_ITEM_METRIC],
+        )
+
+        context = self.generate_context()
+
+        assert context["aggregate"] == "avg(browser.web_vital.lcp.score)"
 
     @with_feature("system:multi-region")
     def test_dynamic_alert_link_on_customer_domain(self) -> None:
