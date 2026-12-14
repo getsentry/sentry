@@ -13,6 +13,7 @@ from sentry.models.groupsearchview import (
 )
 from sentry.models.groupsearchviewlastvisited import GroupSearchViewLastVisited
 from sentry.models.groupsearchviewstarred import GroupSearchViewStarred
+from sentry.service_accounts.identity import public_user_id
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import freeze_time
@@ -204,7 +205,8 @@ class OrganizationGroupSearchViewsGetTest(GroupSearchViewAPITestCase):
         response = self.get_success_response(self.organization.slug, createdBy="others")
 
         service_account_view = next(v for v in response.data if v["id"] == str(view.id))
-        assert service_account_view["createdBy"] is None
+        assert service_account_view["createdBy"]["id"] == public_user_id(service_account.id)
+        assert service_account_view["createdBy"]["kind"] == "service_account"
 
         response = self.get_success_response(self.organization.slug, createdBy="me")
         assert str(view.id) not in {v["id"] for v in response.data}

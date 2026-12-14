@@ -29,6 +29,7 @@ from sentry.incidents.models.alert_rule import (
 from sentry.sentry_apps.models.sentry_app_installation import prepare_ui_component
 from sentry.sentry_apps.services.app import app_service
 from sentry.sentry_apps.services.app.model import RpcSentryAppComponentContext
+from sentry.service_accounts.identity import serialize_service_account_creators
 from sentry.snuba.models import ExtrapolationMode, QuerySubscription, SnubaQueryEventType
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -161,12 +162,20 @@ class WorkflowEngineDetectorSerializer(Serializer):
                 ]
             )
         }
+        service_account_creators = serialize_service_account_creators(
+            detector.created_by_service_account_id for detector in detectors
+        )
         for detector in detectors:
             # this is based on who created or updated it during dual write
             rpc_user = None
             if detector.created_by_id:
                 rpc_user = user_by_user_id.get(detector.created_by_id)
-            if not rpc_user:
+            account = service_account_creators.get(detector.created_by_service_account_id)
+            if account:
+                result[detector]["created_by"] = dict(
+                    id=account["id"], name=account["name"], email=account["email"]
+                )
+            elif not rpc_user:
                 result[detector]["created_by"] = None
             else:
                 created_by = dict(

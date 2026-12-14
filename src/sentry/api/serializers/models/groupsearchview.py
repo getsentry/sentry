@@ -13,6 +13,7 @@ from sentry.models.groupsearchviewlastvisited import GroupSearchViewLastVisited
 from sentry.models.groupsearchviewstarred import GroupSearchViewStarred
 from sentry.models.organization import Organization
 from sentry.models.savedsearch import SORT_LITERALS
+from sentry.service_accounts.identity import serialize_service_account_creators
 from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -95,6 +96,9 @@ class GroupSearchViewSerializer(Serializer[GroupSearchViewSerializerResponse]):
             )
             if user is not None
         }
+        service_account_creators = serialize_service_account_creators(
+            view.created_by_service_account_id for view in item_list
+        )
 
         for item in item_list:
             last_visited = last_visited_map.get(item.id, None)
@@ -103,7 +107,9 @@ class GroupSearchViewSerializer(Serializer[GroupSearchViewSerializerResponse]):
                 attrs[item]["last_visited"] = last_visited.last_visited
             attrs[item]["starred"] = item.id in user_starred_view_ids
             attrs[item]["stars"] = getattr(item, "popularity", 0)
-            attrs[item]["created_by"] = serialized_users.get(str(item.user_id))
+            attrs[item]["created_by"] = serialized_users.get(
+                str(item.user_id)
+            ) or service_account_creators.get(item.created_by_service_account_id)
         return attrs
 
     def serialize(
