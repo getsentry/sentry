@@ -14,6 +14,20 @@ export function getInvestigationPath(organizationSlug: string, investigationId: 
   );
 }
 
+/**
+ * Seer's agents report their traces to the `sentry` organization, so the link
+ * leaves the current one.
+ */
+export function getInvestigationAgentTraceUrl(investigation: InvestigationDetail) {
+  const traceId = investigation.workflowReport?.traceId;
+  if (!traceId) {
+    return null;
+  }
+  // Without a timestamp, the trace view only searches a recent default period.
+  const timestamp = Math.floor(Date.parse(investigation.dateCreated) / 1000);
+  return `https://sentry.io/organizations/sentry/explore/traces/trace/${encodeURIComponent(traceId)}/?timestamp=${timestamp}`;
+}
+
 /** The saved title, or the one a Seer workflow is still writing. */
 export function getInvestigationDisplayTitle(investigation: InvestigationDetail) {
   return investigation.workflowReport?.titlePreview ?? investigation.title;

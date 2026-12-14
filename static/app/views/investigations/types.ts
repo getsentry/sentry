@@ -198,6 +198,8 @@ export type WorkflowReport = {
     | 'failed'
     | 'cancelled';
   titlePreview?: string | null;
+  /** The trace the Seer workflow run started in, which every step's agent continues. */
+  traceId?: string | null;
 };
 
 export type InvestigationHighlightQuery = {
