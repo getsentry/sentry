@@ -16,35 +16,37 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 import {upperFirst} from 'sentry/utils/string/upperFirst';
 
-import {ProvisionSubscriptionPlatformModal} from 'admin/components/provisionSubscriptionPlatformModal';
-import {
-  CPE_DECIMAL_PRECISION,
-  findExistingPlanId,
-  FormFieldWrapper,
-  getOnDemandInvoicedManual,
-  getProvisionablePlans,
-  SelectFieldWrapper,
-  SOFT_CAP_TYPE_OPTIONS,
-  toAnnualDollars,
-  toCents,
-  toCpeCents,
-  toDollars,
-} from 'admin/components/provisionSubscriptionUtils';
 import {prettyDate} from 'admin/utils';
-import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
+import {
+  CPE_MULTIPLIER_TO_CENTS,
+  MONTHLY,
+  RESERVED_BUDGET_QUOTA,
+} from 'getsentry/constants';
 import {
   ReservedBudgetCategoryType,
   type BillingConfig,
+  type BillingMetricHistory,
   type Plan,
   type ReservedBudgetMetricHistory,
   type Subscription,
 } from 'getsentry/types';
-import {displayBudgetName} from 'getsentry/utils/billing';
+import {displayBudgetName, hasPerformance} from 'getsentry/utils/billing';
 import {
   getCategoryInfoFromPlural,
   getPlanCategoryName,
   isByteCategory,
 } from 'getsentry/utils/dataCategory';
+
+const CPE_DECIMAL_PRECISION = 8;
+
+/**
+ * The plan id without its billing interval, so the monthly and annual variants
+ * of a plan match: the package uid for billing platform plans (`<uuid>-12`),
+ * the base plan for legacy plans (`am3_business_ent_auf`).
+ */
+function getIntervalAgnosticPlanId(planId: string): string {
+  return planId.replace(/(-\d+|_auf|_ac)$/, '');
+}
 
 type Props = {
   billingConfig: BillingConfig | null;
@@ -62,6 +64,117 @@ type ModalState = {
   errorMessage: string | null;
   provisionablePlans: Record<string, Plan>;
 };
+
+/**
+ * Convert cents to dollars
+ * @param cents - cents to convert
+ * @returns dollars
+ */
+function toDollars(cents: number | null | undefined, decimals = 0) {
+  if (typeof cents !== 'number') {
+    return cents;
+  }
+  return parseFloat((cents / 100).toFixed(decimals));
+}
+
+/**
+ * Convert cents to annual dollars
+ * @param cents - cents to convert
+ * @param billingInterval - billing interval
+ * @returns annual dollars
+ */
+function toAnnualDollars(
+  cents: number | null | undefined,
+  billingInterval: string | null | undefined
+) {
+  if (typeof cents !== 'number') {
+    return cents;
+  }
+  if (billingInterval === 'monthly') {
+    return toDollars(cents * 12);
+  }
+  return toDollars(cents);
+}
+
+/**
+ * Convert dollars to 0.000001 cents
+ * @param dollars - dollars to convert
+ * @returns dollars in units of 0.000001 cents
+ */
+function toCpeCents(dollars: number | null | undefined) {
+  if (typeof dollars !== 'number') {
+    return dollars;
+  }
+  return parseInt(((dollars * 100) / CPE_MULTIPLIER_TO_CENTS).toFixed(0), 10);
+}
+
+function toCents(dollars: number | null | undefined) {
+  if (typeof dollars !== 'number') {
+    return dollars;
+  }
+  return parseFloat((dollars * 100).toFixed(0));
+}
+
+/**
+ * Minimal field wrapper that replicates the deprecated FormField's DOM structure.
+ * Renders: label[htmlFor] -> input[id] association for accessibility.
+ */
+function FormFieldWrapper({
+  label,
+  name,
+  help,
+  children,
+}: {
+  children: React.ReactNode;
+  label: string;
+  name: string;
+  help?: string;
+}) {
+  return (
+    <div className="control-group">
+      <div className="controls">
+        <label htmlFor={`id-${name}`} className="control-label">
+          {label}
+        </label>
+        {children}
+        {help ? <p className="help-block">{help}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Select field wrapper - does NOT use htmlFor since react-select has its own
+ * labeling via aria-label on the internal input.
+ */
+function SelectFieldWrapper({
+  label,
+  name,
+  help,
+  children,
+}: {
+  children: React.ReactNode;
+  label: string;
+  name: string;
+  help?: string;
+}) {
+  return (
+    <div className="control-group">
+      <div className="controls">
+        <label htmlFor={`id-${name}`} className="control-label">
+          {label}
+        </label>
+        {children}
+        {help ? <p className="help-block">{help}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+const SOFT_CAP_TYPE_OPTIONS = [
+  {value: 'ON_DEMAND', label: 'On Demand'},
+  {value: 'TRUE_FORWARD', label: 'True Forward'},
+];
 
 /**
  * The modal keeps every field in one state object, so without memo each change
@@ -99,12 +212,122 @@ const SoftCapTypeField = memo(function SoftCapTypeField({
   );
 });
 
+/**
+ * A reserved volume the form sets: a plan category, or a line item of a
+ * billing platform plan, whose fields are keyed by its uid.
+ */
+type PlanItem = {
+  capitalizedApiName: string;
+  hasReservedCpe: boolean;
+  /**
+   * Line items in a shared pool are priced through their pool.
+   */
+  isPoolMember: boolean;
+  titleName: string;
+  unitSuffix: string;
+  category?: DataCategory;
+};
+
+function getPlanItems(plan: Plan): PlanItem[] {
+  if (plan.lineItems) {
+    const poolMembers = new Set(
+      plan.sharedLineItemPools?.flatMap(pool => pool.lineItemUids)
+    );
+    return plan.lineItems.map(lineItem => ({
+      capitalizedApiName: upperFirst(lineItem.uid),
+      hasReservedCpe: poolMembers.has(lineItem.uid),
+      isPoolMember: poolMembers.has(lineItem.uid),
+      titleName: lineItem.plural,
+      unitSuffix:
+        lineItem.units.multiplier === 1 ? '' : ` (in ${lineItem.units.fullName})`,
+    }));
+  }
+  return plan.categories.flatMap(category => {
+    const categoryInfo = getCategoryInfoFromPlural(category);
+    if (!categoryInfo) {
+      return [];
+    }
+    return [
+      {
+        capitalizedApiName: upperFirst(categoryInfo.plural),
+        category,
+        hasReservedCpe: [DataCategory.SEER_AUTOFIX, DataCategory.SEER_SCANNER].includes(
+          category
+        ),
+        isPoolMember: false,
+        titleName: getPlanCategoryName({plan, category, title: true}),
+        unitSuffix: isByteCategory(category) ? ' (in GB)' : '',
+      },
+    ];
+  });
+}
+
+const LINE_ITEM_FIELD = /^(reservedCpe|reserved|customPrice|softCapType|paygCpe)(.+)$/;
+
+/**
+ * Moves a billing platform plan's line item fields out of the form data into
+ * the line items the provision endpoint takes.
+ */
+function popLineItems(postData: Record<string, any>, plan: Plan) {
+  const pop = (field: string, uid: string) => {
+    const value = postData[`${field}${upperFirst(uid)}`];
+    delete postData[`${field}${upperFirst(uid)}`];
+    return typeof value === 'number' ? value : undefined;
+  };
+  const pools = plan.sharedLineItemPools ?? [];
+  const poolMembers = new Set(pools.flatMap(pool => pool.lineItemUids));
+  return [
+    ...(plan.lineItems ?? []).map(({uid}) => {
+      const softCapType = postData[`softCapType${upperFirst(uid)}`];
+      delete postData[`softCapType${upperFirst(uid)}`];
+      const reserved = pop('reserved', uid);
+      const customPrice = pop('customPrice', uid);
+      return {
+        uid,
+        ...(poolMembers.has(uid) ? {} : {reserved, customPrice}),
+        reservedCpe: pop('reservedCpe', uid),
+        paygCpe: pop('paygCpe', uid),
+        softCapType:
+          softCapType === 'ON_DEMAND' || softCapType === 'TRUE_FORWARD'
+            ? softCapType
+            : null,
+      };
+    }),
+    ...pools.map(({uid}) => {
+      const reserved = pop('reserved', uid);
+      return {
+        uid,
+        // Pools are reserved as a monthly budget in cents.
+        reserved: toCents(reserved),
+        customPrice: pop('customPrice', uid),
+      };
+    }),
+  ];
+}
+
 function getInitialData(
   subscription: Subscription,
   billingConfig: BillingConfig | null
 ): Pick<ModalState, 'data' | 'provisionablePlans'> {
-  const provisionablePlans = getProvisionablePlans(billingConfig);
-  const existingPlanId = findExistingPlanId(provisionablePlans, subscription);
+  const provisionablePlans = billingConfig
+    ? billingConfig.planList.reduce<Record<string, Plan>>((acc, plan) => {
+        if (
+          plan.isEnterprise &&
+          // Legacy errors-only enterprise plans (e1, mm2) can no longer be
+          // provisioned.
+          hasPerformance(plan) &&
+          plan.billingInterval === MONTHLY
+        ) {
+          acc[plan.id] = plan;
+        }
+        return acc;
+      }, {})
+    : {};
+
+  const existingPlanId = Object.keys(provisionablePlans).find(
+    planId =>
+      getIntervalAgnosticPlanId(planId) === getIntervalAgnosticPlanId(subscription.plan)
+  );
   const existingPlanIsEnterprise = existingPlanId !== undefined;
 
   const reservedBudgets = subscription.reservedBudgets;
@@ -114,12 +337,20 @@ function getInitialData(
       reservedBudgetMetricHistories[category] = info;
     });
   });
+  subscription.sharedLineItems?.forEach(pool => {
+    Object.assign(reservedBudgetMetricHistories, pool.lineItems);
+  });
   const seerBudget = reservedBudgets?.find(
     budget => budget.apiName === ReservedBudgetCategoryType.SEER
   )?.reservedBudget;
 
   const infoFromMetricHistories: Record<string, any> = {};
-  Object.entries(subscription.categories).forEach(([category, info]) => {
+  // Billing platform orgs key their fields by line item uid.
+  const metricHistories: Array<[string, Omit<BillingMetricHistory, 'category'>]> =
+    subscription.lineItems
+      ? subscription.lineItems.map(lineItem => [lineItem.uid, lineItem])
+      : Object.entries(subscription.categories);
+  metricHistories.forEach(([category, info]) => {
     const categorySuffix = upperFirst(category);
     infoFromMetricHistories[`reserved${categorySuffix}`] = info.reserved;
     if (existingPlanIsEnterprise) {
@@ -138,13 +369,26 @@ function getInitialData(
       );
     }
   });
+  subscription.sharedLineItems?.forEach(pool => {
+    infoFromMetricHistories[`reserved${upperFirst(pool.uid)}`] = toDollars(pool.reserved);
+    if (existingPlanIsEnterprise) {
+      infoFromMetricHistories[`customPrice${upperFirst(pool.uid)}`] = toAnnualDollars(
+        pool.customPrice,
+        subscription.billingInterval
+      );
+    }
+  });
   const enterpriseData = existingPlanIsEnterprise
     ? {
         plan: existingPlanId,
         billingInterval: subscription.billingInterval,
         retainOnDemandBudget: false,
         type: subscription.type,
-        onDemandInvoicedManual: getOnDemandInvoicedManual(subscription),
+        onDemandInvoicedManual: subscription.onDemandInvoicedManual
+          ? subscription.onDemandBudgets?.budgetMode.toString().toUpperCase()
+          : subscription.onDemandInvoicedManual === null
+            ? null
+            : 'DISABLE',
         managed: subscription.isManaged,
         customPricePcss: toAnnualDollars(
           subscription.customPricePcss,
@@ -207,12 +451,6 @@ function ProvisionSubscriptionModal({
       .filter(([key, _]) => key.startsWith('softCapType'))
       .some(([_, value]) => value !== null);
 
-  const isReservedBudgetCategory = (category: DataCategory): boolean => {
-    const seerCategories = [DataCategory.SEER_AUTOFIX, DataCategory.SEER_SCANNER];
-
-    return seerCategories.includes(category);
-  };
-
   /**
    * If the user has set reserved CPEs for both Seer categories, assume we're setting the Seer budget
    * NOTE: this and probably the way we let users set reserved budgets in this form will need to
@@ -263,7 +501,11 @@ function ProvisionSubscriptionModal({
       // don't show the toggle if there is no ondemand type
       return true;
     }
-    const original = getOnDemandInvoicedManual(subscription);
+    const original = subscription.onDemandInvoicedManual
+      ? subscription.onDemandBudgets?.budgetMode.toString().toUpperCase()
+      : subscription.onDemandInvoicedManual === null
+        ? null
+        : 'DISABLE';
     return (
       state.data.onDemandInvoicedManual !== original ||
       state.data.onDemandInvoicedManual === 'DISABLE'
@@ -334,9 +576,21 @@ function ProvisionSubscriptionModal({
     }
 
     const allCategories = Object.values(DATA_CATEGORY_INFO).map(c => c.plural);
-    const planCategories = allCategories.filter(c =>
-      state.provisionablePlans[postData.plan]?.categories.includes(c)
-    );
+    const plan = state.provisionablePlans[postData.plan];
+    const planCategories = allCategories.filter(c => plan?.categories.includes(c));
+
+    if (plan?.lineItems) {
+      // remove fields for any line items that are not in the selected plan
+      const planKeys = [...plan.lineItems, ...(plan.sharedLineItemPools ?? [])].map(
+        ({uid}) => upperFirst(uid)
+      );
+      Object.keys(postData).forEach(key => {
+        const itemKey = key.match(LINE_ITEM_FIELD)?.[2];
+        if (key !== 'customPricePcss' && itemKey && !planKeys.includes(itemKey)) {
+          delete postData[key];
+        }
+      });
+    }
 
     // remove fields for any categories that are not in the selected plan
     allCategories.forEach(category => {
@@ -433,7 +687,7 @@ function ProvisionSubscriptionModal({
       ? !disableRetainOnDemand()
       : false;
 
-    if (postData.plan) {
+    if (postData.plan && !plan?.lineItems) {
       // Setting soft cap types to null if not `ON_DEMAND` or `TRUE_FORWARD` ensures soft cap type
       // is disabled if it was set but is not set with the new provisioning request.
       planCategories.forEach(category => {
@@ -467,6 +721,11 @@ function ProvisionSubscriptionModal({
     }
     delete postData.seerBudget;
 
+    if (plan?.lineItems) {
+      postData.lineItems = popLineItems(postData, plan);
+      delete postData.reservedBudgets;
+    }
+
     try {
       await fetchMutation({method: 'POST', url: endpoint, data: postData});
       onSuccess();
@@ -482,6 +741,8 @@ function ProvisionSubscriptionModal({
   const hasCustomSkuPrices = Boolean(data.plan);
   const hasCustomPrice = hasCustomSkuPrices || !!data.managed; // Refers to ACV
   const selectedPlan = state.provisionablePlans[data.plan];
+  const planItems = selectedPlan ? getPlanItems(selectedPlan) : [];
+  const pools = selectedPlan?.sharedLineItemPools ?? [];
 
   return (
     <Fragment>
@@ -701,26 +962,17 @@ function ProvisionSubscriptionModal({
                   />
                 </FormFieldWrapper>
               )}
-              {selectedPlan && (selectedPlan?.categories.length ?? 0) > 0 && (
+              {planItems.length > 0 && (
                 <Fragment>
                   <SectionHeader>Plan Quotas</SectionHeader>
                   <SectionHeaderDescription>
                     Monthly quantities for each SKU
                   </SectionHeaderDescription>
-                  {selectedPlan?.categories.map(category => {
-                    const categoryInfo = getCategoryInfoFromPlural(category);
-                    if (!categoryInfo) {
-                      return null;
-                    }
-                    const titleName = getPlanCategoryName({
-                      plan: selectedPlan,
-                      category,
-                      title: true,
-                    });
-                    const suffix = isByteCategory(category) ? ' (in GB)' : '';
-                    const capitalizedApiName = upperFirst(categoryInfo.plural);
+                  {planItems.map(item => {
+                    const {capitalizedApiName, titleName} = item;
+                    const suffix = item.unitSuffix;
                     return (
-                      <Fragment key={categoryInfo.plural}>
+                      <Fragment key={capitalizedApiName}>
                         <FormFieldWrapper
                           label={`Reserved ${titleName}${suffix}`}
                           name={`reserved${capitalizedApiName}`}
@@ -731,6 +983,7 @@ function ProvisionSubscriptionModal({
                             name={`reserved${capitalizedApiName}`}
                             required
                             disabled={
+                              item.isPoolMember ||
                               Number(state.data[`reservedCpe${capitalizedApiName}`]) > 0
                             }
                             value={state.data[`reserved${capitalizedApiName}`] ?? ''}
@@ -754,7 +1007,7 @@ function ProvisionSubscriptionModal({
                           value={state.data[`softCapType${capitalizedApiName}`]}
                           onChange={handleSoftCapTypeChange}
                         />
-                        {isReservedBudgetCategory(category) && (
+                        {item.hasReservedCpe && (
                           <FormFieldWrapper
                             label={`Reserved Cost-Per-Event ${titleName}`}
                             name={`reservedCpe${capitalizedApiName}`}
@@ -869,6 +1122,35 @@ function ProvisionSubscriptionModal({
                       </Fragment>
                     );
                   })}
+                  {pools.map(pool => (
+                    <FormFieldWrapper
+                      key={pool.uid}
+                      label={`Reserved Budget for ${pool.plural}`}
+                      name={`reserved${upperFirst(pool.uid)}`}
+                      help={`Monthly reserved budget for ${pool.plural}`}
+                    >
+                      <DollarsContainer>
+                        <span className="dollar-sign">$</span>
+                        <Input
+                          id={`id-reserved${upperFirst(pool.uid)}`}
+                          type="number"
+                          name={`reserved${upperFirst(pool.uid)}`}
+                          value={data[`reserved${upperFirst(pool.uid)}`] ?? ''}
+                          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                            setState(prev => ({
+                              ...prev,
+                              data: {
+                                ...prev.data,
+                                [`reserved${upperFirst(pool.uid)}`]: e.target.value
+                                  ? Number(e.target.value)
+                                  : '',
+                              },
+                            }))
+                          }
+                        />
+                      </DollarsContainer>
+                    </FormFieldWrapper>
+                  ))}
                   {isSettingSeerBudget() && (
                     <FormFieldWrapper
                       label="Seer Budget"
@@ -904,17 +1186,16 @@ function ProvisionSubscriptionModal({
               <SectionHeaderDescription>
                 Annual prices for reserved volumes, in whole dollars.
               </SectionHeaderDescription>
-              {selectedPlan?.categories.map(category => {
-                const categoryInfo = getCategoryInfoFromPlural(category);
-                if (!categoryInfo) {
-                  return null;
-                }
-                const titleName = getPlanCategoryName({
-                  plan: selectedPlan,
-                  category,
-                  title: true,
-                });
-                const settingReservedBudget = isSettingReservedBudget(category);
+              {[
+                ...planItems.filter(item => !item.isPoolMember),
+                ...pools.map(pool => ({
+                  capitalizedApiName: upperFirst(pool.uid),
+                  category: undefined,
+                  titleName: pool.plural,
+                })),
+              ].map(({capitalizedApiName, category, titleName}) => {
+                const settingReservedBudget =
+                  category !== undefined && isSettingReservedBudget(category);
                 const isDisabled =
                   settingReservedBudget && category === DataCategory.SEER_SCANNER;
                 const priceSuffix =
@@ -926,7 +1207,6 @@ function ProvisionSubscriptionModal({
                           ?.productName ?? ''
                       )} ARR)`
                     : '';
-                const capitalizedApiName = upperFirst(categoryInfo.plural);
                 return (
                   <FormFieldWrapper
                     key={`customPrice${capitalizedApiName}`}
@@ -1059,24 +1339,5 @@ const DollarsAndCentsContainer = styled('div')`
 
 type Options = Pick<Props, 'orgId' | 'subscription' | 'onSuccess' | 'billingConfig'>;
 
-/**
- * Billing platform orgs provision through the package's line items, once the
- * billing config carries them.
- */
-function usesLineItems({subscription, billingConfig}: Options) {
-  return (
-    subscription.hasMigratedToBillingPlatform &&
-    Boolean(billingConfig?.planList.some(plan => plan.lineItems))
-  );
-}
-
 export const triggerProvisionSubscription = (opts: Options) =>
-  openModal(
-    deps =>
-      usesLineItems(opts) ? (
-        <ProvisionSubscriptionPlatformModal {...deps} {...opts} />
-      ) : (
-        <ProvisionSubscriptionModal {...deps} {...opts} />
-      ),
-    {modalCss}
-  );
+  openModal(deps => <ProvisionSubscriptionModal {...deps} {...opts} />, {modalCss});
