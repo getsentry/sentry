@@ -177,12 +177,14 @@ jobs:
   # comment access
   api-findings-comment:
     needs: lint
-    # the check only runs on PRs, and skipped means it didn't run at all
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.lint.outputs.check-new == 'success' || needs.lint.outputs.check-new == 'failure') }}
+    # runs whenever lint wasn't cancelled, so a check that never ran says so instead of
+    # leaving its section running
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     permissions:
       contents: read
       pull-requests: write # used to comment new API findings
+      checks: read # used to tell a tool that found nothing apart from one still running
     uses: $/.github/workflows/api-findings-comment.yml
     with:
       tool: flake8
-      check-failed: ${{ needs.lint.outputs.check-new == 'failure' || needs.lint.outputs.upload-findings == 'failure' }}
+      check-failed: ${{ needs.lint.outputs.check-new != 'success' || needs.lint.outputs.upload-findings == 'failure' }}
