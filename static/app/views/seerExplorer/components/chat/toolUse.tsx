@@ -21,16 +21,16 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
-import {
-  RESOURCE_KIND_ICON,
-  type ResourceKind,
-} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
+import {
+  RESOURCE_KIND_ICON,
+  type ResourceKind,
+} from 'sentry/views/seer/markdown/embeds/components/resourceLink';
 import {
   callRecordDetail,
   callRecordFailure,

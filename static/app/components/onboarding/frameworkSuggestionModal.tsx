@@ -3,7 +3,6 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useDebouncedCallback} from '@tanstack/react-pacer';
 import partition from 'lodash/partition';
-import sortBy from 'lodash/sortBy';
 import {PlatformIcon} from 'platformicons';
 import {z} from 'zod';
 
@@ -191,8 +190,7 @@ export function FrameworkSuggestionModal({
     return topJavascriptFrameworks.includes(framework.id);
   });
 
-  const otherFrameworksSortedAlphabetically = sortBy(otherFrameworks);
-  const topFrameworksOrdered = sortBy(topFrameworks, framework => {
+  const getTopFrameworkIndex = (framework: PlatformIntegration) => {
     if (selectedPlatform.key === SupportedLanguages.NODE) {
       return topNodeFrameworks.indexOf(framework.id);
     }
@@ -209,7 +207,10 @@ export function FrameworkSuggestionModal({
       return topGoFrameworks.indexOf(framework.id);
     }
     return topJavascriptFrameworks.indexOf(framework.id);
-  });
+  };
+  const topFrameworksOrdered = topFrameworks.toSorted(
+    (a, b) => getTopFrameworkIndex(a) - getTopFrameworkIndex(b)
+  );
 
   useEffect(() => {
     if (isScmFlow) {
@@ -310,7 +311,7 @@ export function FrameworkSuggestionModal({
 
   const listEntries: PlatformIntegration[] = [
     ...topFrameworksOrdered,
-    ...otherFrameworksSortedAlphabetically,
+    ...otherFrameworks,
   ];
 
   const listEntriesWithVanilla: PlatformIntegration[] = [

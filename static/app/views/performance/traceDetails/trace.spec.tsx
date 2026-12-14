@@ -963,6 +963,33 @@ describe('trace view', () => {
     ).toBeInTheDocument();
   });
 
+  it('renders too-many-spans error state when a large trace fails to load', async () => {
+    mockPerformanceSubscriptionDetailsResponse();
+    mockProjectDetailsResponse();
+
+    mockTraceResponse({statusCode: 500});
+    mockTraceMetaResponse({
+      body: {
+        errorsCount: 0,
+        logsCount: 0,
+        metricsCount: 0,
+        performanceIssuesCount: 0,
+        spansCount: 150_000,
+        spansCountMap: {},
+        uptimeCount: 0,
+      },
+    });
+    mockTraceTagsResponse();
+    mockEventsResponse();
+
+    render(<TraceView />, {initialRouterConfig});
+    expect(
+      await screen.findByText(
+        /This trace has 150K spans, which is likely too many to load/i
+      )
+    ).toBeInTheDocument();
+  });
+
   it('renders empty state for successfully ingested trace', async () => {
     // set timestamp to 12 minutes ago
     const twelveMinutesAgoInSeconds = Math.floor(

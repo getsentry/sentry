@@ -2,7 +2,6 @@ import {Fragment, memo} from 'react';
 import {Link} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack, type ContainerProps} from '@sentry/scraps/layout';
@@ -32,6 +31,7 @@ import type {Confidence} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
 import {isAggregateField} from 'sentry/utils/discover/fields';
+import {omit} from 'sentry/utils/object/omit';
 import type {IngestionMeta} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useLocation} from 'sentry/utils/useLocation';

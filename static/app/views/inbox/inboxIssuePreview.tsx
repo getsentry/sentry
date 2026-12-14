@@ -245,7 +245,11 @@ function InboxIssueOverview({
 
   return (
     <IssueDetailsContextProvider scrollContext="pane">
-      <Grid flex={1} columns={{zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 300px'}}>
+      <Grid
+        flex={1}
+        columns={{zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 300px'}}
+        background="primary"
+      >
         <Stack gap="xl" padding="lg xl" minWidth={0}>
           <ErrorBoundary mini>
             <InboxIssueKeyTelemetry

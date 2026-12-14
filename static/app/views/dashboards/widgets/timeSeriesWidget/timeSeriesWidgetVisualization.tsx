@@ -7,7 +7,6 @@ import type {
   TooltipFormatterCallback,
   TopLevelFormatterParams,
 } from 'echarts/types/dist/shared';
-import sum from 'lodash/sum';
 import unescape from 'lodash/unescape';
 
 import type {CSS} from '@sentry/scraps/cssTypes';
@@ -1006,11 +1005,14 @@ function getPlottableEventDataIndex(
 ): number {
   const {dataIndex, seriesIndex} = event;
 
-  const dataIndexOffset = sum(
-    series.slice(affectedRange.min ?? 0, seriesIndex).map(seriesOfPlottable => {
-      return Array.isArray(seriesOfPlottable.data) ? seriesOfPlottable.data.length : 0;
-    })
-  );
+  const dataIndexOffset = series
+    .slice(affectedRange.min ?? 0, seriesIndex)
+    .reduce(
+      (total, seriesOfPlottable) =>
+        total +
+        (Array.isArray(seriesOfPlottable.data) ? seriesOfPlottable.data.length : 0),
+      0
+    );
 
   return dataIndexOffset + dataIndex;
 }

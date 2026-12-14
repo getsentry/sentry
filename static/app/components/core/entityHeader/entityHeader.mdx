@@ -519,7 +519,7 @@ A stat is one measurement: a `label` naming it and a `value`, shown side by side
 
 ### Types
 
-Each half, `label` and `value`, is `text` or `link`. A string (or, for `value`, a number or `null`) is shorthand for `text`. The object form is `{type, content, tooltip?}`, and a `link` adds `to` or `externalHref`, plus an optional `onClick` for analytics.
+Each half, `label` and `value`, is `text` or `link`. A string (or, for `value`, a number or `null`) is shorthand for `text`. The object form is `{type, content, tooltip?}`, and a `link` adds `to` or `externalHref`, plus an optional `onClick` for analytics. `onClick` receives the click event, so an in-page link, such as one to a `#hash`, can call `event.preventDefault()` and handle the click itself.
 
 ```jsx
 items: [

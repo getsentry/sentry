@@ -12,7 +12,7 @@ import {
   waitForElementToBeRemoved,
 } from 'sentry-test/reactTestingLibrary';
 
-import {SeerDrawer} from 'sentry/components/events/autofix/v3/drawer';
+import {SeerDrawer} from 'sentry/views/seer/autofix/drawer';
 
 function makeExplorerBlock({
   id = 'block-1',

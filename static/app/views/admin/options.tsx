@@ -1,5 +1,3 @@
-import keyBy from 'lodash/keyBy';
-
 import {ExternalLink} from '@sentry/scraps/link';
 
 import {BooleanField} from 'sentry/components/forms/fields/booleanField';
@@ -175,7 +173,7 @@ const definitions: Field[] = [
   },
 ];
 
-const definitionsMap = keyBy(definitions, def => def.key);
+const definitionsMap = Object.fromEntries(definitions.map(def => [def.key, def]));
 
 const disabledReasons: Record<string, string> = {
   diskPriority:
