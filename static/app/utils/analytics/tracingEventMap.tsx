@@ -108,7 +108,10 @@ export type TracingEventParameters = {
   'trace.trace_layout.attribute_pin_changed': {action: 'added' | 'removed'};
   'trace.trace_layout.change': {layout: string};
   'trace.trace_layout.drawer_minimize': Record<string, unknown>;
-  'trace.trace_layout.expand_collapse_all': {action: 'expand' | 'collapse'};
+  'trace.trace_layout.expand_collapse_all': {
+    action: 'expand' | 'collapse';
+    changed: boolean;
+  };
   'trace.trace_layout.reset_zoom': Record<string, unknown>;
   'trace.trace_layout.search_clear': Record<string, unknown>;
   'trace.trace_layout.search_focus': Record<string, unknown>;

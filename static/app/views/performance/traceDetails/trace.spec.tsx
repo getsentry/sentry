@@ -1345,6 +1345,29 @@ describe('trace view', () => {
       expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
     });
 
+    it('moves the roving index to the first row when collapse all hides the focused row', async () => {
+      mockExpandCollapseTrace();
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      const secondTransaction = await waterfall.findByText('second transaction');
+      await userEvent.click(secondTransaction);
+      await waitFor(() =>
+        expect(secondTransaction.closest('.TraceRow')).toHaveAttribute('tabindex', '0')
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Collapse All'}));
+
+      expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(document.querySelector(VISIBLE_TRACE_ROW_SELECTOR)).toHaveAttribute(
+          'tabindex',
+          '0'
+        )
+      );
+    });
+
     it('clears the search on collapse all', async () => {
       mockExpandCollapseTrace();
 

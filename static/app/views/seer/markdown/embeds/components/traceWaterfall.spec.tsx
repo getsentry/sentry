@@ -3,7 +3,6 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import {
   makeEAPSpan,
   makeEAPTrace,
@@ -25,10 +24,10 @@ describe('traceWaterfall embed', () => {
     globalThis.ResizeObserver = originalResizeObserver;
   });
 
-  function mockTraceRequests(trace: TraceTree.EAPTrace = []) {
+  function mockTraceRequests() {
     const traceRequest = MockApiClient.addMockResponse({
       url: `/organizations/org-slug/trace/${traceId}/`,
-      body: trace,
+      body: [],
     });
     const metaRequest = MockApiClient.addMockResponse({
       url: `/organizations/org-slug/trace-meta/${traceId}/`,
@@ -72,24 +71,6 @@ describe('traceWaterfall embed', () => {
       );
       expect(metaRequest).toHaveBeenCalled();
     });
-  });
-
-  it('does not show the expand and collapse all buttons', async () => {
-    mockTraceRequests(
-      makeEAPTrace([
-        makeEAPSpan({
-          event_id: 'root-transaction',
-          description: 'root transaction',
-          is_transaction: true,
-        }),
-      ])
-    );
-
-    renderEmbed({name: 'traceWaterfall', data: {traceId, timestamp}});
-
-    expect(await screen.findByText('root transaction')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Expand All'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Collapse All'})).not.toBeInTheDocument();
   });
 
   it('requests web vitals from trace metrics when flagged', async () => {

@@ -438,7 +438,7 @@ describe('TraceTree', () => {
         ).build();
       }
 
-      it('expands every node', () => {
+      it('shows every node when expanding all', () => {
         const tree = makeNestedTrace();
 
         TraceTree.ExpandAll(tree);
@@ -456,7 +456,7 @@ describe('TraceTree', () => {
         expect(tree.build().list.map(node => node.id)).toEqual(expected);
       });
 
-      it('collapses every node down to the trace roots', () => {
+      it('shows only the trace roots when collapsing all', () => {
         const tree = makeNestedTrace();
 
         TraceTree.CollapseAll(tree);
@@ -478,7 +478,7 @@ describe('TraceTree', () => {
         ]);
       });
 
-      it('leaves autogroups collapsed', () => {
+      it('keeps sibling autogroups collapsed when expanding or collapsing all', () => {
         const tree = TraceTree.FromTrace(
           makeEAPTrace([
             makeEAPSpan({
@@ -561,7 +561,7 @@ describe('TraceTree', () => {
         expect(list).toEqual(tree.build().list.map(node => `${node.type}:${node.id}`));
       }
 
-      it('keeps an expanded parent autogroup in sync with the tree', () => {
+      it('keeps the list in sync when toggling an expanded parent autogroup after collapsing all', () => {
         const tree = makeParentAutogroupTrace();
         TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
         tree.build();
@@ -584,7 +584,7 @@ describe('TraceTree', () => {
         expect(tree.list.map(node => node.id)).toContain('next-sibling');
       });
 
-      it('re-expands collapsed spans inside a parent autogroup', () => {
+      it('re-expands a collapsed span inside a parent autogroup when expanding all', () => {
         const tree = makeParentAutogroupTrace();
         TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
         tree.build();
@@ -600,7 +600,7 @@ describe('TraceTree', () => {
         expect(tree.list.map(node => node.id)).toContain('after-ag');
       });
 
-      it('expands below a collapsed parent autogroup and leaves it collapsed', () => {
+      it('expands spans below a collapsed parent autogroup when expanding all', () => {
         const tree = makeParentAutogroupTrace();
         TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
         tree.build();
@@ -619,7 +619,7 @@ describe('TraceTree', () => {
         expectListMatchesBuild(tree);
       });
 
-      it('keeps parent autogroups in sync when grouping after collapse all', () => {
+      it('keeps the list in sync when parent autogrouping runs after collapsing all', () => {
         const tree = makeParentAutogroupTrace().build();
 
         TraceTree.CollapseAll(tree);
@@ -636,7 +636,7 @@ describe('TraceTree', () => {
         expect(tree.list.map(node => node.id)).toContain('after-ag');
       });
 
-      it('reports whether any node changed', () => {
+      it('returns false when nothing changes', () => {
         const tree = makeNestedTrace();
 
         expect(TraceTree.ExpandAll(tree)).toBe(true);

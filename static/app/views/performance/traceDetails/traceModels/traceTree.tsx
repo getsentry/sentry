@@ -1579,49 +1579,30 @@ function isRootEvent(value: TraceTree.NodeValue): boolean {
 // on large traces.
 function setAllExpanded(tree: TraceTree, expanding: boolean): boolean {
   let changed = false;
-  const queue: BaseNode[] = [...tree.root.children];
-  const visited = new Set<BaseNode>([tree.root]);
+  // The spans from head to tail of a parent autogroup stay expanded either way:
+  // an expanded group shows the chain and a collapsed one shows the tail's
+  // children, so a collapsed span in the chain drops rows when the group is toggled.
+  const autogroupChains = new Set<BaseNode>();
 
-  while (queue.length > 0) {
-    const node = queue.pop()!;
-    if (visited.has(node)) {
-      continue;
-    }
-    visited.add(node);
-
+  // forEachChild visits a node before its children, and reads the children
+  // after the callback, which sees any reparenting that setExpanded does.
+  tree.root.forEachChild(node => {
     if (isParentAutogroupedNode(node)) {
-      // The spans from head to tail must stay expanded either way: an expanded
-      // group shows the chain and a collapsed one shows the tail's children, so
-      // a collapsed span in the chain drops rows when the group is toggled.
       let chainNode: BaseNode | undefined = node.head;
-      while (chainNode && !visited.has(chainNode)) {
-        visited.add(chainNode);
-        changed = chainNode.setExpanded(true) || changed;
-        if (chainNode === node.tail) {
-          break;
-        }
-        chainNode = chainNode.children[0];
+      while (chainNode) {
+        autogroupChains.add(chainNode);
+        chainNode = chainNode === node.tail ? undefined : chainNode.children[0];
       }
-
-      for (const child of node.tail.children) {
-        queue.push(child);
-      }
-      continue;
-    }
-
-    if (
+    } else if (autogroupChains.has(node)) {
+      changed = node.setExpanded(true) || changed;
+    } else if (
       node.children.length > 0 &&
       !isSiblingAutogroupedNode(node) &&
       !isCollapsedNode(node)
     ) {
       changed = node.setExpanded(expanding) || changed;
     }
-
-    // Read children after setExpanded, which can reparent them.
-    for (const child of node.children) {
-      queue.push(child);
-    }
-  }
+  });
 
   if (changed) {
     tree.rebuild();

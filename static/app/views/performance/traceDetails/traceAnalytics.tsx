@@ -176,8 +176,14 @@ const trackResetZoom = (organization: Organization) =>
 
 const trackExpandCollapseAll = (
   organization: Organization,
-  action: 'expand' | 'collapse'
-) => trackAnalytics('trace.trace_layout.expand_collapse_all', {organization, action});
+  action: 'expand' | 'collapse',
+  changed: boolean
+) =>
+  trackAnalytics('trace.trace_layout.expand_collapse_all', {
+    organization,
+    action,
+    changed,
+  });
 
 const trackPerformanceSetupChecklistTriggered = (organization: Organization) =>
   trackAnalytics('trace.quality.performance_setup.checklist_triggered', {organization});

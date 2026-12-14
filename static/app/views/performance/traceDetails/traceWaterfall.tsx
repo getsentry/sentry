@@ -806,8 +806,9 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   }, [traceDispatch, traceState.preferences.compressed_timeline, props.organization]);
 
   const onExpandAll = useCallback(() => {
-    traceAnalytics.trackExpandCollapseAll(props.organization, 'expand');
-    if (!TraceTree.ExpandAll(props.tree)) {
+    const changed = TraceTree.ExpandAll(props.tree);
+    traceAnalytics.trackExpandCollapseAll(props.organization, 'expand', changed);
+    if (!changed) {
       return;
     }
     // Search results store list indices, which every expanded row shifts.
@@ -819,8 +820,9 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   }, [props.tree, props.organization, onTraceSearch]);
 
   const onCollapseAll = useCallback(() => {
-    traceAnalytics.trackExpandCollapseAll(props.organization, 'collapse');
-    if (!TraceTree.CollapseAll(props.tree)) {
+    const changed = TraceTree.CollapseAll(props.tree);
+    traceAnalytics.trackExpandCollapseAll(props.organization, 'collapse', changed);
+    if (!changed) {
       return;
     }
     // Searching expands the rows of every match, which would undo the collapse,
@@ -831,6 +833,19 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     // Only the trace roots remain, so a deep scroll position would show no rows.
     viewManager.scrollToRow(0, 'top');
     viewManager.animateScrollColumnTo(0, 0);
+    // A focused row that is now hidden would leave arrow keys moving from a row
+    // that isn't on screen. This resets only the roving index, so the drawer
+    // keeps showing the selected span.
+    const rovingNode = traceStateRef.current.rovingTabIndex.node;
+    const firstRow = props.tree.list[0];
+    if (rovingNode && firstRow && !props.tree.list.includes(rovingNode)) {
+      traceDispatch({
+        type: 'initialize roving reducer',
+        index: 0,
+        node: firstRow,
+        items: props.tree.list.length - 1,
+      });
+    }
     rerender();
   }, [props.tree, props.organization, traceDispatch, viewManager]);
 
