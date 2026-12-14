@@ -14,6 +14,7 @@ READ_ONLY_BUNDLE = settings.SENTRY_SCOPE_BUNDLES["bundle:read_only"]
 def test_read_only_bundle_scopes() -> None:
     assert READ_ONLY_BUNDLE == {
         "alerts:read",
+        "attachment:read",
         "dashboard:read",
         "inbox:read",
         "replay:read",
