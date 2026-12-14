@@ -147,6 +147,71 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         mock_request.assert_not_called()
 
     @patch(REQUEST_PATH)
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    def test_create_assisted_query_forwards_accessible_projects(
+        self, mock_request: MagicMock
+    ) -> None:
+        created = {"conversation": {"id": CONVERSATION_ID}}
+        mock_request.return_value = seer_response(created, status=201)
+        parameters = {"strategy": "Traces", "projectIds": [self.project.id]}
+
+        response = self.get_success_response(
+            self.organization.slug,
+            "assisted_query",
+            method="post",
+            status_code=201,
+            parameters=parameters,
+            message={"content": [{"type": "text", "text": "show errors"}]},
+            extra_headers={"HTTP_IDEMPOTENCY_KEY": "key-1"},
+        )
+
+        assert response.data == created
+        assert mock_request.call_args.kwargs["body"]["parameters"] == parameters
+
+    @patch(REQUEST_PATH)
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    def test_create_assisted_query_rejects_inaccessible_projects(
+        self, mock_request: MagicMock
+    ) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        team = self.create_team(organization=self.organization)
+        member = self.create_user()
+        self.create_member(user=member, organization=self.organization, teams=[team])
+        accessible = self.create_project(teams=[team])
+        inaccessible = self.create_project(teams=[self.create_team(organization=self.organization)])
+        self.login_as(member)
+
+        self.get_error_response(
+            self.organization.slug,
+            "assisted_query",
+            method="post",
+            status_code=403,
+            parameters={"strategy": "Traces", "project_ids": [accessible.id, inaccessible.id]},
+            message={"content": [{"type": "text", "text": "show errors"}]},
+            extra_headers={"HTTP_IDEMPOTENCY_KEY": "key-1"},
+        )
+
+        mock_request.assert_not_called()
+
+    @patch(REQUEST_PATH)
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    def test_create_assisted_query_requires_explicit_projects(
+        self, mock_request: MagicMock
+    ) -> None:
+        self.get_error_response(
+            self.organization.slug,
+            "assisted_query",
+            method="post",
+            status_code=400,
+            parameters={"strategy": "Traces", "projectIds": []},
+            message={"content": [{"type": "text", "text": "show errors"}]},
+            extra_headers={"HTTP_IDEMPOTENCY_KEY": "key-1"},
+        )
+
+        mock_request.assert_not_called()
+
+    @patch(REQUEST_PATH)
     def test_unlisted_agents_are_rejected_before_proxying(self, mock_request: MagicMock) -> None:
         self.get_error_response(self.organization.slug, "unknown_agent", status_code=404)
         self.get_error_response(self.organization.slug, "mini_assisted_query", status_code=404)
