@@ -282,6 +282,67 @@ def before_send_log(log: Log, _: Hint) -> Log | None:
     return None
 
 
+# The low default is for statsd metrics forwarded by SentrySDKMetricsBackend, which fan out
+# across every process. Metrics emitted with sentry_sdk.metrics directly keep the old 5/s.
+_METRICS_DEFAULT_TARGET_PER_SECOND = 0.05
+_METRICS_TARGET_PER_SECOND = {
+    "viewer_context.observation": 0.4,
+    "sentry.billing.service.method.called": 2.0,
+    "processing_errors.sourcemap_configuration.event_with_errors": 5.0,
+    "processing_errors.low_value_span_configuration.event_with_errors": 5.0,
+    "auth.deprecated_scope_translation.applied": 5.0,
+    "events.table.result_bytes": 5.0,
+    "api.deprecated.request": 5.0,
+    "slack.alert_nudge": 5.0,
+    "performance.trace.min_ts_offset": 5.0,
+    "performance.trace.max_ts_offset": 5.0,
+    "events.timeseries.cache.write_bytes": 5.0,
+    "events.timeseries.dashboard_widget.result_bytes": 5.0,
+    "llm_issue_detection.seer_request": 5.0,
+    "performance.trace.errors.count": 5.0,
+    "performance.trace.logs.count": 5.0,
+    "performance.trace.span.count": 5.0,
+    "performance.trace.iteration.count": 5.0,
+    "events.timeseries.cache.ttl": 5.0,
+    "events.timeseries.cache.read_bytes": 5.0,
+    "night_shift.eligible_projects": 5.0,
+    "night_shift.skip_reason": 5.0,
+    "night_shift.candidates_selected": 5.0,
+    "night_shift.org_run_duration": 5.0,
+    "night_shift.duplicate_run_skipped": 5.0,
+    "night_shift.fixability_score": 5.0,
+    "night_shift.autofix_triggered": 5.0,
+    "night_shift.orgs_dispatched": 5.0,
+    "night_shift.triage_error": 5.0,
+    "night_shift.incomplete_run_resumed": 5.0,
+    "night_shift.autofix_rate_limited": 5.0,
+    "night_shift.cohort_gating.shadow": 5.0,
+    "night_shift.shard_dispatch_failure": 5.0,
+    "dataexport.rows": 5.0,
+    "dataexport.completed": 5.0,
+    "replays.consumer.recording.invalid": 5.0,
+    "seer.run.manual_continuation": 5.0,
+    "seer.entrypoint.slack.start_investigation.unavailable": 5.0,
+    "autofix_feature.delivery_completed": 5.0,
+    "autofix_feature.delivery_error": 5.0,
+    "dashboards.on_completion_hook.generation_attempts": 5.0,
+    "investigations.started": 5.0,
+    "investigations.action_request.suggested": 5.0,
+    "investigations.action_request.applied": 5.0,
+    "onboarding_scm.platform_detection.multi.needed_path_depth": 5.0,
+    "onboarding_scm.platform_detection.multi.languages_count": 5.0,
+    "onboarding_scm.platform_detection.multi.tree.entry_count": 5.0,
+    "onboarding_scm.platform_detection.multi.tree.duration": 5.0,
+    "onboarding_scm.platform_detection.multi.duration": 5.0,
+    "onboarding_scm.platform_detection.multi.content_reads.duration": 5.0,
+    "onboarding_scm.platform_detection.multi.k_reads_needed": 5.0,
+    "onboarding_scm.platform_detection.multi.k_reads_realized": 5.0,
+    "onboarding_scm.platform_detection.multi.full_repo_size_bytes": 5.0,
+    "onboarding_scm.platform_detection.multi.detected_platforms_count": 5.0,
+    "onboarding_scm.platform_detection.multi.completed": 5.0,
+}
+
+
 class Dsns(NamedTuple):
     backend: str | None
 
@@ -300,11 +361,8 @@ def _get_sdk_options() -> tuple[SdkConfig, Dsns]:
     sdk_options["trace_lifecycle"] = "stream"
     sdk_options.setdefault("_experiments", {}).update(
         transport_http2=options.get("sdk_http2_experiment.enabled"),
-        metrics_default_target_per_second=5.0,
-        metrics_target_per_second={
-            "viewer_context.observation": 0.4,
-            "sentry.billing.service.method.called": 2.0,
-        },
+        metrics_default_target_per_second=_METRICS_DEFAULT_TARGET_PER_SECOND,
+        metrics_target_per_second=_METRICS_TARGET_PER_SECOND,
     )
 
     # Remove legacy keys to avoid cross-deploy problems.

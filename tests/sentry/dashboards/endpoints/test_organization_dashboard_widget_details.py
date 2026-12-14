@@ -786,7 +786,7 @@ class OrganizationDashboardWidgetDetailsTestCase(OrganizationDashboardWidgetTest
         )
         assert response.status_code == 200, response.data
 
-    def test_has_group_by_and_no_limit_on_creation(self) -> None:
+    def test_has_group_by_and_no_limit_on_creation_gets_a_default(self) -> None:
         data = {
             "title": "Test Query",
             "widgetType": "error-events",
@@ -809,7 +809,7 @@ class OrganizationDashboardWidgetDetailsTestCase(OrganizationDashboardWidgetTest
             data=data,
         )
 
-        assert response.status_code == 400, response.data
+        assert response.status_code == 200, response.data
 
     def test_has_group_by_and_limit_on_creation(self) -> None:
         data = {
@@ -837,7 +837,7 @@ class OrganizationDashboardWidgetDetailsTestCase(OrganizationDashboardWidgetTest
 
         assert response.status_code == 200, response.data
 
-    def test_edit_widget_with_group_by_and_no_limit(self) -> None:
+    def test_edit_widget_with_group_by_and_no_limit_keeps_saved_limit(self) -> None:
         # First create a valid widget
         self.widget = DashboardWidget.objects.create(
             dashboard=self.dashboard,
@@ -883,7 +883,7 @@ class OrganizationDashboardWidgetDetailsTestCase(OrganizationDashboardWidgetTest
             data=data,
         )
 
-        assert response.status_code == 400, response.data
+        assert response.status_code == 200, response.data
 
     def test_edit_widget_with_group_by_and_limit(self) -> None:
         # First create a valid widget
@@ -932,60 +932,6 @@ class OrganizationDashboardWidgetDetailsTestCase(OrganizationDashboardWidgetTest
         )
 
         assert response.status_code == 200, response.data
-
-    def test_has_correct_limit_suggestion_with_muiltiple_aggregates_on_creation(self) -> None:
-        data = {
-            "title": "Test Query",
-            "widgetType": "error-events",
-            "displayType": "line",
-            "queries": [
-                {
-                    "name": "",
-                    "conditions": "",
-                    "columns": ["transaction"],
-                    "fields": [],
-                    "aggregates": ["count()", "epm()", "equation|count()*epm()"],
-                    "orderby": "-transaction",
-                }
-            ],
-        }
-
-        response = self.do_request(
-            "post",
-            self.url(),
-            data=data,
-        )
-
-        assert response.status_code == 400, response.data == {
-            "limit": "limit is required. The maximum limit is 3."
-        }
-
-    def test_has_correct_limit_suggestion_with_no_aggregates_on_creation(self) -> None:
-        data = {
-            "title": "Test Query",
-            "widgetType": "error-events",
-            "displayType": "line",
-            "queries": [
-                {
-                    "name": "",
-                    "conditions": "",
-                    "columns": ["transaction"],
-                    "fields": [],
-                    "aggregates": [],
-                    "orderby": "-transaction",
-                }
-            ],
-        }
-
-        response = self.do_request(
-            "post",
-            self.url(),
-            data=data,
-        )
-
-        assert response.status_code == 400, response.data == {
-            "limit": "limit is required. The maximum limit is 5."
-        }
 
     def test_wheel_widget_allows_null_limit(self) -> None:
         data = {

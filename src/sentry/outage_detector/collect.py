@@ -3,6 +3,7 @@ from __future__ import annotations
 import atexit
 import logging
 import os
+import random
 import threading
 import time
 from collections import Counter
@@ -40,6 +41,8 @@ ERROR_LOG_EVERY_SECONDS = 60.0
 MAX_FUTURE_SECONDS = 60
 # The detector has usually scored a window by this long after it ends, so later counts miss it.
 LATE_AFTER_SECONDS = 180
+AGE_SAMPLE_RATE = 0.01
+MAX_PENDING_AGES = 1000
 HTTP_CLIENT_OP = "http.client"
 
 
@@ -48,6 +51,7 @@ class CollectConfig:
     window_seconds: int
     rollout: float
     flush_interval_seconds: float
+    age_sample_rate: float = AGE_SAMPLE_RATE
 
     def includes(self, org_id: int) -> bool:
         return org_id % 100 < self.rollout * 100
@@ -110,6 +114,10 @@ class BatchCounts:
     # when a window has enough data to score.
     volume: Counter[str] = field(default_factory=Counter)
     skipped: Counter[SkipReason] = field(default_factory=Counter)
+    # Counted calls by (class, outcome, vendor).
+    calls: Counter[tuple[str, Outcome, str]] = field(default_factory=Counter)
+    # A sample of (class, outcome, seconds from the call's end to when we counted it).
+    ages: list[tuple[str, Outcome, float]] = field(default_factory=list)
     late: int = 0
     dropped: int = 0
 
@@ -121,6 +129,8 @@ class BatchCounts:
             # Each call adds 1 to exactly one field.
             self.dropped += other.fields.total()
         self.skipped.update(other.skipped)
+        self.calls.update(other.calls)
+        self.ages.extend(other.ages[: MAX_PENDING_AGES - len(self.ages)])
         self.late += other.late
         self.dropped += other.dropped
 
@@ -194,6 +204,19 @@ class CountFlusher:
             for reason, count in counts.skipped.items():
                 metrics.incr(
                     "outage_detector.collect.skipped", amount=count, tags={"reason": reason}
+                )
+            for (client_class, outcome, vendor), count in counts.calls.items():
+                metrics.incr(
+                    "outage_detector.collect.calls",
+                    amount=count,
+                    tags={"class": client_class, "outcome": outcome, "vendor": vendor},
+                )
+            for client_class, outcome, age in counts.ages:
+                metrics.distribution(
+                    "outage_detector.collect.call_age",
+                    age,
+                    tags={"class": client_class, "outcome": outcome},
+                    unit="second",
                 )
             if counts.late:
                 metrics.incr("outage_detector.collect.late", amount=counts.late)
@@ -325,4 +348,7 @@ def add_call(
         counts.late += 1
     key = bucket_key(config.window_seconds, client_class, dependency, bucket)
     counts.fields[(key, count_field(org_id, project_id, outcome, weight))] += 1
+    counts.calls[(client_class, outcome, dependency.split("/", 1)[0])] += 1
+    if len(counts.ages) < MAX_PENDING_AGES and random.random() < config.age_sample_rate:
+        counts.ages.append((client_class, outcome, now - timestamp))
     return bucket
