@@ -5,7 +5,7 @@ import secrets
 from typing import Any, TypedDict
 
 import google.auth
-import orjson
+import meteorjson as orjson
 from google.auth.exceptions import DefaultCredentialsError
 from google.auth.transport.requests import AuthorizedSession
 from requests.exceptions import RequestException

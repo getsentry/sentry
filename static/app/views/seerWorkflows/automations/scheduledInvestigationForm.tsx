@@ -29,7 +29,10 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
-import type {WorkflowCronSchedule} from 'sentry/views/seerWorkflows/types';
+import type {
+  SeerWorkflowConfigResponse,
+  WorkflowCronSchedule,
+} from 'sentry/views/seerWorkflows/types';
 import {
   getAutomationDetailPath,
   getAutomationsPath,
@@ -52,6 +55,12 @@ import {
   useHasAllProjectsAccess,
   type ProjectSelection,
 } from './serviceAccountAccess';
+import {
+  getSlackChannelChange,
+  getSlackChannelDraft,
+  slackChannelSchema,
+} from './slackChannel';
+import {SlackNotificationsField} from './slackNotificationsField';
 
 /**
  * The most schedules one automation can run on. The backend supports storing
@@ -94,6 +103,7 @@ const schema = z.object({
   scopes: z
     .array(z.string())
     .min(1, t('Give the service account at least one permission.')),
+  slackChannel: slackChannelSchema,
 });
 
 /**
@@ -132,6 +142,8 @@ export function ScheduledInvestigationForm(
   const organization = useOrganization();
   const navigate = useNavigate();
   const serviceAccount = props.mode === 'edit' ? props.config.serviceAccount : null;
+  const savedSlackDestination =
+    props.mode === 'edit' ? (props.config.slackChannel ?? null) : null;
   const grantableScopes = new Set<string>(organization.access);
   const readOnly = props.mode === 'edit' && props.readOnly;
   const hasAllProjectsAccess = useHasAllProjectsAccess();
@@ -167,8 +179,16 @@ export function ScheduledInvestigationForm(
     configId: props.mode === 'edit' ? props.config.id : '',
   });
   const mutationError = props.mode === 'create' ? createConfig.error : updateConfig.error;
-  const saveConfig = async (value: z.infer<typeof schema>) => {
+  const saveConfig = async (
+    value: z.infer<typeof schema>
+  ): Promise<SeerWorkflowConfigResponse> => {
     const fields = {
+      slackChannel: form.getFieldMeta('slackChannel')?.isDirty
+        ? getSlackChannelChange(
+            value.slackChannel,
+            form.options.defaultValues?.slackChannel ?? null
+          )
+        : undefined,
       cronSchedules: value.crontabs.map(crontab => ({crontab, timezone: value.timezone})),
       projectIds: value.projects.allProjects
         ? [ALL_ACCESS_PROJECTS]
@@ -226,6 +246,7 @@ export function ScheduledInvestigationForm(
         DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES.filter(scope =>
           grantableScopes.has(scope)
         ),
+      slackChannel: getSlackChannelDraft(savedSlackDestination),
     },
     validators: {onDynamic: schema},
     onSubmit: async ({value, formApi}) => {
@@ -248,6 +269,7 @@ export function ScheduledInvestigationForm(
               config.serviceAccount
             ),
             scopes: config.serviceAccount?.scopes ?? value.scopes,
+            slackChannel: getSlackChannelDraft(config.slackChannel),
           });
         }
       } catch (error) {
@@ -467,6 +489,13 @@ export function ScheduledInvestigationForm(
               >
                 <Switch checked disabled aria-label={t('Start investigations')} />
               </DisplayField.Row>
+              <SlackNotificationsField
+                form={form}
+                fields={{slackChannel: 'slackChannel'}}
+                readOnly={readOnly}
+                savedDestination={savedSlackDestination}
+                hintText={t('Announce each run in a new Slack thread.')}
+              />
             </form.FieldGroup>
           </FormSection>
 

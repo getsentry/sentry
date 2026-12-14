@@ -3,7 +3,7 @@ from time import sleep, time
 from typing import Any, cast
 from unittest.mock import MagicMock, patch, sentinel
 
-import orjson
+import meteorjson as orjson
 from django.http.request import HttpRequest
 from django.http.response import HttpResponse
 from django.test import RequestFactory, override_settings

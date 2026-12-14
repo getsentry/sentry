@@ -184,8 +184,6 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
             # Older dashboard clients use these labels to request dataset splitting.
             legacy_metrics_request = request.GET.get("dataset") in LEGACY_METRICS_DATASET_LABELS
 
-            allow_metric_aggregates = request.GET.get("preventMetricAggregates") != "1"
-
         use_rpc = dataset in RPC_DATASETS
         transform_alias_to_input_format = (
             request.GET.get("transformAliasToInputFormat") == "1" or use_rpc
@@ -300,7 +298,6 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
                     include_other=include_other,
                     query_source=query_source,
                     transform_alias_to_input_format=transform_alias_to_input_format,
-                    fallback_to_transactions=True,
                 )
                 return top_events_result
 
@@ -333,10 +330,7 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
                 referrer=referrer,
                 zerofill_results=zerofill_results,
                 comparison_delta=comparison_delta,
-                allow_metric_aggregates=allow_metric_aggregates,
-                has_metrics=True,
                 query_source=query_source,
-                fallback_to_transactions=True,
                 transform_alias_to_input_format=transform_alias_to_input_format,
             )
             return timeseries

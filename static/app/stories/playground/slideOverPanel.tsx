@@ -1,5 +1,5 @@
 import {Fragment, useCallback, useState, type ComponentProps} from 'react';
-import {AnimatePresence} from 'framer-motion';
+import {AnimatePresence} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';

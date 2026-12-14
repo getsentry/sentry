@@ -16,7 +16,7 @@ from sentry.integrations.slack.work_objects.base import (
     get_work_object_from_url,
 )
 from sentry.integrations.slack.work_objects.investigations import (
-    build_investigation_details,
+    build_alert_details,
     build_investigation_entity,
     get_notebook,
 )
@@ -88,7 +88,7 @@ def get_work_object_details(*, slack_request: SlackEventRequest) -> dict[str, An
             organization=organization, notebook_id=work_object["object_id"], actor=user
         )
         if notebook is not None:
-            metadata = build_investigation_details(notebook=notebook, integration=integration)
+            metadata = build_alert_details(notebook=notebook, integration=integration)
 
     if not metadata:
         return NOT_FOUND

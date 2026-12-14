@@ -1,5 +1,4 @@
 import type {Location} from 'history';
-import countBy from 'lodash/countBy';
 
 import type {Theme} from '@sentry/scraps/theme';
 
@@ -19,13 +18,12 @@ import {
   type TraceItemResponseAttribute,
   type TraceItemResponseLink,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {
   getSpanLinkType,
   isSpanLinkTypeAttribute,
 } from 'sentry/views/performance/traceDetails/getSpanLinkType';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
@@ -54,12 +52,16 @@ function getNamedLinks(
 ): Array<{groupName: string; link: TraceItemResponseLink}> {
   const getName = (link: TraceItemResponseLink) =>
     getSpanLinkType(link) ?? UNTYPED_LINK_NAME;
-  const totals = countBy(links, getName);
+  const totals = new Map<string, number>();
+  for (const link of links) {
+    const name = getName(link);
+    totals.set(name, (totals.get(name) ?? 0) + 1);
+  }
   const seen: Record<string, number> = {};
 
   return links.map(link => {
     const name = getName(link);
-    if (totals[name] === 1) {
+    if (totals.get(name) === 1) {
       return {link, groupName: name};
     }
     seen[name] = (seen[name] ?? 0) + 1;
@@ -171,8 +173,9 @@ export function TraceSpanLinks({
   );
 
   return (
-    <FoldSection
-      sectionKey={SectionKey.SPAN_LINKS}
+    <TraceDrawerSection
+      sectionKey="span-links"
+      persistCollapse
       initialCollapse
       title={
         <TraceDrawerComponents.SectionTitleWithQuestionTooltip
@@ -190,6 +193,6 @@ export function TraceSpanLinks({
         rendererExtra={{theme, location, navigate, organization}}
         renderers={customRenderers}
       />
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }

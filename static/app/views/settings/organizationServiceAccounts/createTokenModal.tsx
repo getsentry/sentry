@@ -91,9 +91,12 @@ export function CreateTokenModal({
     onCreated(token);
   });
   // The API rejects scopes the caller doesn't hold, even when the account has them.
-  const grantableScopes = useMemo(() => {
+  const {grantableScopes, ungrantableScopes} = useMemo(() => {
     const callerScopes = new Set<string>(organization.access);
-    return account.scopes.filter(scope => callerScopes.has(scope));
+    return {
+      grantableScopes: account.scopes.filter(scope => callerScopes.has(scope)),
+      ungrantableScopes: account.scopes.filter(scope => !callerScopes.has(scope)),
+    };
   }, [account.scopes, organization.access]);
 
   const defaultValues = useMemo<FormValues>(
@@ -170,6 +173,15 @@ export function CreateTokenModal({
                       <Item value="all">
                         {t('All available scopes (%s)', grantableScopes.length)}
                       </Item>
+                      {values.scopeMode === 'all' && grantableScopes.length > 0 && (
+                        <Flex wrap="wrap" gap="xs md" paddingLeft="xl">
+                          {grantableScopes.map(scope => (
+                            <Text key={scope} size="sm" monospace variant="muted">
+                              {scope}
+                            </Text>
+                          ))}
+                        </Flex>
+                      )}
                       <Item value="choose">{t('Choose scopes')}</Item>
                     </Stack>
                   </field.Layout.Stack>
@@ -199,6 +211,17 @@ export function CreateTokenModal({
                 </field.CheckboxGroup>
               )}
             </form.AppField>
+          )}
+
+          {ungrantableScopes.length > 0 && (
+            <Alert.Container>
+              <Alert variant="info">
+                {tct(
+                  'This account also has [scopes], but your role doesn’t, so you can’t add them to a token.',
+                  {scopes: <Text monospace>{ungrantableScopes.join(', ')}</Text>}
+                )}
+              </Alert>
+            </Alert.Container>
           )}
 
           <form.AppField name="expiration">

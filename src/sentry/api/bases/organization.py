@@ -52,7 +52,6 @@ from sentry.organizations.services.organization import (
     RpcUserOrganizationContext,
     organization_service,
 )
-from sentry.search.eap.types import SupportedTraceItemType
 from sentry.seer.agent_token import is_agent_auth
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.types.cell import subdomain_is_locality
@@ -216,77 +215,16 @@ class OrganizationEventPermission(OrganizationPermission):
     }
 
 
-# `dataset` values that return issue data instead of telemetry.
-ISSUE_DATASETS = frozenset({"issuePlatform", SupportedTraceItemType.OCCURRENCES.value})
-# telemetry:read doesn't cover issue data, which still needs one of these.
-ISSUE_DATA_SCOPES = frozenset({"org:read", "org:write", "org:admin"})
-
-
-def can_read_issue_data(request: Request) -> bool:
-    """Whether a request that passed `OrganizationTelemetryPermission` may also read issue data."""
-    if request.auth is not None and ISSUE_DATA_SCOPES.isdisjoint(request.auth.get_scopes()):
-        return False
-    return any(request.access.has_scope(scope) for scope in ISSUE_DATA_SCOPES)
-
-
 class OrganizationTelemetryPermission(OrganizationPermission):
-    """For endpoints that read telemetry: errors, transactions, spans, logs, trace metrics,
-    and profiles.
+    """For endpoints that only read telemetry: errors, transactions, spans, logs, trace
+    metrics, profiles, and issue occurrences, such as performance issues and user feedback.
 
-    telemetry:read doesn't cover issue data, so a request for an issue dataset still needs
-    an org scope. Endpoints that select data with something other than `dataset`, such as
-    an item type parameter, don't use this. Endpoints that add issue data to a telemetry
-    response check `can_read_issue_data`.
+    Issues themselves, such as their status and assignment, aren't telemetry.
     """
 
     scope_map = {
         "GET": ["org:read", "org:write", "org:admin", "telemetry:read"],
     }
-
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        if not super().has_permission(request, view):
-            return False
-        # The token's scopes, here, and the member's scopes, in `get_allowed_scopes`, must
-        # both allow non-telemetry data.
-        if request.auth is None or not self.reads_non_telemetry(request):
-            return True
-        if not ISSUE_DATA_SCOPES.isdisjoint(request.auth.get_scopes()):
-            return True
-        setattr(request, INSUFFICIENT_SCOPE_ATTR, set(ISSUE_DATA_SCOPES))
-        return False
-
-    def get_allowed_scopes(
-        self,
-        request: Request,
-        organization: Organization | RpcOrganization | RpcUserOrganizationContext,
-    ) -> set[str]:
-        allowed_scopes = super().get_allowed_scopes(request, organization)
-        if self.reads_non_telemetry(request):
-            allowed_scopes.discard("telemetry:read")
-        return allowed_scopes
-
-    def reads_non_telemetry(self, request: Request) -> bool:
-        """Whether the request asks for data that telemetry:read doesn't cover."""
-        return request.GET.get("dataset") in ISSUE_DATASETS
-
-
-# Tag datasets that are telemetry: errors, and errors with transactions.
-TELEMETRY_TAG_DATASETS = frozenset({"events", "discover"})
-
-
-class OrganizationTagsPermission(OrganizationTelemetryPermission):
-    """For the org tag endpoints. They take any Snuba dataset, so telemetry:read covers only
-    the telemetry ones, and every other dataset still needs an org scope.
-
-    Errors aren't on EAP yet, so `/tags/` is still where their search keys come from.
-    """
-
-    def reads_non_telemetry(self, request: Request) -> bool:
-        dataset = request.GET.get("dataset")
-        if dataset is None:
-            # Tag values read replays for includeReplays when no dataset is set.
-            return request.GET.get("includeReplays") == "1"
-        return dataset not in TELEMETRY_TAG_DATASETS
 
 
 # These are based on ProjectReleasePermission

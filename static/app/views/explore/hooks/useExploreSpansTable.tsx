@@ -24,7 +24,7 @@ interface UseExploreSpansTableOptions {
 }
 
 interface UseExploreSpansTableImpOptions extends UseExploreSpansTableOptions {
-  cursor?: string;
+  cursor: string;
 }
 
 export interface SpansTableResult {
@@ -134,7 +134,7 @@ export function useExploreSpansTable({
   const spansTableResult = useProgressiveQuery<typeof useExploreSpansTableImp>({
     queryHookImplementation: useExploreSpansTableImp, // oxlint-disable-line react/hooks -- useProgressiveQuery takes the query hook as a value and calls it per accuracy tier.
     queryHookArgs: {
-      cursor: visibleSamples ? '' : undefined,
+      cursor: visibleSamples ? '' : cursor,
       enabled: enabled && querySpeedReady,
       limit,
       query: constrainedQuery,

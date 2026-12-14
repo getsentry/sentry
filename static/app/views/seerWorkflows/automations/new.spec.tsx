@@ -8,9 +8,7 @@ import {ProjectsStore} from 'sentry/stores/projectsStore';
 import NewAutomationPage from './new';
 
 describe('NewAutomationPage', () => {
-  const organization = OrganizationFixture({
-    features: ['seer-automations', 'service-accounts'],
-  });
+  const organization = OrganizationFixture({features: ['seer-automations']});
   const pathname = '/organizations/org-slug/seer/automations/new/';
   const metricSubtitle =
     'Connect metric monitors so Seer can investigate what caused a breach.';
@@ -18,6 +16,10 @@ describe('NewAutomationPage', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/`,
+      body: [],
+    });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/detectors/`,
       body: [],

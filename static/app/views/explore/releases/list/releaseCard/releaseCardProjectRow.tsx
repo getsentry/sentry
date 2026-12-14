@@ -1,4 +1,3 @@
-import LazyLoad from 'react-lazyload';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconFire} from '@sentry/icons/fire';
 import {IconWarning} from '@sentry/icons/warning';
@@ -17,6 +16,7 @@ import {GuideAnchor} from 'sentry/components/assistant/guideAnchor';
 import {MiniBarChart} from 'sentry/components/charts/miniBarChart';
 import {Count} from 'sentry/components/count';
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
+import {LazyRender} from 'sentry/components/lazyRender';
 import {NotAvailable} from 'sentry/components/notAvailable';
 import {extractSelectionParameters} from 'sentry/components/pageFilters/parse';
 import {Placeholder} from 'sentry/components/placeholder';
@@ -144,7 +144,7 @@ export function ReleaseCardProjectRow({
             minWidth="0"
           >
             <Text tabular>{adoption ? Math.round(adoption) : '0'}%</Text>
-            <LazyLoad debounce={50} height={20}>
+            <LazyRender containerHeight={20}>
               <MiniBarChart
                 series={timeSeries}
                 height={20}
@@ -165,7 +165,7 @@ export function ReleaseCardProjectRow({
                   theme.tokens.dataviz.semantic.other,
                 ]}
               />
-            </LazyLoad>
+            </LazyRender>
           </Grid>
         )}
       </Table.RowCell>

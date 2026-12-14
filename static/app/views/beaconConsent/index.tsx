@@ -18,6 +18,7 @@ const defaultValues: z.infer<typeof schema> = {beacon: {record_cpu_ram_usage: 't
 
 type Props = {onSubmitSuccess?: () => void};
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function BeaconConsent({onSubmitSuccess}: Props) {
   const mutation = useMutation({
     mutationFn: (data: z.infer<typeof schema>) =>

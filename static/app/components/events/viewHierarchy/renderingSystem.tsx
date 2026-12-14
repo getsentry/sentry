@@ -41,6 +41,6 @@ const Container = styled('div')`
   z-index: 1;
 
   img {
-    border-radius: 4px 0 0 4px;
+    border-radius: ${p => p.theme.radius.xs} 0 0 ${p => p.theme.radius.xs};
   }
 `;

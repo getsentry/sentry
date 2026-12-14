@@ -14,23 +14,21 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useTeams} from 'sentry/utils/useTeams';
-import type {useCreateNotificationAction} from 'sentry/views/projectInstall/issueAlertNotificationOptions';
-import type {RequestDataFragment} from 'sentry/views/projectInstall/issueAlertOptions';
-import type {NotificationSelection} from 'sentry/views/projectInstall/messagingIntegrationTypes';
 
 import {linkProjectToRepository} from './linkProjectToRepository';
-import type {CreatedProject} from './scmMessagingSetup';
 import {getScmDefaultProjectName} from './scmProjectName';
 
-type GetIntegrationAction = ReturnType<
-  typeof useCreateNotificationAction
->['getIntegrationAction'];
+/**
+ * The project created by this onboarding session. Sessions written while the
+ * messaging experiment ran can also carry `messagingSelection`; it is ignored.
+ */
+export type CreatedProject = {slug: string};
 
 export interface ScmProjectCreationResult {
   project: Project;
   /**
    * True when an already-created project was reused (back-nav with an
-   * unchanged platform and destination) instead of creating a new one.
+   * unchanged platform) instead of creating a new one.
    */
   reused: boolean;
   workflowIds: string[];
@@ -39,9 +37,8 @@ export interface ScmProjectCreationResult {
 
 interface UseScmProjectCreationOptions {
   /**
-   * The project created earlier in this onboarding session, with the
-   * messaging destination it was created for. Drives the reuse-on-back check.
-   * Persisted via onCreatedProjectChange.
+   * The project created earlier in this onboarding session. Drives the
+   * reuse-on-back check. Persisted via onCreatedProjectChange.
    */
   createdProject: CreatedProject | undefined;
   /**
@@ -64,32 +61,11 @@ interface CreateOrReuseProjectOptions {
    */
   onSuccess: (result: ScmProjectCreationResult) => void;
   platform: OnboardingSelectedSDK;
-  /**
-   * Alert rules to create alongside the project. Defaults to the server-side
-   * default (email) rules only.
-   */
-  alertRuleConfig?: Partial<RequestDataFragment>;
-  /**
-   * Returns the selected messaging-integration action, if one is configured.
-   * Defaults to a no-op (email-only creation).
-   */
-  getIntegrationAction?: GetIntegrationAction;
-  /**
-   * The messaging destination this submission would create a workflow for;
-   * undefined for an email-only submission (Set up later). Compared against
-   * the created project's destination on reuse: "Set up later" means "change
-   * nothing now", so undefined never abandons a created project.
-   */
-  stagedSelection?: NotificationSelection;
 }
 
-const noopIntegrationAction: GetIntegrationAction = () => {};
-
 /**
- * Shared project + alert-rule creation for the SCM onboarding flow. Both
- * experiment branches call this from their respective creation boundaries:
- * control after platform/features, treatment on the messaging step's final
- * Continue / Set up later.
+ * Project + default alert-rule creation for the SCM onboarding flow, called
+ * when the user continues from the platform/features step.
  *
  * Owns the onboarding-specific concerns around useCreateProjectAndRules:
  * synchronous duplicate-submit protection, reuse of an unchanged project on
@@ -118,9 +94,6 @@ export function useScmProjectCreation({
   const createOrReuseProject = useCallback(
     async ({
       platform,
-      alertRuleConfig,
-      getIntegrationAction,
-      stagedSelection,
       onSuccess,
     }: CreateOrReuseProjectOptions): Promise<ScmProjectCreationResult | undefined> => {
       if (isCreatingRef.current) {
@@ -128,20 +101,13 @@ export function useScmProjectCreation({
       }
 
       // Reuse the project created earlier in this session (e.g. the user went
-      // back after it received its first event) when nothing that shaped it
-      // changed: the same platform and, for a submission that stages a
-      // destination, the same destination it was created for. Any other
-      // change abandons the old project and creates a new one, matching the
-      // unchanged-return check in useScmProjectDetails.
+      // back after it received its first event) when its platform is
+      // unchanged. A platform change abandons the old project and creates a
+      // new one, matching the unchanged-return check in useScmProjectDetails.
       const existingProject = createdProject
         ? projects.find(p => p.slug === createdProject.slug)
         : undefined;
-      if (
-        createdProject &&
-        existingProject?.platform === platform.key &&
-        (stagedSelection === undefined ||
-          isSameSelection(stagedSelection, createdProject.messagingSelection))
-      ) {
+      if (existingProject && existingProject.platform === platform.key) {
         const result: ScmProjectCreationResult = {
           project: existingProject,
           reused: true,
@@ -167,8 +133,8 @@ export function useScmProjectCreation({
             }),
             platform,
             team: firstAdminTeam?.slug,
-            alertRuleConfig: alertRuleConfig ?? {defaultRules: true},
-            getIntegrationAction: getIntegrationAction ?? noopIntegrationAction,
+            alertRuleConfig: {defaultRules: true},
+            getIntegrationAction: () => {},
           })
           .catch(error => {
             toast.error(t('Failed to create project'));
@@ -179,13 +145,9 @@ export function useScmProjectCreation({
           return undefined;
         }
 
-        // Slug and destination in one update, before the linking await below:
-        // a reload during linking restores both together, so the reuse check
-        // can never see a slug without its destination.
-        onCreatedProjectChange({
-          slug: creation.project.slug,
-          messagingSelection: stagedSelection,
-        });
+        // Before the linking await below, so a reload during linking still
+        // finds the project for the reuse check.
+        onCreatedProjectChange({slug: creation.project.slug});
 
         // Recorded before the best-effort repository link: the project and its
         // rules exist at this point whatever linking does.
@@ -229,18 +191,4 @@ export function useScmProjectCreation({
   );
 
   return {createOrReuseProject, isCreating, isDataPending};
-}
-
-function isSameSelection(
-  staged: NotificationSelection,
-  saved: NotificationSelection | undefined
-) {
-  if (!saved) {
-    return false;
-  }
-  return (
-    staged.provider === saved.provider &&
-    staged.integrationId === saved.integrationId &&
-    staged.channel === saved.channel
-  );
 }

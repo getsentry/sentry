@@ -39,7 +39,6 @@ import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {OnDemandBudgetMode, PlanName} from 'getsentry/types';
 import type {
   BillingConfig,
-  CheckoutAddOns,
   EventBucket,
   Invoice,
   OnDemandBudgets,
@@ -260,7 +259,7 @@ function AMCheckoutContent(props: Props) {
 
   const getValidData = useCallback(
     (plan: Plan, data: Omit<CheckoutFormData, 'plan'>): CheckoutFormData => {
-      const {onDemandMaxSpend, onDemandBudget, addOns} = data;
+      const {onDemandMaxSpend, onDemandBudget} = data;
 
       // Verify next plan data volumes before updating form data
       // finds the approximate bucket if event level does not exist
@@ -302,7 +301,6 @@ function AMCheckoutContent(props: Props) {
         onDemandMaxSpend: newOnDemandMaxSpend,
         onDemandBudget: newOnDemandBudget,
         reserved: nextReserved,
-        addOns,
       };
     },
     [organization, subscription]
@@ -367,18 +365,6 @@ function AMCheckoutContent(props: Props) {
         reserved: {...config.defaultReserved, ...reservedOverlapping},
         ...(onDemandMaxSpend > 0 && {onDemandMaxSpend}),
         onDemandBudget: parseOnDemandBudgetsFromSubscription(subscription),
-        addOns: Object.values(subscription.addOns ?? {})
-          .filter(
-            // only populate add-ons that are launched
-            addOn => addOn.isAvailable
-          )
-          .reduce<CheckoutAddOns>((acc, addOn) => {
-            acc[addOn.apiName] = {
-              // don't prepopulate add-ons from trial state
-              enabled: addOn.enabled && !subscription.onTrialPlan,
-            };
-            return acc;
-          }, {}),
       };
 
       if (isNewPayingCustomer(subscription, organization)) {
@@ -610,12 +596,18 @@ function AMCheckoutContent(props: Props) {
       : getPlan(formData.plan);
 
     return (
-      <Grid columns="1fr" rows="max-content 1fr" minHeight="100vh" background="primary">
+      <Grid columns="1fr" rows="max-content 1fr" minHeight="100vh" background="secondary">
         <SentryDocumentTitle
           title={t('Checkout Completed')}
           orgSlug={organization.slug}
         />
-        <Flex width="100%" justify="center" borderBottomColor="primary">
+        <Flex
+          as="header"
+          width="100%"
+          justify="center"
+          background="primary"
+          borderBottomColor="primary"
+        >
           <Flex width="100%" justify="start" padding="2xl" maxWidth="1440px">
             <LogoSentry />
           </Flex>
@@ -669,7 +661,6 @@ function AMCheckoutContent(props: Props) {
         top={{zero: 'auto', '2xl': '6.25rem'}}
         borderTopColor={{zero: 'primary', '2xl': 'none'}}
         padding={{zero: '0 2xl', '2xl': '0 2xl 3xl 3xl'}}
-        background={{zero: 'secondary', '2xl': 'primary'}}
       >
         <Stack gap="xl" padding={{zero: '2xl 0', '2xl': '0'}}>
           <Cart
@@ -744,7 +735,7 @@ function AMCheckoutContent(props: Props) {
   );
 
   return (
-    <Stack width="100%" background="primary" justify="center" align="center">
+    <Stack width="100%" background="secondary" justify="center" align="center">
       <SentryDocumentTitle title={t('Change Subscription')} orgSlug={organization.slug} />
       {isOnSponsoredPartnerPlan && (
         <Alert.Container>

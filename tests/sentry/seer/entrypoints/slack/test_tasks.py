@@ -349,6 +349,14 @@ class ProcessMentionForSlackTest(TestCase):
         assert on_page_context == (
             "This Slack thread is about Seer investigation 7\n\n<@U0BOT>: Checkout is slow"
         )
+        with self.feature("organizations:seer-slack-turn-queue"):
+            self._run_task(thread_ts="1234567890.000001")
+            mock_investigation_context.return_value = None
+            self._run_task(thread_ts="1234567890.000001")
+
+        assert [
+            call.kwargs["enable_turn_queue"] for call in mock_operator.trigger_agent.call_args_list
+        ] == [False, True, False]
 
     @patch("sentry.seer.entrypoints.slack.tasks.SeerAgentOperator")
     @patch("sentry.seer.entrypoints.slack.tasks.SlackAgentEntrypoint")

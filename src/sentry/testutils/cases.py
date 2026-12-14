@@ -11,7 +11,7 @@ from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from io import BytesIO
-from typing import TYPE_CHECKING, Any, Literal, Protocol, TypedDict, cast
+from typing import TYPE_CHECKING, Any, Protocol, TypedDict, cast
 from unittest import TestLoader, mock
 from urllib.parse import urlencode
 from uuid import UUID, uuid4
@@ -131,6 +131,7 @@ from sentry.organizations.services.organization.serial import serialize_rpc_orga
 from sentry.replays.lib.event_linking import transform_event_for_linking_payload
 from sentry.replays.models import ReplayRecordingSegment
 from sentry.rules.actions.base import EventAction
+from sentry.search.eap.trace_metrics.types import TraceMetricType
 from sentry.sentry_metrics import indexer
 from sentry.sentry_metrics.aggregation_option_registry import AggregationOption
 from sentry.sentry_metrics.use_case_id_registry import UseCaseID
@@ -3439,7 +3440,7 @@ class TraceMetricsTestCase(BaseTestCase, TraceItemTestCase):
         self,
         metric_name: str,
         metric_value: float,
-        metric_type: Literal["counter", "distribution", "gauge"],
+        metric_type: TraceMetricType,
         metric_unit: str | None = None,
         organization: Organization | None = None,
         project: Project | None = None,

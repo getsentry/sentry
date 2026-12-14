@@ -19,7 +19,7 @@ import {resetMockDate, setMockDate} from 'sentry-test/utils';
 
 import {PAYG_BUSINESS_DEFAULT} from 'getsentry/constants';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
-import {AddOnCategory, OnDemandBudgetMode, type Subscription} from 'getsentry/types';
+import {OnDemandBudgetMode, type Subscription} from 'getsentry/types';
 import {AMCheckout} from 'getsentry/views/amCheckout/';
 import {Cart} from 'getsentry/views/amCheckout/components/cart';
 import {type CheckoutFormData} from 'getsentry/views/amCheckout/types';
@@ -105,11 +105,6 @@ describe('Cart', () => {
       reserved: {...defaultFormData.reserved, attachments: 25},
       onDemandBudget: {budgetMode: OnDemandBudgetMode.SHARED, sharedMaxBudget: 50_00},
       onDemandMaxSpend: 50_00,
-      // this would not happen IRL, but for testing purposes we can add both add-ons
-      addOns: {
-        [AddOnCategory.LEGACY_SEER]: {enabled: true},
-        [AddOnCategory.SEER]: {enabled: true},
-      },
     };
 
     render(
@@ -132,14 +127,6 @@ describe('Cart', () => {
     // PAYG-only categories are also shown for paid plans
     expect(planItem).toHaveTextContent('Continuous profile hours');
     expect(planItem).toHaveTextContent('Available');
-
-    const legacySeerItem = screen.getByTestId('summary-item-product-legacySeer');
-    expect(legacySeerItem).toHaveTextContent('Seer');
-    expect(legacySeerItem).toHaveTextContent('$216/yr');
-
-    const seerItem = screen.getByTestId('summary-item-product-seer');
-    expect(seerItem).toHaveTextContent('Seer');
-    expect(seerItem).toHaveTextContent('Variable cost');
 
     const spendCapItem = screen.getByTestId('summary-item-spend-limit');
     expect(spendCapItem).toHaveTextContent('up to $50/mo');
@@ -481,7 +468,6 @@ describe('Cart', () => {
       reserved: {...defaultFormData.reserved, attachments: 25, spans: 20_000_000},
       onDemandMaxSpend: 1_00,
       onDemandBudget: {budgetMode: OnDemandBudgetMode.SHARED, sharedMaxBudget: 1_00},
-      addOns: {[AddOnCategory.LEGACY_SEER]: {enabled: true}},
     };
 
     render(

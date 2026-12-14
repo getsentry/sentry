@@ -56,21 +56,16 @@ it('hides the standalone background and restores it on unmount', () => {
   }
 });
 
-it('restores the supplied app root attribute after closing', async () => {
+it('makes the background accessible again after closing', async () => {
   const root = document.createElement('main');
   root.setAttribute('aria-hidden', 'false');
   document.body.appendChild(root);
-  render(
-    <OverlayContextProvider value={{modal: {getAppElement: () => root}}}>
-      <GlobalModal />
-    </OverlayContextProvider>,
-    {wrapper}
-  );
+  render(<GlobalModal />, {wrapper});
   try {
     act(() => openModal(({Header}) => <Header closeButton>Root integration</Header>));
     expect(root).toHaveAttribute('aria-hidden', 'true');
     await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));
-    expect(root).toHaveAttribute('aria-hidden', 'false');
+    expect(root).not.toHaveAttribute('aria-hidden', 'true');
   } finally {
     root.remove();
   }

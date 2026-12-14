@@ -367,19 +367,17 @@ export function Chart({
     }
     let deDupedParams = params;
     if (Array.isArray(params)) {
-      const uniqueSeries = new Set<string>();
+      const uniqueSeries = new Set<string | undefined>();
       deDupedParams = params.filter(param => {
         // Filter null values from tooltip
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+        // @ts-expect-error ECharts types `value` too loosely to index
         if (param.value[1] === null) {
           return false;
         }
 
-        // @ts-expect-error TS(2345): Argument of type 'string | undefined' is not assig... Remove this comment to see the full error message
         if (uniqueSeries.has(param.seriesName)) {
           return false;
         }
-        // @ts-expect-error TS(2345): Argument of type 'string | undefined' is not assig... Remove this comment to see the full error message
         uniqueSeries.add(param.seriesName);
         return true;
       });

@@ -1,7 +1,7 @@
 from typing import Annotated, NotRequired, TypedDict
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 from django.db.models import Q
 from drf_spectacular.utils import extend_schema
 from rest_framework.request import Request

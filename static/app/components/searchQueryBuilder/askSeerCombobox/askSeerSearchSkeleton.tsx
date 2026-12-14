@@ -57,7 +57,7 @@ const SkeletonLine = styled('div')<{width: string}>`
   height: 16px;
   width: ${p => p.width};
   background: ${p => p.theme.tokens.background.transparent.accent.muted};
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
   animation: pulse 1.5s ease-in-out infinite;
 
   @keyframes pulse {

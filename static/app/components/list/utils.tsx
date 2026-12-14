@@ -32,7 +32,7 @@ const numericStyle = (theme: Theme, {isSolid = false}: Options) => css`
       justify-content: center;
       text-align: center;
       left: 0;
-      line-height: 1;
+      line-height: ${theme.font.lineHeight.compressed};
       ${
         isSolid
           ? css`

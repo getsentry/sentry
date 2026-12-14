@@ -6,11 +6,11 @@ import math
 import statistics
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from itertools import chain, pairwise
 from typing import TYPE_CHECKING, Literal, Protocol
 
-from sentry.anomaly_detection.contracts import Episode, Metric, SeriesKey, Signal
+from sentry.anomaly_detection.contracts import Episode, Metric, Minute, SeriesKey, Signal
 from sentry.anomaly_detection.correlation import call_graph
 from sentry.anomaly_detection.correlation.call_graph import CallDirection
 from sentry.anomaly_detection.correlation.footprint import (
@@ -66,13 +66,13 @@ class _Evidence(Protocol):
     def cfg(self) -> CorrelatorConfig: ...
 
     @property
-    def series(self) -> Mapping[SeriesKey, Mapping[datetime, float | None]]: ...
+    def series(self) -> Mapping[SeriesKey, Mapping[Minute, float | None]]: ...
 
     @property
     def shared(self) -> SharedDependencies: ...
 
     def footprint(
-        self, member: MemberState, observation_minute: datetime, /
+        self, member: MemberState, observation_minute: Minute, /
     ) -> TraceFootprint | None: ...
 
     def direction(
@@ -115,7 +115,7 @@ class Link:
 
 def link(
     evidence: _Evidence,
-    observation_minute: datetime,
+    observation_minute: Minute,
     incoming_member: MemberState,
     existing_member: MemberState,
 ) -> Link | None:
@@ -128,7 +128,7 @@ def link(
     falling through to weaker evidence.
     """
     incoming, existing = incoming_member.episode, existing_member.episode
-    incoming_key, existing_key = incoming.key, existing.key
+    incoming_key, existing_key = incoming.series_key, existing.series_key
     incoming_onset, existing_onset = onset(incoming), onset(existing)
     onset_gap = abs(incoming_onset - existing_onset)
     cfg = evidence.cfg
@@ -166,7 +166,7 @@ def link(
         footprint = evidence.footprint(service_wide_member, observation_minute)
         # A missing or deferred footprint isn't evidence of absence; fall back to timing.
         if footprint is not None:
-            stats = footprint.touches(slice_member.episode.key, cfg.min_trace_share)
+            stats = footprint.touches(slice_member.episode.series_key, cfg.min_trace_share)
             if stats and overlaps(incoming, existing, tolerance):
                 return Link(
                     existing_member,
@@ -289,7 +289,7 @@ def link(
 
 def _trace_share(
     evidence: _Evidence,
-    observation_minute: datetime,
+    observation_minute: Minute,
     incoming_member: MemberState,
     existing_member: MemberState,
     *,
@@ -300,11 +300,12 @@ def _trace_share(
         footprint = evidence.footprint(source, observation_minute)
         if footprint is None:
             continue
-        if is_service_wide(target.episode.key) and not (
-            failure_pair and _error_path(source.episode.key, target.episode.key, footprint)
+        if is_service_wide(target.episode.series_key) and not (
+            failure_pair
+            and _error_path(source.episode.series_key, target.episode.series_key, footprint)
         ):
             continue
-        if stats := footprint.touches(target.episode.key, evidence.cfg.min_trace_share):
+        if stats := footprint.touches(target.episode.series_key, evidence.cfg.min_trace_share):
             trace_shares.append(stats.trace_share)
     return max(trace_shares, default=None)
 
@@ -324,7 +325,7 @@ def is_restart(episode: Episode, member: MemberState, tolerance: timedelta) -> b
     """Whether `episode` resumes `member`'s series within `tolerance` after it ended."""
     end = member.episode.ended_at
     return (
-        episode.key == member.episode.key
+        episode.series_key == member.episode.series_key
         and member.closed_at is not None
         and end is not None
         and timedelta() <= episode.start - end <= tolerance
@@ -332,20 +333,23 @@ def is_restart(episode: Episode, member: MemberState, tolerance: timedelta) -> b
 
 
 def is_downstream_support(
-    evidence: _Evidence, t: datetime, source: MemberState, routine: Episode
+    evidence: _Evidence, t: Minute, source: MemberState, routine: Episode
 ) -> bool:
     episode = source.episode
     tolerance = evidence.cfg.tolerance
-    if abs(routine.start - onset(episode)) > tolerance or is_service_wide(routine.key):
+    if abs(routine.start - onset(episode)) > tolerance or is_service_wide(routine.series_key):
         return False
     footprint = evidence.footprint(source, t)
-    stats = footprint.touches(routine.key, evidence.cfg.min_trace_share) if footprint else None
+    stats = (
+        footprint.touches(routine.series_key, evidence.cfg.min_trace_share) if footprint else None
+    )
     if (
         not stats
-        or evidence.direction(episode.key, routine.key, (footprint,)) != CallDirection.DOWNSTREAM
+        or evidence.direction(episode.series_key, routine.series_key, (footprint,))
+        != CallDirection.DOWNSTREAM
     ):
         return False
-    if routine.key.metric == Metric.P95_DURATION and (
+    if routine.series_key.metric == Metric.P95_DURATION and (
         stats.p95_ms is None
         or not routine.expected
         or stats.p95_ms < _ROUTINE_SLOW_RATIO * routine.expected
@@ -355,9 +359,9 @@ def is_downstream_support(
 
 
 def _movement_correlation(
-    series: Mapping[SeriesKey, Mapping[datetime, float | None]],
+    series: Mapping[SeriesKey, Mapping[Minute, float | None]],
     min_overlap: timedelta,
-    observation_minute: datetime,
+    observation_minute: Minute,
     incoming_member: MemberState,
     existing_member: MemberState,
     *,
@@ -374,8 +378,8 @@ def _movement_correlation(
     )
     if overlap_end - overlap_start < min_overlap:
         return None
-    incoming_series = series.get(incoming.key)
-    existing_series = series.get(existing.key)
+    incoming_series = series.get(incoming.series_key)
+    existing_series = series.get(existing.series_key)
     if not incoming_series or not existing_series:
         return None
     paired_bins = zip(
@@ -407,12 +411,12 @@ def _error_path(source: SeriesKey, target: SeriesKey, footprint: TraceFootprint)
     return callee in call_graph.CallGraph(footprint.edges).services_called_by(caller)
 
 
-def onset(episode: Episode) -> datetime:
+def onset(episode: Episode) -> Minute:
     return episode.unusual_since or episode.start
 
 
 def worsened_near(
-    episode: Episode, at: datetime, tolerance: timedelta, observation_minute: datetime
+    episode: Episode, at: Minute, tolerance: timedelta, observation_minute: Minute
 ) -> bool:
     """Whether `episode` became unusual or escalated within `tolerance` of `at`, as seen at
     `observation_minute`."""
@@ -425,7 +429,7 @@ def worsened_near(
     )
 
 
-def _last_onset(episode: Episode, cutoff: datetime, observation_minute: datetime) -> datetime:
+def _last_onset(episode: Episode, cutoff: Minute, observation_minute: Minute) -> Minute:
     onsets = chain((episode.start, onset(episode)), (when for when, _ in episode.escalations))
     return max(
         (when for when in onsets if when <= min(cutoff, observation_minute)), default=episode.start
@@ -453,9 +457,9 @@ def shared_detail(evidence: SharedDependencyEvidence) -> str:
 
 
 def _binned_log_medians(
-    series: Mapping[datetime, float | None],
-    start: datetime,
-    end: datetime,
+    series: Mapping[Minute, float | None],
+    start: Minute,
+    end: Minute,
     failure_family: bool,
 ) -> Iterable[float | None]:
     offset = _FAILURE_SHARE_LOG_OFFSET if failure_family else _LOG_OFFSET

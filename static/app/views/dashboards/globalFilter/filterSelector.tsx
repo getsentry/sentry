@@ -4,7 +4,6 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {keepPreviousData, useQuery} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
-import xor from 'lodash/xor';
 
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {
@@ -13,8 +12,10 @@ import {
   type SelectOption,
 } from '@sentry/scraps/compactSelect';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -58,6 +59,7 @@ import {FILTER_SELECTOR_TOOLTIP_MAX_WIDTH} from './settings';
 import {
   buildNoValueFilterQuery,
   deriveFilterState,
+  getFieldDefinitionForDataset,
   getFilterToken,
   NO_VALUE_SENTINEL,
   NO_VALUE_SUPPORTED_OPERATORS,
@@ -423,7 +425,8 @@ export function FilterSelector({
 
   const {dispatch} = stagedSelect;
   const hasStagedChanges =
-    xor(stagedSelect.value, activeFilterValues).length > 0 || hasOperatorChanges;
+    new Set(stagedSelect.value).symmetricDifference(new Set(activeFilterValues)).size >
+      0 || hasOperatorChanges;
 
   const loadingFooter = isFetching ? (
     <Flex justify="center" padding="xs">
@@ -446,11 +449,7 @@ export function FilterSelector({
           setStagedFilterValues([]);
         }}
         menuFooter={loadingFooter}
-        menuTitle={
-          <MenuTitleWrapper>
-            {t('%s Filter', getDatasetLabel(globalFilter.dataset))}
-          </MenuTitleWrapper>
-        }
+        menuTitle={<FilterSelectorMenuTitle globalFilter={globalFilter} />}
         menuHeaderTrailingItems={({closeOverlay}) => (
           <Flex gap="lg">
             {activeFilterValues.length > 0 && (
@@ -538,16 +537,7 @@ export function FilterSelector({
               usePortal
               trigger={(triggerProps, isOpen) => (
                 <WildcardButton gap="xs" align="center">
-                  <Tooltip
-                    title={prettifyTagKey(globalFilter.tag.key)}
-                    maxWidth={FILTER_SELECTOR_TOOLTIP_MAX_WIDTH}
-                    showOnlyOnOverflow
-                    skipWrapper
-                  >
-                    <FilterValueTruncated>
-                      {prettifyTagKey(globalFilter.tag.key)}
-                    </FilterValueTruncated>
-                  </Tooltip>
+                  <FilterKeyLabel globalFilter={globalFilter} />
                   <OverlayTrigger.Button
                     showChevron={false}
                     {...triggerProps}
@@ -626,6 +616,41 @@ const translateKnownFilterOptions = (
   }
   return options;
 };
+
+export function FilterSelectorMenuTitle({globalFilter}: {globalFilter: GlobalFilter}) {
+  return (
+    <MenuTitleWrapper>
+      <Flex gap="sm" align="center">
+        <Text variant="muted" bold={false}>
+          {getDatasetLabel(globalFilter.dataset)}
+        </Text>
+        <FilterKeyLabel globalFilter={globalFilter} />
+      </Flex>
+    </MenuTitleWrapper>
+  );
+}
+
+function FilterKeyLabel({globalFilter}: {globalFilter: GlobalFilter}) {
+  const key = prettifyTagKey(globalFilter.tag.key);
+  const description = getFieldDefinitionForDataset(
+    globalFilter.tag,
+    globalFilter.dataset
+  )?.desc;
+
+  return (
+    <Flex gap="xs" align="center">
+      <Tooltip
+        title={key}
+        maxWidth={FILTER_SELECTOR_TOOLTIP_MAX_WIDTH}
+        showOnlyOnOverflow
+        skipWrapper
+      >
+        <FilterValueTruncated>{key}</FilterValueTruncated>
+      </Tooltip>
+      {description && <InfoTip size="xs" title={description} />}
+    </Flex>
+  );
+}
 
 export const MenuTitleWrapper = styled('span')`
   display: inline-block;

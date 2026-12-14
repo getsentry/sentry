@@ -57,7 +57,7 @@ const Row = styled('div')<{variant: KeyValueTableVariant; tone?: KeyValueRowTone
   column-gap: ${p => p.theme.space.lg};
   padding: ${p => (p.variant === 'label' ? p.theme.space.sm : p.theme.space['2xs'])}
     ${p => p.theme.space.sm};
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
   ${toneStyles};
 
   &:focus-within {
