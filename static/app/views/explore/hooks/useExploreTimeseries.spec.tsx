@@ -57,6 +57,29 @@ describe('useExploreTimeseries', () => {
     expect(request.mock.lastCall![1].query).not.toHaveProperty('transformations[2]');
   });
 
+  it('keeps the same data between renders until the response changes', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: [{...TimeSeriesFixture(), yAxis: 'count(span.duration)'}]},
+    });
+    const {result, rerender} = renderHookWithProviders(
+      () => useExploreTimeseries({query: '', enabled: true}),
+      {
+        organization: OrganizationFixture({
+          features: ['explore-interpolation-and-smoothing'],
+        }),
+        additionalWrapper: Wrapper,
+      }
+    );
+
+    await waitFor(() => expect(result.current.result.isFetched).toBe(true));
+    const data = result.current.result.data;
+
+    rerender();
+
+    expect(result.current.result.data).toBe(data);
+  });
+
   it('triggers the high accuracy request when there is no data and a partial scan', async () => {
     const mockTimeSeries = TimeSeriesFixture();
 

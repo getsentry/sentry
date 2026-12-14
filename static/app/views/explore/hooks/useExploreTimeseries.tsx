@@ -73,8 +73,19 @@ export const useExploreTimeseries = ({
 function useExploreTimeseriesImpl({
   enabled,
   query,
-  queryExtras,
+  queryExtras = {},
 }: UseExploreTimeseriesOptions): UseExploreTimeseriesResults {
+  // useProgressiveQuery builds a new queryExtras object on every render, so the
+  // options below depend on its values. Otherwise the returned data would change
+  // identity on every render.
+  const {
+    caseInsensitive,
+    disableAggregateExtrapolation,
+    logQuery,
+    metricQuery,
+    samplingMode,
+    spanQuery,
+  } = queryExtras;
   const organization = useOrganization();
   const transformationsEnabled = organization.features.includes(
     'explore-interpolation-and-smoothing'
@@ -126,6 +137,15 @@ function useExploreTimeseriesImpl({
 
   const options = useMemo(() => {
     const search = new MutableSearch(query);
+    // Fails to compile when RPCQueryExtras gains a key that is not passed on.
+    const extras = {
+      caseInsensitive,
+      disableAggregateExtrapolation,
+      logQuery,
+      metricQuery,
+      samplingMode,
+      spanQuery,
+    } satisfies Record<keyof RPCQueryExtras, unknown>;
 
     return {
       search,
@@ -140,16 +160,21 @@ function useExploreTimeseriesImpl({
       // Skip only when every series failed an `_if` filter. Invalid equations still
       // query with DEFAULT_VISUALIZATION as a fallback (prior behavior).
       enabled: enabled && !skippedForInvalidConditionalFilter,
-      ...queryExtras,
+      ...extras,
     };
   }, [
+    caseInsensitive,
+    disableAggregateExtrapolation,
     enabled,
     fields,
     interval,
+    logQuery,
+    metricQuery,
     orderby,
     query,
-    queryExtras,
+    samplingMode,
     skippedForInvalidConditionalFilter,
+    spanQuery,
     topEvents,
     timeseriesQueries,
     transformationsEnabled,
