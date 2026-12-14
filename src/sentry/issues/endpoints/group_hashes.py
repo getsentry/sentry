@@ -41,11 +41,7 @@ from sentry.issues.merge_conflicts import (
     merge_conflict_checks_enabled,
     pending_fingerprints,
 )
-from sentry.issues.merge_tracking import (
-    create_unmerge_operation,
-    uses_resumable_merge,
-    uses_resumable_unmerge,
-)
+from sentry.issues.merge_tracking import create_unmerge_operation, uses_resumable_issue_operations
 from sentry.models.group import Group
 from sentry.models.grouphash import GroupHash
 from sentry.service_accounts.principal import ServiceAccountPrincipal
@@ -156,7 +152,7 @@ class GroupHashesEndpoint(GroupEndpoint):
         pending = (
             pending_fingerprints(group.project_id, group.id)
             if group.issue_category == GroupCategory.ERROR
-            and (uses_resumable_merge(group.project) or uses_resumable_unmerge(group.project))
+            and uses_resumable_issue_operations(group.project)
             else {}
         )
 
@@ -214,9 +210,11 @@ class GroupHashesEndpoint(GroupEndpoint):
         if not grouphash_ids:
             return Response()
 
-        if group.issue_category == GroupCategory.ERROR and merge_conflict_checks_enabled(
-            group.project
-        ):
+        use_resumable_worker = (
+            group.issue_category == GroupCategory.ERROR
+            and uses_resumable_issue_operations(group.project)
+        )
+        if use_resumable_worker and merge_conflict_checks_enabled(group.project):
             check_move_conflicts(group.project_id, [group.id], unmerge_source=group.id)
             hashes = set(grouphash_ids)
             check_unmerge_selection(group.project_id, group.id, hashes)
@@ -232,7 +230,7 @@ class GroupHashesEndpoint(GroupEndpoint):
             if not grouphashes:
                 return Response({"detail": "Already being unmerged"}, status=409)
 
-        if group.issue_category == GroupCategory.ERROR and uses_resumable_unmerge(group.project):
+        if use_resumable_worker:
             operation = create_unmerge_operation(group, grouphashes, get_creator_reference(request))
             try:
                 run_unmerge_operation.delay(group.project_id, operation.id)
