@@ -15,6 +15,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {useApi} from 'sentry/utils/useApi';
 import {useParams} from 'sentry/utils/useParams';
 
+import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
 import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
@@ -82,7 +83,12 @@ export function SentryAppDetails() {
         key: 'publish',
         name: 'Publish App',
         help: 'Publishes this Sentry App',
-        onAction: () => onUpdateMutation.mutate({status: 'published'}),
+        onAction: () =>
+          openAdminConfirmModal({
+            header: 'Publish App',
+            modalSpecificContent: 'Publishes this Sentry App',
+            onConfirm: () => onUpdateMutation.mutate({status: 'published'}),
+          }),
       };
       break;
     case 'published':
@@ -90,7 +96,12 @@ export function SentryAppDetails() {
         key: 'unpublish',
         name: 'Unpublish App',
         help: 'Unpublishes this Sentry App',
-        onAction: () => onUpdateMutation.mutate({status: 'unpublished'}),
+        onAction: () =>
+          openAdminConfirmModal({
+            header: 'Unpublish App',
+            modalSpecificContent: 'Unpublishes this Sentry App',
+            onConfirm: () => onUpdateMutation.mutate({status: 'unpublished'}),
+          }),
       };
       break;
     case 'internal':
@@ -103,20 +114,30 @@ export function SentryAppDetails() {
         key: 'enable',
         name: 'Enable App',
         help: 'Re-enables this Sentry App',
-        onAction: () => onUpdateMutation.mutate({isDisabled: false}),
+        onAction: () =>
+          openAdminConfirmModal({
+            header: 'Enable App',
+            modalSpecificContent: 'Re-enables this Sentry App',
+            onConfirm: () => onUpdateMutation.mutate({isDisabled: false}),
+          }),
       }
     : {
         key: 'disable',
         name: 'Disable App',
         help: 'Disables this Sentry App, blocking all API access and webhook delivery',
-        onAction: () => onUpdateMutation.mutate({isDisabled: true}),
+        onAction: () =>
+          openAdminConfirmModal({
+            header: 'Disable App',
+            modalSpecificContent:
+              'Disables this Sentry App, blocking all API access and webhook delivery',
+            onConfirm: () => onUpdateMutation.mutate({isDisabled: true}),
+          }),
       };
 
   const updateDetailsAction = {
     key: 'update-details',
     name: 'Update Details',
     help: 'Update the details of this Sentry App (e.g. popularity)',
-    skipConfirmModal: true,
     onAction: () =>
       openModal(deps => <SentryAppUpdateModal {...deps} sentryAppData={data} />),
   };

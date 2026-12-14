@@ -15,6 +15,7 @@ import {downloadFromHref} from 'sentry/utils/downloadFromHref';
 import {useApi} from 'sentry/utils/useApi';
 import {useParams} from 'sentry/utils/useParams';
 
+import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
 import {DetailsPage} from 'admin/components/detailsPage';
@@ -251,7 +252,12 @@ export function InvoiceDetails() {
             : invoice.isClosed
               ? 'Invoice is already closed'
               : 'Requires billing admin permission',
-          onAction: handleClose,
+          onAction: () =>
+            openAdminConfirmModal({
+              header: 'Close Invoice',
+              modalSpecificContent: 'Close this invoice and prevent charging it.',
+              onConfirm: handleClose,
+            }),
         },
 
         {
@@ -264,7 +270,12 @@ export function InvoiceDetails() {
             : invoice.isPaid
               ? 'Invoice is paid'
               : 'Requires billing admin permission',
-          onAction: handleRetry,
+          onAction: () =>
+            openAdminConfirmModal({
+              header: 'Retry Payment',
+              modalSpecificContent: 'Schedule to retry payment on this invoice.',
+              onConfirm: handleRetry,
+            }),
         },
 
         {
@@ -273,7 +284,6 @@ export function InvoiceDetails() {
           help: 'Download the invoice receipt as a PDF.',
           // Deliberately available for deleted organizations: the receipt is
           // rendered from billing records, which outlive the organization.
-          skipConfirmModal: true,
           onAction: handleDownloadPdf,
         },
       ]}

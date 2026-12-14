@@ -8,7 +8,6 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 
-import type {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 import {DropdownActions} from 'admin/components/dropdownActions';
 import {PageHeader} from 'admin/components/pageHeader';
 
@@ -19,16 +18,10 @@ export type ActionItem = {
    */
   name: string;
   /**
-   * Triggered when the action is confirmed
+   * Triggered as soon as the action is selected. Open a modal from here, such as
+   * `openAdminConfirmModal`, if the action needs confirming.
    */
-  onAction: (params: Record<string, any>) => void;
-  /**
-   * Aditional props for the openAdminConfirmModal call.
-   *
-   * Note that some defaults are provided to the openAdminConfirmModal and may
-   * be overriden in this object.
-   */
-  confirmModalOpts?: Omit<Parameters<typeof openAdminConfirmModal>[0], 'onConfirm'>;
+  onAction: () => void;
   /**
    * Is the action disabled?
    */
@@ -41,11 +34,6 @@ export type ActionItem = {
    * Help text under the action
    */
   help?: string;
-  /**
-   * Skips calling openAdminConfirmModal if set to true, onAction will be
-   * immediately triggered with no parameters.
-   */
-  skipConfirmModal?: boolean;
   /**
    * If set to false will hide the item from the menu
    */
