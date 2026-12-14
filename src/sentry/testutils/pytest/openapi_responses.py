@@ -3,15 +3,18 @@
 Opt in with ``SENTRY_OPENAPI_RESPONSE_CHECK=report`` (collect and summarize) or
 ``=strict`` (also fail a test that gets a mismatch the baseline doesn't list).
 
-Every response that goes through the Django test client is matched to a public
-operation by method and path. Paths and methods missing from the schema aren't
-public and are skipped. For a public operation the status must be one of the
+The schema is the internal spec (``make build-internal-api-docs``): the public
+operations, and the unpublished ones that declare a schema, which the frontend
+takes its types from. Every response that goes through the Django test client is
+matched to one of its operations by method and path. Paths and methods missing
+from it have no schema to check and are skipped. The status must be one of the
 documented ``responses`` (S036), and a JSON body must validate against that
-status's schema (S037).
+status's schema (S037). An unpublished operation only has its successful
+responses checked, since the frontend's types only describe those.
 
 The schema is generated from the code in a subprocess while the test workers
 start, so it's never stale. ``SENTRY_OPENAPI_SPEC`` points at an already built
-``openapi-spectacular.json`` instead.
+internal spec instead.
 
 Findings are keyed (rule, path, scope, key): the endpoint's source file, its
 class and method, and the status. That's the API guidelines signature, so the
@@ -51,6 +54,9 @@ REPORT_DIR = REPO_ROOT / ".artifacts/openapi-response-check"
 GENERATED_SPEC = REPORT_DIR / "openapi.json"
 GENERATION_FAILED = REPORT_DIR / "openapi.failed"
 BASELINE_PATH = REPO_ROOT / "tests/apidocs/openapi-response-baseline.json"
+# sentry.apidocs.hooks.PUBLISH_STATUS_EXTENSION, which this can't import before Django is set up
+PUBLISH_STATUS_EXTENSION = "x-sentry-publish-status"
+UNPUBLISHED_STATUSES = frozenset({"private", "experimental"})
 # S035 is taken by a flake8 rule
 UNDOCUMENTED_STATUS = "S036"
 BODY_MISMATCH = "S037"
@@ -77,6 +83,7 @@ class Operation:
     method: str
     operation_id: str
     responses: dict[str, Any]
+    published: bool = True
 
 
 @dataclasses.dataclass(frozen=True)
@@ -121,7 +128,13 @@ class SchemaIndex:
         routes: list[tuple[int, int, re.Pattern[str], dict[str, Operation]]] = []
         for template, item in spec["paths"].items():
             ops = {
-                method: Operation(template, method, op.get("operationId", ""), op["responses"])
+                method: Operation(
+                    template,
+                    method,
+                    op.get("operationId", ""),
+                    op["responses"],
+                    published=op.get(PUBLISH_STATUS_EXTENSION) not in UNPUBLISHED_STATUSES,
+                )
                 for method, op in item.items()
                 if method in HTTP_METHODS
             }
@@ -230,6 +243,8 @@ class Checker:
         endpoint = endpoint_for(view_class, method)
         self.exercised.add((endpoint.path, endpoint.scope))
         if _is_unchecked(response.status_code):
+            return
+        if not operation.published and not 200 <= response.status_code < 300:
             return
 
         status = str(response.status_code)
@@ -360,6 +375,7 @@ def generate_spec() -> None:
                     if k not in ("_SENTRY_SKIP_CONFIGURATION", "DJANGO_SETTINGS_MODULE")
                 },
                 "OPENAPIGENERATE": "1",
+                "SENTRY_OPENAPI_INTERNAL": "1",
                 "SENTRY_OPENAPI_DEPRECATED_JSON": str(deprecated),
             },
             capture_output=True,
@@ -462,7 +478,7 @@ class Plugin:
                 findings.setdefault((f["rule"], f["path"], f["scope"], f["key"]), f)
         new = [f for f in findings.values() if f["new"]]
         terminalreporter.write_line(
-            f"{sum(r['checked'] for r in reports)} responses to public operations checked, "
+            f"{sum(r['checked'] for r in reports)} responses to documented operations checked, "
             f"{sum(r['skipped'] for r in reports)} not in the schema, "
             f"{sum(r['check_seconds'] for r in reports):.2f}s checking, "
             f"{len(findings)} mismatches ({len(new)} not in {BASELINE_PATH.relative_to(REPO_ROOT)})"

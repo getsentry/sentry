@@ -85,6 +85,13 @@ build-rpc-schema:
 	@mkdir -p .artifacts
 	sentry rpcschema --loglevel=WARNING > .artifacts/rpc_method_schema.json
 
+# The internal spec: the public operations plus every unpublished endpoint method that
+# declares a schema, each marked with x-sentry-publish-status. It is never published.
+# The test response check builds the same spec (src/sentry/testutils/pytest/openapi_responses.py).
+build-internal-api-docs: build-deprecated-docs
+	@mkdir -p .artifacts/internal-api-docs
+	@SENTRY_OPENAPI_INTERNAL=1 OPENAPIGENERATE=1 sentry django spectacular --file .artifacts/internal-api-docs/openapi.json --format openapi-json --validate
+
 # Opt-in private schema for local review; never included in the public docs build.
 build-investigation-api-docs: build-deprecated-docs
 	@mkdir -p .artifacts/investigation-api-docs
