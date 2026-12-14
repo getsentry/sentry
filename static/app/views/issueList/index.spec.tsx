@@ -118,6 +118,38 @@ describe('IssueListContainer', () => {
       });
     });
 
+    it('restores saved filters when the search is cleared on the same view', async () => {
+      const {router} = render(<IssueListContainer {...defaultProps} />, {
+        organization,
+        initialRouterConfig: {
+          ...initialRouterConfig,
+          location: {
+            ...initialRouterConfig.location,
+            query: {project: '3', environment: 'qa', statsPeriod: '24h'},
+          },
+        },
+      });
+
+      await screen.findByText('Foo');
+      expect(PageFiltersStore.getState().selection).toMatchObject({
+        projects: [3],
+        environments: ['qa'],
+        datetime: {period: '24h'},
+      });
+
+      router.navigate({search: ''});
+
+      await waitFor(() => {
+        expect(PageFiltersStore.getState().selection).toMatchObject({
+          projects: [1],
+          environments: ['prod'],
+          datetime: {period: '7d'},
+        });
+      });
+      expect(router.location.pathname).toBe(initialRouterConfig.location.pathname);
+      expect(router.historyAction).toBe('REPLACE');
+    });
+
     it('restores saved filters instead of the previous page filters on a bare view URL', async () => {
       const {router} = render(<IssueListContainer {...defaultProps} />, {
         organization,
