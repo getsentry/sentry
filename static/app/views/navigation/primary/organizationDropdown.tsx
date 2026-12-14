@@ -3,6 +3,7 @@ import {useTheme} from '@emotion/react';
 import {mergeProps, mergeRefs} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
 import {IconBuilding} from '@sentry/icons/building';
+import {IconCreditCard} from '@sentry/icons/creditCard';
 import {IconSettings} from '@sentry/icons/settings';
 import partition from 'lodash/partition';
 
@@ -41,6 +42,7 @@ import {
   SettingsNavigationTourElement,
   useSettingsNavigationTour,
 } from 'sentry/views/navigation/settingsNavigationTour';
+import {useSubscriptionNavItem} from 'sentry/views/settings/organization/useSubscriptionNavItem';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
 
 import {NavigationMenuHeader} from './navigationMenuHeader';
@@ -71,6 +73,7 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
   }, []);
 
   const organization = useOrganization();
+  const subscriptionNavItem = useSubscriptionNavItem();
   const settingsTour = useSettingsNavigationTour();
   const [isMenuOpen, setMenuOpen] = useState(false);
   const isProjectTourActive = settingsTour?.currentStepId === 'projects';
@@ -243,6 +246,21 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
                     props.hideCurrentOrganizationLinks ||
                     !organization.access?.includes('org:read'),
                 },
+                ...(subscriptionNavItem && !props.hideCurrentOrganizationLinks
+                  ? [
+                      {
+                        key: 'subscription',
+                        label: subscriptionNavItem.title,
+                        leadingItems: <IconCreditCard />,
+                        to: subscriptionNavItem.to,
+                        onAction: () =>
+                          trackAnalytics('settings.entry_point_clicked', {
+                            organization,
+                            entry_point: 'org_menu_subscription',
+                          }),
+                      },
+                    ]
+                  : []),
                 {
                   key: 'switch-organization',
                   label: t('Switch'),
