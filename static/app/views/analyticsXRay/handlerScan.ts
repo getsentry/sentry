@@ -124,7 +124,14 @@ export interface ScanResult {
  */
 export function scanInteractiveElements(known: Set<string>): ScanResult[] {
   const results: ScanResult[] = [];
+  // While a modal is open (the command palette is one), only its own controls
+  // get badges, so badges from the page behind the backdrop do not cover it.
+  const dialogs = document.querySelectorAll('[aria-modal="true"]');
+  const openDialog = dialogs.length ? dialogs[dialogs.length - 1] : null;
   document.querySelectorAll(INTERACTIVE).forEach(el => {
+    if (openDialog && !openDialog.contains(el)) {
+      return;
+    }
     const fiber = fiberOf(el);
     if (!fiber) {
       return;

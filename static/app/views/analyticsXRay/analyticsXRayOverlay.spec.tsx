@@ -87,6 +87,30 @@ describe('AnalyticsXRayOverlay', () => {
     ).toBeInTheDocument();
   });
 
+  it('badges only the controls inside an open modal', async () => {
+    render(
+      <div>
+        <button type="button" onClick={() => trackSomething('test_area.row_opened')}>
+          Open row
+        </button>
+        <div role="dialog" aria-modal="true">
+          <button type="button" onClick={() => trackSomething('test_area.saved')}>
+            Save
+          </button>
+        </div>
+        <AnalyticsXRayOverlay />
+      </div>
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Save'}));
+    expect(
+      await screen.findByText('on click: test_area.saved ("Test Area: Saved")')
+    ).toBeInTheDocument();
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Open row'}));
+    expect(screen.queryByText(/test_area\.row_opened/)).not.toBeInTheDocument();
+  });
+
   it('treats analyticsEventName as the name of the key, not a second event', async () => {
     render(
       <div>
@@ -248,6 +272,41 @@ describe('AnalyticsXRayOverlay areas', () => {
     );
 
     expect(await screen.findByText('area: feedback.details')).toBeInTheDocument();
+    expect(screen.queryByText('area: feedback')).not.toBeInTheDocument();
+  });
+
+  it('labels the inner area when it overrides a longer parent name', async () => {
+    render(
+      <div>
+        <AnalyticsArea name="feedback.details.activity">
+          <AnalyticsArea name="my-modal" overrideParent>
+            <div>Feedback details</div>
+          </AnalyticsArea>
+        </AnalyticsArea>
+        <AnalyticsXRayOverlay />
+      </div>
+    );
+
+    expect(await screen.findByText('area: my-modal')).toBeInTheDocument();
+    expect(screen.queryByText('area: feedback.details.activity')).not.toBeInTheDocument();
+  });
+
+  it('draws only the areas inside an open modal', async () => {
+    render(
+      <div>
+        <AnalyticsArea name="feedback">
+          <div>Feedback list</div>
+        </AnalyticsArea>
+        <div role="dialog" aria-modal="true">
+          <AnalyticsArea name="replays">
+            <div>Replays list</div>
+          </AnalyticsArea>
+        </div>
+        <AnalyticsXRayOverlay />
+      </div>
+    );
+
+    expect(await screen.findByText('area: replays')).toBeInTheDocument();
     expect(screen.queryByText('area: feedback')).not.toBeInTheDocument();
   });
 

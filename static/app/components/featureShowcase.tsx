@@ -29,7 +29,7 @@ type ShowcaseContextValue = {
 
 const ShowcaseContext = createContext<ShowcaseContextValue | null>(null);
 
-function useShowcaseContext(): ShowcaseContextValue {
+export function useShowcaseContext(): ShowcaseContextValue {
   const ctx = useContext(ShowcaseContext);
   if (!ctx) {
     throw new Error(
@@ -123,7 +123,11 @@ type FeatureShowcaseProps = ModalRenderProps & {
  * ));
  * ```
  */
-function FeatureShowcase({closeModal, children, onStepChange}: FeatureShowcaseProps) {
+export function FeatureShowcase({
+  closeModal,
+  children,
+  onStepChange,
+}: FeatureShowcaseProps) {
   const [current, setCurrent] = useState(0);
 
   const steps = Children.toArray(children).filter(
@@ -185,5 +189,3 @@ FeatureShowcase.Image = StepImage;
 FeatureShowcase.StepTitle = StepTitle;
 FeatureShowcase.StepContent = StepContent;
 FeatureShowcase.StepActions = StepActions;
-
-export {FeatureShowcase, useShowcaseContext};

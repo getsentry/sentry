@@ -113,14 +113,15 @@ export function UIDebuggingCommandPaletteActions() {
         <CMDKAction
           display={{
             label: analyticsXRayEnabled
-              ? t('Disable Analytics XRay Mode')
-              : t('Enable Analytics XRay Mode'),
+              ? t('Disable Analytics X-ray Mode')
+              : t('Enable Analytics X-ray Mode'),
             icon: <IconGraph type="area" />,
           }}
           keywords={[
             'xray',
             'x-ray',
             'analytics',
+            'analytics area',
             'tracking',
             'events',
             'amplitude',
