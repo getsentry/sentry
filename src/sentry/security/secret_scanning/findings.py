@@ -99,7 +99,7 @@ def parse_findings(payload: bytes) -> list[ParsedFinding]:
         try:
             findings.append(_parse_finding(item))
         except InvalidPayload:
-            metrics.incr("secret_scanning.partner.invalid_findings")
+            metrics.incr("secret_scanning.partner.invalid_findings", sample_rate=1.0)
     return findings
 
 
@@ -220,6 +220,7 @@ def process_findings(finding_ids: Sequence[int]) -> None:
         metrics.incr(
             "secret_scanning.partner.findings",
             tags={"partner": finding.partner, "outcome": outcome, "dry_run": dry_run},
+            sample_rate=1.0,
         )
 
 
@@ -376,7 +377,12 @@ def report_overdue_findings(now: datetime) -> dict[str, Counter[str]]:
         )
         report[slug] = counts
         total = sum(counts.values())
-        metrics.gauge("secret_scanning.partner.overdue_findings", total, tags={"partner": slug})
+        metrics.gauge(
+            "secret_scanning.partner.overdue_findings",
+            total,
+            tags={"partner": slug},
+            sample_rate=1.0,
+        )
         if total:
             logger.warning(
                 "secret_scanning.partner.overdue-findings",
