@@ -272,7 +272,7 @@ const trackClockDriftCorrectionPreferenceChange = (
     enabled,
   });
 
-const traceAnalytics = {
+export const traceAnalytics = {
   // Trace Onboarding
   trackTracingOnboarding,
   trackPlatformDocsViewed,
@@ -318,5 +318,3 @@ const traceAnalytics = {
   // AI
   trackAITabClicked,
 };
-
-export {traceAnalytics};
