@@ -902,6 +902,7 @@ class TestIsAgenticTriageScheduledForOrg(AgenticTriageFixtures, TestCase):
         assert is_agentic_triage_scheduled_for_org(org) is True
 
 
+@override_settings(SENTRY_SELF_HOSTED=False)
 @django_db_all
 class TestRunAgenticTriageForOrg(AgenticTriageFixtures, TestCase, SnubaTestCase):
     reset_snuba_data = False
