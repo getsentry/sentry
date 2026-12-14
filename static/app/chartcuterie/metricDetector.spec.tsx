@@ -10,6 +10,11 @@ import {SessionsFieldFixture} from 'sentry-fixture/sessions';
 import {ThemeFixture} from 'sentry-fixture/theme';
 
 import {SessionFieldWithOperation} from 'sentry/types/organization';
+import {
+  DataConditionGroupLogicType,
+  DataConditionType,
+  DetectorPriorityLevel,
+} from 'sentry/types/workflowEngine/dataConditions';
 import {Dataset, SessionsAggregate} from 'sentry/views/alerts/rules/metric/types';
 
 import {makeMetricDetectorCharts} from './metricDetector';
@@ -43,6 +48,28 @@ const ongoingOpenPeriod = GroupOpenPeriodFixture({
 const eventsChartDataWithOpenPeriod = {
   ...eventsChartData,
   openPeriods: [ongoingOpenPeriod],
+};
+
+const percentChangeChartData = {
+  ...eventsChartData,
+  detector: MetricDetectorFixture({
+    config: {detectionType: 'percent', comparisonDelta: 3600},
+    conditionGroup: {
+      id: '1',
+      logicType: DataConditionGroupLogicType.ANY,
+      conditions: [
+        {
+          id: '1',
+          type: DataConditionType.GREATER,
+          comparison: 150,
+          conditionResult: DetectorPriorityLevel.HIGH,
+        },
+      ],
+    },
+  }),
+  comparisonTimeseriesData: [
+    {seriesName: 'count()', data: [{name: 1650571200000, value: 2}]},
+  ],
 };
 
 function collectFontFamilies(value: unknown): string[] {
@@ -166,6 +193,26 @@ describe('makeMetricDetectorCharts', () => {
 
     expect(standardChart.getOption(eventsChartData).series).not.toEqual(
       expect.arrayContaining([thresholdBand])
+    );
+  });
+
+  it('draws percent change thresholds in the higher resolution chart and not in the standard chart', () => {
+    const standardChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
+
+    const higherResolutionChart = findChart(
+      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
+    );
+
+    const percentChangeThreshold = expect.objectContaining({
+      name: '50% Higher Threshold',
+    });
+
+    expect(higherResolutionChart.getOption(percentChangeChartData).series).toEqual(
+      expect.arrayContaining([percentChangeThreshold])
+    );
+
+    expect(standardChart.getOption(percentChangeChartData).series).not.toEqual(
+      expect.arrayContaining([percentChangeThreshold])
     );
   });
 

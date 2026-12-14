@@ -62,6 +62,38 @@ const timeseriesData = [
   },
 ];
 
+const percentDetector = MetricDetectorFixture({
+  config: {detectionType: 'percent', comparisonDelta: 3600},
+  conditionGroup: {
+    id: '1',
+    logicType: DataConditionGroupLogicType.ANY,
+    conditions: [
+      {
+        id: '1',
+        type: DataConditionType.GREATER,
+        comparison: 150,
+        conditionResult: DetectorPriorityLevel.HIGH,
+      },
+      {
+        id: '2',
+        type: DataConditionType.LESS_OR_EQUAL,
+        comparison: 120,
+        conditionResult: DetectorPriorityLevel.OK,
+      },
+    ],
+  },
+});
+
+const comparisonTimeseriesData = [
+  {
+    seriesName: 'count()',
+    data: [
+      {name: firstBucketStartMs, value: 10},
+      {name: firstBucketStartMs + intervalMs, value: 20},
+    ],
+  },
+];
+
 const openedActivity = GroupOpenPeriodActivityFixture({
   type: 'opened',
   value: 'high',
@@ -140,6 +172,43 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
     );
 
     expect(chartOption.yAxis.max).toBe(20);
+  });
+
+  it('draws percent change thresholds against the comparison series at bucket end', () => {
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {detector: percentDetector, timeseriesData, comparisonTimeseriesData},
+      theme
+    );
+
+    const thresholdLines = chartOption.additionalSeries.filter(series =>
+      String(series.name).endsWith('Threshold')
+    );
+
+    expect(thresholdLines).toEqual([
+      expect.objectContaining({
+        name: '50% Higher Threshold',
+        data: [
+          [firstBucketStartMs + intervalMs, 15],
+          [firstBucketStartMs + intervalMs * 2, 30],
+        ],
+      }),
+      expect.objectContaining({
+        name: '20% Higher Resolution Threshold',
+        data: [
+          [firstBucketStartMs + intervalMs, 12],
+          [firstBucketStartMs + intervalMs * 2, 24],
+        ],
+      }),
+    ]);
+  });
+
+  it('draws no percent change thresholds without a comparison series', () => {
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {detector: percentDetector, timeseriesData},
+      theme
+    );
+
+    expect(chartOption.additionalSeries).toEqual([]);
   });
 
   it('draws open period markers below the chart on their own hidden axis, without the trigger interval', () => {
