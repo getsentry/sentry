@@ -67,12 +67,8 @@ export function ProjectsBadge({
   switch (projectPlatforms.length) {
     case 0: {
       const Icon = allProjects ? IconAllProjects : IconMyProjects;
-      icons =
-        size === 'md' ? (
-          <Icon size="md" aria-hidden="true" />
-        ) : (
-          <Icon legacySize={`${single}px`} aria-hidden="true" />
-        );
+      // At `lg` this sits inside the 24px frame, like the 20px platform icon.
+      icons = <Icon size="md" aria-hidden="true" />;
       break;
     }
 

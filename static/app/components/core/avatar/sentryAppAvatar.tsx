@@ -1,4 +1,7 @@
 import {IconGeneric} from '@sentry/icons/generic';
+import {SvgIcon} from '@sentry/icons/svgIcon';
+
+import type {IconSize} from '@sentry/scraps/theme';
 
 import type {AvatarSentryApp} from 'sentry/types/integrations';
 
@@ -39,10 +42,18 @@ export function SentryAppAvatar({
 function FallbackAvatar(props: Pick<AvatarProps, 'size' | 'className'>) {
   return (
     <IconGeneric
-      legacySize={`${props.size}`}
+      size={props.size === undefined ? undefined : getNearestIconSize(props.size)}
       className={props.className}
       data-test-id="default-sentry-app-avatar"
     />
+  );
+}
+
+function getNearestIconSize(pixels: number): IconSize {
+  const distance = (size: IconSize) =>
+    Math.abs(Number.parseFloat(SvgIcon.ICON_SIZES[size]) - pixels);
+  return (Object.keys(SvgIcon.ICON_SIZES) as IconSize[]).reduce((nearest, size) =>
+    distance(size) < distance(nearest) ? size : nearest
   );
 }
 

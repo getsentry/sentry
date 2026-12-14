@@ -1408,7 +1408,7 @@ export function SearchQueryBuilderValueCombobox({
         aria-label={t('Remove value: %s', value)}
         onClick={() => removeValue(index)}
       >
-        <IconClose legacySize="8px" />
+        <IconClose size="xs" />
       </ValueChipRemove>
     </ValueChip>
   ));
