@@ -174,7 +174,7 @@ export function CommandPaletteHotkeys() {
   const state = useCommandPaletteState();
   const dispatch = useCommandPaletteDispatch();
   const location = useLocation();
-  const {openSeerExplorer} = useSeerExplorerContext();
+  const {isSidebarSuppressed, openSeerExplorer} = useSeerExplorerContext();
 
   // When the route pathname changes, mark state for reset on the next open.
   // Skip the initial render — only react to actual route changes.
@@ -202,7 +202,9 @@ export function CommandPaletteHotkeys() {
           state,
           dispatch,
           'keyboard',
-          isSeerExplorerEnabled(organization) ? openSeerExplorer : undefined
+          isSeerExplorerEnabled(organization) && !isSidebarSuppressed
+            ? openSeerExplorer
+            : undefined
         );
       },
     }))

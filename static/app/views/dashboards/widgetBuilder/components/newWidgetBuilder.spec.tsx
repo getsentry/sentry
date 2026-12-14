@@ -14,6 +14,10 @@ import {
   useLLMContext,
 } from 'sentry/views/seerExplorer/contexts/llmContext';
 import type {LLMContextSnapshot} from 'sentry/views/seerExplorer/contexts/llmContextTypes';
+import {
+  SeerExplorerContext,
+  type SeerExplorerContextValue,
+} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
 import {WidgetBuilderV2} from './newWidgetBuilder';
 
@@ -330,6 +334,53 @@ describe('NewWidgetBuilder', () => {
     expect(data.dashboardTitle).toBe('Dashboard');
     expect(data.dashboardWidgetCount).toBe(0);
     expect(data.dashboardFilters).toEqual([]);
+  });
+
+  it('hides the Seer Explorer sidebar while the builder is open', async () => {
+    const releaseSidebar = jest.fn();
+    const seerExplorer: SeerExplorerContextValue = {
+      autoOpenSeerExplorer: jest.fn(),
+      closeSeerExplorer: jest.fn(),
+      hideSidebar: jest.fn(),
+      isOpen: true,
+      isSidebarSuppressed: false,
+      openChatPrompt: jest.fn(),
+      openSeerExplorer: jest.fn(),
+      sessionState: 'inactive',
+      sidebarContainerRef: {current: null},
+      setSidebarPosition: jest.fn(),
+      sidebarAppendInitialQuery: false,
+      sidebarAutoFocus: true,
+      sidebarInitialQuery: undefined,
+      sidebarKey: 0,
+      sidebarPosition: 'auto',
+      suppressSidebar: jest.fn(() => releaseSidebar),
+      toggleSeerExplorer: jest.fn(),
+      unreadCount: 0,
+    };
+    const builder = (isOpen: boolean) => (
+      <SeerExplorerContext.Provider value={seerExplorer}>
+        <WidgetBuilderV2
+          isOpen={isOpen}
+          onClose={onCloseMock}
+          onSave={onSaveMock}
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{}}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </SeerExplorerContext.Provider>
+    );
+
+    const {rerender} = render(builder(true), {organization});
+    expect(await screen.findByPlaceholderText('Name')).toBeInTheDocument();
+    rerender(builder(false));
+
+    await waitFor(() =>
+      expect(screen.queryByPlaceholderText('Name')).not.toBeInTheDocument()
+    );
+    expect(seerExplorer.suppressSidebar).toHaveBeenCalledTimes(1);
+    expect(releaseSidebar).toHaveBeenCalledTimes(1);
   });
 
   it('does not register LLM context when the builder is closed', () => {

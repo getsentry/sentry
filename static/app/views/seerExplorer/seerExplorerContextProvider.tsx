@@ -93,6 +93,10 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const [sidebarSuppressions, setSidebarSuppressions] = useState(0);
   const isSidebarSuppressed = isSidebarMode && sidebarSuppressions > 0;
   const suppressSidebar = useCallback(() => {
+    // Suppression unmounts the panel; its remount must not resubmit a held query or take focus.
+    setSidebarInitialQuery(undefined);
+    setSidebarAppendInitialQuery(false);
+    setSidebarAutoFocus(false);
     setSidebarSuppressions(count => count + 1);
     return () => setSidebarSuppressions(count => count - 1);
   }, []);
@@ -118,7 +122,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const openSidebar = useCallback(
     ({autoFocus = true, referrer}: {autoFocus?: boolean; referrer?: string} = {}) => {
       setIsSidebarOpen(true);
-      setSidebarAutoFocus(autoFocus);
+      setSidebarAutoFocus(autoFocus && !isSidebarSuppressed);
       setSeerExplorerAutoOpenDismissed(false);
       trackAnalytics('seer.explorer.global_panel.opened', {
         referrer: referrer ?? getPageReferrer(),
@@ -126,7 +130,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
         isDrawer: false,
       });
     },
-    [getPageReferrer, organization, setIsSidebarOpen]
+    [getPageReferrer, isSidebarSuppressed, organization, setIsSidebarOpen]
   );
 
   // Re-open the active surface (sidebar or drawer) whenever the PiP window closes
@@ -302,6 +306,9 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   }, [pipWindow, isSidebarMode, closePipWindow, hideSidebar, closeSeerExplorerDrawer]);
 
   const toggleSeerExplorer = useCallback(() => {
+    if (isSidebarSuppressed) {
+      return;
+    }
     if (pipWindow) {
       // Re-dock back into the active surface.
       closePipWindow();
@@ -323,6 +330,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     }
     toggleSeerExplorerDrawer();
   }, [
+    isSidebarSuppressed,
     pipWindow,
     isSidebarMode,
     isSidebarOpen,
@@ -426,7 +434,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const contextValue = useMemo<SeerExplorerContextValue>(
     () => ({
       autoOpenSeerExplorer,
-      isOpen,
+      isOpen: isOpen && !isSidebarSuppressed,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,
@@ -480,9 +488,8 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   useSyncSeerExplorerRunIdToUrl(runId);
 
   // Keep the layout alternatives: with Cmd held, browsers may report the base key.
-  // Toggling a hidden sidebar would open or close it with nothing visible to show for it.
   useHotkeys(
-    isModalOpen || isSidebarSuppressed
+    isModalOpen
       ? []
       : (
           [

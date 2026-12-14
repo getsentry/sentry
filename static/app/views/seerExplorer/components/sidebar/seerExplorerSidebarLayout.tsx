@@ -77,9 +77,7 @@ function SeerExplorerSidebarLayoutInSidebarMode({
   pageBannerHeight: number;
 }) {
   const organization = useOrganization({allowNull: true});
-  const {isOpen, isSidebarSuppressed, sidebarPosition, sidebarContainerRef} =
-    useSeerExplorerContext();
-  const isShown = isOpen && !isSidebarSuppressed;
+  const {isOpen, sidebarPosition, sidebarContainerRef} = useSeerExplorerContext();
   const {isAnyDrawerOpen} = useDrawer();
   const {ref: measureSidebarContainerRef, width, height} = useDimensions();
   const mergedSidebarContainerRef = useMemo(
@@ -131,7 +129,7 @@ function SeerExplorerSidebarLayoutInSidebarMode({
   // right. Have them cover the whole pane (and the divider) rather than part of
   // it. Derived from Seer's persisted size, so it updates when a drag ends.
   useDrawerPlacement({
-    minWidth: isShown && isRight && available > 0 ? available - contentSize : 0,
+    minWidth: isOpen && isRight && available > 0 ? available - contentSize : 0,
     topOffset: pageBannerHeight,
   });
 
@@ -190,7 +188,7 @@ function SeerExplorerSidebarLayoutInSidebarMode({
         // pane instead of the drawer.
         resizable={!(isRight && isAnyDrawerOpen)}
         sized={contentPane}
-        fill={isShown ? <SeerExplorerPanel /> : undefined}
+        fill={isOpen ? <SeerExplorerPanel /> : undefined}
       />
     </Stack>
   );

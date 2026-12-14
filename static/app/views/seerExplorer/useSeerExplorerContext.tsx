@@ -18,6 +18,7 @@ export type SeerExplorerContextValue = {
    * `closeSeerExplorer`, it doesn't count as the user closing Seer.
    */
   hideSidebar: () => void;
+  /** False while a page suppresses the sidebar, though Seer stays open underneath. */
   isOpen: boolean;
   isSidebarSuppressed: boolean;
   /**

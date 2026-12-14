@@ -22,7 +22,7 @@ export function useToggleCommandPalette() {
   const organization = useOrganization({allowNull: true});
   const state = useCommandPaletteState();
   const dispatch = useCommandPaletteDispatch();
-  const {openSeerExplorer} = useSeerExplorerContext();
+  const {isSidebarSuppressed, openSeerExplorer} = useSeerExplorerContext();
 
   return useCallback(() => {
     if (!organization) {
@@ -34,9 +34,11 @@ export function useToggleCommandPalette() {
       state,
       dispatch,
       'button',
-      isSeerExplorerEnabled(organization) ? openSeerExplorer : undefined
+      isSeerExplorerEnabled(organization) && !isSidebarSuppressed
+        ? openSeerExplorer
+        : undefined
     );
-  }, [organization, state, dispatch, openSeerExplorer]);
+  }, [organization, state, dispatch, isSidebarSuppressed, openSeerExplorer]);
 }
 
 export function SearchButton(props: Pick<ButtonProps, 'className'>) {

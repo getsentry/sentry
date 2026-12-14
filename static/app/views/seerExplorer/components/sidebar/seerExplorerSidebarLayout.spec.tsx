@@ -1,16 +1,27 @@
 import {Fragment, useState} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 
 import {Button} from '@sentry/scraps/button';
 import * as drawerModule from '@sentry/scraps/drawer';
 import {GlobalDrawer, useDrawer} from '@sentry/scraps/drawer';
 import {PictureInPictureProvider} from '@sentry/scraps/pictureInPicture';
 
+import * as modalActions from 'sentry/actionCreators/modal';
+import {CommandPaletteStateProvider} from 'sentry/components/commandPalette/ui/commandPaletteStateContext';
 import * as analytics from 'sentry/utils/analytics';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 import * as useDimensionsModule from 'sentry/utils/useDimensions';
+import {SearchButton} from 'sentry/views/navigation/searchButton';
+import {AskSeerButton} from 'sentry/views/seerExplorer/components/askSeerButton';
 import type {OpenSeerExplorerDrawerOptions} from 'sentry/views/seerExplorer/components/drawer/useSeerExplorerDrawer';
 import * as useSeerExplorerModule from 'sentry/views/seerExplorer/hooks/useSeerExplorer';
 import {SeerExplorerChatStateProvider} from 'sentry/views/seerExplorer/seerExplorerChatStateContext';
@@ -94,6 +105,8 @@ function OpenSeerControl({options}: {options?: OpenSeerExplorerDrawerOptions}) {
       <button type="button" onClick={() => setIsSuppressed(value => !value)}>
         toggle-suppress
       </button>
+      <AskSeerButton />
+      <SearchButton />
       <button type="button" onClick={() => openSeerExplorer(options)}>
         open-seer
       </button>
@@ -121,10 +134,12 @@ function sidebarTree(openOptions?: OpenSeerExplorerDrawerOptions) {
         <PictureInPictureProvider>
           <GlobalDrawer>
             <SeerExplorerContextProvider>
-              <SeerExplorerSidebarLayout>
-                <div>main app content</div>
-              </SeerExplorerSidebarLayout>
-              <OpenSeerControl options={openOptions} />
+              <CommandPaletteStateProvider>
+                <SeerExplorerSidebarLayout>
+                  <div>main app content</div>
+                </SeerExplorerSidebarLayout>
+                <OpenSeerControl options={openOptions} />
+              </CommandPaletteStateProvider>
             </SeerExplorerContextProvider>
           </GlobalDrawer>
         </PictureInPictureProvider>
@@ -643,6 +658,63 @@ describe('SeerExplorerSidebarLayout', () => {
     expect(splitOrientation()).toBe('horizontal');
   });
 
+  it('does not resend a forwarded query when Seer comes back after a page suppressed the sidebar', async () => {
+    mockWideScreen(true);
+    renderSidebar(orgWithSidebar, {initialQuery: 'find the bug'});
+    await userEvent.click(screen.getByText('open-seer'));
+    await screen.findByTestId('seer-explorer-input');
+    await waitFor(() => expect(defaultHookReturn.sendMessage).toHaveBeenCalledTimes(1));
+
+    await userEvent.click(screen.getByText('toggle-suppress'));
+    await waitFor(() =>
+      expect(screen.queryByTestId('seer-explorer-input')).not.toBeInTheDocument()
+    );
+    await userEvent.click(screen.getByText('toggle-suppress'));
+
+    expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
+    expect(defaultHookReturn.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables Ask Seer and ignores toggles while a page suppresses the sidebar', async () => {
+    mockWideScreen(true);
+    renderSidebar(orgWithSidebar);
+    await userEvent.click(screen.getByText('open-seer'));
+    expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('toggle-suppress'));
+    expect(screen.getByRole('button', {name: 'Ask Seer'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(screen.getByRole('button', {name: 'Ask Seer'})).not.toHaveAttribute(
+      'aria-expanded'
+    );
+    await userEvent.click(screen.getByText('toggle-seer'));
+    await userEvent.click(screen.getByText('toggle-suppress'));
+
+    expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Ask Seer'})).toHaveAttribute(
+      'aria-disabled',
+      'false'
+    );
+  });
+
+  it('withholds Seer from the command palette while a page suppresses the sidebar', async () => {
+    const toggleCommandPalette = jest
+      .spyOn(modalActions, 'toggleCommandPalette')
+      .mockResolvedValue();
+    renderSidebar(orgWithSidebar);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Command Palette'}));
+    await userEvent.click(screen.getByText('toggle-suppress'));
+    await userEvent.click(screen.getByRole('button', {name: 'Command Palette'}));
+
+    expect(toggleCommandPalette.mock.calls.map(call => call[5])).toEqual([
+      expect.any(Function),
+      undefined,
+    ]);
+  });
+
   it('ignores the Seer hotkey while a page suppresses the sidebar', async () => {
     mockWideScreen(true);
     renderSidebar(orgWithSidebar);
@@ -695,6 +767,37 @@ describe('SeerExplorerSidebarLayout', () => {
       await screen.findByRole('complementary', {name: 'Test drawer'})
     ).toBeInTheDocument();
     expect(screen.getByRole('separator')).not.toHaveAttribute('inert');
+  });
+
+  describe('with fake timers', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      try {
+        cleanup();
+        act(() => {
+          jest.runOnlyPendingTimers();
+        });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('does not focus Seer when it comes back after a page suppressed the sidebar', async () => {
+      mockWideScreen(true);
+      renderSidebar(orgWithSidebar);
+      await userEvent.click(screen.getByText('open-seer'), {delay: null});
+      act(() => jest.advanceTimersByTime(150));
+      expect(screen.getByTestId('seer-explorer-input')).toHaveFocus();
+
+      await userEvent.click(screen.getByText('toggle-suppress'), {delay: null});
+      await userEvent.click(screen.getByText('toggle-suppress'), {delay: null});
+      act(() => jest.advanceTimersByTime(150));
+
+      expect(screen.getByTestId('seer-explorer-input')).not.toHaveFocus();
+    });
   });
 
   describe('explorerRunId param', () => {

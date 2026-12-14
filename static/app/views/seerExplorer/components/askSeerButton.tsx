@@ -14,7 +14,12 @@ import {useTopBarActionDisplay} from 'sentry/views/navigation/useTopBarActionDis
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
 export function AskSeerButton() {
-  const {isOpen, toggleSeerExplorer, sessionState: state} = useSeerExplorerContext();
+  const {
+    isOpen,
+    isSidebarSuppressed,
+    toggleSeerExplorer,
+    sessionState: state,
+  } = useSeerExplorerContext();
   const {display: actionDisplay} = useTopBarActionDisplay();
   const showMessageIndicator = !isOpen && state === 'done-thinking';
   const prefersReducedMotion = useReducedMotion();
@@ -23,6 +28,7 @@ export function AskSeerButton() {
   return (
     <SeerButton
       variant="secondary"
+      disabled={isSidebarSuppressed}
       onClick={toggleSeerExplorer}
       aria-label={state === 'thinking' ? t('Seer is thinking...') : t('Ask Seer')}
       aria-expanded={isOpen ? true : undefined}
