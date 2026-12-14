@@ -49,7 +49,7 @@ class FootprintSource(Protocol):
     def footprint(self, episode: Episode, observation_end: Minute, /) -> FootprintResult: ...
 
 
-@dataclass
+@dataclass(frozen=True)
 class CorrelatorConfig:
     # Minimum share of an episode's sampled traces through a slice to count as trace evidence.
     min_trace_share: float = 0.2
