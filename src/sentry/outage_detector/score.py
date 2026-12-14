@@ -54,8 +54,8 @@ def score_window(
     passes = score + SCORE_TOLERANCE
     share = failing / active if active else 0.0
     suspect_share = max(settings.suspect_baseline_multiple * baseline, settings.suspect_min_share)
-    # Orgs whose calls hang can drop out of a window, so a dependency that usually has enough
-    # active orgs can still open with fewer.
+    # Orgs whose calls hang can drop out of a window, so the dependency's usual active orgs
+    # count too.
     suspect = (
         failing >= settings.min_failing_orgs
         and max(active, recent_active_orgs or 0) >= settings.min_active_orgs
