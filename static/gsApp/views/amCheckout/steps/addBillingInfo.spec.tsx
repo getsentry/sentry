@@ -114,14 +114,13 @@ describe('AddBillingInformation', () => {
       'true'
     ); // cannot checkout without billing info
     const cardPanel = await screen.findByRole('region', {name: 'Payment method'});
+    const addressPanel = screen.getByRole('region', {name: 'Business address'});
 
     expect(
       screen.queryByRole('button', {name: 'Edit business address'})
     ).not.toBeInTheDocument();
     expect(
-      await within(screen.getByTestId('billing-details-panel')).findByRole('button', {
-        name: 'Save Changes',
-      })
+      await within(addressPanel).findByRole('button', {name: 'Save Changes'})
     ).toBeInTheDocument();
 
     await within(cardPanel).findByRole('button', {name: 'Save Changes'});
