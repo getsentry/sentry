@@ -210,18 +210,17 @@ class UserUpdateCellsTest(TestCase):
 
     def test_staff_changes_reach_every_cell(self) -> None:
         staff = self.create_na_member(is_staff=True)
-        superuser = self.create_na_member(is_superuser=True)
 
-        def log_out(user: User) -> None:
-            user.refresh_session_nonce()
-            user.save(update_fields=["session_nonce"])
+        def log_out() -> None:
+            staff.refresh_session_nonce()
+            staff.save(update_fields=["session_nonce"])
 
-        assert self.cells_cleared_by(lambda: log_out(staff)) == {"na", "eu"}
-        assert self.cells_cleared_by(lambda: log_out(superuser)) == {"na", "eu"}
+        assert self.cells_cleared_by(log_out) == {"na", "eu"}
         assert self.cells_cleared_by(lambda: TotpInterface().enroll(staff)) == {"na", "eu"}
-        assert self.cells_cleared_by(
-            lambda: self.add_user_permission(superuser, "users.admin")
-        ) == {"na", "eu"}
+        assert self.cells_cleared_by(lambda: self.add_user_permission(staff, "users.admin")) == {
+            "na",
+            "eu",
+        }
         assert self.cells_cleared_by(
             lambda: self.create_useremail(staff, "staff-alias@example.com")
         ) == {"na", "eu"}
@@ -229,14 +228,12 @@ class UserUpdateCellsTest(TestCase):
 
     def test_granting_staff_access_reaches_every_cell(self) -> None:
         promoted = self.create_na_member()
-        superuser = self.create_na_member()
 
         assert self.cells_cleared_by(lambda: promoted.update(is_staff=True)) == {"na", "eu"}
-        assert self.cells_cleared_by(lambda: superuser.update(is_superuser=True)) == {"na", "eu"}
 
     def test_losing_staff_access_reaches_every_cell(self) -> None:
         saved = self.create_na_member(is_staff=True)
-        saved_fields = self.create_na_member(is_superuser=True)
+        saved_fields = self.create_na_member(is_staff=True)
         updated = self.create_na_member(is_staff=True)
         stale = self.create_na_member()
         User.objects.get(id=stale.id).update(is_staff=True)
@@ -245,12 +242,12 @@ class UserUpdateCellsTest(TestCase):
             saved.is_staff = False
             saved.save()
 
-        def save_field_without_superuser() -> None:
-            saved_fields.is_superuser = False
-            saved_fields.save(update_fields=["is_superuser"])
+        def save_field_without_staff() -> None:
+            saved_fields.is_staff = False
+            saved_fields.save(update_fields=["is_staff"])
 
         assert self.cells_cleared_by(save_without_staff) == {"na", "eu"}
-        assert self.cells_cleared_by(save_field_without_superuser) == {"na", "eu"}
+        assert self.cells_cleared_by(save_field_without_staff) == {"na", "eu"}
         assert self.cells_cleared_by(lambda: updated.update(is_staff=False)) == {"na", "eu"}
         assert self.cells_cleared_by(lambda: stale.update(is_staff=False)) == {"na", "eu"}
 

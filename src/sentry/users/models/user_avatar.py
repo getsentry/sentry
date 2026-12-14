@@ -56,8 +56,7 @@ class UserAvatar(ControlAvatarBase):
         # lazy import: user.py imports this module
         from sentry.users.models.user import User
 
-        user = self.user
-        involves_staff = user.is_staff or user.is_superuser
+        involves_staff = self.user.is_staff
         return User.outboxes_for_user_update(self.user_id, involves_staff=involves_staff)
 
     @contextlib.contextmanager

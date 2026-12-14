@@ -45,8 +45,7 @@ class UserPermission(OverwritableConfigMixin, ControlOutboxProducingModel):
         return frozenset(cls.objects.filter(user=user_id).values_list("permission", flat=True))
 
     def outboxes_for_update(self, shard_identifier: int | None = None) -> list[ControlOutboxBase]:
-        user = self.user
-        involves_staff = user.is_staff or user.is_superuser
+        involves_staff = self.user.is_staff
         return User.outboxes_for_user_update(self.user_id, involves_staff=involves_staff)
 
     def normalize_before_relocation_import(

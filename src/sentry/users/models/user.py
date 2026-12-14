@@ -58,14 +58,13 @@ MAX_USERNAME_LENGTH = 128
 MAX_EMAIL_LENGTH = 200
 RANDOM_PASSWORD_ALPHABET = ascii_letters + digits
 RANDOM_PASSWORD_LENGTH = 32
-STAFF_ACCESS_FIELDS = frozenset(("is_staff", "is_superuser"))
 
 
 def _writes_staff_access(written_fields: Iterable[str] | None) -> bool:
     # None means a full save, which writes every field
     if written_fields is None:
         return True
-    return not STAFF_ACCESS_FIELDS.isdisjoint(written_fields)
+    return "is_staff" in written_fields
 
 
 class UserManager(BaseManager["User"], DjangoUserManager["User"]):
@@ -229,7 +228,7 @@ class User(Model, AbstractBaseUser):
             if _writes_staff_access(kwds.keys()):
                 was_staff = User.read_staff_access(self.pk)
             else:
-                was_staff = self.is_staff or self.is_superuser
+                was_staff = self.is_staff
             result = super().update(*args, **kwds)
             for outbox in self.outboxes_for_update(was_staff=was_staff):
                 outbox.save()
@@ -263,7 +262,7 @@ class User(Model, AbstractBaseUser):
                 if self.pk is not None and _writes_staff_access(written_fields):
                     was_staff = User.read_staff_access(self.pk)
                 else:
-                    was_staff = self.is_staff or self.is_superuser
+                    was_staff = self.is_staff
                 result = super().save(*args, **kwargs)
                 for outbox in self.outboxes_for_update(was_staff=was_staff):
                     outbox.save()
@@ -376,17 +375,16 @@ class User(Model, AbstractBaseUser):
 
     @staticmethod
     def read_staff_access(user_id: int) -> bool:
-        stored_row = User.objects.filter(pk=user_id).values_list("is_staff", "is_superuser")
-        stored_flags = stored_row.first()
-        if stored_flags is None:
+        stored_row = User.objects.filter(pk=user_id).values_list("is_staff", flat=True)
+        stored_is_staff = stored_row.first()
+        if stored_is_staff is None:
             return False
-        return any(stored_flags)
+        return stored_is_staff
 
     def outboxes_for_update(
         self, is_user_delete: bool = False, was_staff: bool = False
     ) -> list[ControlOutboxBase]:
-        is_staff_now = self.is_staff or self.is_superuser
-        involves_staff = was_staff or is_staff_now
+        involves_staff = was_staff or self.is_staff
         return User.outboxes_for_user_update(
             self.id, is_user_delete=is_user_delete, involves_staff=involves_staff
         )
