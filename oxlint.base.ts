@@ -103,9 +103,9 @@ export const restrictedImportPaths = [
   },
   {name: '@tanstack/react-form', message: 'Use @sentry/scraps/form instead'},
   {
-    name: 'framer-motion',
+    name: 'motion/react',
     importNames: ['Reorder'],
-    message: "Do not use framer-motion's Reorder. Use @dnd-kit/sortable instead.",
+    message: "Do not use motion's Reorder. Use @dnd-kit/sortable instead.",
   },
 ];
 

@@ -1,7 +1,6 @@
 import {Fragment, type ReactNode} from 'react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconFire} from '@sentry/icons/fire';
-import orderBy from 'lodash/orderBy';
 
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex} from '@sentry/scraps/layout';
@@ -94,7 +93,9 @@ export function OpenPeriodTimelineSection({
     );
   }
 
-  const sortedActivities = orderBy(openPeriod.activities, 'dateCreated', 'desc');
+  const sortedActivities = openPeriod.activities.toSorted((a, b) =>
+    b.dateCreated < a.dateCreated ? -1 : b.dateCreated > a.dateCreated ? 1 : 0
+  );
 
   return (
     <TimelineSection>

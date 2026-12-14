@@ -9,10 +9,10 @@ import {ThinkingBlock, type ToolCallStatus} from '@sentry/scraps/chat';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import {t} from 'sentry/locale';
 import {ToolCallGroup} from 'sentry/views/investigations/toolCallGroup';
 import type {InvestigationToolActivity} from 'sentry/views/investigations/types';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
 import {ThinkingProse} from 'sentry/views/seerExplorer/components/chat/responseGroup';
 import {CompactToolCall} from 'sentry/views/seerExplorer/components/chat/toolUse';
 

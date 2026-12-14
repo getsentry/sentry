@@ -8,7 +8,7 @@ import type {Project} from 'sentry/types/project';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {useCreateNotificationAction} from 'sentry/views/projectInstall/issueAlertNotificationOptions';
+import type {useScmNotificationAction} from 'sentry/views/projectInstall/issueAlertNotificationOptions';
 import type {RequestDataFragment} from 'sentry/views/projectInstall/issueAlertOptions';
 
 import {useCreateProject} from './useCreateProject';
@@ -21,7 +21,7 @@ const MUTATION_KEY = 'create-project-and-rules';
 type Variables = {
   alertRuleConfig: Partial<RequestDataFragment>;
   getIntegrationAction: ReturnType<
-    typeof useCreateNotificationAction
+    typeof useScmNotificationAction
   >['getIntegrationAction'];
   platform: OnboardingSelectedSDK;
   projectName: string;
