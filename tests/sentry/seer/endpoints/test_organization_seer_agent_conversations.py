@@ -103,7 +103,6 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
     @with_feature(
         {
             "organizations:use-harness-v2-for-assisted-query": True,
-            "organizations:enable-harness-v2": False,
             "organizations:seer-explorer": False,
         }
     )
@@ -156,10 +155,16 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         assert response.data == {"detail": "Not Found"}
         assert mock_request.call_args.args == ("GET", "unknown_agent", None)
 
-    @with_feature({"organizations:enable-harness-v2": False})
+    @with_feature(
+        {
+            "organizations:enable-harness-v2": False,
+            "organizations:use-harness-v2-for-assisted-query": True,
+        }
+    )
     @patch(REQUEST_PATH)
     def test_flag_off_is_not_found(self, mock_request: MagicMock) -> None:
         self.get_error_response(self.organization.slug, AGENT, status_code=404)
+        self.get_error_response(self.organization.slug, "assisted_query", status_code=404)
         assert not mock_request.called
 
     @with_feature({"organizations:seer-explorer": False})

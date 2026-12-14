@@ -82,7 +82,9 @@ class SearchAgentStateEndpointTest(APITestCase):
         assert response.status_code == 400
 
     @patch(HARNESS_REQUEST)
-    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    @with_feature(
+        ["organizations:enable-harness-v2", "organizations:use-harness-v2-for-assisted-query"]
+    )
     def test_harness_state_waits_for_the_terminal_run_result(self, mock_request: Mock) -> None:
         result = {"responses": [{"query": "is:unresolved"}], "unsupported_reason": None}
         provisional = {"responses": [], "unsupported_reason": "Retry."}
@@ -135,7 +137,9 @@ class SearchAgentStateEndpointTest(APITestCase):
         assert mock_request.call_count == 2
 
     @patch(HARNESS_REQUEST)
-    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    @with_feature(
+        ["organizations:enable-harness-v2", "organizations:use-harness-v2-for-assisted-query"]
+    )
     def test_harness_state_reports_failed_and_cancelled_runs(self, mock_request: Mock) -> None:
         for event, expected_session in (
             (
@@ -158,7 +162,9 @@ class SearchAgentStateEndpointTest(APITestCase):
                 assert response.data == {"session": expected_session, "sentry_run_id": "conv_1"}
 
     @patch(HARNESS_REQUEST)
-    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    @with_feature(
+        ["organizations:enable-harness-v2", "organizations:use-harness-v2-for-assisted-query"]
+    )
     def test_harness_state_propagates_missing_or_inaccessible_conversation(
         self, mock_request: Mock
     ) -> None:
@@ -170,7 +176,12 @@ class SearchAgentStateEndpointTest(APITestCase):
         assert response.data == {"session": None}
 
     @patch(HARNESS_REQUEST)
-    @with_feature({"organizations:use-harness-v2-for-assisted-query": False})
+    @with_feature(
+        {
+            "organizations:enable-harness-v2": True,
+            "organizations:use-harness-v2-for-assisted-query": False,
+        }
+    )
     def test_harness_state_requires_assisted_query_flag(self, mock_request: Mock) -> None:
         self.get_error_response(self.organization.slug, "conv_1", status_code=404)
         mock_request.assert_not_called()

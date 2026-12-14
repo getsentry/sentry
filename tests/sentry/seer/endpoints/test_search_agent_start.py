@@ -245,7 +245,9 @@ class SearchAgentStartEndpointTest(APITestCase):
     )
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
-    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    @with_feature(
+        ["organizations:enable-harness-v2", "organizations:use-harness-v2-for-assisted-query"]
+    )
     def test_search_bar_starts_harness_conversation(
         self, mock_legacy: MagicMock, mock_harness: MagicMock
     ) -> None:
@@ -278,7 +280,9 @@ class SearchAgentStartEndpointTest(APITestCase):
     )
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
-    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    @with_feature(
+        ["organizations:enable-harness-v2", "organizations:use-harness-v2-for-assisted-query"]
+    )
     def test_token_request_stays_on_legacy_api(
         self, mock_legacy: MagicMock, mock_harness: MagicMock
     ) -> None:

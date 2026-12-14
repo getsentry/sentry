@@ -41,7 +41,7 @@ def _has_assisted_query_access(
 
 
 AGENT_ACCESS_OVERRIDES: dict[
-    str, tuple[str, Callable[[Organization, RequestPrincipal], tuple[bool, str | None]]]
+    str, tuple[str | None, Callable[[Organization, RequestPrincipal], tuple[bool, str | None]]]
 ] = {ASSISTED_QUERY_AGENT: (ASSISTED_QUERY_FLAG, _has_assisted_query_access)}
 
 
@@ -76,10 +76,14 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
 
     @staticmethod
     def check_access(request: Request, organization: Organization, agent: str) -> None:
-        flag, access_check = AGENT_ACCESS_OVERRIDES.get(
-            agent, ("organizations:enable-harness-v2", has_seer_agent_access_with_detail)
+        if not features.has("organizations:enable-harness-v2", organization, actor=request.user):
+            raise NotFound
+        agent_flag, access_check = AGENT_ACCESS_OVERRIDES.get(
+            agent, (None, has_seer_agent_access_with_detail)
         )
-        if not features.has(flag, organization, actor=request.user):
+        if agent_flag is not None and not features.has(
+            agent_flag, organization, actor=request.user
+        ):
             raise NotFound
         has_access, detail = access_check(organization, request.user)
         if not has_access:
