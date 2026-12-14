@@ -214,8 +214,9 @@ export function SourceMapsList({project}: Props) {
       <SourceMapUploadsList
         project={project}
         sourceMapUploads={sourceMapUploads}
-        isLoading={isPending || wasm.isPending}
+        isLoading={isPending}
         hasWasmSourceMaps={wasm.sourceMaps.length > 0}
+        isWasmPending={wasm.isPending}
         query={query}
         onClearSearch={() => handleSearch('')}
         onDelete={id => {
@@ -317,6 +318,11 @@ interface SourceMapUploadsListProps {
   /** Skip the "nothing uploaded" state: the WebAssembly section lists source maps. */
   hasWasmSourceMaps: boolean;
   isLoading: boolean;
+  /**
+   * The WebAssembly source maps are still loading. Only the "nothing uploaded" state waits for
+   * them: the request scans all of the project's debug files, which is slow for large projects.
+   */
+  isWasmPending: boolean;
   onClearSearch: () => void;
   onDelete: (id: string) => void;
   project: Project;
@@ -327,6 +333,7 @@ interface SourceMapUploadsListProps {
 
 function SourceMapUploadsList({
   hasWasmSourceMaps,
+  isWasmPending,
   onClearSearch,
   isLoading,
   sourceMapUploads,
@@ -351,7 +358,10 @@ function SourceMapUploadsList({
 
   if (!sourceMapUploads || sourceMapUploads.length === 0) {
     // A search with no matches still says so; the search only covers uploads.
-    if (hasWasmSourceMaps && !query) {
+    if (!query && isWasmPending) {
+      return <LoadingIndicator />;
+    }
+    if (!query && hasWasmSourceMaps) {
       return null;
     }
     return (

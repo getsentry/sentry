@@ -70,15 +70,19 @@ function mockWasmSourceMapsRequests({
   orgSlug,
   projectSlug,
   body = [],
+  pending = false,
 }: {
   orgSlug: string;
   projectSlug: string;
   body?: unknown[];
+  /** Never answer, like a slow request on a project with many debug files. */
+  pending?: boolean;
 }) {
   return MockApiClient.addMockResponse({
     url: `/projects/${orgSlug}/${projectSlug}/files/dsyms/`,
     match: [MockApiClient.matchQuery({file_formats: 'wasmsourcemap'})],
     body,
+    ...(pending ? {asyncDelay: new Promise<void>(() => {})} : {}),
   });
 }
 
@@ -369,6 +373,53 @@ describe('ProjectSourceMaps', () => {
       expect(
         await screen.findByText('No source maps uploads matching your search')
       ).toBeInTheDocument();
+    });
+
+    it('shows JS uploads without waiting for WebAssembly source maps', async () => {
+      const {organization, project} = initializeOrg();
+      renderReleaseBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        empty: true,
+      });
+      renderDebugIdBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+      });
+      mockWasmSourceMapsRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        pending: true,
+      });
+
+      render(<SourceMapsList project={project} />, {organization});
+
+      expect(await screen.findByText('Upload ID')).toBeInTheDocument();
+    });
+
+    it('waits for WebAssembly source maps before saying nothing was uploaded', async () => {
+      const {organization, project} = initializeOrg();
+      renderReleaseBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        empty: true,
+      });
+      const {artifactBundles} = renderDebugIdBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        empty: true,
+      });
+      mockWasmSourceMapsRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        pending: true,
+      });
+
+      render(<SourceMapsList project={project} />, {organization});
+
+      await waitFor(() => expect(artifactBundles).toHaveBeenCalled());
+      expect(await screen.findByTestId('loading-indicator')).toBeInTheDocument();
+      expect(screen.queryByText('No source maps uploaded')).not.toBeInTheDocument();
     });
 
     it('shows nothing when the project has no WebAssembly source maps', async () => {
