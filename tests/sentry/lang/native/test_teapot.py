@@ -826,6 +826,7 @@ def _cuda_response(**overrides: Any) -> dict[str, Any]:
                 "function": "sample_field",
                 "symbol": "_Z12sample_fieldPKfff",
                 "symbol_addr": "0x1300eb3100",
+                "package": "cubin 2a8ebce3a498",
                 "filename": "sample.cu",
                 "lineno": 41,
                 "instruction_addr": "0x1300eb33e0",
@@ -857,6 +858,9 @@ def test_apply_cuda_symbolication_shape() -> None:
     assert [f["function"] for f in frames] == ["integrate", "sample_field"]
     assert frames[1]["symbol"] == "_Z12sample_fieldPKfff"
     assert frames[1]["symbol_addr"] == "0x1300eb3100"
+    # The module the frame's address is in; a frame outside it has none.
+    assert frames[1]["package"] == "cubin 2a8ebce3a498"
+    assert "package" not in frames[0]
 
     # The kernel is what the application launched; the function is where it faulted.
     crash = data["contexts"]["gpu_crash"]

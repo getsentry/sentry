@@ -667,6 +667,7 @@ def _normalize_gpu_frames(teapot_frames: list[Any]) -> list[dict[str, Any]]:
             "symbol",
             "symbol_addr",
             "module",
+            "package",
             "filename",
             "abs_path",
             "lineno",
