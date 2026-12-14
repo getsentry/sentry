@@ -9,8 +9,8 @@ import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
 import type {IntegrationType} from 'sentry/types/integrations';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -51,7 +51,7 @@ export function RequestIntegrationModal({
         data: {providerSlug: slug, providerType: type, message: data.message},
       }),
     onMutate: () => {
-      trackIntegrationAnalytics('integrations.request_install', {
+      trackAnalytics('integrations.request_install', {
         integration_type: type,
         integration: slug,
         organization,

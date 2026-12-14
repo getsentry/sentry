@@ -37,6 +37,7 @@ export type TraceItemSearchQueryBuilderProps = {
   numberSecondaryAliases: TagCollection;
   stringAttributes: TagCollection;
   stringSecondaryAliases: TagCollection;
+  allowCrossAttribute?: boolean;
   allowedAttributeKeys?: string[];
   arrayAttributes?: TagCollection;
   arraySecondaryAliases?: TagCollection;
@@ -168,6 +169,7 @@ export function useTraceItemSearchQueryBuilderProps({
   attributeKeyQuery,
   attributeQuery,
   hiddenAttributeKeys,
+  allowCrossAttribute,
   allowedAttributeKeys,
   placeholder,
   invalidFilterKeys,
@@ -251,6 +253,7 @@ export function useTraceItemSearchQueryBuilderProps({
   return useMemo(
     () => ({
       placeholder: placeholderText,
+      allowCrossAttribute,
       allowRegexOperators,
       asyncFilterKeyRegistryQueryKey,
       filterKeys: filterTags,
@@ -296,6 +299,7 @@ export function useTraceItemSearchQueryBuilderProps({
       invalidMessages,
     }),
     [
+      allowCrossAttribute,
       allowRegexOperators,
       asyncFilterKeyRegistryQueryKey,
       booleanSecondaryAliases,
@@ -369,6 +373,7 @@ export function TraceItemSearchQueryBuilder({
   attributeKeyQuery,
   attributeQuery,
   hiddenAttributeKeys,
+  allowCrossAttribute,
   allowedAttributeKeys,
   placeholder,
   invalidFilterKeys,
@@ -412,6 +417,7 @@ export function TraceItemSearchQueryBuilder({
     attributeKeyQuery,
     attributeQuery,
     hiddenAttributeKeys,
+    allowCrossAttribute,
     allowedAttributeKeys,
     datetime,
     invalidFilterKeys,

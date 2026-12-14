@@ -25,7 +25,7 @@ from sentry.investigations.services.highlight_query import anomaly_highlight
 from sentry.investigations.services.orchestration import (
     get_or_create_metric_workflow_notebook,
 )
-from sentry.investigations.tasks import enqueue_workflow_run_events
+from sentry.investigations.tasks import enqueue_work_object_update, enqueue_workflow_run_events
 from sentry.investigations.types import ANOMALY_INVESTIGATION_WORKFLOW
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
@@ -537,9 +537,8 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         if events:
             WorkflowRunEvent.objects.using(using).bulk_create(events)
             transaction.on_commit(partial(enqueue_workflow_run_events, run.id), using=using)
-        if previous.get("notebook_id") and (
-            events or previous["status"] != run.checkpoint["status"]
-        ):
+        status_changed = previous.get("status") != run.checkpoint.get("status")
+        if previous.get("notebook_id") and (events or status_changed):
             notebook_id = int(previous["notebook_id"])
             if (
                 # For now, only update Slack and other entrypoints for alert-started breached metric investigations.
@@ -553,6 +552,10 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
                 )
             transaction.on_commit(
                 lambda: finish_investigation_executions.delay(investigation_id=notebook_id),
+                using=using,
+            )
+            transaction.on_commit(
+                lambda: enqueue_work_object_update(run, events, status_changed=status_changed),
                 using=using,
             )
 

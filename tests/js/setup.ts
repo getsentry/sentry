@@ -3,12 +3,13 @@
 import '@testing-library/jest-dom';
 
 import {webcrypto} from 'node:crypto';
+import {clearImmediate, setImmediate} from 'node:timers';
 import {TextDecoder, TextEncoder} from 'node:util';
 
 import React, {type ReactElement} from 'react';
 import {act, configure as configureRtl} from '@testing-library/react'; // eslint-disable-line no-restricted-imports
-import {MotionGlobalConfig} from 'framer-motion';
 import {enableFetchMocks} from 'jest-fetch-mock';
+import {MotionGlobalConfig} from 'motion/react';
 import {ConfigFixture} from 'sentry-fixture/config';
 
 import {MockResizeObserver, resetResizeObservers} from 'sentry-test/resizeObserver';
@@ -343,18 +344,12 @@ window.ResizeObserver = MockResizeObserver;
 Object.defineProperty(global.self, 'crypto', {value: {subtle: webcrypto.subtle}});
 
 if (typeof globalThis.structuredClone !== 'function') {
-  const nodeUtil = require('node:util') as {
-    structuredClone?: typeof globalThis.structuredClone;
-  };
-  globalThis.structuredClone =
-    nodeUtil.structuredClone ?? ((value: unknown) => JSON.parse(JSON.stringify(value)));
+  globalThis.structuredClone = (value: unknown) => JSON.parse(JSON.stringify(value));
 }
 
 if (globalThis.setImmediate === undefined) {
-  // @ts-expect-error setImmediate is not defined in jsdom, but we can use setTimeout as a polyfill
-  globalThis.setImmediate = setTimeout;
-  // @ts-expect-error clearImmediate is not defined in jsdom, but we can use clearTimeout as a polyfill
-  globalThis.clearImmediate = clearTimeout;
+  globalThis.setImmediate = setImmediate;
+  globalThis.clearImmediate = clearImmediate;
 }
 
 /**

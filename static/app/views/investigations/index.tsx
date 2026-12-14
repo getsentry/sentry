@@ -1,5 +1,9 @@
 import styled from '@emotion/styled';
+import {IconCopy} from '@sentry/icons/copy';
+import {IconDelete} from '@sentry/icons/delete';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
+import {IconInput} from '@sentry/icons/input';
+import {IconLink} from '@sentry/icons/link';
 import {IconStar} from '@sentry/icons/star';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {parseAsString, useQueryStates} from 'nuqs';
@@ -47,11 +51,17 @@ import {
   investigationListQueryOptions,
   useDeleteInvestigationMutation,
   useDuplicateInvestigationMutation,
+  updateInvestigationCache,
   useSetInvestigationFavoriteMutation,
 } from './api';
-import {updateInvestigationCache} from './investigationCache';
+import {useOpenRenameInvestigationModal} from './renameInvestigationModal';
 import type {InvestigationListItem, InvestigationTrigger} from './types';
-import {getActorName, getInvestigationPath, useInvestigationsEnabled} from './utils';
+import {
+  getActorName,
+  getInvestigationPath,
+  getRenameDisabledReason,
+  useInvestigationsEnabled,
+} from './utils';
 
 enum ColumnKey {
   NAME = 'title',
@@ -153,20 +163,43 @@ function InvestigationActions({
   onCopy,
   onDelete,
   onDuplicate,
+  onRename,
 }: {
   investigation: InvestigationListItem;
   onCopy: () => void;
   onDelete: () => void;
   onDuplicate: () => void;
+  onRename: () => void;
 }) {
+  const renameDisabledReason = getRenameDisabledReason(investigation);
+
   return (
     <DropdownMenu
       items={[
-        {key: 'copy-link', label: t('Copy link'), onAction: onCopy},
-        {key: 'duplicate', label: t('Duplicate'), onAction: onDuplicate},
+        {
+          key: 'copy-link',
+          label: t('Copy link'),
+          leadingItems: <IconLink />,
+          onAction: onCopy,
+        },
+        {
+          key: 'rename',
+          label: t('Rename'),
+          leadingItems: <IconInput />,
+          disabled: Boolean(renameDisabledReason),
+          tooltip: renameDisabledReason,
+          onAction: onRename,
+        },
+        {
+          key: 'duplicate',
+          label: t('Duplicate'),
+          leadingItems: <IconCopy />,
+          onAction: onDuplicate,
+        },
         {
           key: 'delete',
           label: t('Delete'),
+          leadingItems: <IconDelete />,
           priority: 'danger',
           onAction: () =>
             openConfirmModal({
@@ -219,6 +252,7 @@ export function InvestigationsPage() {
   const organization = useOrganization();
   const queryClient = useQueryClient();
   const {copy} = useCopyToClipboard();
+  const openRenameModal = useOpenRenameInvestigationModal();
   const [{query, cursor}, setQueryParams] = useQueryStates({
     query: parseAsString,
     cursor: parseAsString,
@@ -313,6 +347,7 @@ export function InvestigationsPage() {
                 {successMessage: t('Investigation link copied.')}
               )
             }
+            onRename={() => openRenameModal(investigation)}
             onDuplicate={() => duplicateMutation.mutate(investigation)}
             onDelete={() => deleteMutation.mutate(investigation)}
           />

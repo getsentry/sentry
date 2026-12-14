@@ -4,7 +4,7 @@ from collections.abc import Iterable, Mapping, MutableMapping, Sequence
 from typing import Any
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson as orjson
 from sentry_relay.processing import parse_release
 
 from sentry.integrations.types import ExternalProviders

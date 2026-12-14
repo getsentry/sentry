@@ -234,14 +234,13 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
                 )
             return False
         if not events[0].data:
-            if release_claim(operation, token, OperationStatus.NEEDS_ATTENTION):
-                log_operation(
-                    operation,
-                    "issue_unmerge.needs_attention",
-                    level=logging.WARNING,
-                    reason="destination_event_payload_missing",
-                    event_id=events[0].event_id,
-                )
+            # No destination or hash locks exist yet. When this lease expires,
+            # maintenance can retry the initial lookup with its usual retry limit.
+            log_operation(
+                operation,
+                "issue_unmerge.destination_event_payload_missing",
+                event_id=events[0].event_id,
+            )
             return False
         fields = get_group_creation_attributes(caches, source, events)
         # The first batch will count this event after the destination commits.
@@ -250,6 +249,18 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         with advance() as locked:
             if locked.destination_group_id is not None:
                 raise StaleOperationBatch(operation.id)
+            # Two unmerges must take turns checking which fingerprints will stay on the source.
+            Group.objects.select_for_update(no_key=True).values_list("id", flat=True).get(
+                project_id=project_id, id=source.id
+            )
+            if (
+                not GroupHash.objects.filter(
+                    project_id=project_id, group_id=source.id, state=GroupHash.State.UNLOCKED
+                )
+                .exclude(hash__in=hashes)
+                .exists()
+            ):
+                raise UnmergeHashesUnavailable
             if not lock_hashes(project_id, source.id, hashes, require_all=True):
                 raise UnmergeHashesUnavailable
             destination = Group.objects.create(project=project, short_id=short_id, **fields)
@@ -285,7 +296,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
     # Commit the local work before sending. If the worker is interrupted on either
     # side of the send, the poller can still check the same hashes and cutoff.
     state = cursor["eventstream_state"]
-    with advance(next_cursor={} if state else None) as locked:
+    with advance(next_cursor={"eventstream_state": state} if state else None) as locked:
         destination_id = destination_groups.select_for_update().values_list("id", flat=True).get()
         publish_destination_first_seen(project, [destination_id])
         unlock_hashes(project_id, hashes)

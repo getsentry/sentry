@@ -81,6 +81,66 @@ describe('TraceWaterfallState', () => {
       }
     );
 
+    it.each([
+      [100_000, '100K'],
+      [244_121, '244K'],
+    ])(
+      'shows too-many-spans copy when the error status is 500 and the trace has %s spans',
+      (spansCount, formatted) => {
+        const trace = createTraceResult({error: createRequestError(500)});
+
+        render(<TraceWaterfallState.Error trace={trace} spansCount={spansCount} />);
+
+        expect(
+          screen.getByText(
+            `This trace has ${formatted} spans, which is likely too many to load in time.`,
+            {exact: false}
+          )
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/The request was invalid/i)).not.toBeInTheDocument();
+      }
+    );
+
+    it('shows too-many-spans copy when the error status is 504 and the trace is large', () => {
+      const trace = createTraceResult({error: createRequestError(504)});
+
+      render(<TraceWaterfallState.Error trace={trace} spansCount={244_121} />);
+
+      expect(screen.getByText(/too many to load in time/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Query timed out/i)).not.toBeInTheDocument();
+    });
+
+    it('shows too-many-spans copy when a large trace query times out with a 400', () => {
+      const trace = createTraceResult({
+        error: createRequestError(
+          400,
+          '\nQuery timeout. Please try again. If the problem persists try a smaller date range or fewer projects.\n'
+        ),
+      });
+
+      render(<TraceWaterfallState.Error trace={trace} spansCount={244_121} />);
+
+      expect(screen.getByText(/too many to load in time/i)).toBeInTheDocument();
+    });
+
+    it('shows invalid-request copy when the error status is 500 and the trace is small', () => {
+      const trace = createTraceResult({error: createRequestError(500)});
+
+      render(<TraceWaterfallState.Error trace={trace} spansCount={99_999} />);
+
+      expect(screen.getByText(/The request was invalid/i)).toBeInTheDocument();
+    });
+
+    it('shows invalid-request copy when a large trace fails with a 400 that is not a timeout', () => {
+      const trace = createTraceResult({
+        error: createRequestError(400, 'eventId: abc needs to be a valid uuid'),
+      });
+
+      render(<TraceWaterfallState.Error trace={trace} spansCount={244_121} />);
+
+      expect(screen.getByText(/The request was invalid/i)).toBeInTheDocument();
+    });
+
     it('shows retention copy when the backend rejects the trace for retention', () => {
       const trace = createTraceResult({
         error: createRequestError(

@@ -108,7 +108,13 @@ function Content({datePageFilterProps}: ContentProps) {
   return (
     <Layout.Body>
       <Layout.Main width="full">
-        <Flex justify="between" align="center">
+        <Flex
+          justify="between"
+          align="center"
+          background="primary"
+          padding="md"
+          radius="md"
+        >
           <StyledPageFilterBar condensed>
             <ProjectPageFilter />
             <EnvironmentPageFilter />

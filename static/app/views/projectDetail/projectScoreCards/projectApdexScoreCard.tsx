@@ -102,7 +102,7 @@ export function ProjectApdexScoreCard(props: Props) {
 
   const cardTitle = t('Apdex');
 
-  const cardHelp = getTermHelp(organization, PerformanceTerm.APDEX);
+  const cardHelp = getTermHelp(PerformanceTerm.APDEX);
 
   const Title = <Widget.WidgetTitle title={cardTitle} />;
 

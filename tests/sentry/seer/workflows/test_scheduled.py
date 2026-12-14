@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, call, patch
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.db import router, transaction
 from django.test import override_settings

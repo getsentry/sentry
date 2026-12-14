@@ -596,12 +596,18 @@ function AMCheckoutContent(props: Props) {
       : getPlan(formData.plan);
 
     return (
-      <Grid columns="1fr" rows="max-content 1fr" minHeight="100vh" background="primary">
+      <Grid columns="1fr" rows="max-content 1fr" minHeight="100vh" background="secondary">
         <SentryDocumentTitle
           title={t('Checkout Completed')}
           orgSlug={organization.slug}
         />
-        <Flex width="100%" justify="center" borderBottomColor="primary">
+        <Flex
+          as="header"
+          width="100%"
+          justify="center"
+          background="primary"
+          borderBottomColor="primary"
+        >
           <Flex width="100%" justify="start" padding="2xl" maxWidth="1440px">
             <LogoSentry />
           </Flex>
@@ -655,7 +661,6 @@ function AMCheckoutContent(props: Props) {
         top={{zero: 'auto', '2xl': '6.25rem'}}
         borderTopColor={{zero: 'primary', '2xl': 'none'}}
         padding={{zero: '0 2xl', '2xl': '0 2xl 3xl 3xl'}}
-        background={{zero: 'secondary', '2xl': 'primary'}}
       >
         <Stack gap="xl" padding={{zero: '2xl 0', '2xl': '0'}}>
           <Cart
@@ -730,7 +735,7 @@ function AMCheckoutContent(props: Props) {
   );
 
   return (
-    <Stack width="100%" background="primary" justify="center" align="center">
+    <Stack width="100%" background="secondary" justify="center" align="center">
       <SentryDocumentTitle title={t('Change Subscription')} orgSlug={organization.slug} />
       {isOnSponsoredPartnerPlan && (
         <Alert.Container>

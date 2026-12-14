@@ -193,7 +193,6 @@ _REDIS_TRANSACTION_CALLSTACK_ALLOWLIST_RATCHET = frozenset(
             "sentry.dynamic_sampling.rules.helpers.latest_releases.ProjectBoostedReleases.has_boosted_releases",
             "sentry.models.releases.release_project.ReleaseProjectModelManager._on_post",
         ),
-        ("sentry.event_manager._get_severity_metadata_for_group",),
         (
             "sentry.models.counter.increment_project_counter_in_cache",
             "sentry.models.counter.Counter.increment",

@@ -3160,6 +3160,43 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         assert response.status_code == 200, response.data
         assert not Dashboard.objects.filter(organization=org, title="Project Filters").exists()
 
+    def test_post_dashboard_with_accessible_project_filter_for_teamless_member(self) -> None:
+        org = self.create_organization(owner=self.user, flags=1)  # allow_joinleave
+        team = self.create_team(organization=org)
+        project = self.create_project(organization=org, teams=[team])
+        member = self.create_user()
+        self.create_member(organization=org, user=member, role="member", teams=[])
+        self.login_as(member)
+
+        url = reverse(
+            "sentry-api-0-organization-dashboards",
+            kwargs={"organization_id_or_slug": org.slug},
+        )
+        response = self.do_request(
+            "post", url, data={"title": "Open Org Project", "projects": [project.id]}
+        )
+        assert response.status_code == 201, response.data
+        dashboard = Dashboard.objects.get(organization=org, title="Open Org Project")
+        assert list(dashboard.projects.values_list("id", flat=True)) == [project.id]
+
+    def test_post_dashboard_with_inaccessible_project_filter_for_teamless_member(self) -> None:
+        org = self.create_organization(owner=self.user, flags=0)  # no allow_joinleave
+        team = self.create_team(organization=org)
+        project = self.create_project(organization=org, teams=[team])
+        member = self.create_user()
+        self.create_member(organization=org, user=member, role="member", teams=[])
+        self.login_as(member)
+
+        url = reverse(
+            "sentry-api-0-organization-dashboards",
+            kwargs={"organization_id_or_slug": org.slug},
+        )
+        response = self.do_request(
+            "post", url, data={"title": "Closed Org Project", "projects": [project.id]}
+        )
+        assert response.status_code == 403
+        assert not Dashboard.objects.filter(organization=org, title="Closed Org Project").exists()
+
     @patch("sentry.search.events.builder.base.in_test_environment", return_value=False)
     def test_post_validation_errors_when_no_project_is_accessible(
         self, mock_in_test_environment: MagicMock

@@ -77,7 +77,6 @@ const config: KnipConfig = {
         '**/*.mdx',
         // figma code connect files - consumed by Figma CLI
         '**/*.figma.{tsx,jsx}',
-        'stories/storybook.tsx',
         'stories/playground/*.tsx',
       ],
     },

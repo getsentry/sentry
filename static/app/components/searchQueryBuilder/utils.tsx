@@ -213,6 +213,7 @@ export function parseQueryBuilderValue(
   getFieldDefinition: FieldDefinitionGetter,
   options?: {
     filterKeys: TagCollection;
+    allowCrossAttribute?: boolean;
     allowRegexOperators?: boolean;
     disallowFreeText?: boolean;
     disallowLogicalOperators?: boolean;
@@ -230,6 +231,7 @@ export function parseQueryBuilderValue(
     collapseTextTokens(
       parseSearch(value || ' ', {
         flattenParenGroups: true,
+        allowCrossAttribute: options?.allowCrossAttribute,
         allowRegex: options?.allowRegexOperators,
         validateRegexPattern: options?.validateRegexPattern,
         disallowFreeText: options?.disallowFreeText,

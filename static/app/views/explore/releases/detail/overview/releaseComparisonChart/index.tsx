@@ -36,7 +36,6 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {getCount, getCrashFreeRate, getSessionStatusRate} from 'sentry/utils/sessions';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
@@ -1064,43 +1063,35 @@ export function ReleaseComparisonChart({
               ReleaseComparisonChartType.ERROR_COUNT,
               ReleaseComparisonChartType.TRANSACTION_COUNT,
               ReleaseComparisonChartType.FAILURE_RATE,
-            ].includes(activeChart)
-              ? getDynamicText({
-                  value: (
-                    <ReleaseEventsChart
-                      release={release}
-                      project={project}
-                      chartType={activeChart}
-                      period={period ?? undefined}
-                      start={start}
-                      end={end}
-                      utc={utc === 'true'}
-                      value={chart.thisRelease}
-                      diff={titleChartDiff}
-                    />
-                  ),
-                  fixed: 'Events Chart',
-                })
-              : getDynamicText({
-                  value: (
-                    <ReleaseSessionsChart
-                      releaseSessions={releaseSessions}
-                      allSessions={allSessions}
-                      release={release}
-                      project={project}
-                      chartType={activeChart}
-                      period={period ?? undefined}
-                      start={start}
-                      end={end}
-                      utc={utc === 'true'}
-                      value={chart.thisRelease}
-                      diff={titleChartDiff}
-                      loading={loading}
-                      reloading={reloading}
-                    />
-                  ),
-                  fixed: 'Sessions Chart',
-                })}
+            ].includes(activeChart) ? (
+              <ReleaseEventsChart
+                release={release}
+                project={project}
+                chartType={activeChart}
+                period={period ?? undefined}
+                start={start}
+                end={end}
+                utc={utc === 'true'}
+                value={chart.thisRelease}
+                diff={titleChartDiff}
+              />
+            ) : (
+              <ReleaseSessionsChart
+                releaseSessions={releaseSessions}
+                allSessions={allSessions}
+                release={release}
+                project={project}
+                chartType={activeChart}
+                period={period ?? undefined}
+                start={start}
+                end={end}
+                utc={utc === 'true'}
+                value={chart.thisRelease}
+                diff={titleChartDiff}
+                loading={loading}
+                reloading={reloading}
+              />
+            )}
           </ChartContainer>
         </ErrorBoundary>
       </ChartPanel>

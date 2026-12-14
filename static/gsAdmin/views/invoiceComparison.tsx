@@ -732,7 +732,7 @@ const Table = styled('table')`
   }
   th {
     font-weight: 600;
-    background: ${p => p.theme.tokens.background.secondary};
+    background: ${p => p.theme.tokens.background.primary};
   }
 `;
 

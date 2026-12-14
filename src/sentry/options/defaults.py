@@ -503,13 +503,6 @@ register(
     default=False,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
-# Disables replay-video for a specific organization.
-register(
-    "replay.replay-video.slug-denylist",
-    type=Sequence,
-    default=[],
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
 # Disables viewed by queries for a list of project ids.
 register(
     "replay.viewed-by.project-denylist",
@@ -678,6 +671,14 @@ register(
     "relay.upload-max-chunk.size",
     type=Int,
     default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Maximum amount of non-empty buckets Relay stores for a histogram converted from OTLP metrics.
+register(
+    "relay.otel-metrics.max-histogram-buckets",
+    type=Int,
+    default=32,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
@@ -940,6 +941,16 @@ register(
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Drops every Forge issue-updated event with a 202, before the invocation token is checked.
+# Unlike the shed-inbound killswitch, it leaves the Connect webhook alone. Integrations that
+# take Forge events get no inbound sync while it's on: listed ones (unlist them first) and
+# Forge-only ones, which have no Connect webhook to fall back to.
+register(
+    "jira.forge.issue-events-dropped",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 # MsTeams Integration
 register(
@@ -957,6 +968,9 @@ register(
 # Debug values are used for the Notification Debug CLI
 register("discord.debug-server", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("discord.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
+
+# AWS MCP Integration
+register("aws-seer.principal-arn", default="", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
 # AWS Lambda Integration
 register(
@@ -1206,6 +1220,14 @@ register(
 # debug ID (`~/<debug-id>-<n>.js`), which lookups find by debug ID rather than by URL.
 register(
     "sourcemaps.artifact-bundles.index-skip-debug-id-names",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Use presigned Objectstore URLs for artifact bundle download redirects.
+register(
+    "sourcemaps.artifact-bundles.presigned-urls",
     type=Bool,
     default=False,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
@@ -3909,6 +3931,62 @@ register(
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# OUTAGE DETECTOR
+# Count outbound calls to third-party dependencies in process-spans and post_process.
+register(
+    "outage_detector.collect",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Fraction of orgs to count, from 0 to 1, picked by org ID.
+register(
+    "outage_detector.collect.rollout",
+    type=Float,
+    default=0.0,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# How often each process writes its counts to Redis, in seconds.
+register(
+    "outage_detector.collect.flush_interval_seconds",
+    type=Float,
+    default=1.0,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Size of the windows calls are counted in. It's part of the Redis key, so changing it starts new buckets.
+register(
+    "outage_detector.window_seconds",
+    type=Int,
+    default=30,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Span outcomes the detector counts as failed calls. A 4xx is the caller's fault, so it's left out.
+register(
+    "outage_detector.failure_outcomes",
+    type=Sequence,
+    default=["5xx", "no_resp"],
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Overrides for each client class's detector thresholds, by name. See ClassSettings.
+register(
+    "outage_detector.thresholds.backend",
+    type=Dict,
+    default={},
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "outage_detector.thresholds.mobile",
+    type=Dict,
+    default={},
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "outage_detector.thresholds.browser",
+    type=Dict,
+    default={},
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 
 register(
     "feedback.filter_garbage_messages",
@@ -4294,6 +4372,28 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Secret-scanning partners. Each partner's endpoint stays off until its option is set.
+register(
+    "secret-scanning.partners.truffle.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# While set, partner findings are checked but no token is revoked. Findings stay
+# pending, and the sweeper revokes them once this is turned off.
+register(
+    "secret-scanning.partners.dry-run",
+    type=Bool,
+    default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Signed partner requests accepted per minute, across all partners.
+register(
+    "secret-scanning.partners.requests-per-minute",
+    type=Int,
+    default=600,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Unresolved findings older than this many days show up in the daily deadline report.
 register(
     "secret-scanning.partners.deadline-report-days",
@@ -4977,8 +5077,9 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# How long a series stays in the incremental events-timeseries cache, in seconds. Every
-# write renews it, so a chart that keeps refreshing stays cached.
+# Longest a series stays in the incremental events-timeseries cache, in seconds. A series
+# only requested with shorter windows is kept for the longest of them. Every write renews
+# it, so a chart that keeps refreshing stays cached.
 register(
     "explore.incremental-timeseries.cache-ttl-seconds",
     type=Int,

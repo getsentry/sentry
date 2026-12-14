@@ -106,29 +106,33 @@ function SpansTabOnboardingInner({
   });
 
   return (
-    <Layout.Body>
-      <PageFilterBar condensed>
-        <ProjectPageFilter />
-        <EnvironmentPageFilter />
-        <DatePageFilter {...datePageFilterProps} />
-      </PageFilterBar>
-      <OnboardingContentSection>
-        <ExploreQuotaExceededAlert referrer="spans-explore" traceItemDataset="spans" />
-        {organization.features.includes('agent-handoff-empty-states-tracing') ? (
-          <TracingEmptyState
-            project={project}
-            organization={organization}
-            onFirstTraceReady={onFirstTraceReady}
-          />
-        ) : (
-          <Onboarding
-            project={project}
-            organization={organization}
-            onFirstTraceReady={onFirstTraceReady}
-          />
-        )}
-      </OnboardingContentSection>
-    </Layout.Body>
+    <Fragment>
+      <Layout.Body flexGrow={0} background="primary" borderBottomColor="primary">
+        <PageFilterBar condensed>
+          <ProjectPageFilter />
+          <EnvironmentPageFilter />
+          <DatePageFilter {...datePageFilterProps} />
+        </PageFilterBar>
+      </Layout.Body>
+      <Layout.Body>
+        <OnboardingContentSection>
+          <ExploreQuotaExceededAlert referrer="spans-explore" traceItemDataset="spans" />
+          {organization.features.includes('agent-handoff-empty-states-tracing') ? (
+            <TracingEmptyState
+              project={project}
+              organization={organization}
+              onFirstTraceReady={onFirstTraceReady}
+            />
+          ) : (
+            <Onboarding
+              project={project}
+              organization={organization}
+              onFirstTraceReady={onFirstTraceReady}
+            />
+          )}
+        </OnboardingContentSection>
+      </Layout.Body>
+    </Fragment>
   );
 }
 

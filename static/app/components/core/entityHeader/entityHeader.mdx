@@ -519,7 +519,7 @@ A stat is one measurement: a `label` naming it and a `value`, shown side by side
 
 ### Types
 
-Each half, `label` and `value`, is `text` or `link`. A string (or, for `value`, a number or `null`) is shorthand for `text`. The object form is `{type, content, tooltip?}`, and a `link` adds `to` or `externalHref`, plus an optional `onClick` for analytics.
+Each half, `label` and `value`, is `text` or `link`. A string (or, for `value`, a number or `null`) is shorthand for `text`. The object form is `{type, content, tooltip?}`, and a `link` adds `to` or `externalHref`, plus an optional `onClick` for analytics. `onClick` receives the click event, so an in-page link, such as one to a `#hash`, can call `event.preventDefault()` and handle the click itself.
 
 ```jsx
 items: [
@@ -1210,6 +1210,61 @@ export const tools = [
     ],
   }}
 />
+```
+
+An entry takes its own `leadingGraphic`, such as each participant's avatar. It sits beside the entry's value, after the list's label in `full` mode.
+
+export const participants = [
+  {
+    id: '1',
+    name: 'Alice Chen',
+    email: 'alice@example.com',
+    username: 'alice',
+    ip_address: '',
+  },
+  {
+    id: '2',
+    name: 'Bruno Silva',
+    email: 'bruno@example.com',
+    username: 'bruno',
+    ip_address: '',
+  },
+];
+
+<Storybook.Demo resizable direction="column" align="stretch">
+  <EntityHeader
+    title={{type: 'text', label: 'Investigation', value: 'Checkout latency'}}
+    metadata={{
+      label: 'Investigation properties',
+      items: [
+        {
+          label: 'Participants',
+          type: 'list',
+          mode: 'full',
+          items: participants.map(user => ({
+            key: user.id,
+            type: 'text',
+            value: user.name,
+            leadingGraphic: <UserAvatar user={user} size={16} />,
+          })),
+        },
+      ],
+    }}
+  />
+</Storybook.Demo>
+
+```jsx
+{
+  label: t('Participants'),
+  type: 'list',
+  mode: 'full',
+  items: participants.map(user => ({
+    key: user.id,
+    type: 'text',
+    value: user.name,
+    leadingGraphic: <UserAvatar user={user} size={16} />,
+  })),
+}
 ```
 
 ## Max width
