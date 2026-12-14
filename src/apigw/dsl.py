@@ -1,12 +1,18 @@
 from typing import Any, Awaitable
 from urllib.parse import urlparse
 
-from sentry.types.cell import Cell as Cell
 from sentry.types.cell import CellResolutionError as CellResolutionError
-from sentry.types.cell import get_cell_by_name as get_cell_by_name
 
-from . import cache
+from . import app, cache
 from .db import pgq_from_djq
+from .topology import CellTarget
+
+
+def get_cell_by_name(name: str) -> CellTarget:
+    try:
+        return app.config.cells.targets[name]
+    except KeyError:
+        raise CellResolutionError(f"No cell with name: {name!r}")
 
 
 def cell_for_organization_query(org_id_or_slug: str) -> tuple[str, Any]:
@@ -22,9 +28,9 @@ def cell_for_organization_query(org_id_or_slug: str) -> tuple[str, Any]:
     return q, qp
 
 
-def get_cell_for_organization(db_ctx: Any, org_id_or_slug: str) -> Awaitable[Cell]:
+def get_cell_for_organization(db_ctx: Any, org_id_or_slug: str) -> Awaitable[CellTarget]:
     @cache("orgcell")
-    async def _cell_for_org(org_id_or_slug: str) -> Cell:
+    async def _cell_for_org(org_id_or_slug: str) -> CellTarget:
         q, qp = cell_for_organization_query(org_id_or_slug)
         async with db_ctx.acquire() as db:
             cell_name = await db.fetchval(q, *qp)
@@ -35,7 +41,7 @@ def get_cell_for_organization(db_ctx: Any, org_id_or_slug: str) -> Awaitable[Cel
     return _cell_for_org(org_id_or_slug)
 
 
-def get_cell_from_dsn(dsn: str, fallback: str) -> Cell:
+def get_cell_from_dsn(dsn: str, fallback: str) -> CellTarget:
     try:
         url = urlparse(dsn)
     except Exception:

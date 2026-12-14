@@ -488,6 +488,10 @@ export function parseRunIdParam(value: string): SeerExplorerRunId | null {
   if (/^\d+$/.test(value)) {
     return Number(value);
   }
+  // Harness v2 conversation ids, e.g. `conv_4fT9kQ2xLmP8rZ1a`.
+  if (/^conv_[A-Za-z0-9]{16}$/.test(value)) {
+    return value;
+  }
   return isUUID(value) ? value : null;
 }
 

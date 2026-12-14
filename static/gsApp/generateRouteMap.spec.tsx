@@ -101,7 +101,8 @@ describe('route map generation (getsentry / full coverage)', () => {
       return;
     }
     const map = generateRouteMap();
-    const outPath = process.env.ROUTE_MAP_OUT ?? path.join(__dirname, 'routeMap.json');
+    const outPath =
+      process.env.ROUTE_MAP_OUT ?? path.join(import.meta.dirname, 'routeMap.json');
     fs.writeFileSync(outPath, `${JSON.stringify(map, null, 2)}\n`);
     console.log(
       `[generateRouteMapGsApp] wrote ${map.routes.length} routes ` +

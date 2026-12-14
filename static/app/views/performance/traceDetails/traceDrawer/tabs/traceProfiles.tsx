@@ -2,10 +2,9 @@ import {useMemo} from 'react';
 import {PlatformIcon} from 'platformicons';
 
 import {Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {
@@ -16,6 +15,7 @@ import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {traceAnalytics} from 'sentry/views/performance/traceDetails/traceAnalytics';
+import {getRecordedSpace} from 'sentry/views/performance/traceDetails/traceModels/clockDriftCorrection';
 import {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 
@@ -52,14 +52,14 @@ export function TraceProfiles({tree}: {tree: TraceTree}) {
   };
 
   return (
-    <SimpleTable
+    <Table
       aria-label={t('Profiled Events')}
       columns={COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Profiled Events')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Profile')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Profiled Events')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Profile')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       {profiles.map((node, index) => {
@@ -71,13 +71,14 @@ export function TraceProfiles({tree}: {tree: TraceTree}) {
         }
 
         const query = getProfileRouteQueryFromNode(node);
+        const [recordedStart, recordedDuration] = getRecordedSpace(node);
 
         const link = profilerId
           ? generateContinuousProfileFlamechartRouteWithQuery({
               organization,
               profilerId,
-              start: new Date(node.space[0]).toISOString(),
-              end: new Date(node.space[0] + node.space[1]).toISOString(),
+              start: new Date(recordedStart).toISOString(),
+              end: new Date(recordedStart + recordedDuration).toISOString(),
               projectSlug: node.projectSlug ?? '',
               query,
             })
@@ -91,8 +92,8 @@ export function TraceProfiles({tree}: {tree: TraceTree}) {
         const profileOrProfilerId = profilerId || profileId;
 
         return (
-          <SimpleTable.Row key={index}>
-            <SimpleTable.RowCell gap="xs">
+          <Table.Row key={index}>
+            <Table.RowCell gap="xs">
               {node.projectSlug && (
                 <PlatformIcon
                   platform={projectLookup[node.projectSlug] ?? 'default'}
@@ -107,8 +108,8 @@ export function TraceProfiles({tree}: {tree: TraceTree}) {
                     : (node.id ?? 'unknown')}
                 </span>
               </Text>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Link
                 to={link}
                 onClick={() =>
@@ -117,11 +118,11 @@ export function TraceProfiles({tree}: {tree: TraceTree}) {
               >
                 {profileOrProfilerId!.substring(0, 8)}
               </Link>
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         );
       })}
-    </SimpleTable>
+    </Table>
   );
 }
 

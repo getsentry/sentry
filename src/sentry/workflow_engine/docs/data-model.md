@@ -186,13 +186,50 @@ This allows workflows to target a product-specific detector or the broader issue
 
 [`Workflow`](../models/workflow.py) is organization-scoped. Important fields are:
 
-| Field or relationship  | Meaning                                                                                                                                |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`                 | `alert` (default) for user-facing alerts, or a hidden automation type such as `inbox`; alert APIs expose only `VISIBLE_WORKFLOW_TYPES` |
-| `when_condition_group` | Optional trigger group evaluated before action filters                                                                                 |
-| `environment`          | `NULL` for all environments or one specific environment                                                                                |
-| `config.frequency`     | Repeat suppression interval in minutes                                                                                                 |
-| `enabled`              | Whether the workflow is eligible to run                                                                                                |
+| Field or relationship  | Meaning                                                                                   |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| `type`                 | Stored `WorkflowType` value saying what the workflow is for; `alert` unless set otherwise |
+| `when_condition_group` | Optional trigger group evaluated before action filters                                    |
+| `environment`          | `NULL` for all environments or one specific environment                                   |
+| `config.frequency`     | Repeat suppression interval in minutes                                                    |
+| `enabled`              | Whether the workflow is eligible to run                                                   |
+
+#### Workflow types
+
+`Workflow.type` says what a
+workflow is for. [`WorkflowType`](../types.py) defines the valid types:
+
+Each member has a [`WorkflowSettings`](../types.py) subclass registered in
+[`workflow_settings_registry`](../registry.py). The registrations live in
+[`workflow_settings.py`](../workflow_settings.py) and use the enum member, and a test
+fails if a member has none. The settings define:
+
+- `api_availability`: which API operations are open for the type
+- `creation_limit`: how many workflows of the type one organization can create through
+  the API
+
+`api_availability` comes from `BaseWorkflowEngineSettings`, which `DetectorSettings` also
+extends, so the gates follow the rules in
+[Register detector settings](adding-detectors.md#register-detector-settings).
+
+The Workflow APIs read the gates through
+[`get_excluded_workflow_types`](../endpoints/utils/workflow_filters.py) and exclude closed
+types from their querysets, so a closed type looks the same as a workflow that does not
+exist:
+
+| Request                                                | Operation checked  | What a closed type does                                                                                         |
+| ------------------------------------------------------ | ------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `GET /workflows/`                                      | `LIST`             | Left out of the results. Naming it in `?type=` returns 400.                                                     |
+| `POST /workflows/`                                     | `POST`             | Rejected with a 400 on the `type` field.                                                                        |
+| Bulk `PUT` and `DELETE /workflows/`                    | `PUT` or `DELETE`  | Skipped. An ID of that type is handled like an ID the caller cannot see.                                        |
+| `/workflows/{id}/`, plus its stats, history, and scope | The request method | Returns 404.                                                                                                    |
+| `workflowIds` on a detector                            | `LIST`             | Left out of the response. Connecting one returns 400, and an update leaves an existing connection where it was. |
+
+The gates only cover these APIs. They do not decide which workflows are evaluated, and
+code that reads or writes `Workflow` rows directly is not checked.
+
+`creation_limit` is an `int`, `NoWorkflowCreationLimit()`, or a function that takes the
+organization and returns either one. It defaults to 100.
 
 ### `WorkflowDataConditionGroup`
 
@@ -293,9 +330,10 @@ Default detectors and workflows are created by [`defaults/`](../defaults) from p
 and organization signal receivers. These functions must remain idempotent.
 
 Workflows created through the public API go through
-[`WorkflowValidator`](../endpoints/validators/base/workflow.py), which never sets `type`,
-so they are always `alert`. Code that creates a hidden workflow type passes `type` to
-`Workflow.objects.create` directly.
+[`WorkflowValidator`](../endpoints/validators/base/workflow.py). It accepts an optional
+`type` that defaults to `alert`, rejects a type that is closed for `POST`, and enforces
+that type's creation limit. Code that calls `Workflow.objects.create` directly skips both
+checks, which is how Seer automations create their `seer_investigation` workflow.
 
 ### Updates
 
@@ -306,6 +344,9 @@ from uncommitted data.
 
 Bypassing validators or relationship models can skip schema validation, audit logging,
 or cache invalidation. Prefer the existing validator and service paths.
+
+The API does not change a workflow's type. `WorkflowValidator` rejects an update whose
+`type` differs from the stored one and never writes the field.
 
 ### Deletion
 

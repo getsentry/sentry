@@ -5,16 +5,16 @@ import type {Location} from 'history';
 import type {ParserMap} from 'nuqs';
 
 import {navigateIfQueryChanged} from 'sentry/utils/navigateIfQueryChanged';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
-
-import {QueryParamsContextProvider} from './queryParams/context';
 import {
   applyQueryParamsUpdates,
   loadQueryParamsFromLocation,
   type QueryParamsUpdates,
   type QueryParamsValues,
-} from './queryParams/parsers';
+} from 'sentry/utils/url/queryParamsFromLocation';
+import {useLocation} from 'sentry/utils/useLocation';
+import {useNavigate} from 'sentry/utils/useNavigate';
+
+import {QueryParamsContextProvider} from './queryParams/context';
 import type {
   ReadableQueryParams,
   ReadableQueryParamsOptions,

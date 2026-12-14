@@ -745,6 +745,11 @@ ConditionComparisonResponse: TypeAlias = (
 )
 
 
+# config_schema of the add_to_inbox action handler
+class AddToInboxActionConfig(TypedDict):
+    pass
+
+
 # config_schema of the discord action handler
 class DiscordActionConfig(TypedDict):
     """The configuration schema for a Discord Action"""
@@ -1034,6 +1039,11 @@ class WebhookActionConfigResponse(TypedDict):
     targetType: NotRequired[None]
 
 
+# data_schema of the add_to_inbox action handler
+class AddToInboxActionData(TypedDict):
+    pass
+
+
 # data_schema of the discord action handler
 class DiscordActionData(TypedDict):
     """Schema for Discord action data blob"""
@@ -1222,7 +1232,8 @@ WebhookActionData: TypeAlias = Any
 
 # Any action's config
 ActionConfig: TypeAlias = (
-    DiscordActionConfig
+    AddToInboxActionConfig
+    | DiscordActionConfig
     | EmailActionConfig
     | GithubActionConfig
     | GithubEnterpriseActionConfig
@@ -1243,7 +1254,8 @@ ActionConfig: TypeAlias = (
 
 # Any action's config, as the API returns it
 ActionConfigResponse: TypeAlias = (
-    DiscordActionConfigResponse
+    AddToInboxActionConfig
+    | DiscordActionConfigResponse
     | EmailActionConfigResponse
     | GithubActionConfigResponse
     | GithubEnterpriseActionConfigResponse
@@ -1264,7 +1276,8 @@ ActionConfigResponse: TypeAlias = (
 
 # Any action's data
 ActionData: TypeAlias = (
-    DiscordActionData
+    AddToInboxActionData
+    | DiscordActionData
     | EmailActionData
     | GithubActionData
     | GithubEnterpriseActionData
@@ -1285,7 +1298,8 @@ ActionData: TypeAlias = (
 
 # Any action's data, as the API returns it
 ActionDataResponse: TypeAlias = (
-    DiscordActionData
+    AddToInboxActionData
+    | DiscordActionData
     | EmailActionDataResponse
     | GithubActionDataResponse
     | GithubEnterpriseActionDataResponse
@@ -1302,6 +1316,16 @@ ActionDataResponse: TypeAlias = (
     | VstsActionDataResponse
     | WebhookActionData
 )
+
+
+# config_schema of the anomaly_detection detector
+class AnomalyDetectionDetectorConfig(TypedDict):
+    service_account_id: NotRequired[int]
+
+
+# config_schema of the anomaly_detection detector
+class AnomalyDetectionDetectorConfigResponse(TypedDict):
+    serviceAccountId: NotRequired[int]
 
 
 # config_schema of the error detector
@@ -1390,7 +1414,8 @@ ErrorDetectorProjectOptionsResponse = TypedDict(
 
 # Any detector's config
 DetectorConfig: TypeAlias = (
-    ErrorDetectorConfig
+    AnomalyDetectionDetectorConfig
+    | ErrorDetectorConfig
     | IssueStreamDetectorConfig
     | MetricIssueDetectorConfig
     | PreprodSizeAnalysisDetectorConfig
@@ -1402,6 +1427,7 @@ DetectorConfig: TypeAlias = (
 DetectorConfigResponse: TypeAlias = (
     EmptyDetectorConfig
     | ErrorDetectorProjectOptionsResponse
+    | AnomalyDetectionDetectorConfigResponse
     | IssueStreamDetectorConfigResponse
     | MetricIssueDetectorConfigResponse
     | PreprodSizeAnalysisDetectorConfigResponse

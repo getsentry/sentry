@@ -77,7 +77,6 @@ const config: KnipConfig = {
         '**/*.mdx',
         // figma code connect files - consumed by Figma CLI
         '**/*.figma.{tsx,jsx}',
-        'stories/storybook.tsx',
         'stories/playground/*.tsx',
       ],
     },
@@ -115,7 +114,13 @@ const config: KnipConfig = {
       oxlint: scopedOxlint,
       // Component docs are rendered by the app's story viewer, so their demos
       // can use app dependencies that the package does not ship with.
-      entry: ['src/**/*.mdx'],
+      // scripts/buildRegistry.mjs writes registry.json from generateShadcnRegistry.
+      entry: [
+        'src/**/*.mdx',
+        'src/shadcn/index.ts',
+        'src/shadcn/themeProvider.tsx',
+        'src/shadcn/ui/*.tsx',
+      ],
       ignoreDependencies: ['nuqs', 'react-router'],
       project: [
         '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,mdx}!',
@@ -138,6 +143,7 @@ const config: KnipConfig = {
   mdx: {config: 'tsconfig.mdx.json'},
   treatConfigHintsAsErrors: true,
   treatTagHintsAsErrors: true,
+  tags: ['-tmpUnused'],
 };
 
 export default config;

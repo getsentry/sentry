@@ -12,9 +12,10 @@ from apigw.proxy import (
     build_proxied_cell_headers,
     build_proxied_headers,
     build_proxied_url,
-    get_cell_address,
 )
+from apigw.topology import build_cells_targets
 from apigw.web import app as apigw_app
+from sentry.testutils.cell import override_cells
 from sentry.types.cell import Cell
 
 
@@ -101,20 +102,34 @@ def test_proxied_cell_headers_gateway_marker() -> None:
     assert ("x-apigateway", "true") in headers
 
 
-def test_cell_address_selection() -> None:
+def test_cell_target_selection() -> None:
     cell = Cell(
         "eu",
         2,
         "http://eu",
         api_gateway_address="http://eu-gw",
-        api_gateway_h2_address="http://eu-h2",
+        api_gateway_h2_address="http://eu-h2:8999",
     )
-    endpoints = apigw_app.config.endpoints
-    with mock.patch.object(endpoints, "use_cell_gw", True):
-        with mock.patch.object(endpoints, "protos", {}):
-            assert get_cell_address(cell) == "http://eu-gw"
-        with mock.patch.object(endpoints, "protos", {"eu": "h2"}):
-            assert get_cell_address(cell) == "http://eu-h2"
+    config = apigw_app.config
+    with override_cells([cell]), mock.patch.object(config.endpoints, "use_cell_gw", True):
+        with mock.patch.object(config.endpoints, "protos", {"eu": "h2"}):
+            target = build_cells_targets(config)["eu"]
+            assert target.address == "http://eu-h2:8999"
+            assert target.authority == "http://eu"
+            assert target.aliases == ()
+
+        with mock.patch.object(config.cells, "topology_spread", 2):
+            with mock.patch.object(config.endpoints, "protos", {}):
+                target = build_cells_targets(config)["eu"]
+                assert target.address == "http://eu-gw"
+                assert target.aliases == ()
+            with mock.patch.object(config.endpoints, "protos", {"eu": "h2"}):
+                target = build_cells_targets(config)["eu"]
+                assert target.address == "http://eu-h2:8999"
+                assert target.aliases == (
+                    "http://endpoint1.eu-h2:8999",
+                    "http://endpoint2.eu-h2:8999",
+                )
 
 
 def test_adapt_response_headers_and_cookies() -> None:

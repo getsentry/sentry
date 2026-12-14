@@ -133,7 +133,7 @@ export default function ProjectUserFeedback() {
                   <field.Layout.Row
                     label={t('Enable Crash Report Notifications')}
                     hintText={tct(
-                      'Get notified on feedback submissions from the [crashReportModalDocsLink:Crash Report Modal], [webApiEndpointLink:web endpoint], and JS SDK (pre-v8). [feedbackWidgetDocsLink:Feedback widget] notifications are not affected by this setting and are on by default.',
+                      'Get notified on feedback submissions from the [crashReportModalDocsLink:Crash Report Modal], [webApiEndpointLink:web endpoint], and JS SDK (pre-v8). [feedbackWidgetDocsLink:User Feedback Widget] notifications are not affected by this setting and are on by default.',
                       {
                         crashReportModalDocsLink: (
                           <ExternalLink href="https://docs.sentry.io/platforms/javascript/user-feedback/#crash-report-modal" />

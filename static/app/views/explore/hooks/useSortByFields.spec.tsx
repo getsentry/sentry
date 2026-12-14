@@ -2,8 +2,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {useSortByFields} from './useSortByFields';
 import type {TraceItemAttributeConfig} from './useTraceItemAttributes';

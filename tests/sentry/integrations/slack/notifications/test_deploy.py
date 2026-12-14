@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 from django.utils import timezone
 
 from sentry.models.activity import Activity

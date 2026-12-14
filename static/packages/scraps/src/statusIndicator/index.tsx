@@ -1,1 +1,1 @@
-export {StatusIndicator} from './statusIndicator';
+export {StatusIndicator, type StatusIndicatorProps} from './statusIndicator';

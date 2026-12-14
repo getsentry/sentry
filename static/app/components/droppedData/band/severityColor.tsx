@@ -1,5 +1,7 @@
 import type {Theme} from '@emotion/react';
 
+import {resolveTheme} from '@sentry/scraps/theme';
+
 export function withAlpha(color: string, alpha: number): string {
   const channel = Math.round(alpha * 255)
     .toString(16)
@@ -10,11 +12,12 @@ export function withAlpha(color: string, alpha: number): string {
 const SEVERITY_THRESHOLDS = [0, 0.05, 0.1, 0.25, 0.5] as const;
 
 export function severityColor(ratio: number, theme: Theme): string {
+  const {tokens} = resolveTheme(theme);
   if (ratio <= 0) {
-    return withAlpha(theme.tokens.background.secondary, 1);
+    return withAlpha(tokens.background.secondary, 1);
   }
 
-  const scale = theme.tokens.dataviz.sequential.magma.series7.slice(0, 5);
+  const scale = tokens.dataviz.sequential.magma.series7.slice(0, 5);
   const step = SEVERITY_THRESHOLDS.findLastIndex(threshold => ratio >= threshold);
   return withAlpha(scale[step]!, 1);
 }

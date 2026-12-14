@@ -323,7 +323,7 @@ const FilterMultiValueTruncated = styled('div')<{maxWidth?: string}>`
   box-sizing: border-box;
   white-space: nowrap;
   overflow: hidden;
-  padding-inline-end: 2px;
+  padding-inline-end: ${p => p.theme.space['2xs']};
   max-width: ${p => p.maxWidth ?? '110px'};
   width: fit-content;
   min-width: 0;
@@ -334,7 +334,7 @@ const FilterValueSingleTruncatedValue = styled('div')<{maxWidth?: string}>`
   box-sizing: border-box;
   white-space: nowrap;
   overflow: hidden;
-  padding-inline-end: 2px;
+  padding-inline-end: ${p => p.theme.space['2xs']};
   max-width: ${p => p.maxWidth ?? '100%'};
   width: 100%;
   min-width: 0;

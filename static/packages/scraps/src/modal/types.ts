@@ -36,6 +36,8 @@ export type ModalOptions = {
    *   accidental click.
    */
   closeEvents?: 'all' | 'none' | 'backdrop-click' | 'escape-key';
+  /** Returns the element to focus after closing. Defaults to the opening element. */
+  getReturnFocus?: () => HTMLElement | null | undefined;
   /**
    * Additional CSS which will be applied to the modals `role="dialog"`
    * component. You may use the `[role="document"]` selector to target the

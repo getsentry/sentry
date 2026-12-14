@@ -11,7 +11,6 @@ from rest_framework.response import Response
 
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.serializers import serialize
 from sentry.apidocs import constants
 from sentry.apidocs.examples.inbox_examples import InboxExamples
@@ -61,26 +60,16 @@ class InboxUpdateSerializer(serializers.Serializer[None, InboxUpdate]):
         return updates
 
 
-class OrganizationInboxIndexPermission(OrganizationPermission):
-    # Changing personal inbox state requires the same access as listing it.
-    scope_map = {
-        **OrganizationPermission.scope_map,
-        "PUT": OrganizationPermission.scope_map["GET"],
-        "DELETE": OrganizationPermission.scope_map["GET"],
-    }
-
-
 @cell_silo_endpoint
 @extend_schema(tags=["Organizations"])
 class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
     publish_status = {
-        "GET": ApiPublishStatus.EXPERIMENTAL,
-        "PUT": ApiPublishStatus.EXPERIMENTAL,
-        "DELETE": ApiPublishStatus.EXPERIMENTAL,
+        "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
+        "PUT": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
+        "DELETE": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
     # Retries can mark newer activity read or remove newly matching items.
     idempotent_methods = frozenset()
-    permission_classes = (OrganizationInboxIndexPermission,)
 
     @extend_schema(
         operation_id="List Personal Inbox Items",

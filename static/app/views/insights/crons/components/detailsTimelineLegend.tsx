@@ -62,7 +62,7 @@ export function DetailsTimelineLegend({
                 'Sentry was unable to determine the check-in status. [link:Learn More].',
                 {
                   link: (
-                    <ExternalLink href="https://docs.sentry.io/product/crons/monitor-details/#check-in-statuses" />
+                    <ExternalLink href="https://docs.sentry.io/product/monitors-and-alerts/monitors/crons/job-monitoring/" />
                   ),
                 }
               )}

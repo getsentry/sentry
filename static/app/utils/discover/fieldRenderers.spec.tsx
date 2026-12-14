@@ -306,6 +306,42 @@ describe('getFieldRenderer', () => {
     );
   });
 
+  it('links the project column to a dashboard scoped to that project', () => {
+    const widget = WidgetFixture({
+      widgetType: WidgetType.RELEASE,
+      queries: [
+        {
+          linkedDashboards: [{dashboardId: '123', field: 'project'}],
+          aggregates: [],
+          columns: [],
+          conditions: '',
+          name: '',
+          orderby: '',
+        },
+      ],
+    });
+
+    const renderer = getFieldRenderer(
+      'project',
+      {project: 'string'},
+      undefined,
+      widget,
+      {}
+    );
+
+    render(
+      renderer(
+        {project: Number(project.id)},
+        {location, navigate: jest.fn(), organization, theme, projects: [project]}
+      ) as React.ReactElement<any, any>
+    );
+
+    expect(screen.getByRole('link')).toHaveAttribute(
+      'href',
+      `/organizations/org-slug/dashboard/123/?project=${project.id}`
+    );
+  });
+
   it('can render dashboard links to additional datasets', () => {
     const widget = WidgetFixture({
       widgetType: WidgetType.SPANS,

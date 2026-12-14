@@ -6,7 +6,18 @@ import type {SeerExplorerSidebarPosition} from './types';
 type SeerExplorerSessionState = 'inactive' | 'thinking' | 'done-thinking';
 
 export type SeerExplorerContextValue = {
+  /**
+   * Opens the sidebar without a user action, for pages that show Seer by default.
+   * Leaves focus on the page, and attributes the open to `referrer`, the route of
+   * the page that asked. Sidebar mode only.
+   */
+  autoOpenSeerExplorer: (options: {referrer: string}) => void;
   closeSeerExplorer: () => void;
+  /**
+   * Hides the sidebar while its content moves to the popped-out window. Unlike
+   * `closeSeerExplorer`, it doesn't count as the user closing Seer.
+   */
+  hideSidebar: () => void;
   isOpen: boolean;
   /**
    * Opens Explorer on an "Ask Seer" question from Seer and sends nothing until the user
@@ -25,6 +36,8 @@ export type SeerExplorerContextValue = {
    */
   /** Whether `sidebarInitialQuery` goes into the open run. Sidebar mode only. */
   sidebarAppendInitialQuery: boolean;
+  /** Whether the sidebar content focuses its composer when it opens. Sidebar mode only. */
+  sidebarAutoFocus: boolean;
   /**
    * Ref attached by the sidebar layout to its measuring container, so the
    * provider can read the available size when persisting the popped-out
@@ -43,7 +56,9 @@ export type SeerExplorerContextValue = {
 };
 
 export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
+  autoOpenSeerExplorer: () => {},
   closeSeerExplorer: () => {},
+  hideSidebar: () => {},
   isOpen: false,
   openChatPrompt: () => {},
   openSeerExplorer: () => {},
@@ -51,6 +66,7 @@ export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
   sidebarContainerRef: {current: null},
   setSidebarPosition: () => {},
   sidebarAppendInitialQuery: false,
+  sidebarAutoFocus: true,
   sidebarInitialQuery: undefined,
   sidebarKey: 0,
   sidebarPosition: 'auto',

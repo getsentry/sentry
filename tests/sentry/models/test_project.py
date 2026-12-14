@@ -1156,7 +1156,7 @@ class CopyProjectSettingsTest(TestCase):
     def test_simple(self) -> None:
         project = self.create_project(fire_project_created=True)
 
-        assert project.copy_settings_from(self.other_project.id)
+        assert project.copy_settings_from(self.other_project.id, updated_by_id=None)
         self.assert_settings_copied(project)
         self.assert_other_project_settings_not_changed()
 
@@ -1166,7 +1166,7 @@ class CopyProjectSettingsTest(TestCase):
         ProjectTeam.objects.create(team=self.create_team(), project=project)
         self.create_environment(project=project)
 
-        assert project.copy_settings_from(self.other_project.id)
+        assert project.copy_settings_from(self.other_project.id, updated_by_id=None)
         self.assert_settings_copied(project)
         self.assert_other_project_settings_not_changed()
 
@@ -1174,7 +1174,7 @@ class CopyProjectSettingsTest(TestCase):
         self.other_project.update_option("sentry:releases", ["1.*"])
         project = self.create_project(fire_project_created=True)
 
-        assert project.copy_settings_from(self.other_project.id)
+        assert project.copy_settings_from(self.other_project.id, updated_by_id=None)
 
         assert project.get_option("sentry:releases") == ["1.*"]
         row = CustomInboundFilter.objects.get(project_id=project.id)
@@ -1194,7 +1194,7 @@ class CopyProjectSettingsTest(TestCase):
         )
         project = self.create_project(fire_project_created=True)
 
-        assert project.copy_settings_from(self.other_project.id)
+        assert project.copy_settings_from(self.other_project.id, updated_by_id=None)
 
         row = CustomInboundFilter.objects.get(project_id=project.id)
         assert row.name == "Old builds"

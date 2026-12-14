@@ -15,7 +15,7 @@ from .circuitbreaker import (
     CircuitBreakerOverflow,
     CircuitBreakerWindowOverflow,
 )
-from .dsl import Cell
+from .topology import CellTarget
 from .utils import abort_with_json
 
 CHUNK_SIZE = 1024 * 256
@@ -207,14 +207,6 @@ def build_proxied_request(
     )
 
 
-def get_cell_address(cell: Cell) -> str:
-    if app.config.endpoints.protos.get(cell.name) == "h2" and cell.api_gateway_h2_address:
-        return cell.api_gateway_h2_address
-    if app.config.endpoints.use_cell_gw and cell.api_gateway_address:
-        return cell.api_gateway_address
-    return cell.address
-
-
 def get_proxy_client_for_target(target: str) -> Client:
     proto = app.config.endpoints.protos.get(target, "h1")
     return proxy_clients_by_proto[proto]
@@ -286,9 +278,9 @@ async def proxy_request(
         abort_with_json(503, {"error": "apigateway", "detail": "Downstream service unavailable"})
 
 
-def proxy_cell_request(cell: Cell, request: Any, timeout: float | None = None) -> Any:
-    target_url = build_proxied_url(get_cell_address(cell), request.path)
-    headers = build_proxied_cell_headers(request, cell.address)
+def proxy_cell_request(cell: CellTarget, request: Any, timeout: float | None = None) -> Any:
+    target_url = build_proxied_url(cell.address, request.path)
+    headers = build_proxied_cell_headers(request, cell.authority)
     timeout = timeout or app.config.proxy.timeout
     return proxy_request(request, cell.name, target_url, headers, timeout)
 

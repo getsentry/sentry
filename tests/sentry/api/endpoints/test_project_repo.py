@@ -229,3 +229,36 @@ class ProjectRepoGetTest(APITestCase):
 
         response = self.get_success_response(self.organization.slug, self.project.slug)
         assert response.data == []
+
+    def _link_integrationless_repo(self) -> Repository:
+        repo = Repository.objects.create(
+            organization_id=self.organization.id,
+            name="getsentry/orphaned",
+            provider="integrations:github",
+            external_id="999",
+        )
+        ProjectRepository.objects.create(
+            project=self.project, repository=repo, source=ProjectRepositorySource.MANUAL
+        )
+        return repo
+
+    def test_seer_leaves_out_repo_without_integration(self) -> None:
+        ProjectRepository.objects.create(
+            project=self.project, repository=self.repo, source=ProjectRepositorySource.MANUAL
+        )
+        self._link_integrationless_repo()
+
+        response = self.get_success_response(
+            self.organization.slug,
+            self.project.slug,
+            extra_headers={"HTTP_X_SEER_REFERRER": "seer-agent"},
+        )
+
+        assert [row["repoName"] for row in response.data] == ["getsentry/sentry"]
+
+    def test_user_still_sees_repo_without_integration(self) -> None:
+        self._link_integrationless_repo()
+
+        response = self.get_success_response(self.organization.slug, self.project.slug)
+
+        assert [row["repoName"] for row in response.data] == ["getsentry/orphaned"]

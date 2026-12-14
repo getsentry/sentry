@@ -106,7 +106,7 @@ describe('SharedGroupDetails', () => {
         project,
       }),
     });
-    MockApiClient.addMockResponse({
+    const projectDetails = MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/`,
       body: project,
     });
@@ -126,7 +126,9 @@ describe('SharedGroupDetails', () => {
       },
     });
 
-    expect(await screen.findByText('Thread Stack Trace')).toBeInTheDocument();
+    expect(await screen.findByRole('region', {name: 'Stack Traces'})).toBeInTheDocument();
+    expect(screen.getByText('trigger_crash')).toBeInTheDocument();
+    expect(projectDetails).not.toHaveBeenCalled();
     expect(committers).not.toHaveBeenCalled();
     expect(sentryAppComponents).not.toHaveBeenCalled();
   });

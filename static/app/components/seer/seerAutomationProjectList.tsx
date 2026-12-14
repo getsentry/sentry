@@ -423,7 +423,7 @@ const SeerValue = styled('div')`
 
 const ActionDropdownMenu = styled(DropdownMenu)`
   [data-test-id='menu-list-item-label'] {
-    font-weight: normal;
+    font-weight: ${p => p.theme.font.weight.sans.regular};
     text-transform: none;
     white-space: normal;
     word-break: break-word;

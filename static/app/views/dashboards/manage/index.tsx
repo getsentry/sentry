@@ -9,10 +9,10 @@ import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {openModal} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
 
-import {openImportDashboardFromFileModal} from 'sentry/actionCreators/modal';
 import {Feature} from 'sentry/components/acl/feature';
 import {DocumentationHint} from 'sentry/components/documentationHint';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
@@ -44,10 +44,13 @@ import {
 } from 'sentry/views/dashboards/utils/prebuiltConfigs';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {RouteError} from 'sentry/views/routeError';
+import {useAutoOpenSeerExplorer} from 'sentry/views/seerExplorer/hooks/useAutoOpenSeerExplorer';
 
 import {getIsOnlyPrebuilt} from './utils/getIsOnlyPrebuilt';
 import {DashboardTable} from './dashboardTable';
 import {DASHBOARD_TABLE_NUM_ROWS, DEFAULT_SORT} from './settings';
+
+const loadImportDashboardFromFileModal = () => import('./importDashboardFromFileModal');
 
 function getSortOptions({isOnlyPrebuilt}: {isOnlyPrebuilt: boolean}) {
   const options = [];
@@ -73,8 +76,9 @@ function getSortOptions({isOnlyPrebuilt}: {isOnlyPrebuilt: boolean}) {
   return options;
 }
 
-function ManageDashboards() {
+export default function ManageDashboards() {
   const organization = useOrganization();
+  useAutoOpenSeerExplorer();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -356,8 +360,21 @@ function ManageDashboards() {
               <TopBar.Slot name="actions">
                 <Feature features="dashboards-import">
                   <Button
-                    onClick={() => {
-                      openImportDashboardFromFileModal({organization, api, location});
+                    onClick={async () => {
+                      const {ImportDashboardFromFileModal, modalCss} =
+                        await loadImportDashboardFromFileModal();
+
+                      openModal(
+                        props => (
+                          <ImportDashboardFromFileModal
+                            {...props}
+                            organization={organization}
+                            api={api}
+                            location={location}
+                          />
+                        ),
+                        {closeEvents: 'escape-key', modalCss}
+                      );
                     }}
                     variant="primary"
                     icon={<IconAdd />}
@@ -384,5 +401,3 @@ function ManageDashboards() {
 const PaginationRow = styled(Pagination)`
   margin-bottom: ${p => p.theme.space['2xl']};
 `;
-
-export default ManageDashboards;

@@ -307,7 +307,7 @@ const TopResultsIndicator = styled('div')<{color: string}>`
   left: -1px;
   width: 9px;
   height: 16px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 ${p => p.theme.radius['2xs']} ${p => p.theme.radius['2xs']} 0;
 
   background-color: ${p => p.color};
 `;

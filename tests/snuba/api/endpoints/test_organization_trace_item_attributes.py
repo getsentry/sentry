@@ -516,12 +516,9 @@ class OrganizationTraceItemAttributesEndpointLogsTest(
         assert attributes["tags[severity,string]"]["context"] == {}
         assert attributes["severity"]["attributeSource"] == {"source_type": "sentry"}
         assert attributes["severity"]["context"] == {
-            "isConvention": False,
-            "brief": (
-                "The severity level assigned to the log, indicating its impact. "
-                "Higher severity indicates more critical issues that need attention."
-            ),
-            "examples": ["error", "warn", "info"],
+            "isConvention": True,
+            "brief": "The severity level of a log, as text.",
+            "examples": ["info"],
             "isDeprecated": False,
         }
 
@@ -1119,7 +1116,11 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
         assert response.status_code == 200, response.data
 
         attributes = {item["key"]: item for item in response.data}
-        assert attributes["foo"]["context"]["brief"] == "Project brief"
+        assert attributes["foo"]["context"] == {
+            "isCustom": True,
+            "isProjectScoped": True,
+            "brief": "Project brief",
+        }
 
     def test_expand_context_custom_attribute_type_must_match(self) -> None:
         self._store_basic_segment()

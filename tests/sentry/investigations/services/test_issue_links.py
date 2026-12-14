@@ -154,7 +154,9 @@ class LinkInvestigationIssuesTest(TestCase):
     def test_a_service_account_links_only_while_it_can_access_the_projects(self) -> None:
         with outbox_runner():
             account = self.create_service_account(
-                organization=self.organization, project_ids=[self.project.id]
+                organization=self.organization,
+                project_ids=[self.project.id],
+                scope_list=["org:read", "seer:write"],
             )
         self.investigation.update(created_by_id=None, created_by_service_account_id=account.id)
         other_project = self.create_project(organization=self.organization)

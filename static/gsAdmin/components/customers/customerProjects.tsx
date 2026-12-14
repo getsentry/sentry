@@ -5,9 +5,9 @@ import {PlatformIcon} from 'platformicons';
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 
 type Props = {orgId: string};
@@ -31,7 +31,7 @@ export function CustomerProjects({orgId}: Props) {
         {key: 'created', label: 'Created', width: 150, align: 'right'},
       ]}
       columnsForRow={(row: any) => [
-        <SimpleTable.RowCell key="name">
+        <Table.RowCell key="name">
           <Flex align="center" gap="md">
             <PlatformIcon size={16} platform={row.platform ?? 'other'} />
             <LinkButton
@@ -46,16 +46,16 @@ export function CustomerProjects({orgId}: Props) {
               {row.slug}
             </Link>
           </Flex>
-        </SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="status" justify="center">
+        </Table.RowCell>,
+        <Table.RowCell key="status" justify="center">
           {row.status}
-        </SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="events" justify="center">
+        </Table.RowCell>,
+        <Table.RowCell key="events" justify="center">
           {row.stats.reduce((a: number, b: any) => a + b[1], 0).toLocaleString()}
-        </SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="created" justify="end">
+        </Table.RowCell>,
+        <Table.RowCell key="created" justify="end">
           {moment(row.dateCreated).fromNow()}
-        </SimpleTable.RowCell>,
+        </Table.RowCell>,
       ]}
     />
   );

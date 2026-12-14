@@ -47,9 +47,7 @@ def has_supported_scm_integration(organization: Organization) -> bool:
 def has_code_review_access(organization: Organization) -> bool:
     """Check if the organization's plan lets code review run, mirroring the org check in
     `CodeReviewPreflightService`."""
-    return is_seer_seat_based_tier_enabled(organization) or features.has(
-        "organizations:code-review-beta", organization
-    )
+    return is_seer_seat_based_tier_enabled(organization)
 
 
 def is_code_review_enabled(organization: Organization) -> bool:

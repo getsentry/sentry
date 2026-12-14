@@ -39,7 +39,7 @@ export function updateQuery(
   results: MutableSearch,
   action: Actions,
   column: TableColumn<keyof TableDataRow>,
-  value: string | number | string[]
+  value: TableDataRow[string] | undefined
 ) {
   const key = column.name;
 
@@ -148,8 +148,8 @@ export function excludeFromFilter(
  * Copies the provided value to a user's clipboard.
  * @param value
  */
-export function copyToClipboard(value: string | number | string[]) {
-  function stringifyValue(val: string | number | string[]): string {
+export function copyToClipboard(value: TableDataRow[string] | undefined) {
+  function stringifyValue(val: TableDataRow[string] | undefined): string {
     if (!val) {
       return '';
     }
@@ -166,7 +166,7 @@ export function copyToClipboard(value: string | number | string[]) {
 type CellActionsOpts = {
   column: TableColumn<keyof TableDataRow>;
   dataRow: TableDataRow;
-  handleCellAction: (action: Actions, value: string | number) => void;
+  handleCellAction: (action: Actions, value: TableDataRow[string] | undefined) => void;
   /**
    * allow list of actions to display on the context menu
    */
@@ -226,7 +226,7 @@ function makeCellActions({
         key: action,
         label: itemLabel,
         textValue: itemTextValue,
-        onAction: () => handleCellAction(action, value!),
+        onAction: () => handleCellAction(action, value),
       });
     }
   }
@@ -276,16 +276,17 @@ function makeCellActions({
     addMenuItem(Actions.DRILLDOWN, t('View Stacks'));
   }
 
+  const projectThreshold = dataRow.project_threshold_config;
+
   if (
     column.column.kind === 'function' &&
     column.column.function[0] === 'user_misery' &&
-    defined(dataRow.project_threshold_config)
+    defined(projectThreshold)
   ) {
     addMenuItem(
       Actions.EDIT_THRESHOLD,
       tct('Edit threshold ([threshold]ms)', {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        threshold: dataRow.project_threshold_config[1],
+        threshold: typeof projectThreshold === 'number' ? undefined : projectThreshold[1],
       }),
       t('Edit threshold')
     );

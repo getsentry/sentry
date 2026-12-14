@@ -1,3 +1,5 @@
+import {SnapshotApproverFixture} from 'sentry-fixture/preprod';
+
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import {SnapshotStatusBadge} from './snapshotStatusBadge';
@@ -24,6 +26,19 @@ describe('SnapshotStatusBadge', () => {
     );
     expect(screen.getByText('Approved')).toBeInTheDocument();
     expect(screen.queryByText('Failed')).not.toBeInTheDocument();
+  });
+
+  it('leads a forced approval with its approver', () => {
+    render(
+      <SnapshotStatusBadge
+        comparisonState="failed"
+        approvalStatus="approved"
+        errorMessage={null}
+        approvers={[SnapshotApproverFixture({name: 'Alice Chen'})]}
+      />
+    );
+    expect(screen.getAllByTestId(/-avatar$/)).toHaveLength(1);
+    expect(screen.getByText('Approved by: Alice Chen')).toBeInTheDocument();
   });
 
   it('shows Approved when a no-base build was approved', () => {

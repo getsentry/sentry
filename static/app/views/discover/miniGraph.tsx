@@ -1,9 +1,10 @@
 import {memo} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
@@ -112,7 +113,7 @@ function getChartComponent(
 function MiniGraph(props: Props) {
   const {referrer} = props;
   const api = useApi();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const {
     query,
     start,
@@ -241,6 +242,7 @@ function MiniGraph(props: Props) {
 
 // We pay for the cost of the deep comparison here since it is cheaper than the
 // cost for rendering the graph, which can take ~200ms to ~300ms to render.
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default memo(MiniGraph, (prevProps, nextProps) =>
   isEqual(getRefreshProps(prevProps), getRefreshProps(nextProps))
 );
@@ -257,5 +259,5 @@ const StyledGraphContainer = styled((props: any) => (
 
 const StyledErrorMessage = styled('div')`
   color: ${p => p.theme.tokens.content.secondary};
-  margin-left: 4px;
+  margin-left: ${p => p.theme.space.xs};
 `;

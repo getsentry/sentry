@@ -62,7 +62,10 @@ describe('BalanceChangeAction', () => {
     triggerChangeBalanceModal({subscription, ...modalProps});
 
     const {waitForModalToHide} = renderGlobalModal();
-    await userEvent.type(screen.getByRole('spinbutton', {name: 'Credit Amount'}), '30');
+    await userEvent.type(
+      screen.getByRole('spinbutton', {name: 'Credit Amount'}),
+      '19.99'
+    );
     await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
 
     await waitForModalToHide();
@@ -72,7 +75,7 @@ describe('BalanceChangeAction', () => {
         `/_admin/customers/${organization.slug}/balance-changes/`,
         expect.objectContaining({
           method: 'POST',
-          data: {creditAmount: 3000, ticketUrl: '', notes: ''},
+          data: {creditAmount: 1999, ticketUrl: '', notes: ''},
         })
       );
     });

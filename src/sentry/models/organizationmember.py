@@ -42,6 +42,7 @@ from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.hybridcloud.outbox.base import ReplicatedCellModel
 from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.hybridcloud.rpc import extract_id_from
+from sentry.hybridcloud.rpc.caching import cell_caching_service
 from sentry.hybridcloud.services.organizationmember_mapping import (
     RpcOrganizationMemberMappingUpdate,
     organizationmember_mapping_service,
@@ -51,8 +52,9 @@ from sentry.models.team import TeamStatus
 from sentry.roles import organization_roles
 from sentry.roles.manager import OrganizationRole
 from sentry.signals import member_invited
+from sentry.types.cell import get_local_cell
 from sentry.users.services.user import RpcUser
-from sentry.users.services.user.service import user_service
+from sentry.users.services.user.service import get_many_by_id, get_user, user_service
 from sentry.utils.http import absolute_uri
 
 if TYPE_CHECKING:
@@ -563,12 +565,24 @@ class OrganizationMember(ReplicatedCellModel):
             organizationmember=self, is_active=True
         ).values("team", "role")
 
-    def get_scopes(self) -> frozenset[str]:
-        # include org roles from team membership
-        role = organization_roles.get(self.role)
-        scopes = self.organization.get_scopes(role)
+    def get_org_role_scopes(self) -> frozenset[str]:
+        """The scopes the member's org role grants, before per-member filters such as replay access."""
+        return self.organization.get_scopes(organization_roles.get(self.role))
 
-        return frozenset(scopes)
+    def get_scopes(self) -> frozenset[str]:
+        role_scopes = self.get_org_role_scopes()
+        return self.apply_member_scope_settings(role_scopes)
+
+    def apply_member_scope_settings(self, scopes: frozenset[str]) -> frozenset[str]:
+        """
+        Return the scopes that an org or team role grants after the organization's
+        per-member settings, such as replay access, remove the ones this member lacks.
+        """
+        from sentry.replays.permissions import REPLAY_SCOPES, member_has_replay_access
+
+        if not member_has_replay_access(self):
+            scopes = scopes - REPLAY_SCOPES
+        return scopes
 
     def validate_invitation(
         self, user_to_approve: User | RpcUser, allowed_roles: Iterable[OrganizationRole]
@@ -666,7 +680,7 @@ class OrganizationMember(ReplicatedCellModel):
         Return a list of org-level roles which that member could invite
         Must check if member member has member:admin first before checking
         """
-        member_scopes = self.get_scopes()
+        member_scopes = self.get_org_role_scopes()
 
         # NOTE: We must fetch scopes using self.organization.get_scopes(role) instead of r.scopes
         # because this accounts for the org option that allows/restricts members from having the
@@ -725,6 +739,14 @@ class OrganizationMember(ReplicatedCellModel):
             organization_id=shard_identifier,
             mapping=rpc_org_member_update,
         )
+
+        if self.user_id is not None:
+            # A cell gets no updates for a user until the mapping exists, so its cached user can be stale
+            cell_name = get_local_cell().name
+            cell_caching_service.clear_key(key=get_user.key_from(self.user_id), cell_name=cell_name)
+            cell_caching_service.clear_key(
+                key=get_many_by_id.key_from(self.user_id), cell_name=cell_name
+            )
 
     @classmethod
     def query_for_relocation_export(cls, q: Q, pk_map: PrimaryKeyMap) -> Q:

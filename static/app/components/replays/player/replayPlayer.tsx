@@ -1,6 +1,8 @@
 import {useEffect, useLayoutEffect, useRef, type HTMLAttributes} from 'react';
-import {useTheme, type Interpolation, type Theme} from '@emotion/react';
+import {type Interpolation, type Theme} from '@emotion/react';
 import {Replayer} from '@sentry/rrweb';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {useReplayPlayerPlugins} from 'sentry/utils/replays/playback/providers/replayPlayerPluginsContext';
 import {
@@ -20,7 +22,7 @@ function useReplayerInstance() {
   const replayerRef = useRef<Replayer | null>(null);
 
   // Collect the info Replayer depends on:
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const [prefs] = useReplayPrefs();
   const initialPrefsRef = useRef(prefs); // don't re-mount the player when prefs change, instead there's a useEffect
   const getPlugins = useReplayPlayerPlugins();

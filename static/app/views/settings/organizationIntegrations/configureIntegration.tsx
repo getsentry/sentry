@@ -125,6 +125,20 @@ function withJiraStatusMappingRemovals(
   return {...data, sync_status_forward: {...submittedMappings, ...removedMappings}};
 }
 
+/** Providers whose shared OAuth grant is refreshed by authorizing again. */
+function getReconnectLabel(providerKey: string): string | null {
+  switch (providerKey) {
+    case 'linear':
+      return t('Reconnect Linear');
+    case 'supabase':
+      return t('Reconnect Supabase');
+    case 'planetscale':
+      return t('Reconnect PlanetScale');
+    default:
+      return null;
+  }
+}
+
 function IntegrationAction({
   integration,
   onUpdateIntegration,
@@ -138,7 +152,8 @@ function IntegrationAction({
 }) {
   const {startFlow} = useAddIntegration();
 
-  if (provider.key === 'linear' || provider.key === 'supabase') {
+  const reconnectLabel = getReconnectLabel(provider.key);
+  if (reconnectLabel) {
     return (
       <Button
         onClick={() =>
@@ -157,7 +172,7 @@ function IntegrationAction({
         disabled={!canManageIntegrations(organization)}
         size="sm"
       >
-        {provider.key === 'linear' ? t('Reconnect Linear') : t('Reconnect Supabase')}
+        {reconnectLabel}
       </Button>
     );
   }
@@ -411,7 +426,7 @@ function IntegrationTabContent({
   }
 }
 
-function ConfigureIntegration() {
+export default function ConfigureIntegration() {
   const navigate = useNavigate();
   const [{tab: tabParam}, setQueryParams] = useQueryStates({
     tab: parseAsString,
@@ -618,7 +633,7 @@ function ConfigureIntegration() {
       />
       {allTabs.length > 1 && (
         <TabsContainer>
-          <Tabs value={tab} onChange={onTabChange}>
+          <Tabs aria-label={t('Integration settings')} value={tab} onChange={onTabChange}>
             {({TabList}) => (
               <TabList>
                 {allTabs.map(tabTuple => (
@@ -704,5 +719,3 @@ function PagerdutyAddServicesButton({
 const TabsContainer = styled('div')`
   margin-bottom: ${p => p.theme.space.xl};
 `;
-
-export default ConfigureIntegration;

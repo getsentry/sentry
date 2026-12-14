@@ -19,14 +19,17 @@ export interface StackTraceFrameListProps extends Omit<
   frameActionsComponent?: ComponentType<{isHovering: boolean}>;
   frameContextComponent?: ComponentType;
   groupingCurrentLevel?: number;
+  /** Native frames skip the images loaded link inside hovercards. */
+  isHoverPreviewed?: boolean;
 }
 
-/** Renders either frame layout under the same view-state provider. */
+/** Renders native or non-native frames, picked by the stack trace platform. */
 export function StackTraceFrameList({
   borderless,
   frameActionsComponent,
   frameContextComponent = FrameContent,
   groupingCurrentLevel,
+  isHoverPreviewed,
   ...props
 }: StackTraceFrameListProps) {
   const platform = props.platform ?? getStacktracePlatform(props.event, props.stacktrace);
@@ -41,6 +44,7 @@ export function StackTraceFrameList({
         {...props}
         platform={platform}
         groupingCurrentLevel={groupingCurrentLevel}
+        isHoverPreviewed={isHoverPreviewed}
       >
         <NativeStackTraceFrames
           borderless={borderless}

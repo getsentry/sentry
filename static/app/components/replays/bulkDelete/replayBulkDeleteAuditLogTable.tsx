@@ -2,9 +2,8 @@ import styled from '@emotion/styled';
 
 import {Alert} from '@sentry/scraps/alert';
 import {DateTime} from '@sentry/scraps/dateTime';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {RequestError, ERROR_MAP} from 'sentry/utils/requestError/requestError';
 
@@ -28,35 +27,35 @@ export function ReplayBulkDeleteAuditLogTable({
   rows: ReplayBulkDeleteAuditLog[] | undefined;
 }) {
   return (
-    <SimpleTable
+    <Table
       columns={AUDIT_LOG_COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('ID')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Date Created')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Query')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Count Deleted')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('ID')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Date Created')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Query')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Count Deleted')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       {isPending ? (
-        <SimpleTable.Loading />
+        <Table.Loading />
       ) : error ? (
-        <SimpleTable.Empty>
+        <Table.Empty>
           <Alert variant="danger">
             {t('Sorry, the list could not be loaded. ')}
             {getErrorMessage(error)}
           </Alert>
-        </SimpleTable.Empty>
+        </Table.Empty>
       ) : rows?.length ? (
         rows.map(row => (
-          <SimpleTable.Row key={row.id}>
-            <SimpleTable.RowCell>{row.id}</SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+          <Table.Row key={row.id}>
+            <Table.RowCell>{row.id}</Table.RowCell>
+            <Table.RowCell>
               <DateTime date={row.dateCreated} />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Query>
                 <dt>{t('Query')}</dt>
                 <dd>
@@ -73,15 +72,15 @@ export function ReplayBulkDeleteAuditLogTable({
                   <code>{row.environments.join(', ')}</code>
                 </dd>
               </Query>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>{row.countDeleted}</SimpleTable.RowCell>
-            <SimpleTable.RowCell>{row.status}</SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+            <Table.RowCell>{row.countDeleted}</Table.RowCell>
+            <Table.RowCell>{row.status}</Table.RowCell>
+          </Table.Row>
         ))
       ) : (
-        <SimpleTable.Empty>{t('No deletes found')}</SimpleTable.Empty>
+        <Table.Empty>{t('No deletes found')}</Table.Empty>
       )}
-    </SimpleTable>
+    </Table>
   );
 }
 

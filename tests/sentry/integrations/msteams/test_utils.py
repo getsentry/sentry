@@ -1,6 +1,6 @@
 import time
 
-import orjson
+import meteorjson as orjson
 import responses
 from requests import PreparedRequest
 

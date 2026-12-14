@@ -1,6 +1,5 @@
 import {useMemo} from 'react';
 import {queryOptions, useQueries} from '@tanstack/react-query';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {apiFetch, type ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -14,7 +13,6 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import type {WidgetQueryParams} from 'sentry/views/dashboards/datasetConfig/base';
 import {eventsResponseTransforms} from 'sentry/views/dashboards/datasetConfig/utils/eventsResponseTransforms';
 import {getTimeseriesRequestQuery} from 'sentry/views/dashboards/datasetConfig/utils/getSeriesRequestData';
-import {useShouldSkipTimeseriesCache} from 'sentry/views/dashboards/skipTimeseriesCache';
 import {eventViewFromWidget} from 'sentry/views/dashboards/utils';
 import {
   combineIngestionMeta,
@@ -54,7 +52,6 @@ export function useErrorsSeriesQuery(
   } = params;
 
   const {queue} = useWidgetQueryQueue();
-  const skipCache = useShouldSkipTimeseriesCache();
 
   const filteredWidget = useMemo(
     () =>
@@ -78,7 +75,6 @@ export function useErrorsSeriesQuery(
             referrer: getReferrer(filteredWidget.displayType),
             widgetInterval,
             sampling: samplingMode,
-            skipCache,
           }
         ),
       })
@@ -151,7 +147,7 @@ export function useErrorsTableQuery(
 
   const {results: queryResults, data: rawData} = useQueries({
     queries: filteredWidget.queries.map(query => {
-      const modifiedQuery = cloneDeep(query);
+      const modifiedQuery = structuredClone(query);
 
       if (
         modifiedQuery.aggregates.length &&

@@ -18,6 +18,8 @@ type FocusAreaConfig = {
   barInterval: number;
   dataType: PlottableTimeSeriesValueType;
   name: string;
+  onClick?: (range: TimeRange) => void;
+  opacity?: number;
 };
 
 type FocusAreaPlottingOptions = {theme: Theme};
@@ -55,6 +57,10 @@ export class FocusArea implements Plottable {
     return this.config.name;
   }
 
+  onClick(): void {
+    this.config.onClick?.(this.range);
+  }
+
   toSeries({theme}: FocusAreaPlottingOptions): CustomSeriesOption[] {
     const renderItem: CustomSeriesRenderItem = (params, api) => {
       const slot = bucketSlot(this.range, api, this.config.barInterval);
@@ -66,9 +72,13 @@ export class FocusArea implements Plottable {
       const {left, right} = clampRange(slot, {left: x, right: x + width});
       return {
         type: 'rect',
-        silent: true,
+        silent: !this.config.onClick,
+        emphasisDisabled: true,
         shape: {x: left, y, width: right - left, height},
-        style: {fill: theme.tokens.graphics.accent.vibrant, opacity: WASH_OPACITY},
+        style: {
+          fill: theme.tokens.graphics.accent.vibrant,
+          opacity: this.config.opacity ?? WASH_OPACITY,
+        },
       };
     };
 
@@ -83,7 +93,7 @@ export class FocusArea implements Plottable {
         renderItem,
         // Bar series default to 2, so the wash sits behind the bars
         z: 1,
-        silent: true,
+        silent: !this.config.onClick,
         animation: false,
         legendHoverLink: false,
         tooltip: {show: false},

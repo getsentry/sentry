@@ -1,7 +1,7 @@
 import logging
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from cryptography.fernet import Fernet
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request

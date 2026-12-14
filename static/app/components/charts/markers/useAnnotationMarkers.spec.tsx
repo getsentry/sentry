@@ -50,7 +50,7 @@ function renderMarkers(items: AnnotationItem[]) {
   const {result} = renderHookWithProviders(() =>
     useAnnotationMarkers({buckets, chartRef, items})
   );
-  const series = result.current;
+  const series = result.current?.series;
   if (!series || typeof series.renderItem !== 'function') {
     throw new Error('Expected the marker series to render items');
   }
@@ -175,7 +175,7 @@ describe('useAnnotationMarkers', () => {
         utc: true,
       })
     );
-    const formatter = result.current?.tooltip?.formatter as (
+    const formatter = result.current?.series.tooltip?.formatter as (
       params: CallbackDataParams
     ) => string;
 

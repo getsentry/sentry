@@ -4,23 +4,26 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.urls import reverse
 from responses.matchers import query_string_matcher
 from slack_sdk.errors import SlackApiError
+from slack_sdk.models.metadata import EventAndEntityMetadata
 from slack_sdk.web import SlackResponse
 
+from sentry import options
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.slack import SlackIntegration, SlackIntegrationProvider
+from sentry.integrations.slack.staging.integration import SlackStagingIntegrationProvider
 from sentry.integrations.slack.utils.constants import SlackScope
 from sentry.integrations.slack.utils.errors import TypedSlackApiError
 from sentry.integrations.slack.utils.users import SLACK_GET_USERS_PAGE_SIZE
 from sentry.notifications.platform.service import NotificationService
-from sentry.notifications.platform.slack.provider import SlackNotificationProvider
+from sentry.notifications.platform.slack.provider import SlackNotificationProvider, SlackRenderable
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.types import (
     NotificationProviderKey,
@@ -29,6 +32,7 @@ from sentry.notifications.platform.types import (
 from sentry.organizations.services.organization.serial import serialize_rpc_organization
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
 from sentry.testutils.cases import APITestCase, TestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.notifications.platform import MockNotification, MockNotificationTemplate
 from sentry.testutils.silo import control_silo_test
 from sentry.users.models.identity import Identity, IdentityStatus
@@ -376,6 +380,7 @@ class SlackIntegrationNotificationPlatformTest(TestCase):
             blocks=self.slack_renderable.get("blocks", []),
             text="Alert: Mock Notification",
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )
@@ -391,6 +396,34 @@ class SlackIntegrationNotificationPlatformTest(TestCase):
 
         with pytest.raises(IntegrationConfigurationError):
             self.installation.send_notification(target=self.target, payload=self.slack_renderable)
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.chat_update")
+    def test_update_message_to_only_its_work_object(self, mock_chat_update: MagicMock) -> None:
+        self.installation.update_message(
+            channel_id=self.channel_id,
+            message_ts=self.thread_ts,
+            renderable=SlackRenderable(
+                blocks=[], text="", metadata=EventAndEntityMetadata(entities=[])
+            ),
+        )
+
+        update = mock_chat_update.call_args.kwargs
+        assert update["text"] == ""
+        assert update["blocks"] == []
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.chat_update")
+    def test_update_message_without_blocks_leaves_them_out(
+        self, mock_chat_update: MagicMock
+    ) -> None:
+        self.installation.update_message(
+            channel_id=self.channel_id,
+            message_ts=self.thread_ts,
+            renderable=SlackRenderable(blocks=[], text="Updated"),
+        )
+
+        update = mock_chat_update.call_args.kwargs
+        assert update["text"] == "Updated"
+        assert update["blocks"] is None
 
     @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.chat_postMessage")
     def test_send_threaded_message_success(self, mock_chat_post: MagicMock) -> None:
@@ -620,7 +653,51 @@ class SlackApiPipelineTest(APITestCase):
         parsed = urlparse(oauth_url)
         params = parse_qs(parsed.query)
         requested_scopes = set(params["scope"][0].split(" "))
-        assert requested_scopes == SlackIntegrationProvider.identity_oauth_scopes
+        assert requested_scopes == set(options.get("slack.oauth-required-scopes")) | set(
+            options.get("slack.oauth-optional-scopes")
+        )
+
+    @override_options(
+        {
+            "slack.oauth-required-scopes": ["chat:write"],
+            "slack.oauth-optional-scopes": ["channels:history"],
+            "slack-staging.additional-oauth-required-scopes": ["assistant:write"],
+            "slack-staging.additional-oauth-optional-scopes": ["reactions:read"],
+        }
+    )
+    def test_oauth_scopes_come_from_options(self) -> None:
+        assert SlackIntegrationProvider()._get_oauth_scopes() == {
+            "chat:write",
+            "channels:history",
+        }
+        assert SlackStagingIntegrationProvider()._get_oauth_scopes() == {
+            "chat:write",
+            "channels:history",
+            "assistant:write",
+            "reactions:read",
+        }
+
+    @override_options(
+        {
+            "slack.oauth-required-scopes": ["commands", "chat:write"],
+            "slack.oauth-optional-scopes": ["channels:history"],
+        }
+    )
+    def test_build_integration_without_granted_scopes_assumes_required_only(self) -> None:
+        state = {
+            "oauth_data": {
+                "ok": True,
+                "access_token": "xoxb-test-token",
+                "team": {"name": "Test Team", "id": "T1234"},
+                "authed_user": {"id": "U1234"},
+            }
+        }
+        team_info = {"domain": "test-team", "icon": {"image_132": "https://example.com/icon.png"}}
+
+        with patch.object(SlackIntegrationProvider, "_get_team_info", return_value=team_info):
+            data = SlackIntegrationProvider().build_integration(state)
+
+        assert data["metadata"]["scopes"] == ["chat:write", "commands"]
 
     @responses.activate
     def test_oauth_step_missing_code(self) -> None:

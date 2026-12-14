@@ -5,13 +5,13 @@ import styled from '@emotion/styled';
 import type {CSS} from '@sentry/scraps/cssTypes';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {
+  Table,
   COL_WIDTH_MINIMUM,
   COL_WIDTH_UNDEFINED,
   type TableColumnConfig,
 } from '@sentry/scraps/table';
 
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {onRenderCallback, Profiler} from 'sentry/utils/performanceForSentry';
 
@@ -60,7 +60,7 @@ function DataGridHead<DataRow, Order extends GridColumnOrder<unknown>>({
   const prependColumns = grid.renderPrependColumns ? grid.renderPrependColumns(true) : [];
 
   return (
-    <SimpleTable.HeaderRow data-test-id="grid-head-row">
+    <Table.HeaderRow data-test-id="grid-head-row">
       {prependColumns &&
         columnOrder.length > 0 &&
         prependColumns.map((item, i) => (
@@ -73,7 +73,7 @@ function DataGridHead<DataRow, Order extends GridColumnOrder<unknown>>({
 
         // Prepended columns have no end padding, so a divider would touch their icons.
         return (
-          <SimpleTable.HeaderCell
+          <Table.HeaderCell
             align={columnSort?.align}
             columnIndex={i}
             data-test-id="grid-head-cell"
@@ -85,10 +85,10 @@ function DataGridHead<DataRow, Order extends GridColumnOrder<unknown>>({
             to={columnSort?.to}
           >
             {grid.renderHeadCell ? grid.renderHeadCell(column, i) : column.name}
-          </SimpleTable.HeaderCell>
+          </Table.HeaderCell>
         );
       })}
-    </SimpleTable.HeaderRow>
+    </Table.HeaderRow>
   );
 }
 
@@ -137,20 +137,20 @@ export function DataGrid<
 
   const renderBody = () => {
     if (error) {
-      return <SimpleTable.Error />;
+      return <Table.Error />;
     }
 
     if (isLoading) {
-      return <SimpleTable.Loading />;
+      return <Table.Loading />;
     }
 
     if (!data || data.length === 0) {
       return (
-        <SimpleTable.Empty>
+        <Table.Empty>
           {props.emptyMessage ?? (
             <EmptyState title={t('No results found for your query')} />
           )}
-        </SimpleTable.Empty>
+        </Table.Empty>
       );
     }
 
@@ -163,7 +163,7 @@ export function DataGrid<
       : [];
 
     return (
-      <SimpleTable.Row
+      <Table.Row
         key={row}
         css={isRowClickable?.(dataRow) ? clickableRowStyle : undefined}
         onMouseOver={event => onRowMouseOver?.(dataRow, row, event)}
@@ -178,17 +178,17 @@ export function DataGrid<
         />
 
         {prependColumns?.map((item, i) => (
-          <SimpleTable.RowCell
+          <Table.RowCell
             {...bodyCellLayout}
             css={bodyCellStaticStyle}
             data-test-id="grid-body-cell"
             key={`prepend-${i}`}
           >
             {item}
-          </SimpleTable.RowCell>
+          </Table.RowCell>
         ))}
         {props.columnOrder.map((col, i) => (
-          <SimpleTable.RowCell
+          <Table.RowCell
             {...bodyCellLayout}
             data-test-id="grid-body-cell"
             key={`${String(col.key)}${i}`}
@@ -196,15 +196,15 @@ export function DataGrid<
             {grid.renderBodyCell
               ? grid.renderBodyCell(col, dataRow, row, i)
               : dataRow[col.key as string]}
-          </SimpleTable.RowCell>
+          </Table.RowCell>
         ))}
-      </SimpleTable.Row>
+      </Table.Row>
     );
   };
 
   return (
     <Profiler id="DataGrid" onRender={onRenderCallback}>
-      <SimpleTable
+      <Table
         aria-label={ariaLabel}
         columns={columns}
         css={tableStyle}
@@ -217,11 +217,11 @@ export function DataGrid<
         scrollable
         style={bodyStyle}
       >
-        <SimpleTable.Head sticky={stickyHeader}>
+        <Table.Head sticky={stickyHeader}>
           <DataGridHead columnOrder={props.columnOrder} grid={grid} />
-        </SimpleTable.Head>
-        <SimpleTable.Body>{renderBody()}</SimpleTable.Body>
-      </SimpleTable>
+        </Table.Head>
+        <Table.Body>{renderBody()}</Table.Body>
+      </Table>
     </Profiler>
   );
 }

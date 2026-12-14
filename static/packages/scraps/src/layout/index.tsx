@@ -3,7 +3,7 @@ export {
   type ContainerProps,
   type ContainerPropsWithRenderFunction,
 } from './container';
-export {Surface} from './surface';
+export {Surface, type SurfaceProps} from './surface';
 export {Flex, type FlexProps} from './flex';
 export {Grid, type GridProps} from './grid';
 export {Stack, type StackProps} from './stack';

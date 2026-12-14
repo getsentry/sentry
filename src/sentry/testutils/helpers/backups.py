@@ -529,7 +529,14 @@ class ExhaustiveFixtures(Fixtures):
             filter_query="",
             status=TelemetryClassifierStatus.ENABLED,
             natural_language_prompt="Is this conversation useful?",
-            compiled_prompt="Return yes when this conversation is useful.",
+            compiled_prompt={
+                "runner": "seer_decision",
+                "version": 1,
+                "question": {
+                    "type": "predicate",
+                    "instructions": "Return yes when this conversation is useful.",
+                },
+            },
             output_type=TelemetryClassifierOutputType.BINARY,
             created_by_id=owner_id,
         )
@@ -545,12 +552,13 @@ class ExhaustiveFixtures(Fixtures):
         # Auth*
         service_account = self.create_exhaustive_organization_auth(owner, org, project)
 
-        # CustomInboundFilter: one edited by a user, one by a service account.
+        # CustomInboundFilter: one edited by a user, one legacy list.
         CustomInboundFilter.objects.create(
             project=project,
             name=f"custom-inbound-filter-{slug}",
             data_type=DataType.ALL,
             conditions=[{"type": "release", "value": ["1.0.0"]}],
+            notes=f"Notes for custom-inbound-filter-{slug}",
             updated_by_id=owner_id,
         )
         CustomInboundFilter.objects.create(
@@ -559,7 +567,6 @@ class ExhaustiveFixtures(Fixtures):
             data_type=DataType.ALL,
             conditions=[{"type": "release", "value": ["2.0.0"]}],
             legacy_filter=LegacyFilter.RELEASE_VERSION,
-            updated_by_service_account_id=service_account.id,
         )
 
         # Integration*

@@ -1,3 +1,5 @@
+from django.test import override_settings
+
 from sentry import audit_log
 from sentry.integrations.utils.providers import get_provider_string
 from sentry.models.organizationmember import OrganizationMember
@@ -6,8 +8,10 @@ from sentry.models.projectteam import ProjectTeam
 from sentry.models.team import Team
 from sentry.testutils.asserts import assert_org_audit_log_exists
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
 from sentry.utils.slug import DEFAULT_SLUG_ERROR_MESSAGE
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
 class OrganizationTeamsListTest(APITestCase):
@@ -163,6 +167,39 @@ class OrganizationTeamsListTest(APITestCase):
         path = f"/api/0/organizations/{org.slug}/teams/"
         response = self.client.get(path)
         assert response.status_code == 200, response.content
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
+    def test_service_account_has_access_only_to_linked_projects(self) -> None:
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        linked = self.create_project(organization=self.organization, teams=[self.team])
+        unlinked = self.create_project(organization=self.organization, teams=[self.team])
+        service_account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["org:read", "project:read"],
+            project_ids=[linked.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+
+        response = self.client.get(
+            f"/api/0/organizations/{self.organization.slug}/teams/",
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+
+        assert response.status_code == 200, response.content
+        [team] = response.data
+        assert team["hasAccess"] is False
+        assert team["isMember"] is False
+        projects = {int(project["id"]): project for project in team["projects"]}
+        assert projects[linked.id]["hasAccess"] is True
+        assert projects[unlinked.id]["hasAccess"] is False
 
 
 class OrganizationTeamsCreateTest(APITestCase):

@@ -10,7 +10,6 @@ import {
   useState,
 } from 'react';
 import {type CSSObject, useTheme} from '@emotion/react';
-import {getFocusableTreeWalker} from '@react-aria/focus';
 import {useInteractOutside} from '@react-aria/interactions';
 import {getItemId, useListBox} from '@react-aria/listbox';
 import {ListKeyboardDelegate, useSelectableCollection} from '@react-aria/selection';
@@ -25,10 +24,10 @@ import type {FormSize} from '@sentry/scraps/theme';
 import {useTranslation} from '@sentry/scraps/translation';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 import {
+  DEFAULT_VIRTUALIZE_THRESHOLD,
   flattenSections,
   getWidestMenuItemKey,
   useVirtualCollection,
-  useVirtualMenuWidth,
 } from '@sentry/scraps/useVirtualCollection';
 
 import {SelectChips} from './chips';
@@ -47,11 +46,11 @@ import type {
 } from './types';
 import {isRenderable} from './utils';
 
-export interface BaseSelectProps<
+export type BaseSelectProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
   TSelected extends SelectValue<TValue | string> = TOption,
-> {
+> = {
   // Include TValue here so options infer the value type without a selected value.
   options: ReadonlyArray<
     | (TOption & SelectValue<TValue>)
@@ -82,8 +81,6 @@ export interface BaseSelectProps<
   inputValue?: string;
   isInsideModal?: boolean;
   isLoading?: boolean;
-  /** Controlled menu state. */
-  isOpen?: boolean;
   /** Compare object values. Values are compared with === by default. */
   isValueEqual?: (a: TValue, b: TValue) => boolean;
   /** Centered content inside the control, before the selected value and input. */
@@ -94,13 +91,11 @@ export interface BaseSelectProps<
   maxMenuWidth?: number | '100%';
   /** Align the menu with the start or end edge of the control. Defaults to start. */
   menuAlign?: 'start' | 'end';
-  /** Content after the options, outside the scroll container. */
-  menuFooter?: React.ReactNode;
-  menuPortalTarget?: HTMLElement | null;
   minMenuHeight?: number;
   name?: string;
   noOptionsMessage?: (state: {inputValue: string}) => React.ReactNode;
-  onBlur?: React.FocusEventHandler<HTMLInputElement>;
+  /** Called when focus leaves the input or moves out of the open menu. */
+  onBlur?: React.FocusEventHandler<HTMLInputElement | HTMLDivElement>;
   onCreateOption?: (input: string) => void;
   onFocus?: React.FocusEventHandler<HTMLInputElement>;
   /** Search text changes, including resets after selection, blur, or menu close. */
@@ -108,10 +103,8 @@ export interface BaseSelectProps<
   onKeyDown?: React.KeyboardEventHandler<HTMLElement>;
   onOpenChange?: (isOpen: boolean) => void;
   openMenuOnClick?: boolean;
-  openMenuOnFocus?: boolean;
   placeholder?: React.ReactNode;
   ref?: React.Ref<SelectHandle>;
-  searchable?: boolean;
   showCreateOptionIcon?: boolean;
   showDividers?: boolean;
   size?: FormSize;
@@ -119,9 +112,36 @@ export interface BaseSelectProps<
   tabIndex?: number;
   /** Content beside the clear button and dropdown indicator. Each item is centered in a slot at least 24px wide. */
   trailingItems?: React.ReactNode;
-  /** Virtualize large lists, including lists with sections. */
-  virtualized?: boolean;
-}
+  /** Virtualize when the number of options, including grouped options, exceeds this threshold. Defaults to 150. */
+  virtualizeThreshold?: number;
+} & (
+  | {
+      /** Inline mode keeps the options visible below the control whenever it is enabled. */
+      mode: 'inline';
+      isOpen?: never;
+    }
+  | {
+      /** Controlled menu state. */
+      isOpen?: boolean;
+      mode?: never;
+    }
+) &
+  (
+    | {openMenuOnFocus?: never; searchable?: boolean}
+    | {
+        searchable: true;
+        /** Open the menu when the search input gets focus. */
+        openMenuOnFocus?: boolean;
+      }
+  ) &
+  (
+    | {
+        /** Content after the options in an inline menu, outside the scroll container. */
+        menuFooter?: React.ReactNode;
+        menuPortalTarget?: null;
+      }
+    | {menuFooter?: never; menuPortalTarget?: HTMLElement | null}
+  );
 
 type DisabledSelectionProps<Props extends {onChange: unknown}> = Props extends unknown
   ? Omit<Props, 'onChange'> & {disabled: true; onChange?: Props['onChange']}
@@ -189,7 +209,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     styles,
     size = 'md',
     menuAlign = 'start',
-    virtualized = false,
+    virtualizeThreshold = DEFAULT_VIRTUALIZE_THRESHOLD,
     components,
     blurInputOnSelect = !multiple,
     inputValue,
@@ -197,23 +217,22 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     minMenuHeight,
     openMenuOnClick = true,
     openMenuOnFocus = false,
-    menuPortalTarget,
+    menuPortalTarget: portalTarget,
     name,
   } = props;
+  const isInline = props.mode === 'inline';
+  const menuPortalTarget = isInline ? null : portalTarget;
   const {t} = useTranslation();
   const theme = useTheme();
   const inputRef = useObjectRef(providedInputRef);
   const blurFrame = useRef<number | null>(null);
   const selectRef = useRef<HTMLDivElement>(null);
   const controlRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const footerRef = useRef<HTMLDivElement>(null);
   const scrolledLists = useRef<WeakSet<HTMLUListElement> | null>(null);
   const [localQuery, setLocalQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [focusedChip, setFocusedChip] = useState<number | null>(null);
-  const [lockedMenuWidth, setLockedMenuWidth] = useState<number>();
   const query = inputValue ?? localQuery;
 
   const cancelSelectionBlur = useCallback(() => {
@@ -232,19 +251,22 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
 
   const {
     isOpen,
+    isPositioned: isOverlayPositioned,
     state: overlayState,
     overlayRef,
     overlayProps: {ref: setOverlayElement, style: overlayStyle},
     triggerProps: {ref: setTriggerElement},
   } = useOverlay({
-    isOpen: disabled ? false : props.isOpen,
+    isOpen: disabled ? false : isInline || props.isOpen,
     onOpenChange: open => {
       if (open) {
         cancelSelectionBlur();
       } else {
         updateQuery('', 'reset');
       }
-      props.onOpenChange?.(open);
+      if (!isInline) {
+        props.onOpenChange?.(open);
+      }
     },
     position: `bottom-${menuAlign}`,
     offset: MENU_GAP,
@@ -253,9 +275,6 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     isKeyboardDismissDisabled: true,
     isDismissable: false,
   });
-  if (!isOpen && lockedMenuWidth !== undefined) {
-    setLockedMenuWidth(undefined);
-  }
   useInteractOutside({
     ref: selectRef,
     isDisabled: !isOpen,
@@ -273,6 +292,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     query,
     values: props.multiple ? props.value : [props.value],
   });
+  const virtualized = rows.length > virtualizeThreshold;
   const rowsByKey = new Map<Key, TOption>(rows.map(row => [row.key, row.option]));
   const selectedKeys = selectedRows.flatMap(({key}) => (key === undefined ? [] : [key]));
   const selected = selectedRows.map(({option}) => option);
@@ -405,6 +425,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   const {maxMenuWidth} = props;
   const baseMenuStyle: CSSObject = {
     ...selectStyles.menu,
+    ...(isInline && {position: 'initial'}),
     maxWidth: maxMenuWidth === '100%' ? (overlayStyle?.minWidth ?? '100%') : maxMenuWidth,
   };
   const menuStyle = applyStyleSlot(styles, 'menu', baseMenuStyle, {});
@@ -422,13 +443,6 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     listPadding: 4,
     size,
     widestKey,
-  });
-  useVirtualMenuWidth({
-    enabled: shouldLockMenuWidth,
-    isWidthCandidateMounted: virtual.rows.some(row => row.node.key === widestKey),
-    isWidthLocked: lockedMenuWidth !== undefined,
-    menuRef,
-    onLockWidth: setLockedMenuWidth,
   });
   const {collection: listCollection, disabledKeys: listDisabledKeys} = state;
   const delegate = useMemo(
@@ -501,8 +515,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     state.collection,
   ]);
 
-  const isMenuPositioned =
-    menuStyle.position === 'initial' || overlayStyle?.maxHeight != null;
+  const isMenuPositioned = menuStyle.position === 'initial' || isOverlayPositioned;
   const {scrollToKey} = virtual;
   const scrollKey =
     !isMenuPositioned || query || selectedOptionKey == null
@@ -551,21 +564,6 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   }
 
   function handleMenuKey(event: React.KeyboardEvent<HTMLInputElement>): boolean {
-    // Inline footers follow the control in the DOM. Portaled footers need a focus handoff.
-    if (
-      event.key === 'Tab' &&
-      !event.shiftKey &&
-      isOpen &&
-      menuPortalTarget &&
-      footerRef.current
-    ) {
-      const next = getFocusableTreeWalker(footerRef.current, {tabbable: true}).nextNode();
-      if (next instanceof HTMLElement) {
-        event.preventDefault();
-        next.focus();
-      }
-      return true;
-    }
     const isSpaceAction = event.key === ' ' && (!searchable || !query);
     if (isSpaceAction && !isOpen) {
       event.preventDefault();
@@ -678,12 +676,10 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
       ref={selectRef}
       data-scraps-select=""
       onKeyDown={event => {
-        if (
-          event.key !== 'Escape' ||
-          !isOpen ||
-          event.defaultPrevented ||
-          event.nativeEvent.isComposing
-        ) {
+        if (!isOpen || event.defaultPrevented || event.nativeEvent.isComposing) {
+          return;
+        }
+        if (event.key !== 'Escape') {
           return;
         }
 
@@ -861,22 +857,22 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
       {isOpen && (
         <SelectMenu
           controlRef={controlRef}
-          footerRef={footerRef}
           isInsideModal={props.isInsideModal}
           isLoading={isLoading}
           listBoxProps={listBoxProps}
           listRef={setListElement}
           loadingMessage={props.loadingMessage}
-          lockedMenuWidth={shouldLockMenuWidth ? lockedMenuWidth : undefined}
           maxMenuHeight={maxMenuHeight}
           menuFooter={props.menuFooter}
           menuPortalTarget={menuPortalTarget}
-          menuRef={menuRef}
           menuStyle={menuStyle}
           minMenuHeight={minMenuHeight}
           multiple={multiple}
           noOptionsMessage={props.noOptionsMessage}
-          onClose={overlayState.close}
+          onBlurOutside={event => {
+            props.onBlur?.(event);
+            overlayState.close();
+          }}
           OptionLabel={OptionLabel}
           overlayStyle={overlayStyle}
           query={query}
@@ -890,6 +886,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
           styles={styles}
           virtual={virtual}
           virtualized={virtualized}
+          widestKey={widestKey}
         />
       )}
     </div>

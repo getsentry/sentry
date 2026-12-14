@@ -1163,7 +1163,6 @@ static/app/types/fileLoader.d.ts
 static/app/types/group.tsx
 static/app/types/hooks.tsx
 static/app/types/integrations.tsx
-static/app/types/legacyReactRouter.tsx
 static/app/types/notificationActions.tsx
 static/app/types/organization.tsx
 static/app/types/profiling/core.tsx
@@ -1446,8 +1445,6 @@ static/gsAdmin/utils.tsx
 static/gsAdmin/views/beaconDetails.tsx
 static/gsAdmin/views/beacons.tsx
 static/gsAdmin/views/billingAdmins.tsx
-static/gsAdmin/views/billingPlans.spec.tsx
-static/gsAdmin/views/billingPlans.tsx
 static/gsAdmin/views/broadcastDetails.spec.tsx
 static/gsAdmin/views/broadcastDetails.tsx
 static/gsAdmin/views/broadcasts.spec.tsx

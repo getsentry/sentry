@@ -5,9 +5,8 @@ import {getApiUrl} from './getApiUrl';
 
 describe('getApiUrl', () => {
   it('should replace path parameters with their values', () => {
-    // @ts-expect-error Using a sample path, not a real one
-    const url = getApiUrl('/projects/$orgSlug/$projectSlug/', {
-      path: {orgSlug: 'my-org', projectSlug: 'my-project'},
+    const url = getApiUrl('/projects/$organizationIdOrSlug/$projectIdOrSlug/', {
+      path: {organizationIdOrSlug: 'my-org', projectIdOrSlug: 'my-project'},
     });
 
     expect(url).toBe('/projects/my-org/my-project/');
