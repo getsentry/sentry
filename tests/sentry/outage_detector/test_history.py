@@ -10,6 +10,7 @@ from sentry.outage_detector.history import (
     count_stash_healthy,
     delete_baseline_since,
     drop_stash,
+    hash_move_fields,
     read_baselines,
     recent_volume,
     record_windows,
@@ -125,6 +126,23 @@ def test_delete_since_drops_recent_slots_from_totals(client: Client) -> None:
 
     baseline = read(client)
     assert (baseline.windows, baseline.active, baseline.failing) == (1, 100, 1)
+
+
+def test_a_retried_move_changes_nothing(client: Client) -> None:
+    record(client, NOW - 8 * DAY, active=50, failing=50)
+    record(client, NOW - 2 * DAY + 300, active=10, failing=1)
+    record(client, NOW - 600, active=10, failing=1)
+    hour = NOW - 2 * DAY
+
+    # A lost reply makes the client send the same script call again.
+    for _ in range(2):
+        hash_move_fields([KEY], [f"{NOW - 8 * DAY}:active", "total:active", -1], client)
+        hash_move_fields([KEY], [f"{hour + 300}:active", f"{hour}:active", 1], client)
+
+    fields = client.hgetall(KEY)
+    assert fields["total:active"] == "20"
+    assert fields[f"{hour}:active"] == "10"
+    assert f"{hour + 300}:active" not in fields
 
 
 def test_a_warming_baseline_leaves_out_high_shares_until_min_hours(client: Client) -> None:

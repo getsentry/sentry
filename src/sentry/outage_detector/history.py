@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from sentry.outage_detector.keys import bucket_start, volume_key
 from sentry.outage_detector.settings import ClassSettings
 from sentry.outage_detector.store import Client
+from sentry.utils.redis import load_redis_script
 
 RECENT_SLOT_SECONDS = 5 * 60
 OLD_SLOT_SECONDS = 60 * 60
@@ -31,6 +32,8 @@ _STASH_FIELDS = (
     _STASH_AT,
 )
 _LAST_WINDOW = "last_window"
+
+hash_move_fields = load_redis_script("utils/hash_move_fields.lua")
 
 
 def baseline_key(window_seconds: int, client_class: str, dependency: str) -> str:
@@ -209,13 +212,14 @@ def compact_baselines(client: Client, keys: Sequence[str], now: float, max_days:
 
     pipeline = client.pipeline(transaction=False)
     for key, fields in zip(keys, hashes):
-        for (slot, name), value in _slots(fields).items():
+        moves: list[str | int] = []
+        for slot, name in _slots(fields):
             if slot < now - max_days * 24 * 60 * 60:
-                pipeline.hdel(key, f"{slot}:{name}")
-                pipeline.hincrby(key, f"total:{name}", -value)
+                moves += [f"{slot}:{name}", f"total:{name}", -1]
             elif slot < now - RECENT_SECONDS and slot % OLD_SLOT_SECONDS:
-                pipeline.hdel(key, f"{slot}:{name}")
-                pipeline.hincrby(key, f"{slot - slot % OLD_SLOT_SECONDS}:{name}", value)
+                moves += [f"{slot}:{name}", f"{slot - slot % OLD_SLOT_SECONDS}:{name}", 1]
+        if moves:
+            hash_move_fields([key], moves, client)
         pipeline.hset(key, _COMPACTED, int(now))
     pipeline.execute()
 
@@ -223,12 +227,12 @@ def compact_baselines(client: Client, keys: Sequence[str], now: float, max_days:
 def delete_baseline_since(client: Client, key: str, since: int) -> None:
     """Delete what was recorded from `since` on, so an outage doesn't raise the baseline."""
     first_slot = since - since % RECENT_SLOT_SECONDS
-    pipeline = client.pipeline(transaction=False)
-    for (slot, name), value in _slots(client.hgetall(key)).items():
+    moves: list[str | int] = []
+    for slot, name in _slots(client.hgetall(key)):
         if slot >= first_slot:
-            pipeline.hdel(key, f"{slot}:{name}")
-            pipeline.hincrby(key, f"total:{name}", -value)
-    pipeline.execute()
+            moves += [f"{slot}:{name}", f"total:{name}", -1]
+    if moves:
+        hash_move_fields([key], moves, client)
 
 
 _KEPT_THROUGH_SHIFT = (_LAST_WINDOW, _FIRST, _SEEN)
