@@ -164,6 +164,50 @@ describe('useRenameInvestigationMutation', () => {
 
     expect(queryClient.getQueryData(listOptions.queryKey)?.json).toEqual([listItem]);
   });
+
+  it('refreshes the investigation after a version conflict', async () => {
+    const queryClient = makeTestQueryClient();
+    const listOptions = investigationListQueryOptions({organizationSlug: 'org-slug'});
+    const detailOptions = getInvestigationDetailQueryOptions(
+      'org-slug',
+      'investigation-1'
+    );
+    queryClient.setQueryData(listOptions.queryKey, {
+      headers: {},
+      json: [InvestigationListItemFixture({id: 'investigation-1'})],
+    });
+    queryClient.setQueryData(detailOptions.queryKey, {
+      headers: {},
+      json: InvestigationDetailFixture({version: 3}),
+    });
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      method: 'PUT',
+      statusCode: 409,
+      body: {detail: 'Notebook version mismatch.'},
+    });
+
+    const {result} = renderHookWithProviders(
+      () => useRenameInvestigationMutation('org-slug'),
+      {
+        organization,
+        additionalWrapper: ({children}) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        ),
+      }
+    );
+    await act(() =>
+      expect(
+        result.current.mutateAsync({
+          investigation: {id: 'investigation-1', version: 3},
+          title: 'Renamed',
+        })
+      ).rejects.toMatchObject({status: 409})
+    );
+
+    expect(queryClient.getQueryState(detailOptions.queryKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(listOptions.queryKey)?.isInvalidated).toBe(true);
+  });
 });
 
 const cachedInvestigation: InvestigationDetail = {

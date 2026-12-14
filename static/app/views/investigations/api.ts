@@ -513,6 +513,23 @@ export function useRenameInvestigationMutation(
       );
       await options?.onSuccess?.(updated, variables, onMutateResult, context);
     },
+    onError: async (error, variables, onMutateResult, context) => {
+      // Fetch the new version, so a retry after the conflict can succeed.
+      if (error instanceof RequestError && error.status === 409) {
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: getInvestigationDetailQueryOptions(
+              organizationSlug,
+              variables.investigation.id
+            ).queryKey,
+          }),
+          queryClient.invalidateQueries({
+            queryKey: investigationListQueryOptions({organizationSlug}).queryKey,
+          }),
+        ]);
+      }
+      await options?.onError?.(error, variables, onMutateResult, context);
+    },
   });
 }
 
