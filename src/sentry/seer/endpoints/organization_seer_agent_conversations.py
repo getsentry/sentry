@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 from typing import Any, Literal
 
 from django.conf import settings
@@ -15,7 +16,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
-from sentry.auth.principal import acting_user_id
+from sentry.auth.principal import RequestPrincipal, acting_user_id
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client_utils import has_seer_agent_access_with_detail
@@ -31,6 +32,17 @@ SEER_TIMEOUT = 10
 
 # The URL pattern matches any path segment, so Seer's id format is enforced here.
 CONVERSATION_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def _has_assisted_query_access(
+    organization: Organization, _actor: RequestPrincipal
+) -> tuple[bool, str | None]:
+    return has_seer_access_with_detail(organization)
+
+
+AGENT_ACCESS_OVERRIDES: dict[
+    str, tuple[str, Callable[[Organization, RequestPrincipal], tuple[bool, str | None]]]
+] = {ASSISTED_QUERY_AGENT: (ASSISTED_QUERY_FLAG, _has_assisted_query_access)}
 
 
 class OrganizationSeerAgentConversationPermission(OrganizationPermission):
@@ -64,15 +76,12 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
 
     @staticmethod
     def check_access(request: Request, organization: Organization, agent: str) -> None:
-        is_assisted_query = agent == ASSISTED_QUERY_AGENT
-        flag = ASSISTED_QUERY_FLAG if is_assisted_query else "organizations:enable-harness-v2"
+        flag, access_check = AGENT_ACCESS_OVERRIDES.get(
+            agent, ("organizations:enable-harness-v2", has_seer_agent_access_with_detail)
+        )
         if not features.has(flag, organization, actor=request.user):
             raise NotFound
-        has_access, detail = (
-            has_seer_access_with_detail(organization)
-            if is_assisted_query
-            else has_seer_agent_access_with_detail(organization, request.user)
-        )
+        has_access, detail = access_check(organization, request.user)
         if not has_access:
             raise PermissionDenied(detail)
 

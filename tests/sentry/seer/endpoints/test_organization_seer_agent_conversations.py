@@ -166,6 +166,7 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
     @patch(REQUEST_PATH)
     def test_no_seer_agent_access_is_forbidden(self, mock_request: MagicMock) -> None:
         self.get_error_response(self.organization.slug, AGENT, status_code=403)
+        self.get_error_response(self.organization.slug, "chat", status_code=403)
         assert not mock_request.called
 
     @patch(REQUEST_PATH)
