@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, ClassVar, override
 
 from sentry import features, options
 from sentry.workflow_engine.models.workflow import Workflow
@@ -39,7 +39,7 @@ class InboxWorkflowSettings(WorkflowSettings):
     DEFAULT_KEY = "inbox_default"
 
     # Only internal Inbox saves accept the managed default marker.
-    config_schema: dict[str, Any] = Workflow.config_schema.copy()
+    config_schema: ClassVar[dict[str, Any]] = Workflow.config_schema.copy()
     config_schema["properties"] = {
         **config_schema["properties"],
         "default_key": {"const": DEFAULT_KEY},
