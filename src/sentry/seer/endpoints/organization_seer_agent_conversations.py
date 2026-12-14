@@ -31,7 +31,6 @@ SEER_TIMEOUT = 10
 # rollout flags in addition to the shared Harness gate.
 PROXY_AGENT_ROLLOUT_FLAGS: dict[str, tuple[str, ...]] = {
     "chat": (),
-    "mini_assisted_query": (),
 }
 
 # The URL pattern matches any path segment, so Seer's id format is enforced here.
