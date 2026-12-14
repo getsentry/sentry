@@ -90,10 +90,11 @@
 
     {% script %}
     <script>
-      document.querySelectorAll('.messages-container .alert .close').forEach(function (closeLink) {
-        closeLink.addEventListener('click', function () {
-          closeLink.closest('.alert').remove();
-        });
+      document.addEventListener('click', (event) => {
+        const dismiss = event.target.closest('[data-dismiss="alert"]');
+        if (dismiss) {
+          dismiss.closest('.alert').remove();
+        }
       });
     </script>
     {% endscript %}

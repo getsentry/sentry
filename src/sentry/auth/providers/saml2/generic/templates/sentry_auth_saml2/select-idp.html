@@ -13,13 +13,13 @@
 
 <ul class="nav nav-tabs auth-toggle border-bottom">
   <li {% if op == "url" %} class="active"{% endif %}>
-    <a href="#metadata-url">Metadata URL</a>
+    <a href="#metadata-url" data-toggle="tab">Metadata URL</a>
   </li>
   <li {% if op == "xml" %} class="active"{% endif %}>
-    <a href="#xml">XML</a>
+    <a href="#xml" data-toggle="tab">XML</a>
   </li>
   <li {% if op == "idp" %} class="active"{% endif %}>
-    <a href="#idp-data">IdP Data</a>
+    <a href="#idp-data" data-toggle="tab">IdP Data</a>
   </li>
 </ul>
 
@@ -107,14 +107,16 @@
   {{ block.super }}
   {% script %}
   <script>
-    document.querySelectorAll('.auth-toggle a').forEach(function (tabLink) {
-      tabLink.addEventListener('click', function (event) {
-        event.preventDefault();
-        document.querySelectorAll('.auth-toggle > li, .tab-content > .tab-pane').forEach(function (el) {
-          el.classList.remove('active');
-        });
-        tabLink.parentElement.classList.add('active');
-        document.querySelector(tabLink.getAttribute('href')).classList.add('active');
+    document.addEventListener('click', (event) => {
+      const tabLink = event.target.closest('[data-toggle="tab"]');
+      if (!tabLink) {
+        return;
+      }
+      event.preventDefault();
+      document.querySelectorAll('[data-toggle="tab"]').forEach((link) => {
+        const isActive = link === tabLink;
+        link.parentElement.classList.toggle('active', isActive);
+        document.querySelector(link.getAttribute('href')).classList.toggle('active', isActive);
       });
     });
   </script>
