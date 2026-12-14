@@ -1,5 +1,4 @@
 import * as Sentry from '@sentry/react';
-import pickBy from 'lodash/pickBy';
 
 import {Timer} from 'sentry/utils/replays/timer';
 import type {ClipWindow, VideoEvent} from 'sentry/utils/replays/types';
@@ -821,7 +820,9 @@ export class VideoReplayer {
   public setConfig(config: Partial<VideoReplayerConfig>): void {
     Object.assign(
       this.config,
-      pickBy(config, value => value !== undefined)
+      Object.fromEntries(
+        Object.entries(config).filter(([, value]) => value !== undefined)
+      )
     );
 
     if (config.speed !== undefined) {

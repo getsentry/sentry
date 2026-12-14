@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from time import time
 from typing import TYPE_CHECKING, Any, cast
 
-import orjson
+import meteorjson as orjson
 from sentry_relay.processing import StoreNormalizer
 from sentry_sdk import traces
 from taskbroker_client.constants import CompressionType

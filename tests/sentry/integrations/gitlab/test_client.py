@@ -8,7 +8,7 @@ from typing import Any
 from unittest import mock
 from urllib.parse import quote
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from responses import matchers

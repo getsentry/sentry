@@ -6,7 +6,7 @@ from collections.abc import Callable
 from math import ceil
 from typing import Any, cast
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.http.request import HttpRequest
 from django.http.response import HttpResponse, HttpResponseBase

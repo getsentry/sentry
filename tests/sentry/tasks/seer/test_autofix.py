@@ -2,7 +2,7 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import ANY, MagicMock, Mock, call, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
 from django.utils import timezone

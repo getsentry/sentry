@@ -472,6 +472,7 @@ export function PullRequestList({
     <Stack
       as="ul"
       aria-label={ariaLabel}
+      background="primary"
       borderColor="primary"
       radius="md"
       overflow="hidden"

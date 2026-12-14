@@ -4,7 +4,6 @@ import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {mergeProps} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
-import orderBy from 'lodash/orderBy';
 
 import {OrganizationAvatar, ProjectAvatar} from '@sentry/scraps/avatar';
 import {CompactSelect, MenuComponents} from '@sentry/scraps/compactSelect';
@@ -22,6 +21,7 @@ import {groupProjectsByMembership} from 'sentry/utils/project/groupProjectsByMem
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {unreachable} from 'sentry/utils/unreachable';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -33,7 +33,6 @@ import {PRIMARY_HEADER_HEIGHT} from 'sentry/views/navigation/constants';
 import {usePrimaryNavigation} from 'sentry/views/navigation/primaryNavigationContext';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
 import {useSecondaryNavigationPreview} from 'sentry/views/navigation/secondary/preview';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
 import type {NavigationProps, NavigationSection} from 'sentry/views/settings/types';
 import {useSettingsProjectSwitchTemplate} from 'sentry/views/settings/useSettingsProjectSwitchTemplate';
@@ -387,11 +386,13 @@ function SettingsOrganizationSelector() {
               </MenuComponents.CTALinkButton>
             ) : undefined
           }
-          options={orderBy(organizations, ['name']).map(org => ({
-            value: org.slug,
-            textValue: org.name,
-            ...getOrganizationItemProps(org),
-          }))}
+          options={organizations
+            .toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+            .map(org => ({
+              value: org.slug,
+              textValue: org.name,
+              ...getOrganizationItemProps(org),
+            }))}
           onChange={selection => {
             const org = organizations.find(o => o.slug === selection.value);
             if (!org || org.slug === organization.slug) {

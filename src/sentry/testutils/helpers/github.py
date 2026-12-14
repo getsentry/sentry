@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 from django.http.response import HttpResponseBase
 from django.test import override_settings
 

@@ -1,6 +1,6 @@
 import hashlib
 
-import orjson
+import meteorjson as orjson
 
 from sentry.cache import default_cache as cache
 from sentry.models.project import Project

@@ -307,7 +307,7 @@ function CommentRow({
           />
         ) : (
           <Container
-            background="secondary"
+            background="primary"
             borderColor="primary"
             radius="lg"
             padding="sm md"

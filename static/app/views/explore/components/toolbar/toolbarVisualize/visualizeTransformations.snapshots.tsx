@@ -4,8 +4,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {AddTransformationButton} from './visualizeTransformations';
 

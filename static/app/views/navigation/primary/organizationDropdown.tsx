@@ -4,8 +4,6 @@ import {mergeProps, mergeRefs} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
 import {IconBuilding} from '@sentry/icons/building';
 import {IconSettings} from '@sentry/icons/settings';
-import omit from 'lodash/omit';
-import orderBy from 'lodash/orderBy';
 import partition from 'lodash/partition';
 
 import {getOrganizationAvatarProps, ProjectAvatar} from '@sentry/scraps/avatar';
@@ -24,6 +22,7 @@ import {t} from 'sentry/locale';
 import type {Organization, OrganizationSummary} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {omit} from 'sentry/utils/object/omit';
 import {getOrganizationItemProps} from 'sentry/utils/organization/getOrganizationItemProps';
 import {
   type CreateOrganizationLink,
@@ -33,6 +32,7 @@ import {useOrganizationSwitcher} from 'sentry/utils/organization/useOrganization
 import {groupProjectsByMembership} from 'sentry/utils/project/groupProjectsByMembership';
 import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProjects';
 import {resolveRoute} from 'sentry/utils/resolveRoute';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useOrganizations} from 'sentry/utils/useOrganizations';
@@ -41,7 +41,6 @@ import {
   SettingsNavigationTourElement,
   useSettingsNavigationTour,
 } from 'sentry/views/navigation/settingsNavigationTour';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
 
 import {NavigationMenuHeader} from './navigationMenuHeader';
@@ -98,7 +97,7 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
       setPendingBookmarks(prev => ({...prev, [project.id]: isBookmarked}));
     },
     onSettled: ({project}) => {
-      setPendingBookmarks(prev => omit(prev, project.id));
+      setPendingBookmarks(prev => omit(prev, [project.id]));
     },
   });
 
@@ -253,16 +252,20 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
                   children: [
                     {
                       key: 'active-orgs',
-                      children: orderBy(activeOrgs, ['name']).map(
-                        makeOrganizationMenuItem
-                      ),
+                      children: activeOrgs
+                        .toSorted((a, b) =>
+                          a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+                        )
+                        .map(makeOrganizationMenuItem),
                       hidden: activeOrgs.length === 0,
                     },
                     {
                       key: 'inactive-orgs',
-                      children: orderBy(inactiveOrgs, ['name']).map(
-                        makeOrganizationMenuItem
-                      ),
+                      children: inactiveOrgs
+                        .toSorted((a, b) =>
+                          a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+                        )
+                        .map(makeOrganizationMenuItem),
                       hidden: inactiveOrgs.length === 0,
                     },
                   ],

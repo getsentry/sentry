@@ -1,6 +1,6 @@
 from typing import NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from urllib3 import BaseHTTPResponse, Retry
 

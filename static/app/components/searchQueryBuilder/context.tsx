@@ -53,6 +53,7 @@ interface SearchQueryBuilderStateContextData {
 }
 
 interface SearchQueryBuilderConfigContextData {
+  allowCrossAttribute: boolean;
   allowRegexOperators: boolean;
   caseInsensitive: CaseInsensitive | undefined;
   disabled: boolean;
@@ -180,6 +181,7 @@ const SearchQueryBuilderProviderContext = createContext(false);
 
 export function SearchQueryBuilderProvider({
   children,
+  allowCrossAttribute,
   allowRegexOperators,
   disabled = false,
   disallowLogicalOperators,
@@ -301,6 +303,7 @@ export function SearchQueryBuilderProvider({
   const parseQuery = useCallback(
     (query: string) =>
       parseQueryBuilderValue(query, getFieldDefinitionWithTagMetadata, {
+        allowCrossAttribute,
         allowRegexOperators,
         validateRegexPattern,
         getFilterTokenWarning,
@@ -315,6 +318,7 @@ export function SearchQueryBuilderProvider({
         filterKeyAliases,
       }),
     [
+      allowCrossAttribute,
       allowRegexOperators,
       disallowFreeText,
       disallowLogicalOperators,
@@ -430,6 +434,7 @@ export function SearchQueryBuilderProvider({
 
   const configValue = useMemo((): SearchQueryBuilderConfigContextData => {
     return {
+      allowCrossAttribute: Boolean(allowCrossAttribute),
       allowRegexOperators: Boolean(allowRegexOperators),
       caseInsensitive,
       disabled,
@@ -458,6 +463,7 @@ export function SearchQueryBuilderProvider({
       searchSource,
     };
   }, [
+    allowCrossAttribute,
     allowRegexOperators,
     caseInsensitive,
     disabled,

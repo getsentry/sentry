@@ -1006,7 +1006,7 @@ class ExploreSavedQueriesTest(APITestCase):
                 "query": "span.op:pageload",
             }
         ]
-        assert data["projects"] == self.project_ids
+        assert sorted(data["projects"]) == sorted(self.project_ids)
         assert data["dataset"] == "spans"
         model = ExploreSavedQuery.objects.get(id=data["id"])
         assert model.created_by_id == self.user.id

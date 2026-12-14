@@ -6,6 +6,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
+import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useFeedbackForm} from 'sentry/utils/useFeedbackForm';
 
@@ -13,6 +14,7 @@ import type {TraceQueryResult} from './traceApi/useTrace';
 import {useTraceQueryParams} from './useTraceQueryParams';
 
 const TEN_MINUTES_IN_MS = 10 * 60 * 1000;
+const LARGE_TRACE_SPANS_COUNT = 100_000;
 
 interface TraceWaterfallStateProps {
   trace: TraceQueryResult;
@@ -33,11 +35,15 @@ function TraceLoading({trace}: TraceWaterfallStateProps) {
   );
 }
 
-function TraceError({trace}: TraceWaterfallStateProps) {
+interface TraceErrorProps extends TraceWaterfallStateProps {
+  spansCount?: number;
+}
+
+function TraceError({trace, spansCount}: TraceErrorProps) {
   return (
     <LoadingContainer animate error>
       <ErrorTitle>{t('Woof, we failed to load your trace')}</ErrorTitle>
-      <div>{getTraceErrorMessage(trace.error)}</div>
+      <div>{getTraceErrorMessage(trace.error, spansCount)}</div>
     </LoadingContainer>
   );
 }
@@ -51,16 +57,38 @@ function isOutsideRetentionError(error: unknown) {
   );
 }
 
+function isQueryTimeoutError(error: unknown) {
+  return (
+    error instanceof RequestError &&
+    error.status === 400 &&
+    typeof error.responseJSON?.detail === 'string' &&
+    error.responseJSON.detail.includes('Query timeout')
+  );
+}
+
 const helpComponents = {feedbackLink: <FeedbackLink />};
 
-function getTraceErrorMessage(error: Error | null) {
+function getTraceErrorMessage(error: Error | null, spansCount: number | undefined) {
   if (isOutsideRetentionError(error)) {
     return t(
       "This trace is near or past the end of your organization's data retention period, so we can't load it."
     );
   }
 
-  switch (error instanceof RequestError ? error.status : undefined) {
+  const status = error instanceof RequestError ? error.status : undefined;
+
+  if (
+    (status === 500 || status === 504 || isQueryTimeoutError(error)) &&
+    spansCount !== undefined &&
+    spansCount >= LARGE_TRACE_SPANS_COUNT
+  ) {
+    return tct(
+      'This trace has [spansCount] spans, which is likely too many to load in time. [feedbackLink]',
+      {...helpComponents, spansCount: formatAbbreviatedNumber(spansCount)}
+    );
+  }
+
+  switch (status) {
     case 400:
     case 500:
       return tct(
