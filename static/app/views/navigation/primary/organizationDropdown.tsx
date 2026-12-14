@@ -20,7 +20,6 @@ import {useSizeContext} from '@sentry/scraps/sizeContext';
 import {BookmarkStarIcon} from 'sentry/components/projects/bookmarkStar';
 import {useUpdateProjectBookmark} from 'sentry/components/projects/useUpdateProjectBookmark';
 import {t} from 'sentry/locale';
-import {getOverride} from 'sentry/overrideRegistry';
 import type {Organization, OrganizationSummary} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -33,7 +32,6 @@ import {
 import {useOrganizationSwitcher} from 'sentry/utils/organization/useOrganizationSwitcher';
 import {groupProjectsByMembership} from 'sentry/utils/project/groupProjectsByMembership';
 import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProjects';
-import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {resolveRoute} from 'sentry/utils/resolveRoute';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
@@ -44,7 +42,7 @@ import {
   SettingsNavigationTourElement,
   useSettingsNavigationTour,
 } from 'sentry/views/navigation/settingsNavigationTour';
-import {isItemVisible} from 'sentry/views/settings/components/settingsNavigationGroup';
+import {useSubscriptionNavItem} from 'sentry/views/settings/organization/useSubscriptionNavItem';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
 
 import {NavigationMenuHeader} from './navigationMenuHeader';
@@ -75,23 +73,7 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
   }, []);
 
   const organization = useOrganization();
-  const useBillingNavConfig =
-    getOverride('react-hook:use-billing-navigation-config') ?? (() => null);
-  const billingNavConfig = useBillingNavConfig(); // oxlint-disable-line react/hooks -- Hook comes from the override registry, which is populated before React renders.
-  // Reuses the settings nav item, so the menu shows Subscription to the same
-  // users as the settings nav does.
-  const subscriptionNavItem = billingNavConfig?.items.find(
-    item => item.id === 'subscription'
-  );
-  const canViewSubscription =
-    !!billingNavConfig &&
-    !!subscriptionNavItem &&
-    isItemVisible(subscriptionNavItem, {
-      ...billingNavConfig,
-      access: new Set(organization.access),
-      features: new Set(organization.features),
-      organization,
-    });
+  const subscriptionNavItem = useSubscriptionNavItem();
   const settingsTour = useSettingsNavigationTour();
   const [isMenuOpen, setMenuOpen] = useState(false);
   const isProjectTourActive = settingsTour?.currentStepId === 'projects';
@@ -264,22 +246,21 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
                     props.hideCurrentOrganizationLinks ||
                     !organization.access?.includes('org:read'),
                 },
-                {
-                  key: 'subscription',
-                  label: subscriptionNavItem?.title,
-                  leadingItems: <IconCreditCard />,
-                  to: subscriptionNavItem
-                    ? replaceRouterParams(subscriptionNavItem.path, {
-                        orgId: organization.slug,
-                      })
-                    : undefined,
-                  onAction: () =>
-                    trackAnalytics('settings.entry_point_clicked', {
-                      organization,
-                      entry_point: 'org_menu_subscription',
-                    }),
-                  hidden: props.hideCurrentOrganizationLinks || !canViewSubscription,
-                },
+                ...(subscriptionNavItem && !props.hideCurrentOrganizationLinks
+                  ? [
+                      {
+                        key: 'subscription',
+                        label: subscriptionNavItem.title,
+                        leadingItems: <IconCreditCard />,
+                        to: subscriptionNavItem.to,
+                        onAction: () =>
+                          trackAnalytics('settings.entry_point_clicked', {
+                            organization,
+                            entry_point: 'org_menu_subscription',
+                          }),
+                      },
+                    ]
+                  : []),
                 {
                   key: 'switch-organization',
                   label: t('Switch'),

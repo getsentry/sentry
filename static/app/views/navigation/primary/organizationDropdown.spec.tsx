@@ -474,6 +474,10 @@ describe('OrganizationDropdown', () => {
       }));
     });
 
+    afterEach(() => {
+      registerOverride('react-hook:use-billing-navigation-config', () => null);
+    });
+
     it('links to the subscription page when the settings nav shows it', async () => {
       render(<OrganizationDropdown />, {
         organization: OrganizationFixture({
