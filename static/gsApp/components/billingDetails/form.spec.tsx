@@ -1,5 +1,4 @@
 import {useEffect} from 'react';
-import type {AddressElementProps} from '@stripe/react-stripe-js';
 import type {StripeAddressElementChangeEvent} from '@stripe/stripe-js';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
@@ -19,9 +18,8 @@ async function mockAddressElement() {
   addressElement.mockClear();
 
   return (address: Partial<StripeAddress>) => {
-    const {onChange}: AddressElementProps = addressElement.mock.lastCall![0];
     act(() =>
-      onChange?.({
+      addressElement.mock.lastCall?.[0].onChange?.({
         elementType: 'address',
         elementMode: 'billing',
         empty: false,

@@ -11,7 +11,6 @@ import {
   defaultFormOptions,
   setFieldErrors,
   useScrapsForm,
-  useStore,
   type FieldErrors,
 } from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
@@ -216,9 +215,6 @@ function BillingDetailsFormContent({
         .catch(() => {}),
   });
 
-  const countryCode = useStore(form.store, state => state.values.address.countryCode);
-  const taxFieldInfo = getTaxFieldInfo(countryCode);
-
   return (
     <form.AppForm form={form}>
       <Stack gap="xl">
@@ -240,12 +236,12 @@ function BillingDetailsFormContent({
             </field.Layout.Stack>
           )}
         </form.AppField>
-        {stripeIsLoading && <LoadingIndicator />}
         <form.AppField name="address">
           {field => (
             <field.Base>
               {() => (
                 <Container flexGrow={1}>
+                  {stripeIsLoading && <LoadingIndicator />}
                   {stripeIsBlocked ? (
                     <Alert variant="warning">
                       {t(
@@ -297,27 +293,35 @@ function BillingDetailsFormContent({
             </field.Base>
           )}
         </form.AppField>
-        {countryHasSalesTax(countryCode) && (
-          // TODO: use Stripe's TaxIdElement when it's generally available
-          <form.AppField name="taxNumber">
-            {field => (
-              <field.Layout.Stack
-                label={taxFieldInfo.label}
-                hintText={tct(
-                  "Your company's [taxNumberName] will appear on all receipts. You may be subject to taxes depending on country specific tax policies.",
-                  {taxNumberName: <Text bold>{taxFieldInfo.taxNumberName}</Text>}
+        <form.Subscribe selector={state => state.values.address.countryCode}>
+          {countryCode => {
+            if (!countryHasSalesTax(countryCode)) {
+              return null;
+            }
+            const taxFieldInfo = getTaxFieldInfo(countryCode);
+            return (
+              // TODO: use Stripe's TaxIdElement when it's generally available
+              <form.AppField name="taxNumber">
+                {field => (
+                  <field.Layout.Stack
+                    label={taxFieldInfo.label}
+                    hintText={tct(
+                      "Your company's [taxNumberName] will appear on all receipts. You may be subject to taxes depending on country specific tax policies.",
+                      {taxNumberName: <Text bold>{taxFieldInfo.taxNumberName}</Text>}
+                    )}
+                    variant="compact"
+                  >
+                    <field.Input
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      placeholder={taxFieldInfo.placeholder}
+                    />
+                  </field.Layout.Stack>
                 )}
-                variant="compact"
-              >
-                <field.Input
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  placeholder={taxFieldInfo.placeholder}
-                />
-              </field.Layout.Stack>
-            )}
-          </form.AppField>
-        )}
+              </form.AppField>
+            );
+          }}
+        </form.Subscribe>
         <Flex
           align="center"
           justify="end"
