@@ -331,7 +331,7 @@ class DeployReleaseDataResult(TypedDict):
     projects: set[Project]
 
 
-def build_deploy_release_data(deploy: Deploy, release: Release) -> DeployReleaseDataResult:
+def build_deploy_release_data(deploy: Deploy | None, release: Release) -> DeployReleaseDataResult:
     from sentry.notifications.utils import get_environment_for_deploy, get_group_counts_by_project
 
     organization = release.organization
@@ -404,7 +404,7 @@ def build_deploy_release_data(deploy: Deploy, release: Release) -> DeployRelease
 
     data = DeployReleaseData(
         organization_id=organization.id,
-        date=deploy.date_finished.isoformat() if deploy.date_finished else "",
+        date=deploy.date_finished.isoformat() if deploy and deploy.date_finished else "",
         author_count=len(email_list),
         commit_count=len(commit_list),
         file_count=CommitFileChange.objects.get_count_for_commits(commit_list),
