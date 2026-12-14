@@ -8,7 +8,6 @@ import {Heading} from '@sentry/scraps/text';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
-  AdminAuditFields,
   adminAuditDefaults,
   adminAuditParams,
   adminAuditSchema,
@@ -27,14 +26,13 @@ const SPONSORED_TYPE_OPTIONS = [
   {value: 'friends_and_family', label: 'Friends and family'},
 ];
 
-const schema = z.object({
+const schema = adminAuditSchema.extend({
   sponsoredType: z.string({error: 'Select a sponsored type'}),
-  audit: adminAuditSchema,
 });
 
-const defaultValues: {audit: typeof adminAuditDefaults; sponsoredType: string | null} = {
+const defaultValues: typeof adminAuditDefaults & {sponsoredType: string | null} = {
   sponsoredType: null,
-  audit: adminAuditDefaults,
+  ...adminAuditDefaults,
 };
 
 /**
@@ -56,7 +54,7 @@ export function SponsorshipAction({
       onConfirm({
         sponsoredType:
           value.sponsoredType === REMOVE_SPONSORSHIP ? null : value.sponsoredType,
-        ...adminAuditParams(value.audit),
+        ...adminAuditParams(value),
       })
         .then(closeModal)
         .catch(() => {}),
@@ -106,7 +104,30 @@ export function SponsorshipAction({
               </field.Layout.Stack>
             )}
           </form.AppField>
-          <AdminAuditFields form={form} fields="audit" />
+          <Stack gap="lg">
+            <form.AppField name="ticketURL">
+              {field => (
+                <field.Layout.Stack label="TicketURL">
+                  <field.Input
+                    type="url"
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+            <form.AppField name="notes">
+              {field => (
+                <field.Layout.Stack label="Notes">
+                  <field.TextArea
+                    autosize
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+          </Stack>
         </Stack>
       </Body>
       <Footer>

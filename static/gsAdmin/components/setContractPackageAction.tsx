@@ -7,18 +7,16 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
-  AdminAuditFields,
   adminAuditDefaults,
   adminAuditParams,
   adminAuditSchema,
 } from 'admin/components/adminConfirmationModal';
 
-const schema = z.object({
+const schema = adminAuditSchema.extend({
   packageUid: z.string().trim().min(1, 'Enter a package UID'),
-  audit: adminAuditSchema,
 });
 
-const defaultValues: z.input<typeof schema> = {packageUid: '', audit: adminAuditDefaults};
+const defaultValues: z.input<typeof schema> = {...adminAuditDefaults, packageUid: ''};
 
 /**
  * Modal for pointing the current contract at another package
@@ -35,7 +33,7 @@ export function SetContractPackageAction({
     defaultValues,
     validators: {onDynamic: schema},
     onSubmit: ({value}) => {
-      const {packageUid, audit} = schema.parse(value);
+      const {packageUid, ...audit} = schema.parse(value);
       return onConfirm({packageUid, ...adminAuditParams(audit)})
         .then(closeModal)
         .catch(() => {});
@@ -65,7 +63,17 @@ export function SetContractPackageAction({
               </field.Layout.Stack>
             )}
           </form.AppField>
-          <AdminAuditFields form={form} fields="audit" showTicketURL={false} />
+          <form.AppField name="notes">
+            {field => (
+              <field.Layout.Stack label="Notes">
+                <field.TextArea
+                  autosize
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
         </Stack>
       </Body>
       <Footer>

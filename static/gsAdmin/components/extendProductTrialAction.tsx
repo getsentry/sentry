@@ -10,7 +10,6 @@ import {upperFirst} from 'sentry/utils/string/upperFirst';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
-  AdminAuditFields,
   adminAuditDefaults,
   adminAuditParams,
   adminAuditSchema,
@@ -23,18 +22,17 @@ type Props = AdminActionModalProps & {
   trialName: string;
 };
 
-const schema = z.object({
+const schema = adminAuditSchema.extend({
   extendDays: z
     .number({error: 'Enter a number of days between 1 and 180'})
     .int()
     .min(1, 'Extend by at least 1 day')
     .max(180, 'Extend by at most 180 days'),
-  audit: adminAuditSchema,
 });
 
-const defaultValues: {audit: typeof adminAuditDefaults; extendDays: number | null} = {
+const defaultValues: typeof adminAuditDefaults & {extendDays: number | null} = {
   extendDays: 14,
-  audit: adminAuditDefaults,
+  ...adminAuditDefaults,
 };
 
 /**
@@ -58,7 +56,7 @@ export function ExtendProductTrialAction({
       onConfirm({
         [`extendTrial${upperFirst(apiName)}`]: true,
         extendTrialDays: value.extendDays,
-        ...adminAuditParams(value.audit),
+        ...adminAuditParams(value),
       })
         .then(closeModal)
         .catch(() => {}),
@@ -98,7 +96,30 @@ export function ExtendProductTrialAction({
               </field.Layout.Stack>
             )}
           </form.AppField>
-          <AdminAuditFields form={form} fields="audit" />
+          <Stack gap="lg">
+            <form.AppField name="ticketURL">
+              {field => (
+                <field.Layout.Stack label="TicketURL">
+                  <field.Input
+                    type="url"
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+            <form.AppField name="notes">
+              {field => (
+                <field.Layout.Stack label="Notes">
+                  <field.TextArea
+                    autosize
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+          </Stack>
         </Stack>
       </Body>
       <Footer>

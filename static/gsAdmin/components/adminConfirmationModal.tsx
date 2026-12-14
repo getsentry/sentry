@@ -3,7 +3,7 @@ import {z} from 'zod';
 
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm, withFieldGroup} from '@sentry/scraps/form';
+import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
@@ -43,48 +43,6 @@ export function adminAuditParams({
   return {...(notes && {notes}), ...(ticketURL && {ticketURL})};
 }
 
-const adminAuditFieldsProps: {showTicketURL?: boolean} = {};
-
-/**
- * The ticket URL and notes fields. Add an `audit` field to the form values
- * with `adminAuditDefaults` and `adminAuditSchema`, then render
- * `<AdminAuditFields form={form} fields="audit" />`.
- */
-export const AdminAuditFields = withFieldGroup({
-  defaultValues: adminAuditDefaults,
-  props: adminAuditFieldsProps,
-  render: function AdminAuditFieldsRender({group, showTicketURL = true}) {
-    return (
-      <Stack gap="lg">
-        {showTicketURL && (
-          <group.AppField name="ticketURL">
-            {field => (
-              <field.Layout.Stack label="TicketURL">
-                <field.Input
-                  type="url"
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                />
-              </field.Layout.Stack>
-            )}
-          </group.AppField>
-        )}
-        <group.AppField name="notes">
-          {field => (
-            <field.Layout.Stack label="Notes">
-              <field.TextArea
-                autosize
-                value={field.state.value}
-                onChange={field.handleChange}
-              />
-            </field.Layout.Stack>
-          )}
-        </group.AppField>
-      </Stack>
-    );
-  },
-});
-
 /**
  * Props for an admin action modal that owns its form. The modal calls
  * `onConfirm` with its params and the audit params, then closes once it resolves.
@@ -115,8 +73,6 @@ type AdminConfirmOptions = {
   showTicketURL?: boolean;
 };
 
-const auditFormSchema = z.object({audit: adminAuditSchema});
-
 function AdminConfirmModal({
   Header,
   Body,
@@ -140,10 +96,10 @@ function AdminConfirmModal({
 
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {audit: adminAuditDefaults},
-    validators: {onDynamic: auditFormSchema},
+    defaultValues: adminAuditDefaults,
+    validators: {onDynamic: adminAuditSchema},
     onSubmit: ({value}) => {
-      const params = adminAuditParams(value.audit);
+      const params = adminAuditParams(value);
       if (actionConfirm === null) {
         onConfirm?.(params);
       } else {
@@ -173,7 +129,32 @@ function AdminConfirmModal({
             )}
           </Container>
           {showAuditFields && (
-            <AdminAuditFields form={form} fields="audit" showTicketURL={showTicketURL} />
+            <Stack gap="lg">
+              {showTicketURL && (
+                <form.AppField name="ticketURL">
+                  {field => (
+                    <field.Layout.Stack label="TicketURL">
+                      <field.Input
+                        type="url"
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    </field.Layout.Stack>
+                  )}
+                </form.AppField>
+              )}
+              <form.AppField name="notes">
+                {field => (
+                  <field.Layout.Stack label="Notes">
+                    <field.TextArea
+                      autosize
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  </field.Layout.Stack>
+                )}
+              </form.AppField>
+            </Stack>
           )}
         </Stack>
       </Body>

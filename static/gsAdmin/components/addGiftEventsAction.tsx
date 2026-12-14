@@ -10,7 +10,6 @@ import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
-  AdminAuditFields,
   adminAuditDefaults,
   adminAuditParams,
   adminAuditSchema,
@@ -34,16 +33,15 @@ type Props = AdminActionModalProps & {
   subscription: Subscription;
 };
 
-const schema = z.object({
+const schema = adminAuditSchema.extend({
   freeEvents: z
     .number({error: 'Enter a number greater than zero'})
     .positive('Enter a number greater than zero'),
-  audit: adminAuditSchema,
 });
 
-const defaultValues: {audit: typeof adminAuditDefaults; freeEvents: number | null} = {
+const defaultValues: typeof adminAuditDefaults & {freeEvents: number | null} = {
   freeEvents: null,
-  audit: adminAuditDefaults,
+  ...adminAuditDefaults,
 };
 
 function parseFreeEvents(value: string) {
@@ -78,7 +76,7 @@ export function AddGiftEventsAction({
     onSubmit: ({value}) =>
       onConfirm({
         [getFreeEventsKey(dataCategory)]: (value.freeEvents ?? 0) * multiplier,
-        ...adminAuditParams(value.audit),
+        ...adminAuditParams(value),
       })
         .then(closeModal)
         .catch(() => {}),
@@ -146,7 +144,30 @@ export function AddGiftEventsAction({
               </field.Layout.Stack>
             )}
           </form.AppField>
-          <AdminAuditFields form={form} fields="audit" />
+          <Stack gap="lg">
+            <form.AppField name="ticketURL">
+              {field => (
+                <field.Layout.Stack label="TicketURL">
+                  <field.Input
+                    type="url"
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+            <form.AppField name="notes">
+              {field => (
+                <field.Layout.Stack label="Notes">
+                  <field.TextArea
+                    autosize
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+          </Stack>
         </Stack>
       </Body>
       <Footer>
