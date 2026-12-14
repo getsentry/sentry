@@ -453,38 +453,47 @@ describe('Dashboards > Detail', () => {
       jest.clearAllMocks();
     });
 
-    it('keeps unsaved changes on query updates and asks before leaving the dashboard', async () => {
-      const pathname = '/organizations/org-slug/dashboard/1/';
-      const destination = '/organizations/org-slug/dashboard/2/';
-      const {router} = render(
-        <DashboardDetail
-          initialState={DashboardState.EDIT}
-          dashboard={DashboardFixture([widgets[0]!], {id: '1'})}
-          onDashboardUpdate={jest.fn()}
-        />,
-        {
-          organization: initialData.organization,
-          ...makeDashboardRouterConfig({pathname, route: DASHBOARD_ROUTE}),
-        }
-      );
+    it.each(['push', 'back'])(
+      'allows query updates and asks before leaving a dirty dashboard via %s',
+      async action => {
+        const pathname = '/organizations/org-slug/dashboard/1/';
+        const destination = '/organizations/org-slug/dashboard/2/';
+        const {router} = render(
+          <DashboardDetail
+            initialState={DashboardState.EDIT}
+            dashboard={DashboardFixture([widgets[0]!], {id: '1'})}
+            onDashboardUpdate={jest.fn()}
+          />,
+          {
+            organization: initialData.organization,
+            ...makeDashboardRouterConfig({pathname: destination, route: DASHBOARD_ROUTE}),
+          }
+        );
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Delete Widget'}));
-      router.navigate('?statsPeriod=7d');
-      expect(router.location.query.statsPeriod).toBe('7d');
-      expect(window.confirm).not.toHaveBeenCalled();
+        router.navigate(pathname);
 
-      jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
-      router.navigate(destination);
-      expect(window.confirm).toHaveBeenCalledTimes(1);
-      expect(router.location.pathname).toBe(pathname);
-      expect(
-        screen.queryByRole('button', {name: 'Delete Widget'})
-      ).not.toBeInTheDocument();
+        await userEvent.click(await screen.findByRole('button', {name: 'Delete Widget'}));
+        router.navigate('?statsPeriod=7d', {replace: true});
+        expect(router.location.query.statsPeriod).toBe('7d');
+        expect(window.confirm).not.toHaveBeenCalled();
 
-      router.navigate(destination);
-      await waitFor(() => expect(router.location.pathname).toBe(destination));
-      expect(window.confirm).toHaveBeenCalledTimes(2);
-    });
+        const target = action === 'back' ? -1 : destination;
+        jest
+          .spyOn(window, 'confirm')
+          .mockReturnValueOnce(false)
+          .mockReturnValueOnce(true);
+        router.navigate(target);
+        expect(window.confirm).toHaveBeenCalledTimes(1);
+        expect(router.location.pathname).toBe(pathname);
+        expect(
+          screen.queryByRole('button', {name: 'Delete Widget'})
+        ).not.toBeInTheDocument();
+
+        router.navigate(target);
+        await waitFor(() => expect(router.location.pathname).toBe(destination));
+        expect(window.confirm).toHaveBeenCalledTimes(2);
+      }
+    );
 
     it('can remove widgets', async () => {
       const updateMock = MockApiClient.addMockResponse({

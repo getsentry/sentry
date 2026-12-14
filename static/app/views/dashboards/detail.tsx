@@ -1,5 +1,5 @@
-import {Component, Fragment} from 'react';
-import {unstable_usePrompt} from 'react-router';
+import {Component, Fragment, useEffect} from 'react';
+import {useBlocker} from 'react-router';
 import type {Theme} from '@emotion/react';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
@@ -100,7 +100,6 @@ import {
   resetPageFilters,
 } from './utils';
 import {WidgetLegendSelectionState} from './widgetLegendSelectionState';
-const UNSAVED_MESSAGE = t('You have unsaved changes, are you sure you want to leave?');
 
 const DATA_SET_TO_WIDGET_TYPE = {
   [DataSet.EVENTS]: WidgetType.ERRORS,
@@ -187,6 +186,11 @@ function getDashboardLocation({
   return normalizeUrl({pathname: dashboardUrl, query: filterParams});
 }
 
+function confirmDiscardChanges() {
+  // eslint-disable-next-line no-alert
+  return window.confirm(t('You have unsaved changes, are you sure you want to leave?'));
+}
+
 function DashboardLeavePrompt({
   dashboardId,
   hasUnsavedChanges,
@@ -194,22 +198,31 @@ function DashboardLeavePrompt({
   dashboardId: string;
   hasUnsavedChanges: () => boolean;
 }) {
-  unstable_usePrompt({
-    message: UNSAVED_MESSAGE,
-    when: ({currentLocation, nextLocation}) => {
-      if (currentLocation.pathname === nextLocation.pathname || !hasUnsavedChanges()) {
-        return false;
-      }
+  const blocker = useBlocker(({currentLocation, nextLocation}) => {
+    if (currentLocation.pathname === nextLocation.pathname || !hasUnsavedChanges()) {
+      return false;
+    }
 
-      const dashboardRoutes = [
-        /^\/organizations\/.+\/dashboards\/new\//,
-        new RegExp(`^/organizations/.+/dashboard/${dashboardId}/`),
-        /^\/dashboards\/new\//,
-        new RegExp(`^/dashboard/${dashboardId}/`),
-      ];
-      return !dashboardRoutes.some(route => route.test(nextLocation.pathname));
-    },
+    const dashboardRoutes = [
+      /^\/organizations\/.+\/dashboards\/new\//,
+      new RegExp(`^/organizations/.+/dashboard/${dashboardId}/`),
+      /^\/dashboards\/new\//,
+      new RegExp(`^/dashboard/${dashboardId}/`),
+    ];
+    return !dashboardRoutes.some(route => route.test(nextLocation.pathname));
   });
+
+  useEffect(() => {
+    if (blocker.state !== 'blocked') {
+      return;
+    }
+
+    if (confirmDiscardChanges()) {
+      blocker.proceed();
+    } else {
+      blocker.reset();
+    }
+  }, [blocker]);
 
   return null;
 }
@@ -539,12 +552,8 @@ class DashboardDetail extends Component<Props, State> {
       );
     }
 
-    // Don't confirm preview cancellation regardless of dashboard state
-    if (hasDashboardChanged && !this.isPreview) {
-      // eslint-disable-next-line no-alert
-      if (!confirm(UNSAVED_MESSAGE)) {
-        return;
-      }
+    if (hasDashboardChanged && !this.isPreview && !confirmDiscardChanges()) {
+      return;
     }
     if (params.dashboardId) {
       trackAnalytics('dashboards2.edit.cancel', {organization});
