@@ -38,12 +38,17 @@ export function useOpenRenameInvestigationModal() {
     organization.slug
   );
 
-  return (investigation: RenameableInvestigation) =>
+  /**
+   * `displayedTitle` prefills the field when it differs from the saved title,
+   * like a title Seer is still writing. Saving it unchanged still renames.
+   */
+  return (investigation: RenameableInvestigation, displayedTitle?: string) =>
     openModal(
       props => (
         <RenameInvestigationModal
           {...props}
-          currentTitle={investigation.title}
+          displayedTitle={displayedTitle ?? investigation.title}
+          savedTitle={investigation.title}
           onRename={title => renameInvestigation({investigation, title})}
         />
       ),
@@ -52,8 +57,9 @@ export function useOpenRenameInvestigationModal() {
 }
 
 interface RenameInvestigationModalProps extends ModalRenderProps {
-  currentTitle: string;
+  displayedTitle: string;
   onRename: (title: string) => Promise<unknown>;
+  savedTitle: string;
 }
 
 function RenameInvestigationModal({
@@ -61,16 +67,17 @@ function RenameInvestigationModal({
   Body,
   Footer,
   closeModal,
-  currentTitle,
+  displayedTitle,
   onRename,
+  savedTitle,
 }: RenameInvestigationModalProps) {
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {title: currentTitle},
+    defaultValues: {title: displayedTitle},
     validators: {onDynamic: schema},
     onSubmit: async ({value}) => {
       const {title} = schema.parse(value);
-      if (title === currentTitle) {
+      if (title === savedTitle) {
         closeModal();
         return;
       }

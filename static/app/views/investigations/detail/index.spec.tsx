@@ -3831,6 +3831,50 @@ describe('Investigation detail', () => {
     ).not.toHaveAttribute('aria-disabled');
   });
 
+  it('saves the title Seer is writing when it is kept unchanged', async () => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({
+        workflowReport: {
+          runId: 'workflow-1',
+          status: 'running',
+          active: true,
+          canCommand: true,
+          canSteer: true,
+          activity: [],
+          hypotheses: [],
+          hypothesisBlockKeys: [],
+          summary: null,
+          titlePreview: 'Checkout latency after deploy',
+        },
+      }),
+    });
+    const renameRequest = MockApiClient.addMockResponse({
+      url: detailUrl,
+      method: 'PUT',
+      body: InvestigationDetailFixture({
+        title: 'Checkout latency after deploy',
+        version: 2,
+      }),
+    });
+
+    renderView();
+    renderGlobalModal();
+    await userEvent.click(await screen.findByLabelText('Investigation actions'));
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Rename'}));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() =>
+      expect(renameRequest).toHaveBeenCalledWith(
+        detailUrl,
+        expect.objectContaining({
+          data: {title: 'Checkout latency after deploy', notebookVersion: 1},
+        })
+      )
+    );
+  });
+
   it('renames from the title Seer is still writing', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
