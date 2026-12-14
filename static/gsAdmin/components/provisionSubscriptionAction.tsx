@@ -218,11 +218,10 @@ const SoftCapTypeField = memo(function SoftCapTypeField({
  */
 type PlanItem = {
   capitalizedApiName: string;
-  hasReservedCpe: boolean;
   /**
-   * Line items in a shared pool are priced through their pool.
+   * A Seer category, or a line item in a shared pool
    */
-  isPoolMember: boolean;
+  hasReservedCpe: boolean;
   titleName: string;
   unitSuffix: string;
   category?: DataCategory;
@@ -236,7 +235,6 @@ function getPlanItems(plan: Plan): PlanItem[] {
     return plan.lineItems.map(lineItem => ({
       capitalizedApiName: upperFirst(lineItem.uid),
       hasReservedCpe: poolMembers.has(lineItem.uid),
-      isPoolMember: poolMembers.has(lineItem.uid),
       titleName: lineItem.plural,
       unitSuffix:
         lineItem.units.multiplier === 1 ? '' : ` (in ${lineItem.units.fullName})`,
@@ -254,7 +252,6 @@ function getPlanItems(plan: Plan): PlanItem[] {
         hasReservedCpe: [DataCategory.SEER_AUTOFIX, DataCategory.SEER_SCANNER].includes(
           category
         ),
-        isPoolMember: false,
         titleName: getPlanCategoryName({plan, category, title: true}),
         unitSuffix: isByteCategory(category) ? ' (in GB)' : '',
       },
@@ -983,7 +980,6 @@ function ProvisionSubscriptionModal({
                             name={`reserved${capitalizedApiName}`}
                             required
                             disabled={
-                              item.isPoolMember ||
                               Number(state.data[`reservedCpe${capitalizedApiName}`]) > 0
                             }
                             value={state.data[`reserved${capitalizedApiName}`] ?? ''}
@@ -1187,7 +1183,8 @@ function ProvisionSubscriptionModal({
                 Annual prices for reserved volumes, in whole dollars.
               </SectionHeaderDescription>
               {[
-                ...planItems.filter(item => !item.isPoolMember),
+                // Line items in a shared pool are priced through their pool.
+                ...planItems.filter(item => item.category || !item.hasReservedCpe),
                 ...pools.map(pool => ({
                   capitalizedApiName: upperFirst(pool.uid),
                   category: undefined,
