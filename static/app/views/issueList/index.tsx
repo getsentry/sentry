@@ -1,5 +1,5 @@
 import {useEffect} from 'react';
-import {useNavigate} from 'react-router';
+import {useLocation, useNavigate} from 'react-router';
 import {createLoader, parseAsString} from 'nuqs';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
@@ -16,7 +16,6 @@ import {useRouteAnalyticsHookSetup} from 'sentry/utils/routeAnalytics/useRouteAn
 import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
-import {usePrevious} from 'sentry/utils/usePrevious';
 import {useUpdateGroupSearchViewLastVisited} from 'sentry/views/navigation/secondary/sections/issues/issueViews/useUpdateGroupSearchViewLastVisited';
 
 import {makeIssueViewLocation} from './issueViews/getIssueViewQueryParams';
@@ -50,24 +49,20 @@ const loadViewOverrideParams = createLoader(
 function useHydrateIssueViewQueryParams({view}: {view: GroupSearchView | undefined}) {
   const organization = useOrganization();
   const navigate = useNavigate();
-  const previousViewData = usePrevious(view);
+  const {search} = useLocation();
 
   useEffect(() => {
-    if (
-      view &&
-      !Object.values(loadViewOverrideParams(window.location.search)).some(Boolean)
-    ) {
+    if (view && !Object.values(loadViewOverrideParams(search)).some(Boolean)) {
       navigate(
         makeIssueViewLocation({
           orgSlug: organization.slug,
           view,
-          queryOverrides: qs.parse(window.location.search),
+          queryOverrides: qs.parse(search),
         }),
         {replace: true}
       );
     }
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [view, previousViewData, navigate, organization.slug]);
+  }, [view, search, navigate, organization.slug]);
 }
 
 function StreamWrapper({children}: Props) {
