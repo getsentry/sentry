@@ -565,13 +565,15 @@ class DashboardDetail extends Component<Props, State> {
       return;
     }
     trackAnalytics('dashboards2.create.cancel', {organization});
-    navigate(
-      normalizeUrl({
-        pathname: `/organizations/${organization.slug}/dashboards/`,
-        query: location.query,
-      }),
-      {replace: true}
-    );
+    this.setState({modifiedDashboard: null}, () => {
+      navigate(
+        normalizeUrl({
+          pathname: `/organizations/${organization.slug}/dashboards/`,
+          query: location.query,
+        }),
+        {replace: true}
+      );
+    });
   };
 
   handleChangeFilter = (activeFilters: DashboardFilters) => {
