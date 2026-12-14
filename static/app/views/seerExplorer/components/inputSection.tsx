@@ -269,6 +269,8 @@ export function InputSection({
     );
   }
 
+  const isBusy = interruptState === 'can-interrupt' || interruptState === 'requested';
+
   return (
     <Container background="primary" width="100%" position="sticky" bottom="0">
       {prLinksBar}
@@ -311,7 +313,7 @@ export function InputSection({
             {leadingToolbarItems}
             <Container flex="1" pointerEvents="none" />
             {toolbarItems}
-            {interruptState === 'can-interrupt' || interruptState === 'requested' ? (
+            {isBusy ? (
               <Button
                 icon={<IconPause />}
                 onClick={onInterrupt}
@@ -326,7 +328,8 @@ export function InputSection({
                       : t('Interrupt'),
                 }}
               />
-            ) : (
+            ) : null}
+            {isBusy && !canSendMessage ? null : (
               <Button
                 icon={<IconArrow />}
                 onClick={onSend}

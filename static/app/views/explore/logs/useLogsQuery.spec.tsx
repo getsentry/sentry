@@ -670,7 +670,7 @@ describe('useInfiniteLogsQuery', () => {
       await waitFor(() => expect(result.current.logs.anchor?.id).toBe('5'));
 
       act(() => result.current.setQuery('a'));
-      await waitFor(() => expect(result.current.logs.anchor).toBeUndefined());
+      expect(result.current.logs.anchor).toBeUndefined();
       act(() => result.current.setQuery(''));
       await waitFor(() => expect(result.current.logs.data).toHaveLength(2));
 

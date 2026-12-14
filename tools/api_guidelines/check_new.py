@@ -20,8 +20,8 @@ from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import INPUT_CHECKED_STATUSES, ApiInputViolation, PublishStatus
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-# the comment step in .github/workflows/pre-commit.yml reads it from NEW_API_FINDINGS_PATH
-FINDINGS_PATH = Path(".artifacts/new-api-findings.json")
+# .github/workflows/api-findings-comment.yml looks the rows up by this name
+FINDINGS_PATH = Path(".artifacts/api-findings-flake8.json")
 
 Finding = tuple[str, ApiInputViolation]
 
