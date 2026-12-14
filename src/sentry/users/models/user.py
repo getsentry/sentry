@@ -357,14 +357,6 @@ class User(Model, AbstractBaseUser):
         for email in email_list:
             self.send_confirm_email_singular(email, is_new_user)
 
-    @staticmethod
-    def read_staff_access(user_id: int) -> bool:
-        stored_row = User.objects.filter(pk=user_id).values_list("is_staff", "is_superuser")
-        stored_flags = stored_row.first()
-        if stored_flags is None:
-            return False
-        return any(stored_flags)
-
     def outboxes_for_update(self, is_user_delete: bool = False) -> list[ControlOutboxBase]:
         involves_staff = self.is_staff or self.is_superuser
         return User.outboxes_for_user_update(
