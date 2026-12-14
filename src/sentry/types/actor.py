@@ -319,6 +319,14 @@ def parse_and_validate_actor(actor_identifier: str | None, organization_id: int)
             "Could not parse actor. Format should be `type:id` where type is `team` or `user`."
         )
 
+    # Imported here, like the models below, to keep this module free of import cycles.
+    from sentry.service_accounts.identity import service_account_id_from_user_id
+
+    if actor.is_user and service_account_id_from_user_id(actor.id) is not None:
+        raise serializers.ValidationError(
+            "Service accounts can't be assigned, mentioned or set as owners."
+        )
+
     validate_actor(actor, organization_id)
     return actor
 
