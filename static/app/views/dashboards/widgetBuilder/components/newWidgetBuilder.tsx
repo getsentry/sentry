@@ -184,7 +184,15 @@ export function WidgetBuilderV2({
               }
             `}
           />
-          <Backdrop zIndex="widgetBuilderDrawer" />
+          <BackdropArea
+            data-test-id="widget-builder-backdrop"
+            style={{
+              bottom: `${contentPaneInsets.bottom}px`,
+              right: `${contentPaneInsets.right}px`,
+            }}
+          >
+            <Backdrop zIndex="widgetBuilderDrawer" />
+          </BackdropArea>
           <WidgetBuilderProvider>
             <ContainerWithoutSidebar
               ref={measureBuilder}
@@ -259,6 +267,14 @@ export function WidgetBuilderV2({
     </AnimatePresence>
   );
 }
+
+const BackdropArea = styled(Container)`
+  z-index: ${p => p.theme.zIndex.widgetBuilderDrawer};
+  position: fixed;
+  top: 0;
+  left: 0;
+  contain: layout;
+`;
 
 const ContainerWithoutSidebar = styled(Container)`
   z-index: ${p => p.theme.zIndex.widgetBuilderDrawer};
