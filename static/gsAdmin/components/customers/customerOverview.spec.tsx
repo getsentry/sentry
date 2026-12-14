@@ -22,6 +22,10 @@ import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 import {CustomerOverview} from 'admin/components/customers/customerOverview';
 import {AddOnCategory} from 'getsentry/types';
 
+function mockUpdateMutation() {
+  return {mutate: jest.fn(), mutateAsync: jest.fn()};
+}
+
 describe('CustomerOverview', () => {
   it('renders DetailLabels for SubscriptionSummary section', () => {
     const organization = OrganizationFixture();
@@ -29,8 +33,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -53,8 +56,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -73,8 +75,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -94,8 +95,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -135,8 +135,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -192,8 +191,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -260,8 +258,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={partnerSubscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -288,8 +285,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={partnerSubscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -318,13 +314,12 @@ describe('CustomerOverview', () => {
       },
     });
 
-    const mockOnAction = jest.fn();
+    const updateMutation = mockUpdateMutation();
 
     render(
       <CustomerOverview
         customer={partnerSubscription}
-        onAction={mockOnAction}
-        onActionAsync={jest.fn()}
+        updateMutation={updateMutation}
         organization={organization}
       />
     );
@@ -335,7 +330,7 @@ describe('CustomerOverview', () => {
 
     await userEvent.click(screen.getByText('Reset partner billing to self-serve'));
 
-    expect(mockOnAction).toHaveBeenCalledWith(
+    expect(updateMutation.mutate).toHaveBeenCalledWith(
       expect.objectContaining({deactivatePartnerAccount: true})
     );
   });
@@ -358,8 +353,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={partnerSubscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -386,19 +380,18 @@ describe('CustomerOverview', () => {
       sponsoredType: 'XX',
     });
 
-    const mockOnAction = jest.fn();
+    const updateMutation = mockUpdateMutation();
 
     render(
       <CustomerOverview
         customer={partnerSubscription}
-        onAction={mockOnAction}
-        onActionAsync={jest.fn()}
+        updateMutation={updateMutation}
         organization={organization}
       />
     );
     await userEvent.click(screen.getByText('Deactivate Partner'));
 
-    expect(mockOnAction).toHaveBeenCalledWith(
+    expect(updateMutation.mutate).toHaveBeenCalledWith(
       expect.objectContaining({deactivatePartnerAccount: true})
     );
   });
@@ -419,8 +412,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -459,8 +451,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={mm2_subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -485,8 +476,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={enterprise_subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -520,8 +510,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={enterpriseSubscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -587,8 +576,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={enterpriseSubscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -633,8 +621,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -688,8 +675,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={am3Subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -821,8 +807,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={am3Subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -850,8 +835,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -880,8 +864,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -909,8 +892,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -932,8 +914,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -955,8 +936,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -983,8 +963,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -1025,8 +1004,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -1053,8 +1031,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -1076,8 +1053,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -1096,8 +1072,7 @@ describe('CustomerOverview', () => {
     render(
       <CustomerOverview
         customer={subscription}
-        onAction={jest.fn()}
-        onActionAsync={jest.fn()}
+        updateMutation={mockUpdateMutation()}
         organization={organization}
       />
     );
@@ -1131,8 +1106,7 @@ describe('CustomerOverview', () => {
       render(
         <CustomerOverview
           customer={subscription}
-          onAction={jest.fn()}
-          onActionAsync={jest.fn()}
+          updateMutation={mockUpdateMutation()}
           organization={organization}
         />
       );
@@ -1156,8 +1130,7 @@ describe('CustomerOverview', () => {
       render(
         <CustomerOverview
           customer={subscription}
-          onAction={jest.fn()}
-          onActionAsync={jest.fn()}
+          updateMutation={mockUpdateMutation()}
           organization={organization}
         />
       );
@@ -1178,8 +1151,7 @@ describe('CustomerOverview', () => {
       render(
         <CustomerOverview
           customer={subscription}
-          onAction={jest.fn()}
-          onActionAsync={jest.fn()}
+          updateMutation={mockUpdateMutation()}
           organization={organization}
         />
       );
@@ -1206,8 +1178,7 @@ describe('CustomerOverview', () => {
       render(
         <CustomerOverview
           customer={subscription}
-          onAction={jest.fn()}
-          onActionAsync={jest.fn()}
+          updateMutation={mockUpdateMutation()}
           organization={organization}
         />
       );
@@ -1225,8 +1196,7 @@ describe('CustomerOverview', () => {
       render(
         <CustomerOverview
           customer={subscription}
-          onAction={jest.fn()}
-          onActionAsync={jest.fn()}
+          updateMutation={mockUpdateMutation()}
           organization={organization}
         />
       );
@@ -1244,8 +1214,7 @@ describe('CustomerOverview', () => {
       render(
         <CustomerOverview
           customer={subscription}
-          onAction={jest.fn()}
-          onActionAsync={jest.fn()}
+          updateMutation={mockUpdateMutation()}
           organization={organization}
         />
       );
@@ -1262,8 +1231,7 @@ describe('CustomerOverview', () => {
       render(
         <CustomerOverview
           customer={subscription}
-          onAction={jest.fn()}
-          onActionAsync={jest.fn()}
+          updateMutation={mockUpdateMutation()}
           organization={organization}
         />
       );
@@ -1283,8 +1251,7 @@ describe('CustomerOverview', () => {
       render(
         <CustomerOverview
           customer={subscription}
-          onAction={jest.fn()}
-          onActionAsync={jest.fn()}
+          updateMutation={mockUpdateMutation()}
           organization={organization}
         />
       );
@@ -1299,8 +1266,7 @@ describe('CustomerOverview', () => {
       render(
         <CustomerOverview
           customer={subscription}
-          onAction={jest.fn()}
-          onActionAsync={jest.fn()}
+          updateMutation={mockUpdateMutation()}
           organization={organization}
         />
       );
@@ -1323,8 +1289,7 @@ describe('CustomerOverview', () => {
       render(
         <CustomerOverview
           customer={subscription}
-          onAction={jest.fn()}
-          onActionAsync={jest.fn()}
+          updateMutation={mockUpdateMutation()}
           organization={organization}
         />
       );
