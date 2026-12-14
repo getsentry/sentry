@@ -32,6 +32,7 @@ INBOX_ITEM = {
     "eventCount": 1,
     "unreadEventCount": 1,
     "latestEvent": INBOX_EVENT,
+    "isArchived": False,
     "isUnread": True,
     "lastActivityAt": "2024-01-15T12:00:00Z",
     "lastReadAt": None,
