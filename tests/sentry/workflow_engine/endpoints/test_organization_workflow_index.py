@@ -892,7 +892,7 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
 
     def test_create_rejects_inbox_default_key(self) -> None:
         response = self._assert_create_rejected_without_writes(
-            {"config": {"frequency": 0, "defaultKey": Workflow.INBOX_DEFAULT_KEY}}, status_code=400
+            {"config": {"frequency": 0, "defaultKey": "inbox_default"}}, status_code=400
         )
         assert "config" in response.data
 

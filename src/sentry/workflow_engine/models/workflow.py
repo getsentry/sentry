@@ -99,9 +99,7 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
 
     DEFAULT_FREQUENCY = 30
 
-    INBOX_DEFAULT_KEY = "inbox_default"
-
-    config_schema: dict[str, Any] = {
+    config_schema = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "Workflow Schema",
         "type": "object",
@@ -113,11 +111,6 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
             },
         },
         "additionalProperties": False,
-    }
-    # The Alerts API uses config_schema; only internally saved Inbox workflows accept this key.
-    inbox_config_schema = {
-        **config_schema,
-        "properties": {**config_schema["properties"], "default_key": {"const": INBOX_DEFAULT_KEY}},
     }
 
     __repr__ = sane_repr("organization_id")

@@ -14,12 +14,10 @@ from sentry.workflow_engine.types import WorkflowType
 class WorkflowConfigValidationTests(TestCase):
     def test_alert_rejects_inbox_default_key(self) -> None:
         with pytest.raises(ValidationError, match="default_key"):
-            self.create_workflow(
-                type=WorkflowType.ALERT, config={"default_key": Workflow.INBOX_DEFAULT_KEY}
-            )
+            self.create_workflow(type=WorkflowType.ALERT, config={"default_key": "inbox_default"})
 
     def test_inbox_rejects_unknown_default_key(self) -> None:
-        with pytest.raises(ValidationError, match=Workflow.INBOX_DEFAULT_KEY):
+        with pytest.raises(ValidationError, match="inbox_default"):
             self.create_workflow(type=WorkflowType.INBOX, config={"default_key": "unknown"})
 
 

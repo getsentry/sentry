@@ -31,6 +31,7 @@ from sentry.workflow_engine.models import (
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import WorkflowType
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
+from sentry.workflow_engine.workflow_settings import InboxWorkflowSettings
 
 DEFAULT_WORKFLOW_LABEL = "Send a notification for high priority issues"
 PULL_REQUEST_WORKFLOW_LABEL = "Send a notification when pull requests are ready"
@@ -38,12 +39,16 @@ INBOX_WORKFLOW_LABEL = "Add issue activity to Inbox"
 
 
 def ensure_inbox_workflow(org: Organization) -> Workflow:
-    """Return the organization's managed Inbox workflow, provisioning its graph on first use."""
+    """Return the organization's managed Inbox workflow, provisioning its graph on first use.
+
+    Raises Workflow.MultipleObjectsReturned if several Inbox workflows in the organization
+    carry the default marker and are not being deleted.
+    """
     db = router.db_for_write(Workflow)
     defaults = Workflow.objects.using(db).filter(
         organization=org,
         type=WorkflowType.INBOX,
-        config__default_key=Workflow.INBOX_DEFAULT_KEY,
+        config__default_key=InboxWorkflowSettings.DEFAULT_KEY,
     )
     if existing := defaults.get_or_none():
         return existing
@@ -61,7 +66,7 @@ def ensure_inbox_workflow(org: Organization) -> Workflow:
             organization=org,
             type=WorkflowType.INBOX,
             name=INBOX_WORKFLOW_LABEL,
-            config={"frequency": 0, "default_key": Workflow.INBOX_DEFAULT_KEY},
+            config={"frequency": 0, "default_key": InboxWorkflowSettings.DEFAULT_KEY},
             when_condition_group=trigger_group,
         )
         DataCondition.objects.create(
