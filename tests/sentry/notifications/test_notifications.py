@@ -8,7 +8,6 @@ import meteorjson as orjson
 import responses
 from django.core import mail
 from django.core.mail.message import EmailMultiAlternatives
-from django.db.models import F
 from django.utils import timezone
 from sentry_relay.processing import parse_release
 from slack_sdk.web import SlackResponse
@@ -18,13 +17,9 @@ from sentry.eventstream.types import EventStreamEventType
 from sentry.grouping.grouptype import ErrorGroupType
 from sentry.integrations.slack.analytics import SlackIntegrationNotificationSent
 from sentry.mail.analytics import EmailNotificationSent
-from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
-from sentry.models.organization import Organization
 from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
-from sentry.notifications.notifications.activity.assigned import AssignedActivityNotification
-from sentry.notifications.notifications.activity.regression import RegressionActivityNotification
 from sentry.silo.base import SiloMode
 from sentry.tasks.post_process import post_process_group
 from sentry.testutils.cases import APITestCase
@@ -32,7 +27,6 @@ from sentry.testutils.helpers.analytics import assert_any_analytics_event
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.testutils.skips import requires_snuba
-from sentry.types.activity import ActivityType
 from sentry.users.models.identity import Identity, IdentityStatus
 from sentry.users.models.user_option import UserOption
 from sentry.utils import json
@@ -174,109 +168,6 @@ class ActivityNotificationTest(APITestCase):
             body="is no longer assigned to anyone.",
         )
 
-    def test_html_escape(self, mock_post: MagicMock) -> None:
-        other_user = self.create_user(name="<b>test</b>", is_staff=False, is_superuser=False)
-        activity = Activity(
-            project=self.project, data={"assignee": other_user.id}, group=self.group
-        )
-        notification = AssignedActivityNotification(activity)
-
-        html = notification.get_context()["html_description"]
-
-        assert "&lt;b&gt;test&lt;/b&gt;" in html
-        assert "<b>test</b>" not in html
-
-    def test_regression_html_link(self, mock_post: MagicMock) -> None:
-        notification = RegressionActivityNotification(
-            Activity(
-                project=self.project,
-                group=self.group,
-                user_id=self.user.id,
-                type=ActivityType.SET_REGRESSION,
-                data={"version": "777"},
-            )
-        )
-        context = notification.get_context()
-
-        assert "as a regression in 777" in context["text_description"]
-        assert "as a regression in <a href=" in context["html_description"]
-
-    def test_regression_uses_event_metadata_not_stale_group_data(
-        self, mock_post: MagicMock
-    ) -> None:
-        """
-        When a regression notification fires, the group's in-DB metadata may still
-        reflect a previous event because buffer_incr hasn't flushed. The activity
-        carries a snapshot of the triggering event's metadata; the notification
-        should use that instead of the (potentially stale) group data.
-        """
-        group = self.create_group(
-            message="missing field 'name'",
-            data={
-                "type": "error",
-                "metadata": {"type": "ValueError", "value": "missing field 'name'"},
-                "title": "ValueError: missing field 'name'",
-            },
-        )
-
-        notification = RegressionActivityNotification(
-            Activity(
-                project=self.project,
-                group=group,
-                user_id=self.user.id,
-                type=ActivityType.SET_REGRESSION,
-                data={
-                    "version": "2.0.0",
-                    "event_type": "error",
-                    "event_metadata": {
-                        "type": "ValueError",
-                        "value": "timeout connecting to database",
-                    },
-                    "event_title": "ValueError: timeout connecting to database",
-                },
-            )
-        )
-
-        assert notification.group.data["metadata"]["value"] == "timeout connecting to database"
-        assert notification.group.data["title"] == "ValueError: timeout connecting to database"
-        assert notification.group.data["type"] == "error"
-
-        subject = notification.get_subject()
-        assert "timeout connecting to database" in subject
-        assert "missing field" not in subject
-
-    def test_regression_without_event_metadata_falls_back_to_group(
-        self, mock_post: MagicMock
-    ) -> None:
-        """
-        Old regression activities created before this fix won't have event_metadata.
-        The notification should fall back to the group's data gracefully.
-        """
-        group = self.create_group(
-            message="original error",
-            data={
-                "type": "error",
-                "metadata": {"type": "RuntimeError", "value": "original error"},
-                "title": "RuntimeError: original error",
-            },
-        )
-
-        notification = RegressionActivityNotification(
-            Activity(
-                project=self.project,
-                group=group,
-                user_id=self.user.id,
-                type=ActivityType.SET_REGRESSION,
-                data={"version": "1.0.0"},
-            )
-        )
-
-        assert notification.group.data["metadata"]["value"] == "original error"
-        assert notification.group.data["title"] == "RuntimeError: original error"
-
-        subject = notification.get_subject()
-        assert "original error" in subject
-
     def test_sends_resolution_notification(self, mock_post: MagicMock) -> None:
         """
         Test that an email AND Slack notification are sent with
@@ -348,72 +239,6 @@ class ActivityNotificationTest(APITestCase):
             assert not group.is_resolved()
 
         self.assert_sent(mock_post, subject=f"{group.qualified_short_id} - ", body="has regressed.")
-
-    def test_regression_enhanced_privacy_context(self, mock_post: MagicMock) -> None:
-        with assume_test_silo_mode(SiloMode.CELL):
-            self.organization.update(flags=F("flags").bitor(Organization.flags.enhanced_privacy))
-            self.organization.refresh_from_db()
-
-            activity = Activity.objects.create(
-                project=self.project,
-                group=self.group,
-                type=ActivityType.SET_REGRESSION.value,
-                user_id=self.user.id,
-                data={"version": "1.0.0"},
-            )
-            notification = RegressionActivityNotification(activity)
-            context = notification.get_context()
-            assert context["enhanced_privacy"]
-
-    def test_regression_enhanced_privacy_subject(self, mock_post: MagicMock) -> None:
-        with assume_test_silo_mode(SiloMode.CELL):
-            self.organization.update(flags=F("flags").bitor(Organization.flags.enhanced_privacy))
-            self.organization.refresh_from_db()
-
-            activity = Activity.objects.create(
-                project=self.project,
-                group=self.group,
-                type=ActivityType.SET_REGRESSION.value,
-                user_id=self.user.id,
-                data={"version": "1.0.0"},
-            )
-            notification = RegressionActivityNotification(activity)
-            subject = notification.get_subject()
-            assert subject == self.group.qualified_short_id
-            assert self.group.title not in subject
-
-    def test_regression_enhanced_privacy_email(self, mock_post: MagicMock) -> None:
-        with assume_test_silo_mode(SiloMode.CELL):
-            self.organization.update(flags=F("flags").bitor(Organization.flags.enhanced_privacy))
-            self.organization.refresh_from_db()
-
-            activity = Activity.objects.create(
-                project=self.project,
-                group=self.group,
-                type=ActivityType.SET_REGRESSION.value,
-                user_id=self.user.id,
-                data={"version": "1.0.0"},
-            )
-            notification = RegressionActivityNotification(activity)
-            with self.tasks():
-                notification.send()
-
-            assert len(mail.outbox) >= 1
-            msg = mail.outbox[0]
-            assert isinstance(msg, EmailMultiAlternatives)
-
-            assert self.group.title not in msg.body
-            assert "regression" in msg.body
-            assert "enhanced privacy" in msg.body
-
-            html_content = msg.alternatives[0][0]
-            assert isinstance(html_content, str)
-            assert "enhanced privacy" in html_content
-
-            assert self.group.title not in msg.subject
-            qualified_short_id = self.group.qualified_short_id
-            assert qualified_short_id is not None
-            assert qualified_short_id in msg.subject
 
     def test_sends_resolved_in_release_notification(self, mock_post: MagicMock) -> None:
         """

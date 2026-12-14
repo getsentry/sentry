@@ -1,10 +1,15 @@
 import logging
-from collections.abc import Mapping
+import uuid
+from collections.abc import Callable, Mapping
 from typing import Any
 
+import meteorjson as orjson
+from sentry_relay.processing import parse_release
+
 from sentry.models.activity import Activity
-from sentry.notifications.notifications.activity.base import GroupActivityNotification
+from sentry.notifications.platform.templates.activity.base import get_assignee_str
 from sentry.types.activity import ActivityType
+from sentry.users.services.user.service import user_service
 from sentry.utils import metrics
 
 _default_logger = logging.getLogger(__name__)
@@ -181,34 +186,133 @@ def _external_issue_activity_factory(activity: Activity) -> _ExternalIssueCreate
     return ActivityClass(activity=activity) if ActivityClass else base_activity
 
 
-class ExternalIssueCreatedActivityNotification(GroupActivityNotification):
-    metrics_key = "create_issue"
-    title = "External Issue Created"
+def _describe_external_issue(activity: Activity) -> tuple[str, Mapping[str, Any]]:
+    external_issue = _external_issue_activity_factory(activity=activity)
 
-    def get_description(self) -> tuple[str, str | None, Mapping[str, Any]]:
-        external_issue = _external_issue_activity_factory(activity=self.activity)
+    provider = external_issue.get_provider()
+    # Use proper grammar, so use "an" if it's "external provider" and "a" if it's a regular name
+    if provider == external_issue.DEFAULT_PROVIDER_FALLBACK_TEXT:
+        base_template = "an "
+    else:
+        base_template = "a "
+        provider = external_issue.get_formatted_provider_name()
+    base_template += "{provider} issue"
 
-        provider = external_issue.get_provider()
-        # Use proper grammar, so use "an" if it's "external provider" and "a" if it's a regular name
-        if provider == external_issue.DEFAULT_PROVIDER_FALLBACK_TEXT:
-            base_template = "an "
-        else:
-            base_template = "a "
-            provider = external_issue.get_formatted_provider_name()
-        base_template += "{provider} issue"
+    ticket_number = external_issue.get_ticket_number()
+    if ticket_number:
+        base_template += " {ticket}"
 
-        ticket_number = external_issue.get_ticket_number()
-        if ticket_number:
-            base_template += " {ticket}"
+    link = external_issue.get_link()
+    if link:
+        base_template = "<{link}|" + base_template + ">"
 
-        link = external_issue.get_link()
-        if link:
-            base_template = "<{link}|" + base_template + ">"
+    # Template should look something like "{author} created <{link}| a/an {provider} issue {ticket}>"
+    if activity.data.get("new", True):
+        base_template = "{author} created " + base_template
+    else:
+        base_template = "{author} linked " + base_template
 
-        # Template should look something like "{author} created <{link}| a/an {provider} issue {ticket}>"
-        if self.activity.data.get("new", True):
-            base_template = "{author} created " + base_template
-        else:
-            base_template = "{author} linked " + base_template
+    return base_template, {"provider": provider, "ticket": ticket_number, "link": link}
 
-        return base_template, None, {"provider": provider, "ticket": ticket_number, "link": link}
+
+def _describe_assigned(activity: Activity) -> tuple[str, Mapping[str, Any]]:
+    assert activity.group is not None
+    return (
+        "{author} assigned {an issue} to {assignee}",
+        {"assignee": get_assignee_str(activity, activity.group.organization)},
+    )
+
+
+def _describe_resolved_in_pull_request(activity: Activity) -> tuple[str, Mapping[str, Any]]:
+    pull_request_url = activity.data.get("pull_request", {}).get("externalUrl", "")
+    if pull_request_url:
+        return (
+            "{author} made a <{pull_request_url}| pull request> that will resolve {an issue}",
+            {"pull_request_url": pull_request_url},
+        )
+    return "{author} made a pull request that will resolve {an issue}", {}
+
+
+def _parse_version(activity: Activity) -> str:
+    return parse_release(activity.data.get("version", ""), json_loads=orjson.loads)["description"]
+
+
+def _describe_resolved_in_release(activity: Activity) -> tuple[str, Mapping[str, Any]]:
+    if activity.data.get("version"):
+        return (
+            "{author} marked {an issue} as resolved in {version}",
+            {"version": _parse_version(activity)},
+        )
+    return "{author} marked {an issue} as resolved in an upcoming release", {}
+
+
+def _describe_regression(activity: Activity) -> tuple[str, Mapping[str, Any]]:
+    if activity.data.get("version"):
+        return (
+            "{author} marked {an issue} as a regression in {version}",
+            {"version": _parse_version(activity)},
+        )
+    return "{author} marked {an issue} as a regression", {}
+
+
+def _describe_escalating(activity: Activity) -> tuple[str, Mapping[str, Any]]:
+    forecast = int(activity.data.get("forecast", 0))
+    if forecast:
+        return (
+            "Sentry flagged this issue as escalating because over {forecast} {event} happened in an hour.",
+            {"forecast": forecast, "event": "event" if forecast == 1 else "events"},
+        )
+    if activity.data.get("expired_snooze"):
+        return (
+            "Sentry flagged this issue as escalating because your archive condition has expired.",
+            {},
+        )
+    return "Sentry flagged this issue as escalating.", {}
+
+
+def _describe(template: str) -> Callable[[Activity], tuple[str, Mapping[str, Any]]]:
+    return lambda activity: (template, {})
+
+
+_DESCRIPTIONS: dict[int, Callable[[Activity], tuple[str, Mapping[str, Any]]]] = {
+    ActivityType.ASSIGNED.value: _describe_assigned,
+    ActivityType.UNASSIGNED.value: _describe("{author} unassigned {an issue}"),
+    ActivityType.SET_RESOLVED.value: _describe("{author} marked {an issue} as resolved"),
+    ActivityType.SET_RESOLVED_BY_AGE.value: _describe("{author} marked {an issue} as resolved"),
+    ActivityType.SET_RESOLVED_IN_COMMIT.value: _describe(
+        "{author} marked {an issue} as resolved in a commit"
+    ),
+    ActivityType.REFERENCED_IN_COMMIT.value: _describe(
+        "{author} referenced {an issue} in a commit"
+    ),
+    ActivityType.SET_RESOLVED_IN_PULL_REQUEST.value: _describe_resolved_in_pull_request,
+    ActivityType.SET_RESOLVED_IN_RELEASE.value: _describe_resolved_in_release,
+    ActivityType.SET_REGRESSION.value: _describe_regression,
+    ActivityType.SET_ESCALATING.value: _describe_escalating,
+    ActivityType.SET_IGNORED.value: _describe("{author} archived {an issue}"),
+    ActivityType.SET_UNRESOLVED.value: _describe("{author} unresolved {an issue}"),
+    ActivityType.CREATE_ISSUE.value: _describe_external_issue,
+}
+
+
+def get_activity_thread_text(activity: Activity) -> str | None:
+    """
+    Returns the reply posted to an issue alert's Slack threads for an activity, or None if the
+    activity type isn't supported.
+    """
+    describe = _DESCRIPTIONS.get(activity.type)
+    if describe is None or activity.group is None:
+        return None
+
+    template, params = describe(activity)
+    user = user_service.get_user(activity.user_id) if activity.user_id is not None else None
+    group = activity.group
+    issue = group.qualified_short_id or "an issue"
+    if group.qualified_short_id:
+        url = group.get_absolute_url(
+            params={"referrer": "activity_notification", "notification_uuid": str(uuid.uuid4())}
+        )
+        issue = f"<{url}|{group.qualified_short_id}>"
+    return template.format(
+        **{"author": (user.name or user.email) if user else "Sentry", "an issue": issue, **params}
+    )
