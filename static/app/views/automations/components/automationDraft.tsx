@@ -1,77 +1,32 @@
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {useLocation} from 'react-router';
 import {uuid4} from '@sentry/core';
-import {useDebouncedCallback} from '@tanstack/react-pacer';
-import {parseAsJson, useQueryState} from 'nuqs';
-import {z} from 'zod';
+import {useQueryState} from 'nuqs';
 
-import type {FormModel} from 'sentry/components/forms/model';
-import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
-import {ActionTarget, ActionType} from 'sentry/types/workflowEngine/actions';
+import {Alert} from '@sentry/scraps/alert';
+
+import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
+import {t} from 'sentry/locale';
 import type {NewAutomationDataConditionGroup} from 'sentry/types/workflowEngine/automations';
+import type {DataConditionGroup} from 'sentry/types/workflowEngine/dataConditions';
 import {
-  DataConditionGroupLogicType,
-  DataConditionType,
-  type DataConditionGroup,
-} from 'sentry/types/workflowEngine/dataConditions';
-import {useIsMountedRef} from 'sentry/utils/useIsMountedRef';
+  automationDraftSchema,
+  loadAutomationDraftParams,
+  parseAsAutomationDraft,
+  serializeAutomationDraftParams,
+  type AutomationDraft,
+} from 'sentry/views/automations/automationDraftParams';
 
-import type {AutomationBuilderState} from './automationBuilderContext';
+import {useAutomationFormContext} from './forms/context';
+import {
+  useAutomationBuilderContext,
+  useAutomationBuilderReducer,
+  type AutomationBuilderState,
+} from './automationBuilderContext';
 import {assignSubfilterIds, stripDataConditionGroupId} from './automationFormData';
 
-/**
- * In-progress state of the new alert form, kept in the `?draft=` URL param so a
- * half-built alert can be shared or linked to with a link.
- */
-export interface AutomationDraft {
-  actionFilters?: NewAutomationDataConditionGroup[];
-  allProjects?: boolean;
-  detectorIds?: string[];
-  environment?: string | null;
-  frequency?: number | null;
-  projectIds?: string[];
-  triggers?: NewAutomationDataConditionGroup;
-}
-
-function draftField<T extends z.ZodType>(schema: T) {
-  return schema.optional().catch(undefined);
-}
-
-const conditionSchema = z.object({
-  type: z.enum(DataConditionType),
-  comparison: z.any(),
-  conditionResult: z.any().optional(),
-});
-
-const actionSchema = z.object({
-  type: z.enum(ActionType),
-  config: z.looseObject({
-    targetDisplay: z.string().nullable(),
-    targetIdentifier: z.string().nullable(),
-    targetType: z.enum(ActionTarget).nullable(),
-  }),
-  data: z.record(z.string(), z.any()),
-  integrationId: z.string().optional(),
-  // Draft actions are always new, so they start active.
-  status: z.literal('active').catch('active'),
-});
-
-const conditionGroupSchema = z.object({
-  logicType: z.enum(DataConditionGroupLogicType),
-  conditions: z.array(conditionSchema),
-  actions: z.array(actionSchema).optional(),
-});
-
-const automationDraftSchema: z.ZodType<AutomationDraft> = z.object({
-  actionFilters: draftField(z.array(conditionGroupSchema)),
-  allProjects: draftField(z.boolean()),
-  detectorIds: draftField(z.array(z.string())),
-  environment: draftField(z.string().nullable()),
-  frequency: draftField(z.number().nullable()),
-  projectIds: draftField(z.array(z.string())),
-  triggers: draftField(conditionGroupSchema),
-});
-
-export const parseAsAutomationDraft = parseAsJson(automationDraftSchema);
+// Match the safe URL length used by nuqs, including the path and other query params.
+const MAX_DRAFT_URL_LENGTH = 2000;
 
 function assignGroupIds(
   group: NewAutomationDataConditionGroup,
@@ -92,7 +47,7 @@ function assignGroupIds(
 /**
  * Builder state from a draft, with the IDs the builder needs to edit it.
  */
-export function getDraftBuilderState(
+function getDraftBuilderState(
   draft: AutomationDraft | null
 ): AutomationBuilderState | undefined {
   if (!draft?.triggers || !draft.actionFilters) {
@@ -106,64 +61,82 @@ export function getDraftBuilderState(
   };
 }
 
-function getAutomationDraft(
-  formModel: FormModel,
-  state: AutomationBuilderState
-): AutomationDraft {
-  return automationDraftSchema.parse({
-    allProjects: formModel.getValue('allProjects'),
-    projectIds: formModel.getValue('projectIds'),
-    detectorIds: formModel.getValue('detectorIds'),
-    environment: formModel.getValue('environment'),
-    frequency: formModel.getValue('frequency'),
-    triggers: stripDataConditionGroupId(state.triggers),
-    actionFilters: state.actionFilters.map(stripDataConditionGroupId),
-  });
+export function useAutomationDraft() {
+  const {search} = useLocation();
+  // Only seed the form on mount. URL updates omit private fields and must never
+  // replace the values being edited.
+  const [initialParams] = useState(() => loadAutomationDraftParams(search));
+  const [initialBuilderState] = useState(() => getDraftBuilderState(initialParams.draft));
+  const {state, actions} = useAutomationBuilderReducer(initialBuilderState);
+  return {initialParams, state, actions};
 }
 
-/**
- * The draft the page was opened with. Later edits to the URL don't change it.
- */
-export function useInitialAutomationDraft() {
-  const [draft] = useQueryState('draft', parseAsAutomationDraft);
-  const [initialDraft] = useState(draft);
-  return initialDraft;
-}
-
-/**
- * Writes the form and builder back to the `?draft=` URL param as they change.
- * Returns the form's field change handler.
- */
-export function useSyncAutomationDraft(
-  formModel: FormModel,
-  state: AutomationBuilderState
-) {
+/** Sync committed form and builder edits. nuqs batches and rate-limits URL writes. */
+export function AutomationDraftSync() {
   const [, setDraft] = useQueryState('draft', parseAsAutomationDraft);
-  const [initialState] = useState(state);
-  // The form keeps its first field change handler, so it reads the builder from here.
-  const stateRef = useRef(state);
-  const isMountedRef = useIsMountedRef();
-
-  const writeDraft = useDebouncedCallback(
-    () => setDraft(getAutomationDraft(formModel, stateRef.current)),
-    {wait: DEFAULT_DEBOUNCE_DURATION}
+  const {state} = useAutomationBuilderContext();
+  const {hasSetAutomationName} = useAutomationFormContext();
+  const name = useFormField<string>('name');
+  const customName = hasSetAutomationName ? name : undefined;
+  const allProjects = useFormField<boolean>('allProjects');
+  const specificMonitors = useFormField<boolean>('specificMonitors');
+  const projectIds = useFormField<string[]>('projectIds');
+  const detectorIds = useFormField<string[]>('detectorIds');
+  const environment = useFormField<string | null>('environment');
+  const frequency = useFormField<number>('frequency');
+  const draft = useMemo(
+    () =>
+      automationDraftSchema.parse({
+        allProjects,
+        specificMonitors,
+        projectIds,
+        detectorIds,
+        environment,
+        frequency,
+        name: customName,
+        triggers: stripDataConditionGroupId(state.triggers),
+        actionFilters: state.actionFilters.map(stripDataConditionGroupId),
+      }),
+    [
+      allProjects,
+      specificMonitors,
+      projectIds,
+      detectorIds,
+      environment,
+      frequency,
+      customName,
+      state,
+    ]
   );
 
-  const onBuilderChange = useEffectEvent(() => {
-    stateRef.current = state;
-    writeDraft();
-  });
+  const {pathname, search, hash} = useLocation();
+  const tooLarge = useMemo(() => {
+    const url = new URL(pathname + hash, window.location.origin);
+    url.search = serializeAutomationDraftParams(search, {draft});
+    return url.href.length > MAX_DRAFT_URL_LENGTH;
+  }, [pathname, search, hash, draft]);
 
+  // Clear a stale draft if the latest edits no longer fit.
+  const nextDraft = tooLarge ? null : draft;
+  const lastDraft = useRef(nextDraft);
   useEffect(() => {
-    if (state !== initialState) {
-      onBuilderChange();
+    // Skip the initial render and changes to fields excluded from the URL.
+    const previous = lastDraft.current;
+    if (
+      previous === nextDraft ||
+      (previous && nextDraft && parseAsAutomationDraft.eq(previous, nextDraft))
+    ) {
+      return;
     }
-  }, [state, initialState]);
+    lastDraft.current = nextDraft;
+    setDraft(nextDraft);
+  }, [nextDraft, setDraft]);
 
-  return () => {
-    // Skip values set while the form mounts, so opening it doesn't write a draft.
-    if (isMountedRef.current) {
-      writeDraft();
-    }
-  };
+  return tooLarge ? (
+    <Alert variant="warning">
+      {t(
+        'This draft is too large to save in the URL. Keep this page open until you create the alert.'
+      )}
+    </Alert>
+  ) : null;
 }

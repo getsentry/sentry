@@ -19,81 +19,23 @@ import {FeedbackApiOptions} from 'sentry/components/feedback/useFeedbackApiOptio
 import {useHaveSelectedProjectsSetupFeedback} from 'sentry/components/feedback/useFeedbackOnboarding';
 import {useFeedbackSlug} from 'sentry/components/feedback/useFeedbackSlug';
 import {useRedirectToFeedbackFromEvent} from 'sentry/components/feedback/useRedirectToFeedbackFromEvent';
-import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
-import {GroupCategory} from 'sentry/types/group';
-import {
-  DataConditionGroupLogicType,
-  DataConditionType,
-} from 'sentry/types/workflowEngine/dataConditions';
 import {makeAutomationCreatePathname} from 'sentry/utils/url/automationPathnames';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {
-  parseAsAutomationDraft,
-  type AutomationDraft,
-} from 'sentry/views/automations/components/automationDraft';
-import {hasAllProjectsAutomationWriteAccess} from 'sentry/views/automations/utils/permissions';
+import {serializeAutomationDraftParams} from 'sentry/views/automations/automationDraftParams';
 import {TopBar} from 'sentry/views/navigation/topBar';
+
+import {getFeedbackAlertDraft} from './getFeedbackAlertDraft';
 
 const userFeedbackFeedbackOptions = {
   messagePlaceholder: t('How can we improve the Feedback experience?'),
   tags: {'feedback.source': 'feedback-list'},
 };
-
-/**
- * Conditions every feedback alert starts with. Each feedback creates its own issue,
- * so only alert when one is created.
- */
-const FEEDBACK_ALERT_CONDITIONS = {
-  triggers: {
-    logicType: DataConditionGroupLogicType.ANY_SHORT_CIRCUIT,
-    conditions: [{type: DataConditionType.FIRST_SEEN_EVENT, comparison: true}],
-  },
-  actionFilters: [
-    {
-      logicType: DataConditionGroupLogicType.ALL,
-      conditions: [
-        {
-          type: DataConditionType.ISSUE_CATEGORY,
-          comparison: {value: GroupCategory.FEEDBACK, include: true},
-        },
-      ],
-      actions: [],
-    },
-  ],
-} satisfies AutomationDraft;
-
-/**
- * Draft a new feedback alert starts from, based on what the page is showing.
- */
-function useFeedbackAlertDraft(): AutomationDraft {
-  const organization = useOrganization();
-  const {projects} = useProjects();
-  const {selection} = usePageFilters();
-
-  const draft: AutomationDraft = {
-    ...FEEDBACK_ALERT_CONDITIONS,
-    // Alerts take a single environment, so skip multi-environment selections.
-    environment: selection.environments.length === 1 ? selection.environments[0] : null,
-  };
-
-  const isAllProjects = selection.projects.includes(ALL_ACCESS_PROJECTS);
-  if (isAllProjects && hasAllProjectsAutomationWriteAccess(organization)) {
-    return {...draft, allProjects: true};
-  }
-  if (!isAllProjects && selection.projects.length > 0) {
-    return {...draft, projectIds: selection.projects.map(String)};
-  }
-
-  // All or My Projects is too many to list, so start with one that has feedback.
-  const project = projects.find(p => p.isMember && p.hasFeedbacks);
-  return {...draft, projectIds: project ? [project.id] : []};
-}
 
 function PageContent({
   hasFeedbackContent,
@@ -105,15 +47,16 @@ function PageContent({
   hideTop: boolean;
 }) {
   const organization = useOrganization();
-  const alertDraft = useFeedbackAlertDraft();
+  const {projects} = useProjects();
+  const {selection} = usePageFilters();
   const createAlertAction = {
     icon: <IconSiren />,
     to: {
       pathname: makeAutomationCreatePathname(organization.slug),
-      query: {
+      search: serializeAutomationDraftParams({
         referrer: 'feedback-list-page',
-        draft: parseAsAutomationDraft.serialize(alertDraft),
-      },
+        draft: getFeedbackAlertDraft({organization, projects, selection}),
+      }),
     },
   };
 

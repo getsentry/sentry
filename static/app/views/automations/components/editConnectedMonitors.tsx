@@ -355,6 +355,7 @@ function EditConnectedMonitorsContent({
       setConnectedIds(newMode === 'specific' ? specificMonitorIds.current : []);
       form?.setValue('projectIds', []);
       form?.setValue('allProjects', newMode === 'allProjects');
+      form?.setValue('specificMonitors', newMode === 'specific');
       if (
         newMode === 'allProjects' ||
         (newMode === 'specific' && specificMonitorIds.current.length > 0)
@@ -442,7 +443,10 @@ export function EditConnectedMonitors({connectedIds, setConnectedIds}: Props) {
     useConnectedDetectors(connectedIds);
   const hasUnresolvedDetectors = connectedDetectors.length !== connectedIds.length;
   const allProjects = useFormField<boolean>('allProjects');
-  const initialMode = getInitialMonitorMode(connectedDetectors, allProjects);
+  const specificMonitors = useFormField<boolean>('specificMonitors');
+  const initialMode = specificMonitors
+    ? 'specific'
+    : getInitialMonitorMode(connectedDetectors, allProjects);
 
   useEffect(() => {
     if (isLoading || isError || hasUnresolvedDetectors || !firstLoad) {

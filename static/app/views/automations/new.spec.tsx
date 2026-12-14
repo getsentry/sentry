@@ -21,6 +21,7 @@ import {selectEvent} from 'sentry-test/selectEvent';
 
 import {toast} from '@sentry/scraps/toast';
 
+import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {GroupCategory} from 'sentry/types/group';
@@ -33,36 +34,31 @@ import {
   DataConditionType,
 } from 'sentry/types/workflowEngine/dataConditions';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {getFeedbackAlertDraft} from 'sentry/views/feedback/getFeedbackAlertDraft';
 
-import {parseAsAutomationDraft, type AutomationDraft} from './components/automationDraft';
+import {
+  loadAutomationDraftParams,
+  parseAsAutomationDraft,
+  serializeAutomationDraftParams,
+} from './automationDraftParams';
 import AutomationNewSettings from './new';
 
 jest.mock('sentry/utils/analytics');
-
-const feedbackDraftConditions = {
-  triggers: {
-    logicType: DataConditionGroupLogicType.ANY_SHORT_CIRCUIT,
-    conditions: [{type: DataConditionType.FIRST_SEEN_EVENT, comparison: true}],
-  },
-  actionFilters: [
-    {
-      logicType: DataConditionGroupLogicType.ALL,
-      conditions: [
-        {
-          type: DataConditionType.ISSUE_CATEGORY,
-          comparison: {value: GroupCategory.FEEDBACK, include: true},
-        },
-      ],
-      actions: [],
-    },
-  ],
-} satisfies AutomationDraft;
 
 describe('AutomationNewSettings', () => {
   const organization = OrganizationFixture();
   const mockMember = MemberFixture({
     user: UserFixture({id: '1', name: 'Moo Deng', email: 'moo.deng@sentry.io'}),
   });
+
+  function reloadForm({router, unmount}: ReturnType<typeof render>) {
+    const {pathname, search} = router.location;
+    unmount();
+    return render(<AutomationNewSettings />, {
+      organization,
+      initialRouterConfig: {location: {pathname: pathname + search}},
+    });
+  }
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -189,6 +185,11 @@ describe('AutomationNewSettings', () => {
           handlerGroup: DataConditionHandlerGroupType.ACTION_FILTER,
           handlerSubgroup: DataConditionHandlerSubgroupType.ISSUE_ATTRIBUTES,
           type: DataConditionType.TAGGED_EVENT,
+        }),
+        DataConditionHandlerFixture({
+          handlerGroup: DataConditionHandlerGroupType.ACTION_FILTER,
+          handlerSubgroup: DataConditionHandlerSubgroupType.EVENT_ATTRIBUTES,
+          type: DataConditionType.EVENT_ATTRIBUTE,
         }),
       ],
     });
@@ -653,6 +654,21 @@ describe('AutomationNewSettings', () => {
     expect(screen.queryByText('filter-project')).not.toBeInTheDocument();
   });
 
+  it('falls back to the original project and default triggers for malformed draft JSON', async () => {
+    const project = ProjectFixture({id: '2', slug: 'original-project'});
+    ProjectsStore.loadInitialData([project]);
+    render(<AutomationNewSettings />, {
+      organization,
+      initialRouterConfig: {
+        location: {pathname: '/', query: {project: project.id, draft: '{"triggers":'}},
+      },
+    });
+
+    expect(await screen.findByText('original-project')).toBeInTheDocument();
+    expect(screen.getByText('A new issue is created')).toBeInTheDocument();
+    expect(screen.getByText('An issue is resolved')).toBeInTheDocument();
+  });
+
   it('opens a draft with its projects, environment and conditions', async () => {
     const firstProject = ProjectFixture({
       id: '2',
@@ -661,26 +677,30 @@ describe('AutomationNewSettings', () => {
       environments: ['production', 'staging'],
     });
     const secondProject = ProjectFixture({id: '3', slug: 'second-project'});
-    ProjectsStore.loadInitialData([firstProject, secondProject]);
+    const previousProject = ProjectFixture({id: '4', slug: 'previous-project'});
+    const projects = [firstProject, secondProject, previousProject];
+    ProjectsStore.loadInitialData(projects);
+    const draft = getFeedbackAlertDraft({
+      organization,
+      projects,
+      selection: PageFiltersFixture({projects: [2, 3], environments: ['production']}),
+    });
 
     render(<AutomationNewSettings />, {
       organization,
       initialRouterConfig: {
         location: {
-          pathname: '/',
-          query: {
-            draft: parseAsAutomationDraft.serialize({
-              ...feedbackDraftConditions,
-              projectIds: [firstProject.id, secondProject.id],
-              environment: 'production',
-            }),
-          },
+          pathname: serializeAutomationDraftParams('/', {
+            project: previousProject.id,
+            draft,
+          }),
         },
       },
     });
 
     expect(await screen.findByText('first-project')).toBeInTheDocument();
     expect(screen.getByText('second-project')).toBeInTheDocument();
+    expect(screen.queryByText('previous-project')).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'production'})).toBeInTheDocument();
     expect(screen.getByText('A new issue is created')).toBeInTheDocument();
     expect(screen.queryByText('An issue is resolved')).not.toBeInTheDocument();
@@ -688,16 +708,19 @@ describe('AutomationNewSettings', () => {
   });
 
   it('opens a draft on all projects', async () => {
-    ProjectsStore.loadInitialData([
-      ProjectFixture({id: '2', slug: 'my-project', isMember: true}),
-    ]);
+    const projects = [ProjectFixture({id: '2', slug: 'my-project'})];
+    ProjectsStore.loadInitialData(projects);
+    const draft = getFeedbackAlertDraft({
+      organization,
+      projects,
+      selection: PageFiltersFixture({projects: [ALL_ACCESS_PROJECTS]}),
+    });
 
     render(<AutomationNewSettings />, {
       organization,
       initialRouterConfig: {
         location: {
-          pathname: '/',
-          query: {draft: parseAsAutomationDraft.serialize({allProjects: true})},
+          pathname: serializeAutomationDraftParams('/', {connectedIds: ['123'], draft}),
         },
       },
     });
@@ -744,36 +767,316 @@ describe('AutomationNewSettings', () => {
     expect(screen.queryByText('read-only-project')).not.toBeInTheDocument();
   });
 
-  it('writes changes to the draft param', async () => {
-    const {router} = render(<AutomationNewSettings />, {
+  it('does not restore the original project after the user clears the selection', async () => {
+    const project = ProjectFixture({id: '2', slug: 'original-project'});
+    ProjectsStore.loadInitialData([project]);
+
+    render(<AutomationNewSettings />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: '/',
+          query: {
+            project: project.id,
+            draft: parseAsAutomationDraft.serialize({projectIds: [], detectorIds: []}),
+          },
+        },
+      },
+    });
+
+    expect(await screen.findByText('Select projects')).toBeInTheDocument();
+    expect(screen.queryByText('original-project')).not.toBeInTheDocument();
+  });
+
+  it('restores specific monitor mode before the first monitor is connected', async () => {
+    const form = render(<AutomationNewSettings />, {organization});
+    await userEvent.click(
+      await screen.findByRole('radio', {name: 'Alert on specific monitors'})
+    );
+    await waitFor(() =>
+      expect(form.router.location.query.draft).toContain('specificMonitors')
+    );
+    reloadForm(form);
+    expect(
+      await screen.findByRole('radio', {name: 'Alert on specific monitors'})
+    ).toBeChecked();
+    expect(screen.getByRole('button', {name: 'Connect Monitors'})).toBeInTheDocument();
+  });
+
+  it('keeps the selected member visible when switching from one project to All Projects', async () => {
+    const project = ProjectFixture({id: '2', slug: 'other-project', isMember: false});
+    ProjectsStore.loadInitialData([project]);
+    const url = `/organizations/${organization.slug}/users/`;
+    // Without a project filter the API returns only members of My Projects.
+    MockApiClient.addMockResponse({url, body: []});
+    MockApiClient.addMockResponse({
+      url,
+      match: [MockApiClient.matchQuery({project: [project.id]})],
+      body: [mockMember],
+    });
+    const allProjectMembers = MockApiClient.addMockResponse({
+      url,
+      match: [MockApiClient.matchQuery({project: [String(ALL_ACCESS_PROJECTS)]})],
+      body: [mockMember],
+    });
+
+    render(<AutomationNewSettings />, {
+      organization,
+      initialRouterConfig: {location: {pathname: '/', query: {project: project.id}}},
+    });
+    await selectEvent.select(
+      await screen.findByRole('combobox', {name: 'Add action'}),
+      'Notify on preferred channel'
+    );
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Notification target type'}),
+      'Member'
+    );
+    await selectEvent.select(screen.getByRole('combobox', {name: 'User'}), /Moo Deng/);
+    expect(screen.getByText('Moo Deng')).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('radio', {name: 'Alert on all issues in all projects'})
+    );
+    expect(await screen.findByText('Moo Deng')).toBeInTheDocument();
+    expect(allProjectMembers).toHaveBeenCalled();
+  });
+
+  it('keeps the feedback filter while choosing a member and restores the recipient on reload', async () => {
+    const draft = getFeedbackAlertDraft({
+      organization,
+      projects: [],
+      selection: PageFiltersFixture(),
+    });
+    const form = render(<AutomationNewSettings />, {
+      organization,
+      initialRouterConfig: {
+        location: {pathname: serializeAutomationDraftParams('/', {draft})},
+      },
+    });
+
+    await selectEvent.select(
+      await screen.findByRole('combobox', {name: 'Add action'}),
+      'Notify on preferred channel'
+    );
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Notification target type'}),
+      'Member'
+    );
+    await userEvent.click(
+      screen.getByRole('radio', {name: 'Alert on all issues in all projects'})
+    );
+
+    await waitFor(() => {
+      expect(loadAutomationDraftParams(form.router.location.search).draft).toMatchObject({
+        allProjects: true,
+        triggers: draft.triggers,
+        actionFilters: [
+          {
+            conditions: draft.actionFilters?.[0]?.conditions,
+            actions: [
+              {type: 'email', config: {targetType: 'user', targetIdentifier: null}},
+            ],
+          },
+        ],
+      });
+    });
+
+    await selectEvent.select(screen.getByRole('combobox', {name: 'User'}), /Moo Deng/);
+    await waitFor(() => {
+      const saved = loadAutomationDraftParams(form.router.location.search).draft;
+      expect(saved?.actionFilters?.[0]?.actions?.[0]?.config.targetIdentifier).toBe('1');
+    });
+    expect(form.router.location.query.draft).not.toContain('Moo Deng');
+    reloadForm(form);
+    expect(await screen.findByText('Moo Deng')).toBeInTheDocument();
+    expect(screen.getByText('feedback')).toBeInTheDocument();
+  });
+
+  it('keeps private values in the live form and requires the filter value again after reload', async () => {
+    const post = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/workflows/`,
+      method: 'POST',
+      body: AutomationFixture(),
+    });
+    const form = render(<AutomationNewSettings />, {
       organization,
       initialRouterConfig: {location: {pathname: '/', query: {connectedIds: '123'}}},
     });
 
     await selectEvent.select(
-      await screen.findByRole('combobox', {name: 'Add action'}),
-      'Slack'
+      await screen.findByRole('combobox', {name: 'Add filter'}),
+      'Event attribute'
     );
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Attribute'}),
+      'user.email'
+    );
+    const value = screen.getByRole('textbox', {name: 'Value'});
+    await userEvent.click(value);
+    await userEvent.paste('user@example.com');
+    await selectEvent.select(screen.getByRole('combobox', {name: 'Add action'}), 'Slack');
+    await userEvent.click(screen.getByRole('textbox', {name: 'Notes'}));
+    await userEvent.paste('private notes');
     await userEvent.click(screen.getByRole('textbox', {name: 'Target'}));
     await userEvent.paste('#alerts');
 
-    await waitFor(() =>
-      expect(parseAsAutomationDraft.parse(router.location.query.draft as string)).toEqual(
-        expect.objectContaining({
-          detectorIds: ['123'],
-          actionFilters: [
-            expect.objectContaining({
-              actions: [
-                expect.objectContaining({
-                  type: 'slack',
-                  config: expect.objectContaining({targetDisplay: '#alerts'}),
-                }),
-              ],
-            }),
-          ],
-        })
-      )
+    await waitFor(() => expect(form.router.location.query.draft).toContain('#alerts'));
+    const locationKey = form.router.location.key;
+    await userEvent.type(screen.getByRole('textbox', {name: 'Notes'}), '!');
+    expect(form.router.location.key).toBe(locationKey);
+    expect(JSON.parse(form.router.location.query.draft as string)).toMatchObject({
+      detectorIds: ['123'],
+      actionFilters: [
+        {
+          conditions: [{type: 'event_attribute', comparison: {attribute: 'user.email'}}],
+          actions: [{type: 'slack', config: {targetDisplay: '#alerts'}}],
+        },
+      ],
+    });
+    expect(form.router.location.query.draft).not.toContain('user@example.com');
+    expect(form.router.location.query.draft).not.toContain('private notes');
+    expect(JSON.parse(form.router.location.query.draft as string)).not.toHaveProperty(
+      'name'
     );
+    expect(value).toHaveValue('user@example.com');
+    expect(screen.getByRole('textbox', {name: 'Notes'})).toHaveValue('private notes!');
+
+    reloadForm(form);
+    expect(await screen.findByRole('textbox', {name: 'Target'})).toHaveValue('#alerts');
+    expect(screen.getByRole('textbox', {name: 'Notes'})).toHaveValue('');
+    expect(screen.getByRole('textbox', {name: 'Value'})).toHaveValue('');
+    await userEvent.click(screen.getByRole('button', {name: 'Create Alert'}));
+    expect(
+      await screen.findByText('Ensure all fields are filled in.')
+    ).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('deletes only the selected subfilter from a restored event count condition', async () => {
+    const comparison = {
+      interval: '1h',
+      value: 42,
+      filters: [
+        {key: 'release', match: 'eq'},
+        {key: 'region', match: 'ne'},
+      ],
+    };
+    const pathname = serializeAutomationDraftParams('/', {
+      draft: {
+        triggers: {
+          logicType: DataConditionGroupLogicType.ANY_SHORT_CIRCUIT,
+          conditions: [{type: DataConditionType.FIRST_SEEN_EVENT, comparison: true}],
+        },
+        actionFilters: [
+          {
+            logicType: DataConditionGroupLogicType.ALL,
+            conditions: [{type: DataConditionType.EVENT_FREQUENCY_COUNT, comparison}],
+          },
+        ],
+      },
+    });
+    const {router} = render(<AutomationNewSettings />, {
+      organization,
+      initialRouterConfig: {location: {pathname}},
+    });
+
+    const remove = await screen.findAllByRole('button', {name: 'Delete Subfilter'});
+    const values = screen.getAllByPlaceholderText('value');
+    await userEvent.type(values[1]!, 'private-region');
+    await userEvent.click(remove[0]!);
+    expect(screen.getByRole('textbox', {name: 'Tag'})).toHaveValue('region');
+    expect(screen.getByPlaceholderText('value')).toHaveValue('private-region');
+    await waitFor(() => {
+      const {draft} = loadAutomationDraftParams(router.location.search);
+      expect(draft?.actionFilters?.[0]?.conditions[0]?.comparison).toEqual({
+        interval: '1h',
+        value: 42,
+        filters: [{key: 'region', match: 'ne'}],
+      });
+    });
+    expect(router.location.query.draft).not.toContain('private-region');
+  });
+
+  it('restores throttling and preserves the other action when deleting a saved block', async () => {
+    const form = render(<AutomationNewSettings />, {organization});
+    await selectEvent.select(
+      await screen.findByRole('combobox', {name: 'Add action'}),
+      'Slack'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'If/Then Block'}));
+    const actions = screen.getAllByRole('combobox', {name: 'Add action'});
+    await selectEvent.select(actions[1]!, 'Pagerduty');
+    await selectEvent.select(screen.getByRole('combobox', {name: 'Severity'}), 'warning');
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: /Action Throttle/}),
+      '30 minutes'
+    );
+    await waitFor(() =>
+      expect(
+        loadAutomationDraftParams(form.router.location.search).draft?.frequency
+      ).toBe(30)
+    );
+
+    const restored = reloadForm(form);
+    expect(await screen.findByText('30 minutes')).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', {name: 'Target'})).toBeInTheDocument();
+    const remove = screen.getAllByRole('button', {name: 'Delete If/Then Block'});
+    await userEvent.click(remove[0]!);
+    expect(screen.queryByRole('textbox', {name: 'Target'})).not.toBeInTheDocument();
+    expect(screen.getByText('warning')).toBeInTheDocument();
+    await waitFor(() => {
+      const {draft} = loadAutomationDraftParams(restored.router.location.search);
+      expect(draft?.actionFilters).toMatchObject([
+        {
+          actions: [
+            {
+              type: 'pagerduty',
+              integrationId: 'pagerduty-1',
+              data: {priority: 'warning'},
+            },
+          ],
+        },
+      ]);
+    });
+  });
+
+  it('measures the actual nuqs URL and preserves other parameters when editing', async () => {
+    // nuqs leaves colons unescaped. URLSearchParams would put this over 2,000 characters.
+    const referrer = 'a:'.repeat(350);
+    const {router} = render(<AutomationNewSettings />, {
+      organization,
+      initialRouterConfig: {location: {pathname: '/', query: {referrer}}},
+    });
+    const addAction = await screen.findByRole('combobox', {name: 'Add action'});
+    expect(router.location.query.draft).toBeUndefined();
+    await selectEvent.select(addAction, 'Slack');
+    await waitFor(() => expect(router.location.query.draft).toContain('slack'));
+    expect(router.historyAction).toBe('REPLACE');
+    expect(router.location.query.referrer).toBe(referrer);
+    expect(screen.queryByText(/draft is too large/i)).not.toBeInTheDocument();
+  });
+
+  it('removes stale drafts when the URL gets too long and resumes saving after edits', async () => {
+    const {router} = render(<AutomationNewSettings />, {organization});
+    await selectEvent.select(
+      await screen.findByRole('combobox', {name: 'Add action'}),
+      'Slack'
+    );
+    await waitFor(() => expect(router.location.query.draft).toContain('slack'));
+
+    const target = screen.getByRole('textbox', {name: 'Target'});
+    const longTarget = 'a'.repeat(2000);
+    await userEvent.click(target);
+    await userEvent.paste(longTarget);
+    expect(await screen.findByText(/draft is too large/i)).toBeInTheDocument();
+    await waitFor(() => expect(router.location.query.draft).toBeUndefined());
+    expect(target).toHaveValue(longTarget);
+
+    await userEvent.clear(target);
+    await userEvent.paste('#alerts');
+    await waitFor(() => expect(router.location.query.draft).toContain('#alerts'));
+    expect(screen.queryByText(/draft is too large/i)).not.toBeInTheDocument();
   });
 
   it('creates an alert from a draft', async () => {
@@ -790,7 +1093,11 @@ describe('AutomationNewSettings', () => {
           pathname: '/',
           query: {
             draft: parseAsAutomationDraft.serialize({
-              ...feedbackDraftConditions,
+              ...getFeedbackAlertDraft({
+                organization,
+                projects: [],
+                selection: PageFiltersFixture(),
+              }),
               detectorIds: ['123'],
             }),
           },
@@ -984,14 +1291,24 @@ describe('AutomationNewSettings', () => {
     });
 
     it('names the alert from the page title', async () => {
-      render(<AutomationNewSettings />, {organization});
-
+      const form = render(<AutomationNewSettings />, {organization});
       await userEvent.click(await screen.findByText('New Alert'));
       await userEvent.type(
         screen.getByRole('textbox', {name: 'Alert Name'}),
         'My new alert{enter}'
       );
 
+      expect(
+        screen.getByRole('heading', {name: 'My new alert', level: 1})
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(form.router.location.query.draft).toContain('My new alert')
+      );
+      reloadForm(form);
+      await selectEvent.select(
+        await screen.findByRole('combobox', {name: 'Add action'}),
+        'Slack'
+      );
       expect(
         screen.getByRole('heading', {name: 'My new alert', level: 1})
       ).toBeInTheDocument();
