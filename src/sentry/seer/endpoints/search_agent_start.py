@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from enum import StrEnum
 from typing import Any
 
 import sentry_sdk
 from django.conf import settings
 from rest_framework import serializers, status
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -25,9 +27,12 @@ from sentry.seer.assisted_query.capabilities import (
     validate_search_agent_options,
 )
 from sentry.seer.assisted_query.harness_v2 import (
+    ASSISTED_QUERY_AGENT,
     ASSISTED_QUERY_FLAG,
-    start_assisted_query_conversation,
+    CONVERSATION_ID_RE,
+    build_assisted_query_conversation_body,
 )
+from sentry.seer.endpoints.organization_seer_agent_conversations import proxy_agent_conversation
 from sentry.seer.endpoints.utils import OrganizationTraceExplorerAIPermission
 from sentry.seer.models import SeerApiError
 from sentry.seer.models.run import SeerRun, SeerRunType
@@ -263,16 +268,31 @@ class SearchAgentStartEndpoint(OrganizationEndpoint):
                 and model_name is None
                 and features.has(ASSISTED_QUERY_FLAG, organization, actor=request.user)
             ):
-                conversation_id = start_assisted_query_conversation(
-                    viewer_context=viewer_context,
-                    prompt=natural_language_query,
-                    project_ids=project_ids,
-                    strategy=strategy,
-                    timezone=timezone,
-                    metric_context=metric_context,
-                    cross_event=cross_event,
-                    transformation_capabilities=transformation_capabilities,
+                response = proxy_agent_conversation(
+                    request,
+                    organization,
+                    "POST",
+                    ASSISTED_QUERY_AGENT,
+                    body=build_assisted_query_conversation_body(
+                        prompt=natural_language_query,
+                        project_ids=project_ids,
+                        strategy=strategy,
+                        timezone=timezone,
+                        metric_context=metric_context,
+                        cross_event=cross_event,
+                        transformation_capabilities=transformation_capabilities,
+                    ),
+                    idempotency_key=str(uuid.uuid4()),
                 )
+                if response.status_code >= 400:
+                    raise SeerApiError(
+                        "Failed to create Assisted Query conversation", response.status_code
+                    )
+                conversation_id = response.data["conversation"]["id"]
+                if not isinstance(conversation_id, str) or not CONVERSATION_ID_RE.fullmatch(
+                    conversation_id
+                ):
+                    raise ValueError("Seer returned an invalid conversation ID")
                 return Response({"run_id": None, "sentry_run_id": conversation_id})
 
             result = send_search_agent_start_request(
@@ -316,6 +336,8 @@ class SearchAgentStartEndpoint(OrganizationEndpoint):
                 {"detail": "Failed to start search agent"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
+        except (NotFound, PermissionDenied):
+            raise
         except Exception:
             logger.exception(
                 "search_agent.start_error",

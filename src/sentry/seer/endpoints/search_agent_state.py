@@ -5,6 +5,7 @@ from typing import Any
 
 from django.conf import settings
 from rest_framework import status
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -15,9 +16,11 @@ from sentry.api.bases import OrganizationEndpoint
 from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
 from sentry.seer.assisted_query.harness_v2 import (
+    ASSISTED_QUERY_AGENT,
     CONVERSATION_ID_RE,
-    fetch_assisted_query_conversation_state,
+    parse_assisted_query_conversation_state,
 )
+from sentry.seer.endpoints.organization_seer_agent_conversations import proxy_agent_conversation
 from sentry.seer.endpoints.utils import OrganizationTraceExplorerAIPermission, resolve_seer_run
 from sentry.seer.models import SeerApiError
 from sentry.seer.seer_setup import has_seer_access_with_detail
@@ -109,8 +112,14 @@ class SearchAgentStateEndpoint(OrganizationEndpoint):
         try:
             viewer_context = SeerViewerContext(organization_id=organization.id, user_id=user_id)
             if CONVERSATION_ID_RE.fullmatch(run_id):
-                # Poll by ID so flag changes do not strand in-flight conversations.
-                session = fetch_assisted_query_conversation_state(run_id, viewer_context)
+                response = proxy_agent_conversation(
+                    request, organization, "GET", ASSISTED_QUERY_AGENT, run_id, suffix="messages"
+                )
+                if response.status_code >= 400:
+                    raise SeerApiError(
+                        "Failed to read Assisted Query conversation", response.status_code
+                    )
+                session = parse_assisted_query_conversation_state(response.data)
                 return Response({"session": session, "sentry_run_id": run_id})
 
             resolved = resolve_seer_run(run_id, organization, user_id=user_id)
@@ -146,6 +155,8 @@ class SearchAgentStateEndpoint(OrganizationEndpoint):
                 {"detail": "Failed to fetch run state"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
+        except (NotFound, PermissionDenied):
+            raise
         except Exception:
             logger.exception(
                 "search_agent.state_error",

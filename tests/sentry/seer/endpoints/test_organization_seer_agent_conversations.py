@@ -100,6 +100,13 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         assert not mock_request.called
 
     @patch(REQUEST_PATH)
+    @with_feature(
+        {
+            "organizations:use-harness-v2-for-assisted-query": True,
+            "organizations:enable-harness-v2": False,
+            "organizations:seer-explorer": False,
+        }
+    )
     def test_assisted_query_list_includes_another_org_members_conversation(
         self, mock_request: MagicMock
     ) -> None:
@@ -125,6 +132,20 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
             "organization_id": self.organization.id,
             "user_id": member.id,
         }
+
+    @patch(REQUEST_PATH)
+    @with_feature({"organizations:use-harness-v2-for-assisted-query": False})
+    def test_assisted_query_requires_its_rollout_flag(self, mock_request: MagicMock) -> None:
+        self.get_error_response(self.organization.slug, "assisted_query", status_code=404)
+        mock_request.assert_not_called()
+
+    @patch(REQUEST_PATH)
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
+    def test_assisted_query_requires_org_access(self, mock_request: MagicMock) -> None:
+        self.login_as(self.create_user())
+
+        self.get_error_response(self.organization.slug, "assisted_query", status_code=403)
+        mock_request.assert_not_called()
 
     @patch(REQUEST_PATH)
     def test_unknown_agent_passes_through_seer_not_found(self, mock_request: MagicMock) -> None:
@@ -283,6 +304,7 @@ class OrganizationSeerAgentConversationMessagesEndpointTest(
         assert mock_request.call_args.kwargs["idempotency_key"] == "key-2"
 
     @patch(REQUEST_PATH)
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
     def test_assisted_query_follow_up_returns_seer_method_not_allowed(
         self, mock_request: MagicMock
     ) -> None:
@@ -310,6 +332,7 @@ class OrganizationSeerAgentConversationCancelEndpointTest(
     endpoint = "sentry-api-0-organization-seer-agent-conversation-cancel"
 
     @patch(REQUEST_PATH)
+    @with_feature("organizations:use-harness-v2-for-assisted-query")
     def test_cancel_assisted_query_forwards_key_and_viewer(self, mock_request: MagicMock) -> None:
         mock_request.return_value = seer_response({}, status=202)
 
