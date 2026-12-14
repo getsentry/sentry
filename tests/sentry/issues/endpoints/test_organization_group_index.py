@@ -4542,7 +4542,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         assert not r4.exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:resumable-issue-merge")
+    @with_feature("organizations:resumable-issue-operations")
     def test_merge_records_service_account(self) -> None:
         groups = [self.create_group(), self.create_group()]
         service_account = self.create_service_account(

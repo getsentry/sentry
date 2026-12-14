@@ -53,15 +53,9 @@ def uses_legacy_similarity(project: Project) -> bool:
     ) and not project_uses_seer_similarity(project)
 
 
-def uses_resumable_merge(project: Project) -> bool:
+def uses_resumable_issue_operations(project: Project) -> bool:
     return features.has(
-        "organizations:resumable-issue-merge", project.organization
-    ) and not uses_legacy_similarity(project)
-
-
-def uses_resumable_unmerge(project: Project) -> bool:
-    return features.has(
-        "organizations:resumable-issue-unmerge", project.organization
+        "organizations:resumable-issue-operations", project.organization
     ) and not uses_legacy_similarity(project)
 
 
