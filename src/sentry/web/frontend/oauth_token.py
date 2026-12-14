@@ -27,6 +27,7 @@ from sentry.models.apitoken import ApiToken, TokenRefreshError
 from sentry.ratelimits import backend as ratelimiter
 from sentry.sentry_apps.token_exchange.util import GrantTypes
 from sentry.silo.safety import unguarded_write
+from sentry.users.api.serializers.user import UserKind
 from sentry.utils import json, metrics
 from sentry.utils.locking import UnableToAcquireLock
 from sentry.web.decorators import ai_machine_readable
@@ -45,6 +46,7 @@ class _TokenInformationUser(TypedDict):
     id: str
     name: str
     email: str
+    kind: UserKind
 
 
 class _TokenInformation(TypedDict):
@@ -754,6 +756,7 @@ class OAuthTokenView(View):
                 # we might need these to become scope based
                 "name": token.user.name,
                 "email": token.user.email,
+                "kind": "user",
             },
         }
         if id_token:
