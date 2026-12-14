@@ -200,10 +200,11 @@ function _apiOptionsInfinite<
 /**
  * Type-safe factory for TanStack Query options that hit Sentry API endpoints.
  *
- * `apiOptions(path, options)` takes its response type from Sentry's published
- * API contract: the 2xx response that `@sentry/api` declares for `GET <path>`.
- * Routes outside the published OpenAPI spec don't typecheck; use
- * `apiOptions.as<T>()` for them.
+ * `apiOptions(path, options)` takes its response type from Sentry's API
+ * contract: the 2xx response that `@sentry/api` declares for `GET <path>`, or
+ * for an unpublished endpoint that declares a schema, the one in
+ * `internalApiRoutes.generated.ts`. Routes without a schema don't typecheck;
+ * use `apiOptions.as<T>()` for them.
  *
  * By default, `select` extracts the JSON body. To also access response headers
  * (e.g. `Link` for pagination), override with `selectJsonWithHeaders`.
@@ -219,7 +220,7 @@ function _apiOptionsInfinite<
  * // query.data is the response @sentry/api declares for this GET
  * ```
  *
- * @example A route outside the published spec
+ * @example A route without a schema
  * ```ts
  * const query = useQuery(
  *   apiOptions.as<ApiToken[]>()('/api-tokens/', {staleTime: 30_000})
@@ -261,8 +262,8 @@ export const apiOptions = Object.assign(
   ) => _apiOptions<ContractResponse<TApiPath>, TApiPath>(path, options as never),
   {
     /**
-     * Options with a hand-written response type `T`, for routes outside the
-     * published spec and for responses that depend on the request.
+     * Options with a hand-written response type `T`, for routes without a
+     * schema and for responses that depend on the request.
      */
     as:
       <TManualData>() =>
@@ -284,8 +285,8 @@ export const apiOptions = Object.assign(
         _apiOptionsInfinite<TManualData>(path, options as never),
 
     /**
-     * Infinite query options, with each page's response type from the published
-     * API contract, like `apiOptions()`.
+     * Infinite query options, with each page's response type from the API
+     * contract, like `apiOptions()`.
      */
     infinite: <TApiPath extends ContractApiUrl & KnownApiUrl>(
       path: TApiPath,
