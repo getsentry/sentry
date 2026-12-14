@@ -342,12 +342,7 @@ describe('TeamMembers', () => {
   });
 
   it('renders team-level roles without flag', async () => {
-    const owner = MemberFixture({
-      id: '123',
-      email: 'foo@example.com',
-      orgRole: 'owner',
-      role: 'owner',
-    });
+    const owner = MemberFixture({id: '123', email: 'foo@example.com', orgRole: 'owner'});
     MockApiClient.addMockResponse({
       url: `/teams/${organization.slug}/${team.slug}/members/`,
       method: 'GET',
@@ -367,7 +362,6 @@ describe('TeamMembers', () => {
       id: '123',
       email: 'foo@example.com',
       orgRole: 'manager',
-      role: 'manager',
     });
     MockApiClient.addMockResponse({
       url: `/teams/${organization.slug}/${team.slug}/members/`,
@@ -392,7 +386,7 @@ describe('TeamMembers', () => {
   it('cannot add or remove members if team is idp:provisioned', async () => {
     const team2 = TeamFixture({flags: {'idp:provisioned': true}});
 
-    const me = MemberFixture({id: '123', email: 'foo@example.com', role: 'owner'});
+    const me = MemberFixture({id: '123', email: 'foo@example.com', orgRole: 'owner'});
     const idpMembers = members.map(teamMember => ({
       ...teamMember,
       flags: {...teamMember.flags, 'idp:provisioned': true},
@@ -432,7 +426,7 @@ describe('TeamMembers', () => {
   it('can add or remove members if non-idp team', async () => {
     const team2 = TeamFixture({flags: {'idp:provisioned': false}});
 
-    const me = MemberFixture({id: '123', email: 'foo@example.com', role: 'owner'});
+    const me = MemberFixture({id: '123', email: 'foo@example.com', orgRole: 'owner'});
     const idpMembers = members.map(teamMember => ({
       ...teamMember,
       flags: {...teamMember.flags, 'idp:provisioned': true},

@@ -1,7 +1,6 @@
 import {UserEnrolledAuthenticatorFixture} from 'sentry-fixture/authenticators';
 import {MemberFixture} from 'sentry-fixture/member';
 import {OrganizationFixture} from 'sentry-fixture/organization';
-import {OrgRoleListFixture} from 'sentry-fixture/roleList';
 import {TeamFixture} from 'sentry-fixture/team';
 import {UserFixture} from 'sentry-fixture/user';
 
@@ -45,20 +44,17 @@ describe('OrganizationMemberDetail', () => {
   };
 
   const member = MemberFixture({
-    roles: OrgRoleListFixture(),
     dateCreated: new Date().toISOString(),
     ...teamAssignment,
   });
   const pendingMember = MemberFixture({
     id: '2',
-    roles: OrgRoleListFixture(),
     dateCreated: new Date().toISOString(),
     ...teamAssignment,
     pending: true,
   });
   const expiredMember = MemberFixture({
     id: '3',
-    roles: OrgRoleListFixture(),
     dateCreated: new Date().toISOString(),
     ...teamAssignment,
     pending: true,
@@ -66,16 +62,11 @@ describe('OrganizationMemberDetail', () => {
   });
   const idpTeamMember = MemberFixture({
     id: '4',
-    roles: OrgRoleListFixture(),
     dateCreated: new Date().toISOString(),
     teams: [idpTeam.slug],
     teamRoles: [{teamSlug: idpTeam.slug, role: null}],
   });
-  const managerMember = MemberFixture({
-    id: '6',
-    roles: OrgRoleListFixture(),
-    role: 'manager',
-  });
+  const managerMember = MemberFixture({id: '6', orgRole: 'manager'});
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
@@ -451,11 +442,7 @@ describe('OrganizationMemberDetail', () => {
   });
 
   describe('Reset member 2FA', () => {
-    const fields = {
-      roles: OrgRoleListFixture(),
-      dateCreated: new Date().toISOString(),
-      ...teamAssignment,
-    };
+    const fields = {dateCreated: new Date().toISOString(), ...teamAssignment};
 
     const noAccess = MemberFixture({
       ...fields,
@@ -650,21 +637,18 @@ describe('OrganizationMemberDetail', () => {
     // Org Admin will be deprecated
     const admin = MemberFixture({
       id: '4',
-      role: 'admin',
       roleName: 'Admin',
       orgRole: 'admin',
       ...teamAssignment,
     });
     const manager = MemberFixture({
       id: '5',
-      role: 'manager',
       roleName: 'Manager',
       orgRole: 'manager',
       ...teamAssignment,
     });
     const owner = MemberFixture({
       id: '6',
-      role: 'owner',
       roleName: 'Owner',
       orgRole: 'owner',
       ...teamAssignment,

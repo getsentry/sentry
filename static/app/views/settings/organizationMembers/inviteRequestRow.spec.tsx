@@ -55,14 +55,14 @@ describe('InviteRequestRow', () => {
     user: null,
     inviterName: UserFixture().name,
     inviteStatus: 'requested_to_be_invited',
-    role: 'member',
+    orgRole: 'member',
     teams: ['myteam'],
   });
 
   const joinRequest = MemberFixture({
     user: null,
     inviteStatus: 'requested_to_join',
-    role: 'member',
+    orgRole: 'member',
     teams: ['myteam'],
   });
 
@@ -183,7 +183,7 @@ describe('InviteRequestRow', () => {
       user: null,
       inviterName: UserFixture().name,
       inviteStatus: 'requested_to_be_invited',
-      role: 'admin',
+      orgRole: 'admin',
       teams: ['myteam'],
     });
 
@@ -215,7 +215,7 @@ describe('InviteRequestRow', () => {
     await selectEvent.select(screen.getAllByRole('combobox')[0]!, 'Member', {
       container: document.body,
     });
-    expect(mockUpdate).toHaveBeenCalledWith({role: 'member'});
+    expect(mockUpdate).toHaveBeenCalledWith({orgRole: 'member'});
 
     // Select teams from first select input
     expect(await screen.findByText('#myteam')).toBeInTheDocument();
@@ -230,7 +230,7 @@ describe('InviteRequestRow', () => {
       user: null,
       inviterName: UserFixture().name,
       inviteStatus: 'requested_to_be_invited',
-      role: 'owner',
+      orgRole: 'owner',
       teams: ['myteam'],
     });
 
