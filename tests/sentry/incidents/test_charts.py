@@ -1,5 +1,6 @@
 import datetime
 from collections.abc import Collection
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -29,6 +30,13 @@ from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscrip
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.types.group import PriorityLevel
+from sentry.viewer_context import (
+    Actor,
+    ActorType,
+    ViewerContext,
+    get_viewer_context,
+    viewer_context_scope,
+)
 from sentry.workflow_engine.models import Detector, DetectorGroup
 from tests.sentry.incidents.utils.test_metric_issue_base import BaseMetricIssueTest
 
@@ -575,7 +583,91 @@ class BuildMetricAlertChartTest(TestCase):
             subscription=snuba_query.subscriptions.get(),
             start=1652724000.0,
             end=1652731200.0,
+            timeout=1,
+            retries=0,
         )
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.get_anomaly_threshold_data_from_seer")
+    @patch("sentry.incidents.charts.client.get")
+    def test_fetches_anomaly_thresholds_in_system_viewer_context_when_none_is_set(
+        self,
+        mock_client_get: MagicMock,
+        mock_get_anomaly_threshold_data_from_seer: MagicMock,
+        mock_generate_chart: MagicMock,
+    ) -> None:
+        observed_viewer_contexts: list[ViewerContext | None] = []
+
+        def record_viewer_context(**kwargs: Any) -> list[Any]:
+            observed_viewer_contexts.append(get_viewer_context())
+
+            return []
+
+        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
+
+        mock_get_anomaly_threshold_data_from_seer.side_effect = record_viewer_context
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
+                snuba_query=snuba_query,
+            )
+
+        assert observed_viewer_contexts == [
+            ViewerContext(
+                actor=Actor(type=ActorType.SYSTEM),
+                organization_id=self.organization.id,
+                project_id=self.project.id,
+            )
+        ]
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.get_anomaly_threshold_data_from_seer")
+    @patch("sentry.incidents.charts.client.get")
+    def test_fetches_anomaly_thresholds_in_the_viewer_context_already_set(
+        self,
+        mock_client_get: MagicMock,
+        mock_get_anomaly_threshold_data_from_seer: MagicMock,
+        mock_generate_chart: MagicMock,
+    ) -> None:
+        user_viewer_context = ViewerContext(
+            actor=Actor(type=ActorType.USER, actor_id=self.user.id),
+            organization_id=self.organization.id,
+        )
+
+        observed_viewer_contexts: list[ViewerContext | None] = []
+
+        def record_viewer_context(**kwargs: Any) -> list[Any]:
+            observed_viewer_contexts.append(get_viewer_context())
+
+            return []
+
+        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
+
+        mock_get_anomaly_threshold_data_from_seer.side_effect = record_viewer_context
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with (
+            self.feature("organizations:higher-resolution-metric-monitor-chart"),
+            viewer_context_scope(user_viewer_context),
+        ):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
+                snuba_query=snuba_query,
+            )
+
+        assert observed_viewer_contexts == [user_viewer_context]
 
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
     @patch(

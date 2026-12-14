@@ -1,4 +1,5 @@
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from datetime import datetime, timedelta
 from functools import reduce
 from typing import Any, Literal, NotRequired, TypedDict
@@ -28,6 +29,13 @@ from sentry.snuba.referrer import Referrer
 from sentry.snuba.utils import build_query_strings
 from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
+from sentry.viewer_context import (
+    Actor,
+    ActorType,
+    ViewerContext,
+    get_viewer_context,
+    viewer_context_scope,
+)
 from sentry.workflow_engine.endpoints.serializers.detector_serializer import (
     DetectorSerializerResponse,
 )
@@ -48,6 +56,9 @@ HIGHER_RESOLUTION_CHART_TYPES = {
 API_INTERVAL_POINTS_LIMIT = 10000
 API_INTERVAL_POINTS_MIN = 150
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
+
+ANOMALY_THRESHOLDS_TIMEOUT_SECONDS = 1
+ANOMALY_THRESHOLDS_RETRIES = 0
 
 
 class EventsStatsCount(TypedDict):
@@ -252,15 +263,33 @@ def parse_chart_time(chart_time: str) -> float:
     return parse_datetime_string(chart_time).timestamp()
 
 
+def ensure_viewer_context_scope(
+    subscription: QuerySubscription,
+) -> AbstractContextManager[None]:
+    if get_viewer_context() is not None:
+        return nullcontext()
+
+    return viewer_context_scope(
+        ViewerContext(
+            actor=Actor(type=ActorType.SYSTEM),
+            organization_id=subscription.project.organization_id,
+            project_id=subscription.project_id,
+        )
+    )
+
+
 def fetch_anomaly_thresholds(
     subscription: QuerySubscription, time_period: Mapping[str, str]
 ) -> list[AnomalyThresholdDataPoint]:
     try:
-        anomaly_thresholds = get_anomaly_threshold_data_from_seer(
-            subscription=subscription,
-            start=parse_chart_time(time_period["start"]),
-            end=parse_chart_time(time_period["end"]),
-        )
+        with ensure_viewer_context_scope(subscription):
+            anomaly_thresholds = get_anomaly_threshold_data_from_seer(
+                subscription=subscription,
+                start=parse_chart_time(time_period["start"]),
+                end=parse_chart_time(time_period["end"]),
+                timeout=ANOMALY_THRESHOLDS_TIMEOUT_SECONDS,
+                retries=ANOMALY_THRESHOLDS_RETRIES,
+            )
     except Exception:
         logger.exception(
             "Failed to load anomaly thresholds for chart",
