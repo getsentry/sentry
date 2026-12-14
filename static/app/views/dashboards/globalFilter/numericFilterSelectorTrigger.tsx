@@ -13,7 +13,7 @@ type NumericFilterSelectorTriggerProps = {
   globalFilterValue: string;
 };
 
-function NumericFilterSelectorTrigger({
+export function NumericFilterSelectorTrigger({
   globalFilter,
   globalFilterOperator,
   globalFilterValue,
@@ -36,7 +36,7 @@ type BetweenFilterSelectorTriggerProps = {
   upperBound: string;
 };
 
-function BetweenFilterSelectorTrigger({
+export function BetweenFilterSelectorTrigger({
   globalFilter,
   lowerBound,
   upperBound,
@@ -66,5 +66,3 @@ function ButtonLabel({children}: {children: React.ReactNode}) {
     </Grid>
   );
 }
-
-export {NumericFilterSelectorTrigger, BetweenFilterSelectorTrigger};

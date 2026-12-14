@@ -12,7 +12,7 @@ import {
 import {DEFAULT_FIELD} from 'sentry/views/dashboards/widgets/common/settings';
 import type {TabularRow} from 'sentry/views/dashboards/widgets/common/types';
 
-import {DEEMPHASIS_VARIANT, LOADING_PLACEHOLDER} from './settings';
+import {LOADING_PLACEHOLDER} from './settings';
 
 interface DifferenceToPreviousPeriodValueProps {
   previousPeriodValue: number;
@@ -30,7 +30,7 @@ export function DifferenceToPreviousPeriodValue({
   renderer,
 }: DifferenceToPreviousPeriodValueProps) {
   if (typeof currentValue !== 'number' || typeof previousValue !== 'number') {
-    return <Text variant={DEEMPHASIS_VARIANT}>{LOADING_PLACEHOLDER}</Text>;
+    return <Text variant="secondary">{LOADING_PLACEHOLDER}</Text>;
   }
 
   const difference = currentValue - previousValue;
