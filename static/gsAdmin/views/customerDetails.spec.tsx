@@ -2491,6 +2491,7 @@ describe('Customer Details', () => {
 
         await userEvent.click(screen.getByTestId(`gift-${dataCategory}`));
         expect(screen.getByText('Total: 0')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
 
         const input = await screen.findByRole('textbox', {
           name: `How many ${dataCategory} in multiples of 1,000s? (50 is 50,000 ${dataCategory})`,

@@ -72,12 +72,6 @@ describe('AddGiftEventsAction', () => {
     expect(input).toHaveAccessibleDescription('Total: 500,000');
   });
 
-  it('disables confirm button when no number is entered', () => {
-    triggerGiftModal();
-    renderGlobalModal();
-    expect(screen.getByTestId('confirm-button')).toBeDisabled();
-  });
-
   it('allows gifts of any size', async () => {
     triggerGiftModal();
     renderGlobalModal();
