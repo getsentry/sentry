@@ -8,6 +8,7 @@ from __future__ import annotations
 from rest_framework.exceptions import AuthenticationFailed
 
 from sentry.apidocs.formats import NumericIdStr, numeric_id
+from sentry.db.models import BoundedBigIntegerField
 from sentry.service_accounts.models import ServiceAccount
 from sentry.users.api.serializers.user import (
     DetailedSelfUserSerializerResponse,
@@ -26,6 +27,22 @@ def public_user_id(account: ServiceAccount) -> NumericIdStr:
     if account.public_user_id is None:
         raise ValueError(f"Service account {account.id} has no public_user_id")
     return numeric_id(account.public_user_id)
+
+
+def service_account_id_from_user_id(user_id: int | str | None) -> int | None:
+    """
+    The service account whose public user id this is, or None for a person's id or a non-id
+    like `me`. Reads control.
+    """
+    if user_id is None or not str(user_id).isdigit():
+        return None
+    number = int(user_id)
+    if number > BoundedBigIntegerField.MAX_VALUE:
+        return None
+    account = ServiceAccount.objects.get_or_none(public_user_id=number)
+    if account is None:
+        return None
+    return account.id
 
 
 def service_account_email(account: ServiceAccount) -> str:
