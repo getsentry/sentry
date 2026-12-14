@@ -443,7 +443,7 @@ class CustomInboundFiltersTest(APITestCase):
                 f"{value} is not a release with a version such as 1.2.0 or myapp@1.2.0."
             )
 
-    def test_environment_condition_does_not_require_feature(self) -> None:
+    def test_environment_condition_returns_successfully(self) -> None:
         conditions = [{"type": "environment", "operator": "equals", "value": ["staging"]}]
 
         with self.feature(self.features):
