@@ -92,6 +92,7 @@ export type KnownGetsentryApiUrls =
   | '/organizations/$organizationIdOrSlug/debugging/issue-owners/'
   | '/organizations/$organizationIdOrSlug/experiment-exposure/'
   | '/organizations/$organizationIdOrSlug/fork/'
+  | '/organizations/$organizationIdOrSlug/integrations/$integrationId/vercel/rotate-token/'
   | '/organizations/$organizationIdOrSlug/issues/force-auto-assignment/'
   | '/organizations/$organizationIdOrSlug/low-value-spans-costs/'
   | '/organizations/$organizationIdOrSlug/monitor-count/'
