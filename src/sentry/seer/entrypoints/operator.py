@@ -653,7 +653,7 @@ class SeerAgentOperator[CachePayloadT]:
                 enable_automation_tools = True
                 # Same gate as Ask Seer. Seer only exposes write_pull_request when coding is also on.
                 has_create_pr = features.has(
-                    "organizations:ask-seer-create-pr", organization, actor=user
+                    "organizations:scm-git-endpoint", organization, actor=user
                 )
             enable_coding = has_create_pr and organization.get_option(
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT

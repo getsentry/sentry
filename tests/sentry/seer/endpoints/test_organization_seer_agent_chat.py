@@ -440,7 +440,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 200
         assert mock_client_class.call_args.kwargs["enable_code_mode_tools"] == "only"
 
-    @with_feature("organizations:ask-seer-create-pr")
+    @with_feature("organizations:scm-git-endpoint")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_create_pr_flag_enables_pr_tools(self, mock_client_class: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", True)
@@ -545,7 +545,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 403
         mock_client_class.assert_not_called()
 
-    @with_feature("organizations:ask-seer-create-pr")
+    @with_feature("organizations:scm-git-endpoint")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_create_pr_flag_respects_seer_coding_option(self, mock_client_class: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", False)
@@ -558,7 +558,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 200
         assert mock_client_class.call_args.kwargs["enable_coding"] is False
 
-    @with_feature("organizations:ask-seer-create-pr")
+    @with_feature("organizations:scm-git-endpoint")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_create_pr_flag_enables_coding_when_option_unset(
         self, mock_client_class: MagicMock
