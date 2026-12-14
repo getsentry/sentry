@@ -7,11 +7,9 @@ from urllib.parse import urlencode
 import meteorjson as orjson
 from sentry_relay.processing import parse_release
 
-from sentry.api.serializers.models.release import get_author_users_by_external_actors
 from sentry.integrations.types import ExternalProviders
 from sentry.models.activity import Activity
 from sentry.models.commit import Commit
-from sentry.models.commitauthor import CommitAuthor
 from sentry.models.commitfilechange import CommitFileChange
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.project import Project
@@ -22,64 +20,13 @@ from sentry.notifications.utils import (
     get_group_counts_by_project,
     get_release,
     get_repos,
+    get_users_by_commit_author,
 )
 from sentry.notifications.utils.actions import MessageAction
 from sentry.notifications.utils.participants import ParticipantMap, get_participants_for_release
 from sentry.types.actor import Actor
-from sentry.users.services.user.model import RpcUser
-from sentry.users.services.user.service import user_service
 
 from .base import ActivityNotification
-
-
-def get_users_by_commit_author(
-    authors: Sequence[CommitAuthor], organization_id: int
-) -> tuple[dict[int, RpcUser], set[int]]:
-    """
-    Resolve commit authors to Sentry users, preferring User Mappings over verified
-    emails like suspect-commit author resolution does. Private SCM addresses such as
-    GitHub noreply emails can't be verified, so a mapping is the only way to match them.
-
-    Returns the matched user per commit author id, and the ids of every matched user.
-    """
-    mapped_user_ids, unmapped_authors = get_author_users_by_external_actors(
-        list(authors), organization_id
-    )
-
-    users_by_author_id: dict[int, RpcUser] = {}
-    if mapped_user_ids:
-        mapped_users = {
-            user.id: user
-            for user in user_service.get_many(
-                filter={
-                    "user_ids": [int(user_id) for user_id in set(mapped_user_ids.values())],
-                    "organization_id": organization_id,
-                    "is_active": True,
-                }
-            )
-        }
-        for author, user_id in mapped_user_ids.items():
-            mapped_user = mapped_users.get(int(user_id))
-            if mapped_user is None:
-                unmapped_authors.append(author)
-            else:
-                users_by_author_id[author.id] = mapped_user
-
-    user_ids = {user.id for user in users_by_author_id.values()}
-    if unmapped_authors:
-        email_users = user_service.get_many_by_email(
-            emails=list({author.email for author in unmapped_authors}),
-            organization_id=organization_id,
-            is_verified=True,
-        )
-        user_ids.update(user.id for user in email_users)
-        users_by_email = {user.email: user for user in email_users}
-        for author in unmapped_authors:
-            email_user = users_by_email.get(author.email)
-            if email_user is not None:
-                users_by_author_id[author.id] = email_user
-
-    return users_by_author_id, user_ids
 
 
 class ReleaseActivityNotification(ActivityNotification):

@@ -13,6 +13,7 @@ from django.db.models import Count
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 
+from sentry.api.serializers.models.release import get_author_users_by_external_actors
 from sentry.constants import ObjectStatus
 from sentry.integrations.base import IntegrationFeatures, IntegrationProvider
 from sentry.integrations.manager import default_manager as integrations
@@ -28,6 +29,7 @@ from sentry.issues.grouptype import (
 )
 from sentry.models.activity import Activity
 from sentry.models.commit import Commit
+from sentry.models.commitauthor import CommitAuthor
 from sentry.models.deploy import Deploy
 from sentry.models.environment import Environment
 from sentry.models.group import Group
@@ -40,6 +42,7 @@ from sentry.models.repository import Repository
 from sentry.services.eventstore.models import BaseEvent, Event, GroupEvent
 from sentry.silo.base import cell_silo_function
 from sentry.users.services.user import RpcUser
+from sentry.users.services.user.service import user_service
 from sentry.utils.committers import (
     AuthorCommitsSerialized,
     get_serialized_committers,
@@ -91,6 +94,56 @@ def get_group_counts_by_project(release: Release, projects: Iterable[Project]) -
 class _RepoCommitsDict(TypedDict):
     name: str
     commits: list[tuple[Commit, RpcUser | None]]
+
+
+def get_users_by_commit_author(
+    authors: Sequence[CommitAuthor], organization_id: int
+) -> tuple[dict[int, RpcUser], set[int]]:
+    """
+    Resolve commit authors to Sentry users, preferring User Mappings over verified
+    emails like suspect-commit author resolution does. Private SCM addresses such as
+    GitHub noreply emails can't be verified, so a mapping is the only way to match them.
+
+    Returns the matched user per commit author id, and the ids of every matched user.
+    """
+    mapped_user_ids, unmapped_authors = get_author_users_by_external_actors(
+        list(authors), organization_id
+    )
+
+    users_by_author_id: dict[int, RpcUser] = {}
+    if mapped_user_ids:
+        mapped_users = {
+            user.id: user
+            for user in user_service.get_many(
+                filter={
+                    "user_ids": [int(user_id) for user_id in set(mapped_user_ids.values())],
+                    "organization_id": organization_id,
+                    "is_active": True,
+                }
+            )
+        }
+        for author, user_id in mapped_user_ids.items():
+            mapped_user = mapped_users.get(int(user_id))
+            if mapped_user is None:
+                unmapped_authors.append(author)
+            else:
+                users_by_author_id[author.id] = mapped_user
+
+    user_ids = {user.id for user in users_by_author_id.values()}
+    if unmapped_authors:
+        email_users = user_service.get_many_by_email(
+            emails=list({author.email for author in unmapped_authors}),
+            organization_id=organization_id,
+            is_verified=True,
+        )
+        user_ids.update(user.id for user in email_users)
+        users_by_email = {user.email: user for user in email_users}
+        for author in unmapped_authors:
+            email_user = users_by_email.get(author.email)
+            if email_user is not None:
+                users_by_author_id[author.id] = email_user
+
+    return users_by_author_id, user_ids
 
 
 def get_repos(

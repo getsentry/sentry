@@ -1,6 +1,8 @@
 from django.conf import settings
 
+from sentry.integrations.types import ExternalProviders
 from sentry.models.activity import Activity
+from sentry.models.deploy import Deploy
 from sentry.notifications.platform.target import (
     GenericNotificationTarget,
     IntegrationNotificationTarget,
@@ -8,6 +10,7 @@ from sentry.notifications.platform.target import (
 from sentry.notifications.platform.templates.deploy import (
     DeployReleaseData,
     DeployReleaseTemplate,
+    build_deploy_release_data,
     create_target_specific_deploy_data,
 )
 from sentry.notifications.platform.types import (
@@ -17,6 +20,42 @@ from sentry.notifications.platform.types import (
 )
 from sentry.testutils.cases import TestCase
 from sentry.types.activity import ActivityType
+
+
+class BuildDeployReleaseDataTest(TestCase):
+    def test_matches_commit_author_by_user_mapping(self) -> None:
+        user = self.create_user(email="mapped@example.com", name="Mapped User")
+        self.create_member(user=user, organization=self.organization)
+        integration = self.create_provider_integration(provider="github")
+        self.create_organization_integration(
+            organization_id=self.organization.id, integration_id=integration.id
+        )
+        self.create_external_user(
+            user=user,
+            integration=integration,
+            external_name="@mapped",
+            provider=ExternalProviders.GITHUB.value,
+        )
+        # A GitHub noreply address can't be verified, so only the mapping can match it.
+        author = self.create_commit_author(
+            organization_id=self.organization.id, email="123456+mapped@users.noreply.github.com"
+        )
+        author.update(external_id="github:mapped")
+        release = self.create_release()
+        self.create_commit(
+            repo=self.create_repo(), project=self.project, author=author, release=release
+        )
+        deploy = Deploy.objects.create(
+            organization_id=self.organization.id,
+            release=release,
+            environment_id=self.environment.id,
+        )
+
+        result = build_deploy_release_data(deploy=deploy, release=release)
+
+        assert result["committer_user_ids"] == {user.id}
+        [commits] = result["data"].repo_name_to_commits.values()
+        assert [commit["author_name"] for commit in commits] == ["Mapped User"]
 
 
 class CreateTargetSpecificDeployDataTest(TestCase):
