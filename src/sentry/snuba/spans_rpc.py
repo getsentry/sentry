@@ -1,6 +1,8 @@
 import logging
 import time
 from collections import defaultdict
+from collections.abc import Callable
+from operator import attrgetter
 from typing import Any
 
 import sentry_sdk
@@ -12,11 +14,12 @@ from sentry_protos.snuba.v1.endpoint_trace_item_stats_pb2 import (
     TraceItemStatsRequest,
 )
 from sentry_protos.snuba.v1.request_common_pb2 import PageToken, TraceItemType
-from sentry_protos.snuba.v1.trace_item_attribute_pb2 import AttributeKey
+from sentry_protos.snuba.v1.trace_item_attribute_pb2 import AttributeKey, AttributeValue
 from sentry_sdk import traces
 
 from sentry import options
 from sentry.models.project import Project
+from sentry.search.eap.columns import ResolvedAttribute
 from sentry.search.eap.constants import BOOLEAN, DOUBLE, INT, STRING, SUPPORTED_STATS_TYPES
 from sentry.search.eap.resolver import SearchResolver
 from sentry.search.eap.spans.definitions import SPAN_DEFINITIONS
@@ -33,6 +36,29 @@ from sentry.utils import json, snuba_rpc
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 
 logger = logging.getLogger("sentry.snuba.spans_rpc")
+
+
+def _attribute_value_reader(
+    column: ResolvedAttribute,
+) -> Callable[[AttributeValue], Any] | None:
+    """Return the function that reads a GetTrace attribute value for this column,
+    or None when the trace response ignores the column's type."""
+    proto_type = column.proto_definition.type
+    if proto_type == STRING:
+        return attrgetter("val_str")
+    if proto_type == DOUBLE:
+        return attrgetter("val_double")
+    if column.search_type == "boolean":
+        return _read_boolean_value
+    if proto_type == BOOLEAN:
+        return attrgetter("val_bool")
+    if proto_type == INT:
+        return attrgetter("val_int")
+    return None
+
+
+def _read_boolean_value(value: AttributeValue) -> bool:
+    return value.val_bool or value.val_int == 1
 
 
 class Spans(rpc_dataset_common.RPCBase):
@@ -162,6 +188,14 @@ class Spans(rpc_dataset_common.RPCBase):
         start_time = int(time.time())
         MAX_ITERATIONS = options.get("performance.traces.pagination.max-iterations")
         MAX_TIMEOUT = options.get("performance.traces.pagination.max-timeout")
+        # Resolve how to read each column once. The loop below runs for every
+        # attribute of every span, which is hundreds of thousands of times for a
+        # large trace.
+        value_readers = {
+            col.proto_definition.name: (col.public_alias, _attribute_value_reader(col))
+            for col in columns
+        }
+        project_id_map = resolver.params.project_id_map
 
         @traces.trace
         def process_item_groups(item_groups: Any) -> None:
@@ -175,29 +209,17 @@ class Spans(rpc_dataset_common.RPCBase):
                         "event_type": "span",
                     }
                     for attribute in span_item.attributes:
-                        resolved_column = columns_by_name[attribute.key.name]
-                        if resolved_column.proto_definition.type == STRING:
-                            span[resolved_column.public_alias] = attribute.value.val_str
-                        elif resolved_column.proto_definition.type == DOUBLE:
-                            span[resolved_column.public_alias] = attribute.value.val_double
-                        elif resolved_column.search_type == "boolean":
-                            span[resolved_column.public_alias] = (
-                                attribute.value.val_bool or attribute.value.val_int == 1
-                            )
-                        elif resolved_column.proto_definition.type == BOOLEAN:
-                            span[resolved_column.public_alias] = attribute.value.val_bool
-
-                        elif resolved_column.proto_definition.type == INT:
-                            span[resolved_column.public_alias] = attribute.value.val_int
-                            if resolved_column.public_alias == "project.id":
-                                span["project.slug"] = resolver.params.project_id_map.get(
-                                    span[resolved_column.public_alias], "Unknown"
-                                )
+                        public_alias, read_value = value_readers[attribute.key.name]
+                        if read_value is None:
+                            continue
+                        value = read_value(attribute.value)
+                        span[public_alias] = value
+                        if public_alias == "project.id":
+                            span["project.slug"] = project_id_map.get(value, "Unknown")
                     spans.append(span)
 
         response = snuba_rpc.get_trace_rpc(request)
         for iteration in range(MAX_ITERATIONS):
-            columns_by_name = {col.proto_definition.name: col for col in columns}
             if response.page_token.end_pagination:
                 # always need to process the last response
                 process_item_groups(response.item_groups)
