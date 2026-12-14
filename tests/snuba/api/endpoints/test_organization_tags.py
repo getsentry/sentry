@@ -528,7 +528,7 @@ class OrganizationTagsTest(APITestCase, OccurrenceTestMixin, SnubaTestCase):
         assert response.status_code == 200, response.content
         assert "fruit" in {tag["key"] for tag in response.data}
 
-        response = self.client.get(url, {"statsPeriod": "14d", "dataset": "search_issues"}, **auth)
+        response = self.client.get(url, {"statsPeriod": "14d", "dataset": "replays"}, **auth)
         assert response.status_code == 403, response.content
 
 
