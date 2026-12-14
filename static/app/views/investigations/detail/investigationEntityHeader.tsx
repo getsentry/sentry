@@ -175,8 +175,8 @@ export function InvestigationEntityHeader({
                   return {
                     key,
                     type: 'text',
-                    value: name || email || '',
-                    tooltip: name && email ? email : undefined,
+                    value: name,
+                    tooltip: email,
                     leadingGraphic: (
                       <UserAvatar
                         user={participantToAvatarUser(participant, key)}

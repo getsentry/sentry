@@ -253,7 +253,7 @@ describe('InvestigationEntityHeader', () => {
               participants: [
                 {name: 'Sam Lee'},
                 {name: 'Alex Chen', email: 'alex@example.com'},
-                {name: '', email: 'jo@example.com'},
+                {name: 'Jo Park', email: 'jo@example.com'},
               ],
             }),
           })}
@@ -262,11 +262,11 @@ describe('InvestigationEntityHeader', () => {
       const participants = screen.getByRole('list', {name: 'Participants'});
       expect(within(participants).getByText('Sam Lee')).toBeInTheDocument();
       expect(within(participants).getByText('Alex Chen')).toBeInTheDocument();
-      expect(within(participants).queryByText('jo@example.com')).not.toBeInTheDocument();
+      expect(within(participants).queryByText('Jo Park')).not.toBeInTheDocument();
       expect(within(participants).getAllByTestId('letter_avatar-avatar')).toHaveLength(2);
 
       await userEvent.click(within(participants).getByRole('button', {name: '+1 more'}));
-      expect(within(participants).getByText('jo@example.com')).toBeInTheDocument();
+      expect(within(participants).getByText('Jo Park')).toBeInTheDocument();
       expect(within(participants).getAllByTestId('letter_avatar-avatar')).toHaveLength(3);
     });
 

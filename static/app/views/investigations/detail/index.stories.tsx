@@ -550,7 +550,7 @@ const peopleInvestigation = InvestigationDetailFixture({
       {name: 'Grace Hopper', email: 'grace@example.com'},
       {name: 'Katherine Johnson', email: 'katherine@example.com'},
       {name: 'Dorothy Vaughan'},
-      {name: '', email: 'oncall-payments@example.com'},
+      {name: 'Payments on-call', email: 'oncall-payments@example.com'},
     ],
   },
 });
