@@ -9,7 +9,6 @@ import {IconSubtract} from '@sentry/icons/subtract';
 import {IconTerminal} from '@sentry/icons/terminal';
 import {IconWarning} from '@sentry/icons/warning';
 import {useMutation, type UseQueryResult} from '@tanstack/react-query';
-import omit from 'lodash/omit';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
@@ -35,6 +34,7 @@ import {normalizeTimestampToSeconds} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import {FieldValueType} from 'sentry/utils/fields';
+import {omit} from 'sentry/utils/object/omit';
 import {encodeSort} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {getPageUrlWithParams} from 'sentry/utils/url/getPageUrlWithParams';
@@ -694,7 +694,7 @@ export const LogRowContent = memo(function LogRowContentImpl({
         highlighted={isPseudoRow}
         error={isErrorRow}
         pinned={isPinned}
-        {...omit(rowInteractProps, 'className')}
+        {...omit(rowInteractProps, ['className'])}
         className={[rowInteractProps.className, replayTimeClasses]
           .filter(Boolean)
           .join(' ')}

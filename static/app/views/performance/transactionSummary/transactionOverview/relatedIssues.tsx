@@ -1,7 +1,6 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 import {parseAsString} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
@@ -17,6 +16,7 @@ import {getDefaultRelativePeriodLabel} from 'sentry/components/timeRangeSelector
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {pick} from 'sentry/utils/object/pick';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {removeTracingKeysFromSearch} from 'sentry/views/performance/utils';

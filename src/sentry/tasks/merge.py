@@ -12,6 +12,7 @@ from taskbroker_client.state import current_task
 
 from sentry import eventstream, similarity
 from sentry.db.models.base import Model
+from sentry.inbox.issue_merge import merge_issue_inbox_items
 from sentry.issues.derived.processing import invalidate_group_derived_data
 from sentry.issues.merge_tracking import (
     operation_kwargs,
@@ -221,6 +222,9 @@ def merge_groups(
 
             previous_group_id = group.id
             with transaction.atomic(router.db_for_write(GroupRedirect)):
+                # Personal inbox recipients are scoped to the original issue's project.
+                if group.project_id == new_group.project_id:
+                    merge_issue_inbox_items(group, new_group)
                 GroupRedirect.create_for_group(group, new_group)
                 group.delete()
             delete_logger.info(

@@ -1,5 +1,3 @@
-import zipWith from 'lodash/zipWith';
-
 import type {TimeSeriesGroupBy} from 'sentry/views/dashboards/widgets/common/types';
 
 export function parseGroupBy(
@@ -33,9 +31,14 @@ export function parseGroupBy(
     groupValues.splice(0, 2, `${groupValues[0]!}${DELIMITER}${groupValues[1]!}`);
   }
 
-  const groupBys = zipWith(groupKeys, groupValues, (key, value) => {
-    return {key: key ?? '', value: value === 'None' ? null : (value ?? '')};
-  }).filter(groupBy => {
+  const groupBys = Array.from(
+    {length: Math.max(groupKeys.length, groupValues.length)},
+    (_, i) => {
+      const key = groupKeys[i];
+      const value = groupValues[i];
+      return {key: key ?? '', value: value === 'None' ? null : (value ?? '')};
+    }
+  ).filter(groupBy => {
     return groupBy.key || groupBy.value;
   });
 

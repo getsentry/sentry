@@ -7,7 +7,6 @@ import {Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
 import {t, tn} from 'sentry/locale';
 import {humanize} from 'sentry/utils/string/humanize';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -20,6 +19,7 @@ import type {
   InvestigationOrchestrationPhase,
   InvestigationOrchestrationStatus,
 } from 'sentry/views/investigations/types';
+import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
 
 import {HypothesisList, HypothesisListPlaceholder} from './hypothesisList';
 

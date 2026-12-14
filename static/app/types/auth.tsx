@@ -1,3 +1,5 @@
+import type {ReactNode} from 'react';
+
 import type {Field} from 'sentry/components/forms/types';
 
 import type {ControlSiloOrganization} from './controlSiloOrganization';
@@ -159,7 +161,6 @@ export type AuthConfig = {
   githubLoginLink?: string;
   googleLoginLink?: string;
   loginBannerMarkdown?: string;
-  signupCaptcha?: SignupCaptcha | null;
   signupUrl?: string;
   singleOrganizationSlug?: string;
   socialLoginProviders?: SocialLoginProvider[];
@@ -169,7 +170,7 @@ export type AuthConfig = {
 
 export type AuthConfigResponse = AuthConfig | {nextUri: string};
 
-export type SignupCaptcha = {v2SiteKey: string; v3SiteKey: string};
+export type SignupSecondaryAction = (state: {isSubmitting: boolean}) => ReactNode;
 
 export type SignupResult =
   | {nextUrl: string}

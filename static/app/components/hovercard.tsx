@@ -2,7 +2,7 @@ import {createContext, Fragment, useContext, useMemo} from 'react';
 import {createPortal} from 'react-dom';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {AnimatePresence} from 'framer-motion';
+import {AnimatePresence} from 'motion/react';
 
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
 import type {UseHoverOverlayProps} from '@sentry/scraps/useHoverOverlay';

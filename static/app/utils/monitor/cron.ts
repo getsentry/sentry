@@ -1,4 +1,3 @@
-import sortBy from 'lodash/sortBy';
 import moment from 'moment-timezone';
 
 import {
@@ -41,11 +40,21 @@ const MONITOR_ENVIRONMENT_SORT_ORDER = [
  * This is useful for both display and for determining when to refetch data.
  */
 export function getNextCheckInEnv(environments: MonitorEnvironment[]) {
-  return sortBy(
-    environments,
-    e => MONITOR_ENVIRONMENT_SORT_ORDER.indexOf(e.status),
-    e => e.nextCheckIn
-  )[0];
+  return environments.toSorted((a, b) => {
+    const statusDiff =
+      MONITOR_ENVIRONMENT_SORT_ORDER.indexOf(a.status) -
+      MONITOR_ENVIRONMENT_SORT_ORDER.indexOf(b.status);
+    if (statusDiff !== 0 || a.nextCheckIn === b.nextCheckIn) {
+      return statusDiff;
+    }
+    if (a.nextCheckIn === null) {
+      return 1;
+    }
+    if (b.nextCheckIn === null) {
+      return -1;
+    }
+    return a.nextCheckIn < b.nextCheckIn ? -1 : 1;
+  })[0];
 }
 
 /**
