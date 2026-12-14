@@ -1,3 +1,4 @@
+from pathlib import Path
 from unittest import mock
 
 from sentry.notifications.platform.provider import (
@@ -8,6 +9,7 @@ from sentry.notifications.platform.provider import (
 from sentry.runner.commands.notifications import notifications
 from sentry.testutils.cases import CliTestCase
 from sentry.testutils.silo import no_silo_test
+from sentry.utils import json
 
 NOTIFY_TARGET = "sentry.notifications.platform.service.NotificationService.notify_target"
 
@@ -46,8 +48,7 @@ class NotificationsSendTest(CliTestCase):
         assert rv.exit_code == 0, rv.output
         assert mock_notify_target.call_count == 1
         assert rv.output.endswith(
-            "Example 'error-alert-service' discord message sent to channel with ID 5678.\n"
-            "Message ID: 999\n"
+            "'error-alert-service' Discord message sent to channel with ID 5678.\nMessage ID: 999\n"
         )
 
     @mock.patch(
@@ -118,3 +119,29 @@ class NotificationsSendTest(CliTestCase):
 
         assert rv.exit_code == 1
         assert "Not implemented yet!" in rv.output
+
+    @mock.patch(NOTIFY_TARGET, autospec=True, return_value=SendSuccessResult())
+    def test_send_custom_data(self, mock_notify_target: mock.MagicMock) -> None:
+        example = self.invoke("example", "-s", "deploy-release")
+        assert example.exit_code == 0, example.output
+        data = json.loads(example.output)
+        assert "notification_uuid" not in data
+        data["version"] = "custom-version"
+        with self.runner.isolated_filesystem():
+            Path("data.json").write_text(json.dumps(data))
+
+            rv = self.invoke(*self.discord_args, "-s", "deploy-release", "-d", "data.json")
+
+        assert rv.exit_code == 0, rv.output
+        service = mock_notify_target.call_args.args[0]
+        assert service.data.version == "custom-version"
+
+    def test_send_invalid_data_exits_non_zero(self) -> None:
+        with self.runner.isolated_filesystem():
+            Path("data.json").write_text(json.dumps({"version": "custom-version"}))
+
+            rv = self.invoke(*self.discord_args, "-s", "deploy-release", "-d", "data.json")
+
+        assert rv.exit_code == 1
+        assert "Invalid data in data.json" in rv.output
+        assert "organization_id" in rv.output

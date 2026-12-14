@@ -12,6 +12,35 @@ def notifications() -> None:
     """
 
 
+data_option = click.option(
+    "-d",
+    "--data",
+    "data_path",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help="JSON file of notification data to send instead of the source's example data "
+    "(start from `sentry notifications example -s <source>`)",
+)
+
+
+@notifications.command("example")
+@click.option(
+    "-s",
+    "--source",
+    help="Registered template source (see `sentry notifications list registry`)",
+    default="error-alert-service",
+)
+def example(source: str) -> None:
+    """
+    Print a source's example data as JSON, to edit and pass to `send --data`.
+    """
+    from sentry.runner import configure
+
+    configure()
+
+    click.echo(_get_template(source).example_data.json(indent=2, exclude={"notification_uuid"}))
+
+
 @notifications.group("send")
 def send_cmd() -> None:
     """
@@ -26,8 +55,9 @@ def send_cmd() -> None:
     help="Registered template source (see `sentry notifications list registry`)",
     default="error-alert-service",
 )
+@data_option
 @click.option("-e", "--email", help="Recipient email address", default="user@example.com")
-def send_email(source: str, email: str) -> None:
+def send_email(source: str, data_path: str | None, email: str) -> None:
     """
     Send an email notification.
     Note: Requires configuring SMTP settings in .sentry/config.yml.
@@ -65,9 +95,9 @@ def send_email(source: str, email: str) -> None:
         resource_id=email,
     )
     _send(
-        data=_get_template(source).example_data,
+        data=_load_data(source, data_path),
         target=email_target,
-        sent_message=f"Example '{source}' email sent to {email}.",
+        sent_message=f"'{source}' email sent to {email}.",
     )
 
 
@@ -103,6 +133,18 @@ def _get_template(source: str) -> Any:
         raise click.ClickException(
             f"Unknown source '{source}'. List the valid sources with `sentry notifications list registry`."
         )
+
+
+def _load_data(source: str, data_path: str | None) -> Any:
+    from pydantic import ValidationError
+
+    template_cls = _get_template(source)
+    if data_path is None:
+        return template_cls.example_data
+    try:
+        return template_cls.get_data_class().parse_file(data_path)
+    except ValidationError as e:
+        raise click.ClickException(f"Invalid data in {data_path}: {e}")
 
 
 def _get_organization_id(organization_slug: str) -> int:
@@ -150,6 +192,7 @@ def _get_integration(
 
 def _send_slack_notification(
     source: str,
+    data_path: str | None,
     organization_slug: str,
     integration_name: str | None,
     channel_name: str | None,
@@ -164,7 +207,7 @@ def _send_slack_notification(
     from sentry.notifications.platform.target import IntegrationNotificationTarget
     from sentry.notifications.platform.types import NotificationTargetResourceType
 
-    template_cls = _get_template(source)
+    data = _load_data(source, data_path)
     organization_id = _get_organization_id(organization_slug)
     integration = _get_integration(
         organization_id=organization_id,
@@ -201,9 +244,9 @@ def _send_slack_notification(
     )
 
     message_id = _send(
-        data=template_cls.example_data,
+        data=data,
         target=slack_target,
-        sent_message=f"Example '{source}' {provider_label} message sent to {integration.name}.",
+        sent_message=f"'{source}' {provider_label} message sent to {integration.name}.",
     )
     if message_id:
         try:
@@ -222,11 +265,16 @@ def _send_slack_notification(
     help="Registered template source (see `sentry notifications list registry`)",
     default="error-alert-service",
 )
+@data_option
 @click.option("-o", "--organization_slug", help="Organization slug", required=True)
 @click.option("-i", "--integration_name", help="Slack integration name", default=None)
 @click.option("-c", "--channel_name", help="Slack channel name", default=None)
 def send_slack(
-    source: str, organization_slug: str, integration_name: str | None, channel_name: str | None
+    source: str,
+    data_path: str | None,
+    organization_slug: str,
+    integration_name: str | None,
+    channel_name: str | None,
 ) -> None:
     """
     Send a Slack notification.
@@ -241,6 +289,7 @@ def send_slack(
 
     _send_slack_notification(
         source=source,
+        data_path=data_path,
         organization_slug=organization_slug,
         integration_name=integration_name,
         channel_name=channel_name,
@@ -257,11 +306,16 @@ def send_slack(
     help="Registered template source (see `sentry notifications list registry`)",
     default="error-alert-service",
 )
+@data_option
 @click.option("-o", "--organization_slug", help="Organization slug", required=True)
 @click.option("-i", "--integration_name", help="Slack (Staging) integration name", default=None)
 @click.option("-c", "--channel_name", help="Slack channel name", default=None)
 def send_slack_staging(
-    source: str, organization_slug: str, integration_name: str | None, channel_name: str | None
+    source: str,
+    data_path: str | None,
+    organization_slug: str,
+    integration_name: str | None,
+    channel_name: str | None,
 ) -> None:
     """
     Send a Slack (Staging) notification.
@@ -276,6 +330,7 @@ def send_slack_staging(
 
     _send_slack_notification(
         source=source,
+        data_path=data_path,
         organization_slug=organization_slug,
         integration_name=integration_name,
         channel_name=channel_name,
@@ -300,11 +355,13 @@ def send_msteams() -> None:
     help="Registered template source (see `sentry notifications list registry`)",
     default="error-alert-service",
 )
+@data_option
 @click.option("-o", "--organization_slug", help="Organization slug", required=True)
 @click.option("-i", "--integration_name", help="Discord integration name", default=None)
 @click.option("-c", "--channel_id", help="Discord channel ID", default=None)
 def send_discord(
     source: str,
+    data_path: str | None,
     organization_slug: str,
     integration_name: str | None,
     channel_id: str | None,
@@ -323,7 +380,7 @@ def send_discord(
         NotificationTargetResourceType,
     )
 
-    template_cls = _get_template(source)
+    data = _load_data(source, data_path)
     organization_id = _get_organization_id(organization_slug)
     integration = _get_integration(
         organization_id=organization_id,
@@ -352,9 +409,9 @@ def send_discord(
     )
 
     _send(
-        data=template_cls.example_data,
+        data=data,
         target=discord_target,
-        sent_message=f"Example '{source}' discord message sent to channel with ID {channel_id}.",
+        sent_message=f"'{source}' Discord message sent to channel with ID {channel_id}.",
     )
 
 
