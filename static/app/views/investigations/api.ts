@@ -496,6 +496,21 @@ export function useRenameInvestigationMutation(
           version: Math.max(current.version, updated.version),
         })
       );
+      // The backend stops the workflow's title preview once a title is set by hand.
+      queryClient.setQueryData(
+        getInvestigationDetailQueryOptions(organizationSlug, variables.investigation.id)
+          .queryKey,
+        previous =>
+          previous?.json.workflowReport?.titlePreview
+            ? {
+                ...previous,
+                json: {
+                  ...previous.json,
+                  workflowReport: {...previous.json.workflowReport, titlePreview: null},
+                },
+              }
+            : previous
+      );
       await options?.onSuccess?.(updated, variables, onMutateResult, context);
     },
   });

@@ -3868,6 +3868,11 @@ describe('Investigation detail', () => {
         },
       }),
     });
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      method: 'PUT',
+      body: InvestigationDetailFixture({title: 'Slow queries', version: 2}),
+    });
 
     renderView();
     renderGlobalModal();
@@ -3880,9 +3885,16 @@ describe('Investigation detail', () => {
     await userEvent.click(screen.getByLabelText('Investigation actions'));
     await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Rename'}));
 
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByRole('textbox', {name: 'Title'});
+    expect(input).toHaveValue('Checkout latency after deploy');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Slow queries');
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
+
     expect(
-      within(await screen.findByRole('dialog')).getByRole('textbox', {name: 'Title'})
-    ).toHaveValue('Checkout latency after deploy');
+      await screen.findByRole('heading', {level: 1, name: 'Slow queries'})
+    ).toBeInTheDocument();
   });
 
   it('enables rename once the workflow has finished writing the title', async () => {
