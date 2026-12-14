@@ -15,7 +15,6 @@ from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 from sentry.app import env
 from sentry.constants import MAX_CULPRIT_LENGTH
 from sentry.db.postgres import savepoint_overflow
-from sentry.metrics.middleware import global_tags
 from sentry.taskworker.timeout import timeout_alarm
 from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.testutils.pytest.fixtures import django_db_all
@@ -213,7 +212,7 @@ class SavepointMetricsTest(TransactionTestCase):
         overflow_client.transport = transport
 
         with (
-            global_tags(all_threads=True, tags={"consumer_name": "ingest-occurrences"}),
+            mock.patch.dict("os.environ", {"SENTRY_CONSUMER_NAME": "ingest-occurrences"}),
             transaction.atomic(using="default"),
         ):
             _open_savepoints(65)

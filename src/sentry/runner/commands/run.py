@@ -677,11 +677,13 @@ def basic_consumer(
     if log_level is not None:
         logging.getLogger("arroyo").setLevel(log_level.upper())
 
+    # Savepoint overflow reports name the consumer; Arroyo's spawned workers inherit the environment.
+    os.environ["SENTRY_CONSUMER_NAME"] = consumer_name
+
     add_global_tags(
         all_threads=True,
         set_sentry_tags=True,
         tags={
-            "consumer_name": consumer_name,
             "kafka_topic": topic,
             "consumer_group": options["group_id"],
             "kafka_slice_id": kafka_slice_id,
