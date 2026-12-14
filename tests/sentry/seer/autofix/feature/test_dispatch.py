@@ -760,7 +760,7 @@ class TestSingleRunStart(TestCase):
         estimates = [
             c.args[0].predicted_credit_usage for c in mock_check_seer_credits.call_args_list
         ]
-        assert estimates == [165, 75, 75, 75]
+        assert estimates == [175, 80, 80, 80]
 
     def test_unflagged_org_starts_steps(self) -> None:
         mock_client_cls = self._start()

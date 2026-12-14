@@ -62,19 +62,20 @@ def billing_feature_label(feature: int) -> str:
 
 
 # Credits an operation is expected to use, about the p90 of what one costs. A credit is one cent.
+# Billing adds a 3% markup to LLM cost, so the estimates include it.
 # The operation sets the estimate. Callers pass the feature, since an operation can run under
 # more than one feature.
 SEER_OPERATION_ESTIMATES: dict[SeerOperation, Callable[[], int]] = {
     SeerOperation.AGENT_CHAT_MESSAGE: lambda: 40,
-    SeerOperation.AUTOFIX_ROOT_CAUSE: lambda: 75,
+    SeerOperation.AUTOFIX_ROOT_CAUSE: lambda: 80,
     SeerOperation.AUTOFIX_SOLUTION: lambda: 45,
-    SeerOperation.AUTOFIX_CODE_CHANGES: lambda: 75,
+    SeerOperation.AUTOFIX_CODE_CHANGES: lambda: 80,
     SeerOperation.AUTOFIX_OPEN_PR: lambda: 15,
-    SeerOperation.AUTOFIX_PR_ITERATION: lambda: 90,
+    SeerOperation.AUTOFIX_PR_ITERATION: lambda: 95,
     # TODO(CW-3067): Single-run estimates are guesses until we have real cost data. A run sums
     # root cause, code changes and open PR; a reply is one more turn, like a PR iteration.
-    SeerOperation.AUTOFIX_SINGLE_RUN: lambda: 165,
-    SeerOperation.AUTOFIX_SINGLE_RUN_REPLY: lambda: 90,
+    SeerOperation.AUTOFIX_SINGLE_RUN: lambda: 175,
+    SeerOperation.AUTOFIX_SINGLE_RUN_REPLY: lambda: 95,
 }
 
 

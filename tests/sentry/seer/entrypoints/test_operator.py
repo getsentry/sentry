@@ -882,7 +882,7 @@ class SeerOperatorTest(TestCase):
         estimates = [
             c.args[0].predicted_credit_usage for c in mock_check_seer_credits.call_args_list
         ]
-        assert estimates == [165, 75]
+        assert estimates == [175, 80]
 
     @patch("sentry.seer_credit.backend.check_seer_credits")
     @patch("sentry.quotas.backend.check_seer_quota", return_value=True)
