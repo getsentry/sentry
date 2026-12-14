@@ -1,5 +1,4 @@
 import type {Path} from 'react-router';
-import type {Location} from 'history';
 
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -106,16 +105,17 @@ export function createIssueLink({
   data,
   eventId,
   referrer,
-  location,
+  search,
   query,
 }: {
   data: Event | Group;
-  location: Location;
   organization: Organization;
+  search: string;
   eventId?: string;
   query?: string;
   referrer?: string;
 }): Pick<Path, 'pathname' | 'search'> {
+  const pageQuery = qs.parse(search);
   const {id, project} = data as Group;
   const {eventID: latestEventId, groupID} = data as Event;
 
@@ -131,21 +131,10 @@ export function createIssueLink({
     search: `?${qs.stringify({
       referrer: referrer || 'event-or-group-header',
       query,
-      // Add environment to the query if it was selected
-      ...(location.query.environment === undefined
-        ? {}
-        : {environment: location.query.environment}),
-      // This adds sort to the query if one was selected from the
-      // issues list page
-      ...(location.query.sort === undefined ? {} : {sort: location.query.sort}),
-      // This appends _allp to the URL parameters if they have no
-      // project selected ("all" projects included in results). This is
-      // so that when we enter the issue details page and lock them to
-      // a project, we can properly take them back to the issue list
-      // page with no project selected (and not the locked project
-      // selected)
-      ...(location.query.project === undefined ? {_allp: 1} : {}),
-      ...(project ? {project: project.id} : {}),
+      environment: pageQuery.environment,
+      sort: pageQuery.sort,
+      _allp: pageQuery.project === undefined ? 1 : undefined,
+      project: project?.id,
     })}`,
   };
 }

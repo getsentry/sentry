@@ -215,7 +215,7 @@ function IssuePreviewContent() {
         organization,
         groupId: group.id,
         action,
-        query: {referrer: ISSUE_REFERRER},
+        search: issueDetailsLocation.search,
       })
     );
   }
