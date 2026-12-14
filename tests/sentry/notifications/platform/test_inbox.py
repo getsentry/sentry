@@ -8,6 +8,7 @@ from django.db import router, transaction
 from sentry.inbox.issue import (
     ISSUE,
     ISSUE_USER_MENTIONED,
+    ISSUE_USER_PR_READY_FOR_REVIEW,
     IssueMentionedData,
     IssuePRReadyForReviewData,
 )
@@ -356,7 +357,7 @@ class InboxEmailThreadingTest(TestCase):
         )
         with self.tasks():
             create_inbox_items(
-                event_type=ISSUE_PR_READY_FOR_REVIEW,
+                event_type=ISSUE_USER_PR_READY_FOR_REVIEW,
                 subject=self.group,
                 data=IssuePRReadyForReviewData(activity_id=pr_ready.id, pr_urls=[], seer_run_id=1),
                 user_ids=[self.recipient.id],
