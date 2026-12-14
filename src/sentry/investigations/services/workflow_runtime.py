@@ -25,6 +25,11 @@ from sentry.investigations.services.highlight_query import anomaly_highlight
 from sentry.investigations.services.orchestration import (
     get_or_create_metric_workflow_notebook,
 )
+from sentry.investigations.services.workflow_activity import (
+    ConversationIdField,
+    activity_snapshots,
+    harness_activity_key,
+)
 from sentry.investigations.tasks import enqueue_work_object_update, enqueue_workflow_run_events
 from sentry.investigations.types import ANOMALY_INVESTIGATION_WORKFLOW
 from sentry.models.organization import Organization
@@ -136,9 +141,19 @@ class NodeCheckpoint(serializers.Serializer):
     organization_id = serializers.IntegerField(min_value=1)
     item_index = serializers.IntegerField(min_value=0, allow_null=True)
     explorer_run_id = serializers.IntegerField(min_value=1, allow_null=True)
+    conversation_id = ConversationIdField(required=False, allow_null=True)
     state = serializers.DictField()
     attempt = serializers.IntegerField(min_value=0)
     next_check_at = serializers.DateTimeField(allow_null=True)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs.get("conversation_id") is not None and (
+            attrs["explorer_run_id"] is not None or attrs["attempt"] == 0
+        ):
+            raise serializers.ValidationError(
+                "A conversation ID requires a positive attempt and a null Explorer run ID."
+            )
+        return attrs
 
 
 _NODE_EVENT_FIELDS = (
@@ -165,6 +180,34 @@ def _node_event_payload(
     }
 
 
+def _bind_harness_attempt(
+    node: WorkflowNodeRun, checkpoint: dict[str, Any], attempt: int
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    key = harness_activity_key(attempt)
+    binding = node.activity.get(key)
+    conversation_id = checkpoint.get("conversation_id")
+    if binding is not None:
+        if checkpoint["explorer_run_id"] is not None or conversation_id not in (
+            None,
+            binding["conversation_id"],
+        ):
+            raise serializers.ValidationError("The node attempt already has a conversation.")
+        if "conversation_id" not in checkpoint:
+            checkpoint = {
+                **checkpoint,
+                "attempt": attempt,
+                "conversation_id": binding["conversation_id"],
+            }
+        return checkpoint, node.activity
+    if conversation_id is None:
+        return checkpoint, node.activity
+    if (
+        node.checkpoint["attempt"] == attempt and node.checkpoint["explorer_run_id"] is not None
+    ) or any(entry.get("conversation_id") == conversation_id for entry in node.activity.values()):
+        raise serializers.ValidationError("The conversation conflicts with the node attempt.")
+    return checkpoint, {**node.activity, key: {"conversation_id": conversation_id}}
+
+
 def save_nodes(
     run: WorkflowRun, values: list[dict[str, Any]], *, event_version: int | None = None
 ) -> list[WorkflowRunEvent]:
@@ -177,6 +220,9 @@ def save_nodes(
             or value["organization_id"] != run.organization_id
         ):
             raise serializers.ValidationError("Wrong workflow for node.")
+        attempt = node.validated_data["attempt"]
+        if value.get("conversation_id") is not None:
+            value = {**value, "attempt": attempt}
         due = node.validated_data["next_check_at"]
         if value["status"] == "awaiting_input" and due is None and not value["state"].get("error"):
             due = timezone.now() + PAUSED_RECOVERY_INTERVAL
@@ -187,6 +233,9 @@ def save_nodes(
             uuid=node.validated_data["id"],
             defaults={"checkpoint": value, "next_check_at": due},
         )
+        value, activity = _bind_harness_attempt(saved, value, attempt)
+        activity_changed = activity != saved.activity
+        saved.activity = activity
         if not created:
             if event_version is not None and saved.checkpoint["status"] != value["status"]:
                 events.append(
@@ -199,7 +248,12 @@ def save_nodes(
                 )
             saved.checkpoint = value
             saved.next_check_at = due
-            saved.save(update_fields=("checkpoint", "next_check_at", "date_updated"))
+            fields = ["checkpoint", "next_check_at", "date_updated"]
+            if activity_changed:
+                fields.append("activity")
+            saved.save(update_fields=fields)
+        elif activity_changed:
+            saved.save(update_fields=("activity",))
     return events
 
 
@@ -595,7 +649,7 @@ def public_snapshot(run: WorkflowRun, *, activity: bool) -> dict[str, Any]:
                 "usage": state.get("usage", {}),
                 "updatedAt": row.date_updated,
                 "nextCheckAt": node["next_check_at"],
-                "attempts": list(row.activity.values()) if activity else [],
+                "attempts": activity_snapshots(row.activity) if activity else [],
                 "parent": state.get("parent_id"),
                 "item": node["item_index"],
                 "round": state.get("round"),

@@ -1,3 +1,4 @@
+from typing import Any
 from uuid import UUID
 
 from django.db import router, transaction
@@ -12,6 +13,10 @@ from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.actor_access import workflow_owner_has_project_access
+from sentry.investigations.services.workflow_activity import (
+    ConversationIdField,
+    harness_activity_key,
+)
 from sentry.investigations.services.workflow_runtime import (
     create_run,
     public_snapshot,
@@ -27,9 +32,21 @@ from sentry.viewer_context import ActorType
 
 
 class ActivityUpdate(serializers.Serializer):
-    explorer_run_id = serializers.IntegerField(min_value=1)
+    explorer_run_id = serializers.IntegerField(min_value=1, required=False)
+    conversation_id = ConversationIdField(required=False)
+    attempt = serializers.IntegerField(min_value=1, required=False)
     updatedAt = serializers.DateTimeField()
     session = serializers.DictField()
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if "explorer_run_id" in attrs:
+            if "conversation_id" not in attrs and "attempt" not in attrs:
+                return attrs
+        elif "conversation_id" in attrs and "attempt" in attrs:
+            return attrs
+        raise serializers.ValidationError(
+            "Supply an Explorer run ID or a conversation ID and attempt."
+        )
 
 
 @cell_silo_endpoint
@@ -102,7 +119,7 @@ class WorkflowStorageEndpoint(OrganizationEndpoint):
         return Response(status=204)
 
     def patch(self, request: Request, organization: Organization, key: str) -> Response:
-        # Explorer snapshots may arrive out of order during a retry.
+        # Snapshots may arrive out of order during a retry.
         with transaction.atomic(using=router.db_for_write(WorkflowNodeRun)):
             node = (
                 WorkflowNodeRun.objects.select_for_update(of=("self",))
@@ -113,15 +130,30 @@ class WorkflowStorageEndpoint(OrganizationEndpoint):
                 raise ResourceDoesNotExist
             validator = ActivityUpdate(data=request.data)
             validator.is_valid(raise_exception=True)
-            entry = request.data
-            child = str(entry["explorer_run_id"])
-            previous = node.activity.get(child)
-            if node.checkpoint.get("explorer_run_id") != int(child) and previous is None:
-                return Response(status=204)
+            update = validator.validated_data
+            entry = {key: value for key, value in request.data.items() if key != "_attempt"}
+            if "conversation_id" in update:
+                child = harness_activity_key(update["attempt"])
+                previous = node.activity.get(child, {})
+                if previous.get("conversation_id") != update["conversation_id"]:
+                    return Response(status=204)
+                entry["attempt"] = update["attempt"]
+            else:
+                explorer_run_id = update["explorer_run_id"]
+                child = str(explorer_run_id)
+                previous = node.activity.get(child, {})
+                if node.checkpoint.get("explorer_run_id") == explorer_run_id:
+                    entry["_attempt"] = node.checkpoint["attempt"]
+                elif "_attempt" in previous:
+                    entry["_attempt"] = previous["_attempt"]
+                elif not previous:
+                    return Response(status=204)
+                entry["explorer_run_id"] = explorer_run_id
+
             if (
-                previous is None
+                "updatedAt" not in previous
                 or serializers.DateTimeField().to_internal_value(previous["updatedAt"])
-                < validator.validated_data["updatedAt"]
+                < update["updatedAt"]
             ):
                 node.activity = {**node.activity, child: entry}
                 node.save(update_fields=("activity", "date_updated"))

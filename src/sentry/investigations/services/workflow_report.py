@@ -8,6 +8,10 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
+from sentry.investigations.services.workflow_activity import (
+    activity_snapshots,
+    current_activity_snapshot,
+)
 from sentry.investigations.types import (
     PARTICIPANTS_NODE,
     InvestigationParticipant,
@@ -37,12 +41,17 @@ def work_status(status: str) -> str:
 
 
 def public_activity(node_id: str, attempt: dict[str, Any]) -> list[tuple[str, dict[str, str]]]:
-    """Only display the public messages and tool labels from the current Explorer attempt."""
+    """Display the public messages and tool labels from the current attempt."""
     entries: list[tuple[str, dict[str, str]]] = []
     if not attempt:
         return entries
-    for index, block in enumerate(attempt["session"]["blocks"]):
-        prefix = f"{node_id}:{attempt['explorer_run_id']}:{block.get('id') or index}"
+    identity = (
+        f"harness:{attempt['conversation_id']}"
+        if "conversation_id" in attempt
+        else str(attempt["explorer_run_id"])
+    )
+    for index, block in enumerate(attempt["session"].get("blocks", ())):
+        prefix = f"{node_id}:{identity}:{block.get('id') or index}"
         when = block.get("timestamp") or attempt["updatedAt"]
         msg = block["message"]
         if msg.get("role") == "assistant" and msg.get("content"):
@@ -166,14 +175,26 @@ def notebook_report(notebook: Notebook, *, viewer_id: int | None = None) -> dict
     transcripts = (
         node_runs.filter(transcript_filter)
         .exclude(activity={})
-        .values_list("uuid", "checkpoint__status", "checkpoint__explorer_run_id", "activity")
+        .values_list(
+            "uuid",
+            "checkpoint__status",
+            "checkpoint__explorer_run_id",
+            "checkpoint__conversation_id",
+            "checkpoint__attempt",
+            "activity",
+        )
     )
     prompts = []
     activity = []
     history = {}
-    for node_id, node_status, explorer_id, attempts in transcripts:
+    for node_id, node_status, explorer_id, conversation_id, ordinal, attempts in transcripts:
         history[node_id] = attempts
-        attempt = attempts.get(str(explorer_id), {})
+        attempt = current_activity_snapshot(
+            attempts,
+            attempt=ordinal,
+            conversation_id=conversation_id,
+            explorer_run_id=explorer_id,
+        )
         if status == "running" and node_status == "running":
             activity.extend(public_activity(str(node_id), attempt))
         if node_status == "awaiting_input" and (
@@ -254,10 +275,8 @@ def notebook_report(notebook: Notebook, *, viewer_id: int | None = None) -> dict
             continue
         output = row["output"] or {}
         report["summary"] = output.get("summary")
-        for attempt in sorted(
-            history.get(row["uuid"], {}).values(), key=lambda entry: entry["explorer_run_id"]
-        ):
-            for block in attempt["session"]["blocks"]:
+        for attempt in activity_snapshots(history.get(row["uuid"], {}), order_by_attempt=True):
+            for block in attempt["session"].get("blocks", ()):
                 msg = block["message"]
                 if msg.get("role") == "assistant" and msg.get("content"):
                     report["activity"].append(msg["content"])

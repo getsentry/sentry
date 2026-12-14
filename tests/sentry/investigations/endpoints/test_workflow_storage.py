@@ -583,6 +583,203 @@ class WorkflowStorageTest(APITestCase):
         handle_workflow_run_events(run.id)
         assert list(run.events.order_by("id").values_list("handled_at", flat=True)) == handled
 
+    def test_harness_conversation_checkpoint_round_trip(self) -> None:
+        self.leaf.update(explorer_run_id=None, conversation_id="conv_initial")
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        assert self.client.get(self.url, **self.system).data["nodes"] == [self.leaf]
+
+        retry = {**self.leaf, "attempt": 2, "conversation_id": "conv_retry"}
+        update = {"version": 1, "run": {}, "nodes": [retry]}
+        assert self.client.put(self.url, update, format="json", **self.system).status_code == 204
+        assert self.client.get(self.url, **self.system).data["nodes"] == [retry]
+
+        without_conversation = {
+            key: value for key, value in retry.items() if key != "conversation_id"
+        }
+        update = {"version": 2, "run": {}, "nodes": [without_conversation]}
+        assert self.client.put(self.url, update, format="json", **self.system).status_code == 204
+        assert self.client.get(self.url, **self.system).data["nodes"] == [retry]
+
+    def test_checkpoint_rejects_conflicting_conversation_bindings(self) -> None:
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 200
+        )
+        assert self.client.get(self.url, **self.system).data["nodes"] == [self.leaf]
+
+        for invalid in (
+            {**self.leaf, "conversation_id": "both"},
+            {**self.leaf, "explorer_run_id": None, "conversation_id": "same_attempt"},
+            {**self.leaf, "explorer_run_id": None, "conversation_id": "zero", "attempt": 0},
+            {**self.leaf, "explorer_run_id": None, "conversation_id": 123, "attempt": 2},
+        ):
+            update = {"version": 1, "run": {}, "nodes": [invalid]}
+            assert (
+                self.client.put(self.url, update, format="json", **self.system).status_code == 400
+            )
+
+        harness = {**self.leaf, "explorer_run_id": None, "conversation_id": "conv_a", "attempt": 2}
+        update = {"version": 1, "run": {}, "nodes": [harness]}
+        assert self.client.put(self.url, update, format="json", **self.system).status_code == 204
+        update["version"] = 2
+        assert self.client.put(self.url, update, format="json", **self.system).status_code == 204
+
+        for invalid in (
+            {**harness, "conversation_id": "conv_b"},
+            {**harness, "attempt": 3},
+        ):
+            update = {"version": 3, "run": {}, "nodes": [invalid]}
+            assert (
+                self.client.put(self.url, update, format="json", **self.system).status_code == 400
+            )
+        assert self.client.get(self.url, **self.system).data["nodes"] == [harness]
+
+    def test_rollback_discards_harness_attempt_binding(self) -> None:
+        self.leaf.update(explorer_run_id=None, conversation_id="conv_initial")
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 200
+        )
+
+        retry = {**self.leaf, "attempt": 2, "conversation_id": "conv_retry"}
+        invalid = {**retry, "id": str(uuid4()), "workflow_run_id": str(uuid4())}
+        update = {"version": 1, "run": {}, "nodes": [retry, invalid]}
+        assert self.client.put(self.url, update, format="json", **self.system).status_code == 400
+
+        saved = WorkflowNodeRun.objects.get(uuid=self.node)
+        assert saved.checkpoint == self.leaf
+        assert saved.activity == {"harness:1": {"conversation_id": "conv_initial"}}
+
+    def test_harness_activity_accepts_a_late_first_snapshot(self) -> None:
+        self.leaf.update(explorer_run_id=None, conversation_id="conv_first")
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 200
+        )
+        retry = {**self.leaf, "conversation_id": "conv_second", "attempt": 2}
+        update = {"version": 1, "run": {}, "nodes": [retry]}
+        assert self.client.put(self.url, update, format="json", **self.system).status_code == 204
+
+        node_url = reverse(self.endpoint, args=[self.organization.slug, self.node])
+        late = {
+            "conversation_id": "conv_first",
+            "attempt": 1,
+            "updatedAt": "2026-01-02T00:00:00Z",
+            "session": {"blocks": [{"message": {"role": "assistant", "content": "Late"}}]},
+        }
+        current = {**late, "conversation_id": "conv_second", "attempt": 2}
+        for activity in (
+            current,
+            late,
+            {**late, "session": {"blocks": []}},
+            {**late, "updatedAt": "2026-01-01T00:00:00Z", "session": {"blocks": []}},
+            {**late, "conversation_id": "conv_unknown"},
+            {**late, "attempt": 2},
+        ):
+            response = self.client.patch(node_url, activity, format="json", **self.system)
+            assert response.status_code == 204, response.data
+        for invalid in (
+            {**late, "explorer_run_id": 100},
+            {key: value for key, value in late.items() if key != "attempt"},
+            {**late, "attempt": 0},
+            {**late, "conversation_id": 123},
+        ):
+            assert (
+                self.client.patch(node_url, invalid, format="json", **self.system).status_code
+                == 400
+            )
+
+        other = self.create_organization()
+        other_context = encode_viewer_context(
+            ViewerContext(actor=Actor(type=ActorType.SYSTEM), organization_id=other.id)
+        )
+        other_url = reverse(self.endpoint, args=[other.slug, self.node])
+        assert (
+            self.client.patch(
+                other_url, late, format="json", HTTP_X_VIEWER_CONTEXT=other_context
+            ).status_code
+            == 404
+        )
+
+        saved = WorkflowNodeRun.objects.get(uuid=self.node)
+        assert saved.activity == {"harness:1": late, "harness:2": current}
+
+    def test_harness_report_projects_only_the_current_attempt(self) -> None:
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 200
+        )
+        notebook = WorkflowRun.objects.get(uuid=self.run_id).checkpoint["notebook_id"]
+        node = WorkflowNodeRun.objects.get(uuid=self.node)
+        legacy = {
+            "explorer_run_id": 100,
+            "updatedAt": "2026-01-04T00:00:00Z",
+            "session": {
+                "blocks": [{"message": {"role": "assistant", "content": "Explorer history"}}],
+                "pendingInput": {"id": "old_question", "prompt": "Old question"},
+            },
+        }
+        node.update(activity={"100": legacy})
+        public_url = reverse(
+            "sentry-api-0-organization-investigation-workflow-run",
+            args=[self.organization.slug, self.run_id],
+        )
+        node_url = reverse(self.endpoint, args=[self.organization.slug, self.node])
+        harness = {
+            **self.leaf,
+            "attempt": 2,
+            "explorer_run_id": None,
+            "conversation_id": "conv_scan",
+        }
+        self.login_as(self.user)
+
+        def report() -> dict[str, Any]:
+            return self.client.get(
+                f"/api/0/organizations/{self.organization.slug}/notebooks/{notebook}/"
+            ).data["workflowReport"]
+
+        update = {"version": 1, "run": {}, "nodes": [{**harness, "status": "awaiting_input"}]}
+        assert self.client.put(self.url, update, format="json", **self.system).status_code == 204
+        snapshot = self.client.get(public_url, {"activity": 1}).data["nodes"][0]
+        assert snapshot["child"] is None
+        assert snapshot["attempts"] == [legacy]
+        waiting = report()
+        assert waiting["pendingInputs"] == []
+        assert waiting["currentActivity"] == []
+        assert waiting["activity"] == ["Explorer history"]
+
+        activity = {
+            "conversation_id": "conv_scan",
+            "attempt": 2,
+            "updatedAt": "2026-01-01T00:00:00Z",
+            "session": {
+                "blocks": [
+                    {"id": "step", "message": {"role": "assistant", "content": "Harness activity"}}
+                ],
+                "pendingInput": {"id": "new_question", "prompt": "New question"},
+            },
+        }
+        assert (
+            self.client.patch(node_url, activity, format="json", **self.system).status_code == 204
+        )
+        assert report()["pendingInputs"] == [
+            {"nodeId": self.node, "id": "new_question", "prompt": "New question"}
+        ]
+
+        update = {"version": 2, "run": {}, "nodes": [harness]}
+        assert self.client.put(self.url, update, format="json", **self.system).status_code == 204
+        live = report()
+        assert live["activity"] == ["Explorer history", "Harness activity"]
+        assert live["currentActivity"] == [
+            {
+                "id": f"{self.node}:harness:conv_scan:step",
+                "kind": "thought",
+                "text": "Harness activity",
+            }
+        ]
+        assert report()["currentActivity"] == live["currentActivity"]
+
     def test_rollback_discards_checkpoint_events_and_wakeup(self) -> None:
         assert (
             self.client.post(self.url, self.payload, format="json", **self.system).status_code
