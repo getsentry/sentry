@@ -117,6 +117,16 @@ export async function generateClient(input, output) {
   }
 }
 
+/**
+ * Write only the TypeScript types and the SDK into `output`, with the same
+ * options as the client `generateClient` writes. For builds that need the
+ * types of a spec, not a package around them.
+ */
+export async function generateTypes(input, output) {
+  const { createClient } = await import("@hey-api/openapi-ts");
+  await createClient({ input, output, plugins: PLUGIN_GROUPS.client, logs: { level: "warn" } });
+}
+
 if (workerData?.heyApi) {
   const { input, output, group } = workerData.heyApi;
   const { createClient } = await import("@hey-api/openapi-ts");

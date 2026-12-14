@@ -21,19 +21,21 @@ const property = (name, type) =>
     type,
   );
 
-export function emit() {
-  const operations = parseSdkOperations(readFileSync(srcPath("sdk.gen.ts"), "utf8"));
-  const declared = new Set(
-    parse("types.gen.ts").source.statements
-      .filter((statement) => ts.isTypeAliasDeclaration(statement))
-      .map((statement) => statement.name.text),
-  );
-
-  const imports = new Set();
-  const use = (name) => {
-    if (!declared.has(name)) return undefined;
-    imports.add(name);
-    return factory.createTypeReferenceNode(name);
+/**
+ * Build the route map interface `name` from the SDK's operations and the names
+ * of the type aliases in types.gen.ts.
+ * @param {{functionName: string, dataType: string, method: string, path: string}[]} operations
+ * @param {Set<string>} declared The type aliases types.gen.ts declares.
+ * @param {string} name The interface's name.
+ * @param {string[]} docs The lines of its doc comment.
+ * @returns {{declaration: ts.InterfaceDeclaration, typeNames: string[], paths: number}}
+ */
+export function routeMapInterface(operations, declared, name, docs) {
+  const typeNames = new Set();
+  const use = (typeName) => {
+    if (!declared.has(typeName)) return undefined;
+    typeNames.add(typeName);
+    return factory.createTypeReferenceNode(typeName);
   };
 
   /** Each path's methods, in SDK order. */
@@ -56,23 +58,40 @@ export function emit() {
     routes.get(path).push(property(method, entry));
   }
 
-  const routeMap = ts.addSyntheticLeadingComment(
+  const declaration = ts.addSyntheticLeadingComment(
     factory.createInterfaceDeclaration(
       [factory.createModifier(ts.SyntaxKind.ExportKeyword)],
-      "ApiRoutes",
+      name,
       undefined,
       undefined,
       [...routes].map(([path, methods]) => property(path, factory.createTypeLiteralNode(methods))),
     ),
     ts.SyntaxKind.MultiLineCommentTrivia,
-    [
-      "*",
-      " * Every operation by canonical path (relative to `API_BASE_PATH`) and HTTP",
-      " * method: its function name, request `data`, and status-keyed `responses`",
-      " * and `errors`. Type-only, so importing it adds no runtime code.",
-      " ",
-    ].join("\n"),
+    ["*", ...docs.map((line) => ` * ${line}`), " "].join("\n"),
     true,
+  );
+  return { declaration, typeNames: [...typeNames].sort(), paths: routes.size };
+}
+
+/** The type aliases a parsed types.gen.ts declares. */
+export const declaredTypes = (source) =>
+  new Set(
+    source.statements
+      .filter((statement) => ts.isTypeAliasDeclaration(statement))
+      .map((statement) => statement.name.text),
+  );
+
+export function emit() {
+  const operations = parseSdkOperations(readFileSync(srcPath("sdk.gen.ts"), "utf8"));
+  const { declaration, typeNames, paths } = routeMapInterface(
+    operations,
+    declaredTypes(parse("types.gen.ts").source),
+    "ApiRoutes",
+    [
+      "Every operation by canonical path (relative to `API_BASE_PATH`) and HTTP",
+      "method: its function name, request `data`, and status-keyed `responses`",
+      "and `errors`. Type-only, so importing it adds no runtime code.",
+    ],
   );
 
   writeSource("api-routes.gen.ts", [
@@ -82,13 +101,13 @@ export function emit() {
         true,
         undefined,
         factory.createNamedImports(
-          [...imports].sort().map((name) =>
+          typeNames.map((name) =>
             factory.createImportSpecifier(false, undefined, factory.createIdentifier(name))),
         ),
       ),
       factory.createStringLiteral("./types.gen.ts"),
     ),
-    routeMap,
+    declaration,
   ]);
-  console.log(`generate-api-routes: ${operations.length} operations on ${routes.size} paths`);
+  console.log(`generate-api-routes: ${operations.length} operations on ${paths} paths`);
 }
