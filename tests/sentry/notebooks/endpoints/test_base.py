@@ -6,11 +6,15 @@ from uuid import uuid4
 
 from django.test import override_settings
 from django.urls import reverse
+from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from sentry.investigations.models import InvestigationOrchestrationCommand
 from sentry.notebooks.models import Notebook, NotebookBlock, NotebookProject, NotebookStatus
 from sentry.seer import agent_token
+from sentry.seer.endpoints.utils import ResolvedSeerRun, resolve_seer_run
+from sentry.seer.models.run import SeerRun, SeerRunType
+from sentry.seer.runs_search import queryset_for_query
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.notebook_producer_sources import register_example_source_type
@@ -180,6 +184,81 @@ class NotebookWriterTest(APITestCase):
         assert newer.data["writerRunUuid"] != receipt.data["writerRunUuid"]
         assert agent.get(url).data["writerRunUuid"] == newer.data["writerRunUuid"]
         assert system.put(writer_url, body).status_code == 409
+
+    def test_harness_registration_requires_the_current_checkpoint(self) -> None:
+        run = self.create_workflow_run(self.organization, self.user)
+        node = self.create_workflow_node_run(run, "notebook/write", {}, status="running")
+        self.create_notebook_workflow_run(self.notebook, run)
+        writer_url = self.url(
+            "sentry-api-0-organization-notebook-workflow-writer", workflow_run_id=run.uuid
+        )
+        body = {
+            "conversationId": "conv_writer",
+            "nodeRunId": str(node.uuid),
+            "attempt": 1,
+            "userId": self.user.id,
+        }
+        actor = Actor(type=ActorType.SYSTEM)
+        system = self.viewer_client(actor, self.organization.id)
+        assert system.put(writer_url, body).status_code == 409
+        node.update(checkpoint={**node.checkpoint, "conversation_id": "conv_writer"})
+        assert self.agent_client().put(writer_url, body).status_code in (401, 403)
+
+        other = self.create_organization()
+        other_client = self.viewer_client(actor, other.id)
+        assert other_client.put(writer_url, body).status_code == 403
+        assert system.put(writer_url, {**body, "seerRunStateId": 321}).status_code == 400
+        assert system.put(writer_url, {**body, "attempt": 0}).status_code == 400
+        assert system.put(writer_url, {**body, "conversationId": 321}).status_code == 400
+        for invalid in (
+            {**body, "attempt": 2},
+            {**body, "nodeRunId": str(uuid4())},
+            {**body, "conversationId": "conv_unbound"},
+        ):
+            assert system.put(writer_url, invalid).status_code == 409
+        assert not SeerRun.objects.filter(type=SeerRunType.HARNESS_NOTEBOOK_WRITER).exists()
+
+        receipt = system.put(writer_url, body)
+        assert receipt.status_code == 200, receipt.data
+        assert system.put(writer_url, body).data == receipt.data
+        writer = SeerRun.objects.get(
+            organization=self.organization, harness_conversation_id="conv_writer"
+        )
+        assert str(writer.uuid) == receipt.data["writerRunUuid"]
+        assert writer.seer_run_state_id is None
+        assert (
+            not queryset_for_query("", self.organization, self.user.id)
+            .filter(pk=writer.pk)
+            .exists()
+        )
+        resolved = resolve_seer_run(str(writer.uuid), self.organization)
+        assert isinstance(resolved, Response) and resolved.status_code == 404
+        explorer = self.create_seer_run(self.organization, seer_run_state_id=321)
+        legacy = resolve_seer_run(321, self.organization)
+        assert isinstance(legacy, ResolvedSeerRun) and legacy.uuid == str(explorer.uuid)
+
+        next_run = self.create_workflow_run(self.organization, self.user)
+        next_node = self.create_workflow_node_run(next_run, "notebook/write", {}, status="running")
+        next_node.update(checkpoint={**next_node.checkpoint, "conversation_id": "conv_writer"})
+        self.create_notebook_workflow_run(self.notebook, next_run)
+        next_url = self.url(
+            "sentry-api-0-organization-notebook-workflow-writer", workflow_run_id=next_run.uuid
+        )
+        assert system.put(next_url, {**body, "nodeRunId": str(next_node.uuid)}).status_code == 409
+
+        other_notebook = self.create_notebook(organization=other, created_by=self.user)
+        other_run = self.create_workflow_run(other, self.user)
+        other_node = self.create_workflow_node_run(
+            other_run, "notebook/write", {}, status="running"
+        )
+        other_node.update(checkpoint={**other_node.checkpoint, "conversation_id": "conv_writer"})
+        self.create_notebook_workflow_run(other_notebook, other_run)
+        other_url = reverse(
+            "sentry-api-0-organization-notebook-workflow-writer", args=[other.slug, other_run.uuid]
+        )
+        other_receipt = other_client.put(other_url, {**body, "nodeRunId": str(other_node.uuid)})
+        assert other_receipt.status_code == 200, other_receipt.data
+        assert other_receipt.data["writerRunUuid"] != receipt.data["writerRunUuid"]
 
     def test_destination_must_cover_evidence_even_after_binding(self) -> None:
         other = self.create_project(organization=self.organization)

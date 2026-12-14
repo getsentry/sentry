@@ -19,6 +19,7 @@ class SeerRunType(models.TextChoices):
     ASSISTED_QUERY = "assisted_query"
     FEATURE_RUN = "feature_run"
     INVESTIGATION = "investigation"
+    HARNESS_NOTEBOOK_WRITER = "harness_notebook_writer"
 
 
 class SeerRunMirrorStatus(models.TextChoices):
@@ -40,9 +41,8 @@ class SeerRunMilestoneType(models.TextChoices):
 @cell_silo_model
 class SeerRun(DefaultFieldsModel):
     """
-    Sentry-side mirror of Seer's DbRunState. One row per run regardless of
-    type. Conversation content (DbRunState.value JSON) intentionally stays in
-    Seer and is not mirrored here.
+    Sentry-side identity for a Seer run or a registered harness notebook writer.
+    Seer stores the conversation content.
     """
 
     __relocation_scope__ = RelocationScope.Excluded
@@ -59,6 +59,7 @@ class SeerRun(DefaultFieldsModel):
     # FK value from Seer's DbRunState.id.
     # Nullable to support outbox writing
     seer_run_state_id = BoundedBigIntegerField(null=True, unique=True)
+    harness_conversation_id = models.CharField(max_length=255, null=True)
 
     type = models.CharField(max_length=256, choices=SeerRunType.choices)
     mirror_status = models.CharField(
@@ -82,6 +83,13 @@ class SeerRun(DefaultFieldsModel):
     class Meta:
         app_label = "seer"
         db_table = "seer_seerrun"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("organization", "harness_conversation_id"),
+                condition=models.Q(harness_conversation_id__isnull=False),
+                name="seer_unique_harness_conversation",
+            ),
+        ]
         indexes = [
             # Per-org recency queries (listing, activity feeds).
             models.Index(fields=["organization", "-last_triggered_at"]),

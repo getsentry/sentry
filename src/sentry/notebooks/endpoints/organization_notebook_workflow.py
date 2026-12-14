@@ -24,7 +24,11 @@ from sentry.notebooks.endpoints.base import (
     require_notebook_writer,
     require_project_access,
 )
-from sentry.notebooks.endpoints.validators.base import StrictCamelSnakeValidator
+from sentry.notebooks.endpoints.validators.base import (
+    StrictCamelSnakeValidator,
+    WorkflowWriterMutationValidator,
+    WriterConversationIdField,
+)
 from sentry.notebooks.models import Notebook, NotebookBlock, NotebookWorkflowRun
 from sentry.notebooks.services import NotebookValidationError
 from sentry.notebooks.services.notebooks import _validate_project_ids, validate_evidence_scope
@@ -100,10 +104,7 @@ def _authorized_destination(
     return destination
 
 
-class SummaryWrite(StrictCamelSnakeValidator[None]):
-    writer_run_id = serializers.IntegerField(
-        min_value=1, max_value=2**63 - 1, help_text="Registered Seer writer attempt."
-    )
+class SummaryWrite(WorkflowWriterMutationValidator):
     block_id = serializers.IntegerField(min_value=1, help_text="ID of the saved embed block.")
     version = serializers.IntegerField(
         min_value=1, help_text="Version of the block used to generate the finding."
@@ -145,12 +146,7 @@ class StepsWrite(StrictCamelSnakeValidator[None]):
     )
 
 
-class FinalizerWrite(StrictCamelSnakeValidator[None]):
-    writer_run_id = serializers.IntegerField(
-        min_value=1,
-        max_value=2**63 - 1,
-        help_text="Writer attempt that completed this notebook revision.",
-    )
+class FinalizerWrite(WorkflowWriterMutationValidator):
     revision = serializers.RegexField(
         "^[a-f0-9]{64}$", help_text="Content revision returned by the final notebook read."
     )
@@ -162,6 +158,7 @@ class FinalizerWrite(StrictCamelSnakeValidator[None]):
     )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        attrs = super().validate(attrs)
         result_type = MetadataWrite if attrs["section"] == "metadata" else StepsWrite
         try:
             result = _validate_payload(result_type, attrs["result"], context=self.context)
@@ -345,13 +342,33 @@ class WriterRunWrite(StrictCamelSnakeValidator[None]):
     seer_run_state_id = serializers.IntegerField(
         min_value=1,
         max_value=2**63 - 1,
+        required=False,
         help_text="The Explorer run state ID of the notebook writer.",
+    )
+    conversation_id = WriterConversationIdField(
+        required=False, help_text="The harness conversation ID of the notebook writer."
+    )
+    node_run_id = serializers.UUIDField(required=False, help_text="The notebook writer node run.")
+    attempt = serializers.IntegerField(
+        min_value=1, required=False, help_text="The writer node attempt."
     )
     user_id = serializers.IntegerField(
         min_value=1,
         allow_null=True,
         help_text="The Sentry user who started the writer, or null for a service account.",
     )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        harness_fields = {"conversation_id", "node_run_id", "attempt"}
+        supplied = harness_fields.intersection(attrs)
+        if "seer_run_state_id" in attrs:
+            if not supplied:
+                return attrs
+        elif supplied == harness_fields:
+            return attrs
+        raise serializers.ValidationError(
+            {"detail": "Send seerRunStateId or conversationId, nodeRunId, and attempt."}
+        )
 
 
 class RegisteredNotebookWriter(TypedDict):
@@ -377,7 +394,7 @@ class OrganizationNotebookWorkflowWriterEndpoint(OrganizationNotebooksBaseEndpoi
         },
     )
     def put(self, request: Request, organization: Organization, workflow_run_id: UUID) -> Response:
-        """Attach the authenticated worker's Explorer run to an existing workflow notebook."""
+        """Attach the authenticated worker's current writer to a workflow notebook."""
         try:
             writer = link_writer_run(
                 organization, workflow_run_id, **_validate_payload(WriterRunWrite, request.data)

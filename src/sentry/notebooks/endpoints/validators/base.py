@@ -59,6 +59,43 @@ class StrictCamelSnakeValidator(serializers.Serializer[InstanceT]):
         return super().to_internal_value(data)
 
 
+class WriterConversationIdField(serializers.CharField):
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(max_length=255, trim_whitespace=False, **kwargs)
+
+    def to_internal_value(self, data: object) -> str:
+        if not isinstance(data, str):
+            self.fail("invalid")
+        if not data.strip():
+            self.fail("blank")
+        return super().to_internal_value(data)
+
+
+def normalize_workflow_writer(attrs: dict[str, Any]) -> dict[str, Any]:
+    numeric = "writer_run_id" in attrs
+    conversation = "writer_conversation_id" in attrs
+    if numeric == conversation:
+        raise serializers.ValidationError({"detail": "Send writerRunId or writerConversationId."})
+    if conversation:
+        attrs["writer_run_id"] = attrs.pop("writer_conversation_id")
+    return attrs
+
+
+class WorkflowWriterMutationValidator(StrictCamelSnakeValidator[None]):
+    writer_run_id = serializers.IntegerField(
+        min_value=1,
+        max_value=2**63 - 1,
+        required=False,
+        help_text="Registered Explorer writer for the workflow.",
+    )
+    writer_conversation_id = WriterConversationIdField(
+        required=False, help_text="Registered harness writer for the workflow."
+    )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        return normalize_workflow_writer(attrs)
+
+
 class NotebookVersionValidator(StrictCamelSnakeValidator[InstanceT]):
     notebook_version = serializers.IntegerField(
         min_value=1,

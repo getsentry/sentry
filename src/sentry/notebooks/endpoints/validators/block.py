@@ -16,6 +16,8 @@ from sentry.notebooks.contracts import (
 from sentry.notebooks.endpoints.validators.base import (
     NotebookVersionValidator,
     StrictCamelSnakeValidator,
+    WriterConversationIdField,
+    normalize_workflow_writer,
 )
 from sentry.notebooks.models import Notebook, NotebookBlock, NotebookBlockKind
 from sentry.notebooks.services.notebooks import create_block
@@ -164,6 +166,9 @@ class BlockCreateValidator(NotebookVersionValidator[tuple[NotebookBlock, bool]])
         min_value=1,
         help_text="Registered Seer writer attempt, required for workflow writes.",
     )
+    writer_conversation_id = WriterConversationIdField(
+        required=False, help_text="Registered harness writer, required for harness workflow writes."
+    )
     block_version = serializers.IntegerField(
         min_value=1,
         required=False,
@@ -222,6 +227,7 @@ class BlockCreateValidator(NotebookVersionValidator[tuple[NotebookBlock, bool]])
         if "workflow_run_id" in attrs:
             if not self.context["producer_writer"]:
                 raise PermissionDenied
+            attrs = normalize_workflow_writer(attrs)
             required = {"workflow_run_id", "writer_run_id", "key", "revision", "kind"}
             kind = attrs["kind"]
             fields = required | (
@@ -233,7 +239,7 @@ class BlockCreateValidator(NotebookVersionValidator[tuple[NotebookBlock, bool]])
             ):
                 raise serializers.ValidationError(
                     {
-                        "detail": "Send writerRunId, key, revision and either text content or an embed and source."
+                        "detail": "Send a writer ID, key, revision and either text content or an embed and source."
                     }
                 )
             prefix = workflow_block_key(attrs["workflow_run_id"], "")
@@ -259,9 +265,14 @@ class BlockCreateValidator(NotebookVersionValidator[tuple[NotebookBlock, bool]])
                     ),
                 )
             return attrs
-        if {"embed", "embed_source", "block_version", "writer_run_id"}.intersection(attrs) or attrs[
-            "kind"
-        ] == NotebookBlockKind.EMBED:
+        workflow_fields = {
+            "embed",
+            "embed_source",
+            "block_version",
+            "writer_run_id",
+            "writer_conversation_id",
+        }
+        if workflow_fields.intersection(attrs) or attrs["kind"] == NotebookBlockKind.EMBED:
             raise serializers.ValidationError(
                 {"workflowRunId": "Open a workflow notebook before writing embeds."}
             )
@@ -398,16 +409,19 @@ class BlockDeleteValidator(NotebookVersionValidator):
         min_value=1,
         help_text="Registered Seer writer attempt.",
     )
+    writer_conversation_id = WriterConversationIdField(
+        required=False, help_text="Registered harness writer for a workflow removal."
+    )
     version = serializers.IntegerField(
         min_value=1,
         help_text="Current block version from the latest block response. Stale versions return 409.",
     )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        if ("workflow_run_id" in attrs) != ("writer_run_id" in attrs):
-            raise serializers.ValidationError(
-                {"detail": "Send workflowRunId and writerRunId together."}
-            )
+        if "workflow_run_id" in attrs:
+            return normalize_workflow_writer(attrs)
+        if {"writer_run_id", "writer_conversation_id"}.intersection(attrs):
+            raise serializers.ValidationError({"detail": "Send workflowRunId with the writer ID."})
         return attrs
 
 

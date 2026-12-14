@@ -13,6 +13,7 @@ from rest_framework import serializers
 from sentry.api.exceptions import ConflictError
 from sentry.api.helpers.creator import CreatorReference
 from sentry.constants import ObjectStatus
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.notebooks.models import (
@@ -138,8 +139,30 @@ def latest_workflow_binding(notebook: Notebook) -> NotebookWorkflowRun | None:
     )
 
 
+def lock_workflow_writer_node(notebook: Notebook, run_id: UUID) -> WorkflowNodeRun | None:
+    """Read the writer checkpoint under the notebook and workflow locks."""
+    run = WorkflowRun.objects.select_for_update().get_or_none(
+        organization_id=notebook.organization_id, uuid=run_id
+    )
+    if run is None:
+        return None
+    return (
+        WorkflowNodeRun.objects.select_for_update()
+        .filter(run=run, checkpoint__node_id="notebook/write")
+        .get_or_none()
+    )
+
+
+def writer_provenance(run_id: UUID, node: WorkflowNodeRun) -> dict[str, str | int]:
+    return {
+        "workflow_run_id": str(run_id),
+        "node_run_id": str(node.uuid),
+        "attempt": node.checkpoint["attempt"],
+    }
+
+
 def require_workflow_writer(
-    notebook: Notebook, run_id: UUID, writer_run_id: int
+    notebook: Notebook, run_id: UUID, writer_run_id: int | str
 ) -> NotebookWorkflowRun:
     """Fence a mutation against writer replacement while the caller holds the notebook lock."""
     binding = latest_workflow_binding(notebook)
@@ -147,8 +170,24 @@ def require_workflow_writer(
         raise serializers.ValidationError({"workflowRunId": "Open this notebook first."})
     if binding.run_id != run_id:
         raise NotebookWriterConflict("Another workflow owns this notebook.")
-    if not binding.writer_run or binding.writer_run.seer_run_state_id != writer_run_id:
+    writer = binding.writer_run
+    if writer is None or writer.organization_id != notebook.organization_id:
         raise NotebookWriterConflict("This writer is not the registered notebook writer.")
+    node = lock_workflow_writer_node(notebook, run_id)
+    if isinstance(writer_run_id, str):
+        current = (
+            writer.harness_conversation_id == writer_run_id
+            and node is not None
+            and node.checkpoint.get("conversation_id") == writer_run_id
+            and node.checkpoint["status"] in ("running", "awaiting_input", "succeeded")
+            and writer.extras.get("notebook_writer") == writer_provenance(run_id, node)
+        )
+    else:
+        current = writer.seer_run_state_id == writer_run_id and (
+            node is None or node.checkpoint.get("explorer_run_id") == writer_run_id
+        )
+    if not current:
+        raise NotebookWriterConflict("This writer is not the current notebook writer.")
     return binding
 
 
@@ -475,7 +514,7 @@ def delete_block(
     expected_notebook_version: int,
     expected_block_version: int,
     workflow_run_id: UUID | None = None,
-    writer_run_id: int | None = None,
+    writer_run_id: int | str | None = None,
 ) -> None:
     with transaction.atomic(using=router.db_for_write(Notebook)):
         notebook = lock_notebook(block.notebook, expected_notebook_version)

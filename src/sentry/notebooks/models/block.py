@@ -87,6 +87,9 @@ class NotebookBlock(DefaultFieldsModel):
     producer_revision = BoundedPositiveIntegerField(null=True)
     # Not a foreign key: Seer can start runs for a block that Sentry never sees.
     producing_seer_run_id = BoundedBigIntegerField(null=True)
+    producing_writer_run = FlexibleForeignKey(
+        "seer.SeerRun", null=True, on_delete=models.SET_NULL, related_name="+"
+    )
 
     # Soft delete keeps execution history and comment targets.
     deleted_at = models.DateTimeField(null=True)

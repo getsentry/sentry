@@ -16,7 +16,7 @@ from sentry.issues.action_log.request import resolve_action_source
 from sentry.issues.action_log.types import ActionSource
 from sentry.seer.autofix.constants import AUTOFIX_RUN_SCOPES, PUBLISH_SCOPES
 from sentry.seer.credits import SeerCreditDenialReason
-from sentry.seer.models.run import SeerAgentRun, SeerRun, SeerRunMirrorStatus
+from sentry.seer.models.run import SeerAgentRun, SeerRun, SeerRunMirrorStatus, SeerRunType
 from sentry.utils.numbers import validate_bigint
 from sentry.viewer_context import get_viewer_context
 
@@ -163,8 +163,10 @@ def resolve_seer_run(
     (still mirroring) or 422 (mirror failed).
     """
     checked = user_id is not None or access is not None
-    runs = SeerRun.objects.filter(organization=organization).select_related(
-        "agent__group__project", "agent__project"
+    runs = (
+        SeerRun.objects.filter(organization=organization)
+        .exclude(type=SeerRunType.HARNESS_NOTEBOOK_WRITER)
+        .select_related("agent__group__project", "agent__project")
     )
     try:
         seer_run_state_id = int(run_id)

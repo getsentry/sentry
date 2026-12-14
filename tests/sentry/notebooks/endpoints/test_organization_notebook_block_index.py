@@ -1,15 +1,21 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from threading import Event
 from typing import Any
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
+import pytest
+from django.db import close_old_connections, connections, router, transaction
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.response import Response
 
 from sentry.db.models.fields.bounded import BoundedPositiveIntegerField
+from sentry.investigations.models import WorkflowRun
+from sentry.investigations.services.workflow_runtime import update_checkpoint
 from sentry.notebooks.contracts import MAX_MARKDOWN_CHARS
 from sentry.notebooks.models import (
     Notebook,
@@ -19,12 +25,14 @@ from sentry.notebooks.models import (
     NotebookProject,
     NotebookStatus,
 )
+from sentry.notebooks.services.notebooks import NotebookWriterConflict
 from sentry.notebooks.services.producer_writes import MAX_REVISION_STEP
-from sentry.notebooks.services.workflow import link_writer_run
+from sentry.notebooks.services.workflow import link_writer_run, write_workflow_block
 from sentry.seer import agent_token
-from sentry.testutils.cases import APITestCase
+from sentry.testutils.cases import APITestCase, TransactionTestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.notebook_producer_sources import register_example_source_type
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 FEATURE = "organizations:investigations"
@@ -512,6 +520,171 @@ class NotebookProducerBlockTest(APITestCase):
         assert posted.status_code == 201
         assert self.notebook.blocks.get(pk=posted.data["id"]).producing_seer_run_id == 92
 
+    def test_harness_writer_mutations_and_execution_attribution(self) -> None:
+        run = self.create_workflow_run(self.organization, self.user)
+        node = self.create_workflow_node_run(run, "notebook/write", {}, status="running")
+        node.update(checkpoint={**node.checkpoint, "conversation_id": "conv_one"})
+        url = self.bind_workflow(run.uuid)
+        author = {"workflowRunId": str(run.uuid), "writerConversationId": "conv_one"}
+        writer_uuid = link_writer_run(
+            self.organization,
+            run.uuid,
+            conversation_id="conv_one",
+            node_run_id=node.uuid,
+            attempt=1,
+        )
+
+        body = {
+            **author,
+            "key": "evidence",
+            "revision": 1,
+            "kind": "embed",
+            "embed": {"name": "issue", "body": {"id": "123", "shortId": "TEST-123"}},
+            "embedSource": "issue TEST-123",
+        }
+        saved = self.client.post(self.url, body)
+        assert saved.status_code == 201, saved.data
+        block = self.notebook.blocks.get(pk=saved.data["id"])
+        original_execution = block.executions.get()
+        assert block.producing_seer_run_id is None
+        assert block.producing_writer_run is not None
+        assert block.producing_writer_run.uuid == writer_uuid
+        assert original_execution.seer_run_id == block.producing_writer_run_id
+        assert original_execution.status == NotebookBlockExecutionStatus.COMPLETED
+        assert original_execution.result == {"embed": body["embed"]}
+
+        summary = {
+            "writerConversationId": "conv_one",
+            "blockId": saved.data["id"],
+            "version": saved.data["version"],
+            "finding": "The issue recurred.",
+        }
+        assert self.client.patch(url, summary).status_code == 200
+        node.update(checkpoint={**node.checkpoint, "status": "succeeded"})
+        finalizer = {
+            "writerConversationId": "conv_one",
+            "revision": self.client.get(url).data["revision"],
+            "section": "nextSteps",
+            "result": {"suggestions": []},
+        }
+        for _ in range(2):
+            assert self.client.put(url, finalizer, format="json").status_code == 204
+
+        node.update(
+            checkpoint={
+                **node.checkpoint,
+                "conversation_id": "conv_two",
+                "attempt": 2,
+                "status": "running",
+            }
+        )
+        self.notebook.refresh_from_db()
+        block.refresh_from_db()
+        detail = reverse(
+            "sentry-api-0-organization-notebook-block-details",
+            args=[self.organization.slug, self.notebook.id, saved.data["id"]],
+        )
+        removal = {**author, "version": block.version, "notebookVersion": self.notebook.version}
+        assert self.write(**author, key="late").status_code == 409
+        assert self.client.patch(url, summary).status_code == 409
+        assert self.client.put(url, finalizer, format="json").status_code == 409
+        assert self.client.delete(detail, removal, format="json").status_code == 409
+
+        retry_uuid = link_writer_run(
+            self.organization,
+            run.uuid,
+            conversation_id="conv_two",
+            node_run_id=node.uuid,
+            attempt=2,
+        )
+        revision = {
+            **body,
+            "writerConversationId": "conv_two",
+            "revision": 2,
+            "blockVersion": block.version,
+            "embedSource": "updated issue reference",
+        }
+        updated = self.client.post(self.url, revision)
+        assert updated.status_code == 200, updated.data
+        block.refresh_from_db()
+        assert block.producing_writer_run is not None
+        assert block.producing_writer_run.uuid == retry_uuid
+        assert (
+            block.executions.get(block_version=block.version).seer_run_id
+            == block.producing_writer_run_id
+        )
+        original_execution.refresh_from_db()
+        assert original_execution.seer_run is not None
+        assert original_execution.seer_run.uuid == writer_uuid
+        self.notebook.refresh_from_db()
+        assert (
+            self.client.delete(
+                detail,
+                {
+                    **removal,
+                    "writerConversationId": "conv_two",
+                    "version": block.version,
+                    "notebookVersion": self.notebook.version,
+                },
+                format="json",
+            ).status_code
+            == 204
+        )
+
+    def test_writer_retry_can_switch_runtimes_in_both_directions(self) -> None:
+        run = self.create_workflow_run(self.organization, self.user)
+        node = self.create_workflow_node_run(run, "notebook/write", {}, status="running")
+        node.update(checkpoint={**node.checkpoint, "explorer_run_id": 91})
+        self.bind_workflow(run.uuid)
+        link_writer_run(self.organization, run.uuid, 91, None)
+        author = {"workflowRunId": str(run.uuid)}
+        assert self.write(**author, writerRunId=91).status_code == 201
+
+        node.update(
+            checkpoint={
+                **node.checkpoint,
+                "explorer_run_id": None,
+                "conversation_id": "conv_writer",
+                "attempt": 2,
+            }
+        )
+        assert self.write(**author, writerRunId=91, key="stale_explorer").status_code == 409
+        link_writer_run(
+            self.organization,
+            run.uuid,
+            conversation_id="conv_writer",
+            node_run_id=node.uuid,
+            attempt=2,
+        )
+        assert (
+            self.write(**author, writerConversationId="conv_writer", key="harness").status_code
+            == 201
+        )
+        assert (
+            self.write(
+                **author, writerConversationId="conv_writer", writerRunId=91, key="ambiguous"
+            ).status_code
+            == 400
+        )
+
+        node.update(
+            checkpoint={
+                **node.checkpoint,
+                "explorer_run_id": 7,
+                "conversation_id": None,
+                "attempt": 3,
+            }
+        )
+        assert (
+            self.write(
+                **author, writerConversationId="conv_writer", key="stale_harness"
+            ).status_code
+            == 409
+        )
+        link_writer_run(self.organization, run.uuid, 7, None)
+        assert self.write(**author, writerRunId=7, key="new_explorer").status_code == 201
+        assert self.write(**author, writerRunId=91, key="old_explorer").status_code == 409
+
     def test_workflow_finalizers_share_a_revision_and_save_once(self) -> None:
         run_id = uuid4()
         url = self.workflow_url(run_id)
@@ -975,3 +1148,76 @@ class NotebookProducerBlockTest(APITestCase):
             assert response.status_code == 400, response.data
             assert response.data["detail"][0].code == "not_producer_notebook"
             assert not NotebookBlock.objects.filter(notebook=notebook).exists()
+
+
+class ConcurrentNotebookWorkflowWriterTest(TransactionTestCase):
+    def test_writer_request_observes_a_concurrent_checkpoint_replacement(self) -> None:
+        organization = self.create_organization()
+        user = self.create_user()
+        notebook = self.create_notebook(organization=organization, created_by=user)
+        run = self.create_workflow_run(organization, user)
+        node = self.create_workflow_node_run(run, "notebook/write", {}, status="running")
+        node.update(checkpoint={**node.checkpoint, "conversation_id": "conv_original"})
+        self.create_notebook_workflow_run(notebook, run)
+        link_writer_run(
+            organization,
+            run.uuid,
+            conversation_id="conv_original",
+            node_run_id=node.uuid,
+            attempt=1,
+        )
+
+        checkpoint_updated = Event()
+        writer_check_started = Event()
+        using = router.db_for_write(WorkflowRun)
+
+        def replace_attempt() -> None:
+            close_old_connections()
+            try:
+                with transaction.atomic(using=using):
+                    update_checkpoint(
+                        run,
+                        {
+                            "version": run.version,
+                            "run": {},
+                            "nodes": [
+                                {**node.checkpoint, "attempt": 2, "conversation_id": "conv_new"}
+                            ],
+                        },
+                    )
+                    checkpoint_updated.set()
+                    assert writer_check_started.wait(timeout=10)
+            finally:
+                close_old_connections()
+
+        def observe_checkpoint_read(
+            execute: Callable[[str, Any, bool, dict[str, Any]], Any],
+            sql: str,
+            params: Any,
+            many: bool,
+            context: dict[str, Any],
+        ) -> Any:
+            if "investigations_workflowrun" in sql and "FOR UPDATE" in sql:
+                writer_check_started.set()
+            return execute(sql, params, many, context)
+
+        with ContextPropagatingThreadPoolExecutor(max_workers=1) as executor:
+            replacement = executor.submit(replace_attempt)
+            try:
+                assert checkpoint_updated.wait(timeout=10)
+                with connections[using].execute_wrapper(observe_checkpoint_read):
+                    with pytest.raises(NotebookWriterConflict):
+                        write_workflow_block(
+                            notebook,
+                            workflow_run_id=run.uuid,
+                            writer_run_id="conv_original",
+                            key="late",
+                            revision=1,
+                            kind="text",
+                            content="Outdated",
+                            user_id=user.id,
+                        )
+            finally:
+                writer_check_started.set()
+            replacement.result(timeout=15)
+        assert not notebook.blocks.exists()
