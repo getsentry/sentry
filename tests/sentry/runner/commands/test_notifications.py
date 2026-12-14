@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from unittest import mock
 
@@ -19,8 +20,8 @@ class NotificationsCliTestCase(CliTestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        # The test runner has already configured the app.
-        configure_patcher = mock.patch("sentry.runner.configure")
+        # The test runner has already configured the app and its logging.
+        configure_patcher = mock.patch("sentry.runner.commands.notifications._configure")
         configure_patcher.start()
         self.addCleanup(configure_patcher.stop)
 
@@ -209,3 +210,20 @@ class NotificationsListTest(NotificationsCliTestCase):
         assert json.loads(rv.output) == [
             {"id": integration.id, "provider": "discord", "name": "Debug Server"}
         ]
+
+
+@no_silo_test
+class NotificationsLoggingTest(NotificationsCliTestCase):
+    @mock.patch.dict(os.environ, clear=True)
+    def test_hides_info_logs_by_default(self) -> None:
+        rv = self.invoke("list", "registry")
+
+        assert rv.exit_code == 0, rv.output
+        assert os.environ["SENTRY_LOG_LEVEL"] == "WARNING"
+
+    @mock.patch.dict(os.environ, clear=True)
+    def test_verbose_keeps_info_logs(self) -> None:
+        rv = self.invoke("-v", "list", "registry")
+
+        assert rv.exit_code == 0, rv.output
+        assert "SENTRY_LOG_LEVEL" not in os.environ
