@@ -34,8 +34,6 @@ from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 
-FEATURE_FLAG = "organizations:service-accounts"
-
 
 class ServiceAccountTokenTestCase(APITestCase):
     def setUp(self) -> None:
@@ -88,9 +86,6 @@ class ServiceAccountAuthentication(BaseAuthentication):
 class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
     endpoint = "sentry-api-0-organization-service-account-tokens"
 
-    def test_flag_off_returns_404(self) -> None:
-        self.get_error_response(self.organization.slug, self.service_account.id, status_code=404)
-
     def test_list_returns_active_tokens_newest_first(self) -> None:
         older = self.create_token(name="older")
         newer = self.create_token(name="newer")
@@ -98,8 +93,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         other_account = self.create_service_account(organization=self.organization, name="other")
         self.create_token(service_account=other_account, name="other-account")
 
-        with self.feature(FEATURE_FLAG):
-            response = self.get_success_response(self.organization.slug, self.service_account.id)
+        response = self.get_success_response(self.organization.slug, self.service_account.id)
 
         assert [row["name"] for row in response.data] == ["newer", "older"]
         assert response.data[0] == {
@@ -116,22 +110,20 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         self.create_token()
         self.login_as_role("member")
 
-        with self.feature(FEATURE_FLAG):
-            response = self.get_success_response(self.organization.slug, self.service_account.id)
+        response = self.get_success_response(self.organization.slug, self.service_account.id)
 
         assert len(response.data) == 1
 
     @freeze_time("2026-11-09 12:00:00")
     def test_create(self) -> None:
-        with self.feature(FEATURE_FLAG):
-            response = self.get_success_response(
-                self.organization.slug,
-                self.service_account.id,
-                method="post",
-                name="deploys",
-                scopes=["project:releases", "project:read", "project:read"],
-                status_code=201,
-            )
+        response = self.get_success_response(
+            self.organization.slug,
+            self.service_account.id,
+            method="post",
+            name="deploys",
+            scopes=["project:releases", "project:read", "project:read"],
+            status_code=201,
+        )
 
         token = ServiceAccountToken.objects.get(id=response.data["id"])
         plaintext = response.data["token"]
@@ -170,22 +162,20 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         }
 
         # The plaintext is never returned again.
-        with self.feature(FEATURE_FLAG):
-            response = self.get_success_response(self.organization.slug, self.service_account.id)
+        response = self.get_success_response(self.organization.slug, self.service_account.id)
         assert "token" not in response.data[0]
         assert plaintext not in str(response.content)
 
     @freeze_time("2026-11-09 12:00:00")
     def test_create_replicates_token_to_cell(self) -> None:
-        with self.feature(FEATURE_FLAG):
-            response = self.get_success_response(
-                self.organization.slug,
-                self.service_account.id,
-                method="post",
-                name="deploys",
-                scopes=["project:read"],
-                status_code=201,
-            )
+        response = self.get_success_response(
+            self.organization.slug,
+            self.service_account.id,
+            method="post",
+            name="deploys",
+            scopes=["project:read"],
+            status_code=201,
+        )
 
         with assume_test_silo_mode(SiloMode.CELL):
             assert ServiceAccountTokenReplica.objects.filter(
@@ -194,7 +184,6 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
 
     def test_create_returns_token_when_outbox_flush_fails(self) -> None:
         with (
-            self.feature(FEATURE_FLAG),
             mock.patch(
                 "sentry.service_accounts.models.ServiceAccountToken.handle_async_replication",
                 side_effect=Exception("cell unavailable"),
@@ -218,61 +207,57 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
 
     def test_create_with_expiration(self) -> None:
         expires_at = timezone.now() + timedelta(days=30)
-        with self.feature(FEATURE_FLAG):
-            response = self.get_success_response(
-                self.organization.slug,
-                self.service_account.id,
-                method="post",
-                name="deploys",
-                scopes=["project:read"],
-                expiresAt=expires_at.isoformat(),
-                status_code=201,
-            )
+        response = self.get_success_response(
+            self.organization.slug,
+            self.service_account.id,
+            method="post",
+            name="deploys",
+            scopes=["project:read"],
+            expiresAt=expires_at.isoformat(),
+            status_code=201,
+        )
 
         token = ServiceAccountToken.objects.get(id=response.data["id"])
         assert token.date_expires == expires_at
         assert response.data["dateExpires"] == expires_at
 
     def test_create_with_null_expiration_never_expires(self) -> None:
-        with self.feature(FEATURE_FLAG):
-            response = self.get_success_response(
-                self.organization.slug,
-                self.service_account.id,
-                method="post",
-                name="deploys",
-                scopes=["project:read"],
-                expiresAt=None,
-                status_code=201,
-            )
+        response = self.get_success_response(
+            self.organization.slug,
+            self.service_account.id,
+            method="post",
+            name="deploys",
+            scopes=["project:read"],
+            expiresAt=None,
+            status_code=201,
+        )
 
         assert ServiceAccountToken.objects.get(id=response.data["id"]).date_expires is None
 
     @freeze_time("2026-11-09 12:00:00")
     def test_create_rejects_past_expiration(self) -> None:
-        with self.feature(FEATURE_FLAG):
-            response = self.get_error_response(
-                self.organization.slug,
-                self.service_account.id,
-                method="post",
-                name="deploys",
-                scopes=["project:read"],
-                expiresAt=(timezone.now() - timedelta(minutes=1)).isoformat(),
-                status_code=400,
-            )
+        response = self.get_error_response(
+            self.organization.slug,
+            self.service_account.id,
+            method="post",
+            name="deploys",
+            scopes=["project:read"],
+            expiresAt=(timezone.now() - timedelta(minutes=1)).isoformat(),
+            status_code=400,
+        )
 
         assert set(response.data["detail"]) == {"expiresAt"}
         assert not ServiceAccountToken.objects.exists()
 
     def test_create_rejects_scopes_the_account_lacks(self) -> None:
-        with self.feature(FEATURE_FLAG):
-            response = self.get_error_response(
-                self.organization.slug,
-                self.service_account.id,
-                method="post",
-                name="deploys",
-                scopes=["project:read", "org:write"],
-                status_code=400,
-            )
+        response = self.get_error_response(
+            self.organization.slug,
+            self.service_account.id,
+            method="post",
+            name="deploys",
+            scopes=["project:read", "org:write"],
+            status_code=400,
+        )
 
         assert "scopes" in response.data["detail"]
         assert not ServiceAccountToken.objects.exists()
@@ -283,15 +268,14 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         )
         self.login_as_role("manager")
 
-        with self.feature(FEATURE_FLAG):
-            response = self.get_error_response(
-                self.organization.slug,
-                service_account.id,
-                method="post",
-                name="deploys",
-                scopes=["org:read", "org:admin"],
-                status_code=400,
-            )
+        response = self.get_error_response(
+            self.organization.slug,
+            service_account.id,
+            method="post",
+            name="deploys",
+            scopes=["org:read", "org:admin"],
+            status_code=400,
+        )
 
         assert response.data["detail"]["scopes"] == [
             "You can't grant scopes you don't have: org:admin"
@@ -299,14 +283,13 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         assert not ServiceAccountToken.objects.exists()
 
     def test_create_requires_name_and_scopes(self) -> None:
-        with self.feature(FEATURE_FLAG):
-            response = self.get_error_response(
-                self.organization.slug,
-                self.service_account.id,
-                method="post",
-                scopes=[],
-                status_code=400,
-            )
+        response = self.get_error_response(
+            self.organization.slug,
+            self.service_account.id,
+            method="post",
+            scopes=[],
+            status_code=400,
+        )
 
         assert set(response.data["detail"]) == {"name", "scopes"}
         assert not ServiceAccountToken.objects.exists()
@@ -314,30 +297,28 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
     def test_create_requires_service_account_write(self) -> None:
         self.login_as_role("member")
 
-        with self.feature(FEATURE_FLAG):
-            self.get_error_response(
-                self.organization.slug,
-                self.service_account.id,
-                method="post",
-                name="deploys",
-                scopes=["project:read"],
-                status_code=403,
-            )
+        self.get_error_response(
+            self.organization.slug,
+            self.service_account.id,
+            method="post",
+            name="deploys",
+            scopes=["project:read"],
+            status_code=403,
+        )
 
         assert not ServiceAccountToken.objects.exists()
 
     def test_manager_can_create(self) -> None:
         self.login_as_role("manager")
 
-        with self.feature(FEATURE_FLAG):
-            self.get_success_response(
-                self.organization.slug,
-                self.service_account.id,
-                method="post",
-                name="deploys",
-                scopes=["project:read"],
-                status_code=201,
-            )
+        self.get_success_response(
+            self.organization.slug,
+            self.service_account.id,
+            method="post",
+            name="deploys",
+            scopes=["project:read"],
+            status_code=201,
+        )
 
     def test_limited_caller_cannot_create_for_account_with_hidden_projects(self) -> None:
         team = self.create_team(organization=self.organization)
@@ -368,7 +349,6 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
 
         # No shipped role has `service_account:write` without global access.
         with (
-            self.feature(FEATURE_FLAG),
             mock.patch.object(
                 RpcBackedAccess,
                 "has_global_access",
@@ -401,7 +381,6 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         url = reverse(self.endpoint, args=[self.organization.slug, self.service_account.id])
 
         with (
-            self.feature(FEATURE_FLAG),
             mock.patch.object(
                 OrganizationServiceAccountTokenIndexEndpoint,
                 "authentication_classes",
@@ -417,7 +396,6 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         url = reverse(self.endpoint, args=[self.organization.slug, self.service_account.id])
 
         with (
-            self.feature(FEATURE_FLAG),
             mock.patch.object(
                 OrganizationServiceAccountTokenIndexEndpoint,
                 "authentication_classes",
@@ -438,33 +416,28 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         other = self.create_service_account(organization=other_organization, name="other")
         self.create_token(service_account=other)
 
-        with self.feature(FEATURE_FLAG):
-            self.get_error_response(self.organization.slug, other.id, status_code=404)
+        self.get_error_response(self.organization.slug, other.id, status_code=404)
 
     def test_create_for_other_org_returns_404(self) -> None:
         with assume_test_silo_mode(SiloMode.CELL):
             other_organization = self.create_organization()
         other = self.create_service_account(organization=other_organization, name="other")
 
-        with self.feature(FEATURE_FLAG):
-            self.get_error_response(
-                self.organization.slug,
-                other.id,
-                method="post",
-                name="deploys",
-                scopes=["org:read"],
-                status_code=404,
-            )
+        self.get_error_response(
+            self.organization.slug,
+            other.id,
+            method="post",
+            name="deploys",
+            scopes=["org:read"],
+            status_code=404,
+        )
 
         assert not ServiceAccountToken.objects.filter(service_account=other).exists()
 
     def test_deleted_account_returns_404(self) -> None:
         self.service_account.deactivate()
 
-        with self.feature(FEATURE_FLAG):
-            self.get_error_response(
-                self.organization.slug, self.service_account.id, status_code=404
-            )
+        self.get_error_response(self.organization.slug, self.service_account.id, status_code=404)
 
     def test_create_after_concurrent_delete_returns_404(self) -> None:
         convert_args = OrganizationServiceAccountTokenIndexEndpoint.convert_args
@@ -487,7 +460,6 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
                 autospec=True,
                 side_effect=convert_args_then_delete,
             ),
-            self.feature(FEATURE_FLAG),
         ):
             self.get_error_response(
                 self.organization.slug,
@@ -513,10 +485,9 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
         self.token = self.create_token()
 
     def test_revoke(self) -> None:
-        with self.feature(FEATURE_FLAG):
-            self.get_success_response(
-                self.organization.slug, self.service_account.id, self.token.id, status_code=204
-            )
+        self.get_success_response(
+            self.organization.slug, self.service_account.id, self.token.id, status_code=204
+        )
 
         self.token.refresh_from_db()
         assert self.token.date_deactivated is not None
@@ -538,7 +509,6 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
 
     def test_revoke_succeeds_when_outbox_flush_fails(self) -> None:
         with (
-            self.feature(FEATURE_FLAG),
             mock.patch(
                 "sentry.service_accounts.models.ServiceAccountToken.handle_async_replication",
                 side_effect=Exception("cell unavailable"),
@@ -552,13 +522,12 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
         assert self.token.date_deactivated is not None
 
     def test_revoked_token_returns_404(self) -> None:
-        with self.feature(FEATURE_FLAG):
-            self.get_success_response(
-                self.organization.slug, self.service_account.id, self.token.id, status_code=204
-            )
-            self.get_error_response(
-                self.organization.slug, self.service_account.id, self.token.id, status_code=404
-            )
+        self.get_success_response(
+            self.organization.slug, self.service_account.id, self.token.id, status_code=204
+        )
+        self.get_error_response(
+            self.organization.slug, self.service_account.id, self.token.id, status_code=404
+        )
 
         assert (
             AuditLogEntry.objects.filter(
@@ -570,10 +539,9 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
     def test_token_of_other_account_returns_404(self) -> None:
         other_account = self.create_service_account(organization=self.organization, name="other")
 
-        with self.feature(FEATURE_FLAG):
-            self.get_error_response(
-                self.organization.slug, other_account.id, self.token.id, status_code=404
-            )
+        self.get_error_response(
+            self.organization.slug, other_account.id, self.token.id, status_code=404
+        )
 
         self.token.refresh_from_db()
         assert self.token.date_deactivated is None
@@ -584,15 +552,14 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
         other_account = self.create_service_account(organization=other_organization, name="ci")
         other_token = self.create_token(service_account=other_account)
 
-        with self.feature(FEATURE_FLAG):
-            # The URL's org owns neither the account nor the token.
-            self.get_error_response(
-                self.organization.slug, other_account.id, other_token.id, status_code=404
-            )
-            # The URL's account is in the org, but the token isn't.
-            self.get_error_response(
-                self.organization.slug, self.service_account.id, other_token.id, status_code=404
-            )
+        # The URL's org owns neither the account nor the token.
+        self.get_error_response(
+            self.organization.slug, other_account.id, other_token.id, status_code=404
+        )
+        # The URL's account is in the org, but the token isn't.
+        self.get_error_response(
+            self.organization.slug, self.service_account.id, other_token.id, status_code=404
+        )
 
         other_token.refresh_from_db()
         assert other_token.date_deactivated is None
@@ -600,10 +567,9 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
     def test_revoke_requires_service_account_write(self) -> None:
         self.login_as_role("member")
 
-        with self.feature(FEATURE_FLAG):
-            self.get_error_response(
-                self.organization.slug, self.service_account.id, self.token.id, status_code=403
-            )
+        self.get_error_response(
+            self.organization.slug, self.service_account.id, self.token.id, status_code=403
+        )
 
         self.token.refresh_from_db()
         assert self.token.date_deactivated is None
@@ -611,10 +577,9 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
     def test_manager_can_revoke(self) -> None:
         self.login_as_role("manager")
 
-        with self.feature(FEATURE_FLAG):
-            self.get_success_response(
-                self.organization.slug, self.service_account.id, self.token.id, status_code=204
-            )
+        self.get_success_response(
+            self.organization.slug, self.service_account.id, self.token.id, status_code=204
+        )
 
 
 @control_silo_test
