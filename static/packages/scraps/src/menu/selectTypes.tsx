@@ -81,9 +81,19 @@ export interface SearchConfig<Value extends SelectKey> {
    */
   onChange?: (value: string) => void;
   /**
+   * Called before the search input's own key handling (arrow and Enter
+   * navigation, Escape closing the menu). Call `preventDefault()` to skip it.
+   */
+  onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
+  /**
    * Placeholder text for the search input. Defaults to 'Search…'.
    */
   placeholder?: string;
+  /**
+   * Controls the search input's value. Pair with `onChange`. When omitted, the
+   * select keeps the value itself and clears it on close.
+   */
+  value?: string;
 }
 
 export interface SelectOptionWithKey<

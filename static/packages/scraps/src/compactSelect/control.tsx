@@ -231,8 +231,16 @@ export function Control<Value extends SelectKey>({
   /**
    * Search/filter value, used to filter out the list of displayed elements
    */
-  const [search, setSearch] = useState('');
-  const [searchInputValue, setSearchInputValue] = useState(search);
+  const [uncontrolledSearch, setSearch] = useState('');
+  const [uncontrolledSearchInputValue, setSearchInputValue] = useState('');
+  const controlledSearch = normalizedSearch?.value;
+  const searchInputValue = controlledSearch ?? uncontrolledSearchInputValue;
+  const search =
+    controlledSearch === undefined
+      ? uncontrolledSearch
+      : normalizedSearch?.filter === false
+        ? ''
+        : controlledSearch;
   const searchRef = useRef<HTMLInputElement>(null);
   const updateSearch = (newValue: string) => {
     normalizedSearch?.onChange?.(newValue);
@@ -269,6 +277,13 @@ export function Control<Value extends SelectKey>({
 
   const {keyboardProps: searchKeyboardProps} = useKeyboard({
     onKeyDown: e => {
+      normalizedSearch?.onKeyDown?.(e);
+      // The caller handled the key. Not continuing propagation also keeps
+      // Escape from closing the overlay.
+      if (e.isDefaultPrevented()) {
+        return;
+      }
+
       // When the search input is focused, and the user presses Arrow Down,
       // we should move the focus to the menu items list.
       if (e.key === 'ArrowDown') {

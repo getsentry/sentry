@@ -426,7 +426,7 @@ describe('CompactSelect', () => {
       {wrapper: ThemeWrapper}
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'None'}));
+    await userEvent.click(screen.getByRole('button'));
     expect(screen.getByText('Options')).toBeInTheDocument();
     // oxlint-disable-next-line testing-library/no-node-access -- The button is deliberately aria-hidden, so it has no accessible name.
     expect(screen.getByText('Clear').closest('button')).toHaveAttribute(
@@ -446,7 +446,7 @@ describe('CompactSelect', () => {
       {wrapper: ThemeWrapper}
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'None'}));
+    await userEvent.click(screen.getByRole('button'));
     expect(screen.getByRole('option', {name: 'Option One'})).toBeInTheDocument();
     expect(screen.queryByText('Clear')).not.toBeInTheDocument();
   });
@@ -1025,6 +1025,56 @@ describe('CompactSelect', () => {
       // All options should be visible even though the matcher returns 0 for ''
       expect(screen.getByRole('option', {name: 'Option One'})).toBeInTheDocument();
       expect(screen.getByRole('option', {name: 'Option Two'})).toBeInTheDocument();
+    });
+
+    it('filters with a controlled search value', async () => {
+      function ControlledSearch() {
+        const [search, setSearch] = useState('');
+        return (
+          <CompactSelect
+            search={{placeholder: 'Search here…', value: search, onChange: setSearch}}
+            options={[
+              {value: 'opt_one', label: 'Option One'},
+              {value: 'opt_two', label: 'Option Two'},
+            ]}
+            value={undefined}
+            onChange={jest.fn()}
+          />
+        );
+      }
+      render(<ControlledSearch />, {wrapper: ThemeWrapper});
+
+      await userEvent.click(screen.getByRole('button'));
+      await userEvent.click(screen.getByPlaceholderText('Search here…'));
+      await userEvent.keyboard('Two');
+
+      expect(screen.getByPlaceholderText('Search here…')).toHaveValue('Two');
+      expect(screen.queryByRole('option', {name: 'Option One'})).not.toBeInTheDocument();
+    });
+
+    it('skips its own key handling when search.onKeyDown prevents default', async () => {
+      const onKeyDown = jest.fn((event: React.KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+        }
+      });
+      render(
+        <CompactSelect
+          search={{placeholder: 'Search here…', onKeyDown}}
+          options={[{value: 'opt_one', label: 'Option One'}]}
+          value={undefined}
+          onChange={jest.fn()}
+        />,
+        {wrapper: ThemeWrapper}
+      );
+
+      await userEvent.click(screen.getByRole('button'));
+      await userEvent.click(screen.getByPlaceholderText('Search here…'));
+      await userEvent.keyboard('{Escape}');
+
+      expect(onKeyDown).toHaveBeenCalled();
+      // Escape was handled, so the menu stays open
+      expect(screen.getByRole('option', {name: 'Option One'})).toBeInTheDocument();
     });
 
     it('uses fzf for default search matching', async () => {
