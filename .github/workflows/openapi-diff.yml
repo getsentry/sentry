@@ -18,9 +18,10 @@ env:
   BASELINE_DIR: .artifacts/openapi-baseline
   # merge commit's workflow scripts
   MERGE_SCRIPTS: .artifacts/merge-scripts
-  # S039 rows, from api-breaking to api-breaking-comment
-  SCHEMA_DIFF_ARTIFACT: schema-diff-findings
-  SCHEMA_DIFF_FINDINGS: .artifacts/schema-diff-findings.json
+  # S039 rows, from api-breaking to api-breaking-comment, named the way
+  # api-findings-comment.yml looks them up
+  SCHEMA_DIFF_ARTIFACT: api-findings-schema-diff
+  SCHEMA_DIFF_FINDINGS: .artifacts/api-findings-schema-diff.json
 
 permissions: {}
 
@@ -203,11 +204,6 @@ jobs:
     uses: $/.github/workflows/api-findings-comment.yml
     with:
       tool: schema-diff
-      # skipped when nothing was diffed, and the result too, since a failed
-      # upload still leaves the diff's outcome success. The env context isn't
-      # available here, so these repeat SCHEMA_DIFF_ARTIFACT and SCHEMA_DIFF_FINDINGS
-      artifact: ${{ needs.api-breaking.result == 'success' && needs.api-breaking.outputs.outcome == 'success' && 'schema-diff-findings' || '' }}
-      findings-file: schema-diff-findings.json
       # a build that fails before its paths filter runs leaves `api_docs`
       # empty, which would otherwise read as nothing to diff
       check-failed: ${{ needs.build.result == 'failure' || needs.api-breaking.result == 'failure' || needs.api-breaking.outputs.outcome == 'failure' }}

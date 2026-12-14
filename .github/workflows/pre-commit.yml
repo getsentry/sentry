@@ -42,8 +42,6 @@ jobs:
       # outcomes, since continue-on-error makes a failed step's conclusion success
       check-new: ${{ steps.check-new.outcome }}
       upload-findings: ${{ steps.upload-findings.outcome }}
-      # empty when the check wrote no file, which reads as no findings
-      findings-artifact: ${{ steps.upload-findings.outputs.artifact-id && 'new-api-findings' || '' }}
     steps:
       - # get a non-default github token so that any changes are verified by CI
         if: env.SECRET_ACCESS == 'true'
@@ -147,15 +145,16 @@ jobs:
           MERGE_BASE: ${{ steps.merge-base.outputs.sha }}
         run: .venv/bin/python -m tools.api_guidelines.check_new
 
-      # api-findings-comment posts them, so this job never needs comment access
+      # api-findings-comment posts them, so this job never needs comment access.
+      # It looks the rows up as api-findings-flake8
       - name: Upload the new API findings
         id: upload-findings
         if: steps.check-new.outcome == 'success'
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: new-api-findings
-          path: .artifacts/new-api-findings.json
+          name: api-findings-flake8
+          path: .artifacts/api-findings-flake8.json
           include-hidden-files: true
           # the check doesn't write the file when it had nothing to scan
           if-no-files-found: ignore
@@ -186,6 +185,4 @@ jobs:
     uses: $/.github/workflows/api-findings-comment.yml
     with:
       tool: flake8
-      artifact: ${{ needs.lint.outputs.findings-artifact }}
-      findings-file: new-api-findings.json
       check-failed: ${{ needs.lint.outputs.check-new == 'failure' || needs.lint.outputs.upload-findings == 'failure' }}
