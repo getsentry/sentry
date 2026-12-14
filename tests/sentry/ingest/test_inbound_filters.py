@@ -983,7 +983,6 @@ RELAY_DATA_TYPES = {
         "event",
         "replay",
         "session",
-        "profile",
     ],
     "log": ["log"],
     "metric": ["trace_metric"],
@@ -1135,7 +1134,6 @@ def test_custom_inbound_filter_row_becomes_relay_config(
                                 "event",
                                 "replay",
                                 "session",
-                                "profile",
                             ],
                         },
                         {

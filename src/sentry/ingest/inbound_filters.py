@@ -792,9 +792,9 @@ def get_supported_operators(condition_type: ConditionType) -> list[ConditionOper
 # type applies to. A filter on all data types has no entry and applies to every item.
 #
 # Relay answers the `event.*` paths of an error filter for more than errors: for every
-# event type, and for some fields of replays, sessions and profiles. Those types are
-# listed to keep what an error filter drops as it was, except for transactions: an
-# error filter no longer drops them.
+# event type, and for some fields of replays, sessions and profiles. Replays and sessions
+# are listed to keep what an error filter drops as it was. Transactions and profiles are
+# not: an error filter no longer drops them.
 _RELAY_DATA_TYPES: Mapping[DataType, list[str]] = {
     DataType.ERROR: [
         "error",
@@ -805,7 +805,6 @@ _RELAY_DATA_TYPES: Mapping[DataType, list[str]] = {
         "event",
         "replay",
         "session",
-        "profile",
     ],
     DataType.LOG: ["log"],
     DataType.METRIC: ["trace_metric"],

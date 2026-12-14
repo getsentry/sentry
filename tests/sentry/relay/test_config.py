@@ -315,7 +315,6 @@ def test_project_config_custom_inbound_filters_v2(
                                 "event",
                                 "replay",
                                 "session",
-                                "profile",
                             ],
                         },
                         {"op": "glob", "name": "event.release", "value": ["1.2.3"]},
