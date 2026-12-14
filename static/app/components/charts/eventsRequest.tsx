@@ -22,11 +22,7 @@ import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import type {SamplingMode} from 'sentry/views/explore/hooks/useProgressiveQuery';
 
 import {LoadingPanel} from './loadingPanel';
-import {
-  canIncludePreviousPeriod,
-  getPreviousSeriesName,
-  isMultiSeriesStats,
-} from './utils';
+import {canIncludePreviousPeriod, getPreviousSeriesName} from './utils';
 
 type TimeSeriesData = {
   allTimeseriesData?: EventsStatsData;
@@ -502,7 +498,7 @@ export class EventsRequest extends PureComponent<EventsRequestProps, EventsReque
     if (showLoading && loading) {
       return <LoadingPanel data-test-id="events-request-loading" />;
     }
-    if (isMultiSeriesStats(timeseriesData, defined(topEvents))) {
+    if (isMultiSeriesResponse(timeseriesData, defined(topEvents))) {
       // Convert multi-series results into chartable series. Multi series results
       // are created when multiple yAxis are used or a topEvents request is made.
       // Convert the timeseries data into a multi-series result set.
@@ -642,6 +638,31 @@ export class EventsRequest extends PureComponent<EventsRequestProps, EventsReque
     }
     return children({loading, reloading, errored, errorMessage, ...props});
   }
+}
+
+/**
+ * Whether the response is keyed by series name rather than a single series.
+ *
+ * The shared `isMultiSeriesEventsStats` guard is stricter: it rejects any
+ * response with a `data` key and requires every value to be a series. A top
+ * events response can have a group named `data` or `totals`, so for top events
+ * anything that isn't a single series with `start` and `end` is multi-series.
+ */
+function isMultiSeriesResponse(
+  data: EventsStats | MultiSeriesEventsStats | null,
+  isTopN: boolean
+): data is MultiSeriesEventsStats {
+  if (!defined(data)) {
+    return false;
+  }
+  if (data.data === undefined && data.totals === undefined) {
+    return true;
+  }
+  const isSingleSeries =
+    (defined(data.data) || defined(data.totals)) &&
+    defined(data.start) &&
+    defined(data.end);
+  return isTopN && !isSingleSeries;
 }
 
 /**

@@ -541,6 +541,33 @@ describe('EventsRequest', () => {
         )
       );
     });
+
+    it('treats a response with a series named `data` as multi-series', async () => {
+      const series: EventsStats = {data: [[0, [COUNT_OBJ]]]};
+      jest
+        .mocked(doEventsRequest)
+        .mockImplementation(() =>
+          Promise.resolve({data: series, other: series} as MultiSeriesEventsStats)
+        );
+
+      render(
+        <EventsRequest {...DEFAULTS} field={['transaction']} topEvents={2}>
+          {mock}
+        </EventsRequest>
+      );
+
+      await waitFor(() =>
+        expect(mock).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            loading: false,
+            results: [
+              expect.objectContaining({seriesName: 'data'}),
+              expect.objectContaining({seriesName: 'other'}),
+            ],
+          })
+        )
+      );
+    });
   });
 
   describe('out of retention', () => {
