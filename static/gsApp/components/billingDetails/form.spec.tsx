@@ -1,5 +1,5 @@
 import {useEffect} from 'react';
-import type {StripeAddressElementChangeEvent} from '@stripe/stripe-js';
+import type {StripeAddressElementChangeEvent, StripeElements} from '@stripe/stripe-js';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {BillingDetailsFixture} from 'getsentry-test/fixtures/billingDetails';
@@ -40,6 +40,16 @@ async function mockAddressElement() {
       })
     );
   };
+}
+
+/** Stubs the check that makes Stripe mark its own incomplete inputs. */
+async function mockAddressValidation({complete}: {complete: boolean}) {
+  const getValue = jest.fn().mockResolvedValue({complete});
+  const {useElements} = await import('@stripe/react-stripe-js');
+  jest
+    .mocked(useElements)
+    .mockReturnValue({getElement: () => ({getValue})} as unknown as StripeElements);
+  return getValue;
 }
 
 describe('BillingDetailsForm', () => {
@@ -92,7 +102,7 @@ describe('BillingDetailsForm', () => {
     jest.spyOn(stripeImport, 'useStripe').mockReturnValue(null);
     jest.spyOn(stripeImport, 'useElements').mockReturnValue(null);
 
-    render(<BillingDetailsForm {...defaultProps} />);
+    render(<BillingDetailsForm {...defaultProps} onCancel={jest.fn()} />);
 
     await act(async () => {
       await jest.advanceTimersByTimeAsync(10000);
@@ -103,7 +113,9 @@ describe('BillingDetailsForm', () => {
         /To add or update your business address, you may need to disable any ad or tracker blocking extensions/
       )
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Save Changes'})).toBeEnabled();
+    expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Save Changes'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
 
     jest.restoreAllMocks();
   });
@@ -220,26 +232,6 @@ describe('BillingDetailsForm', () => {
     expect(updateMock).not.toHaveBeenCalled();
   });
 
-  it('asks for an address before saving', async () => {
-    const updateMock = MockApiClient.addMockResponse({
-      url: `/customers/${organization.slug}/billing-details/`,
-      method: 'PUT',
-      body: billingDetails,
-    });
-
-    render(
-      <BillingDetailsForm
-        {...defaultProps}
-        initialData={BillingDetailsFixture({addressLine1: null})}
-      />
-    );
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
-
-    expect(await screen.findByText('Enter your business address')).toBeInTheDocument();
-    expect(updateMock).not.toHaveBeenCalled();
-  });
-
   it('shows field errors from the server on the field', async () => {
     const errorToast = jest.spyOn(toast, 'error');
     MockApiClient.addMockResponse({
@@ -258,40 +250,45 @@ describe('BillingDetailsForm', () => {
     expect(defaultProps.onSubmitSuccess).not.toHaveBeenCalled();
   });
 
-  it('shows address part errors in an alert and saves once they are fixed', async () => {
+  it('asks Stripe to mark incomplete inputs when the address is rejected', async () => {
     const errorToast = jest.spyOn(toast, 'error');
-    const changeAddress = await mockAddressElement();
+    const getValue = await mockAddressValidation({complete: false});
+    MockApiClient.addMockResponse({
+      url: `/customers/${organization.slug}/billing-details/`,
+      method: 'PUT',
+      body: {city: ['A valid city is required.']},
+      statusCode: 400,
+    });
+
+    render(<BillingDetailsForm {...defaultProps} />);
+    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
+
+    await waitFor(() => expect(getValue).toHaveBeenCalledTimes(1));
+    expect(errorToast).not.toHaveBeenCalled();
+    expect(defaultProps.onSubmitSuccess).not.toHaveBeenCalled();
+  });
+
+  it('shows address errors in a toast when Stripe finds the address complete', async () => {
+    const errorToast = jest.spyOn(toast, 'error');
+    await mockAddressValidation({complete: true});
     MockApiClient.addMockResponse({
       url: `/customers/${organization.slug}/billing-details/`,
       method: 'PUT',
       body: {
-        city: ['A valid city is required.'],
+        city: ['Ensure this field has no more than 100 characters.'],
         region: ['A valid region is required.'],
       },
       statusCode: 400,
     });
 
     render(<BillingDetailsForm {...defaultProps} />);
-
     await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
 
-    expect(
-      await screen.findByText('A valid city is required. A valid region is required.')
-    ).toBeInTheDocument();
-    expect(errorToast).not.toHaveBeenCalled();
-
-    MockApiClient.addMockResponse({
-      url: `/customers/${organization.slug}/billing-details/`,
-      method: 'PUT',
-      body: billingDetails,
-    });
-    changeAddress({city: 'Oakland'});
-    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
-
-    await waitFor(() => expect(defaultProps.onSubmitSuccess).toHaveBeenCalled());
-    expect(
-      screen.queryByText('A valid city is required. A valid region is required.')
-    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(errorToast).toHaveBeenCalledWith(
+        'Ensure this field has no more than 100 characters. A valid region is required.'
+      )
+    );
   });
 
   it('saves after a tax number error is fixed by changing the country', async () => {
@@ -376,7 +373,7 @@ describe('BillingDetailsForm', () => {
     );
   });
 
-  it('shows an invalid saved email when Stripe is blocked', async () => {
+  it('shows only the warning and cancel when the Stripe element fails to load', async () => {
     const stripeImport = await import('@stripe/react-stripe-js');
     jest.mocked(stripeImport.AddressElement).mockImplementationOnce(({onLoadError}) => {
       useEffect(() => {
@@ -385,17 +382,12 @@ describe('BillingDetailsForm', () => {
       return null;
     });
 
-    render(
-      <BillingDetailsForm
-        {...defaultProps}
-        initialData={BillingDetailsFixture({billingEmail: 'not an email'})}
-      />
-    );
+    render(<BillingDetailsForm {...defaultProps} onCancel={jest.fn()} />);
 
     expect(await screen.findByText(/tracker blocking extensions/)).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
-
-    expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Save Changes'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   it('shows request errors without a field in a toast', async () => {
