@@ -108,12 +108,19 @@ describe('BillingDetailsForm', () => {
     jest.restoreAllMocks();
   });
 
-  it('keeps submit enabled while Stripe loads', async () => {
-    render(<BillingDetailsForm {...defaultProps} />);
+  it('shows the fields and buttons once Stripe loads', async () => {
+    render(<BillingDetailsForm {...defaultProps} onCancel={jest.fn()} />);
 
     expect(screen.getByTestId('loading-indicator')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+
+    expect(
+      await screen.findByRole('textbox', {name: 'Billing email'})
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Save Changes'})).toBeEnabled();
-    await screen.findByRole('textbox', {name: 'Billing email'});
+    expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
   });
 
   it('shows tax number field when country has sales tax', async () => {
@@ -131,7 +138,7 @@ describe('BillingDetailsForm', () => {
     const onCancel = jest.fn();
     render(<BillingDetailsForm {...defaultProps} onCancel={onCancel} />);
 
-    const cancelButton = screen.getByRole('button', {name: 'Cancel'});
+    const cancelButton = await screen.findByRole('button', {name: 'Cancel'});
     expect(screen.getByRole('button', {name: 'Save Changes'})).toBeInTheDocument();
 
     await userEvent.click(cancelButton);
@@ -151,7 +158,7 @@ describe('BillingDetailsForm', () => {
 
     render(<BillingDetailsForm {...defaultProps} initialData={detailsWithStaleRegion} />);
 
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
 
     await waitFor(() => expect(updateMock).toHaveBeenCalled());
     expect(updateMock).toHaveBeenCalledWith(
@@ -173,7 +180,7 @@ describe('BillingDetailsForm', () => {
     const emailInput = await screen.findByRole('textbox', {name: 'Billing email'});
     await userEvent.clear(emailInput);
     await userEvent.type(emailInput, 'billing@example.com');
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
 
     await waitFor(() => expect(onSubmitSuccess).toHaveBeenCalledWith(billingDetails));
     expect(updateMock).toHaveBeenCalledWith(
@@ -207,7 +214,7 @@ describe('BillingDetailsForm', () => {
     const emailInput = await screen.findByRole('textbox', {name: 'Billing email'});
     await userEvent.clear(emailInput);
     await userEvent.type(emailInput, 'not an email');
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
 
     expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument();
     expect(updateMock).not.toHaveBeenCalled();
@@ -227,7 +234,7 @@ describe('BillingDetailsForm', () => {
       />
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
 
     expect(await screen.findByText('Enter your business address')).toBeInTheDocument();
     expect(updateMock).not.toHaveBeenCalled();
@@ -244,14 +251,14 @@ describe('BillingDetailsForm', () => {
 
     render(<BillingDetailsForm {...defaultProps} />);
 
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
 
     expect(await screen.findByText('This email is not allowed')).toBeInTheDocument();
     expect(errorToast).not.toHaveBeenCalled();
     expect(defaultProps.onSubmitSuccess).not.toHaveBeenCalled();
   });
 
-  it('shows address part errors on the address and saves once it is fixed', async () => {
+  it('shows address part errors in an alert and saves once they are fixed', async () => {
     const errorToast = jest.spyOn(toast, 'error');
     const changeAddress = await mockAddressElement();
     MockApiClient.addMockResponse({
@@ -266,7 +273,7 @@ describe('BillingDetailsForm', () => {
 
     render(<BillingDetailsForm {...defaultProps} />);
 
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
 
     expect(
       await screen.findByText('A valid city is required. A valid region is required.')
@@ -279,9 +286,12 @@ describe('BillingDetailsForm', () => {
       body: billingDetails,
     });
     changeAddress({city: 'Oakland'});
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
 
     await waitFor(() => expect(defaultProps.onSubmitSuccess).toHaveBeenCalled());
+    expect(
+      screen.queryByText('A valid city is required. A valid region is required.')
+    ).not.toBeInTheDocument();
   });
 
   it('saves after a tax number error is fixed by changing the country', async () => {
@@ -300,7 +310,7 @@ describe('BillingDetailsForm', () => {
       />
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
     expect(
       await screen.findByText('The VAT number could not be validated.')
     ).toBeInTheDocument();
@@ -311,7 +321,7 @@ describe('BillingDetailsForm', () => {
       body: billingDetails,
     });
     changeAddress({country: 'US', state: 'CA'});
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
 
     await waitFor(() => expect(defaultProps.onSubmitSuccess).toHaveBeenCalled());
     expect(updateMock).toHaveBeenCalledWith(
@@ -345,7 +355,7 @@ describe('BillingDetailsForm', () => {
       await screen.findByRole('textbox', {name: 'GST/HST Number'}),
       '12345'
     );
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
 
     await waitFor(() => expect(updateMock).toHaveBeenCalled());
     expect(updateMock).toHaveBeenCalledWith(
@@ -383,7 +393,7 @@ describe('BillingDetailsForm', () => {
     );
 
     expect(await screen.findByText(/tracker blocking extensions/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
 
     expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument();
   });
@@ -399,7 +409,7 @@ describe('BillingDetailsForm', () => {
 
     render(<BillingDetailsForm {...defaultProps} />);
 
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save Changes'}));
 
     await waitFor(() =>
       expect(errorToast).toHaveBeenCalledWith('Billing details are locked')

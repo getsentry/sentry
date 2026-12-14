@@ -93,7 +93,7 @@ describe('AddBillingInformation', () => {
       screen.queryByRole('button', {name: 'Edit business address'})
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Edit payment method'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Save Changes'})).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'Save Changes'})).toBeInTheDocument();
   });
 
   it('renders heading and auto opens with no existing billing info', async () => {
@@ -119,7 +119,7 @@ describe('AddBillingInformation', () => {
       screen.queryByRole('button', {name: 'Edit business address'})
     ).not.toBeInTheDocument();
     expect(
-      within(screen.getByTestId('billing-details-panel')).getByRole('button', {
+      await within(screen.getByTestId('billing-details-panel')).findByRole('button', {
         name: 'Save Changes',
       })
     ).toBeInTheDocument();

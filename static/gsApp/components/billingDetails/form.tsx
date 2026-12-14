@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {Fragment, useCallback, useEffect, useState} from 'react';
 import {AddressElement, useElements, useStripe} from '@stripe/react-stripe-js';
 import type {StripeAddressElementChangeEvent} from '@stripe/stripe-js';
 import {useMutation} from '@tanstack/react-query';
@@ -7,12 +7,7 @@ import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {
-  defaultFormOptions,
-  setFieldErrors,
-  useScrapsForm,
-  type FieldErrors,
-} from '@sentry/scraps/form';
+import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -80,21 +75,19 @@ type Props = {
 };
 
 /**
- * The API reports address errors per part (city, region, ...), but Stripe renders
- * all parts as one control, so they are shown together on the `address` field.
+ * The API reports address errors per part (city, region, ...). Stripe renders the
+ * inputs in an iframe, so an error can't be placed next to the one it belongs to.
  */
-function getBillingDetailsFieldErrors(
-  error: RequestError,
-  values: BillingDetailsFormValues
-): FieldErrors<BillingDetailsFormValues> {
-  const addressMessage = Object.values(requestErrorToFieldErrors(error, values.address))
+function getAddressErrorMessage(
+  error: Error | null,
+  address: BillingDetailsFormValues['address']
+) {
+  if (!(error instanceof RequestError)) {
+    return '';
+  }
+  return Object.values(requestErrorToFieldErrors(error, address))
     .map(({message}) => message)
     .join(' ');
-
-  return {
-    ...requestErrorToFieldErrors(error, values),
-    ...(addressMessage && {address: {message: addressMessage}}),
-  };
 }
 
 /**
@@ -176,9 +169,9 @@ function BillingDetailsFormContent({
     onError: error => {
       const handled =
         error instanceof RequestError &&
-        setFieldErrors(form, getBillingDetailsFieldErrors(error, form.state.values));
+        setFieldErrors(form, requestErrorToFieldErrors(error, form.state.values));
 
-      if (!handled) {
+      if (!handled && !getAddressErrorMessage(error, form.state.values.address)) {
         toast.error(
           getRequestErrorUserMessage(error, t('Unable to save your business address.'))
         );
@@ -215,27 +208,35 @@ function BillingDetailsFormContent({
         .catch(() => {}),
   });
 
+  const addressErrorMessage = getAddressErrorMessage(
+    mutation.error,
+    defaultValues.address
+  );
+
   return (
     <form.AppForm form={form}>
       <Stack gap="xl">
-        <form.AppField name="billingEmail">
-          {field => (
-            <field.Layout.Stack
-              label={t('Billing email')}
-              hintText={t(
-                'If provided, all billing-related notifications will be sent to this address'
-              )}
-              variant="compact"
-            >
-              <field.Input
-                type="email"
-                value={field.state.value}
-                onChange={field.handleChange}
-                placeholder={t('name@example.com (optional)')}
-              />
-            </field.Layout.Stack>
-          )}
-        </form.AppField>
+        {!stripeIsLoading && (
+          <form.AppField name="billingEmail">
+            {field => (
+              <field.Layout.Stack
+                label={t('Billing email')}
+                hintText={t(
+                  'If provided, all billing-related notifications will be sent to this address'
+                )}
+                variant="compact"
+              >
+                <field.Input
+                  type="email"
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  placeholder={t('name@example.com (optional)')}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
+        )}
+        {addressErrorMessage && <Alert variant="danger">{addressErrorMessage}</Alert>}
         <form.AppField name="address">
           {field => (
             <field.Base>
@@ -293,45 +294,49 @@ function BillingDetailsFormContent({
             </field.Base>
           )}
         </form.AppField>
-        <form.Subscribe selector={state => state.values.address.countryCode}>
-          {countryCode => {
-            if (!countryHasSalesTax(countryCode)) {
-              return null;
-            }
-            const taxFieldInfo = getTaxFieldInfo(countryCode);
-            return (
-              // TODO: use Stripe's TaxIdElement when it's generally available
-              <form.AppField name="taxNumber">
-                {field => (
-                  <field.Layout.Stack
-                    label={taxFieldInfo.label}
-                    hintText={tct(
-                      "Your company's [taxNumberName] will appear on all receipts. You may be subject to taxes depending on country specific tax policies.",
-                      {taxNumberName: <Text bold>{taxFieldInfo.taxNumberName}</Text>}
+        {!stripeIsLoading && (
+          <Fragment>
+            <form.Subscribe selector={state => state.values.address.countryCode}>
+              {countryCode => {
+                if (!countryHasSalesTax(countryCode)) {
+                  return null;
+                }
+                const taxFieldInfo = getTaxFieldInfo(countryCode);
+                return (
+                  // TODO: use Stripe's TaxIdElement when it's generally available
+                  <form.AppField name="taxNumber">
+                    {field => (
+                      <field.Layout.Stack
+                        label={taxFieldInfo.label}
+                        hintText={tct(
+                          "Your company's [taxNumberName] will appear on all receipts. You may be subject to taxes depending on country specific tax policies.",
+                          {taxNumberName: <Text bold>{taxFieldInfo.taxNumberName}</Text>}
+                        )}
+                        variant="compact"
+                      >
+                        <field.Input
+                          value={field.state.value}
+                          onChange={field.handleChange}
+                          placeholder={taxFieldInfo.placeholder}
+                        />
+                      </field.Layout.Stack>
                     )}
-                    variant="compact"
-                  >
-                    <field.Input
-                      value={field.state.value}
-                      onChange={field.handleChange}
-                      placeholder={taxFieldInfo.placeholder}
-                    />
-                  </field.Layout.Stack>
-                )}
-              </form.AppField>
-            );
-          }}
-        </form.Subscribe>
-        <Flex
-          align="center"
-          justify="end"
-          gap="md"
-          borderTopColor="secondary"
-          paddingTop="lg"
-        >
-          {onCancel && <Button onClick={onCancel}>{t('Cancel')}</Button>}
-          <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
-        </Flex>
+                  </form.AppField>
+                );
+              }}
+            </form.Subscribe>
+            <Flex
+              align="center"
+              justify="end"
+              gap="md"
+              borderTopColor="secondary"
+              paddingTop="lg"
+            >
+              {onCancel && <Button onClick={onCancel}>{t('Cancel')}</Button>}
+              <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
+            </Flex>
+          </Fragment>
+        )}
       </Stack>
     </form.AppForm>
   );
