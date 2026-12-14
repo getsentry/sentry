@@ -2,7 +2,6 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -17,10 +16,7 @@ from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_FORBIDDEN
 from sentry.apidocs.examples.integration_examples import IntegrationExamples
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.integrations.api.serializers.models.data_forwarder import (
-    DataForwarderResponse,
-    has_forwarder_config_access,
-)
+from sentry.integrations.api.serializers.models.data_forwarder import DataForwarderResponse
 from sentry.integrations.api.serializers.rest_framework.data_forwarder import (
     DataForwarderSerializer,
 )
@@ -46,6 +42,8 @@ class DataForwardingIndexEndpoint(OrganizationEndpoint):
     }
     idempotent_methods = frozenset()
     permission_classes = (OrganizationDataForwardingDetailsPermission,)
+    # Forwarder configs hold org-wide destination credentials, so only people manage them.
+    requires_user = True
 
     @extend_schema(
         operation_id="listOrganizationForwarding",
@@ -105,8 +103,6 @@ class DataForwardingIndexEndpoint(OrganizationEndpoint):
         serializer = DataForwarderSerializer(data=data, context={"organization": organization})
         if not serializer.is_valid():
             return self.respond(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        if not has_forwarder_config_access(request.access):
-            raise PermissionDenied
 
         return self.respond(
             serialize(serializer.save(), request.user, access=request.access),
