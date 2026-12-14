@@ -249,10 +249,7 @@
     },
     {
       "crumbs": "Settings → Organization → Service Accounts",
-      "path": "/settings/service-accounts/",
-      "when": {
-        "flag": "service-accounts"
-      }
+      "path": "/settings/service-accounts/"
     },
     {
       "crumbs": "Settings → Organization → Security & Privacy",

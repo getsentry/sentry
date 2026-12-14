@@ -1,6 +1,5 @@
 import {Fragment, useMemo} from 'react';
 import {css} from '@emotion/react';
-import pick from 'lodash/pick';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
@@ -8,6 +7,7 @@ import {Heading} from '@sentry/scraps/text';
 
 import {StructuredEventData} from 'sentry/components/structuredEventData';
 import {t} from 'sentry/locale';
+import {pick} from 'sentry/utils/object/pick';
 import type {SnapshotDetailsApiResponse} from 'sentry/views/preprod/types/snapshotTypes';
 
 const VISIBLE_FIELDS: Array<keyof SnapshotDetailsApiResponse> = [

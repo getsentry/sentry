@@ -26,7 +26,10 @@ from sentry.integrations.services.integration import integration_service
 from sentry.integrations.slack.analytics import SlackIntegrationChartUnfurl
 from sentry.integrations.slack.integration import SlackIntegration
 from sentry.integrations.slack.message_builder.help import SlackHelpMessageBuilder
-from sentry.integrations.slack.message_builder.prompt import SlackPromptLinkMessageBuilder
+from sentry.integrations.slack.message_builder.prompt import (
+    LINK_IDENTITY_MESSAGE,
+    SlackPromptLinkMessageBuilder,
+)
 from sentry.integrations.slack.requests.base import SlackDMRequest, SlackRequestError
 from sentry.integrations.slack.requests.event import COMMANDS, SlackEventRequest
 from sentry.integrations.slack.sdk_client import SlackSdkClient
@@ -145,7 +148,7 @@ class SlackEventEndpoint(SlackDMEndpoint):
         payload = {
             "channel": slack_request.channel_id,
             "user": slack_request.user_id,
-            "text": "Link with Slack to preview charts.",
+            "text": LINK_IDENTITY_MESSAGE,
             **SlackPromptLinkMessageBuilder(associate_url).as_payload(),
         }
 
@@ -166,7 +169,7 @@ class SlackEventEndpoint(SlackDMEndpoint):
                 client.chat_postEphemeral(
                     channel=slack_request.channel_id,
                     user=slack_request.user_id,
-                    text=payload["text"],
+                    text=LINK_IDENTITY_MESSAGE,
                     **SlackPromptLinkMessageBuilder(associate_url).as_payload(),
                 )
             except SlackApiError:
@@ -222,6 +225,7 @@ class SlackEventEndpoint(SlackDMEndpoint):
         links_seen = set()
         link_types: set[str] = set()
         prompted_link = False
+        recorded_chart_prompt = False
 
         for item in data.get("links", []):
             with MessagingInteractionEvent(
@@ -245,19 +249,19 @@ class SlackEventEndpoint(SlackDMEndpoint):
                     LinkType.EXPLORE: "organizations:visibility-explore-view",
                 }.get(link_type)
 
+                is_chart_link = link_type == LinkType.DASHBOARDS or bool(
+                    feature_flag
+                    and organization
+                    and features.has(feature_flag, organization, actor=request.user)
+                )
+                # Issue unfurls are rendered with the sharer's access, so an
+                # unlinked user gets the linking prompt instead of a preview.
                 if (
                     organization
                     and not slack_request.has_identity
-                    and (
-                        link_type == LinkType.DASHBOARDS
-                        or (
-                            feature_flag
-                            and features.has(feature_flag, organization, actor=request.user)
-                        )
-                    )
+                    and (is_chart_link or link_type == LinkType.ISSUES)
                 ):
-                    # Prompt once per event, but keep unfurling links that don't need an identity.
-                    if not prompted_link:
+                    if is_chart_link and not recorded_chart_prompt:
                         try:
                             analytics.record(
                                 SlackIntegrationChartUnfurl(
@@ -267,7 +271,10 @@ class SlackEventEndpoint(SlackDMEndpoint):
                             )
                         except Exception as e:
                             sentry_sdk.capture_exception(e)
+                        recorded_chart_prompt = True
 
+                    # Prompt once per event, but keep unfurling links that don't need an identity.
+                    if not prompted_link:
                         self.prompt_link(slack_request)
                         prompted_link = True
                     lifecycle.record_halt(

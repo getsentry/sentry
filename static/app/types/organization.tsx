@@ -13,7 +13,8 @@ import type {ExternalTeam} from './integrations';
 import type {OnboardingTaskStatus} from './onboarding';
 import type {Project} from './project';
 import type {Relay} from './relay';
-import type {BaseRole, OrgRole, TeamRole} from './roles';
+import type {OrgRole, TeamRole} from './roles';
+export type {BaseRole, OrgRole, TeamRole} from './roles';
 import type {CodeReviewTrigger} from './seer';
 import type {User} from './user';
 
@@ -84,13 +85,11 @@ export interface Organization extends OrganizationSummary {
   replayAccessMembers: number[];
   requiresSso: boolean;
   safeFields: string[];
-  samplingMode: 'organization' | 'project';
   scrapeJavaScript: boolean;
   scrubIPAddresses: boolean;
   sensitiveFields: string[];
   storeCrashReports: number;
   streamlineOnly: boolean | null;
-  targetSampleRate: number;
   teamRoleList: TeamRole[];
   agenticTriageCohort?: 'legacy' | 'seat' | 'free' | null;
   consoleSdkInviteQuota?: number;
@@ -142,8 +141,6 @@ export interface Team {
 export interface DetailedTeam extends Team {
   projects: Project[];
 }
-
-export type {BaseRole, OrgRole, TeamRole};
 
 /**
  * Returned from /organizations/org/users/

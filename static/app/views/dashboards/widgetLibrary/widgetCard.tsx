@@ -1,4 +1,3 @@
-import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconGraph} from '@sentry/icons/graph';
 import {IconGraphArea} from '@sentry/icons/graphArea';
@@ -11,37 +10,18 @@ import {DisplayType} from 'sentry/views/dashboards/types';
 export function getWidgetIcon(displayType: DisplayType): React.ReactNode {
   switch (displayType) {
     case DisplayType.TABLE:
-      return <StyledIconMenu />;
+      return <IconMenu />;
     case DisplayType.BIG_NUMBER:
-      return <StyledIconNumber />;
+      return <IconNumber />;
     case DisplayType.CATEGORICAL_BAR:
     case DisplayType.BAR:
-      return <StyledIconGraphBar />;
+      return <IconGraphBar />;
     case DisplayType.TOP_N:
-      return <StyledIconArrow />;
+      return <IconArrow />;
     case DisplayType.AREA:
-      return <StyledIconGraphArea />;
+      return <IconGraphArea />;
     case DisplayType.LINE:
     default:
-      return <StyledIconGraph />;
+      return <IconGraph />;
   }
 }
-
-const StyledIconMenu = styled(IconMenu)`
-  color: ${p => p.theme.colors.white};
-`;
-const StyledIconNumber = styled(IconNumber)`
-  color: ${p => p.theme.colors.white};
-`;
-const StyledIconGraphBar = styled(IconGraphBar)`
-  color: ${p => p.theme.colors.white};
-`;
-const StyledIconArrow = styled(IconArrow)`
-  color: ${p => p.theme.colors.white};
-`;
-const StyledIconGraphArea = styled(IconGraphArea)`
-  color: ${p => p.theme.colors.white};
-`;
-const StyledIconGraph = styled(IconGraph)`
-  color: ${p => p.theme.colors.white};
-`;

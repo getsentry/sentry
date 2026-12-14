@@ -239,7 +239,10 @@ class OrganizationProfilingChunksEndpoint(OrganizationProfilingBaseEndpoint):
             return Response(status=404)
 
         # We disable the date quantizing here because we need the timestamps to be precise.
-        snuba_params = self.get_snuba_params(request, organization, quantize_date_params=False)
+        try:
+            snuba_params = self.get_snuba_params(request, organization, quantize_date_params=False)
+        except NoProjects:
+            return Response(status=404)
 
         project_ids = snuba_params.project_ids
         if project_ids is None or len(project_ids) != 1:
@@ -345,7 +348,10 @@ class OrganizationProfilingChunkAttachmentsEndpoint(OrganizationProfilingBaseEnd
 
         # We disable date quantizing here because we need the timestamps to be
         # precise enough to resolve the exact chunks in view.
-        snuba_params = self.get_snuba_params(request, organization, quantize_date_params=False)
+        try:
+            snuba_params = self.get_snuba_params(request, organization, quantize_date_params=False)
+        except NoProjects:
+            return Response(status=404)
 
         project_ids = snuba_params.project_ids
         if project_ids is None or len(project_ids) != 1:
@@ -386,7 +392,10 @@ class OrganizationProfilingHasChunksEndpoint(OrganizationProfilingBaseEndpoint):
         if not features.has("organizations:profiling", organization, actor=request.user):
             return Response(status=404)
 
-        snuba_params = self.get_snuba_params(request, organization)
+        try:
+            snuba_params = self.get_snuba_params(request, organization)
+        except NoProjects:
+            return Response(status=404)
 
         with handle_query_errors():
             # We just need to query to see if any chunks exists in that time range.

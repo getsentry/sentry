@@ -181,11 +181,9 @@ const Instruction = styled('div')`
   margin-bottom: ${p => p.theme.space['3xl']};
 `;
 
-const modalCss = (theme: Theme) => css`
+export const modalCss = (theme: Theme) => css`
   @media (min-width: ${theme.container['3xl']}) {
     width: auto;
     max-width: 900px;
   }
 `;
-
-export {modalCss};

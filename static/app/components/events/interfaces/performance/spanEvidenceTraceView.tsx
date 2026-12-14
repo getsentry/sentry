@@ -1,5 +1,6 @@
 import {lazy, Suspense, useMemo} from 'react';
-import styled from '@emotion/styled';
+
+import {Container} from '@sentry/scraps/layout';
 
 import {getEventTimestampInSeconds} from 'sentry/components/events/interfaces/utils';
 import type {Event} from 'sentry/types/event';
@@ -97,7 +98,7 @@ function SpanEvidenceTraceViewImpl({
   }
 
   return (
-    <IssuesTraceContainer>
+    <Container position="relative">
       <Suspense fallback={null}>
         <LazyIssuesTraceWaterfall
           tree={tree}
@@ -111,10 +112,6 @@ function SpanEvidenceTraceViewImpl({
           event={event}
         />
       </Suspense>
-    </IssuesTraceContainer>
+    </Container>
   );
 }
-
-const IssuesTraceContainer = styled('div')`
-  position: relative;
-`;

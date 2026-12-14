@@ -103,9 +103,9 @@ export const restrictedImportPaths = [
   },
   {name: '@tanstack/react-form', message: 'Use @sentry/scraps/form instead'},
   {
-    name: 'framer-motion',
+    name: 'motion/react',
     importNames: ['Reorder'],
-    message: "Do not use framer-motion's Reorder. Use @dnd-kit/sortable instead.",
+    message: "Do not use motion's Reorder. Use @dnd-kit/sortable instead.",
   },
 ];
 
@@ -273,6 +273,11 @@ export const storyOverride: OxlintOverride = {
 // Share rules explicitly so JS plugins, environments, and settings travel with them.
 // Keep application aliases, boundary paths, and suppression policy in the root config.
 export const restrictedSyntax = [
+  {
+    selector: 'ExportNamedDeclaration[source=null][declaration=null]',
+    message:
+      'Export local bindings at their declarations. Use export from for re-exports.',
+  },
   {
     selector:
       "ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name='forwardRef']",

@@ -42,7 +42,6 @@ import type {PlatformKey} from 'sentry/types/platform';
 import type {DetailedProject} from 'sentry/types/project';
 import {convertMultilineFieldValue, extractMultilineFields} from 'sentry/utils';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
 import {useUpdateProjectMutationOptions} from 'sentry/utils/project/useUpdateProject';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -397,12 +396,7 @@ function SecurityTokenForm({
 
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {
-      securityToken: getDynamicText({
-        value: project.securityToken ?? '',
-        fixed: '__SECURITY_TOKEN__',
-      }),
-    },
+    defaultValues: {securityToken: project.securityToken ?? ''},
     validators: {onDynamic: securityTokenSchema},
     onSubmit: ({value, formApi}) =>
       updateProject

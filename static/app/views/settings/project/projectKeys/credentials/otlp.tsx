@@ -10,6 +10,7 @@ import {Text} from '@sentry/scraps/text';
 import {InputCopyButton} from 'sentry/components/textCopyInput';
 import {t, tct} from 'sentry/locale';
 import {selectText} from 'sentry/utils/selectText';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {FieldList} from 'sentry/views/settings/project/projectKeys/fieldList';
 
 interface OtlpTabProps {
@@ -23,6 +24,8 @@ const otlpSchema = z.object({
   otlpEndpoint: z.string(),
   logsEndpoint: z.string(),
   logsHeaders: z.string(),
+  metricsEndpoint: z.string(),
+  metricsHeaders: z.string(),
   tracesEndpoint: z.string(),
   tracesHeaders: z.string(),
 });
@@ -33,12 +36,16 @@ export function OtlpTab({
   publicKey,
   integrationEndpoint,
 }: OtlpTabProps) {
+  const organization = useOrganization();
+  const showMetrics = organization.features.includes('relay-otel-metrics-endpoint');
   const headers = `x-sentry-auth=sentry sentry_key=${publicKey}`;
+  const metricsEndpoint = `${integrationEndpoint}otlp/v1/metrics`;
 
   const collectorConfig = [
     'exporters:',
     '  otlphttp:',
     `    logs_endpoint: ${logsEndpoint}`,
+    ...(showMetrics ? [`    metrics_endpoint: ${metricsEndpoint}`] : []),
     `    traces_endpoint: ${tracesEndpoint}`,
     '    headers:',
     `      x-sentry-auth: "sentry sentry_key=${publicKey}"`,
@@ -53,6 +60,8 @@ export function OtlpTab({
       otlpEndpoint: `${integrationEndpoint}otlp`,
       logsEndpoint,
       logsHeaders: headers,
+      metricsEndpoint,
+      metricsHeaders: headers,
       tracesEndpoint,
       tracesHeaders: headers,
     },
@@ -121,6 +130,46 @@ export function OtlpTab({
             </field.Layout.Stack>
           )}
         </form.AppField>
+
+        {showMetrics && (
+          <form.AppField name="metricsEndpoint">
+            {field => (
+              <field.Layout.Stack
+                label={t('OTLP Metrics Endpoint')}
+                hintText={t("Set this URL as your OTLP exporter's metrics endpoint.")}
+              >
+                <field.Input
+                  readOnly
+                  dir="ltr"
+                  value={field.state.value}
+                  onClick={event => selectText(event.currentTarget)}
+                  trailingItems={<InputCopyButton text={field.state.value} />}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
+        )}
+
+        {showMetrics && (
+          <form.AppField name="metricsHeaders">
+            {field => (
+              <field.Layout.Stack
+                label={t('OTLP Metrics Endpoint Headers')}
+                hintText={t(
+                  'Set these security headers when configuring your OTLP exporter.'
+                )}
+              >
+                <field.Input
+                  readOnly
+                  dir="ltr"
+                  value={field.state.value}
+                  onClick={event => selectText(event.currentTarget)}
+                  trailingItems={<InputCopyButton text={field.state.value} />}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
+        )}
 
         <form.AppField name="tracesEndpoint">
           {field => (
