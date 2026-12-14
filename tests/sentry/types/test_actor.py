@@ -2,6 +2,7 @@ import pytest
 from rest_framework import serializers
 
 from sentry.models.team import Team
+from sentry.service_accounts.identity import public_user_id
 from sentry.silo.base import SiloMode
 from sentry.testutils.factories import Factories
 from sentry.testutils.outbox import outbox_runner
@@ -223,3 +224,12 @@ def test_parse_and_validate_actor_rejects_deactivated_user() -> None:
 
     with pytest.raises(serializers.ValidationError, match="deactivated"):
         parse_and_validate_actor(f"user:{user.id}", org.id)
+
+
+@django_db_all
+def test_parse_and_validate_actor_rejects_service_account() -> None:
+    org = Factories.create_organization(owner=Factories.create_user())
+    account = Factories.create_service_account(organization=org, scope_list=[])
+
+    with pytest.raises(serializers.ValidationError, match="Service accounts can't be assigned"):
+        parse_and_validate_actor(f"user:{public_user_id(account.id)}", org.id)
