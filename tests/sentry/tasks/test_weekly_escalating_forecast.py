@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 from sentry.grouping.grouptype import ErrorGroupType
@@ -12,8 +12,11 @@ from sentry.models.group import Group, GroupStatus
 from sentry.tasks.weekly_escalating_forecast import run_escalating_forecast
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.types.group import GroupSubStatus
 from tests.sentry.issues.test_utils import get_mock_groups_past_counts_response
+
+FROZEN_NOW = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 class TestWeeklyEscalatingForecast(APITestCase, SnubaTestCase):
@@ -82,7 +85,7 @@ class TestWeeklyEscalatingForecast(APITestCase, SnubaTestCase):
         mock_query_groups_past_counts: MagicMock,
         record_mock: MagicMock,
     ) -> None:
-        with self.tasks():
+        with freeze_time(FROZEN_NOW), self.tasks():
             group_list = self.create_archived_until_escalating_groups(num_groups=1)
 
             mock_query_groups_past_counts.return_value = get_mock_groups_past_counts_response(
@@ -90,16 +93,12 @@ class TestWeeklyEscalatingForecast(APITestCase, SnubaTestCase):
             )
 
             run_escalating_forecast()
-            approximate_date_added = datetime.now(timezone.utc)
             fetched_forecast = EscalatingGroupForecast.fetch(group_list[0])
             assert fetched_forecast is not None
             assert fetched_forecast.project_id == group_list[0].project.id
             assert fetched_forecast.group_id == group_list[0].id
             assert fetched_forecast.forecast == [100] * 14
-            assert fetched_forecast.date_added.replace(
-                second=0, microsecond=0
-            ) == approximate_date_added.replace(second=0, microsecond=0)
-            assert fetched_forecast.date_added < approximate_date_added
+            assert fetched_forecast.date_added == FROZEN_NOW
             assert_last_analytics_event(
                 record_mock,
                 IssueForecastSaved(num_groups=1),
@@ -135,7 +134,7 @@ class TestWeeklyEscalatingForecast(APITestCase, SnubaTestCase):
         mock_query_groups_past_counts: MagicMock,
         record_mock: MagicMock,
     ) -> None:
-        with self.tasks():
+        with freeze_time(FROZEN_NOW), self.tasks():
             group_list = self.create_archived_until_escalating_groups(num_groups=3)
 
             mock_query_groups_past_counts.return_value = get_mock_groups_past_counts_response(
@@ -143,17 +142,13 @@ class TestWeeklyEscalatingForecast(APITestCase, SnubaTestCase):
             )
 
             run_escalating_forecast()
-            approximate_date_added = datetime.now(timezone.utc)
             for i in range(len(group_list)):
                 fetched_forecast = EscalatingGroupForecast.fetch(group_list[i])
                 assert fetched_forecast is not None
                 assert fetched_forecast.project_id == group_list[i].project.id
                 assert fetched_forecast.group_id == group_list[i].id
                 assert fetched_forecast.forecast == [100] * 14
-                assert fetched_forecast.date_added.replace(
-                    second=0, microsecond=0
-                ) == approximate_date_added.replace(second=0, microsecond=0)
-                assert fetched_forecast.date_added < approximate_date_added
+                assert fetched_forecast.date_added == FROZEN_NOW
                 assert_last_analytics_event(
                     record_mock,
                     IssueForecastSaved(num_groups=3),
