@@ -22,6 +22,11 @@ jobs:
     name: Comment ${{ inputs.tool }} API findings (report-only)
     # a fork PR's token is read-only, so it can't comment
     if: github.event.pull_request.head.repo.full_name == github.repository
+    # every tool rewrites the same comment, so two writing at once would lose one
+    # tool's section. Not cancelled, so the second write still lands after the first
+    concurrency:
+      group: api-findings-comment-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

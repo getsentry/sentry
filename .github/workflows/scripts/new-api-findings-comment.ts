@@ -404,8 +404,8 @@ export async function syncNewApiFindingsComment({
     repo,
     issue_number: pr.number,
   });
-  // the oldest, since github lists comments oldest first. Two tools posting in the same
-  // second can leave a duplicate, and always picking the oldest keeps one source of state
+  // the oldest, since github lists comments oldest first. A PR from before the tools took
+  // turns can have a duplicate, and always picking the oldest keeps one source of state
   const existing = comments.find(comment =>
     comment.body?.includes(NEW_API_FINDINGS_MARKER)
   );
