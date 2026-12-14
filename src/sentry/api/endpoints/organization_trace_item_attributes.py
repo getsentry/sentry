@@ -8,6 +8,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from google.protobuf.json_format import MessageToDict
 from google.protobuf.timestamp_pb2 import Timestamp
 from rest_framework import serializers
+from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_conventions.attributes import ATTRIBUTE_METADATA, AttributeMetadata
@@ -786,7 +787,7 @@ def _can_expose_data_attribute_to_api(
 @extend_schema(tags=["Discover"])
 @cell_silo_endpoint
 class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEndpointBase):
-    permission_classes = (OrganizationTraceItemPermission,)
+    permission_classes: tuple[type[BasePermission], ...] = (OrganizationTraceItemPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
