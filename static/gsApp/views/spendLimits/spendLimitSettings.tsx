@@ -1,7 +1,6 @@
 import type React from 'react';
 import {Fragment} from 'react';
 import {IconWarning} from '@sentry/icons/warning';
-import upperFirst from 'lodash/upperFirst';
 
 import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -11,6 +10,7 @@ import {t, tct} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
+import {upperFirst} from 'sentry/utils/string/upperFirst';
 
 import {
   OnDemandBudgetMode,

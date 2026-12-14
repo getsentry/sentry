@@ -1,3 +1,4 @@
+from datetime import timedelta
 from unittest import mock
 from unittest.mock import MagicMock
 
@@ -8,6 +9,7 @@ from sentry_protos.snuba.v1.trace_item_pb2 import TraceItem
 
 from sentry.conf.types.sentry_config import SentryMode
 from sentry.search.eap.trace_metrics.types import TraceMetric
+from sentry.testutils.helpers.datetime import before_now
 from sentry.utils.snuba_rpc import table_rpc
 from tests.snuba.api.endpoints.test_organization_events import OrganizationEventsEndpointTestBase
 
@@ -312,6 +314,104 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
             "per_second(value, cpu_usage, gauge, -)": pytest.approx(2 / 600, abs=0.001)
         }
 
+    def test_last_with_gauge_metric_type(self) -> None:
+        now = before_now()
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "queue_depth", 12.0, "gauge", timestamp=now - timedelta(minutes=5)
+                ),
+                self.create_trace_metric(
+                    "queue_depth", 4.0, "gauge", timestamp=now - timedelta(minutes=1)
+                ),
+                self.create_trace_metric(
+                    "queue_depth", 7.0, "gauge", timestamp=now - timedelta(minutes=3)
+                ),
+                self.create_trace_metric(
+                    "other_gauge", 99.0, "gauge", timestamp=now - timedelta(seconds=30)
+                ),
+            ]
+        )
+
+        response = self.do_request(
+            {
+                "field": ["last(value,queue_depth,gauge,-)"],
+                "project": self.project.id,
+                "dataset": self.dataset,
+                "statsPeriod": "10m",
+            }
+        )
+        assert response.status_code == 200, response.content
+        assert response.data["data"] == [{"last(value,queue_depth,gauge,-)": 4.0}]
+        assert response.data["meta"]["fields"]["last(value,queue_depth,gauge,-)"] == "number"
+
+    def test_last_grouped_by_attribute(self) -> None:
+        now = before_now()
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "queue_depth",
+                    value,
+                    "gauge",
+                    timestamp=now - timedelta(minutes=minutes),
+                    attributes={"queue": queue},
+                )
+                for queue, value, minutes in [
+                    ("a", 1.0, 5),
+                    ("a", 2.0, 1),
+                    ("b", 30.0, 2),
+                    ("b", 10.0, 4),
+                ]
+            ]
+        )
+
+        response = self.do_request(
+            {
+                "field": ["queue", "last(value,queue_depth,gauge,-)"],
+                "orderby": "queue",
+                "project": self.project.id,
+                "dataset": self.dataset,
+                "statsPeriod": "10m",
+            }
+        )
+        assert response.status_code == 200, response.content
+        assert response.data["data"] == [
+            {"queue": "a", "last(value,queue_depth,gauge,-)": 2.0},
+            {"queue": "b", "last(value,queue_depth,gauge,-)": 30.0},
+        ]
+
+    def test_last_if(self) -> None:
+        now = before_now()
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "queue_depth",
+                    5.0,
+                    "gauge",
+                    timestamp=now - timedelta(minutes=3),
+                    attributes={"release": "abcdef"},
+                ),
+                self.create_trace_metric(
+                    "queue_depth",
+                    8.0,
+                    "gauge",
+                    timestamp=now - timedelta(minutes=1),
+                ),
+            ]
+        )
+
+        field = "last_if(`release:abcdef`,value,queue_depth,gauge,-)"
+        response = self.do_request(
+            {
+                "field": [field],
+                "project": self.project.id,
+                "dataset": self.dataset,
+                "statsPeriod": "10m",
+            }
+        )
+        assert response.status_code == 200, response.content
+        assert response.data["data"] == [{field: 5.0}]
+
     def test_list_metrics(self) -> None:
         trace_metrics = [
             *[self.create_trace_metric("foo", 1, "counter") for _ in range(1)],
@@ -378,14 +478,34 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
 
         response = self.do_request(
             {
-                "field": ["count(value,foo,counter,-)"],
+                "field": ["sum(value,foo,counter,-)"],
                 "dataset": self.dataset,
             }
         )
         assert response.status_code == 200, response.content
         assert response.data["data"] == [
-            {"count(value,foo,counter,-)": 2},
+            {"sum(value,foo,counter,-)": 2},
         ]
+
+    def test_count_rejected_for_counter_metric(self) -> None:
+        for field in [
+            "count(value,foo,counter,-)",
+            "count_if(`release:abcdef`,value,foo,counter,-)",
+        ]:
+            response = self.do_request(
+                {
+                    "field": [field],
+                    "dataset": self.dataset,
+                    "project": self.project.id,
+                }
+            )
+            assert response.status_code == 400, response.content
+            assert response.data == {
+                "detail": ErrorDetail(
+                    "count is not supported for counter metrics, use sum, per_second, or per_minute instead",
+                    code="parse_error",
+                )
+            }
 
     def test_aggregation_embedded_metric_name_formula(self) -> None:
         trace_metrics = [
@@ -444,8 +564,8 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         response = self.do_request(
             {
                 "field": [
-                    "count(value,foo,counter,-)",
-                    "count(value,bar,counter,-)",
+                    "sum(value,foo,counter,-)",
+                    "sum(value,bar,counter,-)",
                     "count(value,baz,gauge,-)",
                     "per_second(value,foo,counter,-)",
                     "per_second(value,bar,counter,-)",
@@ -459,8 +579,8 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         assert response.status_code == 200, response.content
         assert response.data["data"] == [
             {
-                "count(value,foo,counter,-)": 2,
-                "count(value,bar,counter,-)": 1,
+                "sum(value,foo,counter,-)": 3,
+                "sum(value,bar,counter,-)": 4,
                 "count(value,baz,gauge,-)": 1,
                 "per_second(value,foo,counter,-)": pytest.approx(3 / 600, abs=0.001),
                 "per_second(value,bar,counter,-)": pytest.approx(4 / 600, abs=0.001),
@@ -472,7 +592,7 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         response = self.do_request(
             {
                 "field": [
-                    "count(value,foo,counter,-)",
+                    "sum(value,foo,counter,-)",
                     "per_second(value)",
                 ],
                 "dataset": self.dataset,
