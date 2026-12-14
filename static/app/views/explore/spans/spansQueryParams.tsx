@@ -158,6 +158,7 @@ export function getSpansQueryParamsUpdates(
         : '0'
       : undefined,
     [SPANS_QUERY_KEY]: writableQueryParams.query,
+    [SPANS_CURSOR_KEY]: writableQueryParams.cursor,
     [SPANS_MODE_KEY]: writableQueryParams.mode,
     [SPANS_BREAKDOWN_CURSOR_KEY]: writableQueryParams.breakdownCursor,
     [SPANS_BREAKDOWN_QUERY_KEY]: writableQueryParams.breakdownQuery,
