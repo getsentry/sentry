@@ -7,6 +7,7 @@ import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {Tabs} from '@sentry/scraps/tabs';
 
+import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {PlatformKey} from 'sentry/types/platform';
@@ -152,6 +153,8 @@ describe('Performance > Transaction Summary Header', () => {
     // `loadedUserTeams` false — so the list is not yet known to be complete.
     // Holding the response open pins that state.
     TeamStore.loadInitialData(data.teams, true, null);
+    // The user teams request needs the organization in its store.
+    OrganizationStore.onUpdate(data.organization, {replace: true});
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/user-teams/',
       body: data.teams,
@@ -186,5 +189,26 @@ describe('Performance > Transaction Summary Header', () => {
         await screen.findByRole('menuitemradio', {name: `#${team.slug}`})
       ).toBeInTheDocument();
     }
+  });
+
+  it('only lists teams the org admin is a member of in the star submenu', async () => {
+    const data = initializeData();
+    const nonMemberTeam = TeamFixture({id: '3', slug: 'team3', isMember: false});
+    data.project.teams.push(nonMemberTeam);
+    TeamStore.loadInitialData([...data.teams, nonMemberTeam], false, null);
+    OrganizationStore.onUpdate(data.organization, {replace: true});
+    renderHeader(data);
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Transaction Actions'})
+    );
+    await userEvent.hover(await screen.findByRole('menuitem', {name: 'Star for Team'}));
+
+    expect(
+      await screen.findByRole('menuitemradio', {name: `#${data.teams[0]!.slug}`})
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitemradio', {name: `#${nonMemberTeam.slug}`})
+    ).not.toBeInTheDocument();
   });
 });

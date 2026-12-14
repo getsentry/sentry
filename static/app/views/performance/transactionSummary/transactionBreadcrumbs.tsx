@@ -18,8 +18,9 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {EventView} from 'sentry/utils/discover/eventView';
+import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {MAX_TEAM_KEY_TRANSACTIONS} from 'sentry/utils/performance/constants';
-import {useTeams} from 'sentry/utils/useTeams';
+import {useUserTeams} from 'sentry/utils/useUserTeams';
 import {useInsightsEap} from 'sentry/views/insights/common/utils/useEap';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {getTransactionSummaryParentCrumbs} from 'sentry/views/performance/breadcrumb';
@@ -228,14 +229,17 @@ function TransactionBreadcrumbsContent({
  */
 export function TransactionBreadcrumbs(props: TransactionBreadcrumbsProps) {
   const {eventView, organization, projects} = props;
-  const {teams, initiallyLoaded} = useTeams({provideUserTeams: true});
+  const {teams: userTeams, isLoading: isLoadingTeams} = useUserTeams();
+  // `useUserTeams` returns every team to org admins; only offer the teams the
+  // user belongs to, unless they are a superuser.
+  const teams = isActiveSuperuser() ? userTeams : userTeams.filter(team => team.isMember);
   const keyTransactionProject = useEventViewProject(projects, eventView);
 
   // Nothing to key against, so skip the provider and its fetch entirely.
   // Outside it the manager context resolves to its empty default, which is
   // exactly the disabled star state this case should render.
   if (eventView.project.length !== 1 || !keyTransactionProject) {
-    return <TransactionBreadcrumbsContent {...props} areTeamsLoaded={initiallyLoaded} />;
+    return <TransactionBreadcrumbsContent {...props} areTeamsLoaded={!isLoadingTeams} />;
   }
 
   return (
@@ -245,7 +249,7 @@ export function TransactionBreadcrumbs(props: TransactionBreadcrumbsProps) {
       selectedTeams={['myteams']}
       selectedProjects={[keyTransactionProject.id]}
     >
-      <TransactionBreadcrumbsContent {...props} areTeamsLoaded={initiallyLoaded} />
+      <TransactionBreadcrumbsContent {...props} areTeamsLoaded={!isLoadingTeams} />
     </TeamKeyTransactionProvider>
   );
 }

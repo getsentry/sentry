@@ -2,7 +2,6 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 import uniqBy from 'lodash/uniqBy';
 import {useStore} from 'zustand';
 
-import {fetchUserTeams} from 'sentry/actionCreators/teams';
 import type {Client} from 'sentry/api';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {TeamStore} from 'sentry/stores/teamStore';
@@ -10,7 +9,6 @@ import type {Team} from 'sentry/types/organization';
 
 import {getApiUrl} from './api/getApiUrl';
 import type {RequestError} from './requestError/requestError';
-import {isActiveSuperuser} from './isActiveSuperuser';
 import {parseLinkHeader} from './parseLinkHeader';
 import {useApi} from './useApi';
 
@@ -69,13 +67,6 @@ type Options = {
    * Number of teams to return when not using `props.slugs`
    */
   limit?: number;
-  /**
-   * When true, fetches user's teams if necessary and only provides user's
-   * teams (isMember = true).
-   *
-   * @deprecated use `useUserTeams()`
-   */
-  provideUserTeams?: boolean;
   /**
    * When provided, fetches specified teams by slug if necessary and only provides those teams.
    *
@@ -159,10 +150,10 @@ async function fetchTeams(
  * - useTeamsById({ids: []}) - get teams by id
  * - useTeamsById({slugs: []}) - get teams by slug
  * - useTeamsById() - just reading from the teams store
- * - useUserTeams() - same as `provideUserTeams: true`
+ * - useUserTeams() - get the user's teams
  *
  */
-export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
+export function useTeams({limit, slugs}: Options = {}) {
   const api = useApi();
   const organization = useStore(OrganizationStore, state => state.organization);
   const store = useStore(TeamStore);
@@ -176,11 +167,9 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
     [slugs, storeSlugs]
   );
   const shouldLoadByQuery = slugsToLoad.length > 0;
-  const shouldLoadUserTeams = provideUserTeams && !store.loadedUserTeams;
 
-  // If we don't need to make a request either for slugs or user teams, set
-  // initiallyLoaded to true
-  const initiallyLoaded = !shouldLoadUserTeams && !shouldLoadByQuery;
+  // If we don't need to make a request for slugs, set initiallyLoaded to true
+  const initiallyLoaded = !shouldLoadByQuery;
 
   const [state, setState] = useState<State>({
     initiallyLoaded,
@@ -190,29 +179,6 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
     nextCursor: store.cursor,
     fetchError: null,
   });
-
-  const loadUserTeams = useCallback(async () => {
-    if (orgId === undefined) {
-      return;
-    }
-
-    setState(prev => ({...prev, fetching: true}));
-    try {
-      await fetchUserTeams(api, {orgId});
-
-      setState(prev => ({...prev, fetching: false, initiallyLoaded: true}));
-    } catch (err) {
-      console.error(err); // eslint-disable-line no-console
-
-      setState(prev => ({
-        ...prev,
-        fetching: false,
-        initiallyLoaded: true,
-        // oxlint-disable-next-line react/invariant
-        fetchError: err as RequestError,
-      }));
-    }
-  }, [api, orgId]);
 
   const loadTeamsByQuery = useCallback(async () => {
     if (orgId === undefined) {
@@ -244,6 +210,7 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
         ...prev,
         fetching: false,
         initiallyLoaded: true,
+        // oxlint-disable-next-line react/invariant
         fetchError: err as RequestError,
       }));
     }
@@ -345,21 +312,9 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
     }
   }, [shouldLoadByQuery, loadTeamsByQuery]);
 
-  useEffect(() => {
-    if (shouldLoadUserTeams) {
-      loadUserTeams();
-    }
-  }, [shouldLoadUserTeams, loadUserTeams]);
-
-  const isSuperuser = isActiveSuperuser();
-
   const filteredTeams = useMemo(() => {
-    return slugs
-      ? store.teams.filter(t => slugs.includes(t.slug))
-      : provideUserTeams && !isSuperuser
-        ? store.teams.filter(t => t.isMember)
-        : store.teams;
-  }, [store.teams, slugs, provideUserTeams, isSuperuser]);
+    return slugs ? store.teams.filter(t => slugs.includes(t.slug)) : store.teams;
+  }, [store.teams, slugs]);
 
   const result: Result = {
     teams: filteredTeams,
