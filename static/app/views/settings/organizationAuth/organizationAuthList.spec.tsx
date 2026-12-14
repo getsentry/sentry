@@ -22,6 +22,24 @@ describe('OrganizationAuthList', () => {
     expect(screen.getByText('Dummy SAML')).toBeInTheDocument();
   });
 
+  it('tells managers that only owners can set up SSO', () => {
+    const organization = OrganizationFixture({access: ['org:read', 'org:write']});
+
+    render(<OrganizationAuthList providerList={AuthProvidersFixture()} />, {
+      organization,
+    });
+
+    expect(
+      screen.getByText('Only organization owners can set up Single Sign-on.')
+    ).toBeInTheDocument();
+  });
+
+  it('does not show the owner-only alert to owners', () => {
+    render(<OrganizationAuthList providerList={AuthProvidersFixture()} />);
+
+    expect(screen.queryByTestId('org-permission-alert')).not.toBeInTheDocument();
+  });
+
   it('renders for members', () => {
     const organization = OrganizationFixture({access: ['org:read']});
 
