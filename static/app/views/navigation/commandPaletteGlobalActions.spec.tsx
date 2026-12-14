@@ -691,7 +691,7 @@ describe('GlobalCommandPaletteActions - UI Debugging', () => {
       screen.queryByRole('option', {name: /Seer XRay Mode/})
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('option', {name: /Analytics XRay Mode/})
+      screen.queryByRole('option', {name: /Analytics X-ray Mode/})
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('option', {name: /Tracked Buttons/})
@@ -740,7 +740,7 @@ describe('GlobalCommandPaletteActions - Analytics XRay gating', () => {
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
     await userEvent.type(input, 'analytics area');
     await userEvent.click(
-      await screen.findByRole('option', {name: /Enable Analytics XRay Mode/})
+      await screen.findByRole('option', {name: /Enable Analytics X-ray Mode/})
     );
 
     expect(localStorage.getItem('analytics-xray-mode-enabled')).toBe('1');
@@ -771,7 +771,7 @@ describe('GlobalCommandPaletteActions - Analytics XRay gating', () => {
     await userEvent.type(input, 'analytics');
 
     expect(
-      screen.queryByRole('option', {name: /Analytics XRay Mode/})
+      screen.queryByRole('option', {name: /Analytics X-ray Mode/})
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('option', {name: /Tracked Buttons/})

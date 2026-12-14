@@ -28,10 +28,16 @@ export function scanAnalyticsAreas(): AreaRegion[] {
     }
   }
 
-  // Nested areas often wrap the same nodes; keep the most specific name,
-  // which is the longest because nested names append to the parent's.
+  // While a modal is open (the command palette is one), only its own areas
+  // are drawn, so outlines from the page behind the backdrop do not cover it.
+  const dialogs = document.querySelectorAll('[aria-modal="true"]');
+  const openDialog = dialogs.length ? dialogs[dialogs.length - 1] : null;
+
   const byRect = new Map<string, AreaRegion>();
   for (const start of document.querySelectorAll('template[data-analytics-area-start]')) {
+    if (openDialog && !openDialog.contains(start)) {
+      continue;
+    }
     const name = start.getAttribute('data-analytics-area-start');
     const end = ends.get(start.getAttribute('data-analytics-area-id') ?? '');
     if (!name || !end || end.parentNode !== start.parentNode) {
@@ -45,10 +51,10 @@ export function scanAnalyticsAreas(): AreaRegion[] {
       continue;
     }
     const key = [rect.top, rect.left, rect.width, rect.height].map(Math.round).join();
-    const existing = byRect.get(key);
-    if (!existing || name.length > existing.name.length) {
-      byRect.set(key, {name, rect});
-    }
+    // Nested areas often wrap the same nodes. Markers come back in document
+    // order, so a later start marker with the same box belongs to a more
+    // deeply nested area, even one that sets `overrideParent`.
+    byRect.set(key, {name, rect});
   }
   return [...byRect.values()];
 }

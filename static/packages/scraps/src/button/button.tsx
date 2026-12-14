@@ -11,7 +11,7 @@ import {BUTTON_ICON_SIZES, getButtonStyles} from './styles';
 import type {ButtonProps, ButtonSize} from './types';
 import {useButtonFunctionality} from './useButtonFunctionality';
 
-export type {ButtonProps};
+export type {ButtonProps} from './types';
 
 export function Button({
   disabled,

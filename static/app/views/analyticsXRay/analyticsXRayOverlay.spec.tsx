@@ -88,6 +88,41 @@ describe('AnalyticsXRayOverlay', () => {
     expect(screen.queryByText('area: feedback')).not.toBeInTheDocument();
   });
 
+  it('labels the inner area when it overrides a longer parent name', async () => {
+    render(
+      <div>
+        <AnalyticsArea name="feedback.details.activity">
+          <AnalyticsArea name="my-modal" overrideParent>
+            <div>Feedback details</div>
+          </AnalyticsArea>
+        </AnalyticsArea>
+        <AnalyticsXRayOverlay showAreas showButtons={false} />
+      </div>
+    );
+
+    expect(await screen.findByText('area: my-modal')).toBeInTheDocument();
+    expect(screen.queryByText('area: feedback.details.activity')).not.toBeInTheDocument();
+  });
+
+  it('draws only the areas inside an open modal', async () => {
+    render(
+      <div>
+        <AnalyticsArea name="feedback">
+          <div>Feedback list</div>
+        </AnalyticsArea>
+        <div role="dialog" aria-modal="true">
+          <AnalyticsArea name="replays">
+            <div>Replays list</div>
+          </AnalyticsArea>
+        </div>
+        <AnalyticsXRayOverlay showAreas showButtons={false} />
+      </div>
+    );
+
+    expect(await screen.findByText('area: replays')).toBeInTheDocument();
+    expect(screen.queryByText('area: feedback')).not.toBeInTheDocument();
+  });
+
   it('outlines an area rendered into a portal, like a modal', async () => {
     render(
       <div>
@@ -197,6 +232,26 @@ describe('AnalyticsXRayOverlay buttons', () => {
 
     await userEvent.hover(screen.getByRole('link', {name: 'Settings'}));
     expect(screen.queryByText(/on click:/)).not.toBeInTheDocument();
+  });
+
+  it('draws only the buttons inside an open modal', async () => {
+    render(
+      <SentryTrackingProvider>
+        <Button analyticsEventKey="test.row_opened">Open row</Button>
+        <div role="dialog" aria-modal="true">
+          <Button analyticsEventKey="test.saved">Save</Button>
+        </div>
+        <AnalyticsXRayOverlay showAreas={false} showButtons />
+      </SentryTrackingProvider>
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Save'}));
+    expect(
+      await screen.findByText('on click: test.saved (Reload only)')
+    ).toBeInTheDocument();
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Open row'}));
+    expect(screen.queryByText(/test\.row_opened/)).not.toBeInTheDocument();
   });
 
   it('skips disabled buttons, whose clicks are not tracked', async () => {

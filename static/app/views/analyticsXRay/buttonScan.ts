@@ -43,7 +43,14 @@ function isDisabled(element: Element) {
 
 export function scanTrackedButtons(): TrackedButton[] {
   const found: TrackedButton[] = [];
+  // While a modal is open (the command palette is one), only its own controls
+  // are drawn, so outlines from the page behind the backdrop do not cover it.
+  const dialogs = document.querySelectorAll('[aria-modal="true"]');
+  const openDialog = dialogs.length ? dialogs[dialogs.length - 1] : null;
   for (const element of document.querySelectorAll('[data-analytics-click-type]')) {
+    if (openDialog && !openDialog.contains(element)) {
+      continue;
+    }
     const description = describeTrackedElement(element);
     if (!description || isDisabled(element)) {
       continue;

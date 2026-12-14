@@ -151,8 +151,9 @@ function labelPosition(rect: DOMRect): React.CSSProperties {
 const Layer = styled('div')`
   position: fixed;
   inset: 0;
-  /* Below the command palette modal, which must stay usable to turn this off. */
-  z-index: ${p => p.theme.zIndex.modal - 1};
+  /* Above modals, so areas inside one stay visible. The layer takes no
+     pointer events, so it never blocks the modal or the command palette. */
+  z-index: ${p => p.theme.zIndex.toast};
   pointer-events: none;
 `;
 

@@ -5,7 +5,7 @@ import {useCallback, useLayoutEffect, useState} from 'react';
  * (e.g. if user drags window to a screen with different dpr, we want to be notified).
  * @returns dpr of the device
  */
-function useDevicePixelRatio(): number {
+export function useDevicePixelRatio(): number {
   const [devicePixelRatio, setDevicePixelRatio] = useState(window.devicePixelRatio);
 
   const updateDevicePixelRatio = useCallback(() => {
@@ -26,5 +26,3 @@ function useDevicePixelRatio(): number {
 
   return devicePixelRatio;
 }
-
-export {useDevicePixelRatio};
