@@ -2,7 +2,7 @@ import {QueryClientProvider} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
-import {act, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
+import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import {
   getInvestigationDetailQueryOptions,
@@ -37,12 +37,10 @@ describe('useRenameInvestigationMutation', () => {
         ),
       }
     );
-    await act(() =>
-      result.current.mutateAsync({
-        investigation: {id: 'investigation-1', version: 4},
-        title: 'Renamed',
-      })
-    );
+    await result.current.mutateAsync({
+      investigation: {id: 'investigation-1', version: 4},
+      title: 'Renamed',
+    });
 
     expect(renameRequest).toHaveBeenCalledWith(
       detailUrl,
@@ -84,12 +82,10 @@ describe('useRenameInvestigationMutation', () => {
         ),
       }
     );
-    await act(() =>
-      result.current.mutateAsync({
-        investigation: {id: 'investigation-1', version: 1},
-        title: 'Renamed',
-      })
-    );
+    await result.current.mutateAsync({
+      investigation: {id: 'investigation-1', version: 1},
+      title: 'Renamed',
+    });
 
     expect(queryClient.getQueryData(detailOptions.queryKey)?.json).toEqual({
       ...cached,
@@ -119,12 +115,10 @@ describe('useRenameInvestigationMutation', () => {
         ),
       }
     );
-    await act(() =>
-      result.current.mutateAsync({
-        investigation: {id: 'investigation-1', version: 4},
-        title: 'Renamed',
-      })
-    );
+    await result.current.mutateAsync({
+      investigation: {id: 'investigation-1', version: 4},
+      title: 'Renamed',
+    });
 
     expect(renameRequest).toHaveBeenCalledWith(
       detailUrl,
@@ -153,14 +147,12 @@ describe('useRenameInvestigationMutation', () => {
         ),
       }
     );
-    await act(() =>
-      expect(
-        result.current.mutateAsync({
-          investigation: {id: 'investigation-1', version: 3},
-          title: 'Renamed',
-        })
-      ).rejects.toMatchObject({status: 409})
-    );
+    await expect(
+      result.current.mutateAsync({
+        investigation: {id: 'investigation-1', version: 3},
+        title: 'Renamed',
+      })
+    ).rejects.toMatchObject({status: 409});
 
     expect(queryClient.getQueryData(listOptions.queryKey)?.json).toEqual([listItem]);
   });
@@ -196,14 +188,12 @@ describe('useRenameInvestigationMutation', () => {
         ),
       }
     );
-    await act(() =>
-      expect(
-        result.current.mutateAsync({
-          investigation: {id: 'investigation-1', version: 3},
-          title: 'Renamed',
-        })
-      ).rejects.toMatchObject({status: 409})
-    );
+    await expect(
+      result.current.mutateAsync({
+        investigation: {id: 'investigation-1', version: 3},
+        title: 'Renamed',
+      })
+    ).rejects.toMatchObject({status: 409});
 
     expect(queryClient.getQueryState(detailOptions.queryKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(listOptions.queryKey)?.isInvalidated).toBe(true);
