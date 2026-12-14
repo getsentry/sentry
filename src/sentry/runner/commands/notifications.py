@@ -463,8 +463,18 @@ def list_cmd() -> None:
     """
 
 
+json_option = click.option("--json", "as_json", is_flag=True, help="Print the list as JSON")
+
+
+def _echo_json(value: Any) -> None:
+    import meteorjson as orjson
+
+    click.echo(orjson.dumps(value, option=orjson.OPT_INDENT_2))
+
+
 @list_cmd.command("registry")
-def list_registry() -> None:
+@json_option
+def list_registry(as_json: bool) -> None:
     """
     Lists all registered notification providers and templates.
     """
@@ -474,6 +484,25 @@ def list_registry() -> None:
 
     from sentry.notifications.platform.registry import provider_registry, template_registry
     from sentry.notifications.platform.types import NotificationCategory
+
+    if as_json:
+        _echo_json(
+            {
+                "providers": [
+                    {"key": key, "class": provider_cls.__name__}
+                    for key, provider_cls in provider_registry.registrations.items()
+                ],
+                "templates": [
+                    {
+                        "source": source,
+                        "category": template_cls.category,
+                        "class": template_cls.__name__,
+                    }
+                    for source, template_cls in template_registry.registrations.items()
+                ],
+            }
+        )
+        return
 
     click.echo("\nRegistered notification providers:")
     for provider_key, provider_cls in provider_registry.registrations.items():
@@ -494,9 +523,10 @@ def list_registry() -> None:
             click.echo(f"  ◦ source: {source['source']}, class: {source['class']}")
 
 
-@click.option("-o", "--organization_slug", help="Organization slug", required=True)
 @list_cmd.command("integrations")
-def list_integrations(organization_slug: str) -> None:
+@click.option("-o", "--organization_slug", help="Organization slug", required=True)
+@json_option
+def list_integrations(organization_slug: str, as_json: bool) -> None:
     """
     Lists integration data for an organization.
     """
@@ -512,6 +542,19 @@ def list_integrations(organization_slug: str) -> None:
         integration__status=ObjectStatus.ACTIVE,
         organization_id=_get_organization_id(organization_slug),
     ).select_related("integration")
+
+    if as_json:
+        _echo_json(
+            [
+                {
+                    "id": oi.integration.id,
+                    "provider": oi.integration.provider,
+                    "name": oi.integration.name,
+                }
+                for oi in organization_integrations
+            ]
+        )
+        return
 
     click.echo(f"\nIntegration data for '{organization_slug}' organization:")
     for oi in organization_integrations:
