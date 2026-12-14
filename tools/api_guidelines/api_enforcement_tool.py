@@ -5,6 +5,7 @@ from typing import ClassVar, Protocol
 from tools.api_guidelines.check_new import Flake8ApiEnforcementTool
 from tools.api_guidelines.findings import ApiEnforcementFindingRow, ApiEnforcementToolName
 from tools.api_guidelines.rules import ApiRule
+from tools.api_guidelines.schema_diff import SchemaDiffApiEnforcementTool
 
 
 class ApiEnforcementTool(Protocol):
@@ -23,4 +24,7 @@ class ApiEnforcementTool(Protocol):
 
 
 # every tool, so the registry tests check the rules each one posts
-TOOLS: tuple[type[ApiEnforcementTool], ...] = (Flake8ApiEnforcementTool,)
+TOOLS: tuple[type[ApiEnforcementTool], ...] = (
+    Flake8ApiEnforcementTool,
+    SchemaDiffApiEnforcementTool,
+)
