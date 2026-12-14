@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterable
 from enum import StrEnum
 from typing import Literal, get_args
@@ -61,21 +62,29 @@ def billing_feature_label(feature: int) -> str:
     )
 
 
-# Credits an operation is expected to use, about the p90 of what one costs. A credit is one cent.
-# Billing adds a 3% markup to LLM cost, so the estimates include it.
-# The operation sets the estimate. Callers pass the feature, since an operation can run under
-# more than one feature.
+# Billing charges 1.03x the LLM provider's cost (getsentry/getsentry#23966).
+LLM_COST_MARKUP = 1.03
+
+
+def _estimate(p90_cost_credits: int) -> int:
+    """A p90 provider cost in credits, as billing charges it, rounded up to the nearest 5."""
+    return math.ceil(p90_cost_credits * LLM_COST_MARKUP / 5) * 5
+
+
+# Credits an operation is expected to use. A credit is one cent. Each estimate starts from the
+# p90 provider cost of one operation from Oct 28 to Nov 11 (#131005). The operation sets the
+# estimate. Callers pass the feature, since an operation can run under more than one feature.
 SEER_OPERATION_ESTIMATES: dict[SeerOperation, Callable[[], int]] = {
-    SeerOperation.AGENT_CHAT_MESSAGE: lambda: 40,
-    SeerOperation.AUTOFIX_ROOT_CAUSE: lambda: 80,
-    SeerOperation.AUTOFIX_SOLUTION: lambda: 45,
-    SeerOperation.AUTOFIX_CODE_CHANGES: lambda: 80,
-    SeerOperation.AUTOFIX_OPEN_PR: lambda: 15,
-    SeerOperation.AUTOFIX_PR_ITERATION: lambda: 95,
+    SeerOperation.AGENT_CHAT_MESSAGE: lambda: _estimate(36),
+    SeerOperation.AUTOFIX_ROOT_CAUSE: lambda: _estimate(74),
+    SeerOperation.AUTOFIX_SOLUTION: lambda: _estimate(42),
+    SeerOperation.AUTOFIX_CODE_CHANGES: lambda: _estimate(73),
+    SeerOperation.AUTOFIX_OPEN_PR: lambda: _estimate(11),
+    SeerOperation.AUTOFIX_PR_ITERATION: lambda: _estimate(89),
     # TODO(CW-3067): Single-run estimates are guesses until we have real cost data. A run sums
     # root cause, code changes and open PR; a reply is one more turn, like a PR iteration.
-    SeerOperation.AUTOFIX_SINGLE_RUN: lambda: 175,
-    SeerOperation.AUTOFIX_SINGLE_RUN_REPLY: lambda: 95,
+    SeerOperation.AUTOFIX_SINGLE_RUN: lambda: _estimate(74) + _estimate(73) + _estimate(11),
+    SeerOperation.AUTOFIX_SINGLE_RUN_REPLY: lambda: _estimate(89),
 }
 
 
