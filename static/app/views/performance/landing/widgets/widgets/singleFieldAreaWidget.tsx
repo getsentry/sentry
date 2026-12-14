@@ -1,6 +1,5 @@
 import {Fragment, useMemo} from 'react';
 import styled from '@emotion/styled';
-import pick from 'lodash/pick';
 
 import {EventsRequest} from 'sentry/components/charts/eventsRequest';
 import {getInterval, getPreviousSeriesName} from 'sentry/components/charts/utils';
@@ -8,6 +7,7 @@ import {t} from 'sentry/locale';
 import {axisLabelFormatter} from 'sentry/utils/discover/charts';
 import {DiscoverQuery} from 'sentry/utils/discover/discoverQuery';
 import {aggregateOutputType} from 'sentry/utils/discover/fields';
+import {pick} from 'sentry/utils/object/pick';
 import {usePageAlert} from 'sentry/utils/performance/contexts/pageAlert';
 import {useMEPSettingContext} from 'sentry/utils/performance/contexts/useMEPSettingContext';
 import {useApi} from 'sentry/utils/useApi';

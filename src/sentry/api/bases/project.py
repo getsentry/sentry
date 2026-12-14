@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import http
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 
 import sentry_sdk
 from rest_framework.permissions import BasePermission
@@ -10,15 +10,24 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from sentry import roles
 from sentry.api.base import Endpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.environments import get_environments
 from sentry.api.permissions import StaffPermissionMixin
 from sentry.api.utils import get_date_range_from_params
-from sentry.constants import ObjectStatus
+from sentry.auth.superuser import superuser_has_permission
+from sentry.auth.system import is_system_auth
+from sentry.constants import ATTACHMENTS_ROLE_DEFAULT, ObjectStatus
 from sentry.exceptions import InvalidParams
+from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.projectredirect import ProjectRedirect
+from sentry.organizations.services.organization import (
+    RpcOrganization,
+    RpcUserOrganizationContext,
+)
+from sentry.service_accounts.auth import is_service_account_auth
 from sentry.utils.sdk import Scope, bind_organization_context
 from sentry.viewer_context import set_viewer_context_project
 
@@ -140,6 +149,40 @@ class ProjectOwnershipPermission(ProjectPermission):
         "PUT": ["project:read", "project:write", "project:admin"],
         "DELETE": ["project:admin"],
     }
+
+
+class ProjectAttachmentDetailsPermission(ProjectPermission):
+    def has_object_permission(
+        self,
+        request: Request,
+        view: APIView,
+        project: Project | Organization | RpcOrganization | RpcUserOrganizationContext,
+    ) -> bool:
+        project = cast(Project, project)
+        result = super().has_object_permission(request, view, project)
+
+        if not result:
+            return result
+
+        if is_system_auth(request.auth) or superuser_has_permission(request):
+            return True
+
+        if not request.user.is_authenticated:
+            return False
+
+        organization = project.organization
+        required_role = (
+            organization.get_option("sentry:attachments_role") or ATTACHMENTS_ROLE_DEFAULT
+        )
+
+        role = request.access.role
+        if role is None:
+            # A service account has no role: it can read attachments only where any member can.
+            return is_service_account_auth(request.auth) and required_role == roles.get_default().id
+
+        required_role = roles.get(required_role)
+        om_role = roles.get(role)
+        return om_role.priority >= required_role.priority
 
 
 class ProjectEndpoint(Endpoint):

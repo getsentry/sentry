@@ -4,8 +4,8 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {IconLightning} from '@sentry/icons/lightning';
 import {IconLock} from '@sentry/icons/lock';
 import {IconSentry} from '@sentry/icons/sentry';
-import {AnimatePresence, motion} from 'framer-motion';
 import moment from 'moment-timezone';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';

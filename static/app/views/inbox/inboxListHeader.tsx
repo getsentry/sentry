@@ -9,7 +9,7 @@ import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -22,9 +22,8 @@ import {
   removeInboxItemsMutationOptions,
   updateInboxItemsMutationOptions,
 } from './inboxApiOptions';
-import {InboxFilterMenu, InboxFilterPills} from './inboxFilters';
-import type {InboxFilters} from './types';
-import type {SetInboxFilters} from './useInboxFilters';
+import {InboxFilterMenu} from './inboxFilters';
+import type {InboxFilters, SetInboxFilters} from './useInboxFilters';
 
 interface InboxListHeaderProps {
   filters: InboxFilters;
@@ -103,7 +102,7 @@ export function InboxListHeader({filters, setFilters}: InboxListHeaderProps) {
   };
 
   return (
-    <Stack gap="md" padding="md xl" borderBottomColor="primary">
+    <Container padding="md xl" borderBottomColor="primary" flexShrink={0}>
       <Flex align="center" justify="between" gap="md" minHeight={theme.form.sm.height}>
         <Flex align="center" gap="2xl" minWidth={0}>
           <Checkbox
@@ -171,7 +170,6 @@ export function InboxListHeader({filters, setFilters}: InboxListHeaderProps) {
           </Flex>
         )}
       </Flex>
-      <InboxFilterPills filters={filters} setFilters={setFilters} />
-    </Stack>
+    </Container>
   );
 }
