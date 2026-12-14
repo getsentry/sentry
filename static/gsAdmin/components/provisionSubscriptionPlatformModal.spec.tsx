@@ -1,6 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {BillingConfigFixture} from 'getsentry-test/fixtures/billingConfig';
+import {MetricHistoryFixture} from 'getsentry-test/fixtures/metricHistory';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {PlanTier} from 'getsentry-test/planTier';
 import {
@@ -12,7 +13,15 @@ import {
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {triggerProvisionSubscription} from 'admin/components/provisionSubscriptionAction';
-import type {Plan, PlanLineItem, SharedLineItemPool, UnitInfo} from 'getsentry/types';
+import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
+import type {
+  BillingMetricHistory,
+  Plan,
+  PlanLineItem,
+  SharedLineItemPool,
+  SubscriptionLineItem,
+  UnitInfo,
+} from 'getsentry/types';
 import {BillingType} from 'getsentry/types';
 
 const SEER_CREDITS_PACKAGE = 'b6266838-e0f3-47f8-9755-d8981065a4e8';
@@ -51,6 +60,17 @@ const seerPool: SharedLineItemPool = {
   plural: 'Seer',
   lineItemUids: [issueFixesLineItem.uid, issueScansLineItem.uid],
 };
+
+function lineItemHistory(
+  {uid}: PlanLineItem,
+  params: Partial<BillingMetricHistory>
+): SubscriptionLineItem {
+  const {category: _category, ...history} = MetricHistoryFixture({
+    paygCpe: null,
+    ...params,
+  });
+  return {...history, uid};
+}
 
 describe('ProvisionSubscriptionPlatformModal', () => {
   const organization = OrganizationFixture();
@@ -121,30 +141,13 @@ describe('ProvisionSubscriptionPlatformModal', () => {
     customPrice: 1_500_000,
     customPricePcss: 300_000,
     lineItems: [
-      {
-        uid: errorsLineItem.uid,
+      lineItemHistory(errorsLineItem, {
         reserved: 5_000_000,
         customPrice: 1_000_000,
-        paygCpe: null,
-        reservedCpe: null,
         softCapType: 'ON_DEMAND',
-      },
-      {
-        uid: attachmentsLineItem.uid,
-        reserved: 10,
-        customPrice: 200_000,
-        paygCpe: null,
-        reservedCpe: null,
-        softCapType: null,
-      },
-      {
-        uid: seerCreditsLineItem.uid,
-        reserved: 2_000_000,
-        customPrice: 0,
-        paygCpe: null,
-        reservedCpe: null,
-        softCapType: null,
-      },
+      }),
+      lineItemHistory(attachmentsLineItem, {reserved: 10, customPrice: 200_000}),
+      lineItemHistory(seerCreditsLineItem, {reserved: 2_000_000, customPrice: 0}),
     ],
   });
 
@@ -268,6 +271,51 @@ describe('ProvisionSubscriptionPlatformModal', () => {
           ],
         }),
       })
+    );
+  });
+
+  it("fills in a monthly contract's shared pool", async () => {
+    triggerProvisionSubscription({
+      subscription: SubscriptionFixture({
+        organization,
+        plan: legacySeerPlan.id,
+        planDetails: legacySeerPlan,
+        billingInterval: 'monthly',
+        type: BillingType.INVOICED,
+        isManaged: true,
+        hasMigratedToBillingPlatform: true,
+        lineItems: [
+          lineItemHistory(errorsLineItem, {reserved: 5_000_000, customPrice: 100_000}),
+          lineItemHistory(issueFixesLineItem, {reserved: RESERVED_BUDGET_QUOTA}),
+          lineItemHistory(issueScansLineItem, {reserved: RESERVED_BUDGET_QUOTA}),
+        ],
+        sharedLineItems: [
+          {
+            uid: seerPool.uid,
+            reserved: 2_500,
+            free: 0,
+            reservedSpend: 0,
+            customPrice: 50_000,
+            lineItems: {
+              [issueFixesLineItem.uid]: {reservedCpe: 50, reservedSpend: 0},
+              [issueScansLineItem.uid]: {reservedCpe: 25, reservedSpend: 0},
+            },
+          },
+        ],
+      }),
+      orgId: organization.slug,
+      onSuccess: jest.fn(),
+      billingConfig: {...billingConfig, planList: [legacySeerPlan]},
+    });
+    renderGlobalModal();
+
+    // Prices are entered per year.
+    expect(await screen.findByLabelText('Price for Errors')).toHaveValue(12_000);
+    expect(screen.getByLabelText('Reserved Budget for Seer')).toHaveValue(25);
+    expect(screen.getByLabelText('Price for Seer')).toHaveValue(6_000);
+    expect(screen.getByLabelText('Reserved Cost-Per-Event Issue Fixes')).toHaveValue(0.5);
+    expect(screen.getByLabelText('Reserved Cost-Per-Event Issue Scans')).toHaveValue(
+      0.25
     );
   });
 

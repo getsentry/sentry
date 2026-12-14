@@ -171,27 +171,29 @@ export type UnitInfo = {
 export type SharedLineItemPool = {lineItemUids: string[]; plural: string; uid: string};
 
 /**
- * A line item's values on a billing platform contract.
+ * A line item of a billing platform contract, the counterpart of a
+ * `categories` entry. Volumes are in the line item's units, and members of a
+ * shared pool report RESERVED_BUDGET_QUOTA as reserved.
  */
-export type ContractLineItem = {
+export type SubscriptionLineItem = Omit<BillingMetricHistory, 'category'> & {uid: string};
+
+/**
+ * A shared pool of a billing platform contract, the counterpart of a reserved
+ * budget. Amounts are in cents.
+ */
+export type SharedLineItem = {
+  free: number;
   /**
-   * Annual price in cents
+   * Keyed by line item uid
    */
-  customPrice: number | null;
-  /**
-   * Pay-as-you-go cost-per-event in 0.000001 cents
-   */
-  paygCpe: number | null;
-  /**
-   * Display units, or cents for pools; null for pool members
-   */
-  reserved: number | null;
-  /**
-   * Reserved cost-per-event in 0.000001 cents, for pool members
-   */
-  reservedCpe: number | null;
-  softCapType: 'ON_DEMAND' | 'TRUE_FORWARD' | null;
+  lineItems: Record<string, ReservedBudgetMetricHistory>;
+  reserved: number;
+  reservedSpend: number;
   uid: string;
+  /**
+   * Only with billing access
+   */
+  customPrice?: number | null;
 };
 
 export type Plan = {
@@ -429,9 +431,9 @@ export type Subscription = {
   isTest?: boolean;
   isTrialStarted?: boolean;
   /**
-   * The contract's line items. Only for billing platform orgs, with billing access.
+   * The contract's line items. Only for billing platform orgs.
    */
-  lineItems?: ContractLineItem[];
+  lineItems?: SubscriptionLineItem[];
   msaUpdatedForDataConsent?: boolean;
   onDemandBudgets?: SubscriptionOnDemandBudgets;
   onDemandInvoicedManual?: boolean | null;
@@ -442,6 +444,10 @@ export type Subscription = {
   reservedBudgets?: ReservedBudget[];
   // Added by SubscriptionStore
   setAt?: number;
+  /**
+   * The contract's shared pools. Only for billing platform orgs.
+   */
+  sharedLineItems?: SharedLineItem[];
   stats?: {
     events24h: number;
     events30d: number;

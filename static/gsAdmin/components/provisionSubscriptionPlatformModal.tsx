@@ -97,29 +97,52 @@ function getLineItemFields(
   plan: Plan | undefined,
   subscription: Subscription
 ): Record<string, LineItemFields> {
-  const contractLineItems = new Map(
+  const current = new Map(
     (subscription.lineItems ?? []).map(lineItem => [lineItem.uid, lineItem])
   );
-  const poolUids = new Set((plan?.sharedLineItemPools ?? []).map(pool => pool.uid));
-  return Object.fromEntries(
-    [...(plan?.lineItems ?? []), ...(plan?.sharedLineItemPools ?? [])].map(lineItem => {
-      const current = contractLineItems.get(lineItem.uid);
-      const reserved = current?.reserved;
+  const sharedLineItems = subscription.sharedLineItems ?? [];
+  const currentPools = new Map(sharedLineItems.map(pool => [pool.uid, pool]));
+  const reservedCpes = new Map(
+    sharedLineItems.flatMap(pool =>
+      Object.entries(pool.lineItems).map(([uid, member]) => [uid, member.reservedCpe])
+    )
+  );
+  const annualDollars = (cents: number | null | undefined) =>
+    numberOrEmpty(toAnnualDollars(cents, subscription.billingInterval));
+  return Object.fromEntries([
+    ...(plan?.lineItems ?? []).map(({uid}) => {
+      const lineItem = current.get(uid);
+      const reservedCpe = toDollars(reservedCpes.get(uid), CPE_DECIMAL_PRECISION);
       return [
-        lineItem.uid,
+        uid,
         {
-          // Pools are reserved as a budget in cents.
-          reserved: numberOrEmpty(
-            poolUids.has(lineItem.uid) ? toDollars(reserved) : reserved
-          ),
-          customPrice: numberOrEmpty(toDollars(current?.customPrice)),
-          paygCpe: formatCpe(current?.paygCpe),
-          reservedCpe: formatCpe(current?.reservedCpe),
-          softCapType: current?.softCapType ?? null,
+          // Pool members report RESERVED_BUDGET_QUOTA; their pool is reserved instead.
+          reserved: reservedCpes.has(uid) ? '' : numberOrEmpty(lineItem?.reserved),
+          customPrice: annualDollars(lineItem?.customPrice),
+          paygCpe: formatCpe(lineItem?.paygCpe),
+          reservedCpe:
+            typeof reservedCpe === 'number'
+              ? reservedCpe.toFixed(CPE_DECIMAL_PRECISION)
+              : '',
+          softCapType: lineItem?.softCapType ?? null,
         },
       ];
-    })
-  );
+    }),
+    ...(plan?.sharedLineItemPools ?? []).map(({uid}) => {
+      const pool = currentPools.get(uid);
+      return [
+        uid,
+        {
+          // Pools are reserved as a budget in cents.
+          reserved: numberOrEmpty(toDollars(pool?.reserved)),
+          customPrice: annualDollars(pool?.customPrice),
+          paygCpe: '',
+          reservedCpe: '',
+          softCapType: null,
+        },
+      ];
+    }),
+  ]);
 }
 
 function getInitialDeal(
