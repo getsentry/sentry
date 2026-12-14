@@ -374,7 +374,8 @@ def run_agentic_triage_for_org(
     )
 
     if cohort_gating:
-        # The quota check passes for every token-billed org.
+        # The quota check passes for every token-billed org, so for scheduled runs
+        # `scheduled_run_allowed` decides whether they run.
         passes_quota_check = cohort is not None or has_autofix_quota()
     else:
         # Free-cohort orgs receive Agentic triage without a subscription.
@@ -739,6 +740,7 @@ def is_agentic_triage_scheduled_for_org(organization: Organization) -> bool:
 
     Mirrors the gates of `schedule_agentic_triage` and `run_agentic_triage_for_org`
     for scheduled runs, except the Seer-connected repository and Seer quota checks.
+    The quota check passes for every seat-based and token-billed org.
     """
     if not _is_agentic_triage_enabled(organization) or not _get_eligible_orgs_from_batch(
         [organization]
