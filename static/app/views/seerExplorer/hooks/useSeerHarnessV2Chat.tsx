@@ -9,11 +9,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {uniqueId} from 'sentry/utils/guid';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import type {
-  HarnessMessage,
-  HarnessMessagesPage,
-  HarnessRunFinishedEvent,
-} from 'sentry/utils/seer/harnessV2';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
@@ -35,6 +30,40 @@ const IDLE_POLL_INTERVAL = 3000;
 // The agent answers by calling its output tool with `{answer: string}`.
 const OUTPUT_TOOL = 'final_result';
 
+type ContentPart =
+  | {text: string; type: 'text'}
+  | {arguments: Record<string, unknown>; id: string; name: string; type: 'tool_call'}
+  | {
+      outcome: 'success' | 'failed' | 'denied' | 'interrupted';
+      text: string;
+      toolCallId: string;
+      toolName: string;
+      type: 'tool_result';
+    };
+
+interface HarnessMessage {
+  content: ContentPart[];
+  dateCreated: string;
+  id: string;
+  role: 'user' | 'assistant' | 'tool';
+  status: 'queued' | 'stored';
+  actor?: {actorId: number | null; type: string} | null;
+}
+
+type RunErrorCode = 'limit_exceeded' | 'execution_error' | 'configuration_error';
+
+// How the latest run finished. Seer only sends one while nothing has been logged since it.
+type RunFinishedEvent =
+  | {id: string; type: 'run_completed'}
+  | {errorCode: RunErrorCode | null; id: string; type: 'run_failed'}
+  | {id: string; type: 'run_cancelled'};
+
+interface MessagesPage {
+  messages: HarnessMessage[];
+  queuedMessages: Array<HarnessMessage | {kind: 'cancel'}>;
+  events?: RunFinishedEvent[];
+}
+
 /** A message being posted, shown until the post settles and polling takes over. */
 interface PendingMessage {
   conversationId: string | null;
@@ -48,7 +77,7 @@ interface SendResponse {
 }
 
 const messagesApiOptions = (orgSlug: string, conversationId: string) =>
-  apiOptions.as<HarnessMessagesPage>()(
+  apiOptions.as<MessagesPage>()(
     '/organizations/$organizationIdOrSlug/agents/$agent/conversations/$conversationId/messages/',
     {
       path: {organizationIdOrSlug: orgSlug, agent: AGENT, conversationId},
@@ -57,23 +86,23 @@ const messagesApiOptions = (orgSlug: string, conversationId: string) =>
     }
   );
 
-function textOf(content: HarnessMessage['content']) {
+function textOf(content: ContentPart[]) {
   return content
     .filter(part => part.type === 'text')
     .map(part => part.text)
     .join('\n\n');
 }
 
-function isQueuedMessage(entry: HarnessMessagesPage['queuedMessages'][number]) {
+function isQueuedMessage(entry: MessagesPage['queuedMessages'][number]) {
   return 'role' in entry;
 }
 
 /** The latest run's outcome, unless queued input will start another run. */
-function finishedRun(page: HarnessMessagesPage) {
+function finishedRun(page: MessagesPage) {
   return page.queuedMessages.length === 0 ? page.events?.at(-1) : undefined;
 }
 
-function runFailureText(event: HarnessRunFinishedEvent) {
+function runFailureText(event: RunFinishedEvent) {
   if (event.type !== 'run_failed') {
     return null;
   }

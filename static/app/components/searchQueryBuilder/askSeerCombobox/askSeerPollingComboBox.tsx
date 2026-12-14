@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -12,12 +12,12 @@ import {getConversationsUrlForExternalUse} from 'sentry/views/explore/conversati
 import {AskSeerComboBox, type AskSeerComboBoxProps} from './askSeerComboBox';
 import {AskSeerLoadingStatus} from './askSeerLoadingStatus';
 import {BaseAskSeerComboBox} from './baseAskSeerComboBox';
-import type {AskSeerSearchQuery, AskSeerStrategy, QueryTokensProps} from './types';
+import type {AskSeerStrategy, QueryTokensProps} from './types';
 import {useAskSeerPolling} from './useAskSeerPolling';
 import {formatQueryToNaturalLanguage, getAskSeerErrorMessage} from './utils';
 
 interface AskSeerPollingComboBoxProps<T extends QueryTokensProps> {
-  applySeerSearchQuery: (item: T | AskSeerSearchQuery, runId?: number | string) => void;
+  applySeerSearchQuery: (item: T, runId?: number | string) => void;
   initialQuery: string;
   projectIds: number[];
   strategy: AskSeerStrategy;
@@ -62,7 +62,6 @@ export function AskSeerPollingComboBox<T extends QueryTokensProps>({
     isPolling,
     isSessionError,
     finalResponse,
-    queries,
     unsupportedReason,
     currentStep,
     completedSteps,
@@ -71,12 +70,11 @@ export function AskSeerPollingComboBox<T extends QueryTokensProps>({
     requestError,
     isCompleted,
     runId,
-  } = useAskSeerPolling({
+  } = useAskSeerPolling<T>({
     projectIds,
     strategy,
     referrer: 'search_bar',
     options: extraOptions,
-    transformResponse,
     onError: error => {
       toast.error(
         getAskSeerErrorMessage(
@@ -93,6 +91,13 @@ export function AskSeerPollingComboBox<T extends QueryTokensProps>({
       });
     },
   });
+
+  const queries = useMemo(() => {
+    if (!finalResponse) {
+      return [];
+    }
+    return transformResponse ? transformResponse(finalResponse) : [finalResponse];
+  }, [finalResponse, transformResponse]);
 
   // Track how often an error message is shown in ComboBox content. Guarded by a ref so
   // we only fire once per error occurrence (and reset once the error clears).
@@ -137,7 +142,7 @@ export function AskSeerPollingComboBox<T extends QueryTokensProps>({
       : null;
 
   return (
-    <BaseAskSeerComboBox<T | AskSeerSearchQuery>
+    <BaseAskSeerComboBox
       {...props}
       applySeerSearchQuery={item => applySeerSearchQuery(item, runId ?? undefined)}
       searchQuery={searchQuery}

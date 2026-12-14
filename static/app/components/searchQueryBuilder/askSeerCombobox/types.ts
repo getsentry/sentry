@@ -100,9 +100,9 @@ export interface AskSeerStartResponse {
 }
 
 /**
- * Session data used by the polling combobox.
+ * Session data returned from the /search-agent/state/ endpoint.
  */
-export interface AskSeerSession<T> {
+interface AskSeerSession<T extends QueryTokensProps> {
   status: 'processing' | 'completed' | 'error';
   completed_steps?: AskSeerStep[];
   current_step?: AskSeerStep | null;

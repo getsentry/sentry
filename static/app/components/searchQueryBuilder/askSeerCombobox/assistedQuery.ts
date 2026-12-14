@@ -1,17 +1,32 @@
 import {uuid4} from '@sentry/core';
 
 import {t} from 'sentry/locale';
+import {apiFetch} from 'sentry/utils/api/apiFetch';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import type {HarnessMessagesPage} from 'sentry/utils/seer/harnessV2';
 
-import type {AskSeerSession, AskSeerStrategy, SeerRawResponse} from './types';
+import type {
+  AskSeerPollingResponse,
+  AskSeerStrategy,
+  QueryTokensProps,
+  SeerRawResponse,
+} from './types';
 
-export const ASSISTED_QUERY_AGENT = 'assisted_query';
+const AGENT = 'assisted_query';
 
-export type AssistedQueryFeed = HarnessMessagesPage<{
-  assisted_query_result?: SeerRawResponse;
-}>;
+interface AssistedQueryFeed {
+  messages: Array<{
+    content: Array<{
+      type: string;
+      structuredContent?: {assisted_query_result?: SeerRawResponse} | null;
+    }>;
+  }>;
+  events?: Array<{
+    type: 'run_completed' | 'run_failed' | 'run_cancelled';
+    errorCode?: string | null;
+  }>;
+}
 
 export async function startAssistedQuery(
   orgSlug: string,
@@ -28,7 +43,7 @@ export async function startAssistedQuery(
   const response = await fetchMutation<{conversation: {id: string}}>({
     method: 'POST',
     url: getApiUrl('/organizations/$organizationIdOrSlug/agents/$agent/conversations/', {
-      path: {organizationIdOrSlug: orgSlug, agent: ASSISTED_QUERY_AGENT},
+      path: {organizationIdOrSlug: orgSlug, agent: AGENT},
     }),
     data: {message: {content: [{type: 'text', text: query}]}, parameters},
     options: {headers: {'Idempotency-Key': uuid4()}},
@@ -36,10 +51,28 @@ export async function startAssistedQuery(
   return response.conversation?.id;
 }
 
-export function getAssistedQuerySession({
+export function assistedQueryApiOptions<T extends QueryTokensProps>(
+  orgSlug: string,
+  conversationId: string
+) {
+  const options = apiOptions.as<AskSeerPollingResponse<T>>()(
+    '/organizations/$organizationIdOrSlug/agents/$agent/conversations/$conversationId/messages/',
+    {path: {organizationIdOrSlug: orgSlug, agent: AGENT, conversationId}, staleTime: 0}
+  );
+
+  return {
+    ...options,
+    queryFn: async () => {
+      const {json, ...response} = await apiFetch<AssistedQueryFeed>(options);
+      return {...response, json: {session: getSession<T>(json)}};
+    },
+  };
+}
+
+function getSession<T extends QueryTokensProps>({
   events,
   messages,
-}: AssistedQueryFeed): AskSeerSession<SeerRawResponse> {
+}: AssistedQueryFeed): NonNullable<AskSeerPollingResponse<T>['session']> {
   const event = events?.at(-1);
   if (!event) {
     return {status: 'processing'};
@@ -59,10 +92,11 @@ export function getAssistedQuerySession({
   // A retry can leave earlier structured results in the conversation.
   const result = messages
     .flatMap(message => message.content)
-    .map(part =>
-      part.type === 'tool_result' ? part.structuredContent?.assisted_query_result : null
-    )
-    .findLast(candidate => Array.isArray(candidate?.responses));
+    .findLast(
+      part =>
+        part.type === 'tool_result' &&
+        Array.isArray(part.structuredContent?.assisted_query_result?.responses)
+    )?.structuredContent?.assisted_query_result;
 
   if (!result) {
     return {status: 'error'};
@@ -70,7 +104,8 @@ export function getAssistedQuerySession({
 
   return {
     status: 'completed',
-    final_response: result,
+    // The existing search-bar transforms unpack this response envelope.
+    final_response: result as unknown as T,
     final_query: result.responses[0]?.query,
     unsupported_reason: result.unsupported_reason,
   };

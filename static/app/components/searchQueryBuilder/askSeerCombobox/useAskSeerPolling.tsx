@@ -1,30 +1,22 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import * as Sentry from '@sentry/react';
-import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {useTimezone} from '@sentry/scraps/dateTime';
 
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {isRateLimitError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {
-  ASSISTED_QUERY_AGENT,
-  getAssistedQuerySession,
-  startAssistedQuery,
-  type AssistedQueryFeed,
-} from './assistedQuery';
+import {assistedQueryApiOptions, startAssistedQuery} from './assistedQuery';
 import type {
   AskSeerPollingResponse,
   AskSeerReferrer,
-  AskSeerSession,
   AskSeerStartResponse,
   AskSeerStrategy,
   QueryTokensProps,
 } from './types';
-import {buildSeerMutationResult, mapSeerResponseItem} from './useSeerComboBoxSetup';
 
 const POLL_INTERVAL = 500; // Poll every 500ms, matching Seer Explorer
 const PROXY_POLL_INTERVAL = 1000; // The proxy allows 100 GETs per user per minute.
@@ -41,31 +33,20 @@ function askSeerApiOptions<T extends QueryTokensProps>(
   orgSlug: string,
   run: SearchRun | null
 ) {
-  const options = apiOptions.as<AskSeerPollingResponse<T> | AssistedQueryFeed>();
   if (run?.viaProxy) {
-    return options(
-      '/organizations/$organizationIdOrSlug/agents/$agent/conversations/$conversationId/messages/',
-      {
-        path: {
-          organizationIdOrSlug: orgSlug,
-          agent: ASSISTED_QUERY_AGENT,
-          conversationId: String(run.id),
-        },
-        staleTime: 0,
-      }
-    );
+    return assistedQueryApiOptions<T>(orgSlug, String(run.id));
   }
-  return options('/organizations/$organizationIdOrSlug/search-agent/state/$runId/', {
-    path: run ? {organizationIdOrSlug: orgSlug, runId: String(run.id)} : skipToken,
-    staleTime: 0,
-  });
+  return apiOptions.as<AskSeerPollingResponse<T>>()(
+    '/organizations/$organizationIdOrSlug/search-agent/state/$runId/',
+    {path: {organizationIdOrSlug: orgSlug, runId: String(run?.id ?? '')}, staleTime: 0}
+  );
 }
 
 /**
  * Determine if we should be polling for updates.
  */
-const isPolling = (
-  sessionData: AskSeerSession<unknown> | null,
+const isPolling = <T extends QueryTokensProps>(
+  sessionData: AskSeerPollingResponse<T>['session'],
   waitingForResponse: boolean
 ): boolean => {
   if (!sessionData && !waitingForResponse) {
@@ -80,7 +61,11 @@ const isPolling = (
   return sessionData.status === 'processing' || !!sessionData.current_step;
 };
 
-interface UseAskSeerPollingOptions<T extends QueryTokensProps> {
+const makeInitialAskSeerData = <
+  T extends QueryTokensProps,
+>(): AskSeerPollingResponse<T> => ({session: null});
+
+interface UseAskSeerPollingOptions {
   projectIds: number[];
   /**
    * Which surface started the run, used to pick the Seer referrer.
@@ -89,12 +74,11 @@ interface UseAskSeerPollingOptions<T extends QueryTokensProps> {
   strategy: AskSeerStrategy;
   onError?: (error: Error) => void;
   options?: Record<string, unknown>;
-  transformResponse?: (response: T) => T[];
 }
 
 /** Start a search and poll its state until it completes or fails. */
 export function useAskSeerPolling<T extends QueryTokensProps>(
-  options: UseAskSeerPollingOptions<T>
+  options: UseAskSeerPollingOptions
 ) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -111,34 +95,31 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
 
   const runId = run?.id ?? null;
   const queryOptions = askSeerApiOptions<T>(orgSlug, run);
+  const queryKey = runId ? queryOptions.queryKey : null;
+
+  // Poll for state
   const {
-    data,
+    data: apiData,
     isPending,
     error: pollError,
   } = useQuery({
     ...queryOptions,
-    select: ({json}) =>
-      'session' in json
-        ? {...json, viaProxy: false as const}
-        : {session: getAssistedQuerySession(json), viaProxy: true as const},
-    retry: (count, error) => !!run?.viaProxy && count < 4 && isRateLimitError(error),
-    // Back off through the proxy's one-minute quota window.
-    retryDelay: count => 5000 * 2 ** count,
+    staleTime: 0,
+    retry: false,
+    enabled: !!runId && !!orgSlug,
     refetchInterval: query => {
       if (query.state.status === 'error') {
         return false;
       }
-      const json = query.state.data?.json;
-      if (json && 'session' in json) {
-        return isPolling(json.session, waitingForResponse) ? POLL_INTERVAL : false;
+      const sessionData = query.state.data?.json?.session ?? null;
+      if (isPolling(sessionData, waitingForResponse)) {
+        return run?.viaProxy ? PROXY_POLL_INTERVAL : POLL_INTERVAL;
       }
-      if (run?.viaProxy) {
-        return json?.events?.length ? false : PROXY_POLL_INTERVAL;
-      }
-      return waitingForResponse ? POLL_INTERVAL : false;
+      return false;
     },
   });
-  const sessionData = data?.session ?? null;
+
+  const sessionData = apiData?.session ?? null;
 
   // Start a new search
   const submitQuery = useCallback(
@@ -201,10 +182,10 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
         const newRun = {id: newRunId, viaProxy};
         setRun(newRun);
 
-        if (!viaProxy) {
-          queryClient.invalidateQueries({
-            queryKey: askSeerApiOptions<T>(orgSlug, newRun).queryKey,
-          });
+        // Invalidate to start polling
+        const newQueryKey = askSeerApiOptions<T>(orgSlug, newRun).queryKey;
+        if (newQueryKey) {
+          queryClient.invalidateQueries({queryKey: newQueryKey});
         }
       } catch (error) {
         const startErr = error instanceof Error ? error : new Error(String(error));
@@ -242,31 +223,17 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
     setRun(null);
     setWaitingForResponse(false);
     setStartError(null);
-    if (run && !run.viaProxy) {
-      queryClient.setQueryData(queryOptions.queryKey, previous => ({
+    if (queryKey) {
+      queryClient.setQueryData(queryKey, previous => ({
         ...previous,
         headers: previous?.headers ?? {},
-        json: {session: null},
+        json: makeInitialAskSeerData<T>(),
       }));
     }
-  }, [queryClient, queryOptions.queryKey, run]);
+  }, [queryClient, queryKey]);
 
   // Only show pending state after user has submitted a query
   const isActuallyPending = waitingForResponse || (!!runId && isPending);
-  const finalResponse = sessionData?.final_response ?? null;
-  const {projectIds, strategy, transformResponse} = options;
-  const queries = useMemo(() => {
-    if (!data?.session?.final_response) {
-      return [];
-    }
-    if (data.viaProxy) {
-      return buildSeerMutationResult(data.session.final_response, projectIds, item =>
-        mapSeerResponseItem(item, strategy === 'Traces' ? 'spans' : undefined)
-      ).queries;
-    }
-    const response = data.session.final_response;
-    return transformResponse?.(response) ?? [response];
-  }, [data, projectIds, strategy, transformResponse]);
 
   return {
     /**
@@ -300,8 +267,7 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
     /**
      * The final response (available when status is completed).
      */
-    finalResponse,
-    queries,
+    finalResponse: sessionData?.final_response ?? null,
     /**
      * The final query string (available when status is completed).
      */
