@@ -1,11 +1,16 @@
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
+import {ProjectFixture} from 'sentry-fixture/project';
+import {UserFixture} from 'sentry-fixture/user';
 
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
+import {ConfigStore} from 'sentry/stores/configStore';
+import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {Organization} from 'sentry/types/organization';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
@@ -19,6 +24,11 @@ describe('EnhancedOrganizationStats', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+    PageFiltersStore.init();
+    PageFiltersStore.onInitializeUrlState(selection);
+    ProjectsStore.loadInitialData([ProjectFixture()]);
+    ConfigStore.init();
+    ConfigStore.set('user', UserFixture());
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/stats_v2/',
       body: {start: '', end: '', intervals: [], groups: []},
