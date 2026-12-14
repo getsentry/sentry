@@ -1,4 +1,4 @@
-import {Fragment} from 'react';
+import {Fragment, useState} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -16,7 +16,10 @@ import * as useSeerExplorerModule from 'sentry/views/seerExplorer/hooks/useSeerE
 import {SeerExplorerChatStateProvider} from 'sentry/views/seerExplorer/seerExplorerChatStateContext';
 import {SeerExplorerContextProvider} from 'sentry/views/seerExplorer/seerExplorerContextProvider';
 import {SeerExplorerSessionsProvider} from 'sentry/views/seerExplorer/seerExplorerSessionContext';
-import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
+import {
+  useSeerExplorerContext,
+  useSuppressSeerExplorerSidebar,
+} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
 import {SeerExplorerSidebarLayout} from './seerExplorerSidebarLayout';
 
@@ -84,8 +87,13 @@ function mockWideScreen(wide: boolean) {
 function OpenSeerControl({options}: {options?: OpenSeerExplorerDrawerOptions}) {
   const {openSeerExplorer, toggleSeerExplorer} = useSeerExplorerContext();
   const {openDrawer} = useDrawer();
+  const [isSuppressed, setIsSuppressed] = useState(false);
+  useSuppressSeerExplorerSidebar(isSuppressed);
   return (
     <Fragment>
+      <button type="button" onClick={() => setIsSuppressed(value => !value)}>
+        toggle-suppress
+      </button>
       <button type="button" onClick={() => openSeerExplorer(options)}>
         open-seer
       </button>
@@ -610,6 +618,42 @@ describe('SeerExplorerSidebarLayout', () => {
     expect(await screen.findByText('main app content')).toBeInTheDocument();
     expect(screen.queryByTestId('seer-explorer-input')).not.toBeInTheDocument();
     expect(splitOrientation()).toBeUndefined();
+  });
+
+  it('hides Seer without closing it while a page suppresses the sidebar', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${orgWithSidebar.slug}/seer/explorer-chat/99/`,
+      method: 'GET',
+      body: {session: {blocks: []}},
+    });
+    mockWideScreen(true);
+    const {router} = renderSidebar(orgWithSidebar, undefined, {explorerRunId: '99'});
+    expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('toggle-suppress'));
+    await waitFor(() =>
+      expect(screen.queryByTestId('seer-explorer-input')).not.toBeInTheDocument()
+    );
+    expect(splitOrientation()).toBeUndefined();
+    expect(router.location.query.explorerRunId).toBe('99');
+
+    await userEvent.click(screen.getByText('toggle-suppress'));
+
+    expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
+    expect(splitOrientation()).toBe('horizontal');
+  });
+
+  it('ignores the Seer hotkey while a page suppresses the sidebar', async () => {
+    mockWideScreen(true);
+    renderSidebar(orgWithSidebar);
+    await userEvent.click(screen.getByText('open-seer'));
+    expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('toggle-suppress'));
+    await userEvent.keyboard('{Control>}/{/Control}');
+    await userEvent.click(screen.getByText('toggle-suppress'));
+
+    expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
   });
 
   it('has drawers cover Seer while it is docked right', async () => {

@@ -1,4 +1,4 @@
-import {createContext, useContext, type RefObject} from 'react';
+import {createContext, useContext, useEffect, type RefObject} from 'react';
 
 import type {OpenSeerExplorerDrawerOptions} from './components/drawer/useSeerExplorerDrawer';
 import type {SeerExplorerSidebarPosition} from './types';
@@ -19,6 +19,7 @@ export type SeerExplorerContextValue = {
    */
   hideSidebar: () => void;
   isOpen: boolean;
+  isSidebarSuppressed: boolean;
   /**
    * Opens Explorer on an "Ask Seer" question from Seer and sends nothing until the user
    * replies. `context` is any JSON-serializable value describing what the question is about.
@@ -51,6 +52,8 @@ export type SeerExplorerContextValue = {
    */
   sidebarKey: number;
   sidebarPosition: SeerExplorerSidebarPosition;
+  /** Hides the sidebar without closing Seer, until the returned function is called. */
+  suppressSidebar: () => () => void;
   toggleSeerExplorer: () => void;
   unreadCount: number;
 };
@@ -60,6 +63,7 @@ export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
   closeSeerExplorer: () => {},
   hideSidebar: () => {},
   isOpen: false,
+  isSidebarSuppressed: false,
   openChatPrompt: () => {},
   openSeerExplorer: () => {},
   sessionState: 'inactive',
@@ -70,10 +74,19 @@ export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
   sidebarInitialQuery: undefined,
   sidebarKey: 0,
   sidebarPosition: 'auto',
+  suppressSidebar: () => () => {},
   toggleSeerExplorer: () => {},
   unreadCount: 0,
 });
 
 export function useSeerExplorerContext(): SeerExplorerContextValue {
   return useContext(SeerExplorerContext);
+}
+
+export function useSuppressSeerExplorerSidebar(isSuppressed: boolean) {
+  const {suppressSidebar} = useSeerExplorerContext();
+  useEffect(
+    () => (isSuppressed ? suppressSidebar() : undefined),
+    [isSuppressed, suppressSidebar]
+  );
 }

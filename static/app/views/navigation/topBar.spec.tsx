@@ -211,6 +211,7 @@ describe('TopBar', () => {
       closeSeerExplorer: jest.fn(),
       hideSidebar: jest.fn(),
       isOpen: true,
+      isSidebarSuppressed: false,
       openChatPrompt: jest.fn(),
       openSeerExplorer: jest.fn(),
       sessionState: 'inactive',
@@ -221,6 +222,7 @@ describe('TopBar', () => {
       sidebarInitialQuery: undefined,
       sidebarKey: 0,
       sidebarPosition: 'auto',
+      suppressSidebar: () => () => {},
       toggleSeerExplorer: jest.fn(),
       unreadCount: 0,
     };

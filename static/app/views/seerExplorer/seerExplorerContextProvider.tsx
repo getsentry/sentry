@@ -90,6 +90,13 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
   const isOpen = isSidebarMode ? isSidebarOpen : isDrawerOpen;
 
+  const [sidebarSuppressions, setSidebarSuppressions] = useState(0);
+  const isSidebarSuppressed = isSidebarMode && sidebarSuppressions > 0;
+  const suppressSidebar = useCallback(() => {
+    setSidebarSuppressions(count => count + 1);
+    return () => setSidebarSuppressions(count => count - 1);
+  }, []);
+
   const organization = useOrganization({allowNull: true});
   const {getPageReferrer} = usePageReferrer();
 
@@ -424,6 +431,8 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       openSeerExplorer,
       closeSeerExplorer,
       hideSidebar,
+      isSidebarSuppressed,
+      suppressSidebar,
       toggleSeerExplorer,
       sessionState,
       sidebarContainerRef,
@@ -442,6 +451,8 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       openSeerExplorer,
       closeSeerExplorer,
       hideSidebar,
+      isSidebarSuppressed,
+      suppressSidebar,
       toggleSeerExplorer,
       sessionState,
       sidebarAppendInitialQuery,
@@ -469,8 +480,9 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   useSyncSeerExplorerRunIdToUrl(runId);
 
   // Keep the layout alternatives: with Cmd held, browsers may report the base key.
+  // Toggling a hidden sidebar would open or close it with nothing visible to show for it.
   useHotkeys(
-    isModalOpen
+    isModalOpen || isSidebarSuppressed
       ? []
       : (
           [

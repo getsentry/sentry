@@ -17,6 +17,7 @@ import {
 import {WidgetBuilderProvider} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
 import type {OnDataFetchedParams} from 'sentry/views/dashboards/widgetCard';
 import {useTopOffset} from 'sentry/views/navigation/useTopOffset';
+import {useSuppressSeerExplorerSidebar} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
 import {
   DEFAULT_WIDGET_DRAG_POSITIONING,
@@ -63,6 +64,8 @@ export function WidgetBuilderV2({
   const isMediumScreen = useMedia(`(max-width: ${theme.breakpoints.md})`);
 
   const [translate, setTranslate] = useState(DEFAULT_WIDGET_DRAG_POSITIONING);
+
+  useSuppressSeerExplorerSidebar(isOpen);
 
   const {ref: measureNavigation, ...dimensions} = useDimensions();
   // The navigation always has a size once it's on the page (a sidebar, or a
