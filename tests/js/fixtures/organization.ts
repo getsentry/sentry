@@ -43,7 +43,6 @@ export function OrganizationFixture(params: Partial<Organization> = {}): Organiz
     autoEnableCodeReview: false,
     autoOpenPrs: false,
     attachmentsRole: 'member',
-    availableRoles: [],
     avatar: {avatarType: 'default', avatarUuid: null, avatarUrl: null},
     dataScrubber: false,
     dataScrubberDefaults: false,

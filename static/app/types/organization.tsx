@@ -50,8 +50,6 @@ export interface Organization extends OrganizationSummary {
   attachmentsRole: string;
   autoEnableCodeReview: boolean;
   autoOpenPrs: boolean;
-  /** @deprecated use orgRoleList instead. */
-  availableRoles: Array<{id: string; name: string}>;
   dataScrubber: boolean;
   dataScrubberDefaults: boolean;
   debugFilesRole: string;
