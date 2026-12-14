@@ -733,6 +733,21 @@ describe('AutomationNewSettings', () => {
     expect(screen.queryByText('my-project')).not.toBeInTheDocument();
   });
 
+  it('leaves projects unselected when a project writer opens a shared All Projects draft', async () => {
+    const projects = [ProjectFixture({access: ['project:read', 'alerts:write']})];
+    ProjectsStore.loadInitialData(projects);
+    const draft = getFeedbackAlertDraft({
+      organization,
+      projects,
+      selection: PageFiltersFixture({projects: [ALL_ACCESS_PROJECTS]}),
+    });
+
+    renderWithParams({draft}, OrganizationFixture({access: ['org:read', 'alerts:read']}));
+
+    expect(await screen.findByText('Select projects')).toBeInTheDocument();
+    expect(screen.getByText('feedback')).toBeInTheDocument();
+  });
+
   it('ignores draft projects the user cannot alert on', async () => {
     const project = ProjectFixture({
       id: '2',
