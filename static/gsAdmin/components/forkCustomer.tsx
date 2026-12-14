@@ -24,7 +24,9 @@ import {
   adminAuditSchema,
 } from 'admin/components/adminConfirmationModal';
 
-const schema = adminAuditSchema.extend({regionUrl: z.string().min(1, 'Select a region')});
+const schema = adminAuditSchema.extend({
+  regionUrl: z.string().min(1, 'Region is required'),
+});
 
 const defaultValues: z.input<typeof schema> = {regionUrl: '', ...adminAuditDefaults};
 

@@ -2064,7 +2064,7 @@ describe('Customer Details', () => {
       expect(confirmButton).toBeEnabled();
       await userEvent.click(confirmButton);
 
-      expect(await screen.findByText('Select a region')).toBeInTheDocument();
+      expect(await screen.findByText('Region is required')).toBeInTheDocument();
       expect(screen.getByRole('dialog')).toBeInTheDocument();
       expect(forkingMock).not.toHaveBeenCalled();
     });
