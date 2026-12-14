@@ -62,8 +62,8 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         }
     )
 
+    @staticmethod
     def proxy(
-        self,
         request: Request,
         organization: Organization,
         method: Literal["GET", "POST"],
@@ -71,94 +71,79 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         conversation_id: str | None = None,
         *,
         suffix: Literal["messages", "cancel"] | None = None,
+        query: dict[str, str] | None = None,
+        body: dict[str, Any] | None = None,
+        idempotency_key: str | None = None,
     ) -> Response:
-        return proxy_agent_conversation(
-            request,
-            organization,
-            method,
-            agent,
-            conversation_id,
-            suffix=suffix,
-            query=request.GET.dict(),
-        )
+        if agent == ASSISTED_QUERY_AGENT:
+            if not features.has(ASSISTED_QUERY_FLAG, organization, actor=request.user):
+                raise NotFound
+            has_access, detail = has_seer_access_with_detail(organization)
+        else:
+            if not features.has(
+                "organizations:enable-harness-v2", organization, actor=request.user
+            ):
+                raise NotFound
+            has_access, detail = has_seer_agent_access_with_detail(organization, request.user)
+        if not has_access:
+            raise PermissionDenied(detail)
 
-
-def proxy_agent_conversation(
-    request: Request,
-    organization: Organization,
-    method: Literal["GET", "POST"],
-    agent: str,
-    conversation_id: str | None = None,
-    *,
-    suffix: Literal["messages", "cancel"] | None = None,
-    query: dict[str, str] | None = None,
-    body: dict[str, Any] | None = None,
-    idempotency_key: str | None = None,
-) -> Response:
-    if agent == ASSISTED_QUERY_AGENT:
-        if not features.has(ASSISTED_QUERY_FLAG, organization, actor=request.user):
+        if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
             raise NotFound
-        has_access, detail = has_seer_access_with_detail(organization)
-    else:
-        if not features.has("organizations:enable-harness-v2", organization, actor=request.user):
-            raise NotFound
-        has_access, detail = has_seer_agent_access_with_detail(organization, request.user)
-    if not has_access:
-        raise PermissionDenied(detail)
 
-    if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
-        raise NotFound
+        if method == "POST" and body is None:
+            data: object = request.data
+            if not isinstance(data, dict):
+                return Response({"detail": "Expected a JSON object."}, status=400)
+            idempotency_key = request.headers.get("Idempotency-Key")
+            body = data
+        if method == "POST" and not idempotency_key:
+            return Response({"detail": "The Idempotency-Key header is required."}, status=400)
 
-    if method == "POST" and body is None:
-        data: object = request.data
-        if not isinstance(data, dict):
-            return Response({"detail": "Expected a JSON object."}, status=400)
-        idempotency_key = request.headers.get("Idempotency-Key")
-        body = data
-    if method == "POST" and not idempotency_key:
-        return Response({"detail": "The Idempotency-Key header is required."}, status=400)
+        if query is None:
+            query = request.GET.dict()
 
-    if not settings.SEER_AUTOFIX_URL:
-        return Response({"detail": "Seer is not configured."}, status=503)
+        if not settings.SEER_AUTOFIX_URL:
+            return Response({"detail": "Seer is not configured."}, status=503)
 
-    try:
-        response = make_agent_conversations_request(
-            method,
-            agent,
-            conversation_id,
-            suffix=suffix,
-            query=query,
-            body=body,
-            timeout=SEER_TIMEOUT,
-            viewer_context=SeerViewerContext(
-                organization_id=organization.id, user_id=acting_user_id(request.user)
-            ),
-            idempotency_key=idempotency_key,
-        )
-    except HTTPError:
-        logger.warning("seer.agent_conversations.request_failed", exc_info=True)
-        return Response({"detail": "Seer is unavailable."}, status=502)
-
-    if response.status < 300:
         try:
-            return Response(response.json(), status=response.status)
-        except ValueError:
-            logger.warning(
-                "seer.agent_conversations.invalid_response",
-                extra={"status": response.status, "agent": agent},
+            response = make_agent_conversations_request(
+                method,
+                agent,
+                conversation_id,
+                suffix=suffix,
+                query=query,
+                body=body,
+                timeout=SEER_TIMEOUT,
+                viewer_context=SeerViewerContext(
+                    organization_id=organization.id, user_id=acting_user_id(request.user)
+                ),
+                idempotency_key=idempotency_key,
             )
+        except HTTPError:
+            logger.warning("seer.agent_conversations.request_failed", exc_info=True)
             return Response({"detail": "Seer is unavailable."}, status=502)
 
-    if response.status >= 500:
-        logger.warning(
-            "seer.agent_conversations.error_response",
-            extra={"status": response.status, "agent": agent},
-        )
-    try:
-        data = response.json()
-    except ValueError:
-        data = {"detail": "Seer returned an error."}
-    return Response(data, status=response.status)
+        if response.status < 300:
+            try:
+                return Response(response.json(), status=response.status)
+            except ValueError:
+                logger.warning(
+                    "seer.agent_conversations.invalid_response",
+                    extra={"status": response.status, "agent": agent},
+                )
+                return Response({"detail": "Seer is unavailable."}, status=502)
+
+        if response.status >= 500:
+            logger.warning(
+                "seer.agent_conversations.error_response",
+                extra={"status": response.status, "agent": agent},
+            )
+        try:
+            data = response.json()
+        except ValueError:
+            data = {"detail": "Seer returned an error."}
+        return Response(data, status=response.status)
 
 
 @cell_silo_endpoint

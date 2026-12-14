@@ -126,7 +126,7 @@ class SearchAgentStateEndpointTest(APITestCase):
             "assisted_query",
             "conv_1",
             suffix="messages",
-            query=None,
+            query={},
             body=None,
             timeout=10,
             viewer_context={"organization_id": self.organization.id, "user_id": self.user.id},

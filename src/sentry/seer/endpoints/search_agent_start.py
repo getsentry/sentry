@@ -32,7 +32,9 @@ from sentry.seer.assisted_query.harness_v2 import (
     CONVERSATION_ID_RE,
     build_assisted_query_conversation_body,
 )
-from sentry.seer.endpoints.organization_seer_agent_conversations import proxy_agent_conversation
+from sentry.seer.endpoints.organization_seer_agent_conversations import (
+    OrganizationSeerAgentConversationEndpointBase,
+)
 from sentry.seer.endpoints.utils import OrganizationTraceExplorerAIPermission
 from sentry.seer.models import SeerApiError
 from sentry.seer.models.run import SeerRun, SeerRunType
@@ -268,11 +270,12 @@ class SearchAgentStartEndpoint(OrganizationEndpoint):
                 and model_name is None
                 and features.has(ASSISTED_QUERY_FLAG, organization, actor=request.user)
             ):
-                response = proxy_agent_conversation(
+                response = OrganizationSeerAgentConversationEndpointBase.proxy(
                     request,
                     organization,
                     "POST",
                     ASSISTED_QUERY_AGENT,
+                    query={},
                     body=build_assisted_query_conversation_body(
                         prompt=natural_language_query,
                         project_ids=project_ids,

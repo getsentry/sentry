@@ -20,7 +20,9 @@ from sentry.seer.assisted_query.harness_v2 import (
     CONVERSATION_ID_RE,
     parse_assisted_query_conversation_state,
 )
-from sentry.seer.endpoints.organization_seer_agent_conversations import proxy_agent_conversation
+from sentry.seer.endpoints.organization_seer_agent_conversations import (
+    OrganizationSeerAgentConversationEndpointBase,
+)
 from sentry.seer.endpoints.utils import OrganizationTraceExplorerAIPermission, resolve_seer_run
 from sentry.seer.models import SeerApiError
 from sentry.seer.seer_setup import has_seer_access_with_detail
@@ -112,8 +114,14 @@ class SearchAgentStateEndpoint(OrganizationEndpoint):
         try:
             viewer_context = SeerViewerContext(organization_id=organization.id, user_id=user_id)
             if CONVERSATION_ID_RE.fullmatch(run_id):
-                response = proxy_agent_conversation(
-                    request, organization, "GET", ASSISTED_QUERY_AGENT, run_id, suffix="messages"
+                response = OrganizationSeerAgentConversationEndpointBase.proxy(
+                    request,
+                    organization,
+                    "GET",
+                    ASSISTED_QUERY_AGENT,
+                    run_id,
+                    suffix="messages",
+                    query={},
                 )
                 if response.status_code >= 400:
                     raise SeerApiError(
