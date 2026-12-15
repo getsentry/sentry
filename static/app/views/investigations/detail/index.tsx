@@ -36,6 +36,7 @@ import {
 } from 'sentry/views/investigations/utils';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {RouteError} from 'sentry/views/routeError';
+import {SeerEmbedBlockHeaderBackgroundContext} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
@@ -160,7 +161,10 @@ function InvestigationDetailPageInner({
           },
         ]}
       />
-      <InvestigationPageContent investigation={investigation} />
+      {/* Embeds sit straight on the page's secondary background here. */}
+      <SeerEmbedBlockHeaderBackgroundContext value="primary">
+        <InvestigationPageContent investigation={investigation} />
+      </SeerEmbedBlockHeaderBackgroundContext>
     </Fragment>
   );
 }
