@@ -63,7 +63,7 @@ def test_baseline_shares_and_warm_up(client: Client) -> None:
         compacted_at=None,
         recent_active=(100, 100),
         last_window=NOW - 3570,
-        share_sq=1_000_000,
+        share_sq=100_000_000,
         seen=NOW - 3600,
     )
     assert baseline.failing_share == 0.02
@@ -71,6 +71,24 @@ def test_baseline_shares_and_warm_up(client: Client) -> None:
     assert baseline.dispersion == pytest.approx((0.0005 - 0.0004) / (0.02 * 0.98 / 100))
     assert baseline.warmed_up(NOW, SETTINGS)
     assert not baseline.warmed_up(NOW - 1, SETTINGS)
+
+
+def test_dispersion_weights_windows_by_active_orgs(client: Client) -> None:
+    record(client, NOW - 60, active=100, failing=1)
+    record(client, NOW - 30, active=200, failing=4)
+
+    p = 5 / 300
+    variance = (1 / 100 + 16 / 200) / 300 - p * p
+    assert read(client).dispersion == pytest.approx(variance / (p * (1 - p) * 2 / 300))
+
+
+def test_dispersion_is_zero_for_the_same_share_in_windows_of_different_sizes(
+    client: Client,
+) -> None:
+    record(client, NOW - 60, active=100, failing=1)
+    record(client, NOW - 30, active=400, failing=4)
+
+    assert read(client).dispersion == pytest.approx(0, abs=1e-9)
 
 
 def test_recent_active_orgs_is_the_median_of_recent_windows(client: Client) -> None:

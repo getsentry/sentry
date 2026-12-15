@@ -222,7 +222,7 @@ def test_timed_out_windows_score_spans_only_and_arent_recorded(client: Client) -
         compacted_at=W0 + 3 * WINDOW + 180,
         recent_active=(200, 200, 200_000),
         last_window=W0 - 25 * 3600,
-        share_sq=300_000,
+        share_sq=20_040_000_000,
         seen=W0 - 25 * 3600,
     )
 

@@ -14,7 +14,8 @@ from sentry.utils.redis import load_redis_script
 RECENT_SLOT_SECONDS = 5 * 60
 OLD_SLOT_SECONDS = 60 * 60
 RECENT_SECONDS = 24 * 60 * 60
-# Redis only adds integers, so squared failing shares are stored in billionths.
+# Redis only adds integers, so squared failing shares are stored in billionths. Even if every
+# window had 100k orgs all failing, 8 days of 30-second windows stays under 2**63.
 SHARE_SQ_SCALE = 10**9
 
 _TOTALS = ("total:windows", "total:active", "total:failing", "total:share_sq")
@@ -64,7 +65,7 @@ class Baseline:
     recent_active: tuple[int, ...] = ()
     # The last window recorded for the dependency, usable or not.
     last_window: int | None = None
-    # Sum of each window's failing share squared, times SHARE_SQ_SCALE.
+    # Sum of each window's failing share squared times its active orgs, times SHARE_SQ_SCALE.
     share_sq: int = 0
     seen: int | None = None
     # The baseline from before a level shift as (windows, active, failing), how many windows in
@@ -92,7 +93,8 @@ class Baseline:
         p = self.failing_share
         if self.windows < 2 or not 0 < p < 1:
             return None
-        variance = self.share_sq / SHARE_SQ_SCALE / self.windows - p * p
+        # Weight each window's share by its active orgs, like p is, or this can go negative.
+        variance = max(self.share_sq / SHARE_SQ_SCALE / self.active - p * p, 0.0)
         return variance / (p * (1 - p) * self.windows / self.active)
 
     @property
@@ -203,12 +205,12 @@ def record_windows(
         pipeline.hset(key, _LAST_WINDOW, bucket)
         pipeline.hsetnx(key, _SEEN, bucket)
         if record.usable:
-            share = record.failing / record.active if record.active else 0.0
+            share_sq = record.failing**2 / record.active if record.active else 0.0
             for name, value in (
                 ("windows", 1),
                 ("active", record.active),
                 ("failing", record.failing),
-                ("share_sq", round(share * share * SHARE_SQ_SCALE)),
+                ("share_sq", round(share_sq * SHARE_SQ_SCALE)),
             ):
                 pipeline.hincrby(key, f"{slot}:{name}", value)
                 pipeline.hincrby(key, f"total:{name}", value)
