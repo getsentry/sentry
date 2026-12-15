@@ -3,7 +3,12 @@ import {useQuery} from '@tanstack/react-query';
 
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
-import {AssigneeBadge, type AssignmentDetails} from 'sentry/components/assigneeBadge';
+import {
+  AssignedTooltip,
+  AssigneeBadge,
+  UnassignedTooltip,
+  type AssignmentDetails,
+} from 'sentry/components/assigneeBadge';
 import {
   AssigneeSelectorDropdown,
   type AssignableEntity,
@@ -126,11 +131,21 @@ export function AssigneeSelector({
                 showChevron={false}
                 aria-label={t('Modify issue assignee')}
                 size="zero"
+                tooltipProps={{
+                  title: assigneeLoading ? undefined : group.assignedTo ? (
+                    <AssignedTooltip
+                      assignedTo={group.assignedTo}
+                      assignmentDetails={currentAssignmentDetails}
+                    />
+                  ) : (
+                    <UnassignedTooltip />
+                  ),
+                  maxWidth: group.assignedTo ? ASSIGNED_TOOLTIP_MAX_WIDTH : undefined,
+                }}
               >
                 <AssigneeBadge
                   assignedTo={group.assignedTo ?? undefined}
                   assignedUser={assignedUser}
-                  assignmentDetails={currentAssignmentDetails}
                   loading={assigneeLoading}
                   showLabel={showLabel}
                   chevronDirection={isOpen ? 'up' : 'down'}
@@ -142,6 +157,8 @@ export function AssigneeSelector({
     />
   );
 }
+
+const ASSIGNED_TOOLTIP_MAX_WIDTH = 300;
 
 const StyledTrigger = styled(OverlayTrigger.Button)`
   font-weight: ${p => p.theme.font.weight.sans.regular};

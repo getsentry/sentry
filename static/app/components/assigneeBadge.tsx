@@ -8,7 +8,6 @@ import {Tag} from '@sentry/scraps/badge';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t, tct} from 'sentry/locale';
 import type {Actor} from 'sentry/types/core';
@@ -34,19 +33,16 @@ export type AssignmentDetails = {
 type AssigneeBadgeProps = {
   assignedTo?: Actor | undefined;
   assignedUser?: User | undefined;
-  assignmentDetails?: AssignmentDetails;
   chevronDirection?: 'up' | 'down';
   loading?: boolean;
   showLabel?: boolean;
 };
 
 const AVATAR_SIZE = 16;
-const ASSIGNED_TOOLTIP_MAX_WIDTH = 300;
 
 export function AssigneeBadge({
   assignedTo,
   assignedUser,
-  assignmentDetails,
   showLabel = false,
   chevronDirection = 'down',
   loading = false,
@@ -62,40 +58,25 @@ export function AssigneeBadge({
 
   if (assignedTo) {
     return (
-      <Tooltip
-        maxWidth={ASSIGNED_TOOLTIP_MAX_WIDTH}
-        title={
-          <AssignedTooltip
+      <StyledTag
+        icon={
+          <AssignedIcon
             assignedTo={assignedTo}
-            assignmentDetails={assignmentDetails}
+            assignedUser={assignedUser}
+            chevronDirection={chevronDirection}
+            showLabel={showLabel}
           />
         }
-        skipWrapper
-      >
-        <StyledTag
-          icon={
-            <AssignedIcon
-              assignedTo={assignedTo}
-              assignedUser={assignedUser}
-              chevronDirection={chevronDirection}
-              showLabel={showLabel}
-            />
-          }
-          variant="muted"
-        />
-      </Tooltip>
+        variant="muted"
+      />
     );
   }
 
   return (
-    <Tooltip title={<UnassignedTooltip />} skipWrapper>
-      <UnassignedTag
-        icon={
-          <UnassignedIcon showLabel={showLabel} chevronDirection={chevronDirection} />
-        }
-        variant="muted"
-      />
-    </Tooltip>
+    <UnassignedTag
+      icon={<UnassignedIcon showLabel={showLabel} chevronDirection={chevronDirection} />}
+      variant="muted"
+    />
   );
 }
 
