@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {useNavigate} from 'react-router';
 import {IconAdd} from '@sentry/icons/add';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
@@ -19,7 +20,6 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
 import {Row} from './row';

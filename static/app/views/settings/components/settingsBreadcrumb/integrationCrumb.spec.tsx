@@ -34,7 +34,7 @@ describe('IntegrationCrumb', () => {
           route: '/settings/:orgId/integrations/:integrationSlug/',
           location: {
             pathname: `/settings/${organization.slug}/integrations/github/`,
-            query: {tab: 'overview'},
+            query: {tab: 'overview', project: ['1', '2']},
           },
         },
       }
@@ -52,7 +52,8 @@ describe('IntegrationCrumb', () => {
     expect(router.location.pathname).toBe(
       `/settings/${organization.slug}/integrations/slack/`
     );
-    expect(router.location.query).toEqual({});
+    expect(router.location.query).toEqual({project: ['1', '2']});
+    expect(router.historyAction).toBe('PUSH');
   });
 
   it('returns to overview when switching from a configured item', async () => {

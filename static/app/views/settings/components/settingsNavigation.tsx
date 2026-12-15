@@ -1,5 +1,10 @@
 import {cloneElement, Fragment} from 'react';
-import {matchPath, useParams as useRouteParams} from 'react-router';
+import {
+  matchPath,
+  useParams as useRouteParams,
+  useLocation,
+  useNavigate,
+} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {mergeProps} from '@react-aria/utils';
@@ -23,8 +28,6 @@ import {unreachable} from 'sentry/utils/unreachable';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useOrganizations} from 'sentry/utils/useOrganizations';
 import {useParams} from 'sentry/utils/useParams';

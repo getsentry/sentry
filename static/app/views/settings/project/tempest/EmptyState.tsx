@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {parseAsInteger, useQueryState} from 'nuqs';
 
@@ -13,7 +14,6 @@ import {GuidedSteps} from 'sentry/components/guidedSteps/guidedSteps';
 import {OnboardingCodeSnippet} from 'sentry/components/onboarding/gettingStartedDoc/onboardingCodeSnippet';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {AddCredentialsButton} from './addCredentialsButton';
@@ -179,7 +179,9 @@ export function EmptyState({
                   onClick={() => {
                     navigate({
                       pathname: `/organizations/${organization.slug}/issues/`,
-                      query: {query: 'os.name:PlayStation'},
+                      search: new URLSearchParams({
+                        query: 'os.name:PlayStation',
+                      }).toString(),
                     });
                   }}
                 >

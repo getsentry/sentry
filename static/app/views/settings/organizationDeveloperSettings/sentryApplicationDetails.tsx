@@ -1,4 +1,5 @@
 import {createElement, Fragment, useEffect, useState, type MouseEvent} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
@@ -50,8 +51,6 @@ import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorT
 import {selectText} from 'sentry/utils/selectText';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {API_TOKEN_COLUMNS, ApiTokenRow} from 'sentry/views/settings/account/apiTokenRow';

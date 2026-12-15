@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useLocation} from 'react-router';
 import {IconDelete} from '@sentry/icons/delete';
 import {useMutation, useQuery} from '@tanstack/react-query';
 
@@ -27,7 +28,7 @@ import {defined} from 'sentry/utils/defined';
 import {getMessage, getTitle} from 'sentry/utils/events';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {useLocation} from 'sentry/utils/useLocation';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 const TOMBSTONE_COLUMNS: TableColumnConfig[] = [
@@ -127,7 +128,7 @@ interface GroupTombstonesProps {
 }
 
 export function GroupTombstones({project}: GroupTombstonesProps) {
-  const location = useLocation();
+  const {search} = useLocation();
   const organization = useOrganization();
   const {
     data: tombstonesResp,
@@ -139,7 +140,7 @@ export function GroupTombstones({project}: GroupTombstonesProps) {
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/tombstones/',
       {
         path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
-        query: {...location.query},
+        query: qs.parse(search),
         staleTime: 0,
       }
     ),

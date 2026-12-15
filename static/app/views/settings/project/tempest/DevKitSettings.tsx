@@ -1,4 +1,5 @@
 import {Fragment, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 import {parseAsInteger, useQueryState} from 'nuqs';
@@ -24,7 +25,6 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {projectKeysApiOptions} from 'sentry/utils/projectKeys';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 interface Props {
   organization: Organization;
@@ -206,7 +206,9 @@ export function DevKitSettings({organization, project}: Props) {
                         onClick={() => {
                           navigate({
                             pathname: `/organizations/${organization.slug}/issues/`,
-                            query: {query: 'os.name:PlayStation'},
+                            search: new URLSearchParams({
+                              query: 'os.name:PlayStation',
+                            }).toString(),
                           });
                         }}
                       >

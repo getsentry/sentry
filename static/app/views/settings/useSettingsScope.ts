@@ -1,6 +1,4 @@
-import {matchPath} from 'react-router';
-
-import {useLocation} from 'sentry/utils/useLocation';
+import {matchPath, useLocation} from 'react-router';
 
 import type {SettingsScope} from './settingsScope';
 

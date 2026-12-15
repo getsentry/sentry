@@ -1,3 +1,4 @@
+import {useLocation} from 'react-router';
 import {createSerializer, parseAsString} from 'nuqs';
 import {z} from 'zod';
 
@@ -9,7 +10,6 @@ import {Heading} from '@sentry/scraps/text';
 import {InputCopyButton} from 'sentry/components/textCopyInput';
 import {t, tct} from 'sentry/locale';
 import {selectText} from 'sentry/utils/selectText';
-import {useLocation} from 'sentry/utils/useLocation';
 import {FieldList} from 'sentry/views/settings/project/projectKeys/fieldList';
 
 interface HerokuTabProps {

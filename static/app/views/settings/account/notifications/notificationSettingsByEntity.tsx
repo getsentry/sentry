@@ -1,4 +1,5 @@
 import {Fragment, useState} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
@@ -22,8 +23,6 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import type {OrganizationSummary} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import type {NotificationOptionsObject, NotificationSettingsType} from './constants';
 import {NOTIFICATION_SETTING_FIELDS} from './fields';
@@ -53,7 +52,7 @@ export function NotificationSettingsByEntity({
   organizations,
 }: NotificationSettingsByEntityProps) {
   const theme = useTheme();
-  const location = useLocation();
+  const {pathname, hash} = useLocation();
   const navigate = useNavigate();
   const [organizationIdParam] = useQueryState('organizationId', parseAsString);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
@@ -97,7 +96,10 @@ export function NotificationSettingsByEntity({
   );
 
   const handleOrgChange = (organizationId: string) => {
-    navigate({...location, query: {organizationId}}, {replace: true});
+    navigate(
+      {pathname, hash, search: new URLSearchParams({organizationId}).toString()},
+      {replace: true}
+    );
   };
 
   const handleAdd = () => {

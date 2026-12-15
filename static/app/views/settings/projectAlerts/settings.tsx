@@ -30,11 +30,6 @@ export default function ProjectAlertSettings() {
   const organization = useOrganization();
   const {canEditRule, project} = useProjectAlertsOutlet();
 
-  const alertRulesTo = {
-    pathname: makeMonitorBasePathname(organization.slug),
-    query: {project: project?.id},
-  };
-
   const projectMutationOptions = useUpdateProjectMutationOptions(project);
 
   // When the maximum delay is set below the minimum, the API rejects the save
@@ -72,7 +67,10 @@ export default function ProjectAlertSettings() {
       <ProjectPermissionAlert project={project} />
 
       <Flex justify="end" paddingBottom="sm">
-        <LinkButton to={alertRulesTo} size="sm">
+        <LinkButton
+          to={`${makeMonitorBasePathname(organization.slug)}?project=${project.id}`}
+          size="sm"
+        >
           {t('View Alert Rules')}
         </LinkButton>
       </Flex>

@@ -87,6 +87,7 @@ describe('OrganizationGeneralSettings', () => {
     });
     await waitFor(() => {
       expect(router.location.pathname).toBe('/settings/new-slug/');
+      expect(router.historyAction).toBe('REPLACE');
     });
   });
 

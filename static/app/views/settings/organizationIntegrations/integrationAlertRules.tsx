@@ -29,10 +29,7 @@ export function IntegrationAlertRules() {
           <ProjectItem key={project.slug}>
             <ProjectBadge project={project} avatarSize={16} />
             <LinkButton
-              to={{
-                pathname: makeAutomationCreatePathname(organization.slug),
-                query: {project: project.id},
-              }}
+              to={`${makeAutomationCreatePathname(organization.slug)}?project=${project.id}`}
               size="xs"
             >
               {t('Add Alert Rule')}
