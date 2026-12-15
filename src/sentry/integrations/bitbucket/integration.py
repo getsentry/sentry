@@ -51,7 +51,7 @@ from sentry.scm.factory import new_installation
 from sentry.shared_integrations.exceptions import ApiPaginationTruncated
 from sentry.utils.http import absolute_uri
 
-from .client import BitbucketApiClient
+from .client import BitbucketApiClient, BitbucketConnectAuth
 from .repository import BitbucketRepositoryProvider, bitbucket_scm
 from .utils import parse_bitbucket_src_url
 
@@ -114,7 +114,9 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
         return IntegrationProviderSlug.BITBUCKET.value
 
     def get_client(self) -> BitbucketApiClient:
-        return BitbucketApiClient(integration=self.model)
+        return BitbucketApiClient(
+            BitbucketConnectAuth.for_integration(self.model), integration_id=self.model.id
+        )
 
     # IntegrationInstallation methods
 

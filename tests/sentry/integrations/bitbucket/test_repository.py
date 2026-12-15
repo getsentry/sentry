@@ -11,6 +11,7 @@ from responses import matchers
 from fixtures.bitbucket import COMMIT_DIFF_PATCH, REPO
 from sentry.constants import ObjectStatus
 from sentry.exceptions import InvalidIdentity
+from sentry.integrations.bitbucket.client import BitbucketConnectAuth
 from sentry.integrations.bitbucket.repository import BitbucketRepositoryProvider
 from sentry.integrations.services.repository.serial import serialize_repository
 from sentry.models.repository import Repository
@@ -61,8 +62,9 @@ class BitbucketRepositoryProviderTest(TestCase):
         installation = self.integration.get_installation(self.repo.organization_id)
         client = installation.get_client()
         assert client.base_url == self.base_url
-        assert client.shared_secret == self.shared_secret
-        assert client.subject == self.subject
+        assert isinstance(client.auth, BitbucketConnectAuth)
+        assert client.auth.shared_secret == self.shared_secret
+        assert client.auth.client_key == self.subject
 
     def _on_create_repository_discards_hook_when_repository_disabled(
         self, delete_status: int
