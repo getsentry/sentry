@@ -91,7 +91,7 @@ export function Http({Header, Title, Body, Footer, onSubmit, initialData}: Props
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>
           {isEditing
             ? tct('Update [name] Repository', {name: DEBUG_SOURCE_TYPES.http})

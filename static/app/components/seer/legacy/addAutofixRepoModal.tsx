@@ -108,7 +108,7 @@ export function AddAutofixRepoModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Add Repositories')}</Title>
       </Header>
       <Body>

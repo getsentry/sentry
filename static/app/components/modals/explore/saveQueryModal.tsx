@@ -107,7 +107,7 @@ export function SaveQueryModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{defined(initialName) ? t('Rename Query') : t('New Query')}</Title>
       </Header>
       <Body>

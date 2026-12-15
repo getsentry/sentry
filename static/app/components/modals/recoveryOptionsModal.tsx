@@ -66,7 +66,7 @@ export function RecoveryOptionsModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Two-Factor Authentication Enabled')}</Title>
       </Header>
 

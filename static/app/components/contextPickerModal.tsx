@@ -273,7 +273,7 @@ function ContextPickerContent({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{getHeaderText()}</Title>
       </Header>
       <Body>

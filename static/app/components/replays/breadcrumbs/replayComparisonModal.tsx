@@ -51,7 +51,7 @@ export default function ReplayComparisonModal({
         initialLeftOffsetMs={initialLeftOffsetMs}
         initialRightOffsetMs={initialRightOffsetMs}
       >
-        <Header closeButton>
+        <Header>
           <Flex justify="between" align="center" flex="1">
             <Title>
               {t('Hydration Error')}

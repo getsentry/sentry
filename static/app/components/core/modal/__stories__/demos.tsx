@@ -11,7 +11,7 @@ export function BasicDemo() {
       onClick={() =>
         openModal(({Header, Title, Body, Footer, closeModal}) => (
           <Fragment>
-            <Header closeButton>
+            <Header>
               <Title>Example Modal</Title>
             </Header>
             <Body>This is the modal content.</Body>
@@ -38,7 +38,7 @@ export function CloseEventsDemo() {
           openModal(
             ({Header, Title, Body}) => (
               <Fragment>
-                <Header closeButton>
+                <Header>
                   <Title>Escape Only</Title>
                 </Header>
                 <Body>Clicking outside will not close this modal.</Body>
@@ -58,7 +58,10 @@ export function CloseEventsDemo() {
                 <Header>
                   <Title>No Auto-Close</Title>
                 </Header>
-                <Body>This modal can only be closed via the button below.</Body>
+                <Body>
+                  This modal ignores the backdrop and the escape key. Close it with the X
+                  or the button below.
+                </Body>
                 <Footer>
                   <Button variant="primary" onClick={closeModal}>
                     Close
@@ -84,7 +87,7 @@ export function HookDemo() {
         onClick={() =>
           openModal(({Header, Title, Body}) => (
             <Fragment>
-              <Header closeButton>
+              <Header>
                 <Title>Hook Demo</Title>
               </Header>
               <Body>Opened via useModal() hook.</Body>

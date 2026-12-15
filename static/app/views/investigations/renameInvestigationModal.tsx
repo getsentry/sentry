@@ -101,7 +101,7 @@ function RenameInvestigationModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>{t('Rename investigation')}</Title>
       </Header>
 

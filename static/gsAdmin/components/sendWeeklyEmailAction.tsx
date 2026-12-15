@@ -77,7 +77,7 @@ export function SendWeeklyEmailAction({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Send Weekly Report</Title>
       </Header>
       <Body>

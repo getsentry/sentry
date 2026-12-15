@@ -84,7 +84,7 @@ export function ReprocessingEventModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>{t('Reprocess Events')}</Title>
       </Header>
       <Body>

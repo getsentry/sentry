@@ -64,7 +64,7 @@ it('makes the background accessible again after closing', async () => {
   document.body.appendChild(root);
   render(<GlobalModal />, {wrapper});
   try {
-    act(() => openModal(({Header}) => <Header closeButton>Root integration</Header>));
+    act(() => openModal(({Header}) => <Header>Root integration</Header>));
     expect(root).toHaveAttribute('aria-hidden', 'true');
     await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));
     expect(root).not.toHaveAttribute('aria-hidden', 'true');
@@ -83,7 +83,13 @@ describe('with an app element', () => {
       {wrapper, container: app}
     );
 
-    act(() => openModal(({Header}) => <Header closeButton>Sign in</Header>));
+    act(() =>
+      openModal(({Header, Title}) => (
+        <Header>
+          <Title>Sign in</Title>
+        </Header>
+      ))
+    );
     expect(app).toHaveAttribute('inert');
 
     await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));
@@ -280,7 +286,7 @@ it('calls onClose handler when close button is clicked', async () => {
     openModal(
       ({Header}) => (
         <div id="modal-test">
-          <Header closeButton>Header</Header>Hi
+          <Header>Header</Header>Hi
         </div>
       ),
       {onClose: closeSpy}
@@ -300,7 +306,7 @@ it('calls onClose handler when modal is clicked out of', async () => {
     openModal(
       ({Header}) => (
         <div id="modal-test">
-          <Header closeButton>Header</Header>Hi
+          <Header>Header</Header>Hi
         </div>
       ),
       {onClose: closeSpy}
@@ -334,7 +340,7 @@ it('calls onClose handler when escape key is pressed', async () => {
     openModal(
       ({Header}) => (
         <div id="modal-test">
-          <Header closeButton>Header</Header>Hi
+          <Header>Header</Header>Hi
         </div>
       ),
       {onClose: closeSpy}
@@ -379,7 +385,7 @@ it("ignores click out with closeEvents: 'escape-key'", async () => {
     openModal(
       ({Header}) => (
         <div data-test-id="modal-test">
-          <Header closeButton>Header</Header>Hi
+          <Header>Header</Header>Hi
         </div>
       ),
       {closeEvents: 'escape-key', onClose: closeSpy}
@@ -405,7 +411,7 @@ it("ignores escape key with closeEvents: 'backdrop-click'", async () => {
     openModal(
       ({Header}) => (
         <div data-test-id="modal-test">
-          <Header closeButton>Header</Header>Hi
+          <Header>Header</Header>Hi
         </div>
       ),
       {closeEvents: 'backdrop-click', onClose: closeSpy}
@@ -429,9 +435,10 @@ it("ignores backdrop click and escape key when with closeEvents: 'none'", async 
 
   act(() =>
     openModal(
-      ({Header}) => (
+      ({Header, closeModal: close}) => (
         <div data-test-id="modal-test">
-          <Header closeButton>Header</Header>Hi
+          <Header>Header</Header>Hi
+          <button onClick={close}>Done</button>
         </div>
       ),
       {closeEvents: 'none', onClose: closeSpy}
@@ -446,8 +453,21 @@ it("ignores backdrop click and escape key when with closeEvents: 'none'", async 
   await userEvent.keyboard('{Escape}');
   expect(closeSpy).not.toHaveBeenCalled();
 
-  await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));
+  await userEvent.click(screen.getByRole('button', {name: 'Done'}));
   expect(closeSpy).toHaveBeenCalled();
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+it("closes from the header close button even with closeEvents: 'none'", async () => {
+  render(<GlobalModal />, {wrapper});
+  const onClose = jest.fn();
+
+  act(() =>
+    openModal(({Header}) => <Header>Required</Header>, {closeEvents: 'none', onClose})
+  );
+
+  await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));
+  expect(onClose).toHaveBeenCalledWith('close-button');
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
 

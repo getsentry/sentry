@@ -86,7 +86,7 @@ function AddOrgFeatureFlagModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Add Org Feature Flag')}</Title>
       </Header>
       <Body>

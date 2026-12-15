@@ -145,7 +145,7 @@ export function UserPermissionsModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Edit Permissions</Title>
       </Header>
       <Body>

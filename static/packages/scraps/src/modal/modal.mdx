@@ -39,7 +39,7 @@ function MyPage() {
       onClick={() =>
         openModal(({Header, Title, Body, Footer, closeModal}) => (
           <Fragment>
-            <Header closeButton>
+            <Header>
               <Title>My Modal</Title>
             </Header>
             <Body>Hello, world!</Body>
@@ -78,7 +78,7 @@ The `renderer` function receives a `ModalRenderProps` object with sub-components
 
 | Prop                | Type                                | Description                                                                                        |
 | ------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `Header`            | `Component`                         | Modal header. Pass `closeButton` prop to show close icon.                                          |
+| `Header`            | `Component`                         | Modal header. Always shows a close button.                                                         |
 | `Title`             | `Component`                         | Modal title. Place it inside `Header`. It renders an `h4` and names the dialog for screen readers. |
 | `Body`              | `Component`                         | Scrollable body container.                                                                         |
 | `Footer`            | `Component`                         | Footer for action buttons.                                                                         |
@@ -107,7 +107,7 @@ By default (`closeEvents: 'all'`), the modal closes on backdrop click or escape 
 // Only close on Escape — useful for modals with form inputs
 openModal(renderer, {closeEvents: 'escape-key'});
 
-// Only close via explicit action — use sparingly
+// Only close via the header close button or an explicit action. Use sparingly.
 openModal(renderer, {closeEvents: 'none'});
 ```
 
@@ -120,7 +120,7 @@ import {openModal, closeModal} from '@sentry/scraps/modal';
 
 openModal(({Header, Title, Body}) => (
   <Fragment>
-    <Header closeButton>
+    <Header>
       <Title>Title</Title>
     </Header>
     <Body>Content</Body>

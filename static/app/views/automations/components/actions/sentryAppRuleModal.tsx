@@ -43,7 +43,7 @@ export function SentryAppRuleModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{tct('[name] Settings', {name: appName})}</Title>
         {config.description && <Description>{config.description}</Description>}
       </Header>

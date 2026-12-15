@@ -83,7 +83,7 @@ export function RelocationUnpauseModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Unpause Relocation</Title>
       </Header>
       <Body>

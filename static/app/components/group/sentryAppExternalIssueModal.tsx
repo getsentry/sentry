@@ -74,7 +74,7 @@ function SentryAppExternalIssueModal(props: Props) {
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{tct('[name] Issue', {name})}</Title>
       </Header>
       <TabsContainer>

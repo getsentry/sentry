@@ -127,7 +127,7 @@ export function CreateBroadcastModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>Add Broadcast</Title>
       </Header>
       <form.AppForm form={form}>

@@ -380,7 +380,7 @@ export function TicketRuleModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{title}</Title>
       </Header>
       <Body>

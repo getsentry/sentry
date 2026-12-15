@@ -111,7 +111,7 @@ function RenameDashboardModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>{t('Rename Dashboard')}</Title>
       </Header>
 

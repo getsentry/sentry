@@ -1176,7 +1176,7 @@ function CustomFilterModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Stack gap="xs">
           <Title>{getModalTitle(isReadOnly, !!filter)}</Title>
           <Text variant="muted" size="sm">

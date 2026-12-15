@@ -20,7 +20,7 @@ export function NavigateToExternalLinkModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Heads up')}</Title>
       </Header>
       <Body>

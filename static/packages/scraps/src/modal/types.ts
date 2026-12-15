@@ -27,8 +27,9 @@ export type ModalOptions = {
    *
    * 'all' (default) - the modal is automatically closed on backdrop click or
    *   escape key.
-   * 'none' - the modal cannot be dismissed with either the mouse or the
-   *   keyboard. The modal will need to be closed manually with `closeModal()`.
+   * 'none' - the modal cannot be dismissed by clicking on the backdrop or
+   *   pressing the escape key. It closes only through the `Header` close
+   *   button or `closeModal()`.
    *   This should only be used when a modal requires user input and cannot be
    *   dismissed, which is rare.
    * 'backdrop-click' - the modal cannot be dimissed by pressing the escape key.
@@ -66,8 +67,7 @@ export type ModalRenderProps = {
    */
   Footer: typeof ModalFooter;
   /**
-   * The modal header, optionally includes a close button which will close the
-   * modal.
+   * The modal header. Always shows a close button.
    */
   Header: ReturnType<typeof makeClosableHeader>;
   /**

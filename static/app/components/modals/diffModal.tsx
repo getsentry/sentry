@@ -36,7 +36,7 @@ export function DiffModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Issue Diff')}</Title>
       </Header>
       <Body>

@@ -107,7 +107,7 @@ export function PipelineModal<
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         {onBack ? (
           <Flex align="center" gap="sm">
             <Button

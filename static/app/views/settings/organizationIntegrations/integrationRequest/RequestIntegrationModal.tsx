@@ -33,7 +33,6 @@ export function RequestIntegrationModal({
   Title,
   Body,
   Footer,
-  CloseButton,
   name,
   slug,
   type,
@@ -79,7 +78,6 @@ export function RequestIntegrationModal({
     <form.AppForm form={form}>
       <Header>
         <Title>{t('Request %s Installation', name)}</Title>
-        <CloseButton />
       </Header>
       <Body>
         <Stack gap="2xl">

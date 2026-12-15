@@ -133,7 +133,7 @@ function AutoTopUpModal(props: AutoTopUpModalProps) {
 
 function AutoTopUpHeader({Header, Title}: Pick<ModalRenderProps, 'Header' | 'Title'>) {
   return (
-    <Header closeButton>
+    <Header>
       <Stack gap="xs">
         <Title>{t('Auto-reload credit')}</Title>
         <Text size="lg" variant="muted">
@@ -354,7 +354,7 @@ function AutoTopUpSettingsLoader(props: AutoTopUpModalProps) {
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Auto-reload credit')}</Title>
       </Header>
       <Body>
@@ -501,7 +501,7 @@ function AutoTopUpForm({
     };
     return (
       <Fragment>
-        <Header closeButton>
+        <Header>
           <Title>
             {pendingPayment.verification ? t('Verify payment') : t('Pay for Seer credit')}
           </Title>
@@ -536,7 +536,7 @@ function AutoTopUpForm({
   if (isConfirmingTurnOff) {
     return (
       <Fragment>
-        <Header closeButton>
+        <Header>
           <Title>{t('Turn off auto-reload?')}</Title>
         </Header>
         <Body>

@@ -40,7 +40,7 @@ function ShareModal({currentTimeSec, Header, Title, Body}: ShareModalProps) {
 
   return (
     <div>
-      <Header closeButton>
+      <Header>
         <Title>{t('Share Replay')}</Title>
       </Header>
       <Body>

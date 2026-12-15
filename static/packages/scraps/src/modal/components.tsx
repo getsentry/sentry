@@ -85,14 +85,11 @@ export const ModalFooter = styled((props: React.HTMLAttributes<HTMLElement>) => 
   );
 })``;
 
-interface ClosableHeaderProps extends React.HTMLAttributes<HTMLHeadingElement> {
-  /**
-   * Show a close button in the header
-   */
-  closeButton?: boolean;
-}
 export const makeClosableHeader = (closeModal: () => void) => {
-  function ClosableHeader({closeButton, children, ...props}: ClosableHeaderProps) {
+  function ClosableHeader({
+    children,
+    ...props
+  }: React.HTMLAttributes<HTMLHeadingElement>) {
     return (
       <Flex
         {...props}
@@ -125,7 +122,7 @@ export const makeClosableHeader = (closeModal: () => void) => {
         padding={{zero: '2xl', '3xl': '2xl 3xl'}}
       >
         {children}
-        {closeButton ? <CloseButton onClick={closeModal} /> : null}
+        <CloseButton onClick={closeModal} />
       </Flex>
     );
   }

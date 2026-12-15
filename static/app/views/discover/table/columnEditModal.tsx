@@ -131,7 +131,7 @@ export function ColumnEditModal(props: Props) {
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Edit Columns')}</Title>
       </Header>
       <Body>

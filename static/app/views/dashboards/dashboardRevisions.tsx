@@ -84,7 +84,7 @@ function DashboardRevisionsModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Edit History')}</Title>
       </Header>
       <Body>

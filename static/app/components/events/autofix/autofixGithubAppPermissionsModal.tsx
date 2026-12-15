@@ -44,7 +44,7 @@ function PermissionsModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Update GitHub App Permissions')}</Title>
       </Header>
       <Body>{children}</Body>

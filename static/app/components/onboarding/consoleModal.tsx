@@ -120,7 +120,7 @@ export function ConsoleModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Flex align="center" gap="xl">
           <PlatformIcon size={32} format="lg" platform={selectedPlatform.key} alt="" />
           <Title>{t('Request Access for %s', selectedPlatform.name)}</Title>

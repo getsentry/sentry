@@ -18,7 +18,7 @@ export function AutofixGithubCopilotPurchaseModal({
 }: ModalRenderProps) {
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('GitHub Copilot License Required')}</Title>
       </Header>
       <Body>

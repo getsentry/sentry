@@ -153,7 +153,7 @@ export function S3Repository({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>
           <RepositoryTitle type={CustomRepoType.S3} isEditing={!!sourceConfig} />
         </Title>
@@ -378,7 +378,7 @@ export function GcsRepository({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>
           <RepositoryTitle type={CustomRepoType.GCS} isEditing={!!sourceConfig} />
         </Title>
@@ -607,7 +607,7 @@ export function AzureRepository({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>
           <RepositoryTitle type={CustomRepoType.AZURE} isEditing={!!sourceConfig} />
         </Title>

@@ -145,7 +145,7 @@ function openKeyboardShortcutsModal() {
   openModal(
     ({Header, Title, Body}) => (
       <Fragment>
-        <Header closeButton>
+        <Header>
           <Title>{t('Keyboard shortcuts')}</Title>
         </Header>
         <Body>

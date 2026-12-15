@@ -319,7 +319,7 @@ export function EditHighlightsModal({
   const columnCount = 3;
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Edit Event Highlights')}</Title>
       </Header>
       <Body css={modalBodyCss(theme)}>

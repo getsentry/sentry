@@ -234,7 +234,7 @@ export function useWhatsNewHelpMenuItem(): PrimaryNavigationHelpMenuProps {
         onAction() {
           openModal(({Header, Title, Body}) => (
             <Fragment>
-              <Header closeButton>
+              <Header>
                 <Title>{t("What's New")}</Title>
               </Header>
               <Body>

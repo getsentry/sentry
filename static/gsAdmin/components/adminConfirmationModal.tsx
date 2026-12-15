@@ -113,9 +113,7 @@ function AdminConfirmModal({
   return (
     <form.AppForm form={form}>
       {header && (
-        <Header closeButton>
-          {typeof header === 'string' ? <Title>{header}</Title> : header}
-        </Header>
+        <Header>{typeof header === 'string' ? <Title>{header}</Title> : header}</Header>
       )}
       <Body>
         <Stack gap="xl">

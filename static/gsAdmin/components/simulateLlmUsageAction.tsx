@@ -139,7 +139,7 @@ function SimulateLlmUsageModal({
   if (isPending || isError) {
     return (
       <Fragment>
-        <Header closeButton>
+        <Header>
           <Title>Simulate LLM Usage</Title>
         </Header>
         <Body>
@@ -156,7 +156,7 @@ function SimulateLlmUsageModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Simulate LLM Usage</Title>
       </Header>
       <Body>

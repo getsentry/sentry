@@ -577,7 +577,7 @@ function TransferProjectModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>{t('Transfer Project')}</Title>
       </Header>
       <Body>

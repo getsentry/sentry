@@ -47,22 +47,19 @@ type AccessDetails = {superuserAccessCategory: string; superuserReason: string};
 
 type SuperuserStep = {step: 'access'} | {access: AccessDetails; step: 'webauthn'};
 
-type DefaultProps = {closeButton?: boolean};
-
-type Props = DefaultProps &
-  Pick<ModalRenderProps, 'Body' | 'Footer' | 'Header' | 'Title'> & {
-    closeModal: () => void;
-    accessMode?: 'sudo' | 'superuser' | 'staff';
-    /**
-     * Org slug for per-org authorization. When set, the modal shows a
-     * lightweight category + reason form instead of the full U2F flow.
-     */
-    orgSlug?: string;
-    /**
-     * expects a function that returns a Promise
-     */
-    retryRequest?: () => Promise<any>;
-  };
+type Props = Pick<ModalRenderProps, 'Body' | 'Footer' | 'Header' | 'Title'> & {
+  closeModal: () => void;
+  accessMode?: 'sudo' | 'superuser' | 'staff';
+  /**
+   * Org slug for per-org authorization. When set, the modal shows a
+   * lightweight category + reason form instead of the full U2F flow.
+   */
+  orgSlug?: string;
+  /**
+   * expects a function that returns a Promise
+   */
+  retryRequest?: () => Promise<any>;
+};
 
 const passwordSchema = z.object({password: z.string()});
 
@@ -93,17 +90,32 @@ function getErrorType(err: RequestError): ErrorCodes {
   }
 }
 
-export function SudoModal({
+export function SudoModal({Header, Title, ...props}: Props) {
+  // Render the header here, outside the per-state wrappers in SudoModalContent,
+  // so it keeps its DOM node, and focus on its close button, while the content
+  // changes.
+  return (
+    <Fragment>
+      <Header>
+        <Title>
+          {props.accessMode === 'staff'
+            ? t('Admin access')
+            : t('Confirm Password to Continue')}
+        </Title>
+      </Header>
+      <SudoModalContent {...props} />
+    </Fragment>
+  );
+}
+
+function SudoModalContent({
   closeModal,
   accessMode = 'sudo',
   orgSlug: targetOrgSlug,
   retryRequest,
-  Header,
-  Title,
   Body,
   Footer,
-  closeButton,
-}: Props) {
+}: Omit<Props, 'Header' | 'Title'>) {
   const user = useUser();
   const params = useParams<{orgId?: string}>();
   const api = useApi();
@@ -316,16 +328,10 @@ export function SudoModal({
 
   const isSelfHosted = ConfigStore.get('isSelfHosted');
   const validateSUForm = ConfigStore.get('validateSUForm');
-  const header = (
-    <Header closeButton={closeButton}>
-      <Title>{isStaff ? t('Admin access') : t('Confirm Password to Continue')}</Title>
-    </Header>
-  );
 
   if (ssoExpired) {
     return (
       <Fragment>
-        {header}
         <Body />
       </Fragment>
     );
@@ -334,7 +340,6 @@ export function SudoModal({
   if (isStaff) {
     return (
       <Fragment>
-        {header}
         <Body>
           <Stack gap="xl">
             {resolvedErrorType && <Alert variant="danger">{resolvedErrorType}</Alert>}
@@ -369,7 +374,6 @@ export function SudoModal({
   ) {
     return (
       <Fragment>
-        {header}
         <Body>
           <LoadingIndicator />
         </Body>
@@ -397,7 +401,6 @@ export function SudoModal({
     if (!isSuperuser && !isOrgAuth) {
       return (
         <Fragment>
-          {header}
           <Body>
             <Stack gap="xl">
               <Text as="p">{introText}</Text>
@@ -417,7 +420,6 @@ export function SudoModal({
 
     return (
       <superuserForm.AppForm form={superuserForm}>
-        {header}
         <Body>
           <Stack gap="xl">
             <Text as="p">{introText}</Text>
@@ -515,7 +517,6 @@ export function SudoModal({
 
   return (
     <passwordForm.AppForm form={passwordForm}>
-      {header}
       <Body>
         <Stack gap="xl">
           <Text as="p">

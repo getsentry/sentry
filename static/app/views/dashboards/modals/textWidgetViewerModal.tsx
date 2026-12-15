@@ -63,7 +63,7 @@ export function TextWidgetViewerModal(props: Props) {
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{widget.title}</Title>
       </Header>
       <Body>

@@ -69,7 +69,7 @@ export function SponsorshipAction({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>
           {subscription.isSponsored ? 'Change Sponsorship' : 'Convert to Sponsored'}
         </Title>

@@ -222,7 +222,7 @@ export function StacktraceLinkModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>{t('Set up Code Mapping')}</Title>
       </Header>
       <Body>

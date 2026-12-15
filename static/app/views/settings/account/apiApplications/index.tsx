@@ -164,7 +164,7 @@ function CreateApplicationModal({
         onSubmit(clientType === 'public');
       }}
     >
-      <Header closeButton>
+      <Header>
         <Title>{t('Create New Application')}</Title>
       </Header>
       <Body>

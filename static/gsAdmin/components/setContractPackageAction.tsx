@@ -41,7 +41,7 @@ export function SetContractPackageAction({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Set Contract Package</Title>
       </Header>
       <Body>

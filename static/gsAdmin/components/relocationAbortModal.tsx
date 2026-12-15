@@ -56,7 +56,7 @@ export function RelocationAbortModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>Abort Relocation</Title>
       </Header>
       <Body>

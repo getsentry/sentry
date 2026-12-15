@@ -100,7 +100,7 @@ export function InviteMembersModal({
                 isOverMemberLimit,
               }}
             >
-              <Header closeButton>
+              <Header>
                 <ErrorAlert />
                 <Title>{t('Invite New Members')}</Title>
               </Header>

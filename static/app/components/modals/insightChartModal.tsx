@@ -30,7 +30,7 @@ export default function InsightChartModal({
   return (
     <Fragment>
       <Container fullscreen={fullscreen}>
-        <Header closeButton>
+        <Header>
           <Title>{title}</Title>
         </Header>
 

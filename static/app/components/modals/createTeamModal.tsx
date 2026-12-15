@@ -69,7 +69,7 @@ export function CreateTeamModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>{t('Create Team')}</Title>
       </Header>
       <Body>

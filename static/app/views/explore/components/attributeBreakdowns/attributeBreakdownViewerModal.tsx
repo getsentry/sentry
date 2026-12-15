@@ -300,7 +300,7 @@ export default function AttributeBreakdownViewerModal(props: Props) {
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Flex align="center" gap="xl">
           <Title>{computedData.attributeName}</Title>
           {computedData.mode === 'single' ? (

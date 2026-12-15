@@ -68,7 +68,7 @@ export function AddToOrgModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Add Member to an Organization</Title>
       </Header>
       <Body>
@@ -143,7 +143,7 @@ export function RemoveFromOrgModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Remove Member from an Organization</Title>
       </Header>
       <Body>

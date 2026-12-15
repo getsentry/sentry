@@ -126,7 +126,7 @@ export function ShareIssueModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Share Issue')}</Title>
       </Header>
       <Body>

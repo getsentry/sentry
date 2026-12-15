@@ -223,7 +223,7 @@ function EditAccessModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('View Permissions')}</Title>
       </Header>
       <Body>

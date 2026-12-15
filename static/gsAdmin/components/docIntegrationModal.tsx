@@ -139,7 +139,7 @@ export function DocIntegrationModal(props: Props) {
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>
           {docIntegration ? `Edit ${docIntegration.name}` : 'Add New Doc Integration'}
         </Title>

@@ -71,7 +71,7 @@ export function MergeAccountsModal(props: Props) {
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Merge Accounts</Title>
       </Header>
       <Body>

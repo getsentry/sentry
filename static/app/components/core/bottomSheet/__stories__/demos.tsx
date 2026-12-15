@@ -91,7 +91,7 @@ export function ModalDemo() {
       onClick={() =>
         openModal(({Header, Title, Body}) => (
           <Fragment>
-            <Header closeButton>
+            <Header>
               <Title>Project settings</Title>
             </Header>
             <Body>

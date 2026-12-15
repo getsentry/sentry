@@ -123,7 +123,7 @@ export function NewInstanceLevelOAuthClient({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Create New Instance Level OAuth Client</Title>
       </Header>
       <Body>

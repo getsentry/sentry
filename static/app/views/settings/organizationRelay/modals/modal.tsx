@@ -27,7 +27,7 @@ export function Modal({
 }: Props) {
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{title}</Title>
       </Header>
       <Body>{content}</Body>

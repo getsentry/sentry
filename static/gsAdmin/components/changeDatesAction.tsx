@@ -106,7 +106,7 @@ function ChangeDatesModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Change Contract and Current On-Demand Period Dates</Title>
       </Header>
       <Body>

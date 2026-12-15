@@ -139,7 +139,7 @@ export function CreateTokenModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>{t('Create Token for %s', account.name)}</Title>
       </Header>
       <Body>

@@ -122,7 +122,7 @@ export function AddGiftEventsAction({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Gift {displayName}</Title>
       </Header>
       <Body>

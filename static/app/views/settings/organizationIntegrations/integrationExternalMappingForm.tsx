@@ -293,7 +293,7 @@ function ModalMappingForm({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>
           {tct('Configure External [type] Mapping', {type: capitalize(type)})}
         </Title>

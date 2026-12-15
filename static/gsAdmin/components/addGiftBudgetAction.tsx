@@ -89,7 +89,7 @@ function AddGiftBudgetModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Add Gift Budget</Title>
       </Header>
       <Body>

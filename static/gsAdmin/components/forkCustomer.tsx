@@ -69,7 +69,7 @@ export function ForkCustomerAction({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Fork Customer</Title>
       </Header>
       <Body>

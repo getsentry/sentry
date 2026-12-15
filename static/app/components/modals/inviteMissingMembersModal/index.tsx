@@ -211,7 +211,7 @@ export function InviteMissingMembersModal({
 
   const overrideRenderer: InviteModalRenderFunc = ({headerInfo}) => (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Invite Your Dev Team')}</Title>
       </Header>
       <Body>

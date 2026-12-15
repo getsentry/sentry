@@ -49,7 +49,7 @@ function EndPeriodEarlyModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>End Current Period Immediately</Title>
       </Header>
       <Body>

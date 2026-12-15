@@ -153,7 +153,7 @@ function GrantLedgerCreditModal({
   if (isPending || isError) {
     return (
       <Fragment>
-        <Header closeButton>
+        <Header>
           <Title>Grant Ledger Credit</Title>
         </Header>
         <Body>
@@ -170,7 +170,7 @@ function GrantLedgerCreditModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Grant Ledger Credit</Title>
       </Header>
       <Body>

@@ -32,7 +32,7 @@ export function EditAdminOptionModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>Edit Option {option.groupingInfo ? 'Group' : null}</Title>
       </Header>
       <Body>

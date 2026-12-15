@@ -33,7 +33,7 @@ function ChangeContractEndDateModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Update Contract End Date</Title>
       </Header>
       <Body>

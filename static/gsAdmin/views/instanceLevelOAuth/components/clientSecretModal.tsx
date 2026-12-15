@@ -20,7 +20,7 @@ export function ClientSecretModal({
 }: ModalRenderProps & ClientDetails) {
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>Client Secret Details (ONE-TIME ONLY)</Title>
       </Header>
       <Body>

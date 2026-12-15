@@ -67,7 +67,7 @@ export function ExtendProductTrialAction({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Extend {trialName} Trial</Title>
       </Header>
       <Body>

@@ -201,7 +201,7 @@ export function ProjectAddRepoModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{title}</Title>
       </Header>
       <form.AppForm form={form}>

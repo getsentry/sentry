@@ -723,8 +723,7 @@
   },
   "components/replays/breadcrumbs/openReplayComparisonButton.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/no-raw-values": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 1}
+    "@sentry/scraps/no-raw-values": {"count": 1}
   },
   "components/replays/breadcrumbs/replayComparisonModal.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 2},

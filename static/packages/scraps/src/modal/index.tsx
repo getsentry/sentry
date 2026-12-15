@@ -336,7 +336,7 @@ function ModalUnderlay({
  *
  * openModal(({Header, Title, Body, Footer, closeModal}) => (
  *   <Fragment>
- *     <Header closeButton>
+ *     <Header>
  *       <Title>Title</Title>
  *     </Header>
  *     <Body>Content</Body>

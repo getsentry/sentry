@@ -81,7 +81,7 @@ export function RelocationCancelModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Cancel Relocation</Title>
       </Header>
       <Body>

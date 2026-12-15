@@ -54,7 +54,7 @@ export function SuspendAccountAction({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Suspend Account</Title>
       </Header>
       <Body>

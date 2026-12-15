@@ -250,7 +250,7 @@ function ToggleConsolePlatformsModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Toggle Console Platforms</Title>
       </Header>
       <Body>

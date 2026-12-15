@@ -54,7 +54,7 @@ export function RelocationRetryModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>Retry Relocation</Title>
       </Header>
       <Body>

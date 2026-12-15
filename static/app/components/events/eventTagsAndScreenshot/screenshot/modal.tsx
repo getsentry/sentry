@@ -105,7 +105,7 @@ export function ScreenshotModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Screenshot')}</Title>
       </Header>
       <Body>

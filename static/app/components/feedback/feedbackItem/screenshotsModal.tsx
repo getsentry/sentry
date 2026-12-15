@@ -38,7 +38,7 @@ export function ScreenshotsModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Screenshot')}</Title>
         {screenshots.length > 1 && (
           <PaginationWrapper lightText>

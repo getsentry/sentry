@@ -418,7 +418,7 @@ export function AddToDashboardModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Add to Dashboard')}</Title>
       </Header>
       <Body>

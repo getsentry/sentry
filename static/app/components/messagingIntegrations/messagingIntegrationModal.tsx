@@ -34,7 +34,7 @@ export function MessagingIntegrationModal({
 }: Props) {
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{headerContent}</Title>
       </Header>
       <Body>

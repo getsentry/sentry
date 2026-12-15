@@ -102,7 +102,7 @@ export function ImportDashboardFromFileModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Import Dashboard from JSON File')}</Title>
       </Header>
       <Body>

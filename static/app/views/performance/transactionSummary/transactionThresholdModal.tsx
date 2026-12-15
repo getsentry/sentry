@@ -239,7 +239,7 @@ export function TransactionThresholdModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Transaction Settings')}</Title>
       </Header>
       <Body>

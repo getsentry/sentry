@@ -10,7 +10,7 @@ type Props = ModalRenderProps & InsightInfoModalOptions;
 export function InsightInfoModal({Header, Title, Body, title, children}: Props) {
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{title}</Title>
       </Header>
       <Body>{children}</Body>

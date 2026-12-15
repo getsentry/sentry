@@ -192,7 +192,7 @@ export function PrivateGamingSdkAccessModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>{tct('Request [sdkName] SDK Access', {sdkName})}</Title>
       </Header>
       <Body>

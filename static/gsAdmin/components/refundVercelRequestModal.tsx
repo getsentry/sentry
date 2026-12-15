@@ -67,7 +67,7 @@ function RefundVercelRequestModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Initiate Vercel Refund</Title>
       </Header>
       <Body>

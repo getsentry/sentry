@@ -488,7 +488,7 @@ function LinkProjectModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>{t('Link Vercel Project')}</Title>
       </Header>
       <Body>

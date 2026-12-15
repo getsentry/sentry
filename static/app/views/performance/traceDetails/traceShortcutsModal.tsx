@@ -24,7 +24,7 @@ const TIMELINE_SHORTCUTS: Array<[string, string]> = [
 export function TraceShortcutsModal({Header, Title, Body}: ModalRenderProps) {
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Shortcuts')}</Title>
       </Header>
       <Body>

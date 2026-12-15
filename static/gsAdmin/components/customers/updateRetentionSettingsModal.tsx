@@ -174,7 +174,7 @@ function UpdateRetentionSettingsModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
+      <Header>
         <Title>Update Retention Settings</Title>
       </Header>
       <Body>

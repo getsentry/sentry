@@ -38,7 +38,7 @@ export function ConfirmClientDeleteModal({
 
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>Delete client: {name}</Title>
       </Header>
       <Body>

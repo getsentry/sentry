@@ -18,7 +18,7 @@ export function AutofixCursorGithubAccessModal({
 }: ModalRenderProps) {
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Grant Cursor GitHub Access')}</Title>
       </Header>
       <Body>

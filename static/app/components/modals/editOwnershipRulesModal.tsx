@@ -19,7 +19,7 @@ export function EditOwnershipRulesModal({
 }: Props) {
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Title>{t('Edit Ownership Rules')}</Title>
       </Header>
       <Body>

@@ -23,7 +23,7 @@ export function ViewCodeOwnerModal({
 }: ViewCodeOwnerModalProps) {
   return (
     <Fragment>
-      <Header closeButton>
+      <Header>
         <Flex align="center" gap="md">
           {getCodeOwnerIcon(codeowner.provider)}
           <Title>{codeowner.codeMapping?.repoName}</Title>
