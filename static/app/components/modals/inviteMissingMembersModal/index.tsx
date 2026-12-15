@@ -7,14 +7,17 @@ import {IconGithub} from '@sentry/icons/github';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
+import {Badge} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {defaultFormOptions, useScrapsForm, useStore} from '@sentry/scraps/form';
-import {InfoText, InfoTip} from '@sentry/scraps/info';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {InfoTip} from '@sentry/scraps/info';
+import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {StatusIndicator} from '@sentry/scraps/statusIndicator';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
+import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {InviteStatus} from 'sentry/components/modals/inviteMembersModal/types';
@@ -73,34 +76,36 @@ interface InviteRowStatusProps {
 function InviteRowStatus({pending, status}: InviteRowStatusProps) {
   if (status?.sent) {
     return (
-      <Flex gap="xs" align="center">
-        <IconCheckmark size="xs" variant="success" />
-        <Text size="sm" variant="success">
+      <Badge variant="success">
+        <Grid as="span" align="center" columns="max-content max-content" gap="2xs">
+          <IconCheckmark aria-hidden size="xs" />
           {t('Sent')}
-        </Text>
-      </Flex>
+        </Grid>
+      </Badge>
     );
   }
 
   if (status?.error) {
     return (
-      <Flex gap="xs" align="center">
-        <IconClose size="xs" variant="danger" />
-        <InfoText title={status.error} size="sm" variant="danger">
-          {t('Not sent')}
-        </InfoText>
-      </Flex>
+      <Tooltip title={status.error}>
+        <Badge variant="danger">
+          <Grid as="span" align="center" columns="max-content max-content" gap="2xs">
+            <IconClose aria-hidden size="xs" />
+            {t('Not sent')}
+          </Grid>
+        </Badge>
+      </Tooltip>
     );
   }
 
   if (pending) {
     return (
-      <Flex gap="xs" align="center">
-        <LoadingIndicator size={12} style={{margin: 0}} />
-        <Text size="sm" variant="muted">
-          {t('Sending\u2026')}
-        </Text>
-      </Flex>
+      <Badge variant="muted">
+        <Grid as="span" align="center" columns="max-content max-content" gap="2xs">
+          <StatusIndicator variant="accent" />
+          {t('Sending')}
+        </Grid>
+      </Badge>
     );
   }
 

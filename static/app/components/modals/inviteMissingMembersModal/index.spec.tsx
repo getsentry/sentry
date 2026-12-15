@@ -336,7 +336,7 @@ describe('InviteMissingMembersModal', () => {
 
     expect(screen.getByText('Sending organization invitations…')).toBeInTheDocument();
     expect(screen.getByLabelText('Send Invites')).toBeDisabled();
-    expect(screen.getAllByText('Sending\u2026')).toHaveLength(5);
+    expect(screen.getAllByText('Sending')).toHaveLength(5);
 
     resolve();
 
@@ -344,7 +344,7 @@ describe('InviteMissingMembersModal', () => {
     for (const row of screen.getAllByRole('row').slice(1)) {
       expect(within(row).getByText('Sent')).toBeInTheDocument();
     }
-    expect(screen.queryByText('Sending\u2026')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sending')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Send Invites')).toBeEnabled();
   });
 });
