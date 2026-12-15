@@ -23,7 +23,7 @@ export function ChecklistLayout({children}: {children: ReactNode}) {
         minHeight="100vh"
       >
         <Flex as="main" justify="center" padding={{xs: 'xl', md: '3xl'}}>
-          <Stack width="100%" maxWidth="720px" paddingTop={{xs: '0', md: '3xl'}}>
+          <Stack width="100%" maxWidth="520px" paddingTop={{xs: '0', md: '3xl'}}>
             {children}
           </Stack>
         </Flex>
