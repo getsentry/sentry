@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo} from 'react';
 import type {QueryClient} from '@tanstack/react-query';
 import {useInfiniteQuery, useQueryClient} from '@tanstack/react-query';
 
@@ -24,6 +24,7 @@ import {
   getInitialLogPageParam,
   getLogPageParam,
   getParamBasedQuery,
+  getTotalBytesScanned,
   isAnchoredPageParam,
   type LogPageParam,
 } from './logsInfinitePageParams';
@@ -98,13 +99,20 @@ export function useInfiniteLogsQuery({
     [sortBys, autoRefresh, highFidelity]
   );
   const getNextPageParam = useCallback(
-    (data: ApiResponse<EventsLogsResult>, _: unknown, pageParam: LogPageParam) =>
-      getLogPageParam(
+    (data: ApiResponse<EventsLogsResult>, _: unknown, pageParam: LogPageParam) => {
+      const nextPageParam = getLogPageParam(
         'next',
         sortBys.slice(),
         autoRefresh,
         highFidelity
-      )(data, _, pageParam),
+      )(data, _, pageParam);
+      return (
+        nextPageParam && {
+          ...nextPageParam,
+          previousBytesScanned: getTotalBytesScanned(data, pageParam),
+        }
+      );
+    },
     [sortBys, autoRefresh, highFidelity]
   );
 
@@ -268,35 +276,10 @@ export function useInfiniteLogsQuery({
 
   const {virtualStreamedTimestamp} = useVirtualStreaming({data, highFidelity});
 
-  // Due to the way we prune empty pages, we cannot simply compute the sum of bytes scanned
-  // for all pages as most empty pages would have been evicted already.
-  //
-  // Instead, we watch the last page loaded, and keep a running sum that is reset when
-  // the last page is falsey which corresponds to a query change.
-  //
-  // Pruning moves the last page to a new index, where react-query copies it into a new object. So we
-  // tell pages apart by their link header, which is different for every page, to count each one once.
-  const [totalBytesScanned, setTotalBytesScanned] = useState(0);
-  const lastPage = data?.pages?.[data?.pages?.length - 1];
-  const hasLastPage = !!lastPage;
-  const lastPageLink = lastPage?.headers.Link;
-  const lastPageBytesScanned = lastPage?.json.meta?.bytesScanned;
-  useEffect(() => {
-    if (!hasLastPage) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setTotalBytesScanned(0);
-      return;
-    }
-
-    if (!defined(lastPageBytesScanned)) {
-      return;
-    }
-
-    setTotalBytesScanned(
-      previousBytesScanned => previousBytesScanned + lastPageBytesScanned
-    );
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [hasLastPage, lastPageBytesScanned, lastPageLink]);
+  const lastPage = data?.pages.at(-1);
+  const bytesScanned = lastPage
+    ? getTotalBytesScanned(lastPage, data?.pageParams.at(-1) as LogPageParam)
+    : 0;
 
   const streaming = Boolean(virtualStreamedTimestamp);
   const {rowsAt, routingHintsByRow} = useMemo(
@@ -401,7 +384,7 @@ export function useInfiniteLogsQuery({
     canResumeAutoFetch: canAutoFetchNextPage,
     resumeAutoFetch,
     dataScanned,
-    bytesScanned: totalBytesScanned,
+    bytesScanned,
     anchor,
     anchorToLog,
     clearAnchor,
