@@ -40,7 +40,6 @@ from sentry.notifications.platform.types import (
     ParagraphSection,
     PlainTextBlock,
 )
-from sentry.users.services.user.service import user_service
 from sentry.utils.email.address import get_from_email_domain
 from sentry.utils.strings import is_valid_dot_atom
 
@@ -332,18 +331,17 @@ class DeployReleaseDataResult(TypedDict):
 
 
 def build_deploy_release_data(deploy: Deploy, release: Release) -> DeployReleaseDataResult:
-    from sentry.notifications.utils import get_environment_for_deploy, get_group_counts_by_project
+    from sentry.notifications.utils import (
+        get_environment_for_deploy,
+        get_group_counts_by_project,
+        get_users_by_commit_author,
+    )
 
     organization = release.organization
     projects = set(release.projects.all())
     commit_list = list(Commit.objects.get_for_release(release))
-    email_list = {c.author.email for c in commit_list if c.author}
-    users = user_service.get_many_by_email(
-        emails=list(email_list),
-        organization_id=organization.id,
-        is_verified=True,
-    )
-    users_by_email = {u.email: u for u in users}
+    authors = list({c.author for c in commit_list if c.author})
+    users_by_author_id, committer_user_ids = get_users_by_commit_author(authors, organization.id)
 
     environment = get_environment_for_deploy(deploy)
     group_counts_by_project = get_group_counts_by_project(release, projects)
@@ -387,7 +385,7 @@ def build_deploy_release_data(deploy: Deploy, release: Release) -> DeployRelease
                 pull_request_url = f"{repo_url}/pull/{match.group('number')}"
         author_name = ""
         if commit.author:
-            user_option = users_by_email.get(commit.author.email)
+            user_option = users_by_author_id.get(commit.author.id)
             author_name = (
                 user_option.get_display_name() if user_option else commit.author.name or ""
             )
@@ -405,7 +403,7 @@ def build_deploy_release_data(deploy: Deploy, release: Release) -> DeployRelease
     data = DeployReleaseData(
         organization_id=organization.id,
         date=deploy.date_finished.isoformat() if deploy.date_finished else "",
-        author_count=len(email_list),
+        author_count=len({author.email for author in authors}),
         commit_count=len(commit_list),
         file_count=CommitFileChange.objects.get_count_for_commits(commit_list),
         release_projects=release_projects,
@@ -417,7 +415,7 @@ def build_deploy_release_data(deploy: Deploy, release: Release) -> DeployRelease
 
     return DeployReleaseDataResult(
         data=data,
-        committer_user_ids={u.id for u in users},
+        committer_user_ids=committer_user_ids,
         projects=projects,
     )
 

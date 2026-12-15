@@ -20,11 +20,11 @@ from sentry.notifications.utils import (
     get_group_counts_by_project,
     get_release,
     get_repos,
+    get_users_by_commit_author,
 )
 from sentry.notifications.utils.actions import MessageAction
 from sentry.notifications.utils.participants import ParticipantMap, get_participants_for_release
 from sentry.types.actor import Actor
-from sentry.users.services.user.service import user_service
 
 from .base import ActivityNotification
 
@@ -47,19 +47,17 @@ class ReleaseActivityNotification(ActivityNotification):
             self.projects: set[Project] = set()
             self.version = "unknown"
             self.version_parsed = self.version
-            self.user_ids = set()
+            self.user_ids: set[int] = set()
             return
 
         self.projects = set(self.release.projects.all())
         self.commit_list = list(Commit.objects.get_for_release(self.release))
-        self.email_list = {c.author.email for c in self.commit_list if c.author}
-        users = user_service.get_many_by_email(
-            emails=list(self.email_list),
-            organization_id=self.organization.id,
-            is_verified=True,
+        authors = list({c.author for c in self.commit_list if c.author})
+        self.email_list = {author.email for author in authors}
+        users_by_author_id, self.user_ids = get_users_by_commit_author(
+            authors, self.organization.id
         )
-        self.user_ids = {u.id for u in users}
-        self.repos = get_repos(self.commit_list, {u.email: u for u in users}, self.organization)
+        self.repos = get_repos(self.commit_list, users_by_author_id, self.organization)
         self.environment = get_environment_for_deploy(self.deploy)
         self.group_counts_by_project = get_group_counts_by_project(self.release, self.projects)
 

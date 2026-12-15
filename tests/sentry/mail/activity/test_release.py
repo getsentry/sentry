@@ -3,8 +3,11 @@ from django.core import mail
 from sentry.integrations.types import ExternalProviderEnum, ExternalProviders
 from sentry.mail.notifications import build_subject_prefix
 from sentry.models.activity import Activity
+from sentry.models.commit import Commit
+from sentry.models.commitauthor import CommitAuthor
 from sentry.models.environment import Environment
 from sentry.models.release import Release
+from sentry.models.releasecommit import ReleaseCommit
 from sentry.models.repository import Repository
 from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
 from sentry.notifications.models.notificationsettingprovider import NotificationSettingProvider
@@ -175,6 +178,81 @@ class ReleaseTestCase(ActivityTestCase):
         )
         assert {msg.subject for msg in mail.outbox} == {expected_subject}
         assert all(not msg.subject.startswith("Re:") for msg in mail.outbox)
+
+    def test_committed_only_matches_author_by_user_mapping(self) -> None:
+        user6 = self.another_user("user6@example.com", self.team)
+        integration = self.create_provider_integration(provider="github")
+        self.create_organization_integration(
+            organization_id=self.org.id, integration_id=integration.id
+        )
+        self.create_external_user(
+            user=user6,
+            organization=self.org,
+            integration=integration,
+            external_name="@user6",
+            provider=ExternalProviders.GITHUB.value,
+        )
+        # A GitHub noreply address can't be verified, so only the mapping can match it.
+        commit = Commit.objects.create(
+            key="f" * 40,
+            repository_id=self.commit1.repository_id,
+            organization_id=self.org.id,
+            author=CommitAuthor.objects.create(
+                organization_id=self.org.id,
+                name=user6.name,
+                email="123456+user6@users.noreply.github.com",
+                external_id="github:user6",
+            ),
+        )
+        ReleaseCommit.objects.create(
+            organization_id=self.org.id, release=self.release, commit=commit, order=4
+        )
+
+        email = ReleaseActivityNotification(
+            Activity(
+                project=self.project,
+                user_id=self.user1.id,
+                type=ActivityType.RELEASE.value,
+                data={"version": self.release.version, "deploy_id": self.deploy.id},
+            )
+        )
+
+        participants = (
+            email.get_participants_with_group_subscription_reason().get_participants_by_provider(
+                ExternalProviders.EMAIL
+            )
+        )
+        assert (Actor.from_orm_user(user6), GroupSubscriptionReason.committed) in participants
+        assert (Actor.from_orm_user(self.user1), GroupSubscriptionReason.committed) in participants
+
+        commits = email.get_context()["repos"][0]["commits"]
+        assert commits[0] == (commit, user_service.get_user(user_id=user6.id))
+
+    def test_commit_list_matches_verified_email_case_insensitively(self) -> None:
+        user6 = self.another_user("User6@Example.com", self.team)
+        commit = Commit.objects.create(
+            key="f" * 40,
+            repository_id=self.commit1.repository_id,
+            organization_id=self.org.id,
+            author=CommitAuthor.objects.get_or_create(
+                organization_id=self.org.id, email=user6.email
+            )[0],
+        )
+        ReleaseCommit.objects.create(
+            organization_id=self.org.id, release=self.release, commit=commit, order=4
+        )
+
+        email = ReleaseActivityNotification(
+            Activity(
+                project=self.project,
+                user_id=self.user1.id,
+                type=ActivityType.RELEASE.value,
+                data={"version": self.release.version, "deploy_id": self.deploy.id},
+            )
+        )
+
+        commits = email.get_context()["repos"][0]["commits"]
+        assert commits[0] == (commit, user_service.get_user(user_id=user6.id))
 
     def test_prevent_duplicate_projects(self) -> None:
         email = ReleaseActivityNotification(
