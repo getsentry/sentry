@@ -3,7 +3,6 @@ import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
 import {Observer} from 'mobx-react-lite';
-import {parseAsNativeArrayOf, parseAsString, useQueryState} from 'nuqs';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
@@ -27,11 +26,9 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 
-import {
-  AutomationBuilderContext,
-  useAutomationBuilderReducer,
-} from './components/automationBuilderContext';
+import {AutomationBuilderContext} from './components/automationBuilderContext';
 import {AutomationBuilderErrorContext} from './components/automationBuilderErrorContext';
+import {AutomationDraftSync, useAutomationDraft} from './components/automationDraft';
 import {AutomationFeedbackButton} from './components/automationFeedbackButton';
 import {AutomationForm} from './components/automationForm';
 import type {AutomationFormData} from './components/automationFormData';
@@ -44,8 +41,12 @@ import {getAutomationAnalyticsPayload} from './components/forms/common/getAutoma
 import {AutomationFormProvider} from './components/forms/context';
 import {useAutomationBuilderErrors} from './hooks/useAutomationBuilderErrors';
 import {mapAutomationFormErrors} from './utils/mapAutomationFormErrors';
-import {hasAutomationWriteAccess} from './utils/permissions';
+import {
+  hasAllProjectsAutomationWriteAccess,
+  hasAutomationWriteAccess,
+} from './utils/permissions';
 import {resolveDetectorIdsForProjects} from './utils/resolveDetectorIdsForProjects';
+import type {AutomationDraftParams} from './automationDraftParams';
 import {useCreateAutomation} from './hooks';
 
 function AutomationDocumentTitle() {
@@ -55,35 +56,51 @@ function AutomationDocumentTitle() {
   );
 }
 
-const INITIAL_FORM_DATA_DEFAULTS = {
-  allProjects: false,
-  name: '',
-  environment: null,
-  frequency: 0,
-  enabled: true,
-  projectIds: [],
-  detectorIds: [],
-};
-
-function useInitialFormData() {
+function useInitialFormData({
+  draft,
+  connectedIds,
+  project: projectId,
+}: AutomationDraftParams) {
   const organization = useOrganization();
   const {selection} = usePageFilters();
-  const [connectedIds] = useQueryState(
-    'connectedIds',
-    parseAsNativeArrayOf(parseAsString)
-  );
-  const [projectId] = useQueryState('project', parseAsString);
   const {projects} = useProjects();
   const writableProjects = projects.filter(project =>
     hasAutomationWriteAccess({organization, project})
   );
 
-  // If URL params are passed, use them
+  const defaults: AutomationFormData = {
+    allProjects: false,
+    detectorIds: [],
+    enabled: true,
+    projectIds: [],
+    name: draft?.name ?? '',
+    environment: draft?.environment ?? null,
+    frequency: draft?.frequency ?? 0,
+  };
+
+  // A saved source supersedes the original link, even after clearing its selection.
+  if (draft?.allProjects && hasAllProjectsAutomationWriteAccess(organization)) {
+    return {...defaults, allProjects: true};
+  }
+  if (draft?.specificMonitors) {
+    return {...defaults, specificMonitors: true, detectorIds: draft.detectorIds ?? []};
+  }
+  if (draft?.detectorIds?.length && !draft.projectIds?.length) {
+    return {...defaults, detectorIds: draft.detectorIds};
+  }
+  if (draft?.projectIds || draft?.detectorIds || draft?.allProjects) {
+    const requested = new Set(draft.projectIds);
+    const projectIds = writableProjects
+      .filter(project => requested.has(project.id))
+      .map(project => project.id);
+    return {...defaults, projectIds};
+  }
+
   if (connectedIds.length > 0) {
-    return {...INITIAL_FORM_DATA_DEFAULTS, detectorIds: connectedIds};
+    return {...defaults, detectorIds: connectedIds};
   }
   if (projectId && writableProjects.some(project => project.id === projectId)) {
-    return {...INITIAL_FORM_DATA_DEFAULTS, projectIds: [projectId]};
+    return {...defaults, projectIds: [projectId]};
   }
 
   // If any specific projects are selected, use the first one
@@ -91,7 +108,7 @@ function useInitialFormData() {
     selection.projects.includes(Number(project.id))
   );
   if (initialSelectedProject) {
-    return {...INITIAL_FORM_DATA_DEFAULTS, projectIds: [initialSelectedProject.id]};
+    return {...defaults, projectIds: [initialSelectedProject.id]};
   }
 
   // Otherwise use the first project where the user can create an alert.
@@ -101,10 +118,7 @@ function useInitialFormData() {
       Number(b.isBookmarked) - Number(a.isBookmarked)
   );
   const firstUserProject = sortedUserProjects[0];
-  return {
-    ...INITIAL_FORM_DATA_DEFAULTS,
-    projectIds: firstUserProject ? [firstUserProject.id] : [],
-  };
+  return {...defaults, projectIds: firstUserProject ? [firstUserProject.id] : []};
 }
 
 export default function AutomationNewSettings() {
@@ -112,10 +126,10 @@ export default function AutomationNewSettings() {
   const queryClient = useQueryClient();
   const organization = useOrganization();
   const model = useMemo(() => new FormModel(), []);
-  const {state, actions} = useAutomationBuilderReducer();
+  const {initialParams, state, actions} = useAutomationDraft();
   const theme = useTheme();
   const maxWidth = theme.breakpoints.lg;
-  const initialData = useInitialFormData();
+  const initialData = useInitialFormData(initialParams);
 
   const {
     errors: automationBuilderErrors,
@@ -223,7 +237,9 @@ export default function AutomationNewSettings() {
       model={model}
       mapFormErrors={mapAutomationFormErrors}
     >
-      <AutomationFormProvider>
+      <AutomationFormProvider
+        initialHasSetAutomationName={initialParams.draft?.name !== undefined}
+      >
         <AutomationDocumentTitle />
         <Stack flex={1}>
           <EditableAutomationName />
@@ -232,6 +248,7 @@ export default function AutomationNewSettings() {
             <Layout.Main width="full">
               <AutomationBuilderErrorContext.Provider value={errorContextValue}>
                 <AutomationBuilderContext.Provider value={builderContextValue}>
+                  <AutomationDraftSync model={model} />
                   <AutomationForm model={model} />
                 </AutomationBuilderContext.Provider>
               </AutomationBuilderErrorContext.Provider>

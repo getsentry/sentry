@@ -13,7 +13,7 @@ import {SignupForm} from 'getsentry/components/signupForm/signupForm';
 
 export const storyCaptcha = {v2SiteKey: 'story-v2-key', v3SiteKey: 'story-v3-key'};
 
-export function blockStorySubmit(event) {
+export function blockStorySubmit(/** @type {import('react').FormEvent} */ event) {
   event.preventDefault();
   event.stopPropagation();
 }

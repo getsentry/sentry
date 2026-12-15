@@ -798,6 +798,13 @@ export const platforms: PlatformIntegration[] = [
     link: 'https://docs.sentry.io/platforms/rust/',
   },
   {
+    id: 'rust-laravel',
+    name: 'Laravel Rust',
+    type: 'framework',
+    language: 'rust',
+    link: 'https://docs.sentry.io/platforms/rust/guides/laravel-rust/',
+  },
+  {
     id: 'unity',
     name: 'Unity',
     type: 'framework',

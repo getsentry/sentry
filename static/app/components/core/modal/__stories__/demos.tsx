@@ -3,6 +3,7 @@ import {Fragment} from 'react';
 import {Button} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ModalBody, ModalFooter, useModal} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 export function BasicDemo() {
   const {openModal} = useModal();
@@ -11,7 +12,9 @@ export function BasicDemo() {
       onClick={() =>
         openModal(({Header, Body, Footer, closeModal}) => (
           <Fragment>
-            <Header closeButton>Example Modal</Header>
+            <Header closeButton>
+              <Heading as="h4">Example Modal</Heading>
+            </Header>
             <Body>This is the modal content.</Body>
             <Footer>
               <Button variant="primary" onClick={closeModal}>
@@ -36,7 +39,9 @@ export function CloseEventsDemo() {
           openModal(
             ({Header, Body}) => (
               <Fragment>
-                <Header closeButton>Escape Only</Header>
+                <Header closeButton>
+                  <Heading as="h4">Escape Only</Heading>
+                </Header>
                 <Body>Clicking outside will not close this modal.</Body>
               </Fragment>
             ),
@@ -51,7 +56,9 @@ export function CloseEventsDemo() {
           openModal(
             ({Header, Body, Footer, closeModal}) => (
               <Fragment>
-                <Header>No Auto-Close</Header>
+                <Header>
+                  <Heading as="h4">No Auto-Close</Heading>
+                </Header>
                 <Body>This modal can only be closed via the button below.</Body>
                 <Footer>
                   <Button variant="primary" onClick={closeModal}>
@@ -78,7 +85,9 @@ export function HookDemo() {
         onClick={() =>
           openModal(({Header, Body}) => (
             <Fragment>
-              <Header closeButton>Hook Demo</Header>
+              <Header closeButton>
+                <Heading as="h4">Hook Demo</Heading>
+              </Header>
               <Body>Opened via useModal() hook.</Body>
             </Fragment>
           ))

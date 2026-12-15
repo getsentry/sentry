@@ -427,6 +427,25 @@ describe('SearchQueryBuilder', () => {
   });
 
   describe('rendering search query builder', () => {
+    it('offers suggestions when focusing a gap between filters without sections', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="is:unresolved assigned:me"
+          filterKeySections={[]}
+        />
+      );
+
+      const inputs = screen.getAllByRole('combobox', {name: 'Add a search term'});
+      await userEvent.click(inputs[1]!);
+      await userEvent.click(await screen.findByRole('option', {name: 'browser.name'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Chrome'}));
+
+      expect(
+        await screen.findByRole('row', {name: 'browser.name:Chrome'})
+      ).toBeInTheDocument();
+    });
+
     it('does not show the size-limit prompt after the user searches filter keys', async () => {
       const manyMatchingFilterKeys = Object.fromEntries(
         Array.from({length: 20}, (_, index) => [
@@ -1022,6 +1041,9 @@ describe('SearchQueryBuilder', () => {
         fireEvent.click(clearButton);
       });
 
+      expect(
+        await screen.findByRole('combobox', {name: 'Add a search term'})
+      ).toHaveValue('');
       expect(mockOnSearch.mock.calls).toEqual([['']]);
       expect(screen.queryByRole('row', {name: /browser\.name/})).not.toBeInTheDocument();
     });
@@ -1970,6 +1992,37 @@ describe('SearchQueryBuilder', () => {
   });
 
   describe('filter key suggestions', () => {
+    it('can search for and select a key beyond the visible sections with the keyboard', async () => {
+      const keys = Array.from({length: 101}, (_, index) => 'field.' + index);
+      const filterKeys = Object.fromEntries(
+        keys.map(key => [key, {key, name: key, kind: FieldKind.TAG}])
+      );
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          filterKeys={filterKeys}
+          filterKeySections={[
+            {label: 'First', value: 'first', children: keys.slice(0, 50)},
+            {label: 'Second', value: 'second', children: keys.slice(50)},
+          ]}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      expect(
+        await screen.findByText('Use search to find more options…')
+      ).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'field.99'})).toBeInTheDocument();
+      expect(screen.queryByRole('option', {name: 'field.100'})).not.toBeInTheDocument();
+
+      await userEvent.keyboard('field.');
+      await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(8));
+      await userEvent.keyboard('100');
+      expect(await screen.findByRole('option', {name: 'field.100'})).toBeInTheDocument();
+      await userEvent.keyboard('{ArrowDown}{Enter}');
+      expect(await screen.findByRole('row', {name: /field\.100:/})).toBeInTheDocument();
+    });
+
     it('highlights typed substrings in filter key suggestions', async () => {
       render(<SearchQueryBuilder {...defaultProps} initialQuery="" />);
       await userEvent.click(getLastInput());
@@ -1992,6 +2045,28 @@ describe('SearchQueryBuilder', () => {
       expect(
         within(browserNameOption).getByTestId('sqb-highlighted-match')
       ).toHaveTextContent('bro');
+    });
+
+    it('promotes a key below the search result limit before trimming the menu', async () => {
+      const keys = Array.from({length: 12}, (_, index) => 'custom.field.' + index);
+      const filterKeys = Object.fromEntries(
+        keys.map(key => [key, {key, name: key, kind: FieldKind.TAG}])
+      );
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          filterKeys={filterKeys}
+          filterKeySections={[]}
+          prioritizedFilterKeys={['custom.field.11']}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('custom');
+      const options = await screen.findAllByRole('option');
+      expect(options).toHaveLength(8);
+      expect(options[0]).toHaveAccessibleName('custom.field.11');
+      expect(options[1]).toHaveAccessibleName('custom.field.0');
     });
 
     it('sorts prioritized filter keys above better scoring matches', async () => {
