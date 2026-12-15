@@ -947,6 +947,8 @@ class AtomicPerformanceSettingsTest(TestCase):
         original = {"slow_db_query_duration_threshold": 3000}
         self.project.update_option(SETTINGS_PROJECT_OPTION_KEY, original)
         cache_key = ProjectOption.objects._make_key(self.project.id)
+        # TestCase wraps the test in a transaction, so normal reads bypass the cache.
+        cache.set(cache_key, {SETTINGS_PROJECT_OPTION_KEY: original})
 
         with (
             patch(

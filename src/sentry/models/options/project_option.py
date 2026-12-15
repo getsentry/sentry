@@ -145,7 +145,7 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
 
     def unset_value(self, project: Project, key: str) -> None:
         self.filter(project=project, key=key).delete()
-        self.reload_cache(project.id, "projectoption.unset_value", key)
+        self.invalidate_cache(project.id, "projectoption.unset_value", key)
 
     def set_value(self, project: int | Project, key: str, value: Any) -> bool:
         """
@@ -166,14 +166,14 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
                 .get_or_create(project_id=project_id, key=key, defaults={"value": value})
             )
             if created:
-                # post_save already registered the refresh for this insert.
+                # post_save already registered the invalidation for this insert.
                 return True
             if obj.value == value:
                 return False
             self.using(using).filter(id=obj.id).update(value=value)
 
         # QuerySet.update() bypasses post_save.
-        self.reload_cache(project_id, "projectoption.set_value", key, using=using)
+        self.invalidate_cache(project_id, "projectoption.set_value", key, using=using)
         return True
 
     def get_all_values(self, project: Project | int) -> Mapping[str, Any]:
@@ -191,17 +191,20 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
             # enclosing transaction can still roll back to either cache.
             return self._get_values_from_database(project_id, using)
         cache_key = self._make_key(project_id)
+        if cache_key in self._option_cache:
+            return self._option_cache[cache_key]
 
-        if cache_key not in self._option_cache:
-            result = cache.get(cache_key)
-            if result is None:
-                self.reload_cache(project_id, "projectoption.get_all_values")
-            else:
-                self._option_cache[cache_key] = result
+        result = cache.get(cache_key)
+        if result is None:
+            result = self._get_values_from_database(project_id, using)
+            cache.set(cache_key, result)
+        self._option_cache[cache_key] = result
+        return result
 
-        return self._option_cache.get(cache_key, {})
+    def _get_values_from_database(self, project_id: int, using: str) -> dict[str, Any]:
+        return dict(self.using(using).filter(project_id=project_id).values_list("key", "value"))
 
-    def reload_cache(
+    def invalidate_cache(
         self,
         project_id: int,
         update_reason: str,
@@ -209,59 +212,35 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
         *,
         using: str | None = None,
     ) -> None:
-        using = using or self._db or router.db_for_write(self.model)
-        connection = transaction.get_connection(using)
-        if not connection.get_autocommit():
-            self._option_cache.pop(self._make_key(project_id), None)
+        """Evict the project's options after commit and let the next read refill them.
 
-            def reload_after_commit() -> None:
-                try:
-                    self._reload_cache(project_id, update_reason, option_key, using)
-                except Exception:
-                    # The write already committed. Allow unrelated commit hooks to run.
-                    logger.exception(
-                        "projectoption.cache_reload_failed",
-                        extra={
-                            "project_id": project_id,
-                            "using": using,
-                            "update_reason": update_reason,
-                            "option_key": option_key,
-                        },
-                    )
-
-            # Register inside an atomic block so this also works when a caller
-            # manages autocommit manually. Rollback discards the callback.
-            with transaction.atomic(using=using, savepoint=False):
-                transaction.on_commit(reload_after_commit, using=using)
-            return
-
-        self._reload_cache(project_id, update_reason, option_key, using)
-
-    def _get_values_from_database(self, project_id: int, using: str) -> dict[str, Any]:
-        return dict(self.using(using).filter(project_id=project_id).values_list("key", "value"))
-
-    def _reload_cache(
-        self, project_id: int, update_reason: str, option_key: str | None, using: str
-    ) -> None:
+        Commit callbacks can finish out of order. A callback that reads and then
+        publishes a snapshot could overwrite a newer value from another writer.
+        """
         from sentry.tasks.relay import schedule_invalidate_project_config
 
-        def invalidate_relay_config() -> None:
-            if update_reason != "projectoption.get_all_values":
-                schedule_invalidate_project_config(
-                    project_id=project_id,
-                    trigger=update_reason,
-                    trigger_details=option_key,
-                    transaction_db=using,
-                )
-
-        # Query when the callback runs, rather than publishing a snapshot taken
-        # before commit (which may include writes rolled back to a savepoint).
+        using = using or self._db or router.db_for_write(self.model)
         cache_key = self._make_key(project_id)
-        try:
-            result = self._get_values_from_database(project_id, using)
-            cache.set(cache_key, result)
-        except Exception:
-            # Let a subsequent read recover from the database rather than stale caches.
+        self._option_cache.pop(cache_key, None)
+
+        def invalidate_relay_config() -> None:
+            schedule_invalidate_project_config(
+                project_id=project_id,
+                trigger=update_reason,
+                trigger_details=option_key,
+                transaction_db=using,
+            )
+
+        # Relay caches its own config and still needs to rebuild if eviction fails.
+        if transaction.get_autocommit(using):
+            try:
+                cache.delete(cache_key)
+            finally:
+                invalidate_relay_config()
+            return
+
+        def invalidate_after_commit() -> None:
+            # An earlier commit hook may have repopulated the local cache.
             self._option_cache.pop(cache_key, None)
             log_context = {
                 "project_id": project_id,
@@ -273,24 +252,27 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
                 cache.delete(cache_key)
             except Exception:
                 logger.exception("projectoption.cache_eviction_failed", extra=log_context)
-            # Relay caches its own config. Evicting the option cache doesn't rebuild it.
+
+            # Failures after commit must not interrupt unrelated commit hooks.
             try:
                 invalidate_relay_config()
             except Exception:
                 logger.exception("projectoption.relay_invalidation_failed", extra=log_context)
-            raise
-        self._option_cache[cache_key] = result
-        invalidate_relay_config()
+
+        # Register inside an atomic block so this also works when a caller
+        # manages autocommit manually. Rollback discards the callback.
+        with transaction.atomic(using=using, savepoint=False):
+            transaction.on_commit(invalidate_after_commit, using=using)
 
     def post_save(
         self, *, instance: ProjectOption, created: bool, using: str | None = None, **kwargs: object
     ) -> None:
-        self.reload_cache(
+        self.invalidate_cache(
             instance.project_id, "projectoption.post_save", option_key=instance.key, using=using
         )
 
     def post_delete(self, instance: ProjectOption, using: str | None = None, **kwargs: Any) -> None:
-        self.reload_cache(
+        self.invalidate_cache(
             instance.project_id, "projectoption.post_delete", option_key=instance.key, using=using
         )
 

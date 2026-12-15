@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from unittest.mock import Mock, patch
 
 import pytest
-from django.db import OperationalError, connections, router, transaction
+from django.db import connections, router, transaction
 
 from sentry.db.postgres.transactions import in_test_hide_transaction_boundary
 from sentry.models.options.project_option import ProjectOption
@@ -44,30 +44,31 @@ class ProjectOptionCacheTest(TransactionTestCase):
     def test_reload_task_local_cache_takes_values_saved_by_another_process(self) -> None:
         ProjectOption.objects.set_value(self.project, "foo", "bar")
         cache_key = ProjectOption.objects._make_key(self.project.id)
-        stale = ProjectOption.objects._option_cache[cache_key]
+        stale = dict(ProjectOption.objects.get_all_values(self.project))
 
-        # Another process saves a new value. The database and the shared cache
-        # have it, but this process still holds the old value.
+        # Another process saves a new value and reads it back into the shared cache.
         ProjectOption.objects.set_value(self.project, "foo", "baz")
+        assert self.project.get_option("foo") == "baz"
         ProjectOption.objects._option_cache[cache_key] = stale
         assert ProjectOption.objects.get_value(self.project, "foo") == "bar"
 
-        ProjectOption.objects.reload_task_local_cache(self.project.id)
-
-        assert ProjectOption.objects.get_value(self.project, "foo") == "baz"
+        with self.assertNumQueries(0):
+            ProjectOption.objects.reload_task_local_cache(self.project.id)
+            assert self.project.get_option("foo") == "baz"
 
     def test_reload_task_local_cache_without_shared_cache_reads_the_database(self) -> None:
         ProjectOption.objects.set_value(self.project, "foo", "bar")
         cache_key = ProjectOption.objects._make_key(self.project.id)
-        stale = ProjectOption.objects._option_cache[cache_key]
+        stale = dict(ProjectOption.objects.get_all_values(self.project))
 
         ProjectOption.objects.set_value(self.project, "foo", "baz")
         ProjectOption.objects._option_cache[cache_key] = stale
-        cache.delete(cache_key)
+        assert cache.get(cache_key) is None
 
         ProjectOption.objects.reload_task_local_cache(self.project.id)
 
-        assert ProjectOption.objects.get_value(self.project, "foo") == "baz"
+        with self.assertNumQueries(1):
+            assert self.project.get_option("foo") == "baz"
 
 
 class ProjectOptionTransactionTest(TransactionTestCase):
@@ -89,20 +90,55 @@ class ProjectOptionTransactionTest(TransactionTestCase):
         self.using = router.db_for_write(ProjectOption)
         self.cache_key = self.manager._make_key(self.project.id)
         self.manager.set_value(self.project, "foo", "old")
+        self.before = dict(self.manager.get_all_values(self.project))
 
-    def test_cache_updates_after_commit(self) -> None:
-        before = cache.get(self.cache_key)
-        expected = before | {"foo": "new", "created": True}
+    def test_commit_evicts_and_first_read_repopulates(self) -> None:
+        expected = self.before | {"foo": "new", "created": True}
         with transaction.atomic(using=self.using):
-            # Only the writes, locking reads, and savepoints; cache reloads wait for commit.
+            # Only the writes, locking reads, and savepoints.
             with self.assertNumQueries(10):
                 self.manager.set_value(self.project, "foo", "new")
                 self.manager.set_value(self.project, "created", True)
             assert self.manager.get_all_values(self.project) == expected
-            assert cache.get(self.cache_key) == before
+            assert cache.get(self.cache_key) == self.before
 
+        assert cache.get(self.cache_key) is None
+        assert self.cache_key not in self.manager._option_cache
+        with self.assertNumQueries(1, using=self.using):
+            assert self.manager.get_all_values(self.project) == expected
         assert cache.get(self.cache_key) == expected
-        assert self.manager.get_all_values(self.project) == expected
+        self.manager.clear_local_cache()
+        with self.assertNumQueries(0, using=self.using):
+            assert self.manager.get_all_values(self.project) == expected
+
+    @patch("sentry.tasks.relay.schedule_invalidate_project_config")
+    def test_late_commit_callback_only_evicts(self, invalidate: Mock) -> None:
+        with (
+            patch.object(transaction, "on_commit") as on_commit,
+            transaction.atomic(using=self.using),
+        ):
+            self.project.update_option("foo", "first")
+        on_commit.assert_called_once()
+        first_callback = on_commit.call_args.args[0]
+
+        self.project.update_option("foo", "second")
+        assert self.project.get_option("foo") == "second"
+        assert cache.get(self.cache_key)["foo"] == "second"
+
+        # A delayed callback can discard a newer cache entry but must never publish a snapshot.
+        with self.assertNumQueries(0, using=self.using):
+            first_callback()
+        assert invalidate.call_count == 2
+        assert cache.get(self.cache_key) is None
+        assert self.cache_key not in self.manager._option_cache
+        assert self.project.get_option("foo") == "second"
+
+    def test_delete_evicts_cached_value(self) -> None:
+        self.project.delete_option("foo")
+        assert cache.get(self.cache_key) is None
+        assert self.cache_key not in self.manager._option_cache
+        assert self.project.get_option("foo", "default") == "default"
+        assert "foo" not in cache.get(self.cache_key)
 
     def test_epoch_default_uses_already_loaded_options(self) -> None:
         with transaction.atomic(using=self.using):
@@ -114,14 +150,21 @@ class ProjectOptionTransactionTest(TransactionTestCase):
             with self.assertNumQueries(1, using=self.using):
                 assert self.project.get_option("sentry:default_loader_version") == "4.x"
 
-    def test_failed_refresh_does_not_interrupt_commit_callbacks(self) -> None:
+    def test_immediate_eviction_failure_reaches_caller_and_still_invalidates_relay(self) -> None:
+        with (
+            patch.object(cache, "delete", side_effect=RuntimeError("cache unavailable")),
+            patch("sentry.tasks.relay.schedule_invalidate_project_config") as invalidate,
+            pytest.raises(RuntimeError, match="cache unavailable"),
+        ):
+            self.project.update_option("foo", "new")
+
+        invalidate.assert_called_once()
+        assert self.cache_key not in self.manager._option_cache
+
+    def test_failed_eviction_still_invalidates_relay(self) -> None:
         sibling_callback = Mock()
         with (
-            patch.object(
-                self.manager,
-                "_get_values_from_database",
-                side_effect=OperationalError("disconnected"),
-            ),
+            patch.object(cache, "delete", side_effect=RuntimeError("cache unavailable")),
             patch("sentry.tasks.relay.schedule_invalidate_project_config") as invalidate,
             patch("sentry.models.options.project_option.logger") as logger,
         ):
@@ -137,7 +180,7 @@ class ProjectOptionTransactionTest(TransactionTestCase):
             transaction_db=self.using,
         )
         logger.exception.assert_called_once_with(
-            "projectoption.cache_reload_failed",
+            "projectoption.cache_eviction_failed",
             extra={
                 "project_id": self.project.id,
                 "using": self.using,
@@ -146,21 +189,15 @@ class ProjectOptionTransactionTest(TransactionTestCase):
             },
         )
         sibling_callback.assert_called_once_with()
-        assert cache.get(self.cache_key) is None
         assert self.cache_key not in self.manager._option_cache
-        assert self.project.get_option("foo") == "new"
-        assert cache.get(self.cache_key)["foo"] == "new"
 
-    def test_failed_eviction_does_not_interrupt_commit_callbacks(self) -> None:
+    def test_failed_relay_invalidation_does_not_interrupt_commit_callbacks(self) -> None:
         sibling_callback = Mock()
-        refresh_error = OperationalError("disconnected")
         with (
-            patch.object(self.manager, "_get_values_from_database", side_effect=refresh_error),
             patch(
                 "sentry.tasks.relay.schedule_invalidate_project_config",
                 side_effect=RuntimeError("scheduler unavailable"),
             ),
-            patch.object(cache, "delete", side_effect=RuntimeError("cache unavailable")),
             self.assertLogs("sentry.models.options.project_option", level="ERROR") as logs,
         ):
             with transaction.atomic(using=self.using):
@@ -168,26 +205,23 @@ class ProjectOptionTransactionTest(TransactionTestCase):
                 transaction.on_commit(sibling_callback, using=self.using)
 
         assert self.manager.get(project=self.project, key="foo").value == "new"
+        assert cache.get(self.cache_key) is None
         assert [record.getMessage() for record in logs.records] == [
-            "projectoption.cache_eviction_failed",
-            "projectoption.relay_invalidation_failed",
-            "projectoption.cache_reload_failed",
+            "projectoption.relay_invalidation_failed"
         ]
-        assert logs.records[-1].exc_info and logs.records[-1].exc_info[1] is refresh_error
         sibling_callback.assert_called_once_with()
 
     def test_rollback_preserves_cached_options(self) -> None:
-        before = cache.get(self.cache_key)
         with transaction.atomic(using=self.using):
             self.manager.set_value(self.project, "foo", "new")
             self.manager.set_value(self.project, "created", True)
-            assert cache.get(self.cache_key) == before
+            assert cache.get(self.cache_key) == self.before
             transaction.set_rollback(True, using=self.using)
 
-        assert cache.get(self.cache_key) == before
-        assert self.manager.get_all_values(self.project) == before
+        assert cache.get(self.cache_key) == self.before
+        assert self.manager.get_all_values(self.project) == self.before
 
-    def test_nested_rollback_reloads_committed_state(self) -> None:
+    def test_nested_rollback_only_exposes_committed_state(self) -> None:
         with transaction.atomic(using=self.using):
             self.manager.set_value(self.project, "foo", "outer")
             with transaction.atomic(using=self.using):
@@ -197,7 +231,8 @@ class ProjectOptionTransactionTest(TransactionTestCase):
             assert self.project.get_option("foo") == "outer"
             assert cache.get(self.cache_key)["foo"] == "old"
 
-        assert cache.get(self.cache_key)["foo"] == "outer"
+        assert cache.get(self.cache_key) is None
+        assert self.project.get_option("foo") == "outer"
         assert "rolled-back-option" not in cache.get(self.cache_key)
 
     def test_cold_read_does_not_publish_uncommitted_data(self) -> None:
@@ -221,6 +256,8 @@ class ProjectOptionTransactionTest(TransactionTestCase):
             assert cache.get(self.cache_key)["foo"] == "old"
             connection.commit()
             connection.set_autocommit(True)
+            assert cache.get(self.cache_key) is None
+            assert self.project.get_option("foo") == "committed"
             assert cache.get(self.cache_key)["foo"] == "committed"
 
             connection.set_autocommit(False)
