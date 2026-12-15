@@ -120,7 +120,6 @@ export function usePrimaryNavigationPreview({
     },
     [endTrackedPeek]
   );
-  const interactOutsideReason = useRef<NavigationPeekDismissReason>('interact_outside');
   const closeAfterNavigate = useCallback(() => closePreview(null), [closePreview]);
   const scheduleClose = () => {
     window.clearTimeout(previewTimer.current);
@@ -149,8 +148,7 @@ export function usePrimaryNavigationPreview({
     isOpen: openPreview !== null,
     onOpenChange: isOpen => {
       if (!isOpen) {
-        closePreview(interactOutsideReason.current);
-        interactOutsideReason.current = 'interact_outside';
+        closePreview('interact_outside');
       }
     },
     position: 'right-start',
@@ -164,11 +162,7 @@ export function usePrimaryNavigationPreview({
       // React Aria stops the click that dismisses an overlay before React
       // sees it, so a link would skip client-side routing and reload the
       // page. Let link clicks through; navigating closes the preview.
-      if (target.closest('a[href]')) {
-        return false;
-      }
-      interactOutsideReason.current = 'interact_outside';
-      return true;
+      return !target.closest('a[href]');
     },
   });
 
