@@ -270,12 +270,48 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
             self.assert_viewer_context(mock_request)
 
     @patch(REQUEST_PATH)
+    def test_all_projects_resolves_only_accessible_projects(self, mock_request: MagicMock) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        projects = [
+            self.project,
+            self.create_project(organization=self.organization, teams=[self.team]),
+        ]
+        self.create_project(
+            organization=self.organization, teams=[self.create_team(organization=self.organization)]
+        )
+        member = self.create_user()
+        self.create_member(
+            organization=self.organization, user=member, role="member", teams=[self.team]
+        )
+        self.login_as(member)
+        mock_request.return_value = seer_response({}, status=201)
+        for key in ("projectIds", "project_ids"):
+            self.create_query({key: [-1], "strategy": "Traces"}, 201)
+            assert mock_request.call_args.kwargs["body"]["parameters"] == {
+                key: sorted(project.id for project in projects),
+                "strategy": "Traces",
+            }
+
+    @patch(REQUEST_PATH)
+    def test_all_projects_without_access(self, mock_request: MagicMock) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member", teams=[])
+        self.login_as(member)
+        self.create_query({"projectIds": [-1]}, 403)
+        mock_request.assert_not_called()
+
+    @patch(REQUEST_PATH)
     def test_invalid_scope(self, mock_request: MagicMock) -> None:
         invalid_parameters: tuple[object, ...] = (
             None,
             {},
             {"projectIds": []},
-            {"projectIds": [-1]},
+            {"projectIds": [-1, self.project.id]},
+            {"projectIds": [-1.0]},
+            {"projectIds": [-2]},
             {"projectIds": [True]},
             {"projectIds": ["1"]},
             {"projectIds": 1},
