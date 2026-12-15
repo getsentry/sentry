@@ -90,6 +90,11 @@ function AwsRoleStep({
                   'Create a CloudFormation stack in the AWS account you want to connect. Upload the template, acknowledge IAM resource creation, and wait for the stack to finish.'
                 )}
               </Text>
+              <Text variant="muted" size="sm">
+                {t(
+                  'You need permission to create IAM roles in that account, such as the AdministratorAccess or IAMFullAccess policy. PowerUserAccess isn’t enough. If the stack fails, its Events tab shows why.'
+                )}
+              </Text>
               <Flex>
                 <LinkButton
                   external
