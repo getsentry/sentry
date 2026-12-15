@@ -236,6 +236,23 @@ describe('PlanetScale service account acknowledgement', () => {
     expect(window.open).not.toHaveBeenCalled();
   });
 
+  it('disables reopening the popup after the acknowledgement is unchecked', async () => {
+    render(<LoginStep {...makeStepProps({stepData: {oauthUrl}})} />);
+    await acknowledgeServiceAccount();
+    await userEvent.click(screen.getByRole('button', authorizeButton));
+    expect(window.open).toHaveBeenCalledTimes(1);
+
+    const reopenButton = screen.getByRole('button', {
+      name: 'Reopen authorization window',
+    });
+    expect(reopenButton).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('checkbox', serviceAccountCheckbox));
+    expect(reopenButton).toBeDisabled();
+    await userEvent.click(reopenButton);
+    expect(window.open).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps authorization disabled until the URL is ready, even when acknowledged', async () => {
     render(<LoginStep {...makeStepProps({stepData: {}})} />);
     await acknowledgeServiceAccount();

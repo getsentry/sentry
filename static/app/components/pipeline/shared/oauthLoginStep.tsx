@@ -17,7 +17,7 @@ export interface OAuthCallbackData {
 interface OAuthLoginStepProps {
   onOAuthCallback: (data: OAuthCallbackData) => void;
   serviceName: string;
-  /** Keeps the authorize button disabled, such as until a required checkbox is checked. */
+  /** Keeps the authorize and reopen buttons disabled, such as until a required checkbox is checked. */
   authorizeDisabled?: boolean;
   /** Overrides the default intro copy */
   description?: React.ReactNode;
@@ -81,7 +81,7 @@ export function OAuthLoginStep({
         )}
       </Stack>
       {popupStatus === 'popup-open' && !isLoading ? (
-        <Button size="sm" onClick={openPopup}>
+        <Button size="sm" onClick={openPopup} disabled={authorizeDisabled}>
           {t('Reopen authorization window')}
         </Button>
       ) : (
