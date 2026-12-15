@@ -1,7 +1,8 @@
 import {Fragment} from 'react';
+import {Outlet} from 'react-router';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {PictureInPictureProvider} from '@sentry/scraps/pictureInPicture';
 
@@ -46,7 +47,8 @@ function AutoOpenPage() {
 }
 
 function SeerState() {
-  const {isOpen, hideSidebar, toggleSeerExplorer} = useSeerExplorerContext();
+  const {isOpen, hideSidebar, markSidebarInteracted, toggleSeerExplorer} =
+    useSeerExplorerContext();
   return (
     <Fragment>
       <button type="button" onClick={toggleSeerExplorer}>
@@ -54,6 +56,9 @@ function SeerState() {
       </button>
       <button type="button" onClick={hideSidebar}>
         pop out
+      </button>
+      <button type="button" onClick={markSidebarInteracted}>
+        use seer
       </button>
     </Fragment>
   );
@@ -151,5 +156,81 @@ describe('useAutoOpenSeerExplorer', () => {
 
     expect(screen.getByRole('button', {name: 'seer open'})).toBeInTheDocument();
     expect(localStorage.getItem('seer-explorer-sidebar-auto-open-dismissed')).toBeNull();
+  });
+
+  describe('navigating away', () => {
+    function renderRoutes() {
+      return render(
+        <Fragment>
+          <Outlet />
+          <SeerState />
+        </Fragment>,
+        {
+          organization,
+          additionalWrapper: SeerProviders,
+          initialRouterConfig: {
+            route: '/organizations/:orgId/',
+            location: {pathname: `/organizations/${organization.slug}/dashboards/`},
+            children: [
+              // The app's route strings come from each route's `handle.path`.
+              {
+                path: 'dashboards/',
+                handle: {path: 'dashboards/'},
+                element: <AutoOpenPage />,
+              },
+              {path: 'monitors/', handle: {path: 'monitors/'}, element: <AutoOpenPage />},
+              {path: 'issues/', handle: {path: 'issues/'}, element: null},
+            ],
+          },
+        }
+      );
+    }
+
+    it('closes an untouched auto-opened panel on a page without auto-open', async () => {
+      const {router} = renderRoutes();
+      expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+
+      act(() => router.navigate(`/organizations/${organization.slug}/issues/`));
+      expect(
+        await screen.findByRole('button', {name: 'seer closed'})
+      ).toBeInTheDocument();
+
+      // Not a dismissal: the next auto-open page opens it again.
+      act(() => router.navigate(`/organizations/${organization.slug}/dashboards/`));
+      expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+    });
+
+    it('keeps the panel open between auto-open pages', async () => {
+      const {router} = renderRoutes();
+      expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+
+      act(() => router.navigate(`/organizations/${organization.slug}/monitors/`));
+      expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+
+      act(() => router.navigate(`/organizations/${organization.slug}/issues/`));
+      expect(
+        await screen.findByRole('button', {name: 'seer closed'})
+      ).toBeInTheDocument();
+    });
+
+    it('keeps the panel open once the user has used it', async () => {
+      const {router} = renderRoutes();
+      expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'use seer'}));
+      act(() => router.navigate(`/organizations/${organization.slug}/issues/`));
+
+      expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+    });
+
+    it('keeps a panel the user opened themselves', async () => {
+      localStorage.setItem('seer-explorer-sidebar-auto-open-dismissed', 'true');
+      const {router} = renderRoutes();
+
+      await userEvent.click(await screen.findByRole('button', {name: 'seer closed'}));
+      act(() => router.navigate(`/organizations/${organization.slug}/issues/`));
+
+      expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+    });
   });
 });

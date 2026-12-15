@@ -36,15 +36,19 @@ function isSeerExplorerAutoOpenDismissed() {
  * shared across pages, so browsing between pages never flips it on and off.
  *
  * Skipped below the `lg` breakpoint, where the panel docks to the bottom or
- * crowds the page, and once the user has closed the panel.
+ * crowds the page, and once the user has closed the panel. If the user leaves
+ * for a page that doesn't call this hook without touching the panel, the panel
+ * closes again.
  */
 export function useAutoOpenSeerExplorer() {
   const organization = useOrganization();
   const isSidebarMode = useIsSeerExplorerSidebarEnabled();
-  const {isOpen, autoOpenSeerExplorer} = useSeerExplorerContext();
+  const {isOpen, autoOpenSeerExplorer, registerAutoOpenPage} = useSeerExplorerContext();
   const routeString = usePageRouteString();
   const theme = useTheme();
   const hasAutoOpen = organization.features.includes('seer-explorer-auto-open');
+
+  useEffect(() => registerAutoOpenPage(), [registerAutoOpenPage]);
 
   // Decide once per page visit. Re-deciding when `isOpen` changes would reopen
   // the panel right after the user closes it.

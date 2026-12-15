@@ -40,6 +40,7 @@ import {
 import {
   getSeerExplorerAnalyticsBrowserSize,
   usePageReferrer,
+  usePageRouteString,
   useRemoveSeerExplorerRunIdParam,
   useSeerExplorerDeepLink,
   useSyncSeerExplorerRunIdToUrl,
@@ -108,8 +109,15 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const {pipWindow, closePipWindow} = usePictureInPicture();
   const isPoppedOut = pipWindow !== null;
 
+  // True while the sidebar is open only because a page auto-opened it and the
+  // user hasn't touched it since. Such a panel closes again once the user moves
+  // to a page that doesn't auto-open it.
+  const isUntouchedAutoOpenRef = useRef(false);
+  const autoOpenPageCountRef = useRef(0);
+
   const openSidebar = useCallback(
     ({autoFocus = true, referrer}: {autoFocus?: boolean; referrer?: string} = {}) => {
+      isUntouchedAutoOpenRef.current = false;
       setIsSidebarOpen(true);
       setSidebarAutoFocus(autoFocus);
       setSeerExplorerAutoOpenDismissed(false);
@@ -190,6 +198,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
   const openSeerExplorer = useCallback(
     (drawerOptions?: OpenSeerExplorerDrawerOptions) => {
+      isUntouchedAutoOpenRef.current = false;
       // Join the conversation on screen; with Explorer closed, the last run may be
       // unrelated, so start a new chat. Shared chat state reaches the popped-out window.
       if (drawerOptions?.chatPrompt) {
@@ -246,9 +255,21 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       // The page's own effects run before the provider's referrer ref catches up
       // with a client-side navigation, so the page passes its route explicitly.
       openSidebar({autoFocus: false, referrer});
+      isUntouchedAutoOpenRef.current = true;
     },
     [isSidebarMode, pipWindow, openSidebar]
   );
+
+  const registerAutoOpenPage = useCallback(() => {
+    autoOpenPageCountRef.current += 1;
+    return () => {
+      autoOpenPageCountRef.current -= 1;
+    };
+  }, []);
+
+  const markSidebarInteracted = useCallback(() => {
+    isUntouchedAutoOpenRef.current = false;
+  }, []);
 
   const openChatPrompt = useCallback(
     ({prompt, context}: {prompt: string; context?: unknown}) => {
@@ -272,6 +293,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   );
 
   const hideSidebar = useCallback(() => {
+    isUntouchedAutoOpenRef.current = false;
     setIsSidebarOpen(false);
     // Tie the forwarded query to a single open lifecycle so a remount on
     // reopen (toggle / re-dock) doesn't auto-submit it again.
@@ -279,6 +301,21 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     setSidebarAppendInitialQuery(false);
     setLastViewedAt(Date.now());
   }, [setIsSidebarOpen]);
+
+  // Runs after the pages' own effects, so the next page has registered by now
+  // if it auto-opens too. Hiding isn't a dismissal: the next auto-open page
+  // still opens the panel.
+  const routeString = usePageRouteString();
+  const lastRouteStringRef = useRef(routeString);
+  useEffect(() => {
+    if (lastRouteStringRef.current === routeString) {
+      return;
+    }
+    lastRouteStringRef.current = routeString;
+    if (isUntouchedAutoOpenRef.current && autoOpenPageCountRef.current === 0) {
+      hideSidebar();
+    }
+  }, [routeString, hideSidebar]);
 
   const closeSeerExplorer = useCallback(() => {
     if (pipWindow) {
@@ -420,10 +457,12 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     () => ({
       autoOpenSeerExplorer,
       isOpen,
+      markSidebarInteracted,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,
       hideSidebar,
+      registerAutoOpenPage,
       toggleSeerExplorer,
       sessionState,
       sidebarContainerRef,
@@ -438,10 +477,12 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     [
       autoOpenSeerExplorer,
       isOpen,
+      markSidebarInteracted,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,
       hideSidebar,
+      registerAutoOpenPage,
       toggleSeerExplorer,
       sessionState,
       sidebarAppendInitialQuery,

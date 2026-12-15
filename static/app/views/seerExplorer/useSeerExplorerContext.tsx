@@ -20,11 +20,21 @@ export type SeerExplorerContextValue = {
   hideSidebar: () => void;
   isOpen: boolean;
   /**
+   * Records that the user used the sidebar, so an auto-opened panel stays open
+   * when they leave the page that opened it.
+   */
+  markSidebarInteracted: () => void;
+  /**
    * Opens Explorer on an "Ask Seer" question from Seer and sends nothing until the user
    * replies. `context` is any JSON-serializable value describing what the question is about.
    */
   openChatPrompt: (options: {prompt: string; context?: unknown}) => void;
   openSeerExplorer: (options?: OpenSeerExplorerDrawerOptions) => void;
+  /**
+   * Marks the mounted page as one that auto-opens the sidebar, so an untouched
+   * auto-opened panel stays open on it. Returns the cleanup that unregisters it.
+   */
+  registerAutoOpenPage: () => () => void;
   sessionState: SeerExplorerSessionState;
   /**
    * Persisted sidebar dock preference. Only meaningful in sidebar mode.
@@ -60,8 +70,10 @@ export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
   closeSeerExplorer: () => {},
   hideSidebar: () => {},
   isOpen: false,
+  markSidebarInteracted: () => {},
   openChatPrompt: () => {},
   openSeerExplorer: () => {},
+  registerAutoOpenPage: () => () => {},
   sessionState: 'inactive',
   sidebarContainerRef: {current: null},
   setSidebarPosition: () => {},

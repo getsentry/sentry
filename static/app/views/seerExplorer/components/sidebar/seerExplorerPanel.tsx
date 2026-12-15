@@ -1,3 +1,5 @@
+import {Container} from '@sentry/scraps/layout';
+
 import {SeerExplorerContent} from 'sentry/views/seerExplorer/components/seerExplorerContent';
 import {SeerExplorerErrorBoundary} from 'sentry/views/seerExplorer/components/seerExplorerErrorBoundary';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
@@ -13,6 +15,7 @@ export function SeerExplorerPanel() {
   const {
     closeSeerExplorer,
     hideSidebar,
+    markSidebarInteracted,
     sidebarAutoFocus,
     sidebarPosition,
     setSidebarPosition,
@@ -27,17 +30,24 @@ export function SeerExplorerPanel() {
     // (the content's submit guard resets on mount), mirroring how the drawer
     // remounts per open.
     <SeerExplorerErrorBoundary>
-      <SeerExplorerContent
-        key={sidebarKey}
-        getPageReferrer={getPageReferrer}
-        initialQuery={sidebarInitialQuery}
-        appendInitialQuery={sidebarAppendInitialQuery}
-        autoFocusComposer={sidebarAutoFocus}
-        onClose={closeSeerExplorer}
-        onPopOut={hideSidebar}
-        sidebarPosition={sidebarPosition}
-        onSidebarPositionChange={setSidebarPosition}
-      />
+      {/* Capture phase, so a control that stops propagation still counts. */}
+      <Container
+        display="contents"
+        onPointerDownCapture={markSidebarInteracted}
+        onKeyDownCapture={markSidebarInteracted}
+      >
+        <SeerExplorerContent
+          key={sidebarKey}
+          getPageReferrer={getPageReferrer}
+          initialQuery={sidebarInitialQuery}
+          appendInitialQuery={sidebarAppendInitialQuery}
+          autoFocusComposer={sidebarAutoFocus}
+          onClose={closeSeerExplorer}
+          onPopOut={hideSidebar}
+          sidebarPosition={sidebarPosition}
+          onSidebarPositionChange={setSidebarPosition}
+        />
+      </Container>
     </SeerExplorerErrorBoundary>
   );
 }
