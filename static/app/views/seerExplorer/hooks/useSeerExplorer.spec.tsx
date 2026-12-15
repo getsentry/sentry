@@ -935,6 +935,8 @@ describe('useSeerExplorer', () => {
         expect(queryClient.getQueryData(queryKey)?.json.session?.status).toBe(
           'awaiting_user_input'
         );
+        await waitFor(() => expect(promptOnScreen.length).toBeGreaterThan(sentAt));
+        expect(result.current.sessionData?.pending_user_input?.id).toBe('input-1');
 
         MockApiClient.addMockResponse({
           url,
