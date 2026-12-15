@@ -583,9 +583,11 @@ def process_workflows(
 
     organization = event_data.get_organization()
 
+    log_context.add_extras(group_id=event_data.group_id)
     event_detectors = get_detectors_for_event_data(event_data, detector)
     if event_detectors is not None:
         associated_detector = event_detectors.preferred_detector
+        log_context.add_extras(detector_id=associated_detector.id)
         linked_detectors = event_detectors.detectors
     elif (
         isinstance(event_data.event, Activity)
@@ -646,7 +648,7 @@ def process_workflows(
     # This detector identifies the execution. Its links do not select candidates.
     if associated_detector is None:
         associated_detector = ensure_organization_activity_detector(organization.id)
-    log_context.add_extras(detector_id=associated_detector.id, group_id=event_data.group_id)
+        log_context.add_extras(detector_id=associated_detector.id)
     WorkflowEventContext.set(
         WorkflowEventContextData(
             detector=associated_detector, environment=environment, organization=organization
