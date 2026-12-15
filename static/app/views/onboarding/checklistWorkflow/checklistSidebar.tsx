@@ -24,6 +24,7 @@ import {
   type ChecklistStepId,
 } from './checklistContext';
 import {useChecklistData} from './checklistDataContext';
+import {getProductLabel} from './getPlatformProducts';
 import {openOrganizationAvatarModal} from './organizationAvatarModal';
 
 /**
@@ -170,14 +171,18 @@ function StageTasks({stage}: {stage: ChecklistStageId}) {
   return tasks.map(task => {
     const taskStepIndex = task.step === null ? -1 : CHECKLIST_STEPS.indexOf(task.step);
     return (
-      <Flex key={task.key} align="center" gap="sm">
-        {taskStepIndex === -1 || taskStepIndex > currentStepIndex ? (
-          <IconCircle role="img" aria-label={t('To do')} variant="muted" />
-        ) : taskStepIndex === currentStepIndex ? (
-          <IconCircleFill role="img" aria-label={t('In progress')} variant="accent" />
-        ) : (
-          <IconCircleCheckmark role="img" aria-label={t('Done')} variant="success" />
-        )}
+      <Flex key={task.key} align="start" gap="sm">
+        {/* One text line high, so the icon stays beside the first line of a
+            task that wraps. */}
+        <Flex align="center" flexShrink={0} height="1lh">
+          {taskStepIndex === -1 || taskStepIndex > currentStepIndex ? (
+            <IconCircle role="img" aria-label={t('To do')} variant="muted" />
+          ) : taskStepIndex === currentStepIndex ? (
+            <IconCircleFill role="img" aria-label={t('In progress')} variant="accent" />
+          ) : (
+            <IconCircleCheckmark role="img" aria-label={t('Done')} variant="success" />
+          )}
+        </Flex>
         {typeof task.content === 'string' ? (
           <Text size="md" variant="muted">
             {task.content}
@@ -228,7 +233,13 @@ function useStageTasks(stage: ChecklistStageId): StageTask[] {
             t('Pick a framework')
           ),
         },
-        {key: 'features', step: 'products', content: t('Choose features')},
+        {
+          key: 'features',
+          step: 'products',
+          content: selections.products
+            ? selections.products.map(getProductLabel).join(', ')
+            : t('Choose features'),
+        },
         {key: 'install', step: 'install', content: t('Install the SDK')},
       ];
     }

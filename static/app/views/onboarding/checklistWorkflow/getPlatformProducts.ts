@@ -1,7 +1,9 @@
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {platformProductAvailability} from 'sentry/components/onboarding/productSelection';
+import {FALLBACK_FEATURE_META} from 'sentry/components/onboarding/scm/useScmFeatureMeta';
 import {feedbackOnboardingPlatforms} from 'sentry/data/platformCategories';
 import {PLATFORM_PRODUCT_INFO} from 'sentry/data/platformProductInfo.generated';
+import {t} from 'sentry/locale';
 import type {PlatformKey} from 'sentry/types/platform';
 
 const CURATED_PRODUCTS: Partial<Record<PlatformKey, readonly ProductSolution[]>> =
@@ -23,4 +25,10 @@ export function getPlatformProducts(platform: PlatformKey): ChecklistProduct[] {
     products.push('user-feedback');
   }
   return [...new Set(products)];
+}
+
+export function getProductLabel(product: ChecklistProduct): string {
+  return product === 'user-feedback'
+    ? t('User feedback')
+    : FALLBACK_FEATURE_META[product].label;
 }
