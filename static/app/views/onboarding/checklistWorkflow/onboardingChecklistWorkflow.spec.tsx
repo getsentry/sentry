@@ -287,6 +287,10 @@ describe('OnboardingChecklistWorkflow', () => {
 
     expect(await screen.findByText('Connect a provider')).toBeInTheDocument();
     expect(currentStage()).toHaveTextContent('Connect codeAdd a provider');
+    expect(
+      screen.getByRole('heading', {name: 'How we use repository access:'})
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'We will never:'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'GitHub'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Azure DevOps'})).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'More providers'}));
@@ -471,7 +475,9 @@ describe('OnboardingChecklistWorkflow', () => {
     await userEvent.click(continueButton);
     const explainer = screen.getByRole('region', {name: 'About frameworks'});
     expect(
-      within(explainer).getByText(/^Sentry hooks into \d+ languages and frameworks$/)
+      within(explainer).getByRole('heading', {
+        name: /^Sentry hooks into \d+ languages and frameworks$/,
+      })
     ).toBeInTheDocument();
     expect(
       within(explainer).getByText('What do you want to set up first?')

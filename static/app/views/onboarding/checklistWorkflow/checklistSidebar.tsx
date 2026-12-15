@@ -9,7 +9,7 @@ import {OrganizationAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {ScmRepositoryAccessInfo} from 'sentry/components/onboarding/scm/scmRepositoryAccessInfo';
 import {platforms} from 'sentry/data/platforms';
@@ -82,7 +82,7 @@ export function ChecklistSidebar() {
           {/* Only where the user decides on giving Sentry code access. */}
           {stage === 'connect-code' ? (
             <Stack gap="2xl">
-              <ScmRepositoryAccessInfo />
+              <ScmRepositoryAccessInfo titleAs="h2" />
             </Stack>
           ) : null}
           {stage === 'set-up' ? <StepExplainer step={step} /> : null}
@@ -132,7 +132,7 @@ function SetupStages() {
             </Text>
             {/* Under the title, not the number, so the state icons line up with
                 the title. */}
-            <Stack column="2" gap="xs">
+            <Stack column="2" gap="sm">
               <StageTasks stage={stage} />
             </Stack>
           </Grid>
@@ -155,24 +155,42 @@ function StepExplainer({step}: {step: ChecklistStepId}) {
 function FrameworkExplainer() {
   return (
     <Stack as="section" aria-label={t('About frameworks')} gap="md">
-      <Text bold size="lg">
+      <Heading as="h2" size="md">
         {t('Sentry hooks into %s languages and frameworks', FRAMEWORKS.length)}
-      </Text>
-      <Text variant="muted">{t('What do you want to set up first?')}</Text>
-      {/* The fade shows there are many more kinds than fit on the line. */}
-      <FadeOut overflow="hidden">
-        <Text wrap="nowrap">
-          {t(
-            'You can start with the backend, frontend, mobile, serverless, desktop, games, command line tools, browser extensions'
-          )}
-        </Text>
+      </Heading>
+      <Stack gap="sm">
+        <Text variant="muted">{t('What do you want to set up first?')}</Text>
+        <Text variant="muted">{t('You can start with the:')}</Text>
+      </Stack>
+      {/* The last item fades out, to show the list goes on. */}
+      <FadeOut as="ul" gap="xs" margin="0" padding="0">
+        {APP_KINDS.map(kind => (
+          <Container as="li" key={kind}>
+            <Text>{kind}</Text>
+          </Container>
+        ))}
       </FadeOut>
     </Stack>
   );
 }
 
-const FadeOut = styled(Container)`
-  mask-image: linear-gradient(to right, black 60%, transparent);
+const APP_KINDS = [
+  t('Backend'),
+  t('Frontend'),
+  t('Mobile app'),
+  t('Serverless functions'),
+  t('Desktop app'),
+  t('Game'),
+  t('AI agent'),
+  t('Background jobs'),
+  t('Command line tool'),
+  t('Browser extension'),
+  t('Embedded device'),
+];
+
+const FadeOut = styled(Stack)`
+  list-style: none;
+  mask-image: linear-gradient(to bottom, black calc(100% - 2lh), transparent);
 `;
 
 function getStageTitle(stage: ChecklistStageId): string {
