@@ -1728,18 +1728,11 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         with self.workflow.update_config() as update:
             update.set_enabled(True)
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
-    def test_starts_a_manual_run_as_the_caller(self, top_issue: MagicMock, post: MagicMock) -> None:
-        issue = {
-            "group_id": 1,
-            "short_id": "P-1",
-            "title": "Error",
-            "culprit": None,
-            "project_id": 2,
-        }
-        top_issue.return_value = issue
-        # Add sva for seer request
+    @patch("sentry.seer.workflows.dispatch.client.post")
+    def test_starts_a_manual_prompt_run_as_the_caller(self, post: MagicMock) -> None:
+        prompt = "Summarize the latest release."
+        with self.workflow.update_config() as update:
+            update.set_action_settings({"prompt": prompt})
         with outbox_runner():
             account = self.create_service_account(
                 organization=self.organization, project_ids=[self.project.id]
@@ -1766,7 +1759,8 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         assert run.extras["snapshot"]["inputs"] == {"source": "manual", "user_id": self.user.id}
         # The workflow starts as the automation's service account, not the caller.
         post.assert_called_once()
-        assert post.call_args.kwargs["data"]["input"] == issue
+        assert post.call_args.kwargs["data"]["workflow"] == "automation_prompt"
+        assert post.call_args.kwargs["data"]["input"] == {"prompt": prompt}
         assert post.call_args.kwargs["user"].service_account_id == account.id
         assert post.call_args.kwargs["auth"].entity_id == account.id
 

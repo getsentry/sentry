@@ -315,6 +315,9 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
                 filters=config.filters,
                 project_ids=tuple(self.project_ids(config)),
                 output_policy=config.output_policy,
+                action_settings=_investigation_action(config).data
+                if self.takes_action_settings
+                else {},
                 inputs=json.loads(inputs.json()),
             ),
             admission=admission,
@@ -405,7 +408,7 @@ class ConfigUpdate:
             raise WorkflowUpdateError(f"{self.definition.strategy} automations take no settings")
         if not action_settings:
             return
-        action = self._investigation_action()
+        action = _investigation_action(self.config)
         data = dict(action_settings)
         if action.data != data:
             action.data = data
@@ -499,11 +502,14 @@ class ConfigUpdate:
             raise WorkflowUpdateError("The automation's service account can't be found")
         return replica
 
-    def _investigation_action(self) -> Action:
-        try:
-            return Action.objects.get(
-                type=Action.Type.SEER_INVESTIGATION,
-                **{ACTION_WORKFLOW_ID: self._backing_workflow().id},
-            )
-        except Action.DoesNotExist as e:
-            raise WorkflowUpdateError("The automation has no investigation action") from e
+
+def _investigation_action(config: LockedConfig) -> Action:
+    if config.backing_workflow_id is None:
+        raise WorkflowUpdateError("The automation has no backing workflow")
+    try:
+        return Action.objects.get(
+            type=Action.Type.SEER_INVESTIGATION,
+            **{ACTION_WORKFLOW_ID: config.backing_workflow_id},
+        )
+    except Action.DoesNotExist as e:
+        raise WorkflowUpdateError("The automation has no investigation action") from e

@@ -106,7 +106,7 @@ def _with_notebook_id(organization: Organization, response: dict[str, Any]) -> d
     """Seer's start response with the notebook Sentry opened for the run when Seer saved its
     first checkpoint, or None.
 
-    TODO: this is temporarily used for _start_autofix_workflow. Replace with an outbox handler
+    TODO: this is temporarily used for automation dispatch. Replace with an outbox handler
     that makes the seer workflow request on drain.
     """
     run_id = response.get("id")
