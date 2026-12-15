@@ -1,6 +1,5 @@
-from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.request import Request
@@ -13,38 +12,11 @@ from sentry.seer.seer_setup import has_seer_access_with_detail
 
 
 @dataclass(frozen=True)
-class AgentPermission(ABC):
+class BaseAgentPermission:
     request: Request
     organization: Organization
+    create_feature: ClassVar[str | None] = None
 
-    @abstractmethod
-    def check_access(self) -> None:
-        """Check access to this agent for every operation."""
-
-    @abstractmethod
-    def authorize_create(
-        self, endpoint: OrganizationEndpoint, body: dict[str, Any]
-    ) -> dict[str, Any]:
-        """Apply rollout and resource checks only when starting a new conversation."""
-
-
-class ChatPermission(AgentPermission):
-    def check_access(self) -> None:
-        allowed, detail = has_seer_agent_access_with_detail(self.organization, self.request.user)
-        if not allowed:
-            raise PermissionDenied(detail)
-
-    def authorize_create(
-        self, endpoint: OrganizationEndpoint, body: dict[str, Any]
-    ) -> dict[str, Any]:
-        if not features.has(
-            "organizations:use-harness-v2-for-ask-seer", self.organization, actor=self.request.user
-        ):
-            raise NotFound
-        return body
-
-
-class AssistedQueryPermission(AgentPermission):
     def check_access(self) -> None:
         allowed, detail = has_seer_access_with_detail(self.organization)
         if not allowed:
@@ -53,12 +25,34 @@ class AssistedQueryPermission(AgentPermission):
     def authorize_create(
         self, endpoint: OrganizationEndpoint, body: dict[str, Any]
     ) -> dict[str, Any]:
-        if not features.has(
-            "organizations:use-harness-v2-for-assisted-query",
-            self.organization,
-            actor=self.request.user,
+        # Rollout flags gate new conversations so existing runs can finish.
+        if self.create_feature is not None and not features.has(
+            self.create_feature, self.organization, actor=self.request.user
         ):
             raise NotFound
+        return self._authorize_body(endpoint, body)
+
+    def _authorize_body(
+        self, endpoint: OrganizationEndpoint, body: dict[str, Any]
+    ) -> dict[str, Any]:
+        return body
+
+
+class ChatPermission(BaseAgentPermission):
+    create_feature = "organizations:use-harness-v2-for-ask-seer"
+
+    def check_access(self) -> None:
+        allowed, detail = has_seer_agent_access_with_detail(self.organization, self.request.user)
+        if not allowed:
+            raise PermissionDenied(detail)
+
+
+class AssistedQueryPermission(BaseAgentPermission):
+    create_feature = "organizations:use-harness-v2-for-assisted-query"
+
+    def _authorize_body(
+        self, endpoint: OrganizationEndpoint, body: dict[str, Any]
+    ) -> dict[str, Any]:
         parameters = body.get("parameters")
         if not isinstance(parameters, dict):
             raise ValidationError("Expected Assisted Query parameters.")
@@ -88,13 +82,15 @@ class AssistedQueryPermission(AgentPermission):
         return {**body, "parameters": parameters}
 
 
-_AGENT_PERMISSIONS: dict[str, type[AgentPermission]] = {
+_AGENT_PERMISSIONS: dict[str, type[BaseAgentPermission]] = {
     "chat": ChatPermission,
     "assisted_query": AssistedQueryPermission,
 }
 
 
-def authorize_agent(request: Request, organization: Organization, agent: str) -> AgentPermission:
+def authorize_agent(
+    request: Request, organization: Organization, agent: str
+) -> BaseAgentPermission:
     """Only explicitly registered agents are available through the Sentry proxy."""
     permission_class = _AGENT_PERMISSIONS.get(agent)
     if permission_class is None or not features.has(
