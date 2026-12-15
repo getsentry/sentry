@@ -1,13 +1,15 @@
-import {Fragment, useRef, useState, type ReactNode} from 'react';
+import {useRef, useState, type ReactNode} from 'react';
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
+import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconSearch} from '@sentry/icons/search';
 
 import {Button} from '@sentry/scraps/button';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {InputGroup} from '@sentry/scraps/input';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
@@ -23,14 +25,14 @@ import {Loading} from 'sentry/views/onboarding/checklistWorkflow/checklistDebug'
 import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
 import type {IntegrationRepos} from 'sentry/views/onboarding/checklistWorkflow/useChecklistScmData';
 
-// Accounts can share thousands of repos, so the list scrolls inside a fixed
-// height and only renders the rows in view.
-const REPO_LIST_MAX_HEIGHT = 400;
-const ESTIMATED_REPO_ROW_HEIGHT = 40;
-// Matches the `xs` space between rows.
-const REPO_LIST_INSET = 4;
+// Accounts can share thousands of repos, so each account's table scrolls
+// inside a fixed height and only renders the rows in view.
+const REPO_TABLE_MAX_HEIGHT = 400;
+const ESTIMATED_REPO_ROW_HEIGHT = 45;
 // A search box is noise for a list that fits without scrolling.
 const SEARCH_MIN_REPO_COUNT = 8;
+
+const REPO_COLUMNS: TableColumnConfig[] = [{key: 'name', width: 'minmax(0, 1fr)'}];
 
 const INSTALL_ANALYTICS = {
   view: 'onboarding',
@@ -89,8 +91,6 @@ export function ConnectCodeStep() {
 function ArrowButton({
   busy,
   icon,
-  isLarge,
-  isSelected,
   label,
   onClick,
 }: {
@@ -98,32 +98,16 @@ function ArrowButton({
   onClick: () => void;
   busy?: boolean;
   icon?: ReactNode;
-  isLarge?: boolean;
-  isSelected?: boolean;
 }) {
-  const ButtonComponent = isLarge ? LargeButton : Button;
   return (
-    <ButtonComponent
-      size="md"
-      variant={isSelected ? 'primary' : 'secondary'}
-      icon={icon}
-      busy={busy}
-      aria-pressed={isSelected}
-      onClick={onClick}
-    >
-      <Flex
-        flexGrow={1}
-        justify="between"
-        align="center"
-        gap="md"
-        padding={isLarge ? 'md 0' : undefined}
-      >
-        <Text bold={false} size={isLarge ? 'lg' : 'md'} align="left" ellipsis>
+    <LargeButton size="md" icon={icon} busy={busy} onClick={onClick}>
+      <Flex flexGrow={1} justify="between" align="center" gap="md" padding="md 0">
+        <Text bold={false} size="lg" align="left" ellipsis>
           {label}
         </Text>
-        <IconArrow direction="right" size={isLarge ? 'md' : 'sm'} />
+        <IconArrow direction="right" />
       </Flex>
-    </ButtonComponent>
+    </LargeButton>
   );
 }
 
@@ -148,111 +132,148 @@ function ConnectedAccount({entry}: {entry: IntegrationRepos}) {
 
   return (
     <Stack as="section" aria-label={integration.name} gap="md">
-      <Flex align="center" gap="sm">
-        {getIntegrationIcon(integration.provider.key)}
-        <Text bold size="lg">
-          {integration.name}
-        </Text>
-        <Text variant="muted">{integration.provider.name}</Text>
-        {repos.length > 0 ? (
-          <Text variant="muted">{t('%s repos', repos.length)}</Text>
-        ) : null}
-      </Flex>
-      {entry.isPending ? (
-        <Loading label={t('Loading repos exposed by %s', integration.name)} />
-      ) : entry.isError ? (
-        <Text variant="danger">
-          {t('Failed to load repos exposed by %s', integration.name)}
-        </Text>
-      ) : repos.length === 0 ? (
-        <Text variant="muted">
-          {t('%s does not give Sentry access to any repos yet.', integration.name)}
-        </Text>
-      ) : (
-        <Fragment>
-          {repos.length >= SEARCH_MIN_REPO_COUNT ? (
-            <InputGroup>
-              <InputGroup.LeadingItems disablePointerEvents>
-                <IconSearch />
-              </InputGroup.LeadingItems>
-              <InputGroup.Input
-                size="md"
-                aria-label={t('Search repositories in %s', integration.name)}
-                placeholder={t('Search %s repositories', repos.length)}
-                value={query}
-                onChange={event => setQuery(event.target.value)}
-              />
-            </InputGroup>
-          ) : null}
-          {matches.length === 0 ? (
-            <Text variant="muted">{t('No repositories match.')}</Text>
-          ) : (
-            <RepoList integrationId={integration.id} repos={matches} />
-          )}
-        </Fragment>
-      )}
+      {repos.length >= SEARCH_MIN_REPO_COUNT ? (
+        <InputGroup>
+          <InputGroup.LeadingItems disablePointerEvents>
+            <IconSearch />
+          </InputGroup.LeadingItems>
+          <InputGroup.Input
+            size="md"
+            aria-label={t('Search repositories in %s', integration.name)}
+            placeholder={t('Search %s repositories', repos.length)}
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+          />
+        </InputGroup>
+      ) : null}
+      <RepoTable entry={entry} repos={matches} isFiltered={search !== ''} />
     </Stack>
   );
 }
 
-function RepoList({
-  integrationId,
+function RepoTable({
+  entry,
+  isFiltered,
   repos,
 }: {
-  integrationId: string;
+  entry: IntegrationRepos;
+  isFiltered: boolean;
   repos: IntegrationRepos['repos'];
 }) {
   const {selections, selectRepo} = useChecklistSelections();
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const {paddingBottom, paddingTop, totalSize, virtualItems, virtualizer} =
-    useVirtualRows({
-      count: repos.length,
-      getScrollElement: () => scrollRef.current,
-      estimateSize: () => ESTIMATED_REPO_ROW_HEIGHT,
-      getItemKey: index => repos[index]?.identifier ?? index,
-      // A row touching the top of the scroll box gets its border clipped. Rows
-      // already carry their spacing below, so only the top needs an inset.
-      paddingStart: REPO_LIST_INSET,
-    });
+  const tableRef = useRef<HTMLTableElement>(null);
+  const {integration} = entry;
+  const {paddingBottom, paddingTop, virtualItems, virtualizer} = useVirtualRows({
+    count: repos.length,
+    getScrollElement: () => tableRef.current,
+    estimateSize: () => ESTIMATED_REPO_ROW_HEIGHT,
+    getItemKey: index => repos[index]?.identifier ?? index,
+  });
 
   return (
-    // An empty box with only a max height measures 0px, so the virtualizer
-    // would render no rows into it. Sizing it to the rows breaks that loop.
-    <Container
-      ref={scrollRef}
-      height={`${Math.min(totalSize, REPO_LIST_MAX_HEIGHT)}px`}
-      overflow="auto"
+    <Table
+      ref={tableRef}
+      aria-label={t('Repositories in %s', integration.name)}
+      columns={REPO_COLUMNS}
+      customSections
+      maxHeight={`${REPO_TABLE_MAX_HEIGHT}px`}
+      scrollable
     >
-      <Stack role="list" style={{paddingTop, paddingBottom}}>
-        {virtualItems.map(virtualItem => {
-          const repo = repos[virtualItem.index];
-          if (!repo) {
-            return null;
-          }
-          return (
-            <Stack
-              key={virtualItem.key}
-              ref={virtualizer.measureElement}
-              data-index={virtualItem.index}
-              role="listitem"
-              // Spacing lives inside the measured row, so offsets stay right.
-              paddingBottom="xs"
-            >
-              <ArrowButton
-                label={repo.identifier}
-                isSelected={
-                  selections.repo?.integrationId === integrationId &&
-                  selections.repo.identifier === repo.identifier
-                }
-                onClick={() => selectRepo({integrationId, identifier: repo.identifier})}
-              />
-            </Stack>
-          );
-        })}
-      </Stack>
-    </Container>
+      <Table.Head sticky>
+        <Table.HeaderRow>
+          <AccountHeaderCell>
+            <Flex align="center" gap="sm">
+              {getIntegrationIcon(integration.provider.key)}
+              <Text bold>{integration.name}</Text>
+              <Text variant="muted">{integration.provider.name}</Text>
+            </Flex>
+            {entry.repos.length > 0 ? (
+              <Text variant="muted">{t('%s repos', entry.repos.length)}</Text>
+            ) : null}
+          </AccountHeaderCell>
+        </Table.HeaderRow>
+      </Table.Head>
+      <Table.Body style={{paddingTop, paddingBottom}}>
+        {entry.isPending ? (
+          <Table.Loading />
+        ) : entry.isError ? (
+          <Table.Error
+            message={t('Failed to load repos exposed by %s', integration.name)}
+          />
+        ) : repos.length === 0 ? (
+          <Table.Empty>
+            {isFiltered
+              ? t('No repositories match.')
+              : t('%s does not give Sentry access to any repos yet.', integration.name)}
+          </Table.Empty>
+        ) : (
+          virtualItems.map(virtualItem => {
+            const repo = repos[virtualItem.index];
+            if (!repo) {
+              return null;
+            }
+            const isSelected =
+              selections.repo?.integrationId === integration.id &&
+              selections.repo.identifier === repo.identifier;
+            return (
+              <Table.Row
+                key={virtualItem.key}
+                ref={virtualizer.measureElement}
+                data-index={virtualItem.index}
+              >
+                <Table.RowCell padding="0">
+                  <RepoPickButton
+                    variant="transparent"
+                    aria-current={isSelected ? 'true' : undefined}
+                    onClick={() =>
+                      selectRepo({
+                        integrationId: integration.id,
+                        identifier: repo.identifier,
+                      })
+                    }
+                  >
+                    <Flex flexGrow={1} justify="between" align="center" gap="md">
+                      <Text bold={false} align="left" ellipsis>
+                        {repo.identifier}
+                      </Text>
+                      <Flex align="center" gap="md">
+                        {isSelected ? <IconCheckmark variant="accent" /> : null}
+                        <IconArrow direction="right" variant="muted" />
+                      </Flex>
+                    </Flex>
+                  </RepoPickButton>
+                </Table.RowCell>
+              </Table.Row>
+            );
+          })
+        )}
+      </Table.Body>
+    </Table>
   );
 }
+
+const AccountHeaderCell = styled(Table.CustomHeaderCell)`
+  align-items: center;
+  justify-content: space-between;
+  gap: ${p => p.theme.space.sm};
+  padding: 0 ${p => p.theme.space.xl};
+  font-weight: ${p => p.theme.font.weight.sans.regular};
+`;
+
+// The whole row picks the repo, so the button fills its cell and drops the
+// rounded corners that would make it read as a button inside the row.
+const RepoPickButton = styled(Button)`
+  width: 100%;
+  height: auto;
+  border-radius: 0;
+  padding: ${p => p.theme.space.lg} ${p => p.theme.space.xl};
+
+  /* Transparent buttons keep their label at its own width, but the name and
+     the arrow sit at opposite ends of the row. */
+  && > [data-button-label] {
+    flex: 1;
+  }
+`;
 
 /**
  * Starts the install for a provider. Installing is the first write in this
@@ -281,7 +302,6 @@ function ProviderButtons() {
           key={provider.key}
           label={provider.name}
           icon={getIntegrationIcon(provider.key)}
-          isLarge
           busy={state.status === 'installing' && state.providerKey === provider.key}
           onClick={() => install(provider)}
         />

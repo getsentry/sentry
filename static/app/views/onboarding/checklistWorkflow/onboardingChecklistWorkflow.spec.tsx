@@ -228,7 +228,7 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(
       within(await screen.findByRole('region', {name: 'example-org'})).getByRole(
         'button',
-        {name: 'example-org/api', pressed: true}
+        {name: 'example-org/api', current: true}
       )
     ).toBeInTheDocument();
   });
