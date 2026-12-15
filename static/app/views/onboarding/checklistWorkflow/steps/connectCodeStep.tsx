@@ -81,11 +81,11 @@ export function ConnectCodeStep() {
         <Stack gap="2xl">
           {integrationRepos.length > 0 ? (
             // Picking a repo is the main path once code is connected, so
-            // adding an account folds into one menu.
+            // connecting a new provider folds into one menu.
             <Stack gap="lg">
               <ConnectedRepos />
               <Flex>
-                <ConnectAnotherAccountMenu />
+                <ConnectProviderMenu />
               </Flex>
             </Stack>
           ) : (
@@ -209,7 +209,7 @@ function useInstallProvider() {
   return {install, state};
 }
 
-function ConnectAnotherAccountMenu() {
+function ConnectProviderMenu() {
   const {scm} = useChecklistData();
   const {install, state} = useInstallProvider();
   const {primaryProviders, moreProviders} = partitionScmProviders(
@@ -230,7 +230,7 @@ function ConnectAnotherAccountMenu() {
           icon={<IconAdd />}
           busy={state.status === 'installing'}
         >
-          {t('Connect another account')}
+          {t('Connect new provider')}
         </OverlayTrigger.Button>
       )}
     />

@@ -1,5 +1,6 @@
 import {useCallback, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
+import {IconArrow} from '@sentry/icons/arrow';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconRefresh} from '@sentry/icons/refresh';
@@ -493,7 +494,13 @@ function RepoRow({
           <Text wordBreak="break-word">
             {nameMatch ? highlightFuseMatches(nameMatch, HighlightMark) : repo.identifier}
           </Text>
-          {isSelected ? <IconCheckmark variant="accent" /> : null}
+          {/* Picking a repo moves on to the next step, like the provider
+              buttons that also end in an arrow. */}
+          {isSelected ? (
+            <IconCheckmark variant="accent" />
+          ) : (
+            <IconArrow direction="right" variant="muted" />
+          )}
         </RowToggle>
       </Table.FullWidthCell>
     </Table.Row>

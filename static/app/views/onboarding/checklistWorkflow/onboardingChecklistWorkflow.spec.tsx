@@ -151,7 +151,7 @@ describe('OnboardingChecklistWorkflow', () => {
       within(account).queryByRole('button', {name: 'example-org/worker-19'})
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('button', {name: 'Connect another account'})
+      screen.getByRole('button', {name: 'Connect new provider'})
     ).toBeInTheDocument();
     await userEvent.click(within(account).getByRole('button', {name: 'example-org/web'}));
 
@@ -227,7 +227,7 @@ describe('OnboardingChecklistWorkflow', () => {
 
     await screen.findByRole('table', {name: 'GitHub'});
     expect(screen.queryByRole('button', {name: 'GitHub'})).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', {name: 'Connect another account'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Connect new provider'}));
     expect(screen.getByRole('menuitemradio', {name: 'GitHub'})).toBeInTheDocument();
     expect(screen.getByRole('menuitemradio', {name: 'Azure DevOps'})).toBeInTheDocument();
   });
