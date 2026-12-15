@@ -2,15 +2,16 @@ import {Fragment} from 'react';
 
 import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
-import {Flex} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {StatusIndicator} from '@sentry/scraps/statusIndicator';
 import {Text} from '@sentry/scraps/text';
 
+import {Placeholder} from 'sentry/components/placeholder';
 import {platforms} from 'sentry/data/platforms';
 import {t} from 'sentry/locale';
 import {useChecklistSelections} from 'sentry/views/onboarding/checklistWorkflow/checklistContext';
 import {useChecklistData} from 'sentry/views/onboarding/checklistWorkflow/checklistDataContext';
-import {Loading} from 'sentry/views/onboarding/checklistWorkflow/checklistDebug';
 import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
 import type {SelectedRepoScan} from 'sentry/views/onboarding/checklistWorkflow/useChecklistScmData';
 
@@ -35,7 +36,10 @@ export function FrameworkStep() {
       }
     >
       <RepoScanStatus scan={scm.selectedScan} />
-      {detectedPlatforms.length > 0 ? (
+      {scm.selectedScan.status === 'looking-up' ||
+      scm.selectedScan.status === 'scanning' ? (
+        <DetectingFrameworks repoIdentifier={scm.selectedScan.repo.identifier} />
+      ) : detectedPlatforms.length > 0 ? (
         <Fragment>
           <Text bold>{t('Detected in the repo')}</Text>
           <Flex gap="md" wrap="wrap">
@@ -73,6 +77,27 @@ export function FrameworkStep() {
   );
 }
 
+/**
+ * Holds the place of the detected framework buttons, at their size, so the
+ * page does not jump when the scan finishes.
+ */
+function DetectingFrameworks({repoIdentifier}: {repoIdentifier: string}) {
+  return (
+    <Stack gap="lg" aria-busy="true">
+      <Text bold>{t('Detected in the repo')}</Text>
+      <Flex gap="md" wrap="wrap">
+        <Placeholder width="88px" height="36px" />
+        <Placeholder width="120px" height="36px" />
+        <Placeholder width="96px" height="36px" />
+      </Flex>
+      <Flex align="center" gap="sm">
+        <StatusIndicator variant="accent" />
+        <Text variant="muted">{t('Looking for frameworks in %s', repoIdentifier)}</Text>
+      </Flex>
+    </Stack>
+  );
+}
+
 function RepoScanStatus({scan}: {scan: SelectedRepoScan}) {
   switch (scan.status) {
     case 'none':
@@ -84,7 +109,8 @@ function RepoScanStatus({scan}: {scan: SelectedRepoScan}) {
         </Text>
       );
     case 'looking-up':
-      return <Loading label={t('Finding %s in Sentry', scan.repo.name)} />;
+    case 'scanning':
+      return null;
     case 'lookup-failed':
       return (
         <Text variant="danger">{t('Failed to find %s in Sentry', scan.repo.name)}</Text>
@@ -98,8 +124,6 @@ function RepoScanStatus({scan}: {scan: SelectedRepoScan}) {
           )}
         </Text>
       );
-    case 'scanning':
-      return <Loading label={t('Scanning %s', scan.repo.name)} />;
     case 'scan-failed':
       return <Text variant="danger">{t('Scan failed for %s', scan.repo.name)}</Text>;
     case 'scanned':

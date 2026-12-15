@@ -303,6 +303,48 @@ describe('OnboardingChecklistWorkflow', () => {
     ).toBeInTheDocument();
   });
 
+  it('holds the place of the detected frameworks while the repo is scanned', async () => {
+    ProjectsStore.loadInitialData([ProjectFixture()]);
+    let finishScan = () => {};
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/repos/42/platforms/',
+      body: {
+        platforms: [
+          {
+            platform: 'javascript-react',
+            language: 'JavaScript',
+            confidence: 'high',
+            priority: 1,
+            bytes: 100,
+          },
+        ],
+      },
+      asyncDelay: new Promise<void>(resolve => {
+        finishScan = resolve;
+      }),
+    });
+
+    render(<OnboardingChecklistWorkflow />);
+
+    const account = await screen.findByRole('table', {name: 'GitHub'});
+    await userEvent.click(
+      await within(account).findByRole('button', {name: 'example-org/web'})
+    );
+    const frameworkStep = currentStep('Choose a framework');
+    expect(
+      await within(frameworkStep).findByText('Looking for frameworks in example-org/web')
+    ).toBeInTheDocument();
+    expect(within(frameworkStep).getByText('Detected in the repo')).toBeInTheDocument();
+
+    finishScan();
+    expect(
+      await within(frameworkStep).findByRole('button', {name: 'React'})
+    ).toBeInTheDocument();
+    expect(
+      within(frameworkStep).queryByText('Looking for frameworks in example-org/web')
+    ).not.toBeInTheDocument();
+  });
+
   it('marks code as skipped when continuing without it', async () => {
     ProjectsStore.loadInitialData([ProjectFixture()]);
 
