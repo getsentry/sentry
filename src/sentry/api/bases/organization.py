@@ -245,13 +245,15 @@ TRACE_ITEM_TYPE_READ_SCOPES: dict[SupportedTraceItemType, str] = {
 }
 
 
-def trace_item_type_scopes(item_type: str | None, broad_scopes: frozenset[str]) -> set[str]:
-    """The scopes that read `item_type`: `broad_scopes`, which read every type, and the type's
-    scope in `TRACE_ITEM_TYPE_READ_SCOPES`. A missing or unknown type gets `telemetry:read`, and
-    the endpoint rejects it."""
-    if item_type in SupportedTraceItemType:
-        return {*broad_scopes, TRACE_ITEM_TYPE_READ_SCOPES[SupportedTraceItemType(item_type)]}
-    return {*broad_scopes, "telemetry:read"}
+def requested_trace_item_type(request: Request, params: tuple[str, ...]) -> SupportedTraceItemType:
+    """The trace item type named by the first of `params` that the request sets. Without a valid
+    type there's no scope to check, so the request fails."""
+    for param in params:
+        if value := request.GET.get(param):
+            if value not in SupportedTraceItemType:
+                raise ParseError(detail=f"Invalid {param}: {value}")
+            return SupportedTraceItemType(value)
+    raise ParseError(detail=f"One of {', '.join(params)} is required")
 
 
 def token_has_any_scope(request: Request, scopes: set[str]) -> bool:
@@ -263,27 +265,17 @@ def token_has_any_scope(request: Request, scopes: set[str]) -> bool:
     return False
 
 
-class OrganizationTraceItemPermission(OrganizationPermission):
-    """For GET endpoints that read the trace item type named by `dataset` or `itemType`. The
-    token and the member both need an org scope, or the type's scope in
-    `TRACE_ITEM_TYPE_READ_SCOPES`."""
+class TraceItemTypePermission(OrganizationPermission):
+    """For GET endpoints that read the trace item type named by one of `item_type_params`. The
+    token and the member both need one of `broad_scopes`, which read every type, or the type's
+    scope in `TRACE_ITEM_TYPE_READ_SCOPES`."""
 
-    broad_scopes = frozenset({"org:read", "org:write", "org:admin"})
-    scope_map = {
-        "GET": [
-            "org:read",
-            "org:write",
-            "org:admin",
-            "attachment:read",
-            "replay:read",
-            "telemetry:read",
-        ],
-    }
+    item_type_params: tuple[str, ...]
+    broad_scopes: frozenset[str]
 
     def item_type_scopes(self, request: Request) -> set[str]:
-        # `dataset` replaces `itemType` and wins when both are set, as in the endpoints.
-        item_type = request.GET.get("dataset") or request.GET.get("itemType")
-        return trace_item_type_scopes(item_type, self.broad_scopes)
+        item_type = requested_trace_item_type(request, self.item_type_params)
+        return {*self.broad_scopes, TRACE_ITEM_TYPE_READ_SCOPES[item_type]}
 
     def has_permission(self, request: Request, view: APIView) -> bool:
         # The token's scopes, here, and the member's scopes, in `get_allowed_scopes`, must
@@ -299,6 +291,22 @@ class OrganizationTraceItemPermission(OrganizationPermission):
     ) -> set[str]:
         allowed_scopes = super().get_allowed_scopes(request, organization)
         return allowed_scopes & self.item_type_scopes(request)
+
+
+class OrganizationTraceItemPermission(TraceItemTypePermission):
+    # `dataset` replaces `itemType` and wins when both are set, as in the endpoints.
+    item_type_params = ("dataset", "itemType")
+    broad_scopes = frozenset({"org:read", "org:write", "org:admin"})
+    scope_map = {
+        "GET": [
+            "org:read",
+            "org:write",
+            "org:admin",
+            "attachment:read",
+            "replay:read",
+            "telemetry:read",
+        ],
+    }
 
 
 # These are based on ProjectReleasePermission

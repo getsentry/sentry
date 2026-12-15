@@ -13,7 +13,7 @@ from django.http import HttpRequest
 from django.test import RequestFactory, override_settings
 from django.urls import get_resolver
 from django.utils import timezone
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import ParseError, PermissionDenied
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
@@ -647,11 +647,10 @@ class OrganizationTraceItemPermissionTest(TestCase):
         assert self.has_perm(["replay:read"], params)
         assert not self.has_perm(["telemetry:read"], params)
 
-    def test_missing_or_unknown_item_type_defaults_to_telemetry(self) -> None:
-        for params in ({}, {"dataset": "unknown"}):
-            assert self.has_perm(["org:read"], params), params
-            assert self.has_perm(["telemetry:read"], params), params
-            assert not self.has_perm(["replay:read"], params), params
+    def test_missing_or_unknown_item_type_fails(self) -> None:
+        for params in ({}, {"dataset": "unknown"}, {"itemType": "unknown"}):
+            with pytest.raises(ParseError):
+                self.has_perm(["org:read"], params)
 
     def test_member_scopes_must_read_item_type(self) -> None:
         request = drf_request_from_request(

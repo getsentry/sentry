@@ -17,19 +17,13 @@ from sentry.api.permissions import StaffPermissionMixin
 from sentry.api.utils import get_date_range_from_params
 from sentry.constants import ObjectStatus
 from sentry.exceptions import InvalidParams
-from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.projectredirect import ProjectRedirect
-from sentry.organizations.services.organization import RpcOrganization, RpcUserOrganizationContext
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.utils.sdk import Scope, bind_organization_context
 from sentry.viewer_context import set_viewer_context_project
 
-from .organization import (
-    OrganizationPermission,
-    token_has_any_scope,
-    trace_item_type_scopes,
-)
+from .organization import OrganizationPermission, TraceItemTypePermission
 
 
 class ProjectDoesNotExist(ResourceDoesNotExist):
@@ -176,11 +170,8 @@ class ProjectTelemetryPermission(ProjectPermission):
     }
 
 
-class ProjectTraceItemPermission(ProjectPermission):
-    """For project GET endpoints that read the trace item type named by `item_type`. The
-    token and the member both need a project scope, or the type's scope in
-    `TRACE_ITEM_TYPE_READ_SCOPES`."""
-
+class ProjectTraceItemPermission(TraceItemTypePermission, ProjectPermission):
+    item_type_params = ("item_type",)
     broad_scopes = frozenset({"project:read", "project:write", "project:admin"})
     scope_map = {
         "GET": [
@@ -192,24 +183,6 @@ class ProjectTraceItemPermission(ProjectPermission):
             "telemetry:read",
         ],
     }
-
-    def item_type_scopes(self, request: Request) -> set[str]:
-        return trace_item_type_scopes(request.GET.get("item_type"), self.broad_scopes)
-
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        # The token's scopes, here, and the member's scopes, in `get_allowed_scopes`, must
-        # both read the item type.
-        return super().has_permission(request, view) and token_has_any_scope(
-            request, self.item_type_scopes(request)
-        )
-
-    def get_allowed_scopes(
-        self,
-        request: Request,
-        organization: Organization | RpcOrganization | RpcUserOrganizationContext,
-    ) -> set[str]:
-        allowed_scopes = super().get_allowed_scopes(request, organization)
-        return allowed_scopes & self.item_type_scopes(request)
 
     def has_object_permission(self, request: Request, view: APIView, project: Project) -> bool:  # type: ignore[override]  # XXX: inheritance-for-convenience
         # `ProjectPermission` falls back to the project scopes of the whole `scope_map`, so
