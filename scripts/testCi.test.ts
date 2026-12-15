@@ -375,10 +375,11 @@ test('an empty shard does not fall back to running all workspace tests', async t
   }
 });
 
-test('parallel workspace reports retain repository paths and combine without overwrites', async t => {
+test('parallel workspace reports retain repository paths and combine with the previous balance', async t => {
   const {directory, write, copy, env} = fixture(t);
   copy('tests/js/test-balancer/resultsProcessor.ts');
   copy('tests/js/test-balancer/combine.ts');
+  copy('tests/js/test-balancer/smoothBalance.ts');
   const workspaces = ['static/app', 'static/gsApp'];
   await Promise.all(
     workspaces.map(async workspace => {
@@ -413,13 +414,22 @@ test('parallel workspace reports retain repository paths and combine without ove
       readFileSync(path.join(reportDirectory, filename), 'utf8')
     );
   }
-  await exec(process.execPath, ['tests/js/test-balancer/combine.ts', 'artifacts'], {
-    cwd: directory,
-    env,
-  });
+  write(
+    'previous-balance/jest-balance.json',
+    JSON.stringify({'/static/app/example.spec.ts': 321})
+  );
+  await exec(
+    process.execPath,
+    [
+      'tests/js/test-balancer/combine.ts',
+      'artifacts',
+      'previous-balance/jest-balance.json',
+    ],
+    {cwd: directory, env}
+  );
   assert.deepEqual(
     JSON.parse(readFileSync(path.join(directory, 'jest-balance.json'), 'utf8')),
-    {'/static/app/example.spec.ts': 123, '/static/gsApp/example.spec.ts': 123}
+    {'/static/app/example.spec.ts': 222, '/static/gsApp/example.spec.ts': 123}
   );
 });
 
