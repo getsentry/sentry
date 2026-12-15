@@ -8,7 +8,7 @@ import json as builtin_json  # noqa: S003
 from abc import ABC, abstractmethod
 from typing import IO, Any
 
-import orjson
+import meteorjson as orjson
 
 from sentry.backup.crypto import Encryptor, EncryptorDecryptorPair, create_encrypted_export_tarball
 from sentry.backup.dependencies import (

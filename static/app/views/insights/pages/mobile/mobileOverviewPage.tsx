@@ -280,7 +280,7 @@ function EAPMobileOverviewPage({datePageFilterProps}: EAPMobileOverviewPageProps
   );
 }
 
-function MobileOverviewPageWithProviders() {
+export default function MobileOverviewPageWithProviders() {
   const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.SPANS]});
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
   const useEap = useInsightsEap();
@@ -298,5 +298,3 @@ function MobileOverviewPageWithProviders() {
 const StyledTransactionNameSearchBar = styled(TransactionNameSearchBar)`
   flex: 2;
 `;
-
-export default MobileOverviewPageWithProviders;

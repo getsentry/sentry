@@ -394,7 +394,7 @@ CategoricalSeriesWidgetVisualization.NoData = WidgetNoDataPanel;
  */
 const SeriesMarker = styled('span')<{markerColor: string}>`
   display: inline-block;
-  margin-right: 4px;
+  margin-right: ${p => p.theme.space.xs};
   width: 10px;
   height: 10px;
   border-radius: 10px;

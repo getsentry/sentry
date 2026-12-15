@@ -10,6 +10,8 @@ export type Permissions = {
   Alerts?: PermissionValue;
   Attachment?: PermissionValue;
   Distribution?: PermissionValue;
+  Inbox?: PermissionValue;
+  Seer?: PermissionValue;
   ServiceAccount?: PermissionValue;
   UserPreference?: PermissionValue;
 };

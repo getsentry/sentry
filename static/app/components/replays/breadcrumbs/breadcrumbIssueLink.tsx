@@ -7,9 +7,9 @@ import {Link} from '@sentry/scraps/link';
 import {useReplayGroupContext} from 'sentry/components/replays/replayGroupContext';
 import type {ErrorFrame, FeedbackFrame, ReplayFrame} from 'sentry/utils/replays/types';
 import {isErrorFrame, isFeedbackFrame} from 'sentry/utils/replays/types';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromSlug} from 'sentry/utils/useProjectFromSlug';
-import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 
 interface Props {
   frame: ReplayFrame;

@@ -26,6 +26,7 @@ import {
 import {SeerExplorerContent} from './components/seerExplorerContent';
 import {SeerExplorerErrorBoundary} from './components/seerExplorerErrorBoundary';
 import {setSeerExplorerAutoOpenDismissed} from './hooks/useAutoOpenSeerExplorer';
+import {useIsSeerChatBusy} from './hooks/useIsSeerChatBusy';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
 import {serializeChatPromptContext} from './chatPrompt';
 import {
@@ -46,7 +47,7 @@ import {
 } from './utils';
 
 export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
-  const {runId, chatStates} = useSeerExplorerChatState();
+  const {runId} = useSeerExplorerChatState();
   const dispatch = useSeerExplorerChatDispatch();
   const [lastViewedAt, setLastViewedAt] = useState<number>(() => Date.now());
 
@@ -328,8 +329,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const {apiData} = useSeerExplorerPolling({runId});
   const blocks = apiData?.session?.blocks;
 
-  const pollingState = runId === null ? undefined : chatStates[runId]?.polling;
-  const isPolling = pollingState === 'polling' || pollingState === 'polling-with-backoff';
+  const isBusy = useIsSeerChatBusy();
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect
@@ -384,22 +384,22 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   // views the result (drawer open or popped out) or when there's no active
   // session.
   const [isDoneThinking, setIsDoneThinking] = useState(false);
-  const wasPollingRef = useRef(false);
+  const wasBusyRef = useRef(false);
 
   useEffect(() => {
-    const wasPolling = wasPollingRef.current;
-    wasPollingRef.current = isPolling;
+    const wasBusy = wasBusyRef.current;
+    wasBusyRef.current = isBusy;
     if (
       hasEverOpened &&
-      wasPolling &&
-      !isPolling &&
+      wasBusy &&
+      !isBusy &&
       !isOpen &&
       !isPoppedOut &&
       runId !== null
     ) {
       setIsDoneThinking(true);
     }
-  }, [isPolling, isOpen, isPoppedOut, runId, hasEverOpened]);
+  }, [isBusy, isOpen, isPoppedOut, runId, hasEverOpened]);
 
   useEffect(() => {
     if (isOpen || isPoppedOut || runId === null) {
@@ -411,7 +411,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const sessionState = hasEverOpened
     ? isDoneThinking
       ? 'done-thinking'
-      : isPolling
+      : isBusy
         ? 'thinking'
         : 'inactive'
     : 'inactive';

@@ -7,7 +7,6 @@ import {IconInput} from '@sentry/icons/input';
 import {IconStar} from '@sentry/icons/star';
 import {useMutation} from '@tanstack/react-query';
 import type {Location} from 'history';
-import cloneDeep from 'lodash/cloneDeep';
 import {useQueryState} from 'nuqs';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
@@ -244,7 +243,7 @@ export function DashboardTable({
   const handleDeleteDashboard = useDeleteDashboard({onSuccess: onDashboardsChange});
   const handleChangeEditAccess =
     (dashboard: DashboardListItem) => (newDashboardPermissions: DashboardPermissions) => {
-      const dashboardCopy = cloneDeep(dashboard);
+      const dashboardCopy = structuredClone(dashboard);
       dashboardCopy.permissions = newDashboardPermissions;
 
       updateEditAccess(dashboardCopy);
@@ -292,7 +291,7 @@ export function DashboardTable({
   }
 
   const renderBodyCell = (
-    column: GridColumnOrder<string>,
+    column: GridColumnOrder<ResponseKeys>,
     dataRow: DashboardListItem
   ) => {
     if (column.key === ResponseKeys.FAVORITE) {
@@ -377,7 +376,6 @@ export function DashboardTable({
       return <Text ellipsis>{dataRow.description}</Text>;
     }
 
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     return <span>{dataRow[column.key]}</span>;
   };
 

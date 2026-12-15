@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any, cast
 from unittest.mock import Mock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.core.cache import cache

@@ -55,7 +55,7 @@ const mergeAccountsOptions = apiOptions.as<UserWithOrganizations[]>()(
   {staleTime: 0}
 );
 
-function MergeAccounts() {
+export default function MergeAccounts() {
   const {data: users = [], isPending, isError, refetch} = useQuery(mergeAccountsOptions);
   const user = useUser();
   const queryClient = useQueryClient();
@@ -207,8 +207,6 @@ function MergeAccounts() {
     </Fragment>
   );
 }
-
-export default MergeAccounts;
 
 type AccountSelectionProps = {
   onSelect: (newUserId: string) => void;

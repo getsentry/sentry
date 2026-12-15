@@ -7,6 +7,7 @@ from sentry.integrations.utils.github_permission_tiers import PR_ITERATION_TIER,
 from sentry.integrations.utils.github_permissions import GITHUB_APP_LATEST_PERMISSIONS
 from sentry.shared_integrations.exceptions import ApiError
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import control_silo_test
 
 FRESH_REFRESH_AT = "2026-08-01T00:00:00"
@@ -229,7 +230,86 @@ class IntegrationSerializerTest(TestCase):
         assert result["outOfDate"] is True
         assert [feature["key"] for feature in result["missingFeatures"]] == ["seer_mentions"]
 
-    def test_slack_mentions_scope_satisfies_upgrade(self) -> None:
+    @override_options({"slack.oauth-required-scopes": ["app_mentions:read", "chat:write"]})
+    def test_slack_required_scopes_satisfy_upgrade(self) -> None:
+        integration = self.create_provider_integration(
+            provider="slack",
+            external_id="T123",
+            name="Workspace",
+            metadata={"scopes": ["app_mentions:read", "chat:write"]},
+        )
+
+        result = serialize(integration, self.user)
+
+        assert result["outOfDate"] is False
+        assert result["missingFeatures"] == []
+
+    @override_options(
+        {
+            "slack.oauth-required-scopes": ["chat:write"],
+            "slack.oauth-optional-scopes": ["channels:history", "app_mentions:read"],
+        }
+    )
+    def test_slack_missing_optional_scopes_do_not_mark_out_of_date(self) -> None:
+        integration = self.create_provider_integration(
+            provider="slack",
+            external_id="T123",
+            name="Workspace",
+            metadata={"scopes": ["chat:write"]},
+        )
+
+        result = serialize(integration, self.user)
+
+        assert result["outOfDate"] is False
+        assert result["missingFeatures"] == []
+
+    @override_options({"slack.oauth-required-scopes": ["chat:write", "commands"]})
+    def test_slack_missing_required_scope_without_a_feature(self) -> None:
+        integration = self.create_provider_integration(
+            provider="slack",
+            external_id="T123",
+            name="Workspace",
+            metadata={"scopes": ["chat:write"]},
+        )
+
+        result = serialize(integration, self.user)
+
+        assert result["outOfDate"] is True
+        assert result["missingFeatures"] == []
+
+    @override_options(
+        {
+            "slack.oauth-required-scopes": ["app_mentions:read"],
+            "slack-staging.additional-oauth-required-scopes": ["assistant:write"],
+        }
+    )
+    def test_slack_staging_missing_direct_messages_feature(self) -> None:
+        integration = self.create_provider_integration(
+            provider="slack_staging",
+            external_id="T123",
+            name="Workspace",
+            metadata={"scopes": ["app_mentions:read"]},
+        )
+
+        result = serialize(integration, self.user)
+
+        assert result["outOfDate"] is True
+        assert result["missingFeatures"] == [
+            {
+                "key": "seer_direct_messages",
+                "description": (
+                    "Message Sentry directly in Slack to ask questions and investigate issues."
+                ),
+            }
+        ]
+
+    @override_options(
+        {
+            "slack.oauth-required-scopes": ["app_mentions:read"],
+            "slack-staging.additional-oauth-required-scopes": ["assistant:write"],
+        }
+    )
+    def test_slack_staging_scopes_do_not_affect_production(self) -> None:
         integration = self.create_provider_integration(
             provider="slack",
             external_id="T123",
@@ -240,7 +320,6 @@ class IntegrationSerializerTest(TestCase):
         result = serialize(integration, self.user)
 
         assert result["outOfDate"] is False
-        assert result["missingFeatures"] == []
 
     def test_provider_without_permissions_model_has_no_missing_features(self) -> None:
         integration = self.create_provider_integration(

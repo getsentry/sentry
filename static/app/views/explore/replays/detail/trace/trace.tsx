@@ -7,12 +7,12 @@ import {Stack} from '@sentry/scraps/layout';
 import {LoadingIndicator as Loading} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {StyledEmptyStateWarning as EmptyState} from 'sentry/views/explore/replays/detail/emptyState';
 import {FluidHeight} from 'sentry/views/explore/replays/detail/layout/fluidHeight';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 import {useReplayTraceMeta} from 'sentry/views/performance/traceDetails/traceApi/useReplayTraceMeta';
 import {useTrace} from 'sentry/views/performance/traceDetails/traceApi/useTrace';
 import {useTraceRootEvent} from 'sentry/views/performance/traceDetails/traceApi/useTraceRootEvent';
@@ -55,7 +55,11 @@ const DEFAULT_REPLAY_TRACE_VIEW_PREFERENCES: TracePreferencesState = {
 
 const REPLAY_TRACE_WATERFALL_PREFERENCES_KEY = 'replay-trace-waterfall-preferences';
 
-const REPLAY_TRACE_ADDITIONAL_ATTRIBUTES = ['http.response.status_code', 'span.status'];
+const REPLAY_TRACE_ADDITIONAL_ATTRIBUTES = [
+  'thread.id',
+  'http.response.status_code',
+  'span.status',
+];
 
 export function NewTraceView({replay}: {replay: undefined | HydratedReplayRecord}) {
   const preferences = useMemo(

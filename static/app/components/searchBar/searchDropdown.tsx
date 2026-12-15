@@ -455,7 +455,7 @@ const SearchItemsList = styled('ul')<{maxMenuHeight?: number}>`
 const SearchListItem = styled('li')<{isChild?: boolean; isDisabled?: boolean}>`
   scroll-margin: 40px 0;
   font-size: ${p => p.theme.font.size.lg};
-  padding: 4px ${p => p.theme.space.xl};
+  padding: ${p => p.theme.space.xs} ${p => p.theme.space.xl};
 
   min-height: ${p => (p.isChild ? '30px' : '36px')};
   ${p =>

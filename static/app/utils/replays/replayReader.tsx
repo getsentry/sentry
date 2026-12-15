@@ -3,11 +3,11 @@ import type {eventWithTime} from '@sentry/rrweb';
 import memoize from 'lodash/memoize';
 import {duration, type Duration} from 'moment-timezone';
 
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {defined} from 'sentry/utils/defined';
 import type {FeedbackEvent} from 'sentry/utils/feedback/types';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {clamp} from 'sentry/utils/number/clamp';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import type {Extraction} from './extractDomNodes';
 import {extractDomNodes} from './extractDomNodes';
@@ -423,14 +423,18 @@ export class ReplayReader {
       return clipWindow;
     }
 
-    const openedAtMs = getFeedbackWidgetOpenedAtMs({
-      rrwebFrames: this._sortedRRWebEvents,
-      submittedAtMs,
-    });
+    const openedAtMs =
+      this._sortedBreadcrumbFrames.findLast(
+        frame =>
+          frame.category === 'sentry.feedback.open' && frame.timestampMs <= submittedAtMs
+      )?.timestampMs ??
+      // For SDKs older than getsentry/sentry-javascript#27185 (Dec 2026), which
+      // don't send the breadcrumb. Consider removing around Dec 2027.
+      getFeedbackWidgetOpenedAtMs({rrwebFrames: this._sortedRRWebEvents, submittedAtMs});
     if (openedAtMs === undefined) {
       return clipWindow;
     }
-    // The widget's dialog renders in the same rrweb event that marks it open.
+    // The dialog renders at the same moment the widget opens.
     const endTimestampMs = openedAtMs - 1;
     // Keep the clip when nothing was recorded before the widget opened.
     if (endTimestampMs <= this._replayRecord.started_at.getTime()) {
@@ -963,14 +967,22 @@ export class ReplayReader {
     // So even if we don't have the config object, we should still fallback and
     // look for spans with network data, as that means things are setup!
     return this.getNetworkFrames().some(
-      frame =>
-        // We'd need to `filter()` before calling `some()` in order for TS to be happy
-        // @ts-expect-error TS(2339): Property 'request' does not exist on type 'WebVita... Remove this comment to see the full error message
-        Object.keys(frame?.data?.request?.headers ?? {}).length ||
-        // @ts-expect-error TS(2339): Property 'response' does not exist on type 'WebVit... Remove this comment to see the full error message
-        Object.keys(frame?.data?.response?.headers ?? {}).length
+      ({data}) =>
+        typeof data === 'object' &&
+        data !== null &&
+        (('request' in data && hasHeaders(data.request)) ||
+          ('response' in data && hasHeaders(data.response)))
     );
   });
+}
+
+function hasHeaders(message: unknown) {
+  return (
+    typeof message === 'object' &&
+    message !== null &&
+    'headers' in message &&
+    Object.keys(message.headers ?? {}).length > 0
+  );
 }
 
 function findCanvas(event: RecordingFrame) {
@@ -1017,8 +1029,9 @@ function findCanvasInMutation(event: incrementalSnapshotEvent) {
   );
 }
 
-// @ts-expect-error TS(7023): 'findCanvasInChildNodes' implicitly has return typ... Remove this comment to see the full error message
-function findCanvasInChildNodes(nodes: serializedNodeWithId[]) {
+function findCanvasInChildNodes(
+  nodes: serializedNodeWithId[]
+): serializedNodeWithId | false | undefined {
   // Malformed recordings can have a non-array `childNodes`, and this runs while
   // segments are still loading, before processing errors hide the player.
   if (!Array.isArray(nodes)) {

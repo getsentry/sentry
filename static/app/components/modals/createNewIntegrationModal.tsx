@@ -9,17 +9,22 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {
   platformEventLinkMap,
   PlatformEvents,
 } from 'sentry/utils/analytics/integrations/platformAnalyticsEvents';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getSentryAppTemplates} from 'sentry/views/settings/organizationDeveloperSettings/creationTemplates';
 
 const analyticsView = 'new_integration_modal';
 
-function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRenderProps) {
+export function CreateNewIntegrationModal({
+  Body,
+  Header,
+  Footer,
+  closeModal,
+}: ModalRenderProps) {
   const organization = useOrganization();
   const templates = getSentryAppTemplates();
   const baseUrl = `/settings/${organization.slug}/developer-settings/`;
@@ -27,9 +32,7 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
   return (
     <Fragment>
       <Header>
-        <Heading as="h3" size="xl">
-          {t('Choose Integration Type')}
-        </Heading>
+        <Heading as="h4">{t('Choose Integration Type')}</Heading>
       </Header>
       <Body>
         <Alert.Container>
@@ -41,7 +44,7 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
                   <Link
                     to={`/settings/${organization.slug}/mcp-cli/`}
                     onClick={() => {
-                      trackIntegrationAnalytics(PlatformEvents.MCP_CLI_HINT, {
+                      trackAnalytics(PlatformEvents.MCP_CLI_HINT, {
                         organization,
                         view: analyticsView,
                       });
@@ -65,7 +68,7 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
                       <ExternalLink
                         href={platformEventLinkMap[PlatformEvents.INTERNAL_DOCS]}
                         onClick={() => {
-                          trackIntegrationAnalytics(PlatformEvents.INTERNAL_DOCS, {
+                          trackAnalytics(PlatformEvents.INTERNAL_DOCS, {
                             organization,
                             view: analyticsView,
                           });
@@ -82,7 +85,7 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
                     size="sm"
                     to={`${baseUrl}new-internal/`}
                     onClick={() => {
-                      trackIntegrationAnalytics(PlatformEvents.CHOSE_INTERNAL, {
+                      trackAnalytics(PlatformEvents.CHOSE_INTERNAL, {
                         organization,
                         view: analyticsView,
                       });
@@ -103,7 +106,7 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
                       <ExternalLink
                         href={platformEventLinkMap[PlatformEvents.PUBLIC_DOCS]}
                         onClick={() => {
-                          trackIntegrationAnalytics(PlatformEvents.PUBLIC_DOCS, {
+                          trackAnalytics(PlatformEvents.PUBLIC_DOCS, {
                             organization,
                             view: analyticsView,
                           });
@@ -120,7 +123,7 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
                     size="sm"
                     to={`${baseUrl}new-public/`}
                     onClick={() => {
-                      trackIntegrationAnalytics(PlatformEvents.CHOSE_PUBLIC, {
+                      trackAnalytics(PlatformEvents.CHOSE_PUBLIC, {
                         organization,
                         view: analyticsView,
                       });
@@ -154,7 +157,7 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
                           size="sm"
                           to={`${baseUrl}new-internal/?template=${template.slug}&referrer=new_integration_modal`}
                           onClick={() => {
-                            trackIntegrationAnalytics(PlatformEvents.CHOSE_INTERNAL, {
+                            trackAnalytics(PlatformEvents.CHOSE_INTERNAL, {
                               organization,
                               view: analyticsView,
                             });
@@ -202,5 +205,3 @@ function ChoiceRow({
     </Flex>
   );
 }
-
-export default CreateNewIntegrationModal;

@@ -74,7 +74,9 @@ export type Opportunity = {opportunity: number};
 
 export type ProjectScore = Partial<Score>;
 
-export type RowWithScoreAndOpportunity = Row & Score & Opportunity;
+export type RowWithScoreAndOpportunity = Row &
+  Score &
+  Opportunity & {'count_scores(measurements.score.inp)': number};
 
 export type WebVitals = 'lcp' | 'fcp' | 'cls' | 'ttfb' | 'inp';
 

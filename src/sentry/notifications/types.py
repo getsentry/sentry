@@ -110,8 +110,12 @@ class NotificationSettingEnum(ValueEqualityEnum):
     BROKEN_MONITORS = "brokenMonitors"
     INBOX = "inbox"
     INBOX_ASSIGNMENTS = "inboxAssignments"
+    INBOX_TEAM_ASSIGNMENTS = "inboxTeamAssignments"
     INBOX_MENTIONS = "inboxMentions"
     INBOX_PULL_REQUESTS_READY = "inboxPullRequestsReady"
+    INBOX_INVESTIGATIONS = "inboxInvestigations"
+    # Renamed to INBOX_INVESTIGATIONS. Only kept so rows saved under the old name still load until
+    # notifications migration 0021 renames them. It can't be saved anymore.
     INBOX_COMPLETION_STATUS = "inboxCompletionStatus"
 
 
@@ -119,9 +123,10 @@ INBOX_NOTIFICATION_SETTINGS = frozenset(
     {
         NotificationSettingEnum.INBOX,
         NotificationSettingEnum.INBOX_ASSIGNMENTS,
+        NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS,
         NotificationSettingEnum.INBOX_MENTIONS,
         NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
-        NotificationSettingEnum.INBOX_COMPLETION_STATUS,
+        NotificationSettingEnum.INBOX_INVESTIGATIONS,
     }
 )
 

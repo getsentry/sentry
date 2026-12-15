@@ -21,7 +21,7 @@ interface Props extends ModalRenderProps {
 
 const schema = z.object({slug: z.string().min(1, t('Field is required'))});
 
-function CreateTeamModal({
+export function CreateTeamModal({
   Body,
   Footer,
   Header,
@@ -69,9 +69,7 @@ function CreateTeamModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h5" size="xl">
-          {t('Create Team')}
-        </Heading>
+        <Heading as="h4">{t('Create Team')}</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -102,5 +100,3 @@ function CreateTeamModal({
     </form.AppForm>
   );
 }
-
-export default CreateTeamModal;

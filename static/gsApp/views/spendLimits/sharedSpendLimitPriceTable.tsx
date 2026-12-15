@@ -24,11 +24,11 @@ import {
   getSingularCategoryName,
 } from 'getsentry/utils/dataCategory';
 import {PerformanceHovercard} from 'getsentry/views/amCheckout/components/volumeSliders';
-import {getProductCheckoutDescription} from 'getsentry/views/amCheckout/steps/productSelect';
 import {
   formatPaygPricePerUnit,
   getPaygPricePerUnit,
 } from 'getsentry/views/spendLimits/pricingUtils';
+import {getProductCheckoutDescription} from 'getsentry/views/spendLimits/utils';
 
 interface SharedSpendLimitPriceTableProps {
   activePlan: Plan;
@@ -219,7 +219,7 @@ export function SharedSpendLimitPriceTable({
 }
 
 const FlushTable = styled(Table)`
-  border-width: 1px 0 0;
+  border-width: ${p => p.theme.border.md} 0 0;
   border-radius: 0;
 
   .spend-limit-price-header {

@@ -9,7 +9,6 @@ import {
 } from 'react';
 import styled from '@emotion/styled';
 import {IconCheckmark} from '@sentry/icons/checkmark';
-import orderBy from 'lodash/orderBy';
 
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
@@ -89,9 +88,9 @@ function useGuidedStepsContentValue({
   }, []);
 
   const getFirstIncompleteStep = useCallback(() => {
-    return orderBy(Object.values(registeredStepsRef.current), 'stepNumber').find(
-      step => step.isCompleted !== true
-    );
+    return Object.values(registeredStepsRef.current)
+      .toSorted((a, b) => a.stepNumber - b.stepNumber)
+      .find(step => step.isCompleted !== true);
   }, []);
 
   const advanceToNextIncompleteStep = useCallback(() => {

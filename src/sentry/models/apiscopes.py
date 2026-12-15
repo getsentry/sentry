@@ -38,7 +38,11 @@ class ApiScopes(Sequence[str]):
 
     alerts = (("alerts:read"), ("alerts:write"))
 
+    attachment = (("attachment:read"), ("attachment:write"))
+
     dashboard = (("dashboard:read"), ("dashboard:write"))
+
+    integration = (("integration:read"), ("integration:write"), ("integration:admin"))
 
     membership = (
         ("membership:read"),
@@ -53,6 +57,15 @@ class ApiScopes(Sequence[str]):
 
     seer = (("seer:read"), ("seer:write"))
 
+    sentry_app = (
+        ("sentry_app:read"),
+        ("sentry_app:write"),
+        ("sentry_app:admin"),
+        ("sentry_app:publish"),
+    )
+
+    telemetry = ("telemetry:read",)
+
     user_preference = (("user_preference:read"), ("user_preference:write"))
 
     def __init__(self) -> None:
@@ -63,11 +76,15 @@ class ApiScopes(Sequence[str]):
             + self.__class__.org
             + self.__class__.member
             + self.__class__.alerts
+            + self.__class__.attachment
             + self.__class__.dashboard
+            + self.__class__.integration
             + self.__class__.membership
             + self.__class__.replay
             + self.__class__.saved_query
             + self.__class__.seer
+            + self.__class__.sentry_app
+            + self.__class__.telemetry
             + self.__class__.user_preference
         )
 

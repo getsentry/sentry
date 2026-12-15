@@ -92,6 +92,8 @@ export const regexOperators = [
 /** One of {@link regexOperators}. */
 export type RegexOperator = (typeof regexOperators)[number];
 
+export const CROSS_ATTRIBUTE_KEY = '*';
+
 /**
  * The boolean operators that join search terms, e.g. `a:1 OR b:2`. They are
  * case-insensitive in queries and normalized to upper case in

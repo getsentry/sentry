@@ -2,7 +2,7 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import ANY, MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from rest_framework.response import Response
 from slack_sdk.web import SlackResponse
@@ -359,7 +359,7 @@ class SeerInvestigationStartActionTest(BaseEventTest):
             return Response({"detail": "Monitor is unavailable"}, status=422)
 
         with patch(
-            "sentry.tasks.seer.investigation.forward_workflow_request",
+            "sentry.investigations.services.workflow_client.forward_workflow_request",
             return_value=Response(status=502),
         ) as submit:
             with pytest.raises(SeerApiError):
