@@ -193,6 +193,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                     padding={{zero: 'xl lg', '3xl': '3xl xl'}}
                     css={[
                       css`
+                        outline: none;
                         margin-top: 64px;
                         @container (min-width: ${theme.container['3xl']}) {
                           margin-top: 50px;
