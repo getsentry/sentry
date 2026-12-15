@@ -614,23 +614,6 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
         )
         return response
 
-    def create_branch(self, project_id: str | int, branch: str, ref: str) -> MappingApiResponse:
-        """https://docs.gitlab.com/api/branches/#create-repository-branch"""
-        response: MappingApiResponse = self.post_mapping(
-            GitLabApiClientPath.branches.format(project_id=safe_quote(project_id)),
-            params={"branch": branch, "ref": ref},
-        )
-        return response
-
-    def get_branch(self, project_id: str | int, branch: str) -> MappingApiResponse:
-        """https://docs.gitlab.com/api/branches/#retrieve-a-repository-branch"""
-        response: MappingApiResponse = self.get_mapping(
-            GitLabApiClientPath.branch.format(
-                project_id=safe_quote(project_id), branch=quote(branch, safe="")
-            )
-        )
-        return response
-
     def get_last_commits(
         self, project_id: str | int, end_sha: str
     ) -> SequenceApiResponse | list[object]:
@@ -660,24 +643,6 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
         """
         response: MappingApiResponse = self.get_cached_mapping(
             GitLabApiClientPath.commit.format(project=safe_quote(project_id), sha=sha)
-        )
-        return response
-
-    def get_commits(
-        self, project_id: str | int, ref: str | None, path: str | None
-    ) -> SequenceApiResponse:
-        """
-        Get the set of commits ending at ref.
-        See https://docs.gitlab.com/ee/api/commits.html#list-repository-commits
-        """
-        params: dict[str, str] = {}
-        if ref:
-            params["ref_name"] = ref
-        if path:
-            params["path"] = path
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.commits.format(project=safe_quote(project_id)),
-            params=params,
         )
         return response
 
@@ -747,17 +712,6 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
         # Gitlab can return 404 or 400 if the file doesn't exist
         return self.head_cached(request_path, params={"ref": version})
 
-    def get_file_content(
-        self, project_id: str | int, path: str, ref: str | None
-    ) -> MappingApiResponse:
-        response: MappingApiResponse = self.get_mapping(
-            GitLabApiClientPath.file.format(
-                project=safe_quote(project_id), path=quote(path, safe="")
-            ),
-            params={"ref": ref},
-        )
-        return response
-
     def get_file(
         self, repo: Repository, path: str, ref: str | None, codeowners: bool = False
     ) -> str:
@@ -799,19 +753,4 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
             project=safe_quote(project_id), pr_key=pr.key, unidiff=True
         )
         response: SequenceApiResponse = self.get_sequence(path)
-        return response
-
-    def get_repository_tree(
-        self, project_id: str, ref: str, recursive: bool = True
-    ) -> SequenceApiResponse:
-        """List repository tree at a given ref.
-
-        See https://docs.gitlab.com/ee/api/repositories.html#list-repository-tree
-        """
-        params: dict[str, str] = {"ref": ref, "per_page": "100"}
-        if recursive:
-            params["recursive"] = "true"
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.tree.format(project=safe_quote(project_id)), params=params
-        )
         return response
