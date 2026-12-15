@@ -5,7 +5,6 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {type ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading, Prose} from '@sentry/scraps/text';
@@ -193,9 +192,7 @@ export function PrivateGamingSdkAccessModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h3" size="xl">
-          {tct('Request [sdkName] SDK Access', {sdkName})}
-        </Heading>
+        <Heading as="h4">{tct('Request [sdkName] SDK Access', {sdkName})}</Heading>
       </Header>
       <Body>
         <Fragment>
@@ -272,20 +269,18 @@ export function PrivateGamingSdkAccessModal({
         </Fragment>
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          {showSuccessView ? (
-            <Button variant="primary" onClick={closeModal}>
-              {t('Done')}
-            </Button>
-          ) : (
-            <Fragment>
-              <Button onClick={closeModal}>{t('Cancel')}</Button>
-              {hasGithubIdentity && (
-                <form.SubmitButton>{t('Send Invitation')}</form.SubmitButton>
-              )}
-            </Fragment>
-          )}
-        </Grid>
+        {showSuccessView ? (
+          <Button variant="primary" onClick={closeModal}>
+            {t('Done')}
+          </Button>
+        ) : (
+          <Fragment>
+            <Button onClick={closeModal}>{t('Cancel')}</Button>
+            {hasGithubIdentity && (
+              <form.SubmitButton>{t('Send Invitation')}</form.SubmitButton>
+            )}
+          </Fragment>
+        )}
       </Footer>
     </form.AppForm>
   );

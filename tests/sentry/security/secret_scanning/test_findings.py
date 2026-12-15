@@ -115,6 +115,73 @@ class PartnerFindingsTest(TestCase):
         assert finding.outcome == PartnerFindingOutcome.REVOKED
         assert OrgAuthToken.objects.get().date_deactivated is not None
 
+    def assert_finding_reported(
+        self,
+        finding: ExposedTokenPartnerFinding,
+        *,
+        outcome: PartnerFindingOutcome,
+        token_type: str,
+        organization_id: int | None,
+        dry_run: bool,
+    ) -> None:
+        with (
+            override_options({"secret-scanning.partners.dry-run": dry_run}),
+            patch("sentry.security.secret_scanning.findings.logger") as logger,
+            patch("sentry.security.secret_scanning.findings.metrics") as metrics,
+            outbox_runner(),
+        ):
+            findings.process_findings([finding.id])
+
+        logger.info.assert_called_once_with(
+            "secret_scanning.partner.finding-processed",
+            extra={
+                "finding": finding.id,
+                "partner": "truffle",
+                "outcome": outcome,
+                "token_type": token_type,
+                "organization_id": organization_id,
+                "dry_run": dry_run,
+                "source": "github",
+            },
+        )
+        metrics.incr.assert_called_once_with(
+            "secret_scanning.partner.findings",
+            tags={
+                "partner": "truffle",
+                "outcome": outcome,
+                "token_type": token_type,
+                "dry_run": dry_run,
+            },
+            sample_rate=1.0,
+        )
+
+    def test_processed_finding_is_logged_with_its_org_and_counted_by_token_type(self) -> None:
+        self.assert_finding_reported(
+            self.create_org_token_finding(),
+            outcome=PartnerFindingOutcome.REVOKED,
+            token_type="sntrys_",
+            organization_id=self.organization.id,
+            dry_run=False,
+        )
+
+    def test_dry_run_finding_is_logged_and_counted(self) -> None:
+        self.assert_finding_reported(
+            self.create_org_token_finding(),
+            outcome=PartnerFindingOutcome.REVOKED,
+            token_type="sntrys_",
+            organization_id=self.organization.id,
+            dry_run=True,
+        )
+
+    def test_unrecognized_finding_is_logged_without_an_org(self) -> None:
+        self.assert_finding_reported(
+            self.create_exposed_token_partner_finding(token_type=findings.UNRECOGNIZED_TOKEN_TYPE),
+            outcome=PartnerFindingOutcome.UNRECOGNIZED,
+            token_type=findings.UNRECOGNIZED_TOKEN_TYPE,
+            organization_id=None,
+            dry_run=False,
+        )
+
     def test_failed_finding_goes_back_to_pending(self) -> None:
         finding = self.create_exposed_token_partner_finding()
 
@@ -310,7 +377,10 @@ class PartnerFindingsTest(TestCase):
             "truffle": {"pending": 1, "not_found": 1, "skipped_unsupported": 1},
         }
         metrics.gauge.assert_called_once_with(
-            "secret_scanning.partner.overdue_findings", 3, tags={"partner": "truffle"}
+            "secret_scanning.partner.overdue_findings",
+            3,
+            tags={"partner": "truffle"},
+            sample_rate=1.0,
         )
 
     def test_resolve_command_resolves_listed_processed_findings(self) -> None:

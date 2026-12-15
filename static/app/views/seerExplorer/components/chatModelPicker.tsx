@@ -1,6 +1,6 @@
 import {useTheme} from '@emotion/react';
 
-import {CompositeSelect} from '@sentry/scraps/compactSelect';
+import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
@@ -28,7 +28,7 @@ function getEffortOptionLabel(effort: ReasoningEffort): string {
     case 'xhigh':
       return t('Extra high effort');
     case 'max':
-      return t('Maximum effort');
+      return t('Max effort');
     default:
       return effort;
   }
@@ -61,20 +61,65 @@ export function ChatModelPicker({
   const model = getSeerModel(models, selection.model);
   const modelLabel = model?.label ?? selection.model;
   const effortLabel = getReasoningEffortLabel(selection.reasoning_effort);
-  const chosenModelOption = followsDefault ? DEFAULT_OPTION : selection.model;
   const theme = useTheme();
 
+  // A click on the chosen entry isn't a pick: it would turn a followed default into a hand
+  // pick, or reset a hand-picked effort to the model's default effort.
+  const modelItems: MenuItemProps[] = [
+    {
+      key: DEFAULT_OPTION,
+      label: t('Org default'),
+      details: defaultSelection
+        ? getSeerModelSelectionLabel(models, defaultSelection)
+        : undefined,
+      isSelected: followsDefault,
+      onAction: () => {
+        if (!followsDefault) {
+          onChange(null);
+        }
+      },
+    },
+    ...models.map(seerModel => {
+      const isSelected = !followsDefault && seerModel.alias === selection.model;
+      return {
+        key: `model:${seerModel.alias}`,
+        label: seerModel.label,
+        isSelected,
+        onAction: () => {
+          if (!isSelected) {
+            onChange({
+              model: seerModel.alias,
+              reasoning_effort: seerModel.default_effort,
+            });
+          }
+        },
+      };
+    }),
+  ];
+  const effortItems: MenuItemProps[] = (
+    model?.efforts ?? [selection.reasoning_effort]
+  ).map(effort => ({
+    key: `effort:${effort}`,
+    label: getEffortOptionLabel(effort),
+    isSelected: effort === selection.reasoning_effort,
+    onAction: () => {
+      if (effort !== selection.reasoning_effort) {
+        onChange({...selection, reasoning_effort: effort});
+      }
+    },
+  }));
+
   return (
-    <CompositeSelect
+    <DropdownMenu
       size="sm"
       position="top-end"
       usePortal
       // Seer can sit beside the widget builder, and this menu opens past Seer's edge
-      menuZIndex={theme.zIndex.sidebarPanel}
+      zIndex={theme.zIndex.sidebarPanel}
       // Wide enough that the org default's model and effort stay on one line.
-      menuMinWidth="220px"
+      minMenuWidth={220}
       preventOverflowOptions={{boundary: document.body}}
-      disabled={readOnly}
+      isDisabled={readOnly}
       trigger={triggerProps => (
         <OverlayTrigger.Button
           {...triggerProps}
@@ -96,48 +141,15 @@ export function ChatModelPicker({
           </Flex>
         </OverlayTrigger.Button>
       )}
-    >
-      <CompositeSelect.Region
-        label={t('Model')}
-        value={chosenModelOption}
-        onChange={option => {
-          // The list reports a click on the chosen option too, which isn't a pick.
-          if (option.value === chosenModelOption) {
-            return;
-          }
-          if (option.value === DEFAULT_OPTION) {
-            onChange(null);
-            return;
-          }
-          const picked = getSeerModel(models, option.value);
-          if (picked) {
-            onChange({model: picked.alias, reasoning_effort: picked.default_effort});
-          }
-        }}
-        options={[
-          {
-            value: DEFAULT_OPTION,
-            label: t('Org default'),
-            details: defaultSelection
-              ? getSeerModelSelectionLabel(models, defaultSelection)
-              : undefined,
-          },
-          ...models.map(seerModel => ({value: seerModel.alias, label: seerModel.label})),
-        ]}
-      />
-      <CompositeSelect.Region
-        label={t('Effort')}
-        value={selection.reasoning_effort}
-        onChange={option => {
-          if (option.value !== selection.reasoning_effort) {
-            onChange({...selection, reasoning_effort: option.value});
-          }
-        }}
-        options={(model?.efforts ?? [selection.reasoning_effort]).map(effort => ({
-          value: effort,
-          label: getEffortOptionLabel(effort),
-        }))}
-      />
-    </CompositeSelect>
+      items={[
+        {key: 'models', label: t('Model'), children: modelItems},
+        {
+          key: 'efforts',
+          label: getEffortOptionLabel(selection.reasoning_effort),
+          submenu: true,
+          children: effortItems,
+        },
+      ]}
+    />
   );
 }
