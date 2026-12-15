@@ -958,6 +958,25 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         assert response.data == []
         capture_exception.assert_not_called()
 
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    def test_service_account_lists_dashboards(self) -> None:
+        service_account = self.create_service_account(organization=self.organization)
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+
+        response = self.client.get(
+            self.url, {"sort": "title"}, HTTP_X_VIEWER_CONTEXT=viewer_context
+        )
+        assert response.status_code == 200, response.content
+        titles = [row["title"] for row in response.data]
+        assert titles[:2] == ["Dashboard 1", "Dashboard 2"]
+        assert not any(row["isFavorited"] for row in response.data)
+
     def test_get_shared_dashboards_across_organizations(self) -> None:
         # The test user is a member of just the single org.
         test_user = self.create_user(username="user_1")
