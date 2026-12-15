@@ -656,6 +656,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /.github/workflows/api-findings-comment.yml                 @getsentry/owners-api
 /.github/workflows/scripts/new-api-findings-comment.ts      @getsentry/owners-api
 /.github/workflows/scripts/new-api-findings-comment.test.ts @getsentry/owners-api
+/.github/workflows/scripts/openapi-diff.sh                  @getsentry/owners-api
 /src/sentry/conf/api_pagination_allowlist_do_not_modify.py  @getsentry/owners-api
 /tests/sentry/api/test_path_params.py                       @getsentry/owners-api
 /src/sentry/api/api_publish_status.py                       @getsentry/owners-api
