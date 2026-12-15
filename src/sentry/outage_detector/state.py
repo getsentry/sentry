@@ -53,6 +53,8 @@ class OutageState:
     paused_seconds: int = 0
     # It ran past max_outage_seconds, so it ended without recovering.
     level_shift: bool = False
+    # The confirmed parent this leaf's outage is part of.
+    parent: str | None = None
 
 
 HEALTHY = OutageState()
