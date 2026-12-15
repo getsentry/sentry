@@ -71,6 +71,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=99,
+                paths=[],
             ),
             DetectedPlatform(
                 platform="javascript-react",
@@ -78,6 +79,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=70,
+                paths=[],
             ),
         ]
         filtered = _apply_supersession(results)
@@ -93,6 +95,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=99,
+                paths=[],
             ),
             DetectedPlatform(
                 platform="javascript-vue",
@@ -100,6 +103,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=70,
+                paths=[],
             ),
         ]
         filtered = _apply_supersession(results)
@@ -115,6 +119,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=99,
+                paths=[],
             ),
             DetectedPlatform(
                 platform="javascript-react",
@@ -122,6 +127,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=70,
+                paths=[],
             ),
         ]
         filtered = _apply_supersession(results)
@@ -137,6 +143,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=99,
+                paths=[],
             ),
             DetectedPlatform(
                 platform="javascript-svelte",
@@ -144,6 +151,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=70,
+                paths=[],
             ),
         ]
         filtered = _apply_supersession(results)
@@ -159,6 +167,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=99,
+                paths=[],
             ),
             DetectedPlatform(
                 platform="javascript-react",
@@ -166,6 +175,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=70,
+                paths=[],
             ),
         ]
         filtered = _apply_supersession(results)
@@ -181,6 +191,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=99,
+                paths=[],
             ),
             DetectedPlatform(
                 platform="javascript-react",
@@ -188,6 +199,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=70,
+                paths=[],
             ),
         ]
         filtered = _apply_supersession(results)
@@ -203,6 +215,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=99,
+                paths=[],
             ),
             DetectedPlatform(
                 platform="react-native",
@@ -210,6 +223,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=99,
+                paths=[],
             ),
             DetectedPlatform(
                 platform="javascript-react",
@@ -217,6 +231,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=70,
+                paths=[],
             ),
         ]
         filtered = _apply_supersession(results)
@@ -231,6 +246,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=70,
+                paths=[],
             ),
             DetectedPlatform(
                 platform="node-express",
@@ -238,6 +254,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=60,
+                paths=[],
             ),
         ]
         filtered = _apply_supersession(results)
@@ -251,6 +268,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=99,
+                paths=[],
             ),
             DetectedPlatform(
                 platform="node-express",
@@ -258,6 +276,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=60,
+                paths=[],
             ),
             DetectedPlatform(
                 platform="javascript-react",
@@ -265,6 +284,7 @@ class TestApplySupersession:
                 bytes=50000,
                 confidence="high",
                 priority=70,
+                paths=[],
             ),
         ]
         filtered = _apply_supersession(results)

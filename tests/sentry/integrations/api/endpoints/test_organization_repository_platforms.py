@@ -97,8 +97,28 @@ class OrganizationRepositoryPlatformsGetTest(APITestCase):
         platforms = {p["platform"]: p for p in response.data["platforms"]}
         assert "python-django" in platforms
         assert platforms["python-django"]["confidence"] == "high"
+        assert platforms["python-django"]["paths"] == [""]
         assert "python" in platforms
         assert platforms["python"]["confidence"] == "medium"
+        assert platforms["python"]["paths"] == []
+
+    @mock.patch("sentry.integrations.github.integration.GitHubIntegration.get_client")
+    def test_reports_each_folder_a_framework_was_found_in(
+        self, mock_get_client: mock.MagicMock
+    ) -> None:
+        mock_get_client.return_value = StubDetectionClient(
+            languages={"Python": 50000},
+            tree=[
+                {"path": "services/api/manage.py", "type": "blob", "size": 100},
+                {"path": "services/admin/manage.py", "type": "blob", "size": 100},
+            ],
+        )
+
+        response = self.get_success_response(self.organization.slug, self.repo.id, status_code=200)
+
+        platforms = {p["platform"]: p for p in response.data["platforms"]}
+        assert platforms["python-django"]["paths"] == ["services/admin", "services/api"]
+        assert platforms["python"]["paths"] == []
 
     @mock.patch(f"{ENDPOINT_MODULE}.sentry_sdk")
     @mock.patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
@@ -184,6 +204,7 @@ class OrganizationRepositoryPlatformsGetTest(APITestCase):
                     "bytes": 50000,
                     "confidence": "medium",
                     "priority": 1,
+                    "paths": [],
                 },
             ]
         }
@@ -229,6 +250,7 @@ class OrganizationRepositoryPlatformsGetTest(APITestCase):
                     "bytes": 50000,
                     "confidence": "high",
                     "priority": 90,
+                    "paths": [""],
                 },
                 {
                     "platform": "python-celery",
@@ -236,6 +258,7 @@ class OrganizationRepositoryPlatformsGetTest(APITestCase):
                     "bytes": 50000,
                     "confidence": "high",
                     "priority": 40,
+                    "paths": [""],
                 },
                 {
                     "platform": "python",
@@ -243,6 +266,7 @@ class OrganizationRepositoryPlatformsGetTest(APITestCase):
                     "bytes": 50000,
                     "confidence": "medium",
                     "priority": 1,
+                    "paths": [],
                 },
             ]
         }
@@ -297,6 +321,7 @@ class OrganizationRepositoryPlatformsGetTest(APITestCase):
                 "bytes": 50000,
                 "confidence": "medium",
                 "priority": 1,
+                "paths": [],
             }
         ]
 
