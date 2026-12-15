@@ -34,12 +34,13 @@ from sentry.anomaly_detection.correlation.footprint import (
 )
 from sentry.anomaly_detection.evaluation.baseline import MINUTE
 from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorConfig
+from sentry.anomaly_detection.evaluation.series import build
 from sentry.anomaly_detection.inputs.measurements import collect
 from sentry.anomaly_detection.inputs.new_failures import (
     collect_new_failure_modes,
     new_failure_thresholds,
 )
-from sentry.anomaly_detection.inputs.shapes import DailyShapes, collect_shapes, day_of
+from sentry.anomaly_detection.inputs.shapes import LOOKBACK, DailyShapes, compute, day_of
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
 from sentry.anomaly_detection.schedule import _MINUTE_WARMUP, _evaluator_config
 
@@ -111,6 +112,17 @@ class _RecordingLookup:
             )
         )
         return result
+
+
+def collect_shapes(
+    organization: Organization, projects: Sequence[Project], day: datetime
+) -> DailyShapes:
+    """Shape the hourly history behind `day` like `shapes.build_shapes`, storing nothing.
+
+    `build_shapes` shapes one project at a time to bound memory; the result is the same.
+    """
+    history = collect(organization, projects, day - LOOKBACK, day, "1h")
+    return compute(build(history), day, [project.id for project in projects])
 
 
 def capture(

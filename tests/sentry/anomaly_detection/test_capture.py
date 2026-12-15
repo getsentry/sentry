@@ -8,13 +8,16 @@ import pytest
 
 from sentry.anomaly_detection.checkpoint import capture
 from sentry.anomaly_detection.contracts import (
+    Hour,
     Metric,
     Minute,
     SeriesKey,
     SeriesRow,
     Service,
     Signal,
+    as_hour,
     hour_of,
+    utc_hour,
     utc_minute,
 )
 from sentry.anomaly_detection.correlation.footprint import (
@@ -25,7 +28,8 @@ from sentry.anomaly_detection.correlation.footprint import (
     TraceFootprint,
 )
 from sentry.anomaly_detection.evaluation.series import build
-from sentry.anomaly_detection.inputs.shapes import DailyShapes, compute
+from sentry.anomaly_detection.inputs import shapes
+from sentry.anomaly_detection.inputs.shapes import DailyShapes, build_shapes, compute, load
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
 from sentry.anomaly_detection.schedule import _MINUTE_WARMUP
 from sentry.models.project import Project
@@ -137,6 +141,32 @@ class TestCapture(TestCase):
 
         assert captured.footprints
         assert all(f.deferred and f.footprint is None for f in captured.footprints)
+
+    def test_collect_shapes_matches_build_shapes_without_storing(self) -> None:
+        other = self.create_project(organization=self.organization)
+        day = utc_hour(2025, 1, 2)
+
+        def history(
+            org: object, projects: list[Project], start: datetime, end: datetime, interval: str
+        ) -> list[SeriesRow[Hour]]:
+            hours = int((end - start) / timedelta(hours=1))
+            return [
+                SeriesRow(as_hour(start + timedelta(hours=index)), key, value)
+                for project in projects
+                for index in range(hours)
+                for key, value in (
+                    (SeriesKey(project.id, "production", Signal.REQUESTS, Metric.COUNT), 10.0),
+                    (users_key(project), 2.0),
+                )
+            ]
+
+        with (
+            patch.object(capture, "collect", side_effect=history),
+            patch.object(shapes, "collect", side_effect=history),
+        ):
+            collected = capture.collect_shapes(self.organization, [self.project, other], day)
+            assert load(self.organization.id, day) is None
+            assert build_shapes(self.organization, [self.project, other], day) == collected
 
     def test_decode_rejects_another_version(self) -> None:
         envelope = capture._Envelope(
