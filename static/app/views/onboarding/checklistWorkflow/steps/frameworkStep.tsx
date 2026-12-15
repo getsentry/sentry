@@ -1,4 +1,7 @@
-import {Stack} from '@sentry/scraps/layout';
+import {useState} from 'react';
+
+import {Button} from '@sentry/scraps/button';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {platforms} from 'sentry/data/platforms';
@@ -17,8 +20,19 @@ export const FRAMEWORKS = platforms.filter(platform => !platform.deprecated);
 export function FrameworkStep() {
   const {scm} = useChecklistData();
   const scan = scm.selectedScan;
+  const isDetecting = scan.status === 'looking-up' || scan.status === 'scanning';
   const hasDetected = scan.status === 'scanned' && scan.detectedPlatforms.length > 0;
   const {selections, selectPlatform} = useChecklistSelections();
+  // A framework picked from the full list stays in view when the user comes
+  // back to this step.
+  const [showAll, setShowAll] = useState(
+    () =>
+      selections.platform !== null &&
+      !(
+        hasDetected &&
+        scan.detectedPlatforms.some(item => item.platform === selections.platform)
+      )
+  );
 
   // With no repo there is nothing to detect, so the picker is the whole step.
   if (scan.status === 'none') {
@@ -58,23 +72,29 @@ export function FrameworkStep() {
           selectedPlatform={selections.platform}
         />
       ) : null}
-      <Stack gap="md">
-        <Stack gap="xs">
+      {/* While detection has frameworks to offer, the full list waits behind a
+          link so the detected ones stay the obvious choice. */}
+      {(isDetecting || hasDetected) && !showAll ? (
+        <Flex>
+          <Button variant="link" aria-expanded={false} onClick={() => setShowAll(true)}>
+            {t('Not what you’re building? Pick another.')}
+          </Button>
+        </Flex>
+      ) : (
+        <Stack gap="md">
           <Text bold>{t('All frameworks')}</Text>
-          {hasDetected ? (
-            <Text variant="muted">{t('Not what you’re building? Pick another.')}</Text>
-          ) : null}
+          <FrameworkPicker autoFocus={showAll} />
         </Stack>
-        <FrameworkPicker />
-      </Stack>
+      )}
     </ChecklistStep>
   );
 }
 
-function FrameworkPicker() {
+function FrameworkPicker({autoFocus}: {autoFocus?: boolean}) {
   const {selections, selectPlatform} = useChecklistSelections();
   return (
     <FrameworkPickerTable
+      autoFocus={autoFocus}
       onPick={selectPlatform}
       selectedPlatform={selections.platform}
     />

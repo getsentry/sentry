@@ -190,13 +190,19 @@ describe('OnboardingChecklistWorkflow', () => {
       'Bun in packages/runtime-host',
     ]);
     expect(detected).toHaveTextContent('Detected from example-org/web');
-    expect(
-      within(frameworkStep).getByText('Not what you’re building? Pick another.')
-    ).toBeInTheDocument();
     expect(scanRequest).toHaveBeenCalledTimes(1);
+    // The full list waits behind a link while detection offers frameworks.
+    expect(
+      within(frameworkStep).queryByRole('searchbox', {name: 'Filter frameworks'})
+    ).not.toBeInTheDocument();
+    await userEvent.click(
+      within(frameworkStep).getByRole('button', {
+        name: 'Not what you’re building? Pick another.',
+      })
+    );
     expect(
       within(frameworkStep).getByRole('searchbox', {name: 'Filter frameworks'})
-    ).toBeInTheDocument();
+    ).toHaveFocus();
     await userEvent.click(
       within(detected).getByRole('button', {name: 'React in packages/app'})
     );

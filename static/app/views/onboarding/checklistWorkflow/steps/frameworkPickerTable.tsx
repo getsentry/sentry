@@ -33,6 +33,10 @@ const matchesPlatformOption = createFilter({
 interface FrameworkPickerTableProps {
   onPick: (platform: PlatformKey) => void;
   selectedPlatform: PlatformKey | null;
+  /**
+   * Focuses the filter, for when the user just asked to see the list.
+   */
+  autoFocus?: boolean;
 }
 
 /**
@@ -40,6 +44,7 @@ interface FrameworkPickerTableProps {
  * single click, like picking a repo.
  */
 export function FrameworkPickerTable({
+  autoFocus,
   onPick,
   selectedPlatform,
 }: FrameworkPickerTableProps) {
@@ -59,6 +64,7 @@ export function FrameworkPickerTable({
     <Stack gap="md">
       <Input
         type="search"
+        autoFocus={autoFocus}
         aria-label={t('Filter frameworks')}
         placeholder={t('Filter frameworks')}
         value={query}
