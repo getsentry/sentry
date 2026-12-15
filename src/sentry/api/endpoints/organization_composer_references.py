@@ -8,7 +8,8 @@ from operator import or_
 from typing import TypedDict
 
 from django.db.models import Q, QuerySet
-from rest_framework.exceptions import ParseError
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -20,8 +21,9 @@ from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.event_search import SearchFilter
 from sentry.api.helpers.group_index.index import parse_and_convert_issue_search_query
 from sentry.constants import ObjectStatus
+from sentry.db.models.fields.bounded import I64_MAX
 from sentry.models.dashboard import Dashboard
-from sentry.models.group import QUERY_STATUS_LOOKUP, Group, parse_short_id
+from sentry.models.group import Group, GroupStatus, parse_short_id
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.pullrequest import PullRequest
@@ -42,7 +44,20 @@ MONITOR_DETECTOR_TYPES = (
     DetectorType.UPTIME_DOMAIN_FAILURE,
 )
 
-PULL_REQUEST_REF_RE = re.compile(r"^(?P<repo>[\w.-]+/[\w.-]+)#(?P<number>\d+)$")
+PULL_REQUEST_REF_RE = re.compile(r"^(?P<repo>[\w.-]+/[\w.-]+)#(?P<number>[0-9]+)$", re.ASCII)
+ID_RE = re.compile(r"^[0-9]+$")
+
+# Matches the labels GroupSerializer returns, which callers already compare against.
+ISSUE_STATUS_LABELS = {
+    GroupStatus.RESOLVED: "resolved",
+    GroupStatus.IGNORED: "ignored",
+    GroupStatus.REPROCESSING: "reprocessing",
+}
+HIDDEN_ISSUE_STATUSES = (
+    GroupStatus.PENDING_DELETION,
+    GroupStatus.DELETION_IN_PROGRESS,
+    GroupStatus.PENDING_MERGE,
+)
 
 
 class ComposerProject(TypedDict):
@@ -102,39 +117,77 @@ class ParsedRefs:
     pull_requests: set[tuple[str, str]] = field(default_factory=set)
 
 
-def parse_refs(raw_refs: Sequence[str]) -> ParsedRefs:
-    if len(raw_refs) > MAX_REFS:
-        raise ParseError(f"At most {MAX_REFS} refs are allowed.")
+def parse_id(value: str) -> int | None:
+    if ID_RE.match(value) is None:
+        return None
+    parsed = int(value)
+    return parsed if parsed <= I64_MAX else None
 
+
+def parse_refs(raw_refs: Sequence[str]) -> ParsedRefs:
     refs = ParsedRefs()
     for raw_ref in raw_refs:
         kind, _, value = raw_ref.partition(":")
         value = value.strip()
         if not value:
-            raise ParseError(f"Invalid ref: {raw_ref!r}")
+            raise serializers.ValidationError(f"Invalid ref: {raw_ref!r}")
 
         if kind == "issue":
-            if value.isdigit():
-                refs.issue_ids.add(int(value))
+            issue_id = parse_id(value)
+            if issue_id is not None:
+                refs.issue_ids.add(issue_id)
             elif parse_short_id(value) is not None:
                 refs.issue_short_ids.add(value)
             else:
-                raise ParseError(f"Invalid issue ref: {raw_ref!r}")
+                raise serializers.ValidationError(f"Invalid issue ref: {raw_ref!r}")
         elif kind == "project":
             refs.project_slugs.add(value)
         elif kind in ("dashboard", "monitor"):
-            if not value.isdigit():
-                raise ParseError(f"Invalid {kind} ref: {raw_ref!r}")
+            object_id = parse_id(value)
+            if object_id is None:
+                raise serializers.ValidationError(f"Invalid {kind} ref: {raw_ref!r}")
             ids = refs.dashboard_ids if kind == "dashboard" else refs.monitor_ids
-            ids.add(int(value))
+            ids.add(object_id)
         elif kind == "pullRequest":
             match = PULL_REQUEST_REF_RE.match(value)
             if match is None:
-                raise ParseError(f"Invalid pullRequest ref: {raw_ref!r}")
+                raise serializers.ValidationError(f"Invalid pullRequest ref: {raw_ref!r}")
             refs.pull_requests.add((match["repo"].lower(), match["number"]))
         else:
-            raise ParseError(f"Unknown ref type: {kind!r}")
+            raise serializers.ValidationError(f"Unknown ref type: {kind!r}")
     return refs
+
+
+class ComposerReferencesQuerySerializer(serializers.Serializer[dict[str, object]]):
+    query = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=MAX_QUERY_LENGTH,
+        help_text="Text to search for. Omit it to only resolve `ref` values.",
+    )
+    type = serializers.ListField(
+        child=serializers.ChoiceField(choices=SEARCH_TYPES),
+        required=False,
+        help_text="Types to search. Defaults to all of them.",
+    )
+    ref = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        max_length=MAX_REFS,
+        help_text=(
+            "References to resolve, such as `issue:PROJ-1A`, `dashboard:12`, or "
+            "`pullRequest:owner/repo#123`."
+        ),
+    )
+
+    def validate_ref(self, value: list[str]) -> ParsedRefs:
+        return parse_refs(value)
+
+
+def first_error(errors: object) -> str:
+    while isinstance(errors, (dict, list)):
+        errors = next(iter(errors.values() if isinstance(errors, dict) else errors))
+    return str(errors)
 
 
 def serialize_project(project: Project) -> ComposerProject:
@@ -152,7 +205,7 @@ def serialize_issue(group: Group, projects_by_id: dict[int, Project]) -> Compose
         "shortId": group.qualified_short_id,
         "title": group.title,
         "culprit": group.culprit,
-        "status": QUERY_STATUS_LOOKUP.get(group.status),
+        "status": ISSUE_STATUS_LABELS.get(group.get_status(), "unresolved"),
         "substatus": SUBSTATUS_TO_STR.get(group.substatus) if group.substatus else None,
         "project": serialize_project(projects_by_id[group.project_id]),
     }
@@ -189,17 +242,15 @@ class OrganizationComposerReferencesEndpoint(OrganizationEndpoint):
     publish_status = {"GET": ApiPublishStatus.PRIVATE}
     owner = ApiOwner.ML_AI
 
+    @extend_schema(parameters=[ComposerReferencesQuerySerializer])
     def get(self, request: Request, organization: Organization) -> Response:
-        query = request.GET.get("query")
-        if query is not None and len(query) > MAX_QUERY_LENGTH:
-            raise ParseError(f"query must be at most {MAX_QUERY_LENGTH} characters.")
-
-        types = request.GET.getlist("type") or list(SEARCH_TYPES)
-        unknown_types = set(types) - set(SEARCH_TYPES)
-        if unknown_types:
-            raise ParseError(f"Unknown type: {sorted(unknown_types)[0]!r}")
-
-        refs = parse_refs(request.GET.getlist("ref"))
+        serializer = ComposerReferencesQuerySerializer(data=request.query_params)
+        if not serializer.is_valid():
+            return Response({"detail": first_error(serializer.errors)}, status=400)
+        params = serializer.validated_data
+        query: str | None = params.get("query")
+        types: list[str] = params.get("type") or list(SEARCH_TYPES)
+        refs: ParsedRefs = params.get("ref") or ParsedRefs()
         projects = self.get_projects(request, organization, include_all_accessible=True)
         projects_by_id = {project.id: project for project in projects}
 
@@ -247,17 +298,17 @@ class OrganizationComposerReferencesEndpoint(OrganizationEndpoint):
         groups: list[Group] = []
         if refs.issue_ids:
             groups.extend(
-                Group.objects.filter(id__in=refs.issue_ids, project_id__in=projects_by_id).order_by(
-                    "id"
-                )
+                Group.objects.filter(id__in=refs.issue_ids, project_id__in=projects_by_id)
+                .exclude(status__in=HIDDEN_ISSUE_STATUSES)
+                .order_by("id")
             )
-        if refs.issue_short_ids:
+        # The bulk lookup raises when any short ID is missing, so a stale link
+        # would hide the others. There are at most MAX_REFS of these.
+        for short_id in sorted(refs.issue_short_ids):
             try:
-                groups.extend(
-                    Group.objects.by_qualified_short_id_bulk(
-                        organization.id,
-                        sorted(refs.issue_short_ids),
-                        project_ids=list(projects_by_id),
+                groups.append(
+                    Group.objects.by_qualified_short_id(
+                        organization.id, short_id, project_ids=list(projects_by_id)
                     )
                 )
             except Group.DoesNotExist:

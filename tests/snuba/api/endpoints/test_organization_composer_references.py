@@ -1,3 +1,4 @@
+from sentry.models.group import GroupStatus
 from sentry.models.pullrequest import PullRequest, PullRequestLifecycleState
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
@@ -137,9 +138,33 @@ class OrganizationComposerReferencesTest(APITestCase, SnubaTestCase):
 
         assert response.data["detail"] == "Unknown ref type: 'release'"
 
+    def test_rejects_ids_beyond_the_primary_key_range(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, ref=["dashboard:9223372036854775808"], status_code=400
+        )
+
+        assert response.data["detail"] == "Invalid dashboard ref: 'dashboard:9223372036854775808'"
+
+    def test_missing_short_id_keeps_other_issues(self) -> None:
+        group = self.create_group(project=self.project)
+
+        response = self.get_success_response(
+            self.organization.slug,
+            ref=[f"issue:{group.qualified_short_id}", "issue:CHECKOUT-ZZZZ"],
+        )
+
+        assert [issue["id"] for issue in response.data["issues"]] == [str(group.id)]
+
+    def test_ignored_issue_status(self) -> None:
+        group = self.create_group(project=self.project, status=GroupStatus.IGNORED)
+
+        response = self.get_success_response(self.organization.slug, ref=[f"issue:{group.id}"])
+
+        assert response.data["issues"][0]["status"] == "ignored"
+
     def test_invalid_type(self) -> None:
         response = self.get_error_response(
             self.organization.slug, query="a", type=["replay"], status_code=400
         )
 
-        assert response.data["detail"] == "Unknown type: 'replay'"
+        assert response.data["detail"] == '"replay" is not a valid choice.'
