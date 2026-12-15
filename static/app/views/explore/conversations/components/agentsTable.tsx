@@ -1,4 +1,4 @@
-import {useLocation} from 'react-router';
+import {useLocation, useNavigate} from 'react-router';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -6,7 +6,6 @@ import {Stack} from '@sentry/scraps/layout';
 import {Tabs} from '@sentry/scraps/tabs';
 
 import {updateProjects} from 'sentry/components/pageFilters/actions';
-import {usePageFilterNavigate} from 'sentry/components/pageFilters/usePageFilterNavigate';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
 import {t, tn} from 'sentry/locale';
@@ -109,7 +108,7 @@ export function AgentsTable({
  */
 function AgentDataInOtherProjectsAlert() {
   const location = useLocation();
-  const navigate = usePageFilterNavigate();
+  const navigate = useNavigate();
   const projectIds = useOtherProjectIdsWithAgentData();
 
   if (projectIds.length === 0) {

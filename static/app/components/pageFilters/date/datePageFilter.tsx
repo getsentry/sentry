@@ -1,5 +1,6 @@
+import {useNavigate} from 'react-router';
+
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
-import {usePageFilterNavigate} from 'sentry/components/pageFilters/usePageFilterNavigate';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TimeRangeSelectorProps} from 'sentry/components/timeRangeSelector';
 import {TimeRangeSelector} from 'sentry/components/timeRangeSelector';
@@ -25,7 +26,7 @@ export function DatePageFilter({
   ...selectProps
 }: DatePageFilterProps) {
   const location = useLocation();
-  const navigate = usePageFilterNavigate();
+  const navigate = useNavigate();
   const {selection, isReady: pageFilterIsReady} = usePageFilters();
   const {start, end, period, utc} = selection.datetime;
 

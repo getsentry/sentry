@@ -27,7 +27,6 @@ import {GlobalDrawer} from '@sentry/scraps/drawer';
 import {GlobalModal} from '@sentry/scraps/modal';
 
 import {CommandPaletteProvider} from 'sentry/components/commandPalette/ui/cmdk';
-import {LocationReaderContext} from 'sentry/router/locationReaderContext';
 import {SentryOverlayProvider} from 'sentry/scrapsProviders/overlay';
 import type {Organization} from 'sentry/types/organization';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
@@ -239,12 +238,7 @@ function makeRouter({
   history: ReturnType<typeof UNSAFE_createMemoryHistory>;
   outletContext: Record<string, unknown> | undefined;
 }) {
-  const childRoutes = createRoutesFromConfig(
-    <LocationReaderContext value={() => history.location}>
-      {children}
-    </LocationReaderContext>,
-    config
-  );
+  const childRoutes = createRoutesFromConfig(children, config);
   const routes = outletContext
     ? [{path: '/', element: <Outlet context={outletContext} />, children: childRoutes}]
     : childRoutes;
