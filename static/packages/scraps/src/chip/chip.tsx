@@ -9,8 +9,9 @@ import {
   useRef,
   useState,
 } from 'react';
+import {ClassNames, css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {mergeProps} from '@react-aria/utils';
+import {mergeProps, mergeRefs} from '@react-aria/utils';
 import {IconClose} from '@sentry/icons/close';
 
 import {Button} from '@sentry/scraps/button';
@@ -35,6 +36,8 @@ const SIZES = {
 } as const;
 
 type ChipSize = keyof typeof SIZES;
+
+type ChipState = 'invalid' | 'warning';
 
 const SEGMENT_ATTR = 'data-chip-segment';
 
@@ -176,11 +179,21 @@ interface ChipRootProps extends React.HTMLAttributes<HTMLDivElement> {
    */
   focus?: ChipFocus;
   /**
+   * Lets the chip grow taller than one line when its content wraps.
+   * @default false
+   */
+  multiline?: boolean;
+  /**
    * Renders a non-interactive summary: interactive sections fall back to inert
    * text and the dismiss affordance is suppressed.
    */
   readonly?: boolean;
+  ref?: React.Ref<HTMLDivElement>;
   size?: ChipSize;
+  /**
+   * Marks the chip as invalid or as carrying a warning.
+   */
+  state?: ChipState;
 }
 
 /**
@@ -191,10 +204,14 @@ function ChipRoot({
   size = 'md',
   readonly = false,
   focus = 'auto',
+  multiline = false,
+  state,
+  ref,
   children,
   ...rest
 }: ChipRootProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const mergedRef = useMemo(() => mergeRefs(rootRef, ref), [ref]);
   const roving = useRovingController(!readonly && focus === 'auto', rootRef);
 
   const context = useMemo<ChipContextValue>(
@@ -204,7 +221,13 @@ function ChipRoot({
 
   return (
     <ChipContext.Provider value={context}>
-      <ChipRootElement ref={rootRef} chipSize={size} {...rest}>
+      <ChipRootElement
+        ref={mergedRef}
+        chipSize={size}
+        chipState={state}
+        multiline={multiline}
+        {...rest}
+      >
         {children}
       </ChipRootElement>
     </ChipContext.Provider>
@@ -213,11 +236,25 @@ function ChipRoot({
 
 type SectionTone = 'property' | 'operator' | 'value';
 
+/**
+ * Props for an element that a section renders through `render`. Spread them onto
+ * the outermost element of the section.
+ */
+export interface ChipSectionRenderProps extends ChipSegmentProps {
+  /**
+   * The section's styled text. Render it, or replace it with your own content.
+   */
+  children: React.ReactNode;
+  className: string;
+  'data-chip-interactive': '';
+  'data-chip-ellipsis'?: '';
+}
+
 interface ChipSectionProps extends Omit<
   React.ButtonHTMLAttributes<HTMLButtonElement>,
   'children'
 > {
-  children: React.ReactNode;
+  children?: React.ReactNode;
   /**
    * If true, the text will be truncated with an ellipsis, overflow will be
    * hidden, and the section can shrink below its content width. Constrain the
@@ -231,6 +268,12 @@ interface ChipSectionProps extends Omit<
    */
   interactive?: boolean;
   ref?: React.Ref<HTMLButtonElement>;
+  /**
+   * Renders the section's element yourself, for a section that hosts its own
+   * focusable control, such as a menu trigger or an inline editor. The section
+   * becomes interactive. Ignored when the chip is `readonly`.
+   */
+  render?: (props: ChipSectionRenderProps) => React.ReactNode;
   /**
    * Overrides the default text color for the section.
    */
@@ -255,10 +298,12 @@ function ChipSection({
   interactive,
   onClick,
   ref,
+  render,
   ...rest
 }: ChipSectionProps & {tone: SectionTone}) {
   const {size, readonly} = useChipContext('Chip section');
-  const isInteractive = !readonly && (interactive ?? onClick !== undefined);
+  const isInteractive =
+    !readonly && (render !== undefined || (interactive ?? onClick !== undefined));
   const segmentProps = useChipSegment(isInteractive);
   const textVariant = variant ?? resolveTone(tone, readonly);
   const textSize = SIZES[size].font;
@@ -278,6 +323,25 @@ function ChipSection({
       <Flex display="inline-flex" align="center" minWidth={ellipsis ? '0' : undefined}>
         {content}
       </Flex>
+    );
+  }
+
+  if (render) {
+    return (
+      <ClassNames>
+        {({css: toClassName, theme}) =>
+          render({
+            ...segmentProps,
+            className: toClassName(
+              interactiveSegmentStyles(theme),
+              renderedSegmentStyles(theme, textVariant)
+            ),
+            'data-chip-interactive': '',
+            'data-chip-ellipsis': ellipsis ? '' : undefined,
+            children: content,
+          })
+        }
+      </ClassNames>
     );
   }
 
@@ -318,11 +382,29 @@ function ChipValue(props: ChipSectionProps) {
   return <ChipSection tone="value" {...props} />;
 }
 
+/**
+ * Props for an element that `Chip.Dismiss` renders through `render`. Spread them
+ * onto the outermost element.
+ */
+export interface ChipDismissRenderProps extends ChipSegmentProps {
+  /**
+   * The close icon.
+   */
+  children: React.ReactNode;
+  className: string;
+  'data-chip-dismiss': '';
+}
+
 interface ChipDismissProps extends Omit<
   React.ButtonHTMLAttributes<HTMLButtonElement>,
   'children'
 > {
   ref?: React.Ref<HTMLButtonElement>;
+  /**
+   * Renders the dismiss element yourself, for a chip whose remove control is
+   * managed elsewhere. Its click handling is then yours too.
+   */
+  render?: (props: ChipDismissRenderProps) => React.ReactNode;
 }
 
 /**
@@ -330,13 +412,28 @@ interface ChipDismissProps extends Omit<
  * from bubbling so removing a chip does not also trigger click handlers on the
  * chip itself or an ancestor (e.g. click-to-edit).
  */
-function ChipDismiss({onClick, ref, ...rest}: ChipDismissProps) {
+function ChipDismiss({onClick, ref, render, ...rest}: ChipDismissProps) {
   const {t} = useTranslation();
   const {size, readonly} = useChipContext('Chip.Dismiss');
   const segmentProps = useChipSegment(!readonly);
 
   if (readonly) {
     return null;
+  }
+
+  if (render) {
+    return (
+      <ClassNames>
+        {({css: toClassName, theme}) =>
+          render({
+            ...segmentProps,
+            className: toClassName(renderedDismissStyles(theme, size)),
+            'data-chip-dismiss': '',
+            children: <IconClose size="xs" />,
+          })
+        }
+      </ClassNames>
+    );
   }
 
   return (
@@ -447,12 +544,17 @@ Chip.Operator = ChipOperator;
 Chip.Value = ChipValue;
 Chip.Dismiss = ChipDismiss;
 
-const ChipRootElement = styled('div')<{chipSize: ChipSize}>`
+const ChipRootElement = styled('div')<{
+  chipSize: ChipSize;
+  multiline: boolean;
+  chipState?: ChipState;
+}>`
   display: inline-flex;
   align-items: stretch;
   box-sizing: border-box;
   max-width: 100%;
-  height: ${p => SIZES[p.chipSize].height};
+  height: ${p => (p.multiline ? 'auto' : SIZES[p.chipSize].height)};
+  min-height: ${p => SIZES[p.chipSize].height};
   /* Inert layout: generous end padding, tight gap between the value parts. */
   gap: ${p => p.theme.space.xs};
   padding-inline: ${p => p.theme.space[SIZES[p.chipSize].pad]};
@@ -461,6 +563,27 @@ const ChipRootElement = styled('div')<{chipSize: ChipSize}>`
   background: ${p => p.theme.tokens.interactive.chonky.embossed.neutral.background};
   box-shadow: 0 1px 0 0 ${p => p.theme.tokens.interactive.chonky.embossed.neutral.chonk};
   line-height: 16px;
+
+  /* A chip that is itself focusable, such as a grid row, shows focus and selection on its border. */
+  &:focus,
+  &[aria-selected='true'] {
+    outline: none;
+    border-color: ${p => p.theme.tokens.border.accent.vibrant};
+    background: ${p => p.theme.tokens.background.secondary};
+  }
+
+  ${p =>
+    p.chipState === 'invalid'
+      ? css`
+          border-color: ${p.theme.tokens.border.danger.moderate};
+          background: ${p.theme.tokens.background.transparent.danger.muted};
+        `
+      : p.chipState === 'warning'
+        ? css`
+            border-color: ${p.theme.tokens.border.warning.moderate};
+            background: ${p.theme.tokens.background.transparent.warning.muted};
+          `
+        : ''}
 
   /* Let the trailing dismiss button sit flush against the edge. */
   &:has([data-chip-dismiss]) {
@@ -524,33 +647,59 @@ const ChipRootElement = styled('div')<{chipSize: ChipSize}>`
   }
 `;
 
+function interactiveSegmentStyles(theme: Theme) {
+  return css`
+    display: inline-flex;
+    align-items: center;
+    align-self: stretch;
+    margin: 0;
+    border: 0;
+    background: ${theme.tokens.interactive.transparent.neutral.background.rest};
+    padding: 0;
+    color: inherit;
+    cursor: pointer;
+
+    &[data-chip-ellipsis] {
+      min-width: 0;
+    }
+
+    &:hover {
+      background: ${theme.tokens.interactive.transparent.neutral.background.hover};
+    }
+
+    &:active {
+      background: ${theme.tokens.interactive.transparent.neutral.background.active};
+    }
+
+    &:focus-visible {
+      ${theme.focusRing()};
+      z-index: 1;
+    }
+  `;
+}
+
+/**
+ * Extra styles for a section rendered through `render`. Its focusable control
+ * sits inside the section, so the section carries the text styles and shows
+ * the control's focus.
+ */
+function renderedSegmentStyles(theme: Theme, variant: TextProps<'span'>['variant']) {
+  return css`
+    color: ${
+      variant === 'inherit'
+        ? 'inherit'
+        : theme.tokens.content[variant === 'muted' ? 'secondary' : (variant ?? 'primary')]
+    };
+
+    &:has(:focus-visible) {
+      ${theme.focusRing()};
+      z-index: 1;
+    }
+  `;
+}
+
 const InteractiveSegment = styled('button')`
-  display: inline-flex;
-  align-items: center;
-  align-self: stretch;
-  margin: 0;
-  border: 0;
-  background: ${p => p.theme.tokens.interactive.transparent.neutral.background.rest};
-  padding: 0;
-  color: inherit;
-  cursor: pointer;
-
-  &[data-chip-ellipsis] {
-    min-width: 0;
-  }
-
-  &:hover {
-    background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
-  }
-
-  &:active {
-    background: ${p => p.theme.tokens.interactive.transparent.neutral.background.active};
-  }
-
-  &:focus-visible {
-    ${p => p.theme.focusRing()};
-    z-index: 1;
-  }
+  ${p => interactiveSegmentStyles(p.theme)}
 `;
 
 const DismissButton = styled(Button)<{chipSize: ChipSize}>`
@@ -573,3 +722,31 @@ const DismissButton = styled(Button)<{chipSize: ChipSize}>`
     background: ${p => p.theme.tokens.interactive.transparent.neutral.background.active};
   }
 `;
+
+function renderedDismissStyles(theme: Theme, size: ChipSize) {
+  return css`
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    flex-shrink: 0;
+    width: ${SIZES[size].dismiss};
+    padding: 0 ${theme.space.xs};
+    color: ${theme.tokens.interactive.chonky.embossed.neutral.content.secondary};
+    cursor: pointer;
+
+    &:hover {
+      background: ${theme.tokens.interactive.transparent.neutral.background.hover};
+      color: ${theme.tokens.interactive.chonky.embossed.neutral.content.primary};
+    }
+
+    &:active {
+      background: ${theme.tokens.interactive.transparent.neutral.background.active};
+    }
+
+    &:has(:focus-visible) {
+      ${theme.focusRing()};
+      z-index: 1;
+    }
+  `;
+}

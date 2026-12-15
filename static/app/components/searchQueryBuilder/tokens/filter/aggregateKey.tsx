@@ -5,7 +5,6 @@ import {mergeProps} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Node} from '@react-types/shared';
 
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {
   useSearchQueryBuilderConfig,
   useSearchQueryBuilderState,
@@ -117,24 +116,14 @@ export function AggregateKey({
       disabled={disabled}
       {...filterButtonProps}
     >
-      <InteractionStateLayer />
       <AggregateKeyVisual token={token} />
     </KeyButton>
   );
 }
 
 const KeyButton = styled(UnstyledButton)`
-  padding: 0 ${p => p.theme.space['2xs']} 0 ${p => p.theme.space.xs};
   height: 100%;
-  border-left: 1px solid transparent;
-  border-right: 1px solid transparent;
-  border-radius: ${p => p.theme.radius['2xs']} 0 0 ${p => p.theme.radius['2xs']};
-
-  :focus {
-    background-color: ${p => p.theme.colors.gray100};
-    border-right: 1px solid ${p => p.theme.tokens.border.secondary};
-    border-left: 1px solid ${p => p.theme.tokens.border.secondary};
-  }
+  color: inherit;
 `;
 
 const UnfocusedText = styled('span')`
@@ -142,13 +131,9 @@ const UnfocusedText = styled('span')`
 `;
 
 const KeyEditing = styled('div')`
-  padding: 0 ${p => p.theme.space['2xs']} 0 ${p => p.theme.space.xs};
   max-width: 100%;
   display: flex;
   align-items: center;
-
-  border-left: 1px solid transparent;
-  border-right: 1px solid transparent;
 
   :focus-within {
     ${Parameters} {
