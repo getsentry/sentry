@@ -264,7 +264,7 @@ const StyledStreamGroupTable = styled(Table, {
   ${p =>
     p.border !== 'full' &&
     css`
-      border-width: ${p.border === 'top' ? '1px 0 0' : '0'};
+      border-width: ${p.border === 'top' ? `${p.theme.border.md} 0 0` : '0'};
       border-radius: 0;
     `}
 `;

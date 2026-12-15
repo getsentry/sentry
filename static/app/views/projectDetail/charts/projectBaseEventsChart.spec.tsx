@@ -3,6 +3,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import type {PageFilters} from 'sentry/types/core';
 
 import {ProjectBaseEventsChart} from './projectBaseEventsChart';
@@ -48,12 +49,12 @@ describe('ProjectBaseEventsChart', () => {
   });
 
   it('renders the title and help tooltip', async () => {
+    PageFiltersStore.onInitializeUrlState(baseSelection, false);
     render(
       <ProjectBaseEventsChart
         api={api}
         organization={organization}
         location={location}
-        selection={baseSelection}
         title="Daily Errors"
         help="Errors per day"
         yAxis="count()"
@@ -70,12 +71,12 @@ describe('ProjectBaseEventsChart', () => {
   });
 
   it('does not render a help tooltip without help text', async () => {
+    PageFiltersStore.onInitializeUrlState(baseSelection, false);
     render(
       <ProjectBaseEventsChart
         api={api}
         organization={organization}
         location={location}
-        selection={baseSelection}
         title="Daily Errors"
         yAxis="count()"
         query=""
@@ -91,16 +92,19 @@ describe('ProjectBaseEventsChart', () => {
 
   it('fetches the total count on mount with the selection and query', async () => {
     const onTotalValuesChange = jest.fn();
+    PageFiltersStore.onInitializeUrlState(
+      {
+        projects: [3],
+        environments: ['dev', 'staging'],
+        datetime: {period: '7d', start: null, end: null, utc: false},
+      },
+      false
+    );
     render(
       <ProjectBaseEventsChart
         api={api}
         organization={organization}
         location={location}
-        selection={{
-          projects: [3],
-          environments: ['dev', 'staging'],
-          datetime: {period: '7d', start: null, end: null, utc: false},
-        }}
         title="Test Chart"
         yAxis="count()"
         query="transaction.duration:>100"
@@ -132,12 +136,12 @@ describe('ProjectBaseEventsChart', () => {
     });
     const onTotalValuesChange = jest.fn();
 
+    PageFiltersStore.onInitializeUrlState(baseSelection, false);
     render(
       <ProjectBaseEventsChart
         api={api}
         organization={organization}
         location={location}
-        selection={baseSelection}
         title="Test Chart"
         yAxis="count()"
         query=""
@@ -199,12 +203,12 @@ describe('ProjectBaseEventsChart', () => {
     're-fetches once when $name changes',
     async ({initialSelection, changedSelection}) => {
       const onTotalValuesChange = jest.fn();
-      const {rerender} = render(
+      PageFiltersStore.onInitializeUrlState(initialSelection, false);
+      render(
         <ProjectBaseEventsChart
           api={api}
           organization={organization}
           location={location}
-          selection={initialSelection}
           title="Test Chart"
           yAxis="count()"
           query=""
@@ -214,18 +218,7 @@ describe('ProjectBaseEventsChart', () => {
       );
       await waitFor(() => expect(onTotalValuesChange).toHaveBeenCalledTimes(1));
 
-      rerender(
-        <ProjectBaseEventsChart
-          api={api}
-          organization={organization}
-          location={location}
-          selection={changedSelection}
-          title="Test Chart"
-          yAxis="count()"
-          query=""
-          onTotalValuesChange={onTotalValuesChange}
-        />
-      );
+      act(() => PageFiltersStore.onInitializeUrlState(changedSelection, false));
 
       await waitFor(() => expect(onTotalValuesChange).toHaveBeenCalledTimes(2));
       expect(eventsMetaMock).toHaveBeenCalledTimes(2);
@@ -234,12 +227,12 @@ describe('ProjectBaseEventsChart', () => {
 
   it('re-fetches when the query changes', async () => {
     const onTotalValuesChange = jest.fn();
+    PageFiltersStore.onInitializeUrlState(baseSelection, false);
     const {rerender} = render(
       <ProjectBaseEventsChart
         api={api}
         organization={organization}
         location={location}
-        selection={baseSelection}
         title="Test Chart"
         yAxis="count()"
         query=""
@@ -254,7 +247,6 @@ describe('ProjectBaseEventsChart', () => {
         api={api}
         organization={organization}
         location={location}
-        selection={baseSelection}
         title="Test Chart"
         yAxis="count()"
         query="level:error"
@@ -271,12 +263,12 @@ describe('ProjectBaseEventsChart', () => {
 
   it('does not re-fetch when date identity or display props change', async () => {
     const onTotalValuesChange = jest.fn();
+    PageFiltersStore.onInitializeUrlState(absoluteSelection, false);
     const {rerender} = render(
       <ProjectBaseEventsChart
         api={api}
         organization={organization}
         location={location}
-        selection={absoluteSelection}
         title="Test Chart"
         yAxis="count()"
         query=""
@@ -287,12 +279,9 @@ describe('ProjectBaseEventsChart', () => {
     await waitFor(() => expect(onTotalValuesChange).toHaveBeenCalledTimes(1));
 
     // A new selection object with equal values
-    rerender(
-      <ProjectBaseEventsChart
-        api={api}
-        organization={organization}
-        location={location}
-        selection={{
+    act(() =>
+      PageFiltersStore.onInitializeUrlState(
+        {
           projects: [1, 2],
           environments: ['prod'],
           datetime: {
@@ -301,7 +290,15 @@ describe('ProjectBaseEventsChart', () => {
             end: new Date(2021, 0, 28, 23, 59, 59),
             utc: false,
           },
-        }}
+        },
+        false
+      )
+    );
+    rerender(
+      <ProjectBaseEventsChart
+        api={api}
+        organization={organization}
+        location={location}
         title="Changed title"
         help="Changed help"
         yAxis="count_unique(user)"
@@ -318,12 +315,12 @@ describe('ProjectBaseEventsChart', () => {
 
   it('does not re-fetch when dates or utc change while a period is set', async () => {
     const onTotalValuesChange = jest.fn();
-    const {rerender} = render(
+    PageFiltersStore.onInitializeUrlState(baseSelection, false);
+    render(
       <ProjectBaseEventsChart
         api={api}
         organization={organization}
         location={location}
-        selection={baseSelection}
         title="Test Chart"
         yAxis="count()"
         query=""
@@ -334,12 +331,9 @@ describe('ProjectBaseEventsChart', () => {
     await waitFor(() => expect(onTotalValuesChange).toHaveBeenCalledTimes(1));
 
     // The request only sends statsPeriod when a period is set
-    rerender(
-      <ProjectBaseEventsChart
-        api={api}
-        organization={organization}
-        location={location}
-        selection={{
+    act(() =>
+      PageFiltersStore.onInitializeUrlState(
+        {
           projects: [1, 2],
           environments: ['prod'],
           datetime: {
@@ -348,12 +342,9 @@ describe('ProjectBaseEventsChart', () => {
             end: new Date(2021, 0, 28, 23, 59, 59),
             utc: true,
           },
-        }}
-        title="Test Chart"
-        yAxis="count()"
-        query=""
-        onTotalValuesChange={onTotalValuesChange}
-      />
+        },
+        false
+      )
     );
 
     await waitFor(() => expect(eventsStatsMock).toHaveBeenCalledTimes(2));
@@ -363,12 +354,12 @@ describe('ProjectBaseEventsChart', () => {
   it('reports a re-fetched total to the latest onTotalValuesChange', async () => {
     const firstCallback = jest.fn();
     const secondCallback = jest.fn();
+    PageFiltersStore.onInitializeUrlState(baseSelection, false);
     const {rerender} = render(
       <ProjectBaseEventsChart
         api={api}
         organization={organization}
         location={location}
-        selection={baseSelection}
         title="Test Chart"
         yAxis="count()"
         query=""
@@ -382,12 +373,14 @@ describe('ProjectBaseEventsChart', () => {
       url: `/organizations/${organization.slug}/events-meta/`,
       body: {count: 7},
     });
+    act(() =>
+      PageFiltersStore.onInitializeUrlState({...baseSelection, projects: [3]}, false)
+    );
     rerender(
       <ProjectBaseEventsChart
         api={api}
         organization={organization}
         location={location}
-        selection={{...baseSelection, projects: [3]}}
         title="Test Chart"
         yAxis="count()"
         query=""
@@ -416,12 +409,12 @@ describe('ProjectBaseEventsChart', () => {
     });
     const onTotalValuesChange = jest.fn();
 
-    const {rerender} = render(
+    PageFiltersStore.onInitializeUrlState(baseSelection, false);
+    render(
       <ProjectBaseEventsChart
         api={api}
         organization={organization}
         location={location}
-        selection={baseSelection}
         title="Test Chart"
         yAxis="count()"
         query=""
@@ -429,17 +422,8 @@ describe('ProjectBaseEventsChart', () => {
       />,
       {organization}
     );
-    rerender(
-      <ProjectBaseEventsChart
-        api={api}
-        organization={organization}
-        location={location}
-        selection={{...baseSelection, projects: [3]}}
-        title="Test Chart"
-        yAxis="count()"
-        query=""
-        onTotalValuesChange={onTotalValuesChange}
-      />
+    act(() =>
+      PageFiltersStore.onInitializeUrlState({...baseSelection, projects: [3]}, false)
     );
     await waitFor(() => expect(onTotalValuesChange).toHaveBeenCalledWith(5));
 

@@ -863,8 +863,9 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
                 actor=self.user,
             )
             assert audit_entries.count() == 2
-            assert audit_entries[0].target_object == detector_workflows[0].id
-            assert audit_entries[1].target_object == detector_workflows[1].id
+            assert {entry.target_object for entry in audit_entries} == {
+                dw.id for dw in detector_workflows
+            }
 
     @override_settings(SEER_API_SHARED_SECRET=AGENT_TOKEN_SECRET)
     def test_agent_token_advertises_org_write_for_all_projects_workflow(self) -> None:
@@ -1291,7 +1292,7 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
             )
 
         assert "config" in response.data
-        assert "detection_type" in str(response.data["config"])
+        assert "`detectionType` is required" in str(response.data["config"])
 
         # Verify config was not updated
         self.detector.refresh_from_db()

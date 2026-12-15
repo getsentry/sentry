@@ -1,6 +1,2 @@
-import type {ComponentProps} from 'react';
-
-import {Chip} from '@sentry/scraps/chip';
-
-export {Chip};
-export type ChipProps = ComponentProps<typeof Chip>;
+// A property, operator, and value pill with an optional dismiss button.
+export {Chip, type ChipProps} from '@sentry/scraps/chip';

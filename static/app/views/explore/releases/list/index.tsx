@@ -1,5 +1,4 @@
 import {Fragment, useCallback, useEffect, useMemo} from 'react';
-import {forceCheck} from 'react-lazyload';
 import {keepPreviousData, useQuery} from '@tanstack/react-query';
 import {
   createSerializer,
@@ -281,19 +280,6 @@ function ReleasesListInnerPage() {
   });
 
   const releases = data?.json;
-
-  useEffect(() => {
-    /**
-     * Manually trigger checking for elements in viewport.
-     * Helpful when LazyLoad components enter the viewport without resize or scroll events,
-     * https://github.com/twobin/react-lazyload#forcecheck
-     *
-     * HealthStatsCharts are being rendered only when they are scrolled into viewport.
-     * This is how we re-check them without scrolling once releases change.
-     */
-    forceCheck();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [releases]);
 
   const selectedProjects = useSelectedProjectsForLLMContext();
 

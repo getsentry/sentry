@@ -37,6 +37,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import (
@@ -160,6 +161,7 @@ def _build_user_response(
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
@@ -374,6 +376,11 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         # Some SDKs put messages on the agent span instead of its generation spans.
         agent_filter = "gen_ai.operation.type:agent"
         conversation_filter = build_escaped_term_filter("gen_ai.conversation.id", conversation_ids)
+        # The first_if/last_if/min_if/max_if columns order by `timestamp`, which has
+        # whole-second precision but is in the table's sort key, so it is cheap to read.
+        # Ordering by `precise.start_ts` would read the attributes map instead. Agent calls
+        # are usually more than a second apart. Spans in the same second tie, and come back
+        # in any order.
         results = Spans.run_table_query(
             params=snuba_params,
             query_string=f"{conversation_filter} {operation_filter}",

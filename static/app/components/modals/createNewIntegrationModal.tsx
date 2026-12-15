@@ -9,11 +9,11 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {
   platformEventLinkMap,
   PlatformEvents,
 } from 'sentry/utils/analytics/integrations/platformAnalyticsEvents';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getSentryAppTemplates} from 'sentry/views/settings/organizationDeveloperSettings/creationTemplates';
 
@@ -32,9 +32,7 @@ export function CreateNewIntegrationModal({
   return (
     <Fragment>
       <Header>
-        <Heading as="h3" size="xl">
-          {t('Choose Integration Type')}
-        </Heading>
+        <Heading as="h4">{t('Choose Integration Type')}</Heading>
       </Header>
       <Body>
         <Alert.Container>
@@ -46,7 +44,7 @@ export function CreateNewIntegrationModal({
                   <Link
                     to={`/settings/${organization.slug}/mcp-cli/`}
                     onClick={() => {
-                      trackIntegrationAnalytics(PlatformEvents.MCP_CLI_HINT, {
+                      trackAnalytics(PlatformEvents.MCP_CLI_HINT, {
                         organization,
                         view: analyticsView,
                       });
@@ -70,7 +68,7 @@ export function CreateNewIntegrationModal({
                       <ExternalLink
                         href={platformEventLinkMap[PlatformEvents.INTERNAL_DOCS]}
                         onClick={() => {
-                          trackIntegrationAnalytics(PlatformEvents.INTERNAL_DOCS, {
+                          trackAnalytics(PlatformEvents.INTERNAL_DOCS, {
                             organization,
                             view: analyticsView,
                           });
@@ -87,7 +85,7 @@ export function CreateNewIntegrationModal({
                     size="sm"
                     to={`${baseUrl}new-internal/`}
                     onClick={() => {
-                      trackIntegrationAnalytics(PlatformEvents.CHOSE_INTERNAL, {
+                      trackAnalytics(PlatformEvents.CHOSE_INTERNAL, {
                         organization,
                         view: analyticsView,
                       });
@@ -108,7 +106,7 @@ export function CreateNewIntegrationModal({
                       <ExternalLink
                         href={platformEventLinkMap[PlatformEvents.PUBLIC_DOCS]}
                         onClick={() => {
-                          trackIntegrationAnalytics(PlatformEvents.PUBLIC_DOCS, {
+                          trackAnalytics(PlatformEvents.PUBLIC_DOCS, {
                             organization,
                             view: analyticsView,
                           });
@@ -125,7 +123,7 @@ export function CreateNewIntegrationModal({
                     size="sm"
                     to={`${baseUrl}new-public/`}
                     onClick={() => {
-                      trackIntegrationAnalytics(PlatformEvents.CHOSE_PUBLIC, {
+                      trackAnalytics(PlatformEvents.CHOSE_PUBLIC, {
                         organization,
                         view: analyticsView,
                       });
@@ -159,7 +157,7 @@ export function CreateNewIntegrationModal({
                           size="sm"
                           to={`${baseUrl}new-internal/?template=${template.slug}&referrer=new_integration_modal`}
                           onClick={() => {
-                            trackIntegrationAnalytics(PlatformEvents.CHOSE_INTERNAL, {
+                            trackAnalytics(PlatformEvents.CHOSE_INTERNAL, {
                               organization,
                               view: analyticsView,
                             });

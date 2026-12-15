@@ -410,7 +410,7 @@ function BreadcrumbIcon({type}: {type?: BreadcrumbType}) {
 
 const BreadcrumbLevel = styled('div')<{level: BreadcrumbLevelType}>`
   margin: 0 ${p => p.theme.space.md};
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   font-size: ${p => p.theme.font.size.sm};
   border: 0;
   background: none;

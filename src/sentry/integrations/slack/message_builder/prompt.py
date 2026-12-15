@@ -1,10 +1,10 @@
-import orjson
+import meteorjson as orjson
 
 from sentry.integrations.slack.message_builder.types import SlackBody
 
 from .base.block import BlockSlackMessageBuilder
 
-LINK_IDENTITY_MESSAGE = "Link with Slack to preview charts."
+LINK_IDENTITY_MESSAGE = "Link your Slack identity to Sentry to preview Sentry links."
 
 
 class SlackPromptLinkMessageBuilder(BlockSlackMessageBuilder):

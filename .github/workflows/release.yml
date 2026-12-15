@@ -64,7 +64,7 @@ jobs:
           version: '0.13.7'
           enable-cache: false
       - name: Prepare release
-        uses: getsentry/craft@2e29b0819113d334c15da3d8cac2138cb9dc111a # 3.9.0
+        uses: getsentry/craft@55be80b84ffba8188a7bd3aea165c5805d3e1c81 # 3.19.0
         env:
           GITHUB_TOKEN: ${{ steps.token.outputs.token }}
         with:

@@ -1,6 +1,5 @@
 import {useMemo} from 'react';
 import {queryOptions, useQueries} from '@tanstack/react-query';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {apiFetch, type ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -148,7 +147,7 @@ export function useErrorsTableQuery(
 
   const {results: queryResults, data: rawData} = useQueries({
     queries: filteredWidget.queries.map(query => {
-      const modifiedQuery = cloneDeep(query);
+      const modifiedQuery = structuredClone(query);
 
       if (
         modifiedQuery.aggregates.length &&

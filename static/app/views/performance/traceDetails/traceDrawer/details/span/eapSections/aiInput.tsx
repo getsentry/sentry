@@ -24,9 +24,8 @@ import {
   getCodeModeInput,
   isCodeModeNode,
 } from 'sentry/views/insights/pages/agents/utils/codeMode';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 
 import {tryParsePythonDict} from './aiContentDetection';
@@ -90,11 +89,10 @@ export function AIInputSection({
   }
 
   return (
-    <FoldSection
+    <TraceDrawerSection
       key={node.id}
-      sectionKey={SectionKey.AI_INPUT}
+      sectionKey="ai-input"
       title={t('Input')}
-      disableCollapsePersistence
       initialCollapse={initialCollapse}
     >
       {messages && messages.length > 0 ? (
@@ -123,7 +121,7 @@ export function AIInputSection({
           {embeddingsInput.toString()}
         </TraceDrawerComponents.MultilineText>
       ) : null}
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }
 

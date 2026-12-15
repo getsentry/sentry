@@ -10,7 +10,7 @@ from django.core.management.base import CommandError
 from django.db import DatabaseError
 
 from sentry.models.orgauthtoken import OrgAuthToken
-from sentry.security.exposed_tokens import TokenResult, revoke_exposed_tokens
+from sentry.security.exposed_tokens import ExposedToken, TokenResult, revoke_exposed_tokens
 from sentry.security.models.exposedtokenrevocation import (
     REFERENCE_MAX_LENGTH,
     ExposedTokenNotificationStatus,
@@ -122,9 +122,9 @@ class RevokeExposedTokensCommandTest(TestCase):
 
     def test_failure_mid_run_raises_without_tokens(self) -> None:
         def fail_on_second(
-            tokens: list[str], *, reference: str, source: str | None, dry_run: bool
+            tokens: list[ExposedToken], *, reference: str, source: str | None, dry_run: bool
         ) -> list[TokenResult]:
-            if tokens != [self.plaintext]:
+            if tokens != [ExposedToken.from_plaintext(self.plaintext)]:
                 # Database errors can quote the values they failed on.
                 raise DatabaseError(f"Key (token)=({tokens[0]}) already exists")
             return revoke_exposed_tokens(
@@ -158,3 +158,37 @@ class RevokeExposedTokensCommandTest(TestCase):
         output = self.run_command("--file", self.path)
 
         assert "Total: 1 unique token(s)." in output
+
+    def write_hashes(self, content: str) -> str:
+        hashes_file = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False)
+        hashes_file.write(content)
+        hashes_file.close()
+        self.addCleanup(os.unlink, hashes_file.name)
+        return hashes_file.name
+
+    def test_hashes_file_revokes_without_plaintext(self) -> None:
+        digest = hash_token(self.plaintext)
+        path = self.write_hashes(f"sntrys_ {digest}\n\nsntrys_ {digest}\n")
+
+        dry_run = self.run_command("--hashes-file", path)
+        assert "Total: 1 unique token(s)." in dry_run
+        assert OrgAuthToken.objects.get(id=self.token.id).date_deactivated is None
+
+        output = self.run_command("--hashes-file", path, "--execute")
+        assert "Sent 1 notice(s)." in output
+        assert OrgAuthToken.objects.get(id=self.token.id).date_deactivated is not None
+        assert ExposedTokenRevocation.objects.get().token_hash == digest
+
+    def test_malformed_hashes_file_names_the_line_and_changes_nothing(self) -> None:
+        path = self.write_hashes(f"sntrys_ {hash_token(self.plaintext)}\n{self.plaintext}\n")
+
+        with pytest.raises(CommandError) as excinfo:
+            self.run_command("--hashes-file", path, "--execute")
+
+        assert str(excinfo.value).startswith("Line 2 of --hashes-file:")
+        assert self.plaintext not in str(excinfo.value)
+        assert OrgAuthToken.objects.get(id=self.token.id).date_deactivated is None
+
+    def test_file_and_hashes_file_are_exclusive(self) -> None:
+        with pytest.raises(CommandError):
+            self.run_command("--file", self.path, "--hashes-file", self.path)

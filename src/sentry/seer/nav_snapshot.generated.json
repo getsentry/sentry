@@ -249,10 +249,7 @@
     },
     {
       "crumbs": "Settings → Organization → Service Accounts",
-      "path": "/settings/service-accounts/",
-      "when": {
-        "flag": "service-accounts"
-      }
+      "path": "/settings/service-accounts/"
     },
     {
       "crumbs": "Settings → Organization → Security & Privacy",
@@ -874,6 +871,8 @@
       "Next.js Overview",
       "Node.js Runtime Metrics",
       "Outbound API Requests",
+      "Project Health",
+      "Projects Overview",
       "Queries",
       "Query Details",
       "Queue Summary",

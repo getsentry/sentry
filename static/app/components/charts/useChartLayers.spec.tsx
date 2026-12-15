@@ -171,9 +171,11 @@ describe('useChartLayers', () => {
 
     function renderAnnotationsHook({
       countRows,
+      dataset = DiscoverDatasets.SPANS,
       organization: hookOrganization = annotationsOrganization,
     }: {
       countRows: Array<Partial<typeof countRow>>;
+      dataset?: DiscoverDatasets;
       organization?: Organization;
     }) {
       releasesRequest = MockApiClient.addMockResponse({
@@ -191,12 +193,7 @@ describe('useChartLayers', () => {
 
       return renderHookWithProviders(
         () =>
-          useChartLayers({
-            dataset: DiscoverDatasets.SPANS,
-            interval: '1h',
-            plottables: [],
-            source: 'explore',
-          }),
+          useChartLayers({dataset, interval: '1h', plottables: [], source: 'explore'}),
         {organization: hookOrganization}
       );
     }
@@ -218,6 +215,21 @@ describe('useChartLayers', () => {
       expect(releasesRequest).not.toHaveBeenCalled();
       expect(annotationsRequest).not.toHaveBeenCalled();
       expect(result.current.layerControl).toBeUndefined();
+    });
+
+    it('draws errors-scoped annotations on errors charts', async () => {
+      const {result} = renderAnnotationsHook({
+        countRows: [countRow],
+        dataset: DiscoverDatasets.ERRORS,
+      });
+
+      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      expect(statsRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({scope: ['errors', 'global']}),
+        })
+      );
     });
 
     it('counts only releases when no annotation type flag is on', async () => {
@@ -277,38 +289,28 @@ describe('useChartLayers', () => {
       expect(result.current.pinnedAnnotations).toBeUndefined();
     });
 
-    it('offers confidence but no annotations on logs charts', async () => {
-      const logsOrganization = OrganizationFixture({
-        ...annotationsOrganization,
-        features: [
-          ...annotationsOrganization.features,
-          'data-browsing-time-series-confidence',
-        ],
-      });
+    it.each([
+      [DiscoverDatasets.OURLOGS, 'logs'],
+      [DiscoverDatasets.TRACEMETRICS, 'tracemetrics'],
+    ])('counts annotations in the %s chart scope', async (dataset, scope) => {
       statsRequest = MockApiClient.addMockResponse({
         url: `/organizations/${annotationsOrganization.slug}/timeseries-annotations/stats/`,
-        body: [{...countRow, pinned: [change]}],
+        body: [countRow],
       });
 
       const {result} = renderHookWithProviders(
         () =>
-          useChartLayers({
-            dataset: DiscoverDatasets.OURLOGS,
-            interval: '1h',
-            plottables: [],
-            source: 'explore',
-          }),
-        {organization: logsOrganization}
+          useChartLayers({dataset, interval: '1h', plottables: [], source: 'explore'}),
+        {organization: annotationsOrganization}
       );
 
-      await waitFor(() =>
-        expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
-          'confidence',
-        ])
+      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      expect(statsRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({scope: [scope, 'global']}),
+        })
       );
-      expect(result.current.annotationCounts).toBeUndefined();
-      expect(result.current.pinnedAnnotations).toBeUndefined();
-      expect(statsRequest).not.toHaveBeenCalled();
     });
   });
 

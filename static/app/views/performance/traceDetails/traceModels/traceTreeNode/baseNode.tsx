@@ -3,8 +3,8 @@ import type {Theme} from '@emotion/react';
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
 import type {Level, Measurement} from 'sentry/types/event';
 import type {Organization} from 'sentry/types/organization';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import {getAttributeValue} from 'sentry/utils/fields/getAttributeValue';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 import type {TraceMetaQueryResults} from 'sentry/views/performance/traceDetails/traceApi/useTraceMeta';
 import {isEAPSpanNode} from 'sentry/views/performance/traceDetails/traceGuards';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
@@ -537,6 +537,18 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
     return this.findParent(
       (p): p is EapSpanNode => isEAPSpanNode(p) && p.value.is_transaction
     );
+  }
+
+  /**
+   * Sets the expanded state without updating `tree.list`, for bulk changes
+   * followed by one `tree.rebuild()`. Returns whether the state changed.
+   */
+  setExpanded(expanding: boolean): boolean {
+    if (expanding === this.expanded) {
+      return false;
+    }
+    this.expanded = expanding;
+    return true;
   }
 
   expand(expanding: boolean, tree: TraceTree): boolean {

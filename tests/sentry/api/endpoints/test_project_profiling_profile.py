@@ -6,6 +6,7 @@ from django.urls import reverse
 
 from sentry.models.profilechunkattachment import ProfileChunkAttachment
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.options import override_options
 
 PROFILING_FEATURES = {"organizations:profiling": True}
 
@@ -19,6 +20,24 @@ class ProjectProfilingProfileTest(APITestCase):
     def test_feature_flag_disabled(self) -> None:
         response = self.get_response(self.project.organization.slug, self.project.id, str(uuid4()))
         assert response.status_code == 404
+
+    def test_telemetry_read_token(self) -> None:
+        # Without the profiling feature the endpoint 404s, so a 404 means the token got past
+        # the permission check.
+        token = self.create_user_auth_token(user=self.user, scope_list=["telemetry:read"])
+        response = self.client.get(
+            reverse(self.endpoint, args=(self.organization.slug, self.project.slug, uuid4().hex)),
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+        assert response.status_code == 404
+
+    def test_token_without_telemetry_or_project_scope(self) -> None:
+        token = self.create_user_auth_token(user=self.user, scope_list=["event:read"])
+        response = self.client.get(
+            reverse(self.endpoint, args=(self.organization.slug, self.project.slug, uuid4().hex)),
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+        assert response.status_code == 403
 
 
 class ProjectProfilingChunkAttachmentTest(APITestCase):
@@ -121,3 +140,28 @@ class ProjectProfilingChunkAttachmentTest(APITestCase):
         with self.feature(self.features):
             response = self.client.get(self.get_url(), {"download": "1"})
         assert response.status_code == 403
+
+    def test_attachment_read_token_can_access(self) -> None:
+        token = self.create_user_auth_token(user=self.user, scope_list=["attachment:read"])
+        with self.feature(self.features):
+            response = self.client.get(self.get_url(), HTTP_AUTHORIZATION=f"Bearer {token.token}")
+        assert response.status_code == 200, response.content
+
+    def test_attachment_read_token_cannot_access_for_higher_attachments_role(self) -> None:
+        self.organization.update_option("sentry:attachments_role", "owner")
+        member = self.create_user()
+        self.create_member(
+            user=member, organization=self.organization, role="member", teams=[self.team]
+        )
+        token = self.create_user_auth_token(user=member, scope_list=["attachment:read"])
+        with self.feature(self.features):
+            response = self.client.get(self.get_url(), HTTP_AUTHORIZATION=f"Bearer {token.token}")
+        assert response.status_code == 403, response.content
+
+    @override_options({"auth.deprecated-scope-translation.enabled": False})
+    def test_project_read_token_cannot_access(self) -> None:
+        # This endpoint is private, so it only accepts attachment:read.
+        token = self.create_user_auth_token(user=self.user, scope_list=["project:read"])
+        with self.feature(self.features):
+            response = self.client.get(self.get_url(), HTTP_AUTHORIZATION=f"Bearer {token.token}")
+        assert response.status_code == 403, response.content

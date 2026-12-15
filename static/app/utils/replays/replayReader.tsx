@@ -3,11 +3,11 @@ import type {eventWithTime} from '@sentry/rrweb';
 import memoize from 'lodash/memoize';
 import {duration, type Duration} from 'moment-timezone';
 
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {defined} from 'sentry/utils/defined';
 import type {FeedbackEvent} from 'sentry/utils/feedback/types';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {clamp} from 'sentry/utils/number/clamp';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import type {Extraction} from './extractDomNodes';
 import {extractDomNodes} from './extractDomNodes';

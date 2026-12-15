@@ -104,7 +104,7 @@ export function PolicyRow({
           <Header>
             {curPolicy.slug === policy.slug ? (
               <Flex justify="between" align="center">
-                <h5>{curPolicy.name}</h5>
+                <Heading as="h4">{curPolicy.name}</Heading>
                 <Button size="sm" onClick={showPolicy}>
                   {t('Download')}
                 </Button>
@@ -248,7 +248,7 @@ const PolicyFrame = styled('iframe')`
   height: 300px;
   width: 100%;
   border: 1px solid ${p => p.theme.tokens.border.secondary};
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   margin-bottom: ${p => p.theme.space.md};
 `;
 

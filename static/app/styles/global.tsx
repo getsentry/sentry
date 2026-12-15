@@ -162,6 +162,8 @@ const styles = (theme: Theme, darkTheme: Theme) => css`
   }
 
   body {
+    --legacy-table-bg: ${theme.tokens.background.primary};
+
     .sentry-error-embed-wrapper {
       z-index: ${theme.zIndex.sentryErrorEmbed};
     }
@@ -171,7 +173,7 @@ const styles = (theme: Theme, darkTheme: Theme) => css`
     }
 
     color: ${theme.tokens.content.primary};
-    background: ${theme.tokens.background.primary};
+    background: ${theme.tokens.background.secondary};
   }
 
   ${
@@ -179,12 +181,12 @@ const styles = (theme: Theme, darkTheme: Theme) => css`
     css`
       /*this updates styles set by base.less to match our theme*/
       body.theme-dark {
-        background: ${theme.tokens.background.primary};
+        background: ${theme.tokens.background.secondary};
         color: ${theme.tokens.content.primary};
       }
       body.theme-system {
         @media (prefers-color-scheme: dark) {
-          background: ${theme.tokens.background.primary};
+          background: ${theme.tokens.background.secondary};
           color: ${theme.tokens.content.primary};
         }
       }
@@ -201,8 +203,8 @@ const styles = (theme: Theme, darkTheme: Theme) => css`
   [data-color-scheme] body.theme-dark,
   [data-color-scheme] body.theme-system {
     background: var(
-      --scraps-background-primary,
-      ${resolveTheme(theme).tokens.background.primary}
+      --scraps-background-secondary,
+      ${resolveTheme(theme).tokens.background.secondary}
     );
     color: var(--scraps-content-primary, ${resolveTheme(theme).tokens.content.primary});
   }
