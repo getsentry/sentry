@@ -11,11 +11,10 @@ from rest_framework.fields import CharField
 from rest_framework.serializers import Serializer
 from scm import actions as scm_actions
 from scm.errors import ResourceNotFound, SCMCodedError
-from scm.helpers import iter_all_pages
 from scm.types import (
     GetRepositoryByNameProtocol,
     GitRepository,
-    ListRepositoriesProtocol,
+    ListAllRepositoriesProtocol,
     ListRepositoryWebhooksProtocol,
     SearchRepositoriesProtocol,
 )
@@ -30,6 +29,7 @@ from sentry.integrations.base import (
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.repository import RpcRepository, repository_service
+from sentry.integrations.source_code_management.constants import SYNC_DEADLINE_SECONDS
 from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
@@ -100,6 +100,9 @@ metadata = IntegrationMetadata(
 )
 # see https://developer.atlassian.com/bitbucket/api/2/reference/meta/authentication#scopes-bbc
 scopes = ("issue:write", "pullrequest", "webhook", "repository")
+
+# Leave time for requests still running and for the sync's work after the listing.
+REPOSITORY_LIST_TIME_LIMIT_SECONDS = SYNC_DEADLINE_SECONDS - 2 * 60
 
 MAX_SEARCH_RESULTS = 100
 
@@ -175,27 +178,21 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
     def _list_repositories(
         self, page_number_limit: int | None, raise_on_page_limit: bool
     ) -> list[RepositoryInfo]:
-        """The workspace's repositories, up to the same page limit as the Bitbucket client."""
         max_pages = BitbucketApiClient.page_number_limit
         if page_number_limit is not None:
             max_pages = max(1, min(page_number_limit, max_pages))
-
-        repos: list[RepositoryInfo] = []
         try:
             scm = new_installation(self.organization_id, self.model.id, referrer="repository-list")
-            assert isinstance(scm, ListRepositoriesProtocol)
-            pages = iter_all_pages(
-                lambda pagination: scm_actions.list_repositories(scm, pagination),
-                per_page=BitbucketApiClient.page_size,
-            )
-            for page_number, page in enumerate(pages, start=1):
-                repos.extend(_repository_info(repo) for repo in page["data"])
-                if page_number == max_pages:
-                    if raise_on_page_limit and page["meta"]["next_cursor"]:
-                        raise ApiPaginationTruncated(repos)
-                    break
+            assert isinstance(scm, ListAllRepositoriesProtocol)
+            listing = scm_actions.list_all_repositories(
+                scm, max_pages, REPOSITORY_LIST_TIME_LIMIT_SECONDS
+            )["data"]
         except SCMCodedError as e:
             raise to_api_error(e) from e
+
+        repos = [_repository_info(repo) for repo in listing["repositories"]]
+        if raise_on_page_limit and listing["truncated"]:
+            raise ApiPaginationTruncated(repos)
         return repos
 
     def has_repo_access(self, repo: RpcRepository) -> bool:
