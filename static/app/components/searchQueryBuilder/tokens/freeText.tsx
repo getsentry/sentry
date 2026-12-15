@@ -411,13 +411,17 @@ function SearchQueryBuilderInputInternal({
     enabled: showSuggestions,
     filterValue,
   });
-  const {items: sortedFilteredItems, isLoading: isLoadingFilterKeys} =
-    useSortedFilterKeyItems({
-      enabled: showSuggestions,
-      filterValue,
-      inputValue,
-      includeSuggestions: true,
-    });
+  const {
+    items: sortedFilteredItems,
+    isLoading: isLoadingFilterKeys,
+    hiddenTags,
+  } = useSortedFilterKeyItems({
+    enabled: showSuggestions,
+    filterValue,
+    inputValue,
+    includeSuggestions: true,
+    maxOptions,
+  });
 
   const humanizedEsqSuggestion = useHumanizedEsqSuggestion(filterKeys, inputValue);
 
@@ -893,6 +897,7 @@ function SearchQueryBuilderInputInternal({
               filterKeys,
               getSuggestedFilterKey,
               loadedItems: sortedFilteredItems,
+              hiddenTags,
             });
             const key = Object.hasOwn(filterKeys, filterKey)
               ? filterKeys[filterKey]
