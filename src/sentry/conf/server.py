@@ -853,6 +853,7 @@ SENTRY_SUBNET_SECRET = os.environ.get("SENTRY_SUBNET_SECRET", None)
 # We prefer using crontab, as the time for timedelta will reset on each deployment.
 TIMEDELTA_ALLOW_LIST = {
     "cadence-tick",
+    "outage-detector-detect",
     "deliver-from-outbox-control",
     "deliver-webhooks-control",
     "flush-buffers",
@@ -920,6 +921,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.deletions.tasks.scheduled",
     "sentry.deletions.tasks.seer",
     "sentry.demo_mode.tasks",
+    "sentry.outage_detector.detector_tasks",
     "sentry.dynamic_sampling.per_org.feature_cache",
     "sentry.dynamic_sampling.per_org.scheduler",
     "sentry.feedback.tasks.spam_shadow",
@@ -1092,6 +1094,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     },
     "flush-buffers": {
         "task": "buffer:sentry.tasks.process_buffer.process_pending",
+        "schedule": timedelta(seconds=10),
+    },
+    "outage-detector-detect": {
+        "task": "outage_detector:sentry.outage_detector.detector_tasks.detect_dependency_outages",
         "schedule": timedelta(seconds=10),
     },
     "flush-delayed-workflows": {

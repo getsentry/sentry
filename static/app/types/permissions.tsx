@@ -8,7 +8,9 @@ export type Permissions = {
   Release: PermissionValue;
   Team: PermissionValue;
   Alerts?: PermissionValue;
+  Attachment?: PermissionValue;
   Distribution?: PermissionValue;
+  Inbox?: PermissionValue;
   Seer?: PermissionValue;
   ServiceAccount?: PermissionValue;
   UserPreference?: PermissionValue;
