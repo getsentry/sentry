@@ -35,6 +35,10 @@ export type ExploreAnalyticsEventParameters = {
   'explore.chart_context.drawer_opened': DroppedDataAnalyticsContext & {
     focused: boolean;
     tab: string;
+    // Set when an annotations band chip or pinned marker opened the drawer
+    annotation_count?: number;
+    categories?: string[];
+    entry_point?: 'band' | 'marker';
   };
   'explore.chart_context.tab_selected': DroppedDataAnalyticsContext & {tab: string};
   'explore.confidence.layer_toggled': DroppedDataAnalyticsContext & {selected: boolean};
