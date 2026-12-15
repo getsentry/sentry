@@ -3,7 +3,7 @@ import {createContext, useContext} from 'react';
 import {useStore} from '@sentry/scraps/form';
 
 import type {Project} from 'sentry/types/project';
-import {useProjects} from 'sentry/utils/useProjects';
+import {useProjectById} from 'sentry/views/detectors/components/forms/common/useDetectorFormProject';
 import type {
   DetectorBaseValues,
   DetectorForm,
@@ -27,13 +27,5 @@ export function DetectorFormProjectProvider<T extends DetectorBaseValues>({
 }
 
 export function useDetectorFormProject(): Project {
-  const projectId = useContext(DetectorProjectIdContext);
-  const {projects} = useProjects();
-  const project = projects.find(candidate => candidate.id === projectId);
-  if (!project) {
-    throw new Error(
-      `useDetectorFormProject: no project found for projectId "${projectId}"`
-    );
-  }
-  return project;
+  return useProjectById(useContext(DetectorProjectIdContext));
 }

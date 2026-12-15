@@ -1,15 +1,14 @@
 import {useCallback, useState} from 'react';
 import {useDebouncedCallback} from '@tanstack/react-pacer';
-import {parseAsJson, useQueryState} from 'nuqs';
-import {z} from 'zod';
+import {useQueryState} from 'nuqs';
 
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {omit} from 'sentry/utils/object/omit';
+import {
+  parseAsDetectorDraft,
+  type DetectorDraftSchema,
+} from 'sentry/views/detectors/components/forms/common/detectorDraft';
 import {useDetectorFormContext} from 'sentry/views/detectors/components/forms/context';
-
-export type DetectorDraftSchema<TFormData> = z.ZodType<Partial<TFormData>>;
-
-const parseAsDetectorDraft = parseAsJson(z.record(z.string(), z.unknown()));
 
 export function useDetectorDraft<TFormData extends {name: string}>(
   schema: DetectorDraftSchema<TFormData> | undefined

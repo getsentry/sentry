@@ -120,25 +120,20 @@ function PriorityRow({
   const form = usePreprodDetectorForm();
   const thresholdType = usePreprodDetectorFormField('thresholdType');
   const isHigh = priority === DetectorPriorityLevel.HIGH;
-  const label = isHigh ? t('High priority') : t('Low priority');
-  const name = isHigh ? 'highThreshold' : 'lowThreshold';
-  const validateThresholds = (highThreshold: string) =>
-    getRequiredThresholdError({
-      highThreshold,
-      lowThreshold: form.getFieldValue('lowThreshold'),
-    });
 
   return (
     <form.AppField
-      name={name}
+      name={isHigh ? 'highThreshold' : 'lowThreshold'}
+      // At least one threshold is required. The rule lives on the high-priority field
+      // and re-runs when the low one changes. TanStack skips validating untouched
+      // fields, so write the mount-time result directly to show it up front.
       listeners={
         isHigh
           ? {
-              // Show the requirement immediately, and let either field's changes clear it.
-              onMount: ({fieldApi, value}) =>
+              onMount: ({fieldApi}) =>
                 fieldApi.setErrorMap({
                   ...fieldApi.state.meta.errorMap,
-                  onChange: validateThresholds(value),
+                  onChange: getRequiredThresholdError(form.state.values),
                 }),
             }
           : undefined
@@ -147,7 +142,7 @@ function PriorityRow({
         isHigh
           ? {
               onChangeListenTo: ['lowThreshold'],
-              onChange: ({value}) => validateThresholds(value),
+              onChange: () => getRequiredThresholdError(form.state.values),
             }
           : undefined
       }
@@ -156,7 +151,9 @@ function PriorityRow({
         <Flex align="center" gap="md">
           <PriorityDot priority={DETECTOR_PRIORITY_LEVEL_TO_PRIORITY_LEVEL[priority]} />
           <LayoutContainer width="120px">
-            <field.Meta.Label>{label}</field.Meta.Label>
+            <field.Meta.Label>
+              {isHigh ? t('High priority') : t('Low priority')}
+            </field.Meta.Label>
           </LayoutContainer>
           <LayoutContainer width="120px">
             <field.Input

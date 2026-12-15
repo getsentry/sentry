@@ -12,6 +12,10 @@ import {
   DeleteDetectorAction,
   DisableDetectorAction,
 } from 'sentry/views/detectors/components/details/common/actions';
+import {
+  getMonitorBuilderValues,
+  MonitorBuilderNode,
+} from 'sentry/views/detectors/components/forms/common/monitorBuilderLLMContext';
 import type {
   DetectorBaseValues,
   DetectorForm,
@@ -21,21 +25,16 @@ import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {useCanEditDetector} from 'sentry/views/detectors/utils/useCanEditDetector';
 
 import {DetectorFormBreadcrumbs} from './common/breadcrumbs';
-import {MonitorBuilderNode} from './common/monitorBuilderLLMContext';
 import {DetectorFormProjectProvider} from './common/useDetectorFormProject';
 
 export function EditDetectorLayout<T extends DetectorBaseValues>({
   children,
   detector,
   form,
-  extraFooterButton,
-  previewChart,
 }: {
   children: React.ReactNode;
   detector: Detector;
   form: DetectorForm<T>;
-  extraFooterButton?: React.ReactNode;
-  previewChart?: React.ReactNode;
 }) {
   const theme = useTheme();
   const organization = useOrganization();
@@ -56,13 +55,10 @@ export function EditDetectorLayout<T extends DetectorBaseValues>({
                 <MonitorFeedbackButton />
               </EditLayout.Actions>
             </Container>
-            {previewChart && (
-              <EditLayout.HeaderFields>{previewChart}</EditLayout.HeaderFields>
-            )}
           </EditLayout.Header>
 
-          <form.Subscribe selector={state => state.values}>
-            {values => <MonitorBuilderNode detector={detector} values={values} />}
+          <form.Subscribe selector={state => getMonitorBuilderValues(state.values)}>
+            {values => <MonitorBuilderNode detector={detector} unsavedValues={values} />}
           </form.Subscribe>
 
           <EditLayout.Body maxWidth={maxWidth}>{children}</EditLayout.Body>
@@ -70,10 +66,7 @@ export function EditDetectorLayout<T extends DetectorBaseValues>({
           <EditLayout.Footer maxWidth={maxWidth}>
             <DisableDetectorAction detector={detector} />
             <DeleteDetectorAction detector={detector} />
-            {extraFooterButton}
-            {(canEditDetector || extraFooterButton) && (
-              <Separator orientation="vertical" />
-            )}
+            {canEditDetector && <Separator orientation="vertical" />}
             <LinkButton
               variant="secondary"
               size="sm"

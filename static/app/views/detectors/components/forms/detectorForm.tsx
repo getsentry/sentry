@@ -4,7 +4,6 @@ import {useQueryStates} from 'nuqs';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {toast} from '@sentry/scraps/toast';
 
-import {getWorkflowEngineResponseErrorMessage} from 'sentry/components/workflowEngine/getWorkflowEngineResponseErrorMessage';
 import {t} from 'sentry/locale';
 import type {
   BaseDetectorUpdatePayload,
@@ -22,8 +21,9 @@ import {useCreateDetector, useUpdateDetector} from 'sentry/views/detectors/hooks
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {hasDetectorWriteAccess} from 'sentry/views/detectors/utils/permissions';
 
+import type {DetectorDraftSchema} from './common/detectorDraft';
 import {getDetectorAnalyticsPayload} from './common/getDetectorAnalyticsPayload';
-import {useDetectorDraft, type DetectorDraftSchema} from './scraps/common/detectorDraft';
+import {useDetectorDraft} from './scraps/common/detectorDraft';
 
 export interface DetectorBaseValues {
   description: string | null;
@@ -31,7 +31,6 @@ export interface DetectorBaseValues {
   owner: string;
   projectId: string;
   workflowIds: string[];
-  environment?: string;
   query?: string;
 }
 
@@ -43,12 +42,10 @@ interface DetectorFormOptions<T> {
 function useDetectorForm<T extends DetectorBaseValues>({
   defaultValues,
   submit,
-  errorMessage,
   onChange,
   onSubmitInvalid,
 }: {
   defaultValues: T;
-  errorMessage: string;
   submit: (value: T) => Promise<void>;
   onChange?: (values: T, previous: T) => void;
   onSubmitInvalid?: () => void;
@@ -64,12 +61,10 @@ function useDetectorForm<T extends DetectorBaseValues>({
       try {
         await submit(value);
       } catch (error) {
-        let message: string | undefined;
+        // The mutation hooks toast the error; map field errors onto the form.
         if (error instanceof RequestError) {
           setFieldErrors(formApi, requestErrorToFieldErrors(error, formApi.state.values));
-          message = getWorkflowEngineResponseErrorMessage(error.responseJSON);
         }
-        toast.error(message ?? errorMessage);
       }
     },
   });
@@ -127,8 +122,7 @@ export function useNewDetectorForm<T extends DetectorBaseValues>({
   const organization = useOrganization();
   const navigate = useNavigate();
   const {projects} = useProjects();
-  const [{project: urlProjectIds, environment: urlEnvironments}] =
-    useQueryStates(pageFilterParsers);
+  const [{project: urlProjectIds}] = useQueryStates(pageFilterParsers);
   const {initialValues: draft, onChange} = useDetectorDraft(draftSchema);
   const {mutateAsync: createDetector} = useCreateDetector();
 
@@ -156,12 +150,6 @@ export function useNewDetectorForm<T extends DetectorBaseValues>({
     ),
     projectId,
   };
-  if ('environment' in defaultValues) {
-    initialValues.environment =
-      draft?.environment ??
-      (defaultValues.projectId ? defaultValues.environment : urlEnvironments[0]) ??
-      '';
-  }
 
   function trackInvalid() {
     trackAnalytics('monitor.created', {
@@ -174,7 +162,6 @@ export function useNewDetectorForm<T extends DetectorBaseValues>({
   return useDetectorForm({
     ...options,
     defaultValues: initialValues,
-    errorMessage: t('Unable to create monitor'),
     onChange,
     onSubmitInvalid: trackInvalid,
     submit: async values => {
@@ -203,11 +190,10 @@ export function useEditDetectorForm<T extends DetectorBaseValues>({
 }: DetectorFormOptions<T> & {detector: Detector}) {
   const organization = useOrganization();
   const navigate = useNavigate();
-  const {mutateAsync: updateDetector} = useUpdateDetector({showErrorToast: false});
+  const {mutateAsync: updateDetector} = useUpdateDetector();
 
   return useDetectorForm({
     ...options,
-    errorMessage: t('Unable to update monitor'),
     submit: async values => {
       const result = await updateDetector({
         detectorId: detector.id,

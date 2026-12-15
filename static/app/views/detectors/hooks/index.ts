@@ -136,7 +136,7 @@ export function useCreateDetector<T extends Detector = Detector>() {
   const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
 
-  return useMutation<T, void, BaseDetectorUpdatePayload>({
+  return useMutation<T, Error, BaseDetectorUpdatePayload>({
     mutationFn: data =>
       api.requestPromise(
         getApiUrl(
@@ -148,12 +148,17 @@ export function useCreateDetector<T extends Detector = Detector>() {
     onSuccess: _ => {
       invalidateDetectorQueries(queryClient, org);
     },
+    onError: error => {
+      toast.error(
+        (error instanceof RequestError
+          ? getWorkflowEngineResponseErrorMessage(error.responseJSON)
+          : undefined) ?? t('Unable to create monitor')
+      );
+    },
   });
 }
 
-export function useUpdateDetector<T extends Detector = Detector>({
-  showErrorToast = true,
-}: {showErrorToast?: boolean} = {}) {
+export function useUpdateDetector<T extends Detector = Detector>() {
   const org = useOrganization();
   const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
@@ -178,13 +183,11 @@ export function useUpdateDetector<T extends Detector = Detector>({
       });
     },
     onError: error => {
-      if (showErrorToast) {
-        toast.error(
-          (error instanceof RequestError
-            ? getWorkflowEngineResponseErrorMessage(error.responseJSON)
-            : undefined) ?? t('Unable to update monitor')
-        );
-      }
+      toast.error(
+        (error instanceof RequestError
+          ? getWorkflowEngineResponseErrorMessage(error.responseJSON)
+          : undefined) ?? t('Unable to update monitor')
+      );
     },
   });
 }
