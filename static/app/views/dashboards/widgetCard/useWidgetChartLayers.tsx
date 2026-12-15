@@ -1,5 +1,9 @@
 import {useCallback, useState} from 'react';
 
+import {
+  useAnnotationClick,
+  useAnnotationLayer,
+} from 'sentry/components/charts/annotations/useAnnotationLayer';
 import type {
   ChartLayer,
   ChartLayersControlProps,
@@ -13,6 +17,14 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {WidgetType, type Widget} from 'sentry/views/dashboards/types';
 
 const RELEASES_LAYER = 'releases';
+const CONFIDENCE_LAYER = 'confidence';
+
+// Only sampled, extrapolated datasets have low-confidence data points.
+const CONFIDENCE_WIDGET_TYPES = new Set<WidgetType>([
+  WidgetType.SPANS,
+  WidgetType.LOGS,
+  WidgetType.TRACEMETRICS,
+]);
 
 // Only these widget datasets map to an Outcomes category on the backend
 // (DATASET_TO_CATEGORY in data_annotations.py). Everything else gets no band.
@@ -40,29 +52,35 @@ export function useWidgetChartLayers({
 }: UseWidgetChartLayersParams) {
   const organization = useOrganization();
   const [isReleasesLayerOn, setIsReleasesLayerOn] = useState(true);
-  const [isDroppedDataLayerOn, setIsDroppedDataLayerOn] = useState(true);
+  const [isConfidenceLayerOn, setIsConfidenceLayerOn] = useState(true);
 
-  // The band reflects the page filters, not this widget's own projects/query, so
-  // it won't follow a fullscreen zoom. Parameterize useDroppedData for per-widget
-  // scope before GA.
+  // The bands reflect the page filters, not this widget's own projects/query, so
+  // they won't follow a fullscreen zoom. Parameterize useDroppedData for
+  // per-widget scope before GA.
   const droppedDataDataset = widget.widgetType
     ? WIDGET_TYPE_TO_DROPPED_DATA_DATASET[widget.widgetType]
     : undefined;
   const dataset = droppedDataDataset ?? DiscoverDatasets.SPANS;
+  const annotations = useAnnotationLayer({
+    dataset,
+    interval: interval ?? '',
+    enabled: enabled && defined(droppedDataDataset),
+    hidden,
+  });
   const droppedData = useDroppedDataLayer(
-    {
-      dataset,
-      interval: interval ?? '',
-    },
+    {dataset, interval: interval ?? ''},
     {
       source: 'dashboards',
+      annotationKinds: annotations.annotationKinds,
       enabled:
         enabled &&
         defined(droppedDataDataset) &&
         organization.features.includes('dashboards-data-fidelity-annotations'),
-      hidden: hidden || !isDroppedDataLayerOn,
+      hidden,
+      showAnnotationTabs: annotations.isEnabled,
     }
   );
+  const onAnnotationClick = useAnnotationClick(droppedData.openContextDrawer);
 
   // Stable so the memoized VisualizationWidget doesn't re-render on every pass.
   const onLayerChange = useCallback(
@@ -70,9 +88,9 @@ export function useWidgetChartLayers({
       if (value === RELEASES_LAYER) {
         setIsReleasesLayerOn(selected);
         trackAnalytics('releases.bubbles_legend', {organization, selected});
-      } else {
-        setIsDroppedDataLayerOn(selected);
-        trackAnalytics('explore.dropped_data.layer_toggled', {
+      } else if (value === CONFIDENCE_LAYER) {
+        setIsConfidenceLayerOn(selected);
+        trackAnalytics('explore.confidence.layer_toggled', {
           organization,
           dataset,
           source: 'dashboards',
@@ -83,19 +101,27 @@ export function useWidgetChartLayers({
     [organization, dataset]
   );
 
-  const supportsReleases = widget.widgetType !== WidgetType.PREPROD_APP_SIZE;
-  const droppedDataLayers = hidden
-    ? []
-    : (droppedData.layerControl?.layers ?? []).map(layer => ({
-        ...layer,
-        selected: layer.selected && isDroppedDataLayerOn,
-      }));
+  // Releases are drawn in the annotations band when it's shown.
+  const supportsReleases =
+    widget.widgetType !== WidgetType.PREPROD_APP_SIZE && !annotations.isEnabled;
+  const supportsConfidence =
+    defined(widget.widgetType) &&
+    CONFIDENCE_WIDGET_TYPES.has(widget.widgetType) &&
+    organization.features.includes('data-browsing-time-series-confidence');
   const layers: ChartLayer[] = enabled
     ? [
         ...(supportsReleases
           ? [{value: RELEASES_LAYER, label: t('Releases'), selected: isReleasesLayerOn}]
           : []),
-        ...droppedDataLayers,
+        ...(supportsConfidence
+          ? [
+              {
+                value: CONFIDENCE_LAYER,
+                label: t('Confidence'),
+                selected: isConfidenceLayerOn,
+              },
+            ]
+          : []),
       ]
     : [];
 
@@ -104,7 +130,11 @@ export function useWidgetChartLayers({
 
   return {
     showReleases: supportsReleases && isReleasesLayerOn,
+    showConfidence: enabled && supportsConfidence && isConfidenceLayerOn,
     droppedData,
+    annotationCounts: annotations.annotationCounts,
+    pinnedAnnotations: annotations.pinnedAnnotations,
+    onAnnotationClick: annotations.isEnabled ? onAnnotationClick : undefined,
     layerControl,
   };
 }

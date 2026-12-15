@@ -6,7 +6,7 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypedDict, cast, overload
 
-import orjson
+import meteorjson as orjson
 from django.contrib.postgres.fields.array import ArrayField
 from django.db import IntegrityError, models, router
 from django.db.models import Case, Exists, F, Func, OuterRef, Q, QuerySet, Sum, When
@@ -594,7 +594,7 @@ class Release(Model):
                 release = cls.objects.filter(
                     organization_id=project.organization_id,
                     version__in=[version, project_version],
-                ).first()
+                ).first()  # noqa: S035
                 if release is None:
                     metric_tags["cache_hit"] = "false"
                     metric_tags[DATA_ACCESS_TAG] = DataAccessTagValues.DB_READ.value

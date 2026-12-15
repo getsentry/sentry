@@ -1,6 +1,5 @@
 import {useEffect, useRef} from 'react';
 import styled from '@emotion/styled';
-import classNames from 'classnames';
 
 type Props = {
   onChangeEnd: (event: React.ChangeEvent<HTMLInputElement>) => void;
@@ -30,7 +29,7 @@ function TimePickerImpl({
   useSyncUnfocusedValue(endRef, end);
 
   return (
-    <div className={classNames(className, 'rdrDateDisplay')}>
+    <div className={[className, 'rdrDateDisplay'].filter(Boolean).join(' ')}>
       <div>
         <Input
           ref={startRef}

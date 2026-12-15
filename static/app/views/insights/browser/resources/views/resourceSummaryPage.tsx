@@ -1,7 +1,5 @@
 import {PlatformizedResourceSummaryPage} from './platformizedSummaryPage';
 
-function PageWithProviders() {
+export default function PageWithProviders() {
   return <PlatformizedResourceSummaryPage />;
 }
-
-export default PageWithProviders;

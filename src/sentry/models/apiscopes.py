@@ -38,7 +38,18 @@ class ApiScopes(Sequence[str]):
 
     alerts = (("alerts:read"), ("alerts:write"))
 
+    attachment = (("attachment:read"), ("attachment:write"))
+
     dashboard = (("dashboard:read"), ("dashboard:write"))
+
+    membership = (
+        ("membership:read"),
+        ("membership:write"),
+        ("membership:admin"),
+        ("membership:invite"),
+    )
+
+    replay = (("replay:read"), ("replay:write"))
 
     saved_query = (("saved_query:read"), ("saved_query:write"))
 
@@ -54,7 +65,10 @@ class ApiScopes(Sequence[str]):
             + self.__class__.org
             + self.__class__.member
             + self.__class__.alerts
+            + self.__class__.attachment
             + self.__class__.dashboard
+            + self.__class__.membership
+            + self.__class__.replay
             + self.__class__.saved_query
             + self.__class__.seer
             + self.__class__.user_preference

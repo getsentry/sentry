@@ -1,8 +1,8 @@
-import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
+import {Fragment, useCallback, useEffect, useState} from 'react';
 import {closestCorners, DndContext} from '@dnd-kit/core';
 import {css, Global, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {AnimatePresence} from 'framer-motion';
+import {AnimatePresence} from 'motion/react';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {Container, Flex} from '@sentry/scraps/layout';
@@ -64,24 +64,24 @@ export function WidgetBuilderV2({
 
   const [translate, setTranslate] = useState(DEFAULT_WIDGET_DRAG_POSITIONING);
 
-  const navigationElementRef = useRef<HTMLDivElement>(null);
+  const {ref: measureNavigation, ...dimensions} = useDimensions();
+  // The navigation always has a size once it's on the page (a sidebar, or a
+  // top bar on mobile), so a measurement means it was found.
+  const hasNavigation = dimensions.width > 0 || dimensions.height > 0;
 
+  // The navigation lives outside this tree, so find it and measure it directly
   useEffect(() => {
-    if (navigationElementRef.current) {
+    const navigationElement = document.querySelector<HTMLDivElement>(
+      '[data-navigation-component="navigation-layout"]'
+    );
+    if (!navigationElement) {
       return;
     }
 
-    const navigationElement = document.querySelector(
-      '[data-navigation-component="navigation-layout"]'
-    );
-    if (navigationElement) {
-      navigationElementRef.current = navigationElement as HTMLDivElement;
-    }
-  }, []);
+    return measureNavigation(navigationElement);
+  }, [measureNavigation]);
 
   const {contentTop} = useTopOffset();
-
-  const dimensions = useDimensions({elementRef: navigationElementRef});
 
   const handleDragEnd = ({over}: any) => {
     setTranslate(snapPreviewToCorners(over));
@@ -142,19 +142,10 @@ export function WidgetBuilderV2({
               data-test-id="widget-builder-container"
               left={{zero: '0', 'screen:md': 'auto'}}
               style={
-                // oxlint-disable-next-line react/refs
-                navigationElementRef.current
+                hasNavigation
                   ? isMediumScreen
-                    ? {
-                        left: 0,
-                        top: contentTop,
-                        willChange: 'top',
-                      }
-                    : {
-                        left: `${dimensions.width ?? 0}px`,
-                        top: contentTop,
-                        willChange: 'left',
-                      }
+                    ? {left: 0, top: contentTop, willChange: 'top'}
+                    : {left: `${dimensions.width}px`, top: contentTop, willChange: 'left'}
                   : undefined
               }
             >
@@ -184,7 +175,14 @@ export function WidgetBuilderV2({
                     onDragMove={handleDragMove}
                     collisionDetection={closestCorners}
                   >
-                    <Flex justify="center" align="center" width="100%" height="100%">
+                    <Flex
+                      justify="center"
+                      align="center"
+                      width="100%"
+                      minWidth="0"
+                      height="100%"
+                      padding="0 xl"
+                    >
                       <WidgetPreviewContainer
                         dashboardFilters={dashboardFilters}
                         dashboard={dashboard}

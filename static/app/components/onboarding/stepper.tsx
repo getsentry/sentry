@@ -1,5 +1,5 @@
 import styled from '@emotion/styled';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 const StepperContainer = styled('div')`
   display: flex;
@@ -45,11 +45,7 @@ export function Stepper({currentStepIndex, numSteps, onClick}: Props) {
             {currentStepIndex === i && (
               <StepperTransitionIndicator
                 layout
-                transition={{
-                  type: 'spring',
-                  stiffness: 175,
-                  damping: 18,
-                }}
+                transition={{type: 'spring', stiffness: 175, damping: 18}}
                 initial={false}
                 layoutId="animation"
               />

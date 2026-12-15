@@ -5,7 +5,7 @@ import logging
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, TypedDict, cast
+from typing import Any, Literal, TypedDict
 from urllib.parse import urlparse
 
 from django.db.models import Prefetch
@@ -30,8 +30,8 @@ from sentry.integrations.slack.spec import SlackMessagingSpec
 from sentry.integrations.slack.unfurl.types import Handler, UnfurlableUrl, UnfurledUrl
 from sentry.models.apikey import ApiKey
 from sentry.models.dashboard_widget import (
+    DISPLAY_TYPE_CONFIG,
     DashboardWidget,
-    DashboardWidgetDisplayTypes,
     DashboardWidgetQuery,
     DashboardWidgetTypes,
 )
@@ -59,16 +59,6 @@ DEFAULT_PERIOD = "24h"
 TOP_N = 5
 
 DASHBOARDS_CHART_SIZE: ChartSize = {"width": 1200, "height": 400}
-
-# Display types where a timeseries chart makes sense. Other display types
-# (table, big number, text, etc.) are not supported for unfurl yet.
-_TIMESERIES_DISPLAY_TYPES = frozenset(
-    {
-        DashboardWidgetDisplayTypes.LINE_CHART,
-        DashboardWidgetDisplayTypes.AREA_CHART,
-        DashboardWidgetDisplayTypes.BAR_CHART,
-    }
-)
 
 
 _UnfurlEndpoint = Literal["events-timeseries", "issues-timeseries"]
@@ -130,7 +120,7 @@ def _unfurl_dashboards(
     unfurls = {}
 
     for link in links:
-        args = cast(DashboardsUnfurlArgs, link.args)
+        args = link.args
         org_slug = args["org_slug"]
         org = orgs_by_slug.get(org_slug)
 
@@ -147,7 +137,11 @@ def _unfurl_dashboards(
         if config is None:
             continue
 
-        if widget.display_type not in _TIMESERIES_DISPLAY_TYPES:
+        # Other display types (table, big number, text, etc.) are not supported
+        # for unfurl yet. Saved widgets can still have a removed display type,
+        # such as world_map, which has no config.
+        display_type_config = DISPLAY_TYPE_CONFIG.get(widget.display_type)
+        if display_type_config is None or not display_type_config.needs_interval:
             continue
 
         per_query_params = build_widget_timeseries_params(widget, args["query"])

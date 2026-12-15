@@ -16,9 +16,7 @@ export function legacyLocationDescriptorToTo(path: LocationDescriptor): To {
 
   let query = path.query ? {...path.query} : undefined;
 
-  const to: To = {
-    pathname: path.pathname,
-  };
+  const to: To = {pathname: path.pathname};
 
   // XXX(epurkhiser): In react router 3 it was possible to include the search
   // query parameters in te pathname field of a LocationDescriptor. You can no
@@ -70,7 +68,8 @@ export function legacyLocationDescriptorToTo(path: LocationDescriptor): To {
     to.search = path.search;
   }
   if (query) {
-    to.search = `?${qs.stringify(query)}`;
+    const search = qs.stringify(query);
+    to.search = search ? `?${search}` : '';
   }
 
   // XXX(epurkhiser): We ignore the location state param

@@ -1,6 +1,8 @@
 import type {RangeTuple} from 'fuse.js/basic';
 import {mat3, vec2} from 'gl-matrix';
 
+import {makeCanvasMock, makeContextMock} from 'sentry-test/profiling/utils';
+
 import {findRangeBinarySearch, Rect} from 'sentry/utils/profiling/speedscope';
 
 import {
@@ -25,50 +27,54 @@ describe('makeProjectionMatrix', () => {
 describe('getContext', () => {
   it('throws if it cannot retrieve context', () => {
     expect(() =>
-      // @ts-expect-error partial canvas mock
-      getContext({getContext: jest.fn().mockImplementationOnce(() => null)}, 'webgl')
+      getContext(
+        makeCanvasMock({getContext: jest.fn().mockImplementationOnce(() => null)}),
+        'webgl'
+      )
     ).toThrow();
     expect(() =>
-      // @ts-expect-error partial canvas mock
-      getContext({getContext: jest.fn().mockImplementationOnce(() => null)}, '2d')
+      getContext(
+        makeCanvasMock({getContext: jest.fn().mockImplementationOnce(() => null)}),
+        '2d'
+      )
     ).toThrow();
   });
 
   it('returns ctx', () => {
     const ctx = {};
     expect(
-      // @ts-expect-error partial canvas mock
-      getContext({getContext: jest.fn().mockImplementationOnce(() => ctx)}, 'webgl')
+      getContext(
+        makeCanvasMock({getContext: jest.fn().mockImplementationOnce(() => ctx)}),
+        'webgl'
+      )
     ).toBe(ctx);
   });
 });
 
 describe('createProgram', () => {
   it('throws if it fails to create a program', () => {
-    const ctx: Partial<WebGLRenderingContext> = {
+    const ctx = makeContextMock({
       createProgram: jest.fn().mockImplementation(() => {
         return null;
       }),
-    };
+    });
 
-    // @ts-expect-error this is a partial mock
     expect(() => createProgram(ctx, {}, {})).toThrow('Could not create program');
   });
   it('attaches both shaders and links program', () => {
     const program = {};
-    const ctx: Partial<WebGLRenderingContext> = {
+    const ctx = makeContextMock({
       createProgram: jest.fn().mockImplementation(() => {
         return program;
       }),
       getProgramParameter: jest.fn().mockImplementation(() => program),
       linkProgram: jest.fn(),
       attachShader: jest.fn(),
-    };
+    });
 
     const vertexShader = {};
     const fragmentShader = {};
 
-    // @ts-expect-error this is a partial mock
     createProgram(ctx, vertexShader, fragmentShader);
 
     expect(ctx.createProgram).toHaveBeenCalled();
@@ -78,7 +84,7 @@ describe('createProgram', () => {
   });
   it('deletes the program if compiling fails', () => {
     const program = {};
-    const ctx: Partial<WebGLRenderingContext> = {
+    const ctx = makeContextMock({
       createProgram: jest.fn().mockImplementation(() => {
         return program;
       }),
@@ -86,12 +92,11 @@ describe('createProgram', () => {
       getProgramParameter: jest.fn().mockImplementation(() => 0),
       linkProgram: jest.fn(),
       attachShader: jest.fn(),
-    };
+    });
 
     const vertexShader = {};
     const fragmentShader = {};
 
-    // @ts-expect-error this is a partial mock
     expect(() => createProgram(ctx, vertexShader, fragmentShader)).toThrow();
 
     expect(ctx.createProgram).toHaveBeenCalled();
@@ -104,33 +109,32 @@ describe('createProgram', () => {
 });
 
 describe('createShader', () => {
-  it('fails to create', () => {
-    const ctx: Partial<WebGLRenderingContext> = {
-      createShader: jest.fn().mockImplementationOnce(() => null),
-    };
+  const VERTEX_SHADER: WebGLRenderingContext['VERTEX_SHADER'] = 35633;
 
-    const type = 0;
-    // @ts-expect-error this is a partial mock
+  it('fails to create', () => {
+    const ctx = makeContextMock({
+      createShader: jest.fn().mockImplementationOnce(() => null),
+    });
+
+    const type = VERTEX_SHADER;
     expect(() => createShader(ctx, type, '')).toThrow();
     expect(ctx.createShader).toHaveBeenLastCalledWith(type);
   });
 
   it('successfully compiles', () => {
     const shader: WebGLShader = {};
-    const type = 0;
+    const type = VERTEX_SHADER;
     const shaderSource = 'vec4(1.0, 0.0, 0.0, 1.0)';
 
-    const ctx: Partial<WebGLRenderingContext> = {
+    const ctx = makeContextMock({
       createShader: jest.fn().mockImplementation(() => shader),
       shaderSource: jest.fn(),
       compileShader: jest.fn(),
       getShaderParameter: jest.fn().mockImplementation(() => 1),
       COMPILE_STATUS: 1 as any,
-    };
+    });
 
-    // @ts-expect-error this is a partial mock
     expect(() => createShader(ctx, type, shaderSource)).not.toThrow();
-    // @ts-expect-error this is a partial mock
     expect(createShader(ctx, type, shaderSource)).toBe(shader);
     expect(ctx.shaderSource).toHaveBeenLastCalledWith(shader, shaderSource);
     expect(ctx.getShaderParameter).toHaveBeenLastCalledWith(shader, ctx.COMPILE_STATUS);
@@ -138,21 +142,20 @@ describe('createShader', () => {
 
   it('deletes shader if compilation fails', () => {
     const shader: WebGLShader = {};
-    const type = 0;
+    const type = VERTEX_SHADER;
     const shaderSource = 'vec4(1.0, 0.0, 0.0, 1.0)';
 
-    const ctx: Partial<WebGLRenderingContext> = {
+    const ctx = makeContextMock({
       createShader: jest.fn().mockImplementation(() => shader),
       shaderSource: jest.fn(),
       compileShader: jest.fn(),
       getShaderParameter: jest.fn().mockImplementation(() => 0),
       deleteShader: jest.fn(),
       COMPILE_STATUS: 0 as any,
-    };
+    });
 
-    // @ts-expect-error this is a partial mock
     expect(() => createShader(ctx, type, shaderSource)).toThrow(
-      'Failed to compile 0 shader'
+      'Failed to compile 35633 shader'
     );
   });
 });
@@ -367,12 +370,7 @@ describe('computeHighlightedBounds', () => {
       text: '-[UIScrollView _smoothScrollDisplayLink:]',
       args: {
         bounds: [28, 35],
-        trim: {
-          text: '-[UIScrollView…playLink:]',
-          start: 14,
-          end: 31,
-          length: 17,
-        },
+        trim: {text: '-[UIScrollView…playLink:]', start: 14, end: 31, length: 17},
       },
       expected: [14, 19], // ...play
     },

@@ -6,6 +6,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SCM_STEP_CONTENT_WIDTH} from 'sentry/components/onboarding/consts';
+import {RepoAccessHint} from 'sentry/components/repositories/repoAccessHint';
 import {t} from 'sentry/locale';
 import type {Integration, Repository} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -238,6 +239,7 @@ export function ScmIntegrationConnect({
             onChange={handleIntegrationSelect}
           />
         </Flex>
+        <RepoAccessHint />
       </Stack>
     );
   }
@@ -259,7 +261,10 @@ export function ScmIntegrationConnect({
           </Fragment>
         }
       >
-        {repoSelector}
+        <Stack gap="xs" width="100%">
+          {repoSelector}
+          <RepoAccessHint />
+        </Stack>
       </ScmPickerSection>
     </Stack>
   );

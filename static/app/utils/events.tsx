@@ -78,10 +78,7 @@ export function getTitle(event: Event | BaseGroup | GroupTombstoneHelper | Simpl
   switch (type) {
     case EventOrGroupType.ERROR: {
       if (customTitle && customTitle !== '<unlabeled event>') {
-        return {
-          title: customTitle,
-          subtitle: culprit,
-        };
+        return {title: customTitle, subtitle: culprit};
       }
 
       return {
@@ -100,23 +97,14 @@ export function getTitle(event: Event | BaseGroup | GroupTombstoneHelper | Simpl
         subtitle: metadata.uri ?? '',
       };
     case EventOrGroupType.DEFAULT:
-      return {
-        title: customTitle ?? title,
-        subtitle: '',
-      };
+      return {title: customTitle ?? title, subtitle: ''};
     case EventOrGroupType.TRANSACTION:
     case EventOrGroupType.GENERIC: {
       const isIssue = !isTombstone(event) && defined(event.issueCategory);
-      return {
-        title: customTitle ?? title,
-        subtitle: isIssue ? culprit : '',
-      };
+      return {title: customTitle ?? title, subtitle: isIssue ? culprit : ''};
     }
     default:
-      return {
-        title: customTitle ?? title,
-        subtitle: '',
-      };
+      return {title: customTitle ?? title, subtitle: ''};
   }
 }
 
@@ -258,13 +246,8 @@ function getExceptionEntries(event: Event) {
 function getAllFrames(event: Event, inAppOnly: boolean): Frame[] {
   const exceptions = getEntriesWithFrames(event);
   const frames = exceptions
-    // @ts-expect-error TS(2322): Type 'Thread[] | ExceptionValue[]' is not assignab... Remove this comment to see the full error message
-    .flatMap(withStacktrace => withStacktrace.data.values ?? [])
-    .flatMap(
-      // @ts-expect-error TS(2345): Argument of type '(withStacktrace: ExceptionValue ... Remove this comment to see the full error message
-      (withStacktrace: ExceptionValue | Thread) =>
-        withStacktrace?.stacktrace?.frames ?? []
-    );
+    .flatMap<ExceptionValue | Thread>(withStacktrace => withStacktrace.data.values ?? [])
+    .flatMap(withStacktrace => withStacktrace?.stacktrace?.frames ?? []);
   return inAppOnly ? frames.filter(frame => frame.inApp) : frames;
 }
 
@@ -274,7 +257,7 @@ function getAllFrames(event: Event, inAppOnly: boolean): Frame[] {
 function getEntriesWithFrames(event: Event) {
   return (event.entries?.filter(
     entry => entry.type === EntryType.EXCEPTION || entry.type === EntryType.THREADS
-  ) || []) as EntryException[] | EntryThreads[];
+  ) || []) as Array<EntryException | EntryThreads>;
 }
 
 function getNumberOfStackFrames(event: Event) {

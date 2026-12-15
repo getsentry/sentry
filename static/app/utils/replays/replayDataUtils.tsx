@@ -1,18 +1,12 @@
-import invariant from 'invariant';
 import isPlainObject from 'lodash/isPlainObject';
 import {duration} from 'moment-timezone';
 
 import {deviceNameMapper} from 'sentry/components/deviceName';
+import type {HydratedReplayRecord, ReplayRecord} from 'sentry/types/replay';
 import {isValidDate} from 'sentry/utils/date/isValidDate';
 import {getMinMax} from 'sentry/utils/getMinMax';
-import type {
-  HydratedReplayRecord,
-  ReplayRecord,
-} from 'sentry/views/explore/replays/types';
 
-const defaultValues = {
-  has_viewed: false,
-};
+const defaultValues = {has_viewed: false};
 
 function mapUser(user: any): ReplayRecord['tags'] {
   return Object.fromEntries(
@@ -73,9 +67,13 @@ export function mapResponseToReplayRecord(apiResponse: any): ReplayRecord {
   );
 
   const startedAt = new Date(apiResponse.started_at);
-  invariant(isValidDate(startedAt), 'replay.started_at is invalid');
+  if (!isValidDate(startedAt)) {
+    throw new Error('replay.started_at is invalid');
+  }
   const finishedAt = new Date(apiResponse.finished_at);
-  invariant(isValidDate(finishedAt), 'replay.finished_at is invalid');
+  if (!isValidDate(finishedAt)) {
+    throw new Error('replay.finished_at is invalid');
+  }
   return {
     ...defaultValues,
     ...apiResponse,

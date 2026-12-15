@@ -3,23 +3,26 @@ from unittest.mock import MagicMock, patch
 
 from django.utils import timezone
 
+from sentry.issues.action_log.types import GroupActionType, ImpactAssessmentAction
 from sentry.models.activity import Activity, ActivityIntegration
 from sentry.models.group import Group
 from sentry.models.groupassignee import GroupAssignee
 from sentry.seer.models.run import SeerAgentRun, SeerRun, SeerRunType
 from sentry.seer.smart_assignment.models import SEER_FEATURE_ID, SmartAssignmentScore
 from sentry.seer.smart_assignment.scoring import record_prediction
-from sentry.seer.smart_assignment.trigger import trigger_smart_assignment
+from sentry.seer.smart_assignment.trigger import (
+    trigger_smart_assignment,
+    trigger_smart_assignment_for_impact,
+)
 from sentry.testutils.cases import TestCase
 from sentry.types.activity import ActivityType
 
 CLIENT_PATH = "sentry.seer.smart_assignment.trigger.SeerAgentClient"
 SCORING_METRICS_PATH = "sentry.seer.smart_assignment.scoring.metrics"
 
-RUN_FLAG = "organizations:seer-smart-assignment-run"
 SEER_ADDED = "organizations:seer-added"
 SEAT_BASED_SEER = "organizations:seat-based-seer-enabled"
-RUN_FEATURES = [RUN_FLAG, SEER_ADDED]
+RUN_FEATURES = [SEER_ADDED]
 
 SEER_START_ACTIVITY_TYPES = (
     ActivityType.SEER_RCA_STARTED,
@@ -82,6 +85,14 @@ class TriggerSmartAssignmentTest(TestCase):
             group=self.group, type=activity_type.value, user_id=user_id, data=data or {}
         )
 
+    def _impact(self, score: float | None) -> ImpactAssessmentAction:
+        return ImpactAssessmentAction(
+            score=score,
+            description="Users cannot check out.",
+            citations=[],
+            source_event_id="a" * 32,
+        )
+
     def _seer_started(self) -> Activity:
         return self._activity(ActivityType.SEER_RCA_STARTED)
 
@@ -134,28 +145,45 @@ class TriggerSmartAssignmentTest(TestCase):
         assert "actual_assignee_user_id" not in mirrors[0].extras
 
     @patch(CLIENT_PATH)
-    def test_flag_disabled_is_noop(self, mock_client_cls: MagicMock) -> None:
-        with self.feature(SEER_ADDED):
+    def test_dispatch_runs_classic_tools_by_default(self, mock_client_cls: MagicMock) -> None:
+        self._wire_client(mock_client_cls)
+        with self.feature(RUN_FEATURES):
             trigger_smart_assignment(
                 self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
             )
-        assert self._mirrors() == []
-        mock_client_cls.return_value.start_feature_run.assert_not_called()
+
+        run_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
+        assert run_kwargs["agent_run_options"] == {"enable_code_mode_tools": "off"}
+        assert self._mirrors()[0].extras["code_mode"] is False
+
+    @patch(CLIENT_PATH)
+    def test_sampled_dispatch_runs_code_mode_and_records_it(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        self._wire_client(mock_client_cls)
+        with (
+            self.feature(RUN_FEATURES),
+            self.options({"seer.smart_assignment.code_mode_sample_rate": 1.0}),
+        ):
+            trigger_smart_assignment(
+                self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
+            )
+
+        run_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
+        assert run_kwargs["agent_run_options"] == {"enable_code_mode_tools": "only"}
+        assert self._mirrors()[0].extras["code_mode"] is True
 
     @patch(CLIENT_PATH)
     def test_no_seer_customer_flag_is_noop(self, mock_client_cls: MagicMock) -> None:
         self._wire_client(mock_client_cls)
-        with self.feature(RUN_FLAG):
-            trigger_smart_assignment(
-                self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
-            )
+        trigger_smart_assignment(self.group, ActivityType.SEER_RCA_STARTED, self._seer_started())
         assert self._mirrors() == []
         mock_client_cls.return_value.start_feature_run.assert_not_called()
 
     @patch(CLIENT_PATH)
     def test_dispatches_with_seat_based_seer(self, mock_client_cls: MagicMock) -> None:
         self._wire_client(mock_client_cls)
-        with self.feature([RUN_FLAG, SEAT_BASED_SEER]):
+        with self.feature(SEAT_BASED_SEER):
             trigger_smart_assignment(
                 self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
             )
@@ -171,37 +199,43 @@ class TriggerSmartAssignmentTest(TestCase):
         mock_client_cls.return_value.start_feature_run.assert_not_called()
 
     @patch(CLIENT_PATH)
-    def test_assignment_dispatches_and_records_user(self, mock_client_cls: MagicMock) -> None:
+    def test_assignment_does_not_dispatch(self, mock_client_cls: MagicMock) -> None:
         self._wire_client(mock_client_cls)
         assignee = self.create_user()
         GroupAssignee.objects.create(
             group=self.group, project=self.group.project, user_id=assignee.id
         )
-        with (
-            self.feature(RUN_FEATURES),
-            self.options({"seer.smart_assignment.eval_sample_rate": 1.0}),
-        ):
+        with self.feature(RUN_FEATURES):
             trigger_smart_assignment(
                 self.group, ActivityType.ASSIGNED, self._assigned_activity(assignee.id)
             )
 
-        mirrors = self._mirrors()
-        assert len(mirrors) == 1
-        extras = mirrors[0].extras
-        assert extras["trigger"] == ActivityType.ASSIGNED.name
+        assert self._mirrors() == []
+        mock_client_cls.return_value.start_feature_run.assert_not_called()
+
+    @patch(CLIENT_PATH)
+    def test_assignment_records_user(self, mock_client_cls: MagicMock) -> None:
+        self._mirror(trigger=ActivityType.SEER_RCA_STARTED.name)
+        assignee = self.create_user()
+        GroupAssignee.objects.create(
+            group=self.group, project=self.group.project, user_id=assignee.id
+        )
+        with self.feature(RUN_FEATURES):
+            trigger_smart_assignment(
+                self.group, ActivityType.ASSIGNED, self._assigned_activity(assignee.id)
+            )
+
+        extras = self._mirrors()[0].extras
         assert extras["actual_assignee_user_id"] == assignee.id
         assert extras["actual_assignee_team_id"] is None
         assert extras["ground_truth_source"] == ActivityType.ASSIGNED.name
 
     @patch(CLIENT_PATH)
     def test_assignment_records_team(self, mock_client_cls: MagicMock) -> None:
-        self._wire_client(mock_client_cls)
+        self._mirror(trigger=ActivityType.SEER_RCA_STARTED.name)
         team = self.create_team(organization=self.organization)
         GroupAssignee.objects.create(group=self.group, project=self.group.project, team=team)
-        with (
-            self.feature(RUN_FEATURES),
-            self.options({"seer.smart_assignment.eval_sample_rate": 1.0}),
-        ):
+        with self.feature(RUN_FEATURES):
             trigger_smart_assignment(
                 self.group, ActivityType.ASSIGNED, self._assigned_activity(team.id, "team")
             )
@@ -211,13 +245,24 @@ class TriggerSmartAssignmentTest(TestCase):
         assert extras["actual_assignee_user_id"] is None
 
     @patch(CLIENT_PATH)
-    def test_user_resolution_records_resolver_as_assignee(self, mock_client_cls: MagicMock) -> None:
+    def test_user_resolution_does_not_dispatch(self, mock_client_cls: MagicMock) -> None:
         self._wire_client(mock_client_cls)
         resolver = self.create_user()
-        with (
-            self.feature(RUN_FEATURES),
-            self.options({"seer.smart_assignment.eval_sample_rate": 1.0}),
-        ):
+        with self.feature(RUN_FEATURES):
+            trigger_smart_assignment(
+                self.group,
+                ActivityType.SET_RESOLVED,
+                self._activity(ActivityType.SET_RESOLVED, resolver.id),
+            )
+
+        assert self._mirrors() == []
+        mock_client_cls.return_value.start_feature_run.assert_not_called()
+
+    @patch(CLIENT_PATH)
+    def test_user_resolution_records_resolver_as_assignee(self, mock_client_cls: MagicMock) -> None:
+        self._mirror(trigger=ActivityType.SEER_RCA_STARTED.name)
+        resolver = self.create_user()
+        with self.feature(RUN_FEATURES):
             trigger_smart_assignment(
                 self.group,
                 ActivityType.SET_RESOLVED,
@@ -225,7 +270,6 @@ class TriggerSmartAssignmentTest(TestCase):
             )
 
         extras = self._mirrors()[0].extras
-        assert extras["trigger"] == ActivityType.SET_RESOLVED.name
         assert extras["actual_assignee_user_id"] == resolver.id
         assert extras["ground_truth_source"] == ActivityType.SET_RESOLVED.name
 
@@ -268,80 +312,6 @@ class TriggerSmartAssignmentTest(TestCase):
         ):
             trigger_smart_assignment(
                 self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
-            )
-
-        assert self._mirrors() == []
-        mock_client_cls.return_value.start_feature_run.assert_not_called()
-
-    @patch(CLIENT_PATH)
-    def test_eval_sample_rate_zero_skips_assignment_dispatch(
-        self, mock_client_cls: MagicMock
-    ) -> None:
-        self._wire_client(mock_client_cls)
-        assignee = self.create_user()
-        GroupAssignee.objects.create(
-            group=self.group, project=self.group.project, user_id=assignee.id
-        )
-        with (
-            self.feature(RUN_FEATURES),
-            self.options({"seer.smart_assignment.eval_sample_rate": 0.0}),
-        ):
-            trigger_smart_assignment(
-                self.group, ActivityType.ASSIGNED, self._assigned_activity(assignee.id)
-            )
-
-        assert self._mirrors() == []
-        mock_client_cls.return_value.start_feature_run.assert_not_called()
-
-    @patch(CLIENT_PATH)
-    def test_eval_sample_rate_does_not_gate_seer_starts(self, mock_client_cls: MagicMock) -> None:
-        self._wire_client(mock_client_cls)
-        with (
-            self.feature(RUN_FEATURES),
-            self.options({"seer.smart_assignment.eval_sample_rate": 0.0}),
-        ):
-            trigger_smart_assignment(
-                self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
-            )
-
-        assert len(self._mirrors()) == 1
-
-    @patch("sentry.seer.smart_assignment.trigger.random.random", return_value=0.05)
-    @patch(CLIENT_PATH)
-    def test_eval_sample_rate_admits_when_roll_is_below_rate(
-        self, mock_client_cls: MagicMock, _mock_random: MagicMock
-    ) -> None:
-        self._wire_client(mock_client_cls)
-        assignee = self.create_user()
-        GroupAssignee.objects.create(
-            group=self.group, project=self.group.project, user_id=assignee.id
-        )
-        with (
-            self.feature(RUN_FEATURES),
-            self.options({"seer.smart_assignment.eval_sample_rate": 0.10}),
-        ):
-            trigger_smart_assignment(
-                self.group, ActivityType.ASSIGNED, self._assigned_activity(assignee.id)
-            )
-
-        assert len(self._mirrors()) == 1
-
-    @patch("sentry.seer.smart_assignment.trigger.random.random", return_value=0.50)
-    @patch(CLIENT_PATH)
-    def test_eval_sample_rate_rejects_when_roll_is_at_or_above_rate(
-        self, mock_client_cls: MagicMock, _mock_random: MagicMock
-    ) -> None:
-        self._wire_client(mock_client_cls)
-        assignee = self.create_user()
-        GroupAssignee.objects.create(
-            group=self.group, project=self.group.project, user_id=assignee.id
-        )
-        with (
-            self.feature(RUN_FEATURES),
-            self.options({"seer.smart_assignment.eval_sample_rate": 0.10}),
-        ):
-            trigger_smart_assignment(
-                self.group, ActivityType.ASSIGNED, self._assigned_activity(assignee.id)
             )
 
         assert self._mirrors() == []
@@ -451,44 +421,7 @@ class TriggerSmartAssignmentTest(TestCase):
         assert "actual_assignee_team_id" not in mirrors[0].extras
 
     @patch(CLIENT_PATH)
-    def test_human_assignment_after_an_automated_one_dispatches(
-        self, mock_client_cls: MagicMock
-    ) -> None:
-        # The automated event must not spend the one prediction this issue gets.
-        self._wire_client(mock_client_cls)
-        team = self.create_team(organization=self.organization)
-        assignee = GroupAssignee.objects.create(
-            group=self.group, project=self.group.project, team=team
-        )
-        human = self.create_user()
-        with (
-            self.feature(RUN_FEATURES),
-            self.options({"seer.smart_assignment.eval_sample_rate": 1.0}),
-        ):
-            trigger_smart_assignment(
-                self.group,
-                ActivityType.ASSIGNED,
-                self._assigned_activity(
-                    team.id, "team", integration=ActivityIntegration.PROJECT_OWNERSHIP.value
-                ),
-            )
-            assert self._mirrors() == []
-
-            assignee.update(team=None, user_id=human.id)
-            trigger_smart_assignment(
-                self.group, ActivityType.ASSIGNED, self._assigned_activity(human.id)
-            )
-
-        mirrors = self._mirrors()
-        assert len(mirrors) == 1
-        assert mirrors[0].extras["actual_assignee_user_id"] == human.id
-
-    @patch(CLIENT_PATH)
-    def test_every_seer_start_snapshots_an_existing_user_assignee(
-        self, mock_client_cls: MagicMock
-    ) -> None:
-        # Without this the run has a prediction and no label, and nothing later is
-        # guaranteed to supply one.
+    def test_seer_start_skips_a_user_assigned_issue(self, mock_client_cls: MagicMock) -> None:
         self._wire_client(mock_client_cls)
         for activity_type in SEER_START_ACTIVITY_TYPES:
             group = self.create_group()
@@ -502,10 +435,19 @@ class TriggerSmartAssignmentTest(TestCase):
                     self.create_group_activity(group=group, type=activity_type.value),
                 )
 
-            extras = self._mirrors(group)[0].extras
-            assert extras["trigger"] == activity_type.name
-            assert extras["actual_assignee_user_id"] == assignee.id
-            assert extras["ground_truth_source"] == ActivityType.ASSIGNED.name
+            assert self._mirrors(group) == []
+        mock_client_cls.return_value.start_feature_run.assert_not_called()
+
+    @patch(CLIENT_PATH)
+    def test_impact_skips_a_user_assigned_issue(self, mock_client_cls: MagicMock) -> None:
+        assignee = self.create_user()
+        GroupAssignee.objects.create(
+            group=self.group, project=self.group.project, user_id=assignee.id
+        )
+        with self.feature(RUN_FEATURES):
+            trigger_smart_assignment_for_impact(self.group, self._impact(100))
+
+        mock_client_cls.return_value.start_feature_run.assert_not_called()
 
     @patch(CLIENT_PATH)
     def test_seer_start_snapshots_an_existing_team_assignee(
@@ -530,11 +472,9 @@ class TriggerSmartAssignmentTest(TestCase):
         self, mock_client_cls: MagicMock, mock_metrics: MagicMock
     ) -> None:
         self._wire_client(mock_client_cls)
-        assignee = self.create_user()
-        GroupAssignee.objects.create(
-            group=self.group, project=self.group.project, user_id=assignee.id
-        )
-        self._assigned_activity(assignee.id)
+        team = self.create_team(organization=self.organization)
+        GroupAssignee.objects.create(group=self.group, project=self.group.project, team=team)
+        self._assigned_activity(team.id, "team")
         with self.feature(RUN_FEATURES):
             for activity_type in (
                 ActivityType.SEER_RCA_STARTED,
@@ -553,7 +493,7 @@ class TriggerSmartAssignmentTest(TestCase):
             if call.args and call.args[0] == "smart_assignment.ground_truth.recorded"
         ]
         assert len(recorded) == 1
-        assert self._mirrors()[0].extras["actual_assignee_user_id"] == assignee.id
+        assert self._mirrors()[0].extras["actual_assignee_team_id"] == team.id
 
     @patch(SCORING_METRICS_PATH)
     @patch(CLIENT_PATH)
@@ -563,23 +503,23 @@ class TriggerSmartAssignmentTest(TestCase):
         # The whole point of the snapshot: no assignment or resolution ever follows, and
         # the run still scores when Seer delivers.
         self._wire_client(mock_client_cls)
-        assignee = self.create_user()
-        GroupAssignee.objects.create(
-            group=self.group, project=self.group.project, user_id=assignee.id
-        )
-        self._assigned_activity(assignee.id)
+        team = self.create_team(organization=self.organization)
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, teams=[team])
+        GroupAssignee.objects.create(group=self.group, project=self.group.project, team=team)
+        self._assigned_activity(team.id, "team")
         with self.feature(RUN_FEATURES):
             trigger_smart_assignment(
                 self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
             )
 
-        record_prediction(self._mirrors()[0], [assignee.id], assignee.id)
+        record_prediction(self._mirrors()[0], [member.id], member.id)
 
         mock_metrics.incr.assert_any_call(
             "smart_assignment.scored",
             tags={
-                "result": SmartAssignmentScore.EXACT,
-                "hit_rank": 1,
+                "result": SmartAssignmentScore.TEAM,
+                "hit_rank": 0,
                 "trigger": ActivityType.SEER_RCA_STARTED.name,
             },
             sample_rate=1.0,
@@ -598,23 +538,6 @@ class TriggerSmartAssignmentTest(TestCase):
         mock_client_cls.return_value.start_feature_run.assert_not_called()
 
     @patch(CLIENT_PATH)
-    def test_bulk_resolution_is_skipped(self, mock_client_cls: MagicMock) -> None:
-        self._wire_client(mock_client_cls)
-        resolver = self.create_user()
-        with (
-            self.feature(RUN_FEATURES),
-            self.options({"seer.smart_assignment.eval_sample_rate": 1.0}),
-        ):
-            trigger_smart_assignment(
-                self.group,
-                ActivityType.SET_RESOLVED,
-                self._activity(ActivityType.SET_RESOLVED, resolver.id, data={"bulk": True}),
-            )
-
-        assert self._mirrors() == []
-        mock_client_cls.return_value.start_feature_run.assert_not_called()
-
-    @patch(CLIENT_PATH)
     def test_integration_resolution_is_skipped(self, mock_client_cls: MagicMock) -> None:
         self._wire_client(mock_client_cls)
         proxy_user = self.create_user(is_sentry_app=True)
@@ -626,4 +549,49 @@ class TriggerSmartAssignmentTest(TestCase):
             )
 
         assert self._mirrors() == []
+        mock_client_cls.return_value.start_feature_run.assert_not_called()
+
+    @patch(CLIENT_PATH)
+    def test_smart_assignment_for_impact(self, mock_client_cls: MagicMock) -> None:
+        self._wire_client(mock_client_cls)
+        other_group = self.create_group()
+        with (
+            self.feature(RUN_FEATURES),
+            self.options({"seer.smart_assignment.min_impact_score": 80.0}),
+        ):
+            trigger_smart_assignment_for_impact(self.group, self._impact(79))
+            mock_client_cls.return_value.start_feature_run.assert_not_called()
+            trigger_smart_assignment_for_impact(self.group, self._impact(80))
+            trigger_smart_assignment_for_impact(other_group, self._impact(85.0))
+
+        mirrors = self._mirrors() + self._mirrors(other_group)
+        assert len(mirrors) == 2
+        for mirror in mirrors:
+            assert mirror.extras["trigger"] == GroupActionType.IMPACT_ASSESSMENT.name
+
+    @patch(CLIENT_PATH)
+    def test_smart_assignment_for_impact_requires_seer(self, mock_client_cls: MagicMock) -> None:
+        with self.feature({SEER_ADDED: False, SEAT_BASED_SEER: False}):
+            trigger_smart_assignment_for_impact(self.group, self._impact(100))
+
+        mock_client_cls.return_value.start_feature_run.assert_not_called()
+
+    @patch(CLIENT_PATH)
+    def test_smart_assignment_for_impact_checks_existing(self, mock_client_cls: MagicMock) -> None:
+        self._mirror(trigger=ActivityType.SEER_RCA_STARTED.name)
+        with self.feature(RUN_FEATURES):
+            trigger_smart_assignment_for_impact(self.group, self._impact(100))
+
+        mock_client_cls.return_value.start_feature_run.assert_not_called()
+
+    @patch(CLIENT_PATH)
+    def test_smart_assignment_for_impact_checks_rate_limits(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        with (
+            self.feature(RUN_FEATURES),
+            self.options({"seer.smart_assignment.max_dispatches_per_org_per_day": 0}),
+        ):
+            trigger_smart_assignment_for_impact(self.group, self._impact(100))
+
         mock_client_cls.return_value.start_feature_run.assert_not_called()

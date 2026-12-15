@@ -3,25 +3,21 @@ import {useTheme} from '@emotion/react';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconSliders} from '@sentry/icons/sliders';
 import {IconUpload} from '@sentry/icons/upload';
+import {useMutation} from '@tanstack/react-query';
 
-import {UserAvatar} from '@sentry/scraps/avatar';
 import {AvatarButton} from '@sentry/scraps/avatarButton';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
-import {Flex, Stack} from '@sentry/scraps/layout';
-import {useSizeContext} from '@sentry/scraps/sizeContext';
-import {Text} from '@sentry/scraps/text';
 
 import {logout} from 'sentry/actionCreators/account';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {useApi} from 'sentry/utils/useApi';
-import {useMutateUserOptions} from 'sentry/utils/useMutateUserOptions';
+import {useUserOptionsMutationOptions} from 'sentry/utils/useMutateUserOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
 import {usePrimaryNavigation} from 'sentry/views/navigation/primaryNavigationContext';
 import {useSettingsScope} from 'sentry/views/settings/useSettingsScope';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {NavigationMenuHeader} from './navigationMenuHeader';
 
@@ -33,11 +29,10 @@ function PassthroughWrapper({children}: {children: React.ReactNode}) {
 export function UserDropdown() {
   const api = useApi();
   const user = useUser();
-  const {layout} = usePrimaryNavigation();
+  const {layout, overlayOffset} = usePrimaryNavigation();
   const portalContainerRef = useRef<HTMLElement | null>(null);
   const theme = useTheme();
-  const {mutate: updateOptions} = useMutateUserOptions();
-  const settingsV3 = useSettingsV3();
+  const {mutate: updateOptions} = useMutation(useUserOptionsMutationOptions());
   const organization = useOrganization({allowNull: true});
   const {scope: settingsScope} = useSettingsScope();
 
@@ -65,12 +60,7 @@ export function UserDropdown() {
 
   const avatarProps =
     user.avatar?.avatarType === 'upload' && user.avatar.avatarUrl
-      ? {
-          type: 'upload' as const,
-          uploadUrl: user.avatar.avatarUrl,
-          identifier,
-          name,
-        }
+      ? {type: 'upload' as const, uploadUrl: user.avatar.avatarUrl, identifier, name}
       : user.avatar?.avatarType === 'gravatar' && user.email
         ? {
             type: 'gravatar' as const,
@@ -80,154 +70,87 @@ export function UserDropdown() {
           }
         : {type: 'letter_avatar' as const, identifier, name};
 
-  const size = useSizeContext();
-
-  if (settingsV3) {
-    return (
-      <DropdownMenu
-        usePortal
-        size="md"
-        portalContainerRef={portalContainerRef}
-        zIndex={theme.zIndex.modal}
-        renderWrapAs={PassthroughWrapper}
-        position={layout === 'mobile' ? 'bottom' : 'right-end'}
-        minMenuWidth={224}
-        trigger={triggerProps => (
-          <AvatarButton
-            {...triggerProps}
-            aria-label={user.email}
-            avatar={avatarProps}
-            analyticsEventKey="navigation.primary_item_clicked"
-            analyticsEventName="Navigation: Primary Item Clicked"
-            analyticsParams={{item: 'account'}}
-          />
-        )}
-        menuTitle={<NavigationMenuHeader user={user} organization={organization} />}
-        items={[
-          {
-            key: 'account-actions',
-            children: [
-              {
-                key: 'settings',
-                label: t('Settings'),
-                leadingItems: <IconSettings size="md" />,
-                to: '/settings/account/',
-                onAction: trackSettingsClicked,
-              },
-              {
-                key: 'preferences',
-                label: t('Preferences'),
-                leadingItems: <IconSliders size="md" />,
-                submenu: true,
-                children: [
-                  {
-                    key: 'theme',
-                    label: t('Theme'),
-                    children: [
-                      {
-                        key: 'theme-system',
-                        label: t('Default to system'),
-                        isSelected: user.options.theme === 'system',
-                        onAction: () => updateOptions({theme: 'system'}),
-                      },
-                      {
-                        key: 'theme-light',
-                        label: t('Light'),
-                        isSelected: user.options.theme === 'light',
-                        onAction: () => updateOptions({theme: 'light'}),
-                      },
-                      {
-                        key: 'theme-dark',
-                        label: t('Dark'),
-                        isSelected: user.options.theme === 'dark',
-                        onAction: () => updateOptions({theme: 'dark'}),
-                      },
-                    ],
-                  },
-                  {
-                    key: 'time-format',
-                    label: t('Time Format'),
-                    children: [
-                      {
-                        key: 'time-format-false',
-                        label: t('12 hour'),
-                        isSelected: !user.options.clock24Hours,
-                        onAction: () => updateOptions({clock24Hours: false}),
-                      },
-                      {
-                        key: 'time-format-true',
-                        label: t('24 hour'),
-                        isSelected: user.options.clock24Hours,
-                        onAction: () => updateOptions({clock24Hours: true}),
-                      },
-                    ],
-                  },
-                ],
-              },
-              {
-                key: 'admin',
-                label: t('Admin'),
-                to: '/manage/',
-                hidden: !isActiveSuperuser(),
-              },
-            ],
-          },
-          {
-            key: 'signout',
-            label: t('Sign Out'),
-            leadingItems: <IconUpload style={{transform: 'rotate(270deg)'}} />,
-            priority: 'danger' as const,
-            onAction: handleLogout,
-          },
-        ]}
-      />
-    );
-  }
-
   return (
     <DropdownMenu
       usePortal
-      size={size}
+      size="md"
       portalContainerRef={portalContainerRef}
       zIndex={theme.zIndex.modal}
       renderWrapAs={PassthroughWrapper}
       position={layout === 'mobile' ? 'bottom' : 'right-end'}
-      minMenuWidth={200}
+      offset={overlayOffset}
+      minMenuWidth={224}
       trigger={triggerProps => (
         <AvatarButton
           {...triggerProps}
-          aria-label={t('Account')}
+          aria-label={user.email}
           avatar={avatarProps}
           analyticsEventKey="navigation.primary_item_clicked"
           analyticsEventName="Navigation: Primary Item Clicked"
           analyticsParams={{item: 'account'}}
         />
       )}
+      menuTitle={<NavigationMenuHeader user={user} organization={organization} />}
       items={[
         {
-          key: 'user',
-          label: (
-            <Flex align="center" gap="md">
-              <UserAvatar user={user} size={32} />
-              <Stack gap="xs">
-                <Text size="sm" bold uppercase variant="primary">
-                  {user.name === user.email
-                    ? user.email.split('@')[0]?.split('.').join(' ')
-                    : user.name}
-                </Text>
-                <Text size="xs" variant="muted">
-                  {user.email}
-                </Text>
-              </Stack>
-            </Flex>
-          ),
-          textValue: t('User Summary'),
+          key: 'account-actions',
           children: [
             {
-              key: 'user-settings',
-              label: t('User Settings'),
+              key: 'settings',
+              label: t('Settings'),
+              leadingItems: <IconSettings size="md" />,
               to: '/settings/account/',
               onAction: trackSettingsClicked,
+            },
+            {
+              key: 'preferences',
+              label: t('Preferences'),
+              leadingItems: <IconSliders size="md" />,
+              submenu: true,
+              children: [
+                {
+                  key: 'theme',
+                  label: t('Theme'),
+                  children: [
+                    {
+                      key: 'theme-system',
+                      label: t('Default to system'),
+                      isSelected: user.options.theme === 'system',
+                      onAction: () => updateOptions({theme: 'system'}),
+                    },
+                    {
+                      key: 'theme-light',
+                      label: t('Light'),
+                      isSelected: user.options.theme === 'light',
+                      onAction: () => updateOptions({theme: 'light'}),
+                    },
+                    {
+                      key: 'theme-dark',
+                      label: t('Dark'),
+                      isSelected: user.options.theme === 'dark',
+                      onAction: () => updateOptions({theme: 'dark'}),
+                    },
+                  ],
+                },
+                {
+                  key: 'time-format',
+                  label: t('Time Format'),
+                  children: [
+                    {
+                      key: 'time-format-false',
+                      label: t('12 hour'),
+                      isSelected: !user.options.clock24Hours,
+                      onAction: () => updateOptions({clock24Hours: false}),
+                    },
+                    {
+                      key: 'time-format-true',
+                      label: t('24 hour'),
+                      isSelected: user.options.clock24Hours,
+                      onAction: () => updateOptions({clock24Hours: true}),
+                    },
+                  ],
+                },
+              ],
             },
             {
               key: 'admin',
@@ -235,8 +158,14 @@ export function UserDropdown() {
               to: '/manage/',
               hidden: !isActiveSuperuser(),
             },
-            {key: 'signout', label: t('Sign Out'), onAction: handleLogout},
           ],
+        },
+        {
+          key: 'signout',
+          label: t('Sign Out'),
+          leadingItems: <IconUpload style={{transform: 'rotate(270deg)'}} />,
+          priority: 'danger' as const,
+          onAction: handleLogout,
         },
       ]}
     />

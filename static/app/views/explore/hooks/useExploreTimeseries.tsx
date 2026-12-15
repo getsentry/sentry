@@ -3,6 +3,7 @@ import {useCallback, useMemo} from 'react';
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/determineSeriesSampleCount';
 import {getTimeSeriesForQuery} from 'sentry/utils/timeSeries/getTimeSeriesForQuery';
+import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {defaultAggregateSortBys} from 'sentry/views/explore/contexts/pageParamsContext/aggregateSortBys';
@@ -26,6 +27,7 @@ import {
   type SortedTimeSeries,
 } from 'sentry/views/insights/common/queries/useSortedTimeSeries';
 
+import {useExploreQuerySpeed} from './useExploreQuerySpeed';
 import {useProgressiveQuery, type RPCQueryExtras} from './useProgressiveQuery';
 import {useTopEvents} from './useTopEvents';
 
@@ -46,6 +48,7 @@ export const useExploreTimeseries = ({
 }: UseExploreTimeseriesOptions) => {
   const visualizes = useQueryParamsVisualizes();
   const extrapolate = useQueryParamsExtrapolate();
+  const {isReady: querySpeedReady, samplingMode} = useExploreQuerySpeed();
   const topEvents = useTopEvents();
   const isTopN = topEvents ? topEvents > 0 : false;
 
@@ -58,10 +61,11 @@ export const useExploreTimeseries = ({
 
   return useProgressiveQuery<typeof useExploreTimeseriesImpl>({
     queryHookImplementation: useExploreTimeseriesImpl, // oxlint-disable-line react/hooks -- useProgressiveQuery takes the query hook as a value and calls it per accuracy tier.
-    queryHookArgs: {query, enabled, queryExtras},
+    queryHookArgs: {query, enabled: enabled && querySpeedReady, queryExtras},
     queryOptions: {
       canTriggerHighAccuracy,
       disableExtrapolation: !extrapolate,
+      samplingMode,
     },
   });
 };
@@ -120,15 +124,28 @@ function useExploreTimeseriesImpl({
     [unvalidatedVisualizes]
   );
 
+  // useSortedTimeSeries memoizes its data on yAxis and transformations. Keep them out
+  // of the options memo, which recomputes whenever queryExtras changes identity
+  // (useProgressiveQuery spreads a new object on every render).
+  const yAxis = useMemo(
+    () => timeseriesQueries.map(timeseriesQuery => timeseriesQuery.yAxis),
+    [timeseriesQueries]
+  );
+  const transformations = useMemo(
+    () =>
+      transformationsEnabled
+        ? timeseriesQueries.map(timeseriesQuery => timeseriesQuery.transformations)
+        : undefined,
+    [timeseriesQueries, transformationsEnabled]
+  );
+
   const options = useMemo(() => {
     const search = new MutableSearch(query);
 
     return {
       search,
-      yAxis: timeseriesQueries.map(timeseriesQuery => timeseriesQuery.yAxis),
-      transformations: transformationsEnabled
-        ? timeseriesQueries.map(timeseriesQuery => timeseriesQuery.transformations)
-        : undefined,
+      yAxis,
+      transformations,
       interval,
       fields,
       orderby,
@@ -147,19 +164,18 @@ function useExploreTimeseriesImpl({
     queryExtras,
     skippedForInvalidConditionalFilter,
     topEvents,
-    timeseriesQueries,
-    transformationsEnabled,
+    transformations,
+    yAxis,
   ]);
 
+  const skipCache = useShouldSkipTimeseriesCache(dataset);
   const timeseriesResult = useSortedTimeSeries(
-    options,
+    {...options, skipCache},
     `api.explore.${dataset}-timeseries`,
     dataset
   );
 
-  return {
-    result: timeseriesResult,
-  };
+  return {result: timeseriesResult};
 }
 
 export function shouldTriggerHighAccuracy(

@@ -8,6 +8,12 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
 import {useEventQuery} from 'sentry/views/issueDetails/hooks/useEventQuery';
 
+export const GROUP_EVENT_ATTACHMENTS_PER_PAGE = 25;
+// Above these totals, counts show as "50+" or "100+". The tab matches the Replays tab's cap; the
+// header item and badge keep the cap they had when it came from the old page size of 100.
+export const MAX_ATTACHMENT_TAB_COUNT = 50;
+export const MAX_ATTACHMENT_HEADER_COUNT = 100;
+
 interface UseGroupEventAttachmentsOptions {
   activeAttachmentsTab: 'all' | 'onlyCrash' | 'screenshot';
   group: Group;
@@ -25,6 +31,7 @@ interface UseGroupEventAttachmentsOptions {
 type GroupEventAttachmentsTypeFilter =
   | 'event.minidump'
   | 'event.applecrashreport'
+  | 'playstation.prosperodump'
   | 'event.screenshot';
 
 type GroupEventAttachmentsQuery = {
@@ -62,7 +69,9 @@ export function fetchGroupEventAttachmentsApiOptions({
   end,
   statsPeriod,
 }: FetchGroupEventAttachmentsApiOptionsParams) {
-  const query: GroupEventAttachmentsQuery = {};
+  const query: GroupEventAttachmentsQuery = {
+    per_page: String(GROUP_EVENT_ATTACHMENTS_PER_PAGE),
+  };
 
   if (environment) {
     query.environment = environment;
@@ -91,16 +100,16 @@ export function fetchGroupEventAttachmentsApiOptions({
   if (activeAttachmentsTab === 'screenshot') {
     query.screenshot = '1';
   } else if (activeAttachmentsTab === 'onlyCrash') {
-    query.types = ['event.minidump', 'event.applecrashreport'];
+    query.types = [
+      'event.minidump',
+      'event.applecrashreport',
+      'playstation.prosperodump',
+    ];
   }
 
   return apiOptions.as<IssueAttachment[]>()(
     '/organizations/$organizationIdOrSlug/issues/$issueId/attachments/',
-    {
-      path: {organizationIdOrSlug: orgSlug, issueId: group.id},
-      query,
-      staleTime: 60_000,
-    }
+    {path: {organizationIdOrSlug: orgSlug, issueId: group.id}, query, staleTime: 60_000}
   );
 }
 
@@ -141,11 +150,14 @@ export function useGroupEventAttachments({
     select: selectJsonWithHeaders,
   });
 
+  const totalHits = data ? (data.headers['X-Hits'] ?? data.json.length) : 0;
+
   return {
     attachments: data?.json ?? [],
     isPending,
     isError,
     pageLinks: data?.headers.Link ?? null,
+    totalHits,
     refetch,
   };
 }

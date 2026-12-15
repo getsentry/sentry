@@ -1,5 +1,165 @@
 # Changelog
 
+## 0.9.0
+
+### Breaking Changes 🛠
+
+- (scraps) Require accessible names for SegmentedControl and Tabs by @TkDodo in [#133191](https://github.com/getsentry/sentry/pull/133191)
+
+### New Features ✨
+
+#### Scraps
+
+- Publish simple components in the shadcn registry by @priscilawebdev with @sentry-junior in [#133355](https://github.com/getsentry/sentry/pull/133355)
+- Export the props types of 10 components by @priscilawebdev in [#133369](https://github.com/getsentry/sentry/pull/133369)
+- Add a shadcn theme provider that keeps dark mode in sync by @natemoo-re with @sentry-junior in [#133311](https://github.com/getsentry/sentry/pull/133311)
+
+### Bug Fixes 🐛
+
+#### Scraps
+
+- Disallow non-searchable Selects and openMenuOnFocus by @TkDodo in [#133361](https://github.com/getsentry/sentry/pull/133361)
+- Preserve Select footer focus and blur by @TkDodo in [#133358](https://github.com/getsentry/sentry/pull/133358)
+- Keep Select option data out of the DOM by @TkDodo in [#133362](https://github.com/getsentry/sentry/pull/133362)
+- Require columns on Table by @priscilawebdev in [#133354](https://github.com/getsentry/sentry/pull/133354)
+- Match accented and non-ASCII labels in search by @TkDodo in [#133190](https://github.com/getsentry/sentry/pull/133190)
+- Wait for Select menu positioning before scrolling by @TkDodo in [#133230](https://github.com/getsentry/sentry/pull/133230)
+
+## 0.8.0
+
+### New Features ✨
+
+#### Scraps
+
+- Host the shadcn registry at scraps.sentry.dev by @natemoo-re with @sentry-junior in [#133298](https://github.com/getsentry/sentry/pull/133298)
+- Add ScrapsProvider and ThemeScope by @natemoo-re with @sentry-junior in [#133297](https://github.com/getsentry/sentry/pull/133297)
+- Ship theme.css with fonts, variables, and a reset by @natemoo-re with @sentry-junior in [#133293](https://github.com/getsentry/sentry/pull/133293)
+- Add a shadcn registry for Scraps theme tokens by @natemoo-re with @sentry-junior in [#133288](https://github.com/getsentry/sentry/pull/133288)
+- Invert light themes to the user's dark variant by @natemoo-re with @sentry-junior in [#133285](https://github.com/getsentry/sentry/pull/133285)
+- Add darkAshTheme and darkMidnightTheme by @natemoo-re with @sentry-junior in [#133137](https://github.com/getsentry/sentry/pull/133137)
+
+#### Other
+
+- (theme) Pass var() theme tokens to Emotion for theme variants by @natemoo-re with @sentry-junior in [#133139](https://github.com/getsentry/sentry/pull/133139)
+
+## 0.7.0
+
+### New Features ✨
+
+#### Scraps
+
+- Add useResolvedTheme for literal theme values by @natemoo-re with @sentry-junior in [#133127](https://github.com/getsentry/sentry/pull/133127)
+- Virtualize Select above an option threshold by @TkDodo in [#132686](https://github.com/getsentry/sentry/pull/132686)
+- Ship theme tokens as CSS variables in theme.css by @natemoo-re with @sentry-junior in [#131861](https://github.com/getsentry/sentry/pull/131861)
+- Add borderWidth and rename border props to borderColor in Container by @priscilawebdev and @claude in [#132312](https://github.com/getsentry/sentry/pull/132312)
+- Virtualize CompactSelect lists with sections by @priscilawebdev and @claude in [#132510](https://github.com/getsentry/sentry/pull/132510)
+
+#### Sdk
+
+- Bump sentry-javascript to 11.20.0 by @logaretm in [#132781](https://github.com/getsentry/sentry/pull/132781)
+- Bump sentry-javascript to 11.18.0 by @nicohrubec with @sentry-junior in [#132561](https://github.com/getsentry/sentry/pull/132561)
+
+#### Other
+
+- (settings) Add a theme variant picker to the Appearance page by @natemoo-re with @sentry-junior in [#132283](https://github.com/getsentry/sentry/pull/132283)
+
+### Bug Fixes 🐛
+
+#### Scraps
+
+- Center floating tabs vertically by @priscilawebdev in [#133000](https://github.com/getsentry/sentry/pull/133000)
+- Stop CompactSelect from reserving a scrollbar gutter it never needs by @priscilawebdev in [#132524](https://github.com/getsentry/sentry/pull/132524)
+
+### Internal Changes 🔧
+
+#### Scraps
+
+- Resolve type suppressions by @JoshuaKGoldberg in [#133185](https://github.com/getsentry/sentry/pull/133185)
+- Simplify Select style overrides by @TkDodo in [#132390](https://github.com/getsentry/sentry/pull/132390)
+- Replace react-select with React Aria by @TkDodo in [#131792](https://github.com/getsentry/sentry/pull/131792)
+- Inject diagnostics through context by @TkDodo in [#133002](https://github.com/getsentry/sentry/pull/133002)
+- Use Text for alert messages by @TkDodo in [#132653](https://github.com/getsentry/sentry/pull/132653)
+- Cut DropdownMenu hover re-render cost by @priscilawebdev in [#132495](https://github.com/getsentry/sentry/pull/132495)
+- Share virtual menu width measurement by @TkDodo in [#132384](https://github.com/getsentry/sentry/pull/132384)
+
+#### Other
+
+- (deps-dev) Bump @testing-library/jest-dom from 7.0.1 to 8.0.0 in the react-testing-library-dependencies group across 1 directory by @dependabot in [#132960](https://github.com/getsentry/sentry/pull/132960)
+- (inbox) Use the shared SplitPanel by @TkDodo in [#132994](https://github.com/getsentry/sentry/pull/132994)
+- (theme) Use literal theme values in SVG attributes and library options by @natemoo-re with @sentry-junior in [#133146](https://github.com/getsentry/sentry/pull/133146)
+
+### Other
+
+- deps(ui): Upgrade Oxlint and Oxfmt by @scttcper and @codex in [#132976](https://github.com/getsentry/sentry/pull/132976)
+
+## 0.6.0
+
+### New Features ✨
+
+#### Scraps
+
+- Accept every background token in Container background prop by @priscilawebdev in [#131997](https://github.com/getsentry/sentry/pull/131997)
+- Accept every border token in Container border props by @priscilawebdev with @sentry-junior in [#129843](https://github.com/getsentry/sentry/pull/129843)
+
+#### Sdk
+
+- Bump sentry-javascript to 11.17.0 by @logaretm in [#132209](https://github.com/getsentry/sentry/pull/132209)
+- Bump sentry-javascript to 11.15.0 by @nicohrubec and @codex in [#131871](https://github.com/getsentry/sentry/pull/131871)
+- Bump sentry-javascript to 11.14.0 and report SDK config by @logaretm in [#131480](https://github.com/getsentry/sentry/pull/131480)
+
+#### Other
+
+- (entity-header) Add a date metadata item type by @Jesse-Box in [#132147](https://github.com/getsentry/sentry/pull/132147)
+- (explore) Add search and title to the traces visualize aggregate selector by @nsdeschenes with @sentry-junior in [#131434](https://github.com/getsentry/sentry/pull/131434)
+
+### Bug Fixes 🐛
+
+#### Scraps
+
+- Stop CompactSelect wrappers from adding baseline space by @evanpurkhiser and @natemoo-re with @sentry-junior in [#131662](https://github.com/getsentry/sentry/pull/131662)
+- Address date formatting review follow-ups by @natemoo-re with @sentry-junior in [#131710](https://github.com/getsentry/sentry/pull/131710)
+- Match DropdownMenu search to CompactSelect by @TkDodo in [#131847](https://github.com/getsentry/sentry/pull/131847)
+- Treat hovering a trailing action as hovering its item by @priscilawebdev and @claude in [#130600](https://github.com/getsentry/sentry/pull/130600)
+- Tighten Tag padding and trim label text by @itsdangold in [#131145](https://github.com/getsentry/sentry/pull/131145)
+
+#### Other
+
+- (code-block) Keep copy button below sticky elements by @cleptric in [#132341](https://github.com/getsentry/sentry/pull/132341)
+- (explore) Portal attribute row action menus out of clipping containers by @JoshuaKGoldberg in [#131068](https://github.com/getsentry/sentry/pull/131068)
+- (fonts) Align web fonts and calibrate system fallbacks by @natemoo-re in [#132382](https://github.com/getsentry/sentry/pull/132382)
+- (settings) Fix Next, Previous, and the All Projects submenu in the settings tour by @priscilawebdev with @sentry-junior in [#131461](https://github.com/getsentry/sentry/pull/131461)
+
+### Internal Changes 🔧
+
+#### Frontend
+
+- Use tsrs for standalone type checks by @TkDodo in [#131670](https://github.com/getsentry/sentry/pull/131670)
+- Use tsrs for type-aware lint by @TkDodo in [#131641](https://github.com/getsentry/sentry/pull/131641)
+- Upgrade Oxlint to 1.94.0 by @TkDodo in [#131639](https://github.com/getsentry/sentry/pull/131639)
+
+#### Scraps
+
+- Package the self-hosted web fonts by @natemoo-re in [#132410](https://github.com/getsentry/sentry/pull/132410)
+- Allow relative parent imports by @TkDodo in [#132188](https://github.com/getsentry/sentry/pull/132188)
+- Add a data-button-label hook and move label overrides onto it by @natemoo-re with @sentry-junior in [#130955](https://github.com/getsentry/sentry/pull/130955)
+- Write out each button variant's styles instead of overriding them by @natemoo-re and @priscilawebdev with @sentry-junior in [#130950](https://github.com/getsentry/sentry/pull/130950)
+- Use Temporal for date and relative-time formatting by @natemoo-re with @sentry-junior in [#129904](https://github.com/getsentry/sentry/pull/129904)
+- Normalize date and duration formatting APIs by @natemoo-re with @getsantry and @sentry-junior in [#129901](https://github.com/getsentry/sentry/pull/129901)
+- Centralize date and duration formatting by @natemoo-re with @sentry-junior in [#129591](https://github.com/getsentry/sentry/pull/129591)
+- Use react-aria submenu triggers in DropdownMenu by @priscilawebdev with @sentry-junior in [#130410](https://github.com/getsentry/sentry/pull/130410)
+- Separate link tabs from state selection by @TkDodo in [#130758](https://github.com/getsentry/sentry/pull/130758)
+- Make Tabs type-safe by @TkDodo in [#130609](https://github.com/getsentry/sentry/pull/130609)
+
+#### Other
+
+- (lint) Forbid shadowing browser and built-in globals by @ericapisani in [#131127](https://github.com/getsentry/sentry/pull/131127)
+- (oxfmt) Collapse object literals that fit on one line by @TkDodo in [#131758](https://github.com/getsentry/sentry/pull/131758)
+- (utils) Replace query-string with a native query string module by @nsdeschenes and @natemoo-re with @sentry-junior in [#131324](https://github.com/getsentry/sentry/pull/131324)
+
+### Other
+
+- deps(ui): Upgrade rspack to 2.3.4 to fix React Compiler sourcemaps by @scttcper and @claude in [#132438](https://github.com/getsentry/sentry/pull/132438)
+
 ## 0.5.0
 
 ### New Features ✨

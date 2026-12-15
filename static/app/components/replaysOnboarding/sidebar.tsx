@@ -1,7 +1,6 @@
 import type {ReactNode} from 'react';
 import {Fragment, useEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
-import omit from 'lodash/omit';
 import {parseAsStringLiteral, useQueryState} from 'nuqs';
 import {PlatformIcon} from 'platformicons';
 
@@ -38,6 +37,7 @@ import {
 } from 'sentry/stores/onboardingDrawerStore';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
+import {omit} from 'sentry/utils/object/omit';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {pickPlatformOptions} from './pickPlatformOptions';
@@ -122,14 +122,8 @@ function SidebarContent() {
       }
     );
     return [
-      {
-        label: t('Supported'),
-        options: supportedProjectItems,
-      },
-      {
-        label: t('Unsupported'),
-        options: unsupportedProjectItems,
-      },
+      {label: t('Supported'), options: supportedProjectItems},
+      {label: t('Unsupported'), options: unsupportedProjectItems},
     ];
   }, [supportedProjects, unsupportedProjects]);
 
@@ -301,10 +295,9 @@ function OnboardingContent({
                     })}
                     {jsFrameworkDocs?.platformOptions && (
                       <PlatformOptionDropdown
-                        platformOptions={omit(
-                          jsFrameworkDocs.platformOptions,
-                          'installationMode'
-                        )}
+                        platformOptions={omit(jsFrameworkDocs.platformOptions, [
+                          'installationMode',
+                        ])}
                         disabled={setupMode === 'jsLoader'}
                       />
                     )}
@@ -448,7 +441,7 @@ const Heading = styled('div')`
   font-size: ${p => p.theme.font.size.xs};
   text-transform: uppercase;
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   margin-top: ${p => p.theme.space['2xl']};
 `;
 

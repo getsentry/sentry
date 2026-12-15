@@ -5,7 +5,7 @@ import secrets
 from typing import Any, TypedDict
 
 import google.auth
-import orjson
+import meteorjson as orjson
 from google.auth.exceptions import DefaultCredentialsError
 from google.auth.transport.requests import AuthorizedSession
 from requests.exceptions import RequestException
@@ -28,7 +28,7 @@ _CONNECTORS_PROJECT = "sentry-connectors"
 
 
 def generate_sentry_sa(org_id: int) -> str:
-    existing = GcpServiceAccount.objects.filter(organization_id=org_id).first()
+    existing = GcpServiceAccount.objects.get_or_none(organization_id=org_id)
     if existing:
         return existing.service_account_email
 

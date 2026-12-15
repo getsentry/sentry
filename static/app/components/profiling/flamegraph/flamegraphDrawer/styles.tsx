@@ -9,7 +9,7 @@ export function ProfilingDetailsFrameTabs({children}: {children: ReactNode}) {
       as="ul"
       padding="0 md"
       margin="0"
-      borderTop="primary"
+      borderTopColor="primary"
       background="secondary"
       area="tabs"
       style={{listStyleType: 'none', userSelect: 'none'}}
@@ -19,10 +19,7 @@ export function ProfilingDetailsFrameTabs({children}: {children: ReactNode}) {
   );
 }
 
-export const ProfilingDetailsListItem = styled('li')<{
-  margin?: 'none';
-  size?: 'sm';
-}>`
+export const ProfilingDetailsListItem = styled('li')<{margin?: 'none'; size?: 'sm'}>`
   height: 100%;
   display: flex;
   align-items: center;

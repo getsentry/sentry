@@ -1,9 +1,11 @@
+import * as Sentry from '@sentry/react';
+
+import {DiagnosticsContextProvider} from '@sentry/scraps/diagnostics';
 import {ToastProvider} from '@sentry/scraps/toast';
 import {TranslationContextProvider} from '@sentry/scraps/translation';
 
 import {t, tct} from 'sentry/locale';
 
-import {SentryDateTimeProvider} from './datetime';
 import {SentryFormErrorProvider} from './formError';
 import {SentryLinkBehaviorProvider} from './link';
 import {SentryOverlayProvider} from './overlay';
@@ -13,9 +15,9 @@ const sentryTranslation = {t, tct};
 
 export function ScrapsProviders({children}: {children: React.ReactNode}) {
   return (
-    <SentryFormErrorProvider>
-      <TranslationContextProvider value={sentryTranslation}>
-        <SentryDateTimeProvider>
+    <DiagnosticsContextProvider value={Sentry}>
+      <SentryFormErrorProvider>
+        <TranslationContextProvider value={sentryTranslation}>
           <SentryPaginationProvider>
             <SentryLinkBehaviorProvider>
               <SentryOverlayProvider>
@@ -23,8 +25,8 @@ export function ScrapsProviders({children}: {children: React.ReactNode}) {
               </SentryOverlayProvider>
             </SentryLinkBehaviorProvider>
           </SentryPaginationProvider>
-        </SentryDateTimeProvider>
-      </TranslationContextProvider>
-    </SentryFormErrorProvider>
+        </TranslationContextProvider>
+      </SentryFormErrorProvider>
+    </DiagnosticsContextProvider>
   );
 }

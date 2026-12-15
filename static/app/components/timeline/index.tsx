@@ -16,11 +16,7 @@ export interface TimelineItemProps {
   as?: React.ElementType;
   children?: React.ReactNode;
   className?: string;
-  colorConfig?: {
-    icon: string;
-    iconBorder: string;
-    title: string;
-  };
+  colorConfig?: {icon: string; iconBorder: string; title: string};
   /**
    * Used by tanstack virtualizer to track the index of the item.
    */
@@ -169,7 +165,7 @@ const Dot = styled('span')`
   display: block;
   width: 8px;
   height: 8px;
-  margin: 6px;
+  margin: ${p => p.theme.space.sm};
   border-radius: 100%;
   background: currentColor;
 `;

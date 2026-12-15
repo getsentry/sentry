@@ -12,17 +12,15 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {DocIntegration} from 'sentry/types/integrations';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 
-import type {IntegrationTab} from './detailedView/integrationLayout';
 import {IntegrationLayout} from './detailedView/integrationLayout';
 
 export default function DocIntegrationDetailsView() {
   const theme = useTheme();
-  const tabs: IntegrationTab[] = ['overview'];
   const organization = useOrganization();
   const {integrationSlug} = useParams<{integrationSlug: string}>();
 
@@ -43,7 +41,7 @@ export default function DocIntegrationDetailsView() {
   const featureData = useMemo(() => doc?.features ?? [], [doc]);
 
   useEffect(() => {
-    trackIntegrationAnalytics('integrations.integration_viewed', {
+    trackAnalytics('integrations.integration_viewed', {
       view: 'integrations_directory_integration_detail',
       integration: integrationSlug,
       integration_type: integrationType,
@@ -61,7 +59,7 @@ export default function DocIntegrationDetailsView() {
       <ExternalLink
         href={doc.url}
         onClick={() => {
-          trackIntegrationAnalytics('integrations.installation_start', {
+          trackAnalytics('integrations.installation_start', {
             view: 'integrations_directory_integration_detail',
             integration: integrationSlug,
             integration_type: integrationType,
@@ -120,7 +118,7 @@ export default function DocIntegrationDetailsView() {
           additionalCTA={null}
         />
       }
-      tabs={<IntegrationLayout.Tabs tabs={tabs} activeTab="overview" />}
+      tabs={null}
       content={
         <IntegrationLayout.InformationCard
           integrationSlug={integrationSlug}

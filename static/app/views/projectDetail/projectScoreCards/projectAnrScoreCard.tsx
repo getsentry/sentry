@@ -1,7 +1,6 @@
 import {useEffect, useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 
 import {LinkButton} from '@sentry/scraps/button';
 
@@ -17,6 +16,7 @@ import type {PlatformKey} from 'sentry/types/platform';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {getPeriod} from 'sentry/utils/duration/getPeriod';
+import {pick} from 'sentry/utils/object/pick';
 import {BigNumberWidgetVisualization} from 'sentry/views/dashboards/widgets/bigNumberWidget/bigNumberWidgetVisualization';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {
@@ -70,10 +70,7 @@ export function ProjectAnrScoreCard({
 
     queryClient
       .fetchQuery(
-        sessionsApiOptions({
-          ...requestData,
-          ...normalizeDateTimeParams(datetime),
-        })
+        sessionsApiOptions({...requestData, ...normalizeDateTimeParams(datetime)})
       )
       .then(response => {
         if (unmounted) {
@@ -90,13 +87,7 @@ export function ProjectAnrScoreCard({
 
   useEffect(() => {
     let unmounted = false;
-    if (
-      shouldFetchPreviousPeriod({
-        start,
-        end,
-        period,
-      })
-    ) {
+    if (shouldFetchPreviousPeriod({start, end, period})) {
       const requestData = {
         orgSlug: organization.slug,
         field: ['anr_rate()'],
@@ -157,10 +148,7 @@ export function ProjectAnrScoreCard({
     sort: 'freq',
   };
 
-  const issueSearch = {
-    pathname: endpointPath,
-    query: queryParams,
-  };
+  const issueSearch = {pathname: endpointPath, query: queryParams};
 
   const cardTitle = getANRRateText(platform);
   const cardHelp = getSessionTermDescription(SessionTerm.ANR_RATE, platform || null);
@@ -185,9 +173,7 @@ export function ProjectAnrScoreCard({
             size="xs"
             to={issueSearch}
             onClick={() => {
-              trackAnalytics('project_detail.open_anr_issues', {
-                organization,
-              });
+              trackAnalytics('project_detail.open_anr_issues', {organization});
             }}
           >
             {t('View Issues')}

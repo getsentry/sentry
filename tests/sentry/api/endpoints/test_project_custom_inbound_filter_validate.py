@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.test import override_settings
 from urllib3.response import HTTPResponse
 
@@ -104,7 +104,24 @@ class CustomInboundFilterValidateTest(APITestCase):
         assert response.data["suggestedName"] is None
         assert str(response.data["errors"]["conditions"][0]) == (
             "A filter on span data cannot use the error_message condition. "
-            "It accepts release, environment, ip_address."
+            "It accepts release, environment, ip_address, browser_name, browser_version."
+        )
+        mock_request.assert_not_called()
+
+    @patch(SEER_PATH)
+    def test_reports_notes_over_the_length_cap(self, mock_request: MagicMock) -> None:
+        with self.feature(self.features):
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                dataType="error",
+                conditions=[{"type": "error_message", "operator": "contains", "value": ["Error"]}],
+                notes="a" * 1501,
+            )
+
+        assert response.data["suggestedName"] is None
+        assert str(response.data["errors"]["notes"][0]) == (
+            "Ensure this field has no more than 1500 characters."
         )
         mock_request.assert_not_called()
 

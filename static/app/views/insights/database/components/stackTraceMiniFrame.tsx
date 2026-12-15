@@ -6,8 +6,8 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {CopyFrameLink} from 'sentry/components/events/interfaces/frame/copyFrameLink';
-import {useStacktraceLink} from 'sentry/components/events/interfaces/frame/useStacktraceLink';
+import {CopyFrameLink} from 'sentry/components/stackTrace/frame/copyFrameLink';
+import {useStacktraceLink} from 'sentry/components/stackTrace/frame/useStacktraceLink';
 import {t, tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {getIntegrationIcon, getIntegrationSourceUrl} from 'sentry/utils/integrationUtil';
@@ -32,7 +32,7 @@ export function StackTraceMiniFrame({frame, event, projectId}: Props) {
     <Flex
       align="center"
       background="secondary"
-      borderTop="secondary"
+      borderTopColor="secondary"
       gap="xs"
       justify="between"
       padding="md lg"
@@ -65,10 +65,7 @@ export function StackTraceMiniFrame({frame, event, projectId}: Props) {
   );
 }
 
-type MissingFrameProps = {
-  source?: 'dateRange' | 'span';
-  system?: string;
-};
+type MissingFrameProps = {source?: 'dateRange' | 'span'; system?: string};
 
 export function MissingFrame({source = 'dateRange', system}: MissingFrameProps) {
   const documentation = <ExternalLink href={`${MODULE_DOC_LINK}#query-sources`} />;
@@ -90,7 +87,7 @@ export function MissingFrame({source = 'dateRange', system}: MissingFrameProps) 
           );
 
   return (
-    <Flex background="secondary" borderTop="secondary" padding="md lg">
+    <Flex background="secondary" borderTopColor="secondary" padding="md lg">
       <Text variant="muted">{errorMessage}</Text>
     </Flex>
   );

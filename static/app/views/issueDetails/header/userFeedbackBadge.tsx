@@ -1,8 +1,8 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 import {IconMegaphone} from '@sentry/icons/megaphone';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tn} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
@@ -24,24 +24,18 @@ export function UserFeedbackBadge({group, project}: {group: Group; project: Proj
   return (
     <Fragment>
       <Divider />
-      <UserFeedbackButton
+      <LinkButton
         type="button"
         variant="link"
-        icon={<IconMegaphone size="xs" />}
-        to={{
-          pathname: `${baseUrl}${TabPaths[Tab.USER_FEEDBACK]}`,
-        }}
+        icon={<IconMegaphone size="xs" variant="muted" />}
+        to={{pathname: `${baseUrl}${TabPaths[Tab.USER_FEEDBACK]}`}}
         replace
         aria-label={t("View this issue's feedback")}
       >
-        {tn('%s User Report', '%s User Reports', group.userReportCount)}
-      </UserFeedbackButton>
+        <Text variant="muted" underline="dotted">
+          {tn('%s User Report', '%s User Reports', group.userReportCount)}
+        </Text>
+      </LinkButton>
     </Fragment>
   );
 }
-
-const UserFeedbackButton = styled(LinkButton)`
-  color: ${p => p.theme.tokens.content.secondary};
-  text-decoration: underline;
-  text-decoration-style: dotted;
-`;

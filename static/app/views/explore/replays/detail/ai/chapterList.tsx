@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconFire} from '@sentry/icons/fire';
 import {IconMegaphone} from '@sentry/icons/megaphone';
-import classNames from 'classnames';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Container} from '@sentry/scraps/layout';
@@ -25,6 +24,7 @@ import {BreadcrumbRow} from 'sentry/views/explore/replays/detail/breadcrumbs/bre
 import {TimestampButton} from 'sentry/views/explore/replays/detail/timestampButton';
 
 import type {TimeRanges} from './utils';
+import {findChapterIndex} from './utils';
 
 interface Props {
   timeRanges: TimeRanges;
@@ -32,37 +32,38 @@ interface Props {
 
 export function ChapterList({timeRanges}: Props) {
   const replay = useReplayReader();
-  const {setCurrentTime} = useReplayContext();
+  const {currentTime, setCurrentTime} = useReplayContext();
   const onClickChapterTimestamp = (event: React.MouseEvent, start: number) => {
     event.stopPropagation();
     setCurrentTime(start - (replay?.getStartTimestampMs() ?? 0));
   };
 
-  // do not include chapters that are before the start of the replay;
+  // do not include chapters that end before the start of the replay;
   // we filter these crumbs on the frontend anyway
-  const chapterData = useMemo(
-    () =>
-      timeRanges
-        .filter(
-          ({period_start, period_end}) =>
-            period_start >= (replay?.getStartTimestampMs() ?? 0) &&
-            period_end >= (replay?.getStartTimestampMs() ?? 0)
-        )
-        .map(({period_title, period_start, period_end}) => ({
-          title: period_title,
-          start: period_start,
-          end: period_end,
-          breadcrumbs:
-            replay
-              ?.getSummaryChapterFrames()
-              .filter(
-                breadcrumb =>
-                  breadcrumb.timestampMs >= period_start &&
-                  breadcrumb.timestampMs <= period_end
-              ) ?? [],
-        }))
-        .sort((a, b) => a.start - b.start),
-    [timeRanges, replay]
+  const chapterData = useMemo(() => {
+    const replayStartMs = replay?.getStartTimestampMs() ?? 0;
+    const chapters = timeRanges
+      .filter(({period_end}) => period_end >= replayStartMs)
+      .map(({period_title, period_start, period_end}) => ({
+        title: period_title,
+        start: period_start,
+        end: period_end,
+        breadcrumbs: [] as ReplayFrame[],
+      }))
+      .sort((a, b) => a.start - b.start);
+
+    for (const frame of replay?.getSummaryChapterFrames() ?? []) {
+      if (frame.timestampMs < replayStartMs) {
+        continue;
+      }
+      chapters[findChapterIndex(chapters, frame.timestampMs)]?.breadcrumbs.push(frame);
+    }
+    return chapters;
+  }, [timeRanges, replay]);
+
+  const activeChapterIndex = findChapterIndex(
+    chapterData,
+    currentTime + (replay?.getStartTimestampMs() ?? 0)
   );
 
   if (!chapterData?.length) {
@@ -84,6 +85,7 @@ export function ChapterList({timeRanges}: Props) {
           start={start}
           end={end}
           breadcrumbs={breadcrumbs}
+          isActive={i === activeChapterIndex}
           onClickChapterTimestamp={onClickChapterTimestamp}
         />
       ))}
@@ -96,11 +98,13 @@ function ChapterRow({
   start,
   end,
   breadcrumbs,
+  isActive,
   onClickChapterTimestamp,
   className,
 }: {
   breadcrumbs: ReplayFrame[];
   end: number;
+  isActive: boolean;
   onClickChapterTimestamp: (event: React.MouseEvent, start: number) => void;
   start: number;
   title: string;
@@ -116,7 +120,6 @@ function ChapterRow({
   const [isOpen, setIsOpen] = useState(false);
 
   const startOffset = Math.max(start - (replay?.getStartTimestampMs() ?? 0), 0);
-  const endOffset = Math.max(end - (replay?.getStartTimestampMs() ?? 0), 0);
   const hasOccurred = currentTime >= startOffset;
   const isBeforeHover = currentHoverTime === undefined || currentHoverTime >= startOffset;
 
@@ -127,13 +130,15 @@ function ChapterRow({
     <ChapterWrapper
       data-is-error={isError}
       data-is-feedback={isFeedback}
-      className={classNames(className, {
-        beforeCurrentTime: hasOccurred,
-        afterCurrentTime: !hasOccurred,
-        activeChapter: currentTime >= startOffset && currentTime <= endOffset,
-        beforeHoverTime: currentHoverTime === undefined ? undefined : isBeforeHover,
-        afterHoverTime: currentHoverTime === undefined ? undefined : !isBeforeHover,
-      })}
+      className={[
+        className,
+        hasOccurred ? 'beforeCurrentTime' : 'afterCurrentTime',
+        isActive && 'activeChapter',
+        currentHoverTime !== undefined &&
+          (isBeforeHover ? 'beforeHoverTime' : 'afterHoverTime'),
+      ]
+        .filter(Boolean)
+        .join(' ')}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onToggle={e => setIsOpen(e.currentTarget.open)}
@@ -195,10 +200,7 @@ function ChapterRow({
                   <Link
                     to={{
                       pathname: location.pathname,
-                      query: {
-                        t_main: TabKey.CONSOLE,
-                        t: startOffset / 1000,
-                      },
+                      query: {t_main: TabKey.CONSOLE, t: startOffset / 1000},
                     }}
                     onClick={() => setCurrentTime(startOffset)}
                   />
@@ -207,10 +209,7 @@ function ChapterRow({
                   <Link
                     to={{
                       pathname: location.pathname,
-                      query: {
-                        t_main: TabKey.NETWORK,
-                        t: startOffset / 1000,
-                      },
+                      query: {t_main: TabKey.NETWORK, t: startOffset / 1000},
                     }}
                     onClick={() => setCurrentTime(startOffset)}
                   />

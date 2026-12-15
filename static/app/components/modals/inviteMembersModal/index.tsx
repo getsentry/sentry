@@ -25,7 +25,7 @@ interface InviteMembersModalProps extends ModalRenderProps {
   source?: string;
 }
 
-function InviteMembersModal({
+export function InviteMembersModal({
   Header,
   Body,
   initialData,
@@ -49,11 +49,7 @@ function InviteMembersModal({
     pendingInvites,
     sendingInvites,
     error,
-  } = useInviteModal({
-    initialData,
-    organization,
-    source,
-  });
+  } = useInviteModal({initialData, organization, source});
 
   if (memberResult.isPending) {
     return <LoadingIndicator />;
@@ -142,5 +138,3 @@ const Heading = styled('h1')`
 const StyledInviteRow = styled(InviteRowControl)`
   margin-bottom: ${p => p.theme.space.lg};
 `;
-
-export default InviteMembersModal;

@@ -12,11 +12,7 @@ describe('RelatedIssues', () => {
   const transaction = 'test-transaction';
 
   const location = LocationFixture({
-    query: {
-      transaction: 'test-transaction',
-      project: '1',
-      statsPeriod: '14d',
-    },
+    query: {transaction: 'test-transaction', project: '1', statsPeriod: '14d'},
   });
 
   beforeEach(() => {
@@ -26,10 +22,7 @@ describe('RelatedIssues', () => {
       body: issues,
     });
 
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/users/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/users/', body: []});
   });
 
   afterAll(() => {
@@ -82,6 +75,29 @@ describe('RelatedIssues', () => {
     expect(screen.getByText(/No new issues/i)).toBeInTheDocument();
   });
 
+  it('shows the generic timeframe when statsPeriod is an inherited object key', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/',
+      method: 'GET',
+      body: [],
+    });
+
+    render(
+      <RelatedIssues
+        organization={organization}
+        location={location}
+        transaction={transaction}
+        statsPeriod="constructor"
+      />
+    );
+
+    await waitForElementToBeRemoved(() => screen.queryAllByTestId('loading-placeholder'));
+
+    expect(
+      screen.getByText('No new issues for this transaction for the given timeframe.')
+    ).toBeInTheDocument();
+  });
+
   it('remaps request.method to http.method', async () => {
     const eapLocation = LocationFixture({
       query: {
@@ -89,6 +105,39 @@ describe('RelatedIssues', () => {
         project: '1',
         statsPeriod: '14d',
         query: 'request.method:GET',
+      },
+    });
+
+    render(
+      <RelatedIssues
+        organization={organization}
+        location={eapLocation}
+        transaction={transaction}
+        statsPeriod="14d"
+      />
+    );
+
+    const placeholders = screen.queryAllByTestId('loading-placeholder');
+    await waitForElementToBeRemoved(placeholders);
+
+    const $openInIssuesButton = screen.getByRole('button', {name: 'Open in Issues'});
+    expect($openInIssuesButton).toHaveAttribute(
+      'href',
+      expect.stringContaining('http.method')
+    );
+    expect($openInIssuesButton).not.toHaveAttribute(
+      'href',
+      expect.stringContaining('request.method')
+    );
+  });
+
+  it('remaps http.request.method to http.method', async () => {
+    const eapLocation = LocationFixture({
+      query: {
+        transaction: 'test-transaction',
+        project: '1',
+        statsPeriod: '14d',
+        query: 'http.request.method:GET',
       },
     });
 

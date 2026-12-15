@@ -30,9 +30,7 @@ describe('instance level OAuth client details', () => {
   };
 
   const initialRouterConfig = {
-    location: {
-      pathname: `/_admin/instance-level-oauth/${mockClientDetails.clientID}/`,
-    },
+    location: {pathname: `/_admin/instance-level-oauth/${mockClientDetails.clientID}/`},
     route: '/_admin/instance-level-oauth/:clientID/',
   };
   let mockGetDetailsCall: jest.Mock;
@@ -60,9 +58,7 @@ describe('instance level OAuth client details', () => {
   });
 
   it('renders client details properly', async () => {
-    render(<InstanceLevelOAuthDetails />, {
-      initialRouterConfig,
-    });
+    render(<InstanceLevelOAuthDetails />, {initialRouterConfig});
     expect(
       await screen.findByText('Details For Instance Level OAuth Client: CodeCov')
     ).toBeInTheDocument();
@@ -121,9 +117,7 @@ describe('instance level OAuth client details', () => {
   });
 
   it('allows a client to be updated', async () => {
-    render(<InstanceLevelOAuthDetails />, {
-      initialRouterConfig,
-    });
+    render(<InstanceLevelOAuthDetails />, {initialRouterConfig});
 
     // Wait for page load then clear current client details
     await screen.findByText('Details For Instance Level OAuth Client: CodeCov');
@@ -210,15 +204,17 @@ describe('instance level OAuth client details', () => {
     );
   });
 
-  it('rejects invalid URLs', async () => {
+  it.each(['invalid', 'ttp://example.com'])('rejects %s as a URL', async url => {
     render(<InstanceLevelOAuthDetails />, {initialRouterConfig});
     await screen.findByText('Details For Instance Level OAuth Client: CodeCov');
 
     await userEvent.clear(screen.getByRole('textbox', {name: 'Homepage URL'}));
-    await userEvent.type(screen.getByRole('textbox', {name: 'Homepage URL'}), 'invalid');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Homepage URL'}), url);
     await userEvent.click(screen.getByRole('button', {name: 'Save Client Settings'}));
 
-    expect(await screen.findByText('Enter a valid URL')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Enter a valid http or https URL')
+    ).toBeInTheDocument();
     expect(mockPutCall).not.toHaveBeenCalled();
   });
 
@@ -297,9 +293,7 @@ describe('instance level OAuth client details', () => {
   });
 
   it('deletes a client correctly', async () => {
-    render(<InstanceLevelOAuthDetails />, {
-      initialRouterConfig,
-    });
+    render(<InstanceLevelOAuthDetails />, {initialRouterConfig});
     await userEvent.click(await screen.findByRole('button', {name: 'Delete client'}));
     renderGlobalModal();
     expect(

@@ -1,6 +1,7 @@
 import {Fragment, useMemo, useRef, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
+import {useObjectRef} from '@react-aria/utils';
 import {IconContract} from '@sentry/icons/contract';
 import {IconExpand} from '@sentry/icons/expand';
 import screenfull from 'screenfull';
@@ -42,9 +43,9 @@ interface DemoSize {
 }
 
 export function Demo({resizable, standalone, ...props}: DemoProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const {ref: measureContainerRef, ...dimensions} = useDimensions();
+  const containerRef = useObjectRef<HTMLDivElement>(measureContainerRef);
   const fullscreenRef = useRef<HTMLDivElement>(null);
-  const dimensions = useDimensions({elementRef: containerRef});
   const breakpoints = useContainerBreakpoints();
   const {toggle: toggleFullscreen} = useFullscreen({elementRef: fullscreenRef});
   const isFullscreen = useIsFullscreen();
@@ -67,10 +68,10 @@ export function Demo({resizable, standalone, ...props}: DemoProps) {
           gap="md"
           padding="3xl xl"
           background="secondary"
-          borderTop="primary"
-          borderLeft="primary"
-          borderRight="primary"
-          borderBottom={standalone ? 'primary' : undefined}
+          borderTopColor="primary"
+          borderLeftColor="primary"
+          borderRightColor="primary"
+          borderBottomColor={standalone ? 'primary' : undefined}
           radius={standalone ? 'md' : 'md md 0 0'}
           minHeight="160px"
           overflow="auto"
@@ -98,11 +99,9 @@ export function Demo({resizable, standalone, ...props}: DemoProps) {
           ref={fullscreenRef}
           marginTop={isFullscreen ? '0' : 'md'}
           position="relative"
-          style={{
-            marginBottom: isFullscreen ? 0 : '-1lh',
-          }}
+          style={{marginBottom: isFullscreen ? 0 : '-1lh'}}
         >
-          <Container background="secondary" borderBottom="primary">
+          <Container background="secondary" borderBottomColor="primary">
             <DemoToolbar
               breadcrumb={isFullscreen ? breadcrumb : []}
               breakpoints={breakpoints}
@@ -330,7 +329,7 @@ function Ruler({
     <Container
       position="relative"
       background="tertiary"
-      borderTop="primary"
+      borderTopColor="primary"
       overflow="hidden"
       style={{height: 28, zIndex: 1}}
     >
@@ -371,8 +370,8 @@ const TickButton = styled('button')`
     font-family: ${p => p.theme.font.family.mono};
     color: currentColor;
     font-variant-numeric: tabular-nums;
-    line-height: 1;
-    padding-bottom: 2px;
+    line-height: ${p => p.theme.font.lineHeight.compressed};
+    padding-bottom: ${p => p.theme.space['2xs']};
     opacity: 0;
     transition: opacity 100ms;
   }

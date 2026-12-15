@@ -1,5 +1,3 @@
-import styled from '@emotion/styled';
-
 import {
   Container,
   Grid,
@@ -7,13 +5,12 @@ import {
   type ContainerProps,
   type GridProps,
 } from '@sentry/scraps/layout';
-import {Tabs} from '@sentry/scraps/tabs';
 
 /**
  * Main container for a page.
  */
 export function Page(props: {children: React.ReactNode}) {
-  return <Stack as="main" flex="1" background="primary" {...props} />;
+  return <Stack as="main" flex="1" {...props} />;
 }
 
 /**
@@ -45,7 +42,7 @@ export function Header({noActionWrap, unified, ...props}: HeaderProps) {
         '3xl': 'minmax(0, 1fr) auto',
       }}
       padding={{xl: 'md lg 0 lg', '3xl': 'lg xl 0 xl'}}
-      borderBottom={unified ? 'none' : 'primary'}
+      borderBottomColor={unified ? 'none' : 'primary'}
       {...props}
     />
   );
@@ -78,13 +75,6 @@ export function HeaderActions(props: {children: React.ReactNode}) {
 }
 
 /**
- * Styled Tabs for use inside a Layout.Header component
- */
-export const HeaderTabs = styled(Tabs)`
-  grid-column: 1 / -1;
-` as typeof Tabs;
-
-/**
  * Base container for 66/33 containers.
  */
 type BodyProps = GridProps & {noRowGap?: boolean};
@@ -96,7 +86,6 @@ export function Body({noRowGap, ...props}: BodyProps) {
       columns={{zero: 'minmax(0, 1fr)', '4xl': 'minmax(100px, auto) 325px'}}
       alignContent="start"
       gap={noRowGap ? '0 2xl' : '2xl'}
-      background="primary"
       padding={{xl: 'lg', '3xl': 'lg xl'}}
       {...props}
     />
@@ -123,10 +112,7 @@ export function Main({children, width = 'twothirds', ...props}: MainProps) {
   // If we apply the max width directly the right end of the page background will be missing
   return (
     <Container
-      column={{
-        zero: '1 / -1',
-        '4xl': width === 'twothirds' ? '1/2' : '1/3',
-      }}
+      column={{zero: '1 / -1', '4xl': width === 'twothirds' ? '1/2' : '1/3'}}
       as="section"
       width="100%"
       {...props}

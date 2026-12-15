@@ -1,4 +1,5 @@
 import {dummyIntegrationPipeline} from './dummyProvider';
+import {awsIntegrationPipeline} from './integrationAws';
 import {awsLambdaIntegrationPipeline} from './integrationAwsLambda';
 import {bitbucketIntegrationPipeline} from './integrationBitbucket';
 import {bitbucketServerIntegrationPipeline} from './integrationBitbucketServer';
@@ -19,10 +20,12 @@ import {msTeamsIntegrationPipeline} from './integrationMsTeams';
 import {opsgenieIntegrationPipeline} from './integrationOpsgenie';
 import {pagerDutyIntegrationPipeline} from './integrationPagerDuty';
 import {perforceIntegrationPipeline} from './integrationPerforce';
+import {planetScaleIntegrationPipeline} from './integrationPlanetScale';
 import {
   slackIntegrationPipeline,
   slackStagingIntegrationPipeline,
 } from './integrationSlack';
+import {supabaseIntegrationPipeline} from './integrationSupabase';
 import {vercelIntegrationPipeline} from './integrationVercel';
 import {vstsIntegrationPipeline} from './integrationVsts';
 
@@ -30,6 +33,7 @@ import {vstsIntegrationPipeline} from './integrationVsts';
  * All registered pipeline definitions.
  */
 export const PIPELINE_REGISTRY = [
+  awsIntegrationPipeline,
   awsLambdaIntegrationPipeline,
   bitbucketIntegrationPipeline,
   bitbucketServerIntegrationPipeline,
@@ -51,8 +55,10 @@ export const PIPELINE_REGISTRY = [
   opsgenieIntegrationPipeline,
   pagerDutyIntegrationPipeline,
   perforceIntegrationPipeline,
+  planetScaleIntegrationPipeline,
   slackIntegrationPipeline,
   slackStagingIntegrationPipeline,
+  supabaseIntegrationPipeline,
   vstsIntegrationPipeline,
   vercelIntegrationPipeline,
 ] as const;

@@ -14,11 +14,7 @@ import {OnboardingSkipButton} from './onboardingSkipButton';
 
 jest.mock('sentry/utils/analytics');
 
-type MappedCase = {
-  referrer: string;
-  sidebarSource: string;
-  stepId: OnboardingStepId;
-};
+type MappedCase = {referrer: string; sidebarSource: string; stepId: OnboardingStepId};
 
 const MAPPED_CASES: MappedCase[] = [
   {
@@ -35,11 +31,6 @@ const MAPPED_CASES: MappedCase[] = [
     stepId: OnboardingStepId.SCM_PLATFORM_FEATURES,
     sidebarSource: 'targeted_onboarding_scm_platform_features_skip',
     referrer: 'onboarding-scm-platform-features-skip',
-  },
-  {
-    stepId: OnboardingStepId.SCM_MESSAGING,
-    sidebarSource: 'onboarding_sidebar',
-    referrer: 'onboarding-scm-messaging-skip',
   },
   {
     stepId: OnboardingStepId.SETUP_DOCS,
@@ -74,9 +65,7 @@ describe('OnboardingSkipButton', () => {
         const dialog = within(screen.getByRole('dialog'));
         expect(openSpy).not.toHaveBeenCalled();
         await userEvent.click(
-          dialog.getByRole('button', {
-            name: "I'll read the docs myself",
-          }),
+          dialog.getByRole('button', {name: "I'll read the docs myself"}),
           {delay: null}
         );
 

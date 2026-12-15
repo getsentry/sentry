@@ -1,6 +1,5 @@
 import {useCallback, useMemo} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
-import orderBy from 'lodash/orderBy';
 
 import {
   SearchQueryBuilder,
@@ -10,6 +9,7 @@ import type {FilterKeySection} from 'sentry/components/searchQueryBuilder/types'
 import {t} from 'sentry/locale';
 import type {Group, Tag, TagCollection} from 'sentry/types/group';
 import {FieldKind, ISSUE_EVENT_PROPERTY_FIELDS} from 'sentry/utils/fields';
+import {compareTagsByKey, compareTagsByTotalValuesDescThenKey} from 'sentry/utils/tag';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeGetIssueTagValues} from 'sentry/views/issueList/utils/getIssueTagValues';
 
@@ -30,27 +30,18 @@ function getFilterKeySections(tags: TagCollection): FilterKeySection[] {
   const allTags: Tag[] = Object.values(tags).filter(
     tag => !ALL_EVENTS_EXCLUDED_TAGS.includes(tag.key)
   );
-  const eventFields = orderBy(
-    allTags.filter(tag => tag.kind === FieldKind.EVENT_FIELD),
-    ['key']
-  ).map(tag => tag.key);
-  const eventTags = orderBy(
-    allTags.filter(tag => tag.kind === FieldKind.TAG),
-    ['totalValues', 'key'],
-    ['desc', 'asc']
-  ).map(tag => tag.key);
+  const eventFields = allTags
+    .filter(tag => tag.kind === FieldKind.EVENT_FIELD)
+    .toSorted(compareTagsByKey)
+    .map(tag => tag.key);
+  const eventTags = allTags
+    .filter(tag => tag.kind === FieldKind.TAG)
+    .toSorted(compareTagsByTotalValuesDescThenKey)
+    .map(tag => tag.key);
 
   return [
-    {
-      value: FieldKind.EVENT_FIELD,
-      label: t('Event Filters'),
-      children: eventFields,
-    },
-    {
-      value: FieldKind.TAG,
-      label: t('Event Tags'),
-      children: eventTags,
-    },
+    {value: FieldKind.EVENT_FIELD, label: t('Event Filters'), children: eventFields},
+    {value: FieldKind.TAG, label: t('Event Tags'), children: eventTags},
   ];
 }
 

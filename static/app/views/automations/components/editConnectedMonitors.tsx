@@ -18,6 +18,7 @@ import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {ProjectPageFilter} from 'sentry/components/pageFilters/project/projectPageFilter';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {Placeholder} from 'sentry/components/placeholder';
+import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {Container as WorkflowEngineContainer} from 'sentry/components/workflowEngine/ui/container';
 import {FormSection} from 'sentry/components/workflowEngine/ui/formSection';
 import {t} from 'sentry/locale';
@@ -57,8 +58,14 @@ interface ContentProps extends Props {
   initialMode: MonitorMode;
 }
 
-function getInitialMonitorMode(connectedDetectors: Detector[]): MonitorMode {
-  if (connectedDetectors.some(d => d.type === 'issue_stream' && d.projectId === null)) {
+function getInitialMonitorMode(
+  connectedDetectors: Detector[],
+  allProjects: boolean | undefined
+): MonitorMode {
+  if (
+    allProjects ||
+    connectedDetectors.some(d => d.type === 'issue_stream' && d.projectId === null)
+  ) {
     return 'allProjects';
   }
 
@@ -348,6 +355,7 @@ function EditConnectedMonitorsContent({
       setConnectedIds(newMode === 'specific' ? specificMonitorIds.current : []);
       form?.setValue('projectIds', []);
       form?.setValue('allProjects', newMode === 'allProjects');
+      form?.setValue('specificMonitors', newMode === 'specific');
       if (
         newMode === 'allProjects' ||
         (newMode === 'specific' && specificMonitorIds.current.length > 0)
@@ -378,9 +386,7 @@ function EditConnectedMonitorsContent({
     [setConnectedIds, errorContext]
   );
 
-  const canEditAllProjects = useCanEditDetectorWorkflowConnections({
-    projectId: null,
-  });
+  const canEditAllProjects = useCanEditDetectorWorkflowConnections({projectId: null});
 
   const monitorModeChoices: Array<RadioOption<MonitorMode>> = [
     ['project', t('Alert on all issues in selected projects')],
@@ -436,7 +442,11 @@ export function EditConnectedMonitors({connectedIds, setConnectedIds}: Props) {
   const {connectedDetectors, isError, isLoading, refetch} =
     useConnectedDetectors(connectedIds);
   const hasUnresolvedDetectors = connectedDetectors.length !== connectedIds.length;
-  const initialMode = getInitialMonitorMode(connectedDetectors);
+  const allProjects = useFormField<boolean>('allProjects');
+  const specificMonitors = useFormField<boolean>('specificMonitors');
+  const initialMode = specificMonitors
+    ? 'specific'
+    : getInitialMonitorMode(connectedDetectors, allProjects);
 
   useEffect(() => {
     if (isLoading || isError || hasUnresolvedDetectors || !firstLoad) {

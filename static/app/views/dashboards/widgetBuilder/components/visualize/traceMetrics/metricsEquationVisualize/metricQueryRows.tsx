@@ -6,6 +6,7 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 
 import {Expression} from 'sentry/components/arithmeticBuilder/expression';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
 import {generateFieldAsString} from 'sentry/utils/discover/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -39,7 +40,6 @@ import {
   isVisualizeEquation,
   isVisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {BuilderStateMetricsQueryParamsProvider} from './builderStateMetricsQueryParamsProvider';
 import {MetricToolbar} from './metricToolbar';
@@ -323,9 +323,7 @@ export function MetricQueryRows({
           disabled
           variant="link"
           icon={<IconAdd />}
-          tooltipProps={{
-            title: t('Only a single equation is allowed at this time'),
-          }}
+          tooltipProps={{title: t('Only a single equation is allowed at this time')}}
           aria-label={t('Add Equation')}
         >
           {t('Add Equation')}

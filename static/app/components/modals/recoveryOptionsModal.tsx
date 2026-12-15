@@ -13,11 +13,9 @@ import type {Authenticator} from 'sentry/types/auth';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
-type Props = ModalRenderProps & {
-  authenticatorName: string;
-};
+type Props = ModalRenderProps & {authenticatorName: string};
 
-function RecoveryOptionsModal({
+export function RecoveryOptionsModal({
   authenticatorName,
   closeModal,
   Body,
@@ -137,5 +135,3 @@ function RecoveryOptionsModal({
     </Fragment>
   );
 }
-
-export default RecoveryOptionsModal;

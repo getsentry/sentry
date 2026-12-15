@@ -1,4 +1,3 @@
-import range from 'lodash/range';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
@@ -35,7 +34,7 @@ describe('TeamMisery', () => {
       project_threshold_config: ['duration', 300],
     };
     const noChangeItems = 10;
-    const noChange = range(0, noChangeItems).map(x => ({
+    const noChange = Array.from({length: noChangeItems}, (_, x) => ({
       transaction: `/apple/${x}`,
       'user_misery()': 0.1,
       ...extraData,
@@ -46,16 +45,8 @@ describe('TeamMisery', () => {
       body: {
         meta,
         data: [
-          {
-            transaction: '/apple/cart',
-            'user_misery()': 0.5,
-            ...extraData,
-          },
-          {
-            transaction: '/apple/checkout',
-            'user_misery()': 0.1,
-            ...extraData,
-          },
+          {transaction: '/apple/cart', 'user_misery()': 0.5, ...extraData},
+          {transaction: '/apple/checkout', 'user_misery()': 0.1, ...extraData},
           ...noChange,
         ],
       },
@@ -66,16 +57,8 @@ describe('TeamMisery', () => {
       body: {
         meta,
         data: [
-          {
-            transaction: '/apple/cart',
-            'user_misery()': 0.25,
-            ...extraData,
-          },
-          {
-            transaction: '/apple/checkout',
-            'user_misery()': 0.2,
-            ...extraData,
-          },
+          {transaction: '/apple/cart', 'user_misery()': 0.25, ...extraData},
+          {transaction: '/apple/checkout', 'user_misery()': 0.2, ...extraData},
           ...noChange,
         ],
       },

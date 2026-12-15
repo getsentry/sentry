@@ -15,23 +15,11 @@ import {TeamStore} from 'sentry/stores/teamStore';
 import type {OrgRole} from 'sentry/types/organization';
 
 const roles = [
-  {
-    id: 'admin',
-    name: 'Admin',
-    desc: 'This is the admin role',
-    isAllowed: true,
-  },
-  {
-    id: 'member',
-    name: 'Member',
-    desc: 'This is the member role',
-    isAllowed: true,
-  },
+  {id: 'admin', name: 'Admin', desc: 'This is the admin role', isAllowed: true},
+  {id: 'member', name: 'Member', desc: 'This is the member role', isAllowed: true},
 ] as OrgRole[];
 
-const mockRefObject = {
-  current: document.body as HTMLDivElement,
-};
+const mockRefObject = {current: document.body as HTMLDivElement};
 
 describe('InviteMissingMembersModal', () => {
   const team = TeamFixture();
@@ -78,7 +66,12 @@ describe('InviteMissingMembersModal', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('disables invite button if no members selected', async () => {
+  it('shows a validation error instead of inviting when no members are selected', async () => {
+    const createMemberMock = MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      body: {},
+    });
     render(<InviteMissingMembersModal {...modalProps} missingMembers={missingMembers} />);
 
     expect(
@@ -87,11 +80,23 @@ describe('InviteMissingMembersModal', () => {
 
     await userEvent.click(screen.getByLabelText('Deselect All'));
 
-    expect(screen.getByLabelText('Send Invites')).toBeDisabled();
     expect(screen.getByText('Invite missing members')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText('Send Invites'));
+
+    expect(
+      await screen.findByText('Select at least one member to invite')
+    ).toBeInTheDocument();
+    expect(createMemberMock).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
+
+    expect(
+      screen.queryByText('Select at least one member to invite')
+    ).not.toBeInTheDocument();
   });
 
-  it('enables and disables invite button when toggling one checkbox', async () => {
+  it('updates the invite button label when toggling one checkbox', async () => {
     render(<InviteMissingMembersModal {...modalProps} missingMembers={missingMembers} />);
 
     expect(
@@ -101,12 +106,10 @@ describe('InviteMissingMembersModal', () => {
     await userEvent.click(screen.getByLabelText('Deselect All'));
     await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
 
-    expect(screen.getByLabelText('Send Invites')).toBeEnabled();
     expect(screen.getByText('Invite 1 missing member')).toBeInTheDocument();
 
     await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
 
-    expect(screen.getByLabelText('Send Invites')).toBeDisabled();
     expect(screen.getByText('Invite missing members')).toBeInTheDocument();
   });
 
@@ -119,12 +122,10 @@ describe('InviteMissingMembersModal', () => {
 
     await userEvent.click(screen.getByLabelText('Deselect All'));
 
-    expect(screen.getByLabelText('Send Invites')).toBeDisabled();
     expect(screen.getByText('Invite missing members')).toBeInTheDocument();
 
     await userEvent.click(screen.getByLabelText('Select All'));
 
-    expect(screen.getByLabelText('Send Invites')).toBeEnabled();
     expect(screen.getByText('Invite all 5 missing members')).toBeInTheDocument();
   });
 
@@ -189,18 +190,14 @@ describe('InviteMissingMembersModal', () => {
 
     await userEvent.click(screen.getByLabelText('Deselect All'));
 
-    const roleInputs = screen.getAllByRole('textbox', {name: 'Role'});
-    const teamInputs = screen.getAllByRole('textbox', {name: 'Add to Team'});
+    const roleInputs = screen.getAllByRole('combobox', {name: 'Role'});
+    const teamInputs = screen.getAllByRole('combobox', {name: 'Add to Team'});
 
     await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
-    await selectEvent.select(roleInputs[0]!, 'Admin', {
-      container: document.body,
-    });
+    await selectEvent.select(roleInputs[0]!, 'Admin', {container: document.body});
 
     await userEvent.click(screen.getByLabelText('Select abcd@sentry.io'));
-    await selectEvent.select(teamInputs[1]!, '#team-slug', {
-      container: document.body,
-    });
+    await selectEvent.select(teamInputs[1]!, '#team-slug', {container: document.body});
 
     await userEvent.click(screen.getByLabelText('Send Invites'));
 
@@ -224,5 +221,117 @@ describe('InviteMissingMembersModal', () => {
         query: {referrer: 'github_nudge_invite'},
       })
     );
+  });
+
+  it('reports invites that failed to send', async () => {
+    render(
+      <InviteMissingMembersModal
+        {...modalProps}
+        organization={OrganizationFixture({defaultRole: 'member'})}
+        missingMembers={missingMembers}
+        allowedRoles={roles}
+      />
+    );
+
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      body: {},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      match: [MockApiClient.matchData({email: 'hello@sentry.io'})],
+      statusCode: 400,
+      body: {email: ['User already invited']},
+    });
+
+    await userEvent.click(screen.getByLabelText('Deselect All'));
+    await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
+    await userEvent.click(screen.getByLabelText('Select abcd@sentry.io'));
+    await userEvent.click(screen.getByLabelText('Send Invites'));
+
+    expect(await screen.findByText(/1 failed to send/)).toBeInTheDocument();
+    expect(screen.getByText('1 invite')).toBeInTheDocument();
+  });
+
+  it('clears teams when switching to a role that cannot join teams', async () => {
+    const teamRoles = [
+      {...roles[1]!, isTeamRolesAllowed: true},
+      {
+        id: 'billing',
+        name: 'Billing',
+        desc: 'This is the billing role',
+        isAllowed: true,
+        isTeamRolesAllowed: false,
+      },
+    ] as OrgRole[];
+
+    render(
+      <InviteMissingMembersModal
+        {...modalProps}
+        organization={OrganizationFixture({defaultRole: 'member'})}
+        missingMembers={missingMembers}
+        allowedRoles={teamRoles}
+      />
+    );
+
+    const createMemberMock = MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      body: {},
+    });
+
+    await userEvent.click(screen.getByLabelText('Deselect All'));
+    await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
+
+    const roleInput = screen.getAllByRole('combobox', {name: 'Role'})[0]!;
+    const teamInput = screen.getAllByRole('combobox', {name: 'Add to Team'})[0]!;
+
+    await selectEvent.select(teamInput, '#team-slug', {container: document.body});
+
+    await selectEvent.select(roleInput, 'Billing', {container: document.body});
+
+    expect(teamInput).toBeDisabled();
+    expect(screen.getByText('Role cannot join teams')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText('Send Invites'));
+
+    expect(createMemberMock).toHaveBeenCalledTimes(1);
+    expect(createMemberMock).toHaveBeenCalledWith(
+      `/organizations/${org.slug}/members/`,
+      expect.objectContaining({
+        data: {email: 'hello@sentry.io', role: 'billing', teams: []},
+      })
+    );
+  });
+
+  it('disables the invite button while invites are sending', async () => {
+    render(
+      <InviteMissingMembersModal
+        {...modalProps}
+        organization={OrganizationFixture({defaultRole: 'member'})}
+        missingMembers={missingMembers}
+        allowedRoles={roles}
+      />
+    );
+
+    const {promise, resolve} = Promise.withResolvers<void>();
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      body: {},
+      asyncDelay: promise,
+    });
+
+    await userEvent.click(screen.getByLabelText('Send Invites'));
+
+    expect(screen.getByText('Sending organization invitations…')).toBeInTheDocument();
+    expect(screen.getByLabelText('Send Invites')).toBeDisabled();
+
+    resolve();
+
+    expect(await screen.findByText('5 invites')).toBeInTheDocument();
+    expect(screen.getByLabelText('Send Invites')).toBeEnabled();
   });
 });

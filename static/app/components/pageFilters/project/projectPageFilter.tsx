@@ -7,8 +7,6 @@ import {IconMyProjects} from '@sentry/icons/myProjects';
 import {IconOpen} from '@sentry/icons/open';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconStar} from '@sentry/icons/star';
-import sortBy from 'lodash/sortBy';
-import xor from 'lodash/xor';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {CompactSelect, MenuComponents} from '@sentry/scraps/compactSelect';
@@ -31,12 +29,12 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import type {SettingsEntryPoint} from 'sentry/utils/analytics/settingsAnalyticsEvents';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProjects';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {ProjectPageFilterTrigger} from './projectPageFilterTrigger';
 
@@ -102,11 +100,7 @@ export function ProjectPageFilter({
   );
 
   const committedSelectionIntent = useMemo(
-    () =>
-      urlSelectionToIntent({
-        projects,
-        urlSelection: urlProjectSelection,
-      }),
+    () => urlSelectionToIntent({projects, urlSelection: urlProjectSelection}),
     [urlProjectSelection, projects]
   );
 
@@ -122,10 +116,7 @@ export function ProjectPageFilter({
   const [stagedValue, setStagedValue] = useState(committedSelectionIntent.ids);
 
   const options = useMemo<Array<SelectOption<number>>>(() => {
-    const optionSelectionIntent = selectionToIntent({
-      projects,
-      selection: stagedValue,
-    });
+    const optionSelectionIntent = selectionToIntent({projects, selection: stagedValue});
 
     const getProjectItem = (project: Project) => {
       return {
@@ -171,9 +162,7 @@ export function ProjectPageFilter({
         ),
         trailingItems: (props: {isFocused: boolean}) => {
           return (
-            // This is nasty, but because CompactSelect's Menu.ListItem has padding around the entire item and a height
-            // that is smaller than the height of an xs button, they end up being misaligned and we need to manually adjust them.
-            <Flex align="center" style={{marginTop: '-4px'}}>
+            <Flex align="center">
               {props.isFocused ? (
                 <Fragment>
                   <LinkButton
@@ -183,10 +172,8 @@ export function ProjectPageFilter({
                     aria-label={t('Open Project Details')}
                     tooltipProps={{title: t('Open Project Details'), delay: 400}}
                     to={
-                      makeProjectsPathname({
-                        path: `/${project.slug}/`,
-                        organization,
-                      }) + `?project=${project.id}`
+                      makeProjectsPathname({path: `/${project.slug}/`, organization}) +
+                      `?project=${project.id}`
                     }
                   />
                   <LinkButton
@@ -320,10 +307,7 @@ export function ProjectPageFilter({
                     }
                     if (optionSelectionIntent.kind === 'my') {
                       // Deselect My Projects
-                      dispatchRef.current?.({
-                        type: 'set staged',
-                        value: [],
-                      });
+                      dispatchRef.current?.({type: 'set staged', value: []});
                       return;
                     }
                     // For 'custom' or 'none': select My Projects
@@ -387,16 +371,17 @@ export function ProjectPageFilter({
         ? memberProjectIds(projects)
         : urlProjectSelection;
 
-    // sortBy is stable, so selected projects move to the top and keep their
+    const isLastSelected = (project: Project) =>
+      lastSelected.includes(parseInt(project.id, 10));
+    // toSorted is stable, so selected projects move to the top and keep their
     // relative order.
-    const projectItems = sortBy(
-      sortProjectsByBookmarkAndMembership(
-        [...memberProjectList, ...nonMemberProjectList],
-        // oxlint-disable-next-line react/refs
-        bookmarkedSnapshotRef.current
-      ),
-      project => !lastSelected.includes(parseInt(project.id, 10))
-    ).map(getProjectItem);
+    const projectItems = sortProjectsByBookmarkAndMembership(
+      [...memberProjectList, ...nonMemberProjectList],
+      // oxlint-disable-next-line react/refs
+      bookmarkedSnapshotRef.current
+    )
+      .toSorted((a, b) => Number(isLastSelected(b)) - Number(isLastSelected(a)))
+      .map(getProjectItem);
 
     return [...specialItems, ...projectItems];
     // oxlint-disable-next-line react/memo-dependencies
@@ -406,10 +391,7 @@ export function ProjectPageFilter({
 
   // Selection staging and commit behavior
   const selectionLimitExceeded = useMemo(() => {
-    const stagedSelectionIntent = selectionToIntent({
-      projects,
-      selection: stagedValue,
-    });
+    const stagedSelectionIntent = selectionToIntent({projects, selection: stagedValue});
 
     if (stagedSelectionIntent.kind === 'my') {
       return false;
@@ -443,10 +425,7 @@ export function ProjectPageFilter({
   };
 
   const onReplace = () => {
-    trackAnalytics('projectselector.direct_selection', {
-      path: routePath,
-      organization,
-    });
+    trackAnalytics('projectselector.direct_selection', {path: routePath, organization});
   };
 
   const commitSelection = (newValue: number[]) => {
@@ -535,17 +514,11 @@ export function ProjectPageFilter({
     clearDraftSelectionState();
     commitSelection(memberProjectIds(projects));
 
-    trackAnalytics('projectselector.clear', {
-      path: routePath,
-      organization,
-    });
+    trackAnalytics('projectselector.clear', {path: routePath, organization});
   };
 
   const handleCancel = () => {
-    trackAnalytics('projectselector.cancel', {
-      path: routePath,
-      organization,
-    });
+    trackAnalytics('projectselector.cancel', {path: routePath, organization});
     clearDraftSelectionState();
   };
 
@@ -572,7 +545,8 @@ export function ProjectPageFilter({
   const canCreateProject = useCanCreateProject();
 
   const hasUnstaggedChanges =
-    xor(stagedSelect.value, committedSelectionIntent.ids).length > 0;
+    new Set(stagedSelect.value).symmetricDifference(new Set(committedSelectionIntent.ids))
+      .size > 0;
 
   const menuFooterContent = (
     <Stack gap="md" direction="column">
@@ -580,10 +554,7 @@ export function ProjectPageFilter({
         <MenuComponents.Alert variant="warning">
           {tct(
             "You've selected [count] projects, but only up to [limit] can be selected at a time. Select All Projects to view all projects.",
-            {
-              limit: SELECTION_COUNT_LIMIT,
-              count: stagedSelect.value.length,
-            }
+            {limit: SELECTION_COUNT_LIMIT, count: stagedSelect.value.length}
           )}
         </MenuComponents.Alert>
       )}
@@ -647,7 +618,9 @@ export function ProjectPageFilter({
       }
       onOpenChange={handleOpenChange}
       menuHeaderTrailingItems={
-        xor(stagedSelect.value, memberProjectIds(projects)).length > 0 ? (
+        new Set(stagedSelect.value).symmetricDifference(
+          new Set(memberProjectIds(projects))
+        ).size > 0 ? (
           <MenuComponents.ResetButton onClick={handleReset} />
         ) : null
       }
@@ -710,7 +683,7 @@ function QuickSelectLabel({
           right="0"
           pointerEvents="none"
         >
-          <Separator orientation="horizontal" border="muted" />
+          <Separator orientation="horizontal" borderColor="secondary" />
         </Container>
       ) : null}
     </Flex>
@@ -758,10 +731,7 @@ function urlSelectionToIntent({
     return {kind: 'my', ids: memberProjectIds(projects)};
   }
 
-  return selectionToIntent({
-    projects,
-    selection: urlSelection,
-  });
+  return selectionToIntent({projects, selection: urlSelection});
 }
 
 /**

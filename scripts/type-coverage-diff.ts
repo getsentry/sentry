@@ -5,7 +5,12 @@ import {exec} from 'node:child_process';
 import fs from 'node:fs';
 import {promisify} from 'node:util';
 
+import {isTypeAliasDeclaration} from 'tsrs/ast';
+import {API} from 'tsrs/sync';
+
 const execAsync = promisify(exec);
+let api: API | undefined;
+const normalizedTargetTypes = new Map<string, string>();
 
 export type CoverageItem = {
   column: number;
@@ -17,10 +22,7 @@ export type CoverageItem = {
   targetType?: string;
 };
 
-type EditBlock = {
-  addedLines: Set<number>;
-  removedLines: Set<number>;
-};
+type EditBlock = {addedLines: Set<number>; removedLines: Set<number>};
 
 export type GitDiffChange = EditBlock & {
   blocks: EditBlock[];
@@ -86,16 +88,43 @@ export function parseGitDiffText(diff: string): Map<string, GitDiffChange> {
   return changes;
 }
 
+function normalizeTargetType(targetType: string): string {
+  const cached = normalizedTargetTypes.get(targetType);
+  if (cached !== undefined) {
+    return cached;
+  }
+  // Reprint the type with consistent formatting and without comments.
+  // The printer preserves whitespace inside literals.
+  api ??= new API({cwd: process.cwd()});
+  using source = api.createSourceFile('assertion.ts', `type Target = ${targetType};`);
+  const declaration = source.sourceFile.statements[0];
+  if (
+    !declaration ||
+    !isTypeAliasDeclaration(declaration) ||
+    declaration.type.getWidth(source.sourceFile) !== targetType.length
+  ) {
+    throw new Error(`Could not parse assertion target type: ${targetType}`);
+  }
+  const normalized = api.printer.printNode(declaration.type);
+  normalizedTargetTypes.set(targetType, normalized);
+  return normalized;
+}
+
 function semanticKey(item: CoverageItem): string {
   // Include the target even when the code preview was truncated before the cast.
-  return JSON.stringify([item.kind, item.name, item.code, item.targetType]);
+  return JSON.stringify([
+    item.kind,
+    item.name,
+    item.code,
+    item.targetType === undefined ? undefined : normalizeTargetType(item.targetType),
+  ]);
 }
 
 function assertionKey(item: CoverageItem): string | undefined {
   if (item.kind === 'type(as)' || item.kind === 'type(angle)') {
     return item.targetType === undefined
       ? undefined
-      : JSON.stringify([item.kind, item.targetType]);
+      : JSON.stringify([item.kind, normalizeTargetType(item.targetType)]);
   }
   if (
     item.kind === 'as-any' ||
@@ -216,18 +245,8 @@ const colors = {
 };
 
 type TypeCoverageResult = {
-  files: Array<{
-    coverage: number;
-    file: string;
-    total: number;
-    typed: number;
-  }>;
-  summary: {
-    coverage: number;
-    filesScanned: number;
-    total: number;
-    typed: number;
-  };
+  files: Array<{coverage: number; file: string; total: number; typed: number}>;
+  summary: {coverage: number; filesScanned: number; total: number; typed: number};
   anySymbols?: Array<{
     column: number;
     file: string;

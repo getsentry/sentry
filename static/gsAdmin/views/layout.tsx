@@ -25,10 +25,7 @@ import {GlobalStyles} from 'admin/globalStyles';
 
 const ADMIN_SIDEBAR_COLLAPSED_KEY = 'getsentryAdminSidebarCollapsed';
 
-const themes = {
-  darkTheme,
-  lightTheme,
-};
+const themes = {darkTheme, lightTheme};
 
 type ThemeName = keyof typeof themes;
 
@@ -158,7 +155,6 @@ export function Layout() {
                   <NavLink to="/_admin/private-apis/">Private APIs</NavLink>
                   <NavLink to="/_admin/relocations/">Relocations</NavLink>
                   <NavLink to="/_admin/employees/">Sentry Employees</NavLink>
-                  <NavLink to="/_admin/billing-plans/">Billing Plans</NavLink>
                   <NavLink to="/_admin/billing-platform/">Billing Platform</NavLink>
                   <NavLink to="/_admin/gift-recurring-credits/">
                     Gift Recurring Credits

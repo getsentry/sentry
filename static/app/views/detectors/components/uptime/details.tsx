@@ -11,7 +11,7 @@ import {Link} from '@sentry/scraps/link';
 import {updateUptimeRule} from 'sentry/actionCreators/uptime';
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {SectionHeading} from 'sentry/components/charts/styles';
-import ProjectBadge from 'sentry/components/idBadge/projectBadge';
+import {ProjectsBadge} from 'sentry/components/core/badge/projectsBadge';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -41,6 +41,7 @@ import {CheckStatus, type CheckStatusBucket} from './types';
 import {UptimeChecksTable} from './uptimeChecksTable';
 import {UptimeIssues} from './uptimeIssues';
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function UptimeAlertDetails() {
   const {detectorId, projectId} = useParams<{detectorId: string; projectId: string}>();
 
@@ -137,7 +138,9 @@ export default function UptimeAlertDetails() {
           type: 'page-title',
           label: detector.name,
           leadingGraphic: (
-            <ProjectBadge disableLink hideName project={project} avatarSize={16} />
+            <ProjectsBadge
+              projectPlatforms={project.platform ? [project.platform] : ['default']}
+            />
           ),
         }}
         items={[

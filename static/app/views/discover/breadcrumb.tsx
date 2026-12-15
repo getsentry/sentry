@@ -1,11 +1,11 @@
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 
 import {t} from 'sentry/locale';
 import type {Organization, SavedQuery} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {getDiscoverLandingUrl} from 'sentry/utils/discover/urls';
+import {omit} from 'sentry/utils/object/omit';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -47,10 +47,7 @@ export function DiscoverBreadcrumb({
 
     // This ensures that we are updating SavedQuery.name only.
     // Changes on QueryBuilder table will not be saved.
-    const nextEventView = EventView.fromSavedQuery({
-      ...savedQuery,
-      name: nextQueryName,
-    });
+    const nextEventView = EventView.fromSavedQuery({...savedQuery, name: nextQueryName});
 
     handleUpdateQueryName(api, organization, nextEventView).then(
       (_updatedQuery: SavedQuery) => {
@@ -77,7 +74,7 @@ export function DiscoverBreadcrumb({
     ? {
         pathname: getDiscoverLandingUrl(organization),
         query: {
-          ...omit(location.query, 'homepage'),
+          ...omit(location.query, ['homepage']),
           ...eventView.generateBlankQueryStringObject(),
           ...eventView.getPageFiltersQuery(),
         },

@@ -19,10 +19,8 @@ export const feedback: OnboardingConfig<PlatformOptions> = {
         {
           type: 'text',
           text: tct(
-            'For the User Feedback integration to work, you must have the Sentry browser SDK package, or an equivalent framework SDK (e.g. [code:@sentry/angular]) installed, minimum version 7.85.0.',
-            {
-              code: <code />,
-            }
+            'For the User Feedback Widget to work, you must have the Sentry browser SDK package, or an equivalent framework SDK (e.g. [code:@sentry/angular]) installed, minimum version 7.85.0.',
+            {code: <code />}
           ),
         },
         installSnippetBlock,

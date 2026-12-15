@@ -7,7 +7,6 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {IconInfo} from '@sentry/icons/info';
 import {IconNot} from '@sentry/icons/not';
 import {IconWarning} from '@sentry/icons/warning';
-import classNames from 'classnames';
 import type {DistributedOmit} from 'type-fest';
 
 import {Button, type ButtonProps} from '@sentry/scraps/button';
@@ -148,12 +147,6 @@ const StyledTrailingItems = styled(Grid)`
   }
 `;
 
-const StyledMessage = styled('div')`
-  line-height: ${p => p.theme.font.lineHeight.comfortable};
-  place-content: center;
-  padding-block: ${p => p.theme.space.xs};
-`;
-
 const StyledIconWrapper = styled('div')<{variant: AlertProps['variant']}>`
   position: absolute;
   top: ${p => p.theme.space.lg};
@@ -209,7 +202,7 @@ export function Alert({
       expand={expand}
       trailingItems={trailingItems}
       onClick={handleClick}
-      className={classNames(`ref-${variant}`, className)}
+      className={[`ref-${variant}`, className].filter(Boolean).join(' ')}
       variant={variant}
       {...props}
       showIcon={showIcon}
@@ -220,7 +213,13 @@ export function Alert({
             {icon ?? <AlertIcon variant={variant} />}
           </StyledIconWrapper>
         )}
-        <StyledMessage>{children}</StyledMessage>
+        <Container alignSelf="center" padding="xs 0">
+          {containerProps => (
+            <Text {...containerProps} as="div" density="comfortable" variant="inherit">
+              {children}
+            </Text>
+          )}
+        </Container>
         {!!trailingItems && (
           <StyledTrailingItems
             flow="column"

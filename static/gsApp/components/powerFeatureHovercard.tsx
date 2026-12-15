@@ -10,8 +10,8 @@ import type {Organization} from 'sentry/types/organization';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {openUpsellModal} from 'getsentry/actionCreators/modal';
-import PlanFeature from 'getsentry/components/features/planFeature';
-import {withSubscription} from 'getsentry/components/withSubscription';
+import {PlanFeature} from 'getsentry/components/features/planFeature';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import type {Subscription} from 'getsentry/types';
 import {displayPlanName} from 'getsentry/utils/billing';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
@@ -26,7 +26,6 @@ interface PowerFeatureHovercardProps {
    */
   features: Organization['features'];
 
-  subscription: Subscription;
   children?: React.ReactNode;
   containerClassName?: string;
   containerDisplayMode?: React.ComponentProps<
@@ -52,7 +51,17 @@ interface PowerFeatureHovercardProps {
   useLearnMoreLink?: boolean;
 }
 
-function PowerFeatureHovercard({
+export function PowerFeatureHovercard(props: PowerFeatureHovercardProps) {
+  const subscription = useSubscription();
+
+  if (!subscription) {
+    return null;
+  }
+
+  return <PowerFeatureHovercardContent {...props} subscription={subscription} />;
+}
+
+function PowerFeatureHovercardContent({
   id,
   containerClassName,
   containerDisplayMode,
@@ -60,7 +69,7 @@ function PowerFeatureHovercard({
   partial,
   features,
   children,
-}: PowerFeatureHovercardProps) {
+}: PowerFeatureHovercardProps & {subscription: Subscription}) {
   const organization = useOrganization();
   const recordAnalytics = () => {
     trackGetsentryAnalytics('power_icon.clicked', {
@@ -74,18 +83,11 @@ function PowerFeatureHovercard({
     e.preventDefault();
 
     recordAnalytics();
-    openUpsellModal({
-      organization,
-      source: id ?? '',
-    });
+    openUpsellModal({organization, source: id ?? ''});
   };
 
   const hoverBody = (
-    <PlanFeature
-      features={features}
-      organization={organization}
-      subscription={subscription}
-    >
+    <PlanFeature features={features} organization={organization}>
       {({plan}) => {
         const planName = displayPlanName(plan);
 
@@ -139,5 +141,3 @@ const StyledHovercard = styled(Hovercard)`
     align-items: center;
   }
 `;
-
-export default withSubscription(PowerFeatureHovercard, {noLoader: true});

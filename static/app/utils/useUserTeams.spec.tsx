@@ -9,14 +9,10 @@ import {TeamStore} from 'sentry/stores/teamStore';
 import {isActiveSuperuser} from './isActiveSuperuser';
 import {useUserTeams} from './useUserTeams';
 
-jest.mock('sentry/utils/isActiveSuperuser', () => ({
-  isActiveSuperuser: jest.fn(),
-}));
+jest.mock('sentry/utils/isActiveSuperuser', () => ({isActiveSuperuser: jest.fn()}));
 
 describe('useUserTeams', () => {
-  const org = OrganizationFixture({
-    access: [],
-  });
+  const org = OrganizationFixture({access: []});
 
   beforeEach(() => {
     TeamStore.reset();
@@ -84,9 +80,7 @@ describe('useUserTeams', () => {
     TeamStore.loadInitialData([...userTeams, ...nonUserTeams], false, null);
     expect(TeamStore.getState().loadedUserTeams).toBe(true);
 
-    const organization = OrganizationFixture({
-      access: ['org:admin'],
-    });
+    const organization = OrganizationFixture({access: ['org:admin']});
     OrganizationStore.onUpdate(organization, {replace: true});
 
     const {result} = renderHookWithProviders(() => useUserTeams(), {organization: org});
@@ -94,5 +88,39 @@ describe('useUserTeams', () => {
 
     expect(teams).toHaveLength(2);
     expect(teams).toEqual(userTeams.concat(nonUserTeams));
+  });
+
+  it('stays loading until the fetched teams are in the store', async () => {
+    const userTeams = [TeamFixture({id: '1', isMember: true})];
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/user-teams/',
+      body: userTeams,
+    });
+    TeamStore.loadInitialData([], true, null);
+
+    const renders: Array<{isLoading: boolean; teamCount: number}> = [];
+    const {result} = renderHookWithProviders(
+      () => {
+        const value = useUserTeams();
+        renders.push({isLoading: value.isLoading, teamCount: value.teams.length});
+        return value;
+      },
+      {organization: org}
+    );
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.teams).toEqual(userTeams);
+    expect(renders.filter(r => !r.isLoading && r.teamCount === 0)).toEqual([]);
+  });
+
+  it('stops loading for a user with no teams', async () => {
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/user-teams/', body: []});
+    TeamStore.loadInitialData([], true, null);
+
+    const {result} = renderHookWithProviders(useUserTeams, {organization: org});
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.teams).toEqual([]);
+    expect(TeamStore.getState().loadedUserTeams).toBe(true);
   });
 });

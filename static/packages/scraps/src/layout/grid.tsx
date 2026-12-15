@@ -113,7 +113,7 @@ export const Grid = styled(Container, {
   ${p => rc('grid-auto-flow', p.flow, p.theme)};
 
   ${p =>
-    rc('justify-content', p.justify, p.theme, (value, _breakpoint, _theme) => {
+    rc('justify-content', p.justify, p.theme, value => {
       switch (value) {
         case 'start':
           return 'start';
@@ -135,7 +135,7 @@ export const Grid = styled(Container, {
     })};
 
   ${p =>
-    rc('align-content', p.alignContent, p.theme, (value, _breakpoint, _theme) => {
+    rc('align-content', p.alignContent, p.theme, value => {
       switch (value) {
         case 'start':
           return 'start';

@@ -8,11 +8,11 @@ import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useParams} from 'sentry/utils/useParams';
 import {FlagDetailsDrawerContent} from 'sentry/views/issueDetails/groupFeatureFlags/details/flagDetailsDrawerContent';
 import {FlagDrawerContent} from 'sentry/views/issueDetails/groupFeatureFlags/flagDrawerContent';
 import {useEnvironmentsFromUrl} from 'sentry/views/issueDetails/utils';
 
+import {useDistributionsDrawerTagKey} from './distributionsDrawerQuery';
 import {GroupDistributionsSearchInput} from './groupDistributionsSearchInput';
 import {TagFlagPicker} from './tagFlagPicker';
 import {DrawerTab} from './types';
@@ -25,20 +25,14 @@ interface Props {
 
 export function FlagsDistributionDrawer({group, organization, setTab}: Props) {
   const environments = useEnvironmentsFromUrl();
-  const {tagKey} = useParams<{tagKey: string}>();
+  const tagKey = useDistributionsDrawerTagKey();
 
   const [search, setSearch] = useState('');
   const [orderBy, setOrderBy] = useState(OrderBy.A_TO_Z);
 
   const orderByOptions = [
-    {
-      label: t('A-Z'),
-      value: OrderBy.A_TO_Z,
-    },
-    {
-      label: t('Z-A'),
-      value: OrderBy.Z_TO_A,
-    },
+    {label: t('A-Z'), value: OrderBy.A_TO_Z},
+    {label: t('Z-A'), value: OrderBy.Z_TO_A},
   ];
 
   return (
@@ -52,10 +46,7 @@ export function FlagsDistributionDrawer({group, organization, setTab}: Props) {
               search={search}
               onChange={value => {
                 setSearch(value);
-                trackAnalytics('tags.drawer.action', {
-                  control: 'search',
-                  organization,
-                });
+                trackAnalytics('tags.drawer.action', {control: 'search', organization});
               }}
             />
           }

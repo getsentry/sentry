@@ -14,8 +14,8 @@ const mockMarkdownRender = jest.fn();
 
 // Count every markdown render: parsing markdown is the expensive part of each message, so it is a
 // good proxy for how much of the transcript re-renders.
-jest.mock('sentry/components/seer/markdown', () => {
-  const actual = jest.requireActual('sentry/components/seer/markdown');
+jest.mock('sentry/views/seer/markdown', () => {
+  const actual = jest.requireActual('sentry/views/seer/markdown');
   return {
     ...actual,
     SeerMarkdown: (props: any) => {
@@ -71,14 +71,14 @@ function makeTurn(turn: number): Block[] {
 const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer> = {
   sessionData: null,
   featureId: null,
+  billingFeature: null,
+  ownerOnly: true,
   isPolling: false,
   isError: false,
   hasSessionLoadError: false,
   errorStatusCode: undefined,
   isTimedOut: false,
   runId: 1,
-  overrideBashModeEnabled: false,
-  overrideCodeModeEnable: 'off',
   hasSentInterrupt: false,
   sendMessage: jest.fn(),
   requestError: null,
@@ -86,8 +86,7 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
-  setOverrideBashModeEnabled: jest.fn(),
-  setOverrideCodeModeEnable: jest.fn(),
+  chatModelSelection: null,
 };
 
 describe('SeerExplorerContent re-renders', () => {
@@ -129,14 +128,16 @@ describe('SeerExplorerContent re-renders', () => {
   });
 
   it('does not re-render the transcript while typing', async () => {
-    jest.spyOn(useSeerExplorerModule, 'useSeerExplorer').mockReturnValue({
-      ...defaultHookReturn,
-      sessionData: {
-        blocks: completedBlocks,
-        status: 'completed',
-        updated_at: '2024-01-01T01:00:00Z',
-      },
-    });
+    jest
+      .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+      .mockReturnValue({
+        ...defaultHookReturn,
+        sessionData: {
+          blocks: completedBlocks,
+          status: 'completed',
+          updated_at: '2024-01-01T01:00:00Z',
+        },
+      });
 
     renderContent();
     const editor = await screen.findByRole('combobox');

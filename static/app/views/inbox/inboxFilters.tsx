@@ -1,121 +1,52 @@
-import type {ComponentType} from 'react';
-import {IconFile} from '@sentry/icons/file';
+import {IconChat} from '@sentry/icons/chat';
+import {IconCircleCheckmark} from '@sentry/icons/circleCheckmark';
 import {IconFilter} from '@sentry/icons/filter';
-import {IconSubscribed} from '@sentry/icons/subscribed';
-import type {SVGIconProps} from '@sentry/icons/svgIcon';
+import {IconGroup} from '@sentry/icons/group';
+import {IconList} from '@sentry/icons/list';
+import {IconMail} from '@sentry/icons/mail';
+import {IconPullRequest} from '@sentry/icons/pullRequest';
 import {IconUser} from '@sentry/icons/user';
 
-import {Chip} from '@sentry/scraps/chip';
-import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
-import {Flex} from '@sentry/scraps/layout';
+import {CompositeSelect, type SelectOption} from '@sentry/scraps/compactSelect';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
 
-import {
-  INBOX_EVENT_TYPES,
-  INBOX_RECIPIENTS,
-  INBOX_SUBJECT_TYPES,
-  type InboxFilters,
-} from './types';
-import type {SetInboxFilters} from './useInboxFilters';
-import {
-  hasInboxFilters,
-  INBOX_EVENT_TYPE_CONFIG,
-  INBOX_RECIPIENT_LABELS,
-  INBOX_SUBJECT_CONFIG,
-} from './utils';
+import {INBOX_EVENT_TYPES, INBOX_SUBJECT_TYPES, type InboxEventType} from './types';
+import type {InboxFilters, SetInboxFilters} from './useInboxFilters';
+import {INBOX_EVENT_GROUP, INBOX_SUBJECT_CONFIG} from './utils';
 
-interface InboxFilterCategory {
-  icon: ComponentType<SVGIconProps>;
-  key: keyof InboxFilters;
-  label: string;
-}
+const INBOX_OPTIONS_BY_RECIPIENT = {
+  user: {value: 'user', label: t('Me'), leadingItems: <IconUser size="xs" />},
+  team: {value: 'team', label: t('My teams'), leadingItems: <IconGroup size="xs" />},
+  all: {value: 'all', label: t('Me & my teams'), leadingItems: <IconList size="xs" />},
+} satisfies {[Recipient in InboxFilters['recipient']]: SelectOption<Recipient>};
+const INBOX_OPTIONS = Object.values(INBOX_OPTIONS_BY_RECIPIENT);
 
-const SUBJECT_TYPE_CATEGORY: InboxFilterCategory = {
-  key: 'subjectType',
-  label: t('Subject'),
-  icon: IconFile,
-};
+const STATUS_OPTIONS = [
+  {value: 'all', label: t('Unread & read'), leadingItems: <IconList size="xs" />},
+  {value: 'unread', label: t('Unread'), leadingItems: <IconMail size="xs" />},
+] satisfies Array<SelectOption<InboxFilters['status']>>;
 
-const EVENT_TYPE_CATEGORY: InboxFilterCategory = {
-  key: 'eventType',
-  label: t('Type'),
-  icon: IconSubscribed,
-};
+const TYPE_OPTIONS = [
+  {
+    value: 'assignedOrAdded',
+    label: t('Assigned or added'),
+    leadingItems: <IconUser size="xs" />,
+  },
+  {value: 'mentioned', label: t('Mentioned'), leadingItems: <IconChat size="xs" />},
+  {
+    value: 'completed',
+    label: t('Completed'),
+    leadingItems: <IconCircleCheckmark size="xs" />,
+  },
+  {value: 'prReady', label: t('PR ready'), leadingItems: <IconPullRequest size="xs" />},
+] satisfies Array<SelectOption<(typeof INBOX_EVENT_GROUP)[InboxEventType]>>;
 
-const RECIPIENT_CATEGORY: InboxFilterCategory = {
-  key: 'recipient',
-  label: t('Recipient'),
-  icon: IconUser,
-};
-
-function toggleValue<T>(values: T[], value: T): T[] {
-  return values.includes(value)
-    ? values.filter(existing => existing !== value)
-    : [...values, value];
-}
-
-function getFilterMenuItems(
-  filters: InboxFilters,
-  setFilters: SetInboxFilters
-): MenuItemProps[] {
-  const SubjectTypeIcon = SUBJECT_TYPE_CATEGORY.icon;
-  const EventTypeIcon = EVENT_TYPE_CATEGORY.icon;
-  const RecipientIcon = RECIPIENT_CATEGORY.icon;
-
-  return [
-    {
-      key: RECIPIENT_CATEGORY.key,
-      label: RECIPIENT_CATEGORY.label,
-      leadingItems: <RecipientIcon />,
-      submenu: true,
-      children: INBOX_RECIPIENTS.map(recipient => ({
-        key: `recipient:${recipient}`,
-        label: INBOX_RECIPIENT_LABELS[recipient],
-        isSelected: filters.recipient.includes(recipient),
-        closeOnSelect: false,
-        onAction: () =>
-          setFilters(prev => ({recipient: toggleValue(prev.recipient, recipient)})),
-      })),
-    },
-    {
-      key: SUBJECT_TYPE_CATEGORY.key,
-      label: SUBJECT_TYPE_CATEGORY.label,
-      leadingItems: <SubjectTypeIcon />,
-      submenu: {search: {placeholder: t('Filter\u2026')}},
-      children: INBOX_SUBJECT_TYPES.map(subjectType => ({
-        key: `subjectType:${subjectType}`,
-        label: INBOX_SUBJECT_CONFIG[subjectType].label,
-        isSelected: filters.subjectType.includes(subjectType),
-        closeOnSelect: false,
-        onAction: () =>
-          setFilters(prev => ({subjectType: toggleValue(prev.subjectType, subjectType)})),
-      })),
-    },
-    {
-      key: EVENT_TYPE_CATEGORY.key,
-      label: EVENT_TYPE_CATEGORY.label,
-      leadingItems: <EventTypeIcon />,
-      submenu: {search: {placeholder: t('Filter\u2026')}},
-      children: INBOX_SUBJECT_TYPES.map(subjectType => ({
-        key: `eventTypeSection:${subjectType}`,
-        label: INBOX_SUBJECT_CONFIG[subjectType].label,
-        children: INBOX_EVENT_TYPES.filter(
-          eventType => INBOX_EVENT_TYPE_CONFIG[eventType].subjectType === subjectType
-        ).map(eventType => ({
-          key: `eventType:${eventType}`,
-          label: INBOX_EVENT_TYPE_CONFIG[eventType].label,
-          isSelected: filters.eventType.includes(eventType),
-          closeOnSelect: false,
-          onAction: () =>
-            setFilters(prev => ({eventType: toggleValue(prev.eventType, eventType)})),
-        })),
-      })),
-    },
-  ];
-}
+const SUBJECT_OPTIONS = INBOX_SUBJECT_TYPES.map(value => {
+  const {label, icon: Icon} = INBOX_SUBJECT_CONFIG[value];
+  return {value, label, leadingItems: <Icon size="xs" />};
+});
 
 interface InboxFilterControlProps {
   filters: InboxFilters;
@@ -123,90 +54,66 @@ interface InboxFilterControlProps {
 }
 
 export function InboxFilterMenu({filters, setFilters}: InboxFilterControlProps) {
+  const inbox = INBOX_OPTIONS_BY_RECIPIENT[filters.recipient];
+  const selectedGroups = new Set(filters.eventType.map(type => INBOX_EVENT_GROUP[type]));
+
   return (
-    <DropdownMenu
+    <CompositeSelect
       size="sm"
-      items={getFilterMenuItems(filters, setFilters)}
+      menuWidth={240}
+      maxMenuHeight={540}
       position="bottom-end"
-      trigger={triggerProps => (
+      trigger={props => (
         <OverlayTrigger.IconButton
-          {...triggerProps}
-          size="sm"
-          icon={<IconFilter />}
+          {...props}
           variant="transparent"
-          aria-label={t('Filter')}
+          icon={<IconFilter />}
+          aria-label={t('Filters, %s', inbox.label)}
         />
       )}
-    />
-  );
-}
-
-export function InboxFilterPills({filters, setFilters}: InboxFilterControlProps) {
-  if (!hasInboxFilters(filters)) {
-    return null;
-  }
-
-  return (
-    <Flex wrap="wrap" align="center" gap="sm">
-      {filters.recipient.length > 0 && (
-        <InboxFilterPill
-          category={RECIPIENT_CATEGORY}
-          valueLabels={filters.recipient.map(
-            recipient => INBOX_RECIPIENT_LABELS[recipient]
-          )}
-          onRemove={() => setFilters({recipient: null})}
-        />
-      )}
-      {filters.subjectType.length > 0 && (
-        <InboxFilterPill
-          category={SUBJECT_TYPE_CATEGORY}
-          valueLabels={filters.subjectType.map(
-            subjectType => INBOX_SUBJECT_CONFIG[subjectType].label
-          )}
-          onRemove={() => setFilters({subjectType: null})}
-        />
-      )}
-      {filters.eventType.length > 0 && (
-        <InboxFilterPill
-          category={EVENT_TYPE_CATEGORY}
-          valueLabels={filters.eventType.map(
-            eventType => INBOX_EVENT_TYPE_CONFIG[eventType].label
-          )}
-          onRemove={() => setFilters({eventType: null})}
-        />
-      )}
-    </Flex>
-  );
-}
-
-interface InboxFilterPillProps {
-  category: InboxFilterCategory;
-  onRemove: () => void;
-  valueLabels: string[];
-}
-
-function InboxFilterPill({category, valueLabels, onRemove}: InboxFilterPillProps) {
-  const CategoryIcon = category.icon;
-  const [firstLabel, ...otherLabels] = valueLabels;
-
-  return (
-    <Chip.Root size="sm">
-      <Flex align="center">
-        <CategoryIcon size="xs" variant="muted" />
-      </Flex>
-      <Chip.Property>{category.label}</Chip.Property>
-      <Chip.Operator>{t('is')}</Chip.Operator>
-      <Chip.Value>
-        <Tooltip title={valueLabels.join(', ')} disabled={otherLabels.length === 0}>
-          {otherLabels.length > 0
-            ? t('%s +%s', firstLabel, otherLabels.length)
-            : firstLabel}
-        </Tooltip>
-      </Chip.Value>
-      <Chip.Dismiss
-        aria-label={t('Remove %s filter', category.label)}
-        onClick={onRemove}
+    >
+      <CompositeSelect.Region
+        label={t('Recipient')}
+        options={INBOX_OPTIONS}
+        value={filters.recipient}
+        closeOnSelect={false}
+        onChange={({value}) => setFilters({recipient: value})}
       />
-    </Chip.Root>
+      <CompositeSelect.Region
+        label={t('Status')}
+        options={STATUS_OPTIONS}
+        value={filters.status}
+        closeOnSelect={false}
+        onChange={({value}) => setFilters({status: value})}
+      />
+      <CompositeSelect.Region
+        label={t('Subject')}
+        multiple
+        options={SUBJECT_OPTIONS}
+        value={filters.subjectType}
+        onChange={options =>
+          setFilters({subjectType: options.map(option => option.value)})
+        }
+      />
+      <CompositeSelect.Region
+        label={t('Type')}
+        multiple
+        options={TYPE_OPTIONS}
+        value={[...selectedGroups]}
+        onChange={options => {
+          const groups = new Set(options.map(option => option.value));
+          setFilters({
+            eventType: INBOX_EVENT_TYPES.filter(type => {
+              const group = INBOX_EVENT_GROUP[type];
+              // Keep exact event types from shared links when another group changes.
+              return (
+                groups.has(group) &&
+                (!selectedGroups.has(group) || filters.eventType.includes(type))
+              );
+            }),
+          });
+        }}
+      />
+    </CompositeSelect>
   );
 }

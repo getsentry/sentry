@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any, Literal, NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.db import router, transaction
 from django.http import HttpRequest
@@ -22,7 +22,7 @@ from rest_framework.request import Request
 from urllib3 import BaseHTTPResponse, HTTPConnectionPool
 
 from sentry import features
-from sentry.auth.principal import RequestPrincipal, has_user
+from sentry.auth.principal import RequestPrincipal, acting_user
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.models.outbox import (
     CellOutbox,
@@ -37,13 +37,12 @@ from sentry.models.project import Project
 from sentry.net.http import connection_from_url
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.seer.agent.client_models import SeerRunState
+from sentry.seer.agent.model_selection import ModelSelection
 from sentry.seer.autofix.utils import bulk_read_preferences_from_sentry_db
 from sentry.seer.models import SeerApiError, SeerUnavailableError
 from sentry.seer.models.run import SeerRun, SeerRunMirrorStatus, SeerRunType
 from sentry.seer.seer_setup import has_seer_access_with_detail
 from sentry.seer.signed_seer_api import SeerViewerContext, make_signed_seer_api_request
-from sentry.users.models.user import User as SentryUser
-from sentry.users.services.user.model import RpcUser
 from sentry.users.services.user_option import user_option_service
 from sentry.users.services.user_option.service import get_option_from_list
 from sentry.utils import metrics
@@ -95,6 +94,8 @@ class AgentChatRequest(TypedDict):
     query: str
     run_id: int | None
     insert_index: int | None
+    retry_block_id: NotRequired[str]
+    retry_input_revision: NotRequired[int]
     on_page_context: str | None
     external_idempotency_key: NotRequired[str]
     page_name: NotRequired[str | None]
@@ -103,6 +104,7 @@ class AgentChatRequest(TypedDict):
     user_org_context: NotRequired[UserOrgContext | None]
     intelligence_level: NotRequired[str]
     reasoning_effort: NotRequired[str]
+    model_selection: NotRequired[ModelSelection]
     is_interactive: NotRequired[bool]
     project_id: NotRequired[int]
     query_metadata: NotRequired[dict[str, str]]
@@ -114,10 +116,10 @@ class AgentChatRequest(TypedDict):
     metadata: NotRequired[dict[str, Any]]
     agent_run_options: NotRequired[dict[str, Any]]
     max_iterations: NotRequired[int]
-    proxy_headers: NotRequired[dict[str, str] | None]
     ui_tools: NotRequired[str | None]
     monitoring_providers: NotRequired[list[dict[str, Any]]]
     available_monitoring_providers: NotRequired[list[dict[str, Any]]]
+    enable_turn_queue: NotRequired[bool]
 
 
 class AgentUpdateRequest(TypedDict):
@@ -137,13 +139,13 @@ class AgentRunOptions(TypedDict):
     enable_assisted_query_code_mode: NotRequired[bool]
     enable_frontend_code_search: NotRequired[bool | None]
     is_context_engine_enabled: NotRequired[bool]
-    enable_bash_mode: NotRequired[bool]
     enable_coding: NotRequired[bool]
-    enable_pr_context_tools: NotRequired[bool]
     enable_write_pull_request: NotRequired[bool]
     enable_investigation_tools: NotRequired[bool]
     enable_inbox_tools: NotRequired[bool]
+    enable_automation_tools: NotRequired[bool]
     enable_scm_connect_prompt: NotRequired[bool]
+    code_mode_read_only: NotRequired[bool]
     enable_tool_summary: NotRequired[bool]
     embed_widgets: NotRequired[list[dict[str, Any]] | None]
     enable_streaming: NotRequired[bool]
@@ -156,8 +158,9 @@ class SeerFeatureRunRequest(TypedDict):
     payload: dict[str, Any]
     agent_run_options: NotRequired[AgentRunOptions]
     user_org_context: NotRequired[UserOrgContext]
-    proxy_headers: NotRequired[dict[str, str] | None]
+    monitoring_providers: NotRequired[list[dict[str, Any]]]
     referrer: str
+    enable_turn_queue: NotRequired[bool]
 
 
 class SeerFeatureRunWireRequest(SeerFeatureRunRequest):
@@ -429,114 +432,73 @@ def collect_user_org_context(
     organization: Organization,
     request: HttpRequest | Request | None = None,
     *,
+    include_projects_and_teams: bool = True,
     priority_project_repo_ids: Collection[int] = (),
 ) -> UserOrgContext:
-    """Collect user and organization context for a new agent run."""
-    all_projects = Project.objects.filter(
-        organization=organization, status=ObjectStatus.ACTIVE
-    ).values("id", "slug")
+    """Collect sender context and optionally the organization's projects and teams."""
+    context = UserOrgContext(org_slug=organization.slug)
+    sender = acting_user(user) if user is not None else None
 
-    prefs_by_pid = bulk_read_preferences_from_sentry_db(
-        organization.id,
-        [p["id"] for p in all_projects],
-        limit_repos=True,
-        priority_project_repo_ids=priority_project_repo_ids,
-    )
-    repos_by_pid = {
-        str(pid): [repo.dict() for repo in pref.repositories] for pid, pref in prefs_by_pid.items()
-    }
-
-    all_org_projects: list[UserOrgContextProject] = [
-        {"id": p["id"], "slug": p["slug"], "repos": repos_by_pid.get(str(p["id"])) or []}
-        for p in all_projects
-    ]
-
-    if user is None or not has_user(user):
-        return {
-            "org_slug": organization.slug,
-            "all_org_projects": all_org_projects,
-        }
-
-    try:
-        member = OrganizationMember.objects.get(organization=organization, user_id=user.id)
-    except OrganizationMember.DoesNotExist:
-        # User is not a member of this organization (e.g., superuser accessing foreign org)
-        logger.warning(
-            "User attempted to access Seer Agent for organization they are not a member of",
-            extra={
-                "user_id": user.id,
-                "organization_id": organization.id,
-                "organization_slug": organization.slug,
-            },
+    if include_projects_and_teams:
+        all_projects = Project.objects.filter(
+            organization=organization, status=ObjectStatus.ACTIVE
+        ).values("id", "slug")
+        prefs_by_pid = bulk_read_preferences_from_sentry_db(
+            organization.id,
+            [p["id"] for p in all_projects],
+            limit_repos=True,
+            priority_project_repo_ids=priority_project_repo_ids,
         )
-        return {
-            "org_slug": organization.slug,
-            "all_org_projects": all_org_projects,
+        repos_by_pid = {
+            str(pid): [repo.dict() for repo in pref.repositories]
+            for pid, pref in prefs_by_pid.items()
         }
-    user_teams: list[UserOrgContextTeam] = [
-        {"id": t.id, "slug": t.slug} for t in member.get_teams()
-    ]
-    my_projects = (
-        Project.objects.filter(
-            organization=organization,
-            teams__organizationmember__user_id=user.id,
-            status=ObjectStatus.ACTIVE,
+        context["all_org_projects"] = [
+            {"id": p["id"], "slug": p["slug"], "repos": repos_by_pid.get(str(p["id"])) or []}
+            for p in all_projects
+        ]
+        if sender is None:
+            return context
+
+        try:
+            member = OrganizationMember.objects.get(organization=organization, user_id=sender.id)
+        except OrganizationMember.DoesNotExist:
+            # A superuser accessing another organization may not be a member.
+            logger.warning(
+                "User attempted to access Seer Agent for organization they are not a member of",
+                extra={
+                    "user_id": sender.id,
+                    "organization_id": organization.id,
+                    "organization_slug": organization.slug,
+                },
+            )
+            return context
+        context["user_teams"] = [{"id": t.id, "slug": t.slug} for t in member.get_teams()]
+        my_projects = (
+            Project.objects.filter(
+                organization=organization,
+                teams__organizationmember__user_id=sender.id,
+                status=ObjectStatus.ACTIVE,
+            )
+            .distinct()
+            .values("id", "slug")
         )
-        .distinct()
-        .values("id", "slug")
-    )
-    user_projects: list[UserOrgContextProject] = [
-        {"id": p["id"], "slug": p["slug"], "repos": repos_by_pid.get(str(p["id"])) or []}
-        for p in my_projects
-    ]
+        context["user_projects"] = [
+            {"id": p["id"], "slug": p["slug"], "repos": repos_by_pid.get(str(p["id"])) or []}
+            for p in my_projects
+        ]
 
-    # Handle name attribute - SentryUser has name
-    user_name: str | None = None
-    if isinstance(user, (SentryUser, RpcUser)):
-        user_name = user.name
-
-    # Get user's timezone setting (IANA timezone name, e.g., "America/Los_Angeles")
-    user_options = user_option_service.get_many(filter={"user_ids": [user.id], "key": "timezone"})
-    user_timezone = get_option_from_list(user_options, key="timezone")
-
-    # Get IP address from http request, if provided
-    user_ip: str | None = request.META.get("REMOTE_ADDR") if request else None
-
-    return {
-        "org_slug": organization.slug,
-        "user_id": user.id,
-        "user_ip": user_ip,
-        "user_name": user_name,
-        "user_email": user.email,
-        "user_timezone": user_timezone,
-        "user_teams": user_teams,
-        "user_projects": user_projects,
-        "all_org_projects": all_org_projects,
-    }
-
-
-def get_proxy_headers() -> dict[str, str] | None:
-    """Build auth headers for Seer to echo back to Sentry on callbacks.
-
-    Returns a single ``X-Viewer-Context`` JWT header, or ``None`` when no
-    ViewerContext is set. Matches the format used by the standard inbound
-    Seer → Sentry path (``X-Viewer-Context`` JWT, no separate signature
-    header), so Sentry's middleware decodes both with the same code path.
-    """
-    from sentry.viewer_context import encode_viewer_context, get_viewer_context
-
-    ctx = get_viewer_context()
-    if ctx is None:
-        return None
-
-    if not settings.SEER_API_SHARED_SECRET:
-        return None
-
-    try:
-        return {"X-Viewer-Context": encode_viewer_context(ctx)}
-    except Exception:
-        logger.exception("Failed to encode viewer context JWT for proxy headers")
-        return None
+    if sender is not None:
+        user_options = user_option_service.get_many(
+            filter={"user_ids": [sender.id], "key": "timezone"}
+        )
+        context["user_id"] = sender.id
+        context["user_email"] = sender.email
+        context["user_timezone"] = get_option_from_list(user_options, key="timezone")
+        context["user_ip"] = request.META.get("REMOTE_ADDR") if request is not None else None
+        if sender.name.strip():
+            context["user_name"] = sender.name
+    return context
 
 
 def fetch_run_status(

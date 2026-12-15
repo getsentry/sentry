@@ -3,12 +3,13 @@ import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import sentry_sdk
 from django.utils import timezone
-from google.protobuf.json_format import MessageToJson
+from google.protobuf.json_format import MessageToDict, MessageToJson
+from google.protobuf.message import Message
 from google.protobuf.timestamp_pb2 import Timestamp
 from sentry_protos.snuba.v1.attribute_conditional_aggregation_pb2 import (
     AttributeConditionalAggregation,
@@ -104,6 +105,7 @@ class ProcessedTimeseries:
     transformation_aliases: dict[int, str] = field(default_factory=dict)
     transformation_flags: dict[int, TimeseriesTransformationFlags] = field(default_factory=dict)
     comparison_transformation_flags: TimeseriesTransformationFlags | None = None
+    externally_scoped: bool = False
 
 
 @dataclass
@@ -133,6 +135,40 @@ class TableQuery:
     extra_conditions: TraceItemFilter | None = None
     max_string_length: int | None = None
     limit_by: LimitBy | None = None
+
+
+TOP_EVENTS_REFERRER_SUFFIX = ".find-topn"
+
+
+def _result_size_default(value: object) -> object:
+    # Responses can hold protobuf messages, e.g. flex-time's page_token
+    if isinstance(value, Message):
+        return MessageToDict(value)
+    return json.better_default_encoder(value)
+
+
+_result_size_encoder = json.JSONEncoder(
+    separators=(",", ":"), ignore_nan=True, default=_result_size_default
+)
+
+
+def record_table_result_size(dataset: str, query: TableQuery, result: EAPResponse) -> None:
+    try:
+        result_bytes = len(_result_size_encoder.encode(result).encode())
+        sentry_sdk.set_attribute("query.table.result_bytes", result_bytes)
+        sentry_sdk.metrics.distribution(
+            "events.table.result_bytes",
+            result_bytes,
+            unit="byte",
+            attributes={
+                "dataset": dataset,
+                "first_page": query.offset == 0 and query.page_token is None,
+                "top_events": query.referrer.endswith(TOP_EVENTS_REFERRER_SUFFIX),
+                "referrer_source": query.referrer.split(".", 1)[0],
+            },
+        )
+    except Exception:
+        logger.exception("events.table.result_bytes")
 
 
 def ensure_flextime_query_orderby(query: TableQuery) -> None:
@@ -180,6 +216,35 @@ def check_timeseries_has_data(timeseries: SnubaData, y_axes: list[str]) -> bool:
             if row[axis] and row[axis] != 0:
                 return True
     return False
+
+
+def build_empty_timeseries(
+    params: SnubaParams, aggregates: list[ResolvedColumn], *, zerofill_timeseries: bool
+) -> SnubaData:
+    """Build the buckets for a timeseries query that returned no results."""
+    timeseries = zerofill(
+        [],
+        params.start_date,
+        params.end_date,
+        params.timeseries_granularity_secs,
+        ["time"],
+    )
+    if not zerofill_timeseries:
+        # Serializers default a missing value to 0, so mark each bucket as empty explicitly
+        for row in timeseries:
+            for aggregate in aggregates:
+                row[aggregate.public_alias] = None
+    return timeseries
+
+
+def granularity_aligned_window(
+    start: datetime, end: datetime, granularity_secs: int
+) -> tuple[int, int]:
+    """Widen the window to whole buckets: start rounds down, end rounds up."""
+    return (
+        math.floor(start.timestamp() / granularity_secs) * granularity_secs,
+        math.ceil(end.timestamp() / granularity_secs) * granularity_secs,
+    )
 
 
 def apply_resolved_literals(timeseries: SnubaData, resolved_fields: list[ResolvedColumn]) -> None:
@@ -556,9 +621,11 @@ class RPCBase:
             "query.storage_meta.tier", rpc_response.meta.downsampled_storage_meta.tier
         )
 
-        return cls.process_table_response(
+        result = cls.process_table_response(
             rpc_response, table_request, debug=debug, context=cls.build_rpc_table_row_context(query)
         )
+        record_table_result_size(cls.__name__, query, result)
+        return result
 
     @classmethod
     def run_table_query(
@@ -798,17 +865,35 @@ class RPCBase:
             )
 
             # Round the start & end so that we get buckets that match the granularity
-            params.start = datetime.fromtimestamp(
-                math.floor(params.start.timestamp() / params.granularity_secs)
-                * params.granularity_secs
-            )
-            params.end = datetime.fromtimestamp(
-                math.ceil(params.end.timestamp() / params.granularity_secs)
-                * params.granularity_secs
+            params.start, params.end = (
+                datetime.fromtimestamp(timestamp)
+                for timestamp in granularity_aligned_window(
+                    params.start, params.end, params.granularity_secs
+                )
             )
             return ts_filter, params
         else:
             raise InvalidSearchQuery("start, end and interval are required")
+
+    @classmethod
+    def refresh_params(
+        cls, params: SnubaParams, resolver: SearchResolver, refresh_start: datetime
+    ) -> SnubaParams:
+        """Params for a query that only reads the buckets a cached series needs refreshed.
+
+        Snuba picks a storage tier from the time window, so pass a routing hint with these to
+        read the tier the rest of the series came from.
+        """
+        cls.update_timestamps(params, resolver)
+        refreshed = params.copy()
+        # Rounding leaves a naive end, which can't be compared with the aware start.
+        refreshed.end = refreshed.end_date.astimezone(UTC)
+        # A stored series can already reach this window's end, but Snuba rejects a window shorter than one bucket.
+        refreshed.start = min(
+            refresh_start,
+            refreshed.end - timedelta(seconds=refreshed.timeseries_granularity_secs),
+        )
+        return refreshed
 
     @classmethod
     def _run_timeseries_rpc(
@@ -930,16 +1015,18 @@ class RPCBase:
         sampling_mode: SAMPLING_MODES | None,
         extra_conditions: TraceItemFilter | None = None,
         additional_queries: AdditionalQueries | None = None,
+        routing_hint: str | None = None,
     ) -> tuple[
         TimeSeriesRequest,
         list[ResolvedColumn],
         list[ResolvedAttribute],
+        bool,
     ]:
         selected_equations, selected_axes = arithmetic.categorize_columns(
             list(dict.fromkeys(y_axes))
         )
-        (functions, _) = search_resolver.resolve_functions(selected_axes)
-        equations, _ = search_resolver.resolve_equations(selected_equations)
+        functions, function_contexts = search_resolver.resolve_functions(selected_axes)
+        equations, equation_contexts = search_resolver.resolve_equations(selected_equations)
         groupbys, groupby_contexts = search_resolver.resolve_attributes(groupby)
 
         timeseries_filter, params = cls.update_timestamps(params, search_resolver)
@@ -948,10 +1035,21 @@ class RPCBase:
             sampling_mode=sampling_mode,
             filter_project=cls.filter_project,
         )
-        query, _, _ = search_resolver.resolve_query_with_columns(
+        query, _, query_contexts = search_resolver.resolve_query_with_columns(
             query_string,
             selected_axes,
             selected_equations,
+        )
+        externally_scoped = any(
+            column.externally_scoped for column in (*functions, *equations, *groupbys)
+        ) or any(
+            context is not None and context.externally_scoped
+            for context in (
+                *function_contexts,
+                *equation_contexts,
+                *groupby_contexts,
+                *query_contexts,
+            )
         )
 
         cross_trace_queries = cls.get_cross_trace_queries(
@@ -1003,9 +1101,11 @@ class RPCBase:
                 ],
                 granularity_secs=params.timeseries_granularity_secs,
                 trace_filters=cross_trace_queries,
+                routing_hint=routing_hint or "",
             ),
             (functions + equations),
             groupbys,
+            externally_scoped,
         )
 
     @classmethod
@@ -1022,12 +1122,15 @@ class RPCBase:
         comparison_delta: timedelta | None = None,
         additional_queries: AdditionalQueries | None = None,
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
+        search_resolver: SearchResolver | None = None,
+        routing_hint: str | None = None,
     ) -> SnubaTSResult:
         """Make the query"""
         cls.validate_granularity(params)
         comparison_params = params.copy()
-        search_resolver = cls.get_resolver(params, config)
-        rpc_request, aggregates, groupbys = cls.get_timeseries_query(
+        if search_resolver is None:
+            search_resolver = cls.get_resolver(params, config)
+        rpc_request, aggregates, groupbys, externally_scoped = cls.get_timeseries_query(
             search_resolver=search_resolver,
             params=params,
             query_string=query_string,
@@ -1036,6 +1139,7 @@ class RPCBase:
             referrer=referrer,
             sampling_mode=sampling_mode,
             additional_queries=additional_queries,
+            routing_hint=routing_hint,
         )
 
         if comparison_delta is not None and (len(y_axes) != 1 or len(rpc_request.expressions) != 1):
@@ -1060,14 +1164,10 @@ class RPCBase:
                 for attr in ["timeseries", "confidence", "sample_count", "sampling_rate"]:
                     for existing, new in zip(getattr(result, attr), getattr(processed, attr)):
                         existing.update(new)
-        if len(result.timeseries) == 0 and config.zerofill_timeseries:
-            # The rpc only zerofills for us when there are results, if there aren't any we have to do it ourselves
-            result.timeseries = zerofill(
-                [],
-                params.start_date,
-                params.end_date,
-                params.timeseries_granularity_secs,
-                ["time"],
+        if len(result.timeseries) == 0:
+            # The rpc only returns buckets when there are results, if there aren't any we have to build them ourselves
+            result.timeseries = build_empty_timeseries(
+                params, aggregates, zerofill_timeseries=config.zerofill_timeseries
             )
         apply_resolved_literals(result.timeseries, aggregates)
 
@@ -1086,15 +1186,17 @@ class RPCBase:
             comp_query_params.end = comp_query_params.end_date - comparison_delta
 
             search_resolver = cls.get_resolver(comp_query_params, config)
-            comp_rpc_request, aggregates, groupbys = cls.get_timeseries_query(
-                search_resolver=search_resolver,
-                params=comp_query_params,
-                query_string=query_string,
-                y_axes=y_axes,
-                groupby=[],
-                referrer=referrer,
-                sampling_mode=sampling_mode,
-                additional_queries=additional_queries,
+            comp_rpc_request, aggregates, groupbys, comparison_externally_scoped = (
+                cls.get_timeseries_query(
+                    search_resolver=search_resolver,
+                    params=comp_query_params,
+                    query_string=query_string,
+                    y_axes=y_axes,
+                    groupby=[],
+                    referrer=referrer,
+                    sampling_mode=sampling_mode,
+                    additional_queries=additional_queries,
+                )
             )
             comp_rpc_response = snuba_rpc.timeseries_rpc([comp_rpc_request])[0]
 
@@ -1116,9 +1218,16 @@ class RPCBase:
             result.comparison_transformation_flags = processed.transformation_flags.get(0)
             for existing, new in zip(result.timeseries, processed.timeseries):
                 existing["comparisonCount"] = new.get(comparison_column, 0)
+            externally_scoped = externally_scoped or comparison_externally_scoped
 
+        result.externally_scoped = externally_scoped
         return SnubaTSResult(
-            {"data": result.timeseries, "processed_timeseries": result, "meta": final_meta},
+            {
+                "data": result.timeseries,
+                "processed_timeseries": result,
+                "meta": final_meta,
+                "routing_hint": rpc_response.routing_hint,
+            },
             params.start,
             params.end,
             params.granularity_secs,
@@ -1129,6 +1238,11 @@ class RPCBase:
     def build_top_event_conditions(
         cls, resolver: SearchResolver, top_events: EAPResponse, groupby_columns: list[str]
     ) -> Any:
+        exact_resolver = resolver
+        if resolver.params.case_insensitive:
+            exact_params = resolver.params.copy()
+            exact_params.case_insensitive = False
+            exact_resolver = replace(resolver, params=exact_params)
         conditions = []
         other_conditions = []
         for event in top_events["data"]:
@@ -1144,7 +1258,7 @@ class RPCBase:
                         ]
                 else:
                     value = event[key]
-                resolved_term, context = resolver.resolve_term(
+                resolved_term, context = exact_resolver.resolve_term(
                     SearchFilter(
                         key=SearchKey(name=key),
                         operator="=",
@@ -1153,7 +1267,7 @@ class RPCBase:
                 )
                 if resolved_term is not None:
                     row_conditions.extend(resolved_term)
-                other_term, context = resolver.resolve_term(
+                other_term, context = exact_resolver.resolve_term(
                     SearchFilter(
                         key=SearchKey(name=key),
                         operator="!=",
@@ -1169,6 +1283,55 @@ class RPCBase:
         return (
             TraceItemFilter(or_filter=OrFilter(filters=conditions)),
             TraceItemFilter(and_filter=AndFilter(filters=other_conditions)),
+        )
+
+    @classmethod
+    def run_top_events_table_query(
+        cls,
+        *,
+        params: SnubaParams,
+        query_string: str,
+        y_axes: list[str],
+        raw_groupby: list[str],
+        orderby: list[str] | None,
+        limit: int,
+        referrer: str,
+        config: SearchResolverConfig,
+        sampling_mode: SAMPLING_MODES | None,
+        equations: list[str] | None = None,
+        additional_queries: AdditionalQueries | None = None,
+    ) -> EAPResponse:
+        """Find the top events that a top events timeseries query is filtered to."""
+        cls.validate_granularity(params)
+        # Virtual context columns (VCCs) are currently only supported in TraceItemTable.
+        # For TopN queries, we want table and timeseries data to match.
+        # Here, we want to run the table request the the VCCs. SnubaParams has
+        # a property `is_timeseries_request` which resolves to true if granularity_secs is set.
+        # `is_timeseries_request` is used to evaluate if VCCs should be used.
+        # Unset granularity_secs, so this gets treated as a table request with
+        # the correct VCC.
+        table_query_params = params.copy()
+        table_query_params.granularity_secs = None
+        table_search_resolver = cls.get_resolver(table_query_params, config)
+
+        equation_axes, non_equation_axes = arithmetic.categorize_columns(
+            list(dict.fromkeys(y_axes))
+        )
+        all_equations = (equations or []) + equation_axes
+        return cls._run_table_query(
+            TableQuery(
+                query_string=query_string,
+                selected_columns=raw_groupby + non_equation_axes,
+                orderby=orderby,
+                offset=0,
+                limit=limit,
+                referrer=f"{referrer}{TOP_EVENTS_REFERRER_SUFFIX}",
+                sampling_mode=sampling_mode,
+                resolver=table_search_resolver,
+                equations=all_equations,
+                additional_queries=additional_queries,
+            ),
+            debug=params.debug,
         )
 
     @classmethod
@@ -1189,47 +1352,39 @@ class RPCBase:
         equations: list[str] | None = None,
         additional_queries: AdditionalQueries | None = None,
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
+        top_events: EAPResponse | None = None,
+        timeseries_start: datetime | None = None,
     ) -> Any:
         """We intentionally duplicate run_timeseries_query code here to reduce the complexity of needing multiple helper
         functions that both would call
         This is because at time of writing, the query construction is very straightforward, if that changes perhaps we can
-        change this"""
-        cls.validate_granularity(params)
+        change this
 
-        # Virtual context columns (VCCs) are currently only supported in TraceItemTable.
-        # For TopN queries, we want table and timeseries data to match.
-        # Here, we want to run the table request the the VCCs. SnubaParams has
-        # a property `is_timeseries_request` which resolves to true if granularity_secs is set.
-        # `is_timeseries_request` is used to evaluate if VCCs should be used.
-        # Unset granularity_secs, so this gets treated as a table request with
-        # the correct VCC.
-        table_query_params = params.copy()
-        table_query_params.granularity_secs = None
-        table_search_resolver = cls.get_resolver(table_query_params, config)
-
-        # Make a table query first to get what we need to filter by
-        equation_axes, non_equation_axes = arithmetic.categorize_columns(
-            list(dict.fromkeys(y_axes))
-        )
-        all_equations = (equations or []) + equation_axes
-        top_events = cls._run_table_query(
-            TableQuery(
+        Pass `top_events` from `run_top_events_table_query` to skip the table query, and
+        `timeseries_start` to narrow only the timeseries requests.
+        This is mostly for caching since it needs to narrow the time window
+        """
+        if top_events is None:
+            top_events = cls.run_top_events_table_query(
+                params=params,
                 query_string=query_string,
-                selected_columns=raw_groupby + non_equation_axes,
+                y_axes=y_axes,
+                raw_groupby=raw_groupby,
                 orderby=orderby,
-                offset=0,
                 limit=limit,
-                referrer=f"{referrer}.find-topn",
+                referrer=referrer,
+                config=config,
                 sampling_mode=sampling_mode,
-                resolver=table_search_resolver,
-                equations=all_equations,
+                equations=equations,
                 additional_queries=additional_queries,
-            ),
-            debug=params.debug,
-        )
+            )
+        else:
+            cls.validate_granularity(params)
         # There aren't any top events, just return an empty dict and save a query
         if len(top_events["data"]) == 0:
             return {}
+        if timeseries_start is not None:
+            params = cls.refresh_params(params, cls.get_resolver(params, config), timeseries_start)
 
         search_resolver = cls.get_resolver(params, config)
         # Need to change the project slug columns to project.id because timeseries requests don't take virtual_column_contexts
@@ -1244,7 +1399,7 @@ class RPCBase:
 
         """Make the queries"""
         other_params = params.copy()
-        rpc_request, aggregates, groupbys = cls.get_timeseries_query(
+        rpc_request, aggregates, groupbys, _ = cls.get_timeseries_query(
             search_resolver=search_resolver,
             params=params,
             query_string=query_string,
@@ -1257,7 +1412,7 @@ class RPCBase:
         )
         requests = [rpc_request]
         if include_other:
-            other_request, _, _ = cls.get_timeseries_query(
+            other_request, _, _, _ = cls.get_timeseries_query(
                 search_resolver=cls.get_resolver(other_params, config),
                 params=other_params,
                 query_string=query_string,

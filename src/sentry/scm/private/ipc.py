@@ -140,7 +140,7 @@ class PullRequestReviewEventDataParser(msgspec.Struct, gc=False, frozen=True):
 class PullRequestReviewEventParser(msgspec.Struct, gc=False, frozen=True):
     action: PullRequestReviewAction
     pull_request_review: PullRequestReviewEventDataParser
-    author: AuthorParser
+    author: AuthorParser | None
     is_bot: bool
     subscription_event: SubscriptionEventParser
 
@@ -276,7 +276,9 @@ def deserialize_pull_request_review_event(event_data: str) -> PullRequestReviewE
             "state": parsed.pull_request_review.state,
             "pull_request_id": parsed.pull_request_review.pull_request_id,
         },
-        author={"id": parsed.author.id, "username": parsed.author.username},
+        author=(
+            {"id": parsed.author.id, "username": parsed.author.username} if parsed.author else None
+        ),
         is_bot=parsed.is_bot,
         subscription_event=_map_subscription_event(parsed.subscription_event),
     )
@@ -376,7 +378,11 @@ def serialize_pull_request_review_event(event: PullRequestReviewEvent) -> str:
     structured_event = PullRequestReviewEventParser(
         action=event.action,
         pull_request_review=review_data,
-        author=AuthorParser(id=event.author["id"], username=event.author["username"]),
+        author=(
+            AuthorParser(id=event.author["id"], username=event.author["username"])
+            if event.author
+            else None
+        ),
         is_bot=event.is_bot,
         subscription_event=_map_subscription_event_parser(event.subscription_event),
     )

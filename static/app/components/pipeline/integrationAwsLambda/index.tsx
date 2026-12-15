@@ -4,7 +4,7 @@ import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconCode} from '@sentry/icons/code';
 import {IconFatal} from '@sentry/icons/fatal';
 import {IconOpen} from '@sentry/icons/open';
-import debounce from 'lodash/debounce';
+import {debounce} from '@tanstack/react-pacer';
 import {z} from 'zod';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -25,7 +25,7 @@ import {pipelineComplete} from 'sentry/components/pipeline/types';
 import {t, tct, tn} from 'sentry/locale';
 import type {IntegrationWithConfig} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -57,9 +57,7 @@ function ProjectSelectStep({
 
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {
-      projectId: autoSelectedProjectId,
-    },
+    defaultValues: {projectId: autoSelectedProjectId},
     validators: {onDynamic: projectSchema},
     onSubmit: ({value}) => {
       advance({projectId: Number(value.projectId)});
@@ -132,14 +130,14 @@ interface CloudFormationAdvanceData {
 
 const debouncedTrackInputChange = debounce(
   (fieldName: string, organization: Organization) => {
-    trackIntegrationAnalytics('integrations.installation_input_value_changed', {
+    trackAnalytics('integrations.installation_input_value_changed', {
       integration: 'aws_lambda',
       integration_type: 'first_party',
       field_name: fieldName,
       organization,
     });
   },
-  200
+  {wait: 200}
 );
 
 const cloudFormationSchema = z.object({
@@ -163,11 +161,7 @@ function CloudFormationStep({
 
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {
-      accountNumber: '',
-      region: '',
-      awsExternalId: defaultExternalId,
-    },
+    defaultValues: {accountNumber: '', region: '', awsExternalId: defaultExternalId},
     validators: {onDynamic: cloudFormationSchema},
     onSubmit: ({value}) => advance(value),
   });
@@ -192,7 +186,7 @@ function CloudFormationStep({
   const regionOptions = stepData.regionList.map(r => ({value: r, label: r}));
 
   const trackCloudFormationClick = () => {
-    trackIntegrationAnalytics('integrations.cloudformation_link_clicked', {
+    trackAnalytics('integrations.cloudformation_link_clicked', {
       integration: 'aws_lambda',
       integration_type: 'first_party',
       organization,
@@ -378,7 +372,9 @@ function InstrumentationStep({
         onClick={() => setEnabled(prev => ({...prev, [fn.name]: !prev[fn.name]}))}
       >
         <Container
-          border={failure ? 'danger' : isSelected ? 'accent' : 'secondary'}
+          borderColor={
+            failure ? 'danger.vibrant' : isSelected ? 'accent.vibrant' : 'secondary'
+          }
           radius="md"
           padding="md"
         >

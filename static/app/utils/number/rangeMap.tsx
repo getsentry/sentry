@@ -1,10 +1,4 @@
-import orderBy from 'lodash/orderBy';
-
-export type Range<T> = {
-  max: number;
-  min: number;
-  value: T;
-};
+export type Range<T> = {max: number; min: number; value: T};
 
 /**
  * Maps a set of integer ranges to the corresponding values.
@@ -33,7 +27,7 @@ export class RangeMap<T> {
       throw new Error('No ranges provided');
     }
 
-    const sortedRanges = orderBy(filteredRanges, range => range.min, 'asc');
+    const sortedRanges = filteredRanges.toSorted((a, b) => a.min - b.min);
 
     for (let i = 1; i < sortedRanges.length; i += 1) {
       const previousRange = sortedRanges[i - 1]!;

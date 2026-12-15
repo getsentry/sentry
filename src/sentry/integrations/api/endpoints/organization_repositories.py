@@ -10,6 +10,7 @@ from sentry.api.bases.organization import (
     OrganizationEndpoint,
     OrganizationIntegrationsLoosePermission,
 )
+from sentry.api.client_kind import ClientKind, get_client_kind
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.repository import (
@@ -24,6 +25,7 @@ from sentry.models.organization import Organization
 from sentry.models.repository import Repository
 from sentry.plugins.base import bindings
 from sentry.ratelimits.config import SENTRY_RATELIMITER_GROUP_DEFAULTS, RateLimitConfig
+from sentry.seer.scm_connect import mark_no_scm_integration
 
 
 @extend_schema(tags=["Organizations"])
@@ -34,6 +36,7 @@ class OrganizationRepositoriesEndpoint(OrganizationEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PRIVATE,
     }
+    project_scope = {"GET": "org-metadata"}
     permission_classes = (OrganizationIntegrationsLoosePermission,)
     rate_limits = RateLimitConfig(
         group="CLI", limit_overrides={"POST": SENTRY_RATELIMITER_GROUP_DEFAULTS["default"]}
@@ -73,7 +76,7 @@ class OrganizationRepositoriesEndpoint(OrganizationEndpoint):
                 required=False,
                 type=str,
                 many=True,
-                description="Optional repository fields to expand, such as `settings`.",
+                description="Optional repository fields to expand: `settings`, or `projects` for the projects linked to each repository that you can access.",
             ),
             CursorQueryParam,
             OpenApiParameter(
@@ -127,21 +130,36 @@ class OrganizationRepositoriesEndpoint(OrganizationEndpoint):
         elif status:
             queryset = queryset.none()
 
-        return self.paginate(
+        if get_client_kind(request) == ClientKind.SEER:
+            queryset = queryset.filter(integration_id__isnull=False)
+
+        visible_project_ids: set[int] = set()
+        if "projects" in expand:
+            visible_project_ids = {
+                project.id
+                for project in self.get_projects(request, organization, include_all_accessible=True)
+            }
+
+        response = self.paginate(
             request=request,
             queryset=queryset,
             order_by="name",
-            on_results=lambda x: serialize(x, request.user, RepositorySerializer(expand=expand)),
+            on_results=lambda x: serialize(
+                x,
+                request.user,
+                RepositorySerializer(expand=expand, visible_project_ids=visible_project_ids),
+            ),
             paginator_cls=OffsetPaginator,
             count_hits=True,
         )
+        return mark_no_scm_integration(request, response, organization)
 
     def post(self, request: Request, organization: Organization) -> Response:
         if not request.user.is_authenticated:
             return Response(status=401)
         provider_id = request.data.get("provider")
 
-        if provider_id is None or not provider_id.startswith("integrations:"):
+        if not isinstance(provider_id, str) or not provider_id.startswith("integrations:"):
             return Response({"error_type": "validation"}, status=400)
 
         try:

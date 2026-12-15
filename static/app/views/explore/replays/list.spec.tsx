@@ -54,10 +54,7 @@ const AM1_FEATURES: string[] = [];
 const AM2_FEATURES: string[] = ['session-replay'];
 
 function getMockOrganizationFixture({features}: {features: string[]}) {
-  const mockOrg = OrganizationFixture({
-    features,
-    access: [],
-  });
+  const mockOrg = OrganizationFixture({features, access: ['replay:read']});
 
   return mockOrg;
 }
@@ -101,10 +98,7 @@ describe('ReplayList', () => {
     mockUseAllMobileProj.mockClear();
     mockUseLLMContext.mockClear();
     MockApiClient.clearMockResponses();
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/tags/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/tags/', body: []});
     mockFetchReplayListRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/replays/',
       body: {},
@@ -267,8 +261,7 @@ describe('ReplayList', () => {
   it('should show access denied when user does not have granular replay permissions', async () => {
     const mockOrg = OrganizationFixture({
       features: [...AM2_FEATURES],
-      hasGranularReplayPermissions: true,
-      replayAccessMembers: [999], // User ID 1 is not in this list
+      access: OrganizationFixture().access.filter(scope => scope !== 'replay:read'),
     });
     mockUseHaveSelectedProjectsSentAnyReplayEvents.mockReturnValue({
       fetching: false,
@@ -293,9 +286,7 @@ describe('ReplayList', () => {
   });
 
   it('renders Save as inline and Hide Widgets in the controls bar', async () => {
-    const mockOrg = getMockOrganizationFixture({
-      features: [...AM2_FEATURES],
-    });
+    const mockOrg = getMockOrganizationFixture({features: [...AM2_FEATURES]});
     mockUseHaveSelectedProjectsSentAnyReplayEvents.mockReturnValue({
       fetching: false,
       hasSentOneReplay: true,

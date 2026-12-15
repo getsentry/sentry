@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 import {IconSearch} from '@sentry/icons/search';
 import {useInfiniteQuery} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
-import sortBy from 'lodash/sortBy';
 import uniqBy from 'lodash/uniqBy';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -146,7 +145,11 @@ function EditAccessModal({
   const sortedTeams = useMemo(() => {
     const hadAccess = (teamId: string) =>
       savedPermissions.isEditableByEveryone || savedPermissions.teamIds.has(teamId);
-    return sortBy(teams, team => [!hadAccess(team.id), team.slug]);
+    return teams.toSorted(
+      (a, b) =>
+        Number(hadAccess(b.id)) - Number(hadAccess(a.id)) ||
+        (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)
+    );
   }, [teams, savedPermissions]);
 
   const visibleTeams = useMemo(() => {
@@ -260,7 +263,7 @@ function EditAccessModal({
               justify="between"
               gap="md"
               padding="md lg"
-              border="primary"
+              borderColor="primary"
               radius="md"
             >
               <Flex align="center" gap="md">
@@ -294,7 +297,7 @@ function EditAccessModal({
             </Flex>
 
             <Container
-              border="primary"
+              borderColor="primary"
               radius="md"
               overflowY="auto"
               maxHeight={`${TEAM_LIST_VISIBLE_ROWS * TEAM_ROW_HEIGHT}px`}
@@ -317,7 +320,7 @@ function EditAccessModal({
                       justify="between"
                       gap="md"
                       padding="md lg"
-                      borderBottom={
+                      borderBottomColor={
                         index === visibleTeams.length - 1 ? undefined : 'secondary'
                       }
                     >

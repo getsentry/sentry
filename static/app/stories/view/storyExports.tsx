@@ -1,28 +1,25 @@
-import React, {Fragment, useEffect} from 'react';
-import styled from '@emotion/styled';
+import React, {Fragment, useEffect, useLayoutEffect, useRef} from 'react';
 import {ErrorBoundary} from '@sentry/react';
 import {useQuery} from '@tanstack/react-query';
-import {parseAsString, useQueryState} from 'nuqs';
+import {parseAsStringEnum, useQueryState} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
 import {InlineCode} from '@sentry/scraps/code';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
-import {TabList, TabPanels, Tabs} from '@sentry/scraps/tabs';
+import {Tabs, type TabsComponents} from '@sentry/scraps/tabs';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import * as Storybook from 'sentry/stories';
 import {APIReference} from 'sentry/stories/apiReference';
 
+import {handleExpressiveCodeCopyClick} from './expressiveCodeCopy';
 import {StoryFooter} from './storyFooter';
 import {storyMdxComponents} from './storyMdxComponent';
 import {StoryResources} from './storyResources';
 import {StorySourceLinks} from './storySourceLinks';
-import {
-  StoryTableOfContents,
-  StoryTableOfContentsPlaceholder,
-} from './storyTableOfContents';
+import {StoryTableOfContents} from './storyTableOfContents';
 import {
   isMDXStory,
   type MDXStoryDescriptor,
@@ -31,6 +28,8 @@ import {
 } from './useStoriesLoader';
 import type {StoryExports as StoryExportValues} from './useStory';
 import {StoryContextProvider, useStory} from './useStory';
+
+type StoryTab = 'usage' | 'api' | 'resources';
 
 export function StoryExports(props: {story: StoryDescriptor}) {
   return (
@@ -42,9 +41,13 @@ export function StoryExports(props: {story: StoryDescriptor}) {
 
 function StoryLayout() {
   const {story} = useStory();
+  const storyScrollRef = useRef<HTMLElement>(null);
+  const titleRef = useRef<HTMLElement>(null);
   const [tab, setTab] = useQueryState(
     'tab',
-    parseAsString.withOptions({history: 'push'}).withDefault('usage')
+    parseAsStringEnum<StoryTab>(['usage', 'api', 'resources'])
+      .withOptions({history: 'push'})
+      .withDefault('usage')
   );
   const documentation = useStoryDocumentation(
     (isMDXStory(story) ? story.exports.documentation : story.exports.documentation) as
@@ -53,29 +56,85 @@ function StoryLayout() {
     story.filename
   );
 
+  useLayoutEffect(() => {
+    const scrollport = storyScrollRef.current;
+    const title = titleRef.current;
+    if (!scrollport || !title) {
+      return;
+    }
+
+    let titleHeight = 0;
+    const updateVisibleTitleHeight = () => {
+      const visibleHeight = Math.max(0, titleHeight - scrollport.scrollTop);
+      scrollport.style.setProperty('--visible-story-title-height', `${visibleHeight}px`);
+    };
+    const measureTitle = () => {
+      titleHeight = title.offsetHeight;
+      updateVisibleTitleHeight();
+    };
+    const observer = new ResizeObserver(measureTitle);
+    observer.observe(title);
+    measureTitle();
+    scrollport.addEventListener('scroll', updateVisibleTitleHeight, {passive: true});
+
+    return () => {
+      observer.disconnect();
+      scrollport.removeEventListener('scroll', updateVisibleTitleHeight);
+    };
+  }, []);
+
   return (
-    <Tabs value={tab} onChange={setTab}>
-      {isMDXStory(story) ? <MDXStoryTitle story={story} /> : null}
-      <StoryGrid>
-        <Stack
-          width="100%"
-          minWidth="0px"
-          maxWidth={{zero: '580px', '3xl': '832px'}}
-          gap="3xl"
-          padding="0 xl"
-          margin={{zero: '0', '3xl': '0 auto'}}
+    <Container minHeight="0">
+      {tabLayoutProps => (
+        <Tabs
+          aria-label={t('Component documentation')}
+          {...tabLayoutProps}
+          value={tab}
+          onChange={setTab}
         >
-          <Stack flexGrow={1} minWidth="0px">
-            <StoryTabPanels documentation={documentation} />
-          </Stack>
-          <ErrorBoundary>
-            <StorySourceLinks />
-          </ErrorBoundary>
-          <StoryFooter />
-        </Stack>
-        <StoryTableOfContents />
-      </StoryGrid>
-    </Tabs>
+          {({TabList, TabPanels}) => (
+            <Container
+              ref={storyScrollRef}
+              as="main"
+              containerType="size"
+              flexGrow={1}
+              minHeight="0"
+              overflowY="auto"
+              onClick={handleExpressiveCodeCopyClick}
+            >
+              <Grid
+                areas='"title title" "story contents"'
+                columns="minmax(0, 1fr) auto"
+                rows="auto 1fr"
+                minHeight="100%"
+              >
+                {isMDXStory(story) ? (
+                  <MDXStoryTitle ref={titleRef} story={story} TabList={TabList} />
+                ) : null}
+                <Stack
+                  area="story"
+                  width="100%"
+                  minWidth="0px"
+                  maxWidth={{zero: '580px', '3xl': '832px'}}
+                  gap="3xl"
+                  padding={isMDXStory(story) ? 'xl xl 3xl' : '0 xl 3xl'}
+                  margin={{zero: '0', '3xl': '0 auto'}}
+                >
+                  <Stack flexGrow={1} minWidth="0px">
+                    <StoryTabPanels documentation={documentation} TabPanels={TabPanels} />
+                  </Stack>
+                  <ErrorBoundary>
+                    <StorySourceLinks />
+                  </ErrorBoundary>
+                  <StoryFooter />
+                </Stack>
+                <StoryTableOfContents />
+              </Grid>
+            </Container>
+          )}
+        </Tabs>
+      )}
+    </Container>
   );
 }
 
@@ -83,73 +142,71 @@ function makeStorybookDocumentTitle(title: string | undefined): string {
   return title ? `${title} — Scraps` : 'Scraps';
 }
 
-function MDXStoryTitle(props: {story: MDXStoryDescriptor}) {
-  const title = props.story.exports.frontmatter?.title;
-  const description = props.story.exports.frontmatter?.description;
+function MDXStoryTitle({
+  TabList,
+  ref,
+  story,
+}: {
+  TabList: TabsComponents<StoryTab>['TabList'];
+  ref: React.Ref<HTMLElement>;
+  story: MDXStoryDescriptor;
+}) {
+  const frontmatter = story.exports.frontmatter;
+  const title = frontmatter?.title;
+  const description = frontmatter?.description;
 
   useEffect(() => {
     document.title = makeStorybookDocumentTitle(title);
   }, [title]);
 
   return (
-    <Container
+    <Grid
+      ref={ref}
       as="header"
+      area="title"
+      columns="subgrid"
       background="secondary"
       padding="3xl 0 0 0"
-      borderBottom="primary"
-      area="story-head"
+      borderBottomColor="primary"
     >
-      <StoryGrid>
+      <Stack
+        width="100%"
+        minWidth="0px"
+        maxWidth={{zero: '580px', '3xl': '832px'}}
+        gap="2xl"
+        padding="0 xl"
+        margin={{zero: '0', '3xl': '0 auto'}}
+      >
         <Stack
-          width="100%"
-          minWidth="0px"
-          maxWidth={{zero: '580px', '3xl': '832px'}}
-          gap="2xl"
-          padding="0 xl"
-          margin={{zero: '0', '3xl': '0 auto'}}
+          gap="xl"
+          padding={frontmatter?.layout === 'document' ? '0 0 2xl 0' : undefined}
         >
-          <Stack
-            gap="xl"
-            padding={
-              props.story.exports.frontmatter?.layout === 'document'
-                ? '0 0 2xl 0'
-                : undefined
-            }
-          >
-            <Flex direction="row" gap="sm" align="center">
-              <Heading as="h1">{title}</Heading>
-              {props.story.exports.frontmatter?.status ? (
-                props.story.exports.frontmatter.status === 'stable' ? null : (
-                  <Tag
-                    variant={
-                      props.story.exports.frontmatter.status === 'in-progress'
-                        ? 'warning'
-                        : 'promotion'
-                    }
-                  >
-                    {props.story.exports.frontmatter.status === 'in-progress'
-                      ? 'In Progress'
-                      : 'Experimental'}
-                  </Tag>
-                )
-              ) : null}
-            </Flex>
-            {description && (
-              <Text as="p" density="comfortable">
-                {description}
-              </Text>
-            )}
-          </Stack>
-
-          <StoryTabList />
+          <Flex direction="row" gap="sm" align="center">
+            <Heading as="h1">{title}</Heading>
+            {frontmatter?.status ? (
+              frontmatter.status === 'stable' ? null : (
+                <Tag
+                  variant={frontmatter.status === 'in-progress' ? 'warning' : 'promotion'}
+                >
+                  {frontmatter.status === 'in-progress' ? 'In Progress' : 'Experimental'}
+                </Tag>
+              )
+            ) : null}
+          </Flex>
+          {description && (
+            <Text as="p" density="comfortable">
+              {description}
+            </Text>
+          )}
         </Stack>
-        <StoryTableOfContentsPlaceholder />
-      </StoryGrid>
-    </Container>
+
+        <StoryTabList TabList={TabList} />
+      </Stack>
+    </Grid>
   );
 }
 
-function StoryTabList() {
+function StoryTabList({TabList}: {TabList: TabsComponents<StoryTab>['TabList']}) {
   const {story} = useStory();
 
   if (!isMDXStory(story)) {
@@ -173,7 +230,13 @@ function StoryTabList() {
   );
 }
 
-function StoryTabPanels(props: {documentation: TypeLoader.TypeLoaderResult | undefined}) {
+function StoryTabPanels({
+  TabPanels,
+  ...props
+}: {
+  TabPanels: TabsComponents<StoryTab>['TabPanels'];
+  documentation: TypeLoader.TypeLoaderResult | undefined;
+}) {
   const {story} = useStory();
 
   if (!isMDXStory(story)) {
@@ -191,18 +254,22 @@ function StoryTabPanels(props: {documentation: TypeLoader.TypeLoaderResult | und
   }
 
   return (
-    <StyledTabPanels>
-      <TabPanels.Item key="usage">
-        <StoryModuleExports exports={props.documentation?.exports} />
-        <StoryUsage />
-      </TabPanels.Item>
-      <TabPanels.Item key="api">
-        <StoryAPI documentation={props.documentation} />
-      </TabPanels.Item>
-      <TabPanels.Item key="resources">
-        <StoryResources />
-      </TabPanels.Item>
-    </StyledTabPanels>
+    <Container flexGrow={1} minWidth="0">
+      {layoutProps => (
+        <TabPanels {...layoutProps}>
+          <TabPanels.Item key="usage">
+            <StoryModuleExports exports={props.documentation?.exports} />
+            <StoryUsage />
+          </TabPanels.Item>
+          <TabPanels.Item key="api">
+            <StoryAPI documentation={props.documentation} />
+          </TabPanels.Item>
+          <TabPanels.Item key="resources">
+            <StoryResources />
+          </TabPanels.Item>
+        </TabPanels>
+      )}
+    </Container>
   );
 }
 const EXPECTED_EXPORTS = new Set<keyof StoryExportValues>([
@@ -298,19 +365,6 @@ function useStoryDocumentation(
   return query.data;
 }
 
-function StoryGrid(props: React.ComponentProps<typeof Grid>) {
-  return (
-    <Grid
-      {...props}
-      columns={{
-        zero: 'minmax(0, 1fr) auto',
-        '3xl': 'minmax(580px, 1fr) minmax(0, 256px)',
-      }}
-      height="100%"
-    />
-  );
-}
-
 function StoryModuleExports(props: {
   exports: TypeLoader.TypeLoaderResult['exports'] | undefined;
 }) {
@@ -319,8 +373,3 @@ function StoryModuleExports(props: {
   }
   return <Storybook.ModuleExports exports={props.exports} />;
 }
-
-const StyledTabPanels = styled(TabPanels)`
-  flex-grow: 1;
-  min-width: 0;
-`;

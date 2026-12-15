@@ -1,6 +1,9 @@
 import {useCallback, useMemo, useSyncExternalStore} from 'react';
-import moment from 'moment-timezone';
 
+import {
+  formatDateTime as defaultFormatDateTime,
+  useDateTimeFormatter,
+} from '@sentry/scraps/dateTime';
 import {useHotkeys} from '@sentry/scraps/hotkey';
 
 import {
@@ -11,7 +14,6 @@ import {
   isSolutionSection,
   useExplorerAutofix,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
-import {artifactToMarkdown} from 'sentry/components/events/autofix/v3/utils';
 import {NODE_ENV} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {RawCrumb} from 'sentry/types/breadcrumbs';
@@ -21,9 +23,9 @@ import type {Organization} from 'sentry/types/organization';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {stripAnsi} from 'sentry/utils/ansiEscapeCodes';
-import {getFormat, getUserTimezone} from 'sentry/utils/dates';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {artifactToMarkdown} from 'sentry/views/seer/autofix/utils';
 
 import {formatSpanEvidenceToMarkdown} from './spanEvidenceMarkdown';
 
@@ -262,6 +264,7 @@ interface IssueAndEventToMarkdownOptions {
   autofixData?: ExplorerAutofixState | null;
   autofixFormatted?: string | null;
   event?: Event | null;
+  formatDateTime?: typeof defaultFormatDateTime;
 }
 
 export const issueAndEventToMarkdown = ({
@@ -270,10 +273,14 @@ export const issueAndEventToMarkdown = ({
   autofixData,
   activeThreadId,
   autofixFormatted,
+  formatDateTime = defaultFormatDateTime,
 }: IssueAndEventToMarkdownOptions): string => {
   const formatted = event?.formatted?.content;
   if (formatted) {
     let llmMarkdown = `**Issue ID:** ${group.id}\n`;
+    if (group.shortId) {
+      llmMarkdown += `**Short ID:** ${group.shortId}\n`;
+    }
     if (group.project?.slug) {
       llmMarkdown += `**Project:** ${group.project.slug}\n`;
     }
@@ -306,11 +313,11 @@ export const issueAndEventToMarkdown = ({
   if (typeof eventDate === 'string') {
     // Render in the viewer's preferred timezone and 12h/24h clock, and include
     // the timezone abbreviation so the timestamp is unambiguous once copied.
-    const timezone =
-      getUserTimezone() ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const formattedDate = moment
-      .tz(eventDate, timezone)
-      .format(getFormat({year: true, seconds: true, timeZone: true}));
+    const formattedDate = formatDateTime(eventDate, {
+      year: 'always',
+      precision: 'second',
+      showTimezone: true,
+    });
     markdownText += `**Date:** ${formattedDate}\n`;
   }
 
@@ -358,6 +365,7 @@ export const issueAndEventToMarkdown = ({
 
 export const useCopyIssueDetails = (group: Group, event?: Event) => {
   const organization = useOrganization();
+  const formatDateTime = useDateTimeFormatter();
 
   const {runState: autofixData, autofixFormatted} = useExplorerAutofix(group, {
     enabled: false,
@@ -372,8 +380,17 @@ export const useCopyIssueDetails = (group: Group, event?: Event) => {
       activeThreadId,
       organization,
       autofixFormatted,
+      formatDateTime,
     });
-  }, [group, event, autofixData, activeThreadId, organization, autofixFormatted]);
+  }, [
+    group,
+    event,
+    autofixData,
+    activeThreadId,
+    organization,
+    autofixFormatted,
+    formatDateTime,
+  ]);
 
   const {copy} = useCopyToClipboard();
 

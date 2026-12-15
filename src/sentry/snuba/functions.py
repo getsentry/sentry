@@ -16,7 +16,6 @@ from sentry.search.events.builder.profile_functions import (
 from sentry.search.events.types import QueryBuilderConfig, SnubaParams
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.discover import transform_tips, zerofill
-from sentry.snuba.metrics.extraction import MetricSpecType
 from sentry.snuba.query_sources import QuerySource
 from sentry.utils.snuba import SnubaTSResult
 
@@ -36,13 +35,8 @@ def query(
     auto_aggregations: bool = False,
     use_aggregate_conditions: bool = False,
     conditions: list[Condition] | None = None,
-    allow_metric_aggregates: bool = False,
     transform_alias_to_input_format: bool = False,
-    has_metrics: bool = False,
     functions_acl: list[str] | None = None,
-    on_demand_metrics_enabled: bool = False,
-    on_demand_metrics_type: MetricSpecType | None = None,
-    fallback_to_transactions: bool = False,
     query_source: QuerySource | None = None,
     *,
     referrer: str,
@@ -87,12 +81,7 @@ def timeseries_query(
     zerofill_results: bool = True,
     comparison_delta: timedelta | None = None,
     functions_acl: list[str] | None = None,
-    allow_metric_aggregates: bool = False,
-    has_metrics: bool = False,
-    on_demand_metrics_enabled: bool = False,
-    on_demand_metrics_type: MetricSpecType | None = None,
     query_source: QuerySource | None = None,
-    fallback_to_transactions: bool = False,
     transform_alias_to_input_format: bool = False,
     *,
     referrer: str,
@@ -150,10 +139,7 @@ def top_events_timeseries(
     include_other: bool = False,
     functions_acl: list[str] | None = None,
     result_key_order: list[str] | None = None,
-    on_demand_metrics_enabled: bool = False,
-    on_demand_metrics_type: MetricSpecType | None = None,
     query_source: QuerySource | None = None,
-    fallback_to_transactions: bool = False,
     transform_alias_to_input_format: bool = False,
     *,
     referrer: str,
@@ -246,7 +232,7 @@ def format_top_events_timeseries_results(
 
         span.set_attribute(
             "result_count",
-            len(cast(Sequence[object], result.get("data", []))),
+            len(result.get("data", [])),
         )
         processed_result = query_builder.process_results(result)
 

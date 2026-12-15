@@ -1,13 +1,10 @@
-import LazyLoad from 'react-lazyload';
-
 import {MiniBarChart} from 'sentry/components/charts/miniBarChart';
+import {LazyRender} from 'sentry/components/lazyRender';
 import {t} from 'sentry/locale';
 import type {Series} from 'sentry/types/echarts';
 import type {ProjectStats} from 'sentry/types/project';
 
-type Props = {
-  stats?: ProjectStats;
-};
+type Props = {stats?: ProjectStats};
 
 export function ProjectStatsGraph({stats}: Props) {
   const chartStats = stats ?? [];
@@ -19,8 +16,8 @@ export function ProjectStatsGraph({stats}: Props) {
   ];
 
   return (
-    <LazyLoad height={25} debounce={50}>
+    <LazyRender containerHeight={25}>
       <MiniBarChart isGroupedByDate showTimeInTooltip series={series} height={25} />
-    </LazyLoad>
+    </LazyRender>
   );
 }

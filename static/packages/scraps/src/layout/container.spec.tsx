@@ -24,7 +24,7 @@ describe('Container', () => {
   it('implements render prop', () => {
     render(
       <section>
-        <Container border="primary">{props => <p {...props}>Hello</p>}</Container>
+        <Container borderColor="primary">{props => <p {...props}>Hello</p>}</Container>
       </section>,
       {wrapper: ThemeWrapper}
     );
@@ -35,10 +35,28 @@ describe('Container', () => {
     expect(screen.getByText('Hello')).not.toHaveAttribute('border', 'primary');
   });
 
+  it('does not forward border props to the DOM', () => {
+    render(
+      <Container
+        borderColor="transparent.neutral.muted"
+        borderTopColor="danger.vibrant"
+        borderWidth="xl"
+      >
+        Hello
+      </Container>,
+      {wrapper: ThemeWrapper}
+    );
+
+    const element = screen.getByText('Hello');
+    expect(element).not.toHaveAttribute('borderColor');
+    expect(element).not.toHaveAttribute('borderTopColor');
+    expect(element).not.toHaveAttribute('borderWidth');
+  });
+
   it('render prop guards against invalid attributes', () => {
     render(
       // @ts-expect-error - aria-activedescendant should be set on the child element
-      <Container border="primary" aria-activedescendant="what">
+      <Container borderColor="primary" aria-activedescendant="what">
         {/* @ts-expect-error - this should be a React.ElementType */}
         {props => <p {...props}>Hello</p>}
       </Container>,
@@ -55,7 +73,7 @@ describe('Container', () => {
     }
 
     render(
-      <Container border="primary">
+      <Container borderColor="primary">
         {/* @ts-expect-error - className is incompatible */}
         {props => <Child {...props} />}
       </Container>,
@@ -132,9 +150,7 @@ describe('Container', () => {
     });
 
     it('render prop signature limits children to (props: {className: string}) => React.ReactNode | undefined', () => {
-      const props: ContainerPropsWithRenderFunction<any> = {
-        children: () => {},
-      };
+      const props: ContainerPropsWithRenderFunction<any> = {children: () => {}};
       expectTypeOf(props.children).toEqualTypeOf<
         (props: {className: string}) => React.ReactNode | undefined
       >();

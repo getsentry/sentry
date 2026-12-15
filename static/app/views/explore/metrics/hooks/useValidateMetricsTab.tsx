@@ -1,6 +1,7 @@
 import {useQuery, skipToken} from '@tanstack/react-query';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   useQueryParamsAggregateSortBys,
@@ -8,7 +9,6 @@ import {
   useQueryParamsQuery,
   useQueryParamsVisualizes,
 } from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {validateEventParamsOptions} from 'sentry/views/explore/utils/validateEventParamsOptions';
 
 type UseValidateMetricsTabArgs = {
@@ -52,10 +52,5 @@ export function useValidateMetricsTab({
     ...(enabled ? {} : {queryFn: skipToken}),
   });
 
-  return {
-    data,
-    isFetching,
-    isPlaceholderData,
-    isLoading,
-  };
+  return {data, isFetching, isPlaceholderData, isLoading};
 }

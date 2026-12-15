@@ -6,11 +6,12 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Quote} from '@sentry/scraps/quote';
 import {Separator} from '@sentry/scraps/separator';
+import {Table} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {COLUMN_ALIGN_JUSTIFY} from 'sentry/components/tables/sortableHeaderCell';
 
+import {stripAnnotations} from './annotation';
 import type {MarkdownTableColumn} from './markdown';
 import {isSafeHref, isInternalHref} from './marked';
 
@@ -43,7 +44,7 @@ export function DefaultBlockquote({children}: {children: ReactNode}) {
 }
 
 export function DefaultInlineCode({children}: {children: string}) {
-  return <InlineCode variant="neutral">{children}</InlineCode>;
+  return <InlineCode variant="neutral">{stripAnnotations(children)}</InlineCode>;
 }
 
 export function DefaultLink({
@@ -73,7 +74,7 @@ export function DefaultLink({
 }
 
 export function DefaultCodeBlock({children, lang}: {children: string; lang?: string}) {
-  return <CodeBlock language={lang}>{children}</CodeBlock>;
+  return <CodeBlock language={lang}>{stripAnnotations(children)}</CodeBlock>;
 }
 
 export function DefaultHtmlBlock({html}: {html: TrustedHTML}) {
@@ -160,6 +161,10 @@ export function DefaultText({children}: {children: string}) {
   return <Fragment>{children}</Fragment>;
 }
 
+export function DefaultAnnotation({children}: {children: string}) {
+  return <Fragment>{children}</Fragment>;
+}
+
 export function DefaultLineBreak() {
   return <br />;
 }
@@ -174,28 +179,28 @@ export function DefaultTable({
   rows: ReactNode[][];
 }) {
   return (
-    <SimpleTable
+    <Table
       scrollable
       columns={columns.map((_, index) => ({
         key: String(index),
         width: 'minmax(min-content, auto)',
       }))}
       header={
-        <SimpleTable.HeaderRow>
+        <Table.HeaderRow>
           {header.map((cell, index) => (
-            <SimpleTable.HeaderCell key={index} align={columns[index]?.align}>
+            <Table.HeaderCell key={index} align={columns[index]?.align}>
               {cell}
-            </SimpleTable.HeaderCell>
+            </Table.HeaderCell>
           ))}
-        </SimpleTable.HeaderRow>
+        </Table.HeaderRow>
       }
     >
       {rows.map((row, rowIndex) => (
-        <SimpleTable.Row key={rowIndex}>
+        <Table.Row key={rowIndex}>
           {row.map((cell, cellIndex) => {
             const align = columns[cellIndex]?.align ?? 'left';
             return (
-              <SimpleTable.RowCell
+              <Table.RowCell
                 key={cellIndex}
                 alignSelf="baseline"
                 justify={COLUMN_ALIGN_JUSTIFY[align]}
@@ -203,12 +208,12 @@ export function DefaultTable({
                 <Text align={align} variant="inherit">
                   {cell}
                 </Text>
-              </SimpleTable.RowCell>
+              </Table.RowCell>
             );
           })}
-        </SimpleTable.Row>
+        </Table.Row>
       ))}
-    </SimpleTable>
+    </Table>
   );
 }
 

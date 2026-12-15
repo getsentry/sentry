@@ -1,17 +1,13 @@
 import {Fragment} from 'react';
 
 import {Button} from '@sentry/scraps/button';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
-import {AdminConfirmationModal} from 'admin/components/adminConfirmationModal';
+import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 
-type Props = {
-  onRemoveEmail: (hash: string) => void;
-  orgId: string;
-  projectId: string;
-};
+type Props = {onRemoveEmail: (hash: string) => void; orgId: string; projectId: string};
 
 export function EventUsers({orgId, projectId, onRemoveEmail}: Props) {
   const getRow = (row: any) => {
@@ -20,40 +16,44 @@ export function EventUsers({orgId, projectId, onRemoveEmail}: Props) {
     }
 
     return [
-      <SimpleTable.RowCell key="email">{row.email}</SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="id" justify="center">
+      <Table.RowCell key="email">{row.email}</Table.RowCell>,
+      <Table.RowCell key="id" justify="center">
         {row.identifier}
-      </SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="hash" justify="center">
+      </Table.RowCell>,
+      <Table.RowCell key="hash" justify="center">
         {row.hash}
-      </SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="actions" justify="center">
-        <AdminConfirmationModal
-          header={<h4>{'Remove Event User'}</h4>}
-          modalSpecificContent={
-            <Fragment>
-              <p>
-                <strong>
-                  You're removing this user from events of the <code>{projectId}</code>{' '}
-                  project:
-                </strong>
-              </p>
-              <p>
-                <strong>Email:</strong> {row.email}
-                <br />
-                <strong>ID:</strong> {row.identifier}
-                <br />
-                <strong>User Hash:</strong> {row.hash}
-              </p>
-            </Fragment>
+      </Table.RowCell>,
+      <Table.RowCell key="actions" justify="center">
+        <Button
+          size="xs"
+          variant="danger"
+          onClick={() =>
+            openAdminConfirmModal({
+              header: <h4>Remove Event User</h4>,
+              modalSpecificContent: (
+                <Fragment>
+                  <p>
+                    <strong>
+                      You're removing this user from events of the{' '}
+                      <code>{projectId}</code> project:
+                    </strong>
+                  </p>
+                  <p>
+                    <strong>Email:</strong> {row.email}
+                    <br />
+                    <strong>ID:</strong> {row.identifier}
+                    <br />
+                    <strong>User Hash:</strong> {row.hash}
+                  </p>
+                </Fragment>
+              ),
+              onConfirm: () => onRemoveEmail(row.hash),
+            })
           }
-          onConfirm={() => onRemoveEmail(row.hash)}
         >
-          <Button size="xs" variant="danger">
-            Delete Email
-          </Button>
-        </AdminConfirmationModal>
-      </SimpleTable.RowCell>,
+          Delete Email
+        </Button>
+      </Table.RowCell>,
     ];
   };
 

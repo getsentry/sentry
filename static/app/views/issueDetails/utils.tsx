@@ -1,6 +1,5 @@
 import {useMemo} from 'react';
 import {useQuery, type QueryClient} from '@tanstack/react-query';
-import orderBy from 'lodash/orderBy';
 import {parseAsString, useQueryStates} from 'nuqs';
 import {useStore} from 'zustand';
 
@@ -176,7 +175,9 @@ export function getGroupMostRecentActivity(
 ): GroupActivity | undefined {
   // Most recent activity
   return activities
-    ? orderBy([...activities], ({dateCreated}) => new Date(dateCreated), ['desc'])[0]
+    ? activities.toSorted(
+        (a, b) => new Date(b.dateCreated).getTime() - new Date(a.dateCreated).getTime()
+      )[0]
     : undefined;
 }
 
@@ -284,11 +285,7 @@ export function groupEventApiOptions<T = Event>({
   return apiOptions.as<T>()(
     '/organizations/$organizationIdOrSlug/issues/$issueId/events/$eventId/',
     {
-      path: {
-        organizationIdOrSlug: orgSlug,
-        issueId: groupId,
-        eventId,
-      },
+      path: {organizationIdOrSlug: orgSlug, issueId: groupId, eventId},
       query: getGroupEventDetailsQueryData({
         environments,
         query,
@@ -307,10 +304,7 @@ export function useIsSampleEvent(): boolean {
   const environments = useEnvironmentsFromUrl();
 
   const {data} = useGroupTags(
-    {
-      groupId: groupId ?? undefined,
-      environment: environments,
-    },
+    {groupId: groupId ?? undefined, environment: environments},
     // Don't want this query to take precedence over the main requests
     {enabled: defined(groupData)}
   );
@@ -341,14 +335,7 @@ export function usePrefetchTagValues(tagKey: string, groupId: string, enabled: b
     enabled,
   });
 
-  useQuery({
-    ...fetchIssueTagApiOptions({
-      organization,
-      groupId,
-      tagKey,
-    }),
-    enabled,
-  });
+  useQuery({...fetchIssueTagApiOptions({organization, groupId, tagKey}), enabled});
 }
 
 export function getUserTagValue(tagValue: TagValue): {

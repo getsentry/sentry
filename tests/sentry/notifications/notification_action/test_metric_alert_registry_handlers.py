@@ -296,11 +296,12 @@ class MetricAlertHandlerBase(BaseWorkflowTest):
 class TestBaseMetricAlertHandler(MetricAlertHandlerBase):
     def setUp(self) -> None:
         super().setUp()
+        # Slack, Discord, and Microsoft Teams send through the notification platform, not send_alert.
         self.action = self.create_action(
-            type=Action.Type.DISCORD,
+            type=Action.Type.PAGERDUTY,
             integration_id=1234567890,
-            config={"target_identifier": "channel456", "target_type": ActionTarget.SPECIFIC},
-            data={"tags": "environment,user,my_tag"},
+            config={"target_identifier": "service456", "target_type": ActionTarget.SPECIFIC},
+            data={"priority": "default"},
         )
         self.handler = TestHandler()
 
@@ -437,7 +438,7 @@ class TestBaseMetricAlertHandler(MetricAlertHandlerBase):
             integration_id=self.action.integration_id,
             target_identifier=self.action.config["target_identifier"],
             target_display=None,
-            sentry_app_config=None,
+            sentry_app_config=self.action.data,
             sentry_app_id=None,
             workflow_id=self.workflow.id,
             workflow_name=self.workflow.name,
@@ -525,7 +526,7 @@ class TestBaseMetricAlertHandler(MetricAlertHandlerBase):
             integration_id=self.action.integration_id,
             target_identifier=self.action.config["target_identifier"],
             target_display=None,
-            sentry_app_config=None,
+            sentry_app_config=self.action.data,
             sentry_app_id=None,
             workflow_id=self.workflow.id,
             workflow_name=self.workflow.name,
@@ -602,7 +603,7 @@ class TestBaseMetricAlertHandler(MetricAlertHandlerBase):
             integration_id=self.action.integration_id,
             target_identifier=self.action.config["target_identifier"],
             target_display=None,
-            sentry_app_config=None,
+            sentry_app_config=self.action.data,
             sentry_app_id=None,
             workflow_id=self.workflow.id,
             workflow_name=self.workflow.name,

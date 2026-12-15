@@ -1,14 +1,12 @@
-import styled from '@emotion/styled';
+import {Flex} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 
 export function UnhandledTag() {
-  return <UnhandledTagWrapper>{t('Unhandled')}</UnhandledTagWrapper>;
+  return (
+    <Flex align="center" whiteSpace="nowrap">
+      <Text variant="danger">{t('Unhandled')}</Text>
+    </Flex>
+  );
 }
-
-const UnhandledTagWrapper = styled('div')`
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  color: ${p => p.theme.tokens.content.danger};
-`;

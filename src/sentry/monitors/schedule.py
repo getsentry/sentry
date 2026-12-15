@@ -1,5 +1,4 @@
-from datetime import datetime
-from typing import cast
+from datetime import UTC, datetime
 
 from cronsim import CronSim
 from dateutil import rrule
@@ -14,6 +13,10 @@ SCHEDULE_INTERVAL_MAP: dict[IntervalUnit, int] = {
     "hour": rrule.HOURLY,
     "minute": rrule.MINUTELY,
 }
+
+# rrule adds local clock time, which gets these wrong across a DST change, so
+# we do their math in UTC. Days and longer follow the monitor's timezone.
+FIXED_LENGTH_UNITS: frozenset[IntervalUnit] = frozenset({"minute", "hour"})
 
 
 def get_next_schedule(
@@ -43,13 +46,16 @@ def get_next_schedule(
         return next(iter).replace(second=0, microsecond=0)
 
     if schedule.type == "interval":
+        if schedule.unit in FIXED_LENGTH_UNITS:
+            reference_ts = reference_ts.astimezone(UTC)
+
         rule = rrule.rrule(
             freq=SCHEDULE_INTERVAL_MAP[schedule.unit],
             interval=schedule.interval,
             dtstart=reference_ts,
             count=2,
         )
-        return cast("datetime", rule.after(reference_ts)).replace(second=0, microsecond=0)
+        return rule.after(reference_ts).replace(second=0, microsecond=0)
 
     raise NotImplementedError("unknown schedule_type")
 
@@ -82,12 +88,16 @@ def get_prev_schedule(
         return next(iter).replace(second=0, microsecond=0)
 
     if schedule.type == "interval":
+        if schedule.unit in FIXED_LENGTH_UNITS:
+            start_ts = start_ts.astimezone(UTC)
+            reference_ts = reference_ts.astimezone(UTC)
+
         rule = rrule.rrule(
             freq=SCHEDULE_INTERVAL_MAP[schedule.unit],
             interval=schedule.interval,
             dtstart=start_ts,
             until=reference_ts,
         )
-        return cast("datetime", rule.before(reference_ts)).replace(second=0, microsecond=0)
+        return rule.before(reference_ts).replace(second=0, microsecond=0)
 
     raise NotImplementedError("unknown schedule_type")

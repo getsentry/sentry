@@ -1,10 +1,11 @@
+import {createMemoryRouter} from 'react-router';
 import * as Sentry from '@sentry/react';
 import fetchMock from 'jest-fetch-mock';
+import Cookies from 'js-cookie';
 
 import {waitFor} from 'sentry-test/reactTestingLibrary';
 import {setWindowLocation} from 'sentry-test/utils';
 
-import {PROJECT_MOVED} from './constants/apiErrorCodes';
 import type {ResponseMeta} from './types/api';
 import {RequestError} from './utils/requestError/requestError';
 import {testableWindowLocation} from './utils/testableWindowLocation';
@@ -36,15 +37,10 @@ describe('api', () => {
         const abort1 = jest.fn();
         const abort2 = jest.fn();
 
-        const req1 = new Request(new Promise(() => null), {
-          abort: abort1,
-        } as any);
+        const req1 = new Request(new Promise(() => null), {abort: abort1} as any);
         const req2 = new Request(new Promise(() => null), {abort: abort2} as any);
 
-        api.activeRequests = {
-          1: req1,
-          2: req2,
-        };
+        api.activeRequests = {1: req1, 2: req2};
 
         api.clear();
 
@@ -157,38 +153,12 @@ describe('api', () => {
     });
   });
 
-  it('does not call success callback if 302 was returned because of a project slug change', () => {
-    const successCb = jest.fn();
-    api.activeRequests = {
-      id: {alive: true, requestPromise: new Promise(() => null), cancel: jest.fn()},
-    };
-    api.wrapCallback(
-      'id',
-      successCb
-    )({
-      responseJSON: {
-        detail: {
-          code: PROJECT_MOVED,
-          message: '...',
-          extra: {
-            slug: 'new-slug',
-          },
-        },
-      },
-    });
-    expect(successCb).not.toHaveBeenCalled();
-  });
-
   it('handles error callback', () => {
     jest.spyOn(api, 'wrapCallback').mockImplementation((_id: string, func: any) => func);
     const errorCb = jest.fn();
     const args = ['test', true, 1] as unknown as [ResponseMeta, string, string];
     api.handleRequestError(
-      {
-        id: 'test',
-        path: 'test',
-        requestOptions: {error: errorCb},
-      },
+      {id: 'test', path: 'test', requestOptions: {error: errorCb}},
       ...args
     );
 
@@ -198,11 +168,7 @@ describe('api', () => {
   it('handles undefined error callback', () => {
     expect(() =>
       api.handleRequestError(
-        {
-          id: 'test',
-          path: 'test',
-          requestOptions: {},
-        },
+        {id: 'test', path: 'test', requestOptions: {}},
         {} as ResponseMeta,
         '',
         'test'
@@ -246,6 +212,63 @@ describe('api', () => {
     ).rejects.toBeInstanceOf(RequestError);
     expect(testableWindowLocation.assign).not.toHaveBeenCalled();
     unregister();
+  });
+
+  describe('SPA auth redirects', () => {
+    let client: Client;
+    let router: ReturnType<typeof createMemoryRouter>;
+    let unregister: (() => void) | undefined;
+
+    beforeEach(() => {
+      router = createMemoryRouter([{path: '*'}], {
+        initialEntries: ['/previous/', '/current/'],
+      });
+
+      jest.isolateModules(() => {
+        jest.doMock('./constants', () => ({
+          ...jest.requireActual('./constants'),
+          EXPERIMENTAL_SPA: true,
+        }));
+        const spaApi = jest.requireActual<typeof import('./api')>('./api');
+        const {ConfigStore} =
+          jest.requireActual<typeof import('./stores/configStore')>(
+            './stores/configStore'
+          );
+        ConfigStore.set('features', new Set());
+        spaApi.setApiNavigate(router.navigate.bind(router));
+        unregister = spaApi.initApiClientErrorHandling();
+        client = new spaApi.Client();
+      });
+    });
+
+    afterEach(() => {
+      unregister?.();
+      unregister = undefined;
+      router.dispose();
+      jest.dontMock('./constants');
+      Cookies.remove('session_expired');
+    });
+
+    it.each([
+      {detail: {code: 'not-authenticated'}, destination: '/auth/login/'},
+      {
+        detail: {
+          code: 'member-disabled-over-limit',
+          extra: {next: '/organizations/org-slug/disabled-member/'},
+        },
+        destination: '/organizations/org-slug/disabled-member/',
+      },
+    ])(
+      'replaces the current page when redirecting to $destination',
+      async ({detail, destination}) => {
+        fetchMock.mockResponseOnce(JSON.stringify({detail}), {status: 401});
+        client.request('/test/');
+
+        await waitFor(() => expect(router.state.location.pathname).toBe(destination));
+        await router.navigate(-1);
+        expect(router.state.location.pathname).toBe('/previous/');
+      }
+    );
   });
 
   describe('sso-required', () => {

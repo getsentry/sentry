@@ -62,14 +62,15 @@ EXPOSABLE_FEATURES = [
     "organizations:view-hierarchy-scrubbing",
     "organizations:performance-issues-spans",
     "organizations:relay-heroku-log-drain-endpoint",
+    "organizations:relay-otel-metrics-endpoint",
     "organizations:relay-playstation-ingestion",
     "organizations:gpu-crash-symbolication",
     "organizations:browser-report-ingestion",
     "projects:span-v2-attachment-processing",
     "projects:trace-attachment-processing",
+    "projects:relay-client-asn-lookup",
     "projects:relay-minidump-uploads",
     "projects:relay-playstation-uploads",
-    "projects:relay-nintendo-event-rewrite",
     "projects:relay-unreal-crash-context-stacktrace",
     "projects:relay-upload-multipart",
     "projects:resumable-uploads",
@@ -302,17 +303,22 @@ def _should_extract_abnormal_mechanism(project: Project) -> bool:
 
 
 def _browser_name_one_of(*args: str) -> dict[str, object]:
-    """Returns a condition that matches if an event
-    or span's browser name is one of the options in `args`.
+    """Returns a condition that matches if an event, span
+    or trace metric's browser name is one of the options in `args`.
 
     For events and V1 spans, this checks the `event.contexts.browser.name` field.
     For V2 spans, it checks the `span.attributes.browser.name.value` field.
+    For trace metrics, it checks the `trace_metric.attributes.browser.name.value` field.
     """
     return {
         "op": "or",
         "inner": [
             {"op": "eq", "name": field, "value": browser}
-            for field in ["event.contexts.browser.name", "span.attributes.browser.name.value"]
+            for field in [
+                "event.contexts.browser.name",
+                "span.attributes.browser.name.value",
+                "trace_metric.attributes.browser.name.value",
+            ]
             for browser in args
         ],
     }

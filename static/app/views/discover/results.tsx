@@ -6,7 +6,6 @@ import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import type {Location, LocationDescriptor} from 'history';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 import {
   createMultiParser,
   parseAsString,
@@ -21,7 +20,7 @@ import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import type {CursorHandler} from '@sentry/scraps/pagination';
@@ -32,7 +31,6 @@ import {openSaveQueryModal} from 'sentry/actionCreators/modal';
 import {fetchProjectsCount} from 'sentry/actionCreators/projects';
 import {loadOrganizationTags} from 'sentry/actionCreators/tags';
 import {Client} from 'sentry/api';
-import {Banner} from 'sentry/components/banner';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -56,6 +54,7 @@ import {t, tct} from 'sentry/locale';
 import {DataCategory, type PageFilters} from 'sentry/types/core';
 import {SavedSearchType} from 'sentry/types/group';
 import type {NewQuery, Organization, SavedQuery} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
@@ -66,13 +65,15 @@ import {
   DisplayModes,
   MULTI_Y_AXIS_SUPPORTED_DISPLAY_MODES,
   SavedQueryDatasets,
+  supportsTagSummary,
 } from 'sentry/utils/discover/types';
 import {getDiscoverQueriesUrl} from 'sentry/utils/discover/urls';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {MarkedText} from 'sentry/utils/marked/markedText';
-import {MetricsCardinalityProvider} from 'sentry/utils/performance/contexts/metricsCardinality';
+import {omit} from 'sentry/utils/object/omit';
 import {generateQueryWithTag, decodeList} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useApi} from 'sentry/utils/useApi';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -84,13 +85,14 @@ import type {MetricAlertType} from 'sentry/views/alerts/wizard/options';
 import {useGlobalAlerts, type AddAlert} from 'sentry/views/app/globalAlerts';
 import {DashboardWidgetSource} from 'sentry/views/dashboards/types';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
+import {
+  ExploreBodySearch,
+  ExploreFilterSection,
+} from 'sentry/views/explore/components/styles';
 import {SavedQueryType} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useStarQuery} from 'sentry/views/explore/hooks/useStarQuery';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {getSaveAsAlertMenuItem} from 'sentry/views/explore/utils/saveAsAlertMenuItem';
-import {deprecateTransactionAlerts} from 'sentry/views/insights/common/utils/hasEAPAlerts';
 import {addRoutePerformanceContext} from 'sentry/views/performance/utils';
 import {makeTracesPathname} from 'sentry/views/traces/pathnames';
 
@@ -173,10 +175,8 @@ type State = {
   showTags: boolean;
   tips: string[];
   totalValues: null | number;
-  homepageQuery?: SavedQuery;
   savedQuery?: SavedQuery;
   savedQueryDataset?: SavedQueryDatasets;
-  showForcedDatasetAlert?: boolean;
   showQueryIncompatibleWithDataset?: boolean;
   showUnparameterizedBanner?: boolean;
   splitDecision?: SavedQueryDatasets;
@@ -234,14 +234,12 @@ class ResultsContent extends Component<Props, State> {
       undefined
     ),
     error: '',
-    homepageQuery: undefined,
     errorCode: 200,
     totalValues: null,
     showTags: readShowTagsState(),
     needConfirmation: false,
     confirmedQuery: false,
     tips: [],
-    showForcedDatasetAlert: true,
     showQueryIncompatibleWithDataset: false,
   };
 
@@ -478,7 +476,7 @@ class ResultsContent extends Component<Props, State> {
       ? (getSavedQueryWithDataset(DEFAULT_EVENT_VIEW_MAP[value]) as NewQuery)
       : DEFAULT_EVENT_VIEW;
 
-    const query = isHomepage && savedQuery ? omit(savedQuery, 'id') : defaultEventView;
+    const query = isHomepage && savedQuery ? omit(savedQuery, ['id']) : defaultEventView;
     const nextEventView = EventView.fromNewQueryWithLocation(query, location);
     if (nextEventView.project.length === 0 && selection.projects) {
       nextEventView.project = selection.projects;
@@ -519,9 +517,7 @@ class ResultsContent extends Component<Props, State> {
 
   handleChangeShowTags = () => {
     const {organization} = this.props;
-    trackAnalytics('discover_v2.results.toggle_tag_facets', {
-      organization,
-    });
+    trackAnalytics('discover_v2.results.toggle_tag_facets', {organization});
     this.setState(state => {
       const newValue = !state.showTags;
       localStorageWrapper.setItem(SHOW_TAGS_STORAGE_KEY, newValue ? '1' : '0');
@@ -649,6 +645,7 @@ class ResultsContent extends Component<Props, State> {
     const hasDatasetSelectorFeature = hasDatasetSelector(organization);
 
     const transactionsUnsupported = this.isTransactionsUnsupported();
+    const showTagSummary = showTags && supportsTagSummary(eventView.dataset);
 
     const query = eventView.query;
     const title = this.getDocumentTitle();
@@ -670,8 +667,8 @@ class ResultsContent extends Component<Props, State> {
             yAxis={yAxisArray}
             isHomepage={isHomepage}
           />
-          <Layout.Body>
-            <Top width="full">
+          <Layout.Body flexGrow={0} padding={{xl: '0 lg', '3xl': '0 xl'}}>
+            <Layout.Main width="full">
               {showUnparameterizedBanner ? <MetricsFallbackBanner /> : null}
               {error ? (
                 <Alert.Container>
@@ -693,9 +690,13 @@ class ResultsContent extends Component<Props, State> {
               />
 
               {!hasDatasetSelectorFeature && <SampleDataAlert query={query} />}
-
-              <DiscoverPageFilters
+            </Layout.Main>
+          </Layout.Body>
+          <ExploreBodySearch>
+            <Layout.Main width="full">
+              <DiscoverQueryControls
                 eventView={eventView}
+                handleSearch={this.handleSearch}
                 organization={organization}
                 location={location}
                 savedQuery={savedQuery}
@@ -704,33 +705,27 @@ class ResultsContent extends Component<Props, State> {
                 setSavedQuery={setSavedQuery}
                 errorCode={errorCode}
               />
-              <SearchBar
-                organization={organization}
-                eventView={eventView}
-                handleSearch={this.handleSearch}
-              />
+            </Layout.Main>
+          </ExploreBodySearch>
+          <Layout.Body>
+            <Top width="full">
               {!transactionsUnsupported && (
-                <MetricsCardinalityProvider
+                <ResultsChartContainer
                   organization={organization}
+                  eventView={eventView}
                   location={location}
-                >
-                  <ResultsChartContainer
-                    organization={organization}
-                    eventView={eventView}
-                    location={location}
-                    onAxisChange={this.handleYAxisChange}
-                    onDisplayChange={this.handleDisplayChange}
-                    onTopEventsChange={this.handleTopEventsChange}
-                    onIntervalChange={this.handleIntervalChange}
-                    total={totalValues}
-                    confirmedQuery={confirmedQuery}
-                    yAxis={yAxisArray}
-                  />
-                </MetricsCardinalityProvider>
+                  onAxisChange={this.handleYAxisChange}
+                  onDisplayChange={this.handleDisplayChange}
+                  onTopEventsChange={this.handleTopEventsChange}
+                  onIntervalChange={this.handleIntervalChange}
+                  total={totalValues}
+                  confirmedQuery={confirmedQuery}
+                  yAxis={yAxisArray}
+                />
               )}
             </Top>
             <Layout.Main
-              width={showTags && !transactionsUnsupported ? 'twothirds' : 'full'}
+              width={showTagSummary && !transactionsUnsupported ? 'twothirds' : 'full'}
             >
               {transactionsUnsupported ? (
                 <Alert.Container>
@@ -755,7 +750,7 @@ class ResultsContent extends Component<Props, State> {
                   title={title}
                   setError={this.setError}
                   onChangeShowTags={this.handleChangeShowTags}
-                  showTags={showTags}
+                  showTags={showTagSummary}
                   confirmedQuery={confirmedQuery}
                   onCursor={this.handleCursor}
                   isHomepage={isHomepage}
@@ -774,7 +769,7 @@ class ResultsContent extends Component<Props, State> {
                 />
               )}
             </Layout.Main>
-            {showTags && !transactionsUnsupported ? (
+            {showTagSummary && !transactionsUnsupported ? (
               <TagsTable
                 confirmedQuery={confirmedQuery}
                 eventView={eventView}
@@ -799,10 +794,7 @@ class ResultsContent extends Component<Props, State> {
                       [dayLimit:over more than 30 days] for [projectLimit:more than 10 projects].
                       A lot has happened during that time, so this might take awhile.
                       Are you sure you want to do this?`,
-                    {
-                      dayLimit: <strong />,
-                      projectLimit: <strong />,
-                    }
+                    {dayLimit: <strong />, projectLimit: <strong />}
                   )}
                 </p>
               }
@@ -923,9 +915,7 @@ function TransactionsDatasetDeprecationBanner({
         <Alert variant="warning">
           {tct(
             'This query has been migrated to Explore, the fancy new UI that will soon replace Discover. Try it out in [explore:Explore] instead.',
-            {
-              explore: <Link to={exploreUrl} />,
-            }
+            {explore: <Link to={exploreUrl} />}
           )}
         </Alert>
       </Alert.Container>
@@ -997,24 +987,17 @@ function SearchBar({
   }
 
   return (
-    <Flex
-      direction={{zero: 'column', xl: 'row'}}
-      justify="between"
-      gap="md"
-      marginBottom="xl"
-    >
-      <ResultsSearchQueryBuilder
-        projectIds={eventView.project}
-        query={eventView.query}
-        fields={fields}
-        onSearch={handleSearch}
-        customMeasurements={undefined}
-        dataset={eventView.dataset}
-        enableAISearch
-        includeTransactions
-        recentSearches={savedSearchType}
-      />
-    </Flex>
+    <ResultsSearchQueryBuilder
+      projectIds={eventView.project}
+      query={eventView.query}
+      fields={fields}
+      onSearch={handleSearch}
+      customMeasurements={undefined}
+      dataset={eventView.dataset}
+      enableAISearch
+      includeTransactions
+      recentSearches={savedSearchType}
+    />
   );
 }
 
@@ -1042,10 +1025,7 @@ function TagsTable({
         isHomepage,
         hasDatasetSelector(organization) ? savedQueryDataset : undefined
       );
-      url.query = generateQueryWithTag(url.query, {
-        key: formatTagKey(key),
-        value,
-      });
+      url.query = generateQueryWithTag(url.query, {key: formatTagKey(key), value});
       return url;
     },
     [eventView, organization, isHomepage, savedQueryDataset]
@@ -1244,9 +1224,7 @@ function SaveQueryButton({
     location,
     savedQuery?.queryDataset
   );
-  const deprecatingTransactionsDataset =
-    currentDataset === DiscoverDatasets.TRANSACTIONS &&
-    organization.features.includes('discover-saved-queries-deprecation');
+  const deprecatingTransactionsDataset = currentDataset === DiscoverDatasets.TRANSACTIONS;
   const tracesUrl = getExploreUrl({organization, query: 'is_transaction:true'});
 
   const handleCreate = async ({name, starred}: {name: string; starred?: boolean}) => {
@@ -1263,10 +1241,7 @@ function SaveQueryButton({
     if (starred) {
       try {
         await starQuery(
-          {
-            queryId: Number(createdSavedQuery.id),
-            queryType: SavedQueryType.DISCOVER,
-          },
+          {queryId: Number(createdSavedQuery.id), queryType: SavedQueryType.DISCOVER},
           true
         );
       } catch (err) {
@@ -1274,7 +1249,6 @@ function SaveQueryButton({
       }
     }
     const view = EventView.fromSavedQuery(createdSavedQuery);
-    Banner.dismiss('discover');
     navigate(normalizeUrl(view.getResultsViewUrlTarget(organization)));
     return {id: createdSavedQuery.id};
   };
@@ -1332,32 +1306,18 @@ function SaveQueryButton({
     },
   });
 
-  const shouldHideCreateAlert =
-    currentDataset === DiscoverDatasets.TRANSACTIONS &&
-    (deprecateTransactionAlerts(organization) ||
-      organization.features.includes('discover-saved-queries-deprecation'));
-
-  if (!shouldHideCreateAlert) {
-    let alertType: MetricAlertType | undefined;
-    let alertEventView = eventView;
-    if (hasDatasetSelector(organization)) {
-      if (currentDataset === DiscoverDatasets.ERRORS) {
-        alertType = 'num_errors';
-      } else if (currentDataset === DiscoverDatasets.TRANSACTIONS) {
-        alertType = 'throughput';
-        alertEventView = eventView.clone();
-        alertEventView.query = eventView.query
-          ? `(${eventView.query}) AND (event.type:transaction)`
-          : 'event.type:transaction';
-      }
-    }
+  if (!deprecatingTransactionsDataset) {
+    const alertType: MetricAlertType | undefined =
+      hasDatasetSelector(organization) && currentDataset === DiscoverDatasets.ERRORS
+        ? 'num_errors'
+        : undefined;
 
     const canCreateAlert = canCreateAlerts(organization, projects);
     items.push({
       ...getSaveAsAlertMenuItem({
         to: getCreateAlertFromViewUrl({
           projects,
-          eventView: alertEventView,
+          eventView,
           organization,
           referrer: 'discover',
           alertType,
@@ -1392,8 +1352,7 @@ function SaveQueryButton({
         query: savedQuery,
         yAxis,
         widgetType: hasDatasetSelector(organization)
-          ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre...
-            SAVED_QUERY_DATASET_TO_WIDGET_TYPE[
+          ? SAVED_QUERY_DATASET_TO_WIDGET_TYPE[
               getSavedQueryDataset(organization, location, savedQuery)
             ]
           : undefined,
@@ -1422,8 +1381,9 @@ function SaveQueryButton({
   );
 }
 
-function DiscoverPageFilters({
+function DiscoverQueryControls({
   eventView,
+  handleSearch,
   organization,
   location,
   savedQuery,
@@ -1434,6 +1394,7 @@ function DiscoverPageFilters({
 }: {
   errorCode: number;
   eventView: EventView;
+  handleSearch: (query: string) => void;
   location: Location;
   organization: Organization;
   savedQuery: SavedQuery | undefined;
@@ -1442,24 +1403,38 @@ function DiscoverPageFilters({
   isHomepage?: boolean;
 }) {
   // use the same data category as spans so the time period options across discover and traces are the same
-  const maxPickableDays = useMaxPickableDays({
-    dataCategories: [DataCategory.ERRORS],
-  });
+  const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.ERRORS]});
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
 
   return (
-    <Flex
-      direction={{zero: 'column', xl: 'row'}}
-      justify="between"
-      gap="md"
-      marginBottom="xl"
+    <ExploreFilterSection
+      areas={{
+        zero: '"filters" "search" "actions"',
+        sm: '"filters filters" "search actions"',
+        xl: '"filters search actions"',
+      }}
+      columns={{
+        zero: 'minmax(0, 1fr)',
+        sm: 'minmax(0, 1fr) auto',
+        xl: 'auto minmax(0, 1fr) auto',
+      }}
+      align="center"
     >
-      <PageFilterBar condensed>
-        <ProjectPageFilter />
-        <EnvironmentPageFilter />
-        <DatePageFilter {...datePageFilterProps} />
-      </PageFilterBar>
-      <Flex gap="md" align="center">
+      <Container area="filters" minWidth={0} justifySelf={{zero: 'stretch', sm: 'start'}}>
+        <PageFilterBar>
+          <ProjectPageFilter />
+          <EnvironmentPageFilter />
+          <DatePageFilter {...datePageFilterProps} />
+        </PageFilterBar>
+      </Container>
+      <Container area="search" minWidth={0}>
+        <SearchBar
+          organization={organization}
+          eventView={eventView}
+          handleSearch={handleSearch}
+        />
+      </Container>
+      <Flex area="actions" gap="md" align="center" justifySelf="end">
         <DiscoverContextMenu
           organization={organization}
           eventView={eventView}
@@ -1479,7 +1454,7 @@ function DiscoverPageFilters({
           isHomepage={isHomepage}
         />
       </Flex>
-    </Flex>
+    </ExploreFilterSection>
   );
 }
 
@@ -1505,13 +1480,7 @@ function SavedQueryAPI(
     () =>
       apiOptions.as<SavedQuery>()(
         '/organizations/$organizationIdOrSlug/discover/saved/$queryId/',
-        {
-          path: {
-            organizationIdOrSlug: organization.slug,
-            queryId: id!,
-          },
-          staleTime: 0,
-        }
+        {path: {organizationIdOrSlug: organization.slug, queryId: id!}, staleTime: 0}
       ),
     [organization, id]
   );
@@ -1562,9 +1531,7 @@ export default function ResultsContainer() {
   const navigate = useNavigate();
   const {addAlert} = useGlobalAlerts();
   const [id] = useQueryState('id', parseAsScalar);
-  const maxPickableDays = useMaxPickableDays({
-    dataCategories: [DataCategory.ERRORS],
-  });
+  const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.ERRORS]});
 
   /**
    * Block `<Results>` from mounting until GSH is ready since there are API

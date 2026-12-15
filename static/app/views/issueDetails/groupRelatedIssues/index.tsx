@@ -18,7 +18,7 @@ import {relatedIssuesApiOptions, type SameTraceMeta} from './relatedIssuesApiOpt
 // The endpoint's maximum. The trace lookup reads up to 100 error events.
 const SAME_TRACE_LIMIT = 100;
 
-function GroupRelatedIssues({group}: {group: Group}) {
+export function GroupRelatedIssues({group}: {group: Group}) {
   const organization = useOrganization();
   const {isPending, isError, data, refetch} = useQuery(
     relatedIssuesApiOptions({
@@ -80,9 +80,7 @@ function GroupRelatedIssues({group}: {group: Group}) {
         </Flex>
       </HeaderWrapper>
       <GroupList
-        queryParams={{
-          query: `issue.id:[${issueIds}]`,
-        }}
+        queryParams={{query: `issue.id:[${issueIds}]`}}
         source="similar-issues-tab"
         canSelectGroups={false}
         withChart={false}
@@ -94,7 +92,6 @@ function GroupRelatedIssues({group}: {group: Group}) {
 }
 
 // Export the component without feature flag controls
-export {GroupRelatedIssues};
 
 const Title = styled('h4')`
   font-size: ${p => p.theme.font.size.lg};

@@ -4,19 +4,16 @@ import {z} from 'zod';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 
 const STALE_TIME = 5 * 60 * 1000;
 
 // These schemas mirror the response dataclasses in
 // src/sentry/api/endpoints/organization_events_validate.py
 // Matches Validation
-const ValidationSchema = z.object({
-  error: z.string().nullable(),
-  valid: z.boolean(),
-});
+const ValidationSchema = z.object({error: z.string().nullable(), valid: z.boolean()});
 
 // Mirrors NamedValidation
 const NamedValidationSchema = z.object({
@@ -95,10 +92,7 @@ export function validateEventParamsOptions({
   const originalQueryFn = baseOptions.queryFn;
 
   if (typeof originalQueryFn !== 'function') {
-    return queryOptions({
-      ...baseOptions,
-      placeholderData: keepPreviousData,
-    });
+    return queryOptions({...baseOptions, placeholderData: keepPreviousData});
   }
 
   return queryOptions({

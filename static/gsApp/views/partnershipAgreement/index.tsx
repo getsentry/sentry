@@ -14,6 +14,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function PartnershipAgreement({
   partnerDisplayName,
   agreements,
@@ -74,7 +75,12 @@ export default function PartnershipAgreement({
           </Text>
         </Stack>
         <form.AppForm form={form}>
-          <Flex justify="end" borderTop="secondary" paddingTop="xl" paddingBottom="xl">
+          <Flex
+            justify="end"
+            borderTopColor="secondary"
+            paddingTop="xl"
+            paddingBottom="xl"
+          >
             <form.SubmitButton>{t('Continue')}</form.SubmitButton>
           </Flex>
         </form.AppForm>

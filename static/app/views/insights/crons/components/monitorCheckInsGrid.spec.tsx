@@ -12,10 +12,7 @@ describe('CheckInRow', () => {
   const project = ProjectFixture();
 
   it('represents a simple Missed check-in', () => {
-    const checkIn = CheckInFixture({
-      status: CheckInStatus.MISSED,
-      duration: null,
-    });
+    const checkIn = CheckInFixture({status: CheckInStatus.MISSED, duration: null});
 
     render(<MonitorCheckInsGrid project={project} checkIns={[checkIn]} />);
 
@@ -24,9 +21,7 @@ describe('CheckInRow', () => {
   });
 
   it('represents a simple Okay check-in', async () => {
-    const checkIn = CheckInFixture({
-      status: CheckInStatus.OK,
-    });
+    const checkIn = CheckInFixture({status: CheckInStatus.OK});
 
     render(<MonitorCheckInsGrid project={project} checkIns={[checkIn]} />);
 
@@ -55,10 +50,7 @@ describe('CheckInRow', () => {
   });
 
   it('shows environments when hasMultiEnv', () => {
-    const checkIn = CheckInFixture({
-      status: CheckInStatus.OK,
-      environment: 'prod',
-    });
+    const checkIn = CheckInFixture({status: CheckInStatus.OK, environment: 'prod'});
 
     render(<MonitorCheckInsGrid project={project} checkIns={[checkIn]} hasMultiEnv />);
 
@@ -203,7 +195,7 @@ describe('CheckInRow', () => {
     render(<MonitorCheckInsGrid project={project} checkIns={[checkIn]} />);
 
     // Should show the processing latency info icon
-    const infoIcon = screen.getByTestId('more-information');
+    const infoIcon = screen.getByRole('img', {name: 'More information'});
     expect(infoIcon).toBeInTheDocument();
 
     await userEvent.hover(infoIcon);
@@ -226,7 +218,7 @@ describe('CheckInRow', () => {
     render(<MonitorCheckInsGrid project={project} checkIns={[checkIn]} />);
 
     // Should show the processing latency info icon for abnormally late timing
-    const infoIcon = screen.getByTestId('more-information');
+    const infoIcon = screen.getByRole('img', {name: 'More information'});
     expect(infoIcon).toBeInTheDocument();
 
     await userEvent.hover(infoIcon);
@@ -247,7 +239,7 @@ describe('CheckInRow', () => {
     });
 
     render(<MonitorCheckInsGrid project={project} checkIns={[checkIn]} />);
-    expect(screen.queryByTestId('more-information')).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', {name: 'More information'})).not.toBeInTheDocument();
   });
 
   it('displays check-in ID and copy button', () => {

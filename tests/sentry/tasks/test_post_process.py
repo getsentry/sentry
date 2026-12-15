@@ -42,7 +42,6 @@ from sentry.models.environment import Environment
 from sentry.models.eventattachment import EventAttachment
 from sentry.models.group import GROUP_SUBSTATUS_TO_STATUS_MAP, Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
-from sentry.models.groupinbox import GroupInbox, GroupInboxReason
 from sentry.models.groupowner import (
     ASSIGNEE_EXISTS_DURATION,
     ASSIGNEE_EXISTS_KEY,
@@ -55,6 +54,7 @@ from sentry.models.organization import Organization
 from sentry.models.projectownership import ProjectOwnership
 from sentry.models.projectteam import ProjectTeam
 from sentry.models.userreport import UserReport
+from sentry.seer.autofix.utils import AGENTIC_TRIAGE_COHORT_OPTION, AgenticTriageCohort
 from sentry.services import eventstore
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.silo.base import SiloMode
@@ -631,9 +631,9 @@ class MaliciousIssueDetectionTestMixin(BasePostProcessGroupMixin):
         mock_process_workflows_event.apply_async.assert_not_called()
 
 
-class InboxTestMixin(BasePostProcessGroupMixin):
+class RegressionTestMixin(BasePostProcessGroupMixin):
     @patch("sentry.workflow_engine.tasks.workflows.process_workflows_event")
-    def test_group_inbox_regression(self, mock_process_workflows_event: MagicMock) -> None:
+    def test_issue_regression(self, mock_process_workflows_event: MagicMock) -> None:
         new_event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
 
         group = require_group(new_event)
@@ -646,10 +646,6 @@ class InboxTestMixin(BasePostProcessGroupMixin):
             is_new_group_environment=False,
             event=new_event,
         )
-        assert GroupInbox.objects.filter(group=group, reason=GroupInboxReason.NEW.value).exists()
-        GroupInbox.objects.filter(
-            group=group
-        ).delete()  # Delete so it creates the .REGRESSION entry.
         group.refresh_from_db()
         assert group.status == GroupStatus.UNRESOLVED
         assert group.substatus == GroupSubStatus.NEW
@@ -706,9 +702,6 @@ class InboxTestMixin(BasePostProcessGroupMixin):
         group.refresh_from_db()
         assert group.status == GroupStatus.UNRESOLVED
         assert group.substatus == GroupSubStatus.REGRESSED
-        assert GroupInbox.objects.filter(
-            group=group, reason=GroupInboxReason.REGRESSION.value
-        ).exists()
 
 
 class AssignmentTestMixin(BasePostProcessGroupMixin):
@@ -1889,8 +1882,6 @@ class SnoozeTestSkipSnoozeMixin(BasePostProcessGroupMixin):
             event=event,
         )
 
-        assert GroupInbox.objects.filter(group=group, reason=GroupInboxReason.NEW.value).exists()
-        GroupInbox.objects.filter(group=group).delete()  # Delete so it creates the UNIGNORED entry.
         Activity.objects.filter(group=group).delete()
         mock_process_workflows_event.apply_async.assert_called_with(
             kwargs=ProcessWorkflowsKwargsMatcher(
@@ -1931,9 +1922,6 @@ class SnoozeTestSkipSnoozeMixin(BasePostProcessGroupMixin):
         if should_detect_escalation:
             assert group.status == GroupStatus.UNRESOLVED
             assert group.substatus == GroupSubStatus.ONGOING
-            assert GroupInbox.objects.filter(
-                group=group, reason=GroupInboxReason.ONGOING.value
-            ).exists()
             assert Activity.objects.filter(
                 group=group, project=group.project, type=ActivityType.SET_UNRESOLVED.value
             ).exists()
@@ -1941,9 +1929,6 @@ class SnoozeTestSkipSnoozeMixin(BasePostProcessGroupMixin):
         else:
             assert group.status == GroupStatus.IGNORED
             assert group.substatus == GroupSubStatus.UNTIL_CONDITION_MET
-            assert not GroupInbox.objects.filter(
-                group=group, reason=GroupInboxReason.ESCALATING.value
-            ).exists()
             assert not Activity.objects.filter(
                 group=group, project=group.project, type=ActivityType.SET_ESCALATING.value
             ).exists()
@@ -1967,8 +1952,6 @@ class SnoozeTestMixin(BasePostProcessGroupMixin):
             is_new_group_environment=True,
             event=event,
         )
-        assert GroupInbox.objects.filter(group=group, reason=GroupInboxReason.NEW.value).exists()
-        GroupInbox.objects.filter(group=group).delete()  # Delete so it creates the UNIGNORED entry.
         Activity.objects.filter(group=group).delete()
 
         mock_process_workflows_event.apply_async.assert_called_with(
@@ -2015,9 +1998,6 @@ class SnoozeTestMixin(BasePostProcessGroupMixin):
         group.refresh_from_db()
         assert group.status == GroupStatus.UNRESOLVED
         assert group.substatus == GroupSubStatus.ONGOING
-        assert GroupInbox.objects.filter(
-            group=group, reason=GroupInboxReason.ONGOING.value
-        ).exists()
         assert Activity.objects.filter(
             group=group, project=group.project, type=ActivityType.SET_UNRESOLVED.value
         ).exists()
@@ -3543,7 +3523,7 @@ class PostProcessGroupErrorTest(
     CorePostProcessGroupTestMixin,
     DeriveCodeMappingsProcessGroupTestMixin,
     MaliciousIssueDetectionTestMixin,
-    InboxTestMixin,
+    RegressionTestMixin,
     ResourceChangeBoundsTestMixin,
     KickOffSeerAutomationTestMixin,
     KickOffLightweightRCAClusterTestMixin,
@@ -3820,6 +3800,61 @@ class PostProcessGroupErrorTest(
         mock_generate_summary_only.assert_called_once_with(require_group(event).id)
         mock_generate_summary_and_run_automation.assert_not_called()
 
+    @patch("sentry.seer.autofix.utils.is_seer_seat_based_tier_enabled", return_value=False)
+    @patch("sentry.tasks.seer.autofix.generate_summary_and_run_automation.delay")
+    @patch("sentry.tasks.seer.autofix.generate_issue_summary_only.delay")
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    def test_cohort_gating_skips_token_billed_org_without_cohort(
+        self,
+        mock_generate_summary_only: MagicMock,
+        mock_generate_summary_and_run_automation: MagicMock,
+        mock_seat_based_tier: MagicMock,
+    ) -> None:
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+        with self.feature(
+            [
+                "organizations:token-billed-seer-enabled",
+                "organizations:seer-agentic-triage-cohort-gating",
+            ]
+        ):
+            self.call_post_process_group(
+                is_new=True, is_regression=False, is_new_group_environment=True, event=event
+            )
+        mock_generate_summary_only.assert_not_called()
+        mock_generate_summary_and_run_automation.assert_not_called()
+
+    @patch("sentry.seer.autofix.utils.is_seer_seat_based_tier_enabled", return_value=False)
+    @patch("sentry.tasks.seer.autofix.generate_issue_summary_only.delay")
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    def test_cohort_gating_runs_for_token_billed_org_with_cohort(
+        self, mock_generate_summary_only: MagicMock, mock_seat_based_tier: MagicMock
+    ) -> None:
+        self.organization.update_option(AGENTIC_TRIAGE_COHORT_OPTION, AgenticTriageCohort.SEAT)
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+        with self.feature(
+            [
+                "organizations:token-billed-seer-enabled",
+                "organizations:seer-agentic-triage-cohort-gating",
+            ]
+        ):
+            self.call_post_process_group(
+                is_new=True, is_regression=False, is_new_group_environment=True, event=event
+            )
+        mock_generate_summary_only.assert_called_once_with(require_group(event).id)
+
+    @patch("sentry.seer.autofix.utils.is_seer_seat_based_tier_enabled", return_value=True)
+    @patch("sentry.tasks.seer.autofix.generate_issue_summary_only.delay")
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    def test_cohort_gating_runs_for_seat_based_org_without_token_billing(
+        self, mock_generate_summary_only: MagicMock, mock_seat_based_tier: MagicMock
+    ) -> None:
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+        with self.feature("organizations:seer-agentic-triage-cohort-gating"):
+            self.call_post_process_group(
+                is_new=True, is_regression=False, is_new_group_environment=True, event=event
+            )
+        mock_generate_summary_only.assert_called_once_with(require_group(event).id)
+
     def setUp(self) -> None:
         super().setUp()
 
@@ -3847,7 +3882,7 @@ class PostProcessGroupPerformanceTest(
     TestCase,
     SnubaTestCase,
     CorePostProcessGroupTestMixin,
-    InboxTestMixin,
+    RegressionTestMixin,
     WorkflowEngineTestMixin,
     SnoozeTestMixin,
     SnoozeTestSkipSnoozeMixin,
@@ -3972,7 +4007,7 @@ class PostProcessGroupGenericTest(
     SnubaTestCase,
     OccurrenceTestMixin,
     CorePostProcessGroupTestMixin,
-    InboxTestMixin,
+    RegressionTestMixin,
     WorkflowEngineTestMixin,
     SnoozeTestMixin,
     KickOffSeerAutomationTestMixin,
@@ -4136,7 +4171,7 @@ class PostProcessGroupFeedbackTest(
     SnubaTestCase,
     OccurrenceTestMixin,
     CorePostProcessGroupTestMixin,
-    InboxTestMixin,
+    RegressionTestMixin,
     WorkflowEngineTestMixin,
     SnoozeTestMixin,
     UpdateExistingAttachmentsTestMixin,
@@ -4465,7 +4500,7 @@ class PostProcessGroupFeedbackTest(
         pass
 
     @pytest.mark.skip(reason="auto resolve is disabled for feedback issues")
-    def test_group_inbox_regression(self) -> None:
+    def test_issue_regression(self) -> None:
         pass
 
     @pytest.mark.skip(reason="escalation detection is disabled for feedback issues")

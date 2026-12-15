@@ -6,9 +6,9 @@ import {Link} from '@sentry/scraps/link';
 
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {t} from 'sentry/locale';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 import {WiderHovercard} from 'sentry/views/insights/common/components/tableCells/spanDescriptionCell';
 
 export function SelectorLink({
@@ -33,10 +33,7 @@ export function SelectorLink({
     </Grid>
   );
 
-  const pathname = makeReplaysPathname({
-    path: '/',
-    organization,
-  });
+  const pathname = makeReplaysPathname({path: '/', organization});
 
   return (
     <StyledTextOverflow>

@@ -1,4 +1,3 @@
-import invariant from 'invariant';
 import {EventFixture} from 'sentry-fixture/event';
 import {ReplayHydrationErrorFrameFixture} from 'sentry-fixture/replay/replayBreadcrumbFrameData';
 import {ReplayBreadcrumbFrameEventFixture} from 'sentry-fixture/replay/replayFrameEvents';
@@ -32,28 +31,17 @@ const INCR_DATE = new Date('2022-06-15T00:40:05.000Z');
 const CRUMB_2_DATE = new Date('2022-06-15T00:40:05.350Z');
 const END_DATE = new Date('2022-06-15T00:50:00.555Z');
 
-const replayRecord = ReplayRecordFixture({
-  started_at: START_DATE,
-  finished_at: END_DATE,
-});
+const replayRecord = ReplayRecordFixture({started_at: START_DATE, finished_at: END_DATE});
 
 const RRWEB_EVENTS = [
-  ...RRWebInitFrameEventsFixture({
-    timestamp: INIT_DATE,
-  }),
+  ...RRWebInitFrameEventsFixture({timestamp: INIT_DATE}),
   RRWebFullSnapshotFrameEventFixture({timestamp: FULL_DATE}),
   RRWebIncrementalSnapshotFrameEventFixture({
     timestamp: INCR_DATE,
     data: {
       source: IncrementalSource.Mutation,
       adds: [
-        {
-          node: RRWebDOMFrameFixture({
-            tagName: 'canvas',
-          }),
-          parentId: 0,
-          nextId: null,
-        },
+        {node: RRWebDOMFrameFixture({tagName: 'canvas'}), parentId: 0, nextId: null},
       ],
       removes: [],
       texts: [],
@@ -84,9 +72,7 @@ function getMockReplayWithCrumbFrame(
   attachments.push(
     ReplayBreadcrumbFrameEventFixture({
       timestamp: new Date(crumbFrame.timestamp),
-      data: {
-        payload: crumbFrame,
-      },
+      data: {payload: crumbFrame},
     })
   );
 
@@ -102,7 +88,9 @@ function getMockReplayWithCrumbFrame(
     attachments,
   });
 
-  invariant(isHydrationErrorFrame(hydrationErrorFrame!), '');
+  if (!isHydrationErrorFrame(hydrationErrorFrame!)) {
+    throw new Error('Expected a hydration error frame');
+  }
   return {hydrationErrorFrame, replay};
 }
 

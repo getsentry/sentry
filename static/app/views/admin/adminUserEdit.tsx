@@ -25,10 +25,7 @@ import {useParams} from 'sentry/utils/useParams';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
 function userDetailsQueryOptions(userId: string) {
-  return apiOptions.as<User>()('/users/$userId/', {
-    path: {userId},
-    staleTime: 0,
-  });
+  return apiOptions.as<User>()('/users/$userId/', {path: {userId}, staleTime: 0});
 }
 
 const schema = z.object({
@@ -141,11 +138,7 @@ function AdminUserEditForm({
 
   const deactivateMutation = useMutation({
     mutationFn: () =>
-      fetchMutation<User>({
-        url: userEndpoint,
-        method: 'PUT',
-        data: {isActive: false},
-      }),
+      fetchMutation<User>({url: userEndpoint, method: 'PUT', data: {isActive: false}}),
     onSuccess: response => {
       queryClient.setQueryData(userDetailsQueryOptions(user.id).queryKey, prev => ({
         json: response,
@@ -268,7 +261,7 @@ function AdminUserEditForm({
   );
 }
 
-function AdminUserEdit() {
+export default function AdminUserEdit() {
   const {id} = useParams<{id: string}>();
   const userEndpoint = getApiUrl('/users/$userId/', {path: {userId: id}});
   const queryClient = useQueryClient();
@@ -284,7 +277,7 @@ function AdminUserEdit() {
     ...userDetailsQueryOptions(id),
     placeholderData: () => {
       const found = queryClient
-        .getQueriesData<ApiResponse<User[]>>({queryKey: [getApiUrl('/users/')]})
+        .getQueriesData<ApiResponse<User[]>>(apiOptions.queryFilter('/users/'))
         .flatMap(([, data]) => data?.json ?? [])
         .find(candidate => candidate.id === id);
       return found ? {json: found, headers: {}} : undefined;
@@ -312,5 +305,3 @@ function AdminUserEdit() {
     </Fragment>
   );
 }
-
-export default AdminUserEdit;

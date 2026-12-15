@@ -60,15 +60,13 @@ export function WidgetTemplatesList({
         });
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   useEffect(() => {
-    trackAnalytics('dashboards_views.widget_builder.templates.open', {
-      organization,
-    });
+    trackAnalytics('dashboards_views.widget_builder.templates.open', {organization});
     // We only want to track this once when the component is mounted
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const handleSave = async (widget: Widget) => {
@@ -213,4 +211,5 @@ const IconWrapper = styled('div')<{backgroundColor: string}>`
   height: 40px;
   border-radius: ${p => p.theme.radius.md};
   background: ${p => p.backgroundColor};
+  color: ${p => p.theme.tokens.content.onVibrant.light};
 `;

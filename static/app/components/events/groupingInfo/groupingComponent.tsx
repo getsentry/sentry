@@ -1,9 +1,10 @@
 import {Activity, Fragment, useId, useState} from 'react';
-import {css} from '@emotion/react';
+import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 
 import {Button} from '@sentry/scraps/button';
+import {Grid} from '@sentry/scraps/layout';
 
 import type {EventGroupComponent} from 'sentry/types/event';
 
@@ -17,10 +18,7 @@ import {
   shouldInlineComponentValue,
 } from './utils';
 
-type Props = {
-  component: EventGroupComponent;
-  showNonContributing: boolean;
-};
+type Props = {component: EventGroupComponent; showNonContributing: boolean};
 
 function GroupingComponentChildren({component, showNonContributing}: Props) {
   return (
@@ -78,6 +76,7 @@ function GroupingComponentStacktrace({component, showNonContributing}: Props) {
 }
 
 export function GroupingComponent({component, showNonContributing}: Props) {
+  const theme = useTheme();
   const contentId = useId();
   const shouldInlineValue = shouldInlineComponentValue(component);
   const GroupingComponentListItems =
@@ -89,7 +88,7 @@ export function GroupingComponent({component, showNonContributing}: Props) {
   const canFold = !shouldInlineValue;
 
   return (
-    <CollapseButtonWrapper>
+    <Grid columns={`${theme.space.lg} minmax(auto, max-content)`} align="baseline">
       {canFold && (
         <CollapseButton
           folded={folded}
@@ -122,15 +121,9 @@ export function GroupingComponent({component, showNonContributing}: Props) {
           </GroupingComponentList>
         </Activity>
       </GroupingComponentWrapper>
-    </CollapseButtonWrapper>
+    </Grid>
   );
 }
-
-const CollapseButtonWrapper = styled('div')`
-  display: grid;
-  grid-template-columns: ${p => p.theme.space.lg} minmax(auto, max-content);
-  align-items: baseline;
-`;
 
 const CollapseButton = styled(Button)<{folded: boolean}>`
   grid-column: 1;
@@ -156,10 +149,7 @@ export const GroupingHint = styled('small')`
   font-size: 0.8em;
 `;
 
-const GroupingValue = styled('code')<{
-  valueType: string;
-  contributes?: boolean;
-}>`
+const GroupingValue = styled('code')<{valueType: string; contributes?: boolean}>`
   display: inline-block;
   margin: ${p => p.theme.space['2xs']} ${p => p.theme.space.xs}
     ${p => p.theme.space['2xs']} 0;
@@ -172,7 +162,9 @@ const GroupingValue = styled('code')<{
   ${({valueType, theme, contributes}) =>
     (valueType === 'function' || valueType === 'symbol') &&
     css`
-      font-weight: ${contributes ? theme.font.weight.sans.medium : 'normal'};
+      font-weight: ${
+        contributes ? theme.font.weight.sans.medium : theme.font.weight.sans.regular
+      };
       color: ${
         contributes ? theme.tokens.content.primary : theme.tokens.content.secondary
       };

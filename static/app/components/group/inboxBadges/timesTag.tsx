@@ -1,5 +1,6 @@
-import styled from '@emotion/styled';
 import {IconClock} from '@sentry/icons/clock';
+
+import {Container, Flex} from '@sentry/scraps/layout';
 
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
@@ -10,49 +11,42 @@ import {t} from 'sentry/locale';
  * a clock icon.
  */
 
-type Props = {
-  firstSeen: string;
-  lastSeen: string;
-};
+type Props = {firstSeen: string; lastSeen: string};
 
 export function TimesTag({lastSeen, firstSeen}: Props) {
   return (
-    <Wrapper>
-      <StyledIconClock size="xs" variant="muted" />
-      {lastSeen && (
-        <TimeSince
-          tooltipPrefix={t('Last Seen')}
-          date={lastSeen}
-          suffix={t('ago')}
-          unitStyle="short"
-        />
-      )}
-      {firstSeen && lastSeen && (
-        <Separator className="hidden-xs hidden-sm">&nbsp;|&nbsp;</Separator>
-      )}
-      {firstSeen && (
-        <TimeSince
-          tooltipPrefix={t('First Seen')}
-          date={firstSeen}
-          suffix={t('old')}
-          className="hidden-xs hidden-sm"
-          unitStyle="short"
-        />
-      )}
-    </Wrapper>
+    <Flex align="center" gap="xs">
+      <IconClock size="xs" variant="muted" />
+      <Flex align="center" gap="sm">
+        {lastSeen && (
+          <TimeSince
+            tooltipPrefix={t('Last Seen')}
+            date={lastSeen}
+            suffix={t('ago')}
+            unitStyle="short"
+          />
+        )}
+        {firstSeen && (
+          <Flex
+            as="span"
+            align="center"
+            gap="sm"
+            // Hide by viewport width; a container query would change where first seen appears.
+            // oxlint-disable-next-line @sentry/scraps/prefer-container-responsive-props
+            display={{zero: 'none', 'screen:md': 'flex'}}
+          >
+            {lastSeen && (
+              <Container as="span" height="10px" borderLeftColor="secondary" />
+            )}
+            <TimeSince
+              tooltipPrefix={t('First Seen')}
+              date={firstSeen}
+              suffix={t('old')}
+              unitStyle="short"
+            />
+          </Flex>
+        )}
+      </Flex>
+    </Flex>
   );
 }
-
-const Wrapper = styled('div')`
-  display: flex;
-  align-items: center;
-  font-size: ${p => p.theme.font.size.sm};
-`;
-
-const Separator = styled('span')`
-  color: ${p => p.theme.tokens.content.secondary};
-`;
-
-const StyledIconClock = styled(IconClock)`
-  margin-right: ${p => p.theme.space.xs};
-`;

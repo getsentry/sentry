@@ -24,9 +24,8 @@ import {
   getCodeModeInput,
   isCodeModeNode,
 } from 'sentry/views/insights/pages/agents/utils/codeMode';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 
 import {tryParsePythonDict} from './aiContentDetection';
@@ -90,11 +89,10 @@ export function AIInputSection({
   }
 
   return (
-    <FoldSection
+    <TraceDrawerSection
       key={node.id}
-      sectionKey={SectionKey.AI_INPUT}
+      sectionKey="ai-input"
       title={t('Input')}
-      disableCollapsePersistence
       initialCollapse={initialCollapse}
     >
       {messages && messages.length > 0 ? (
@@ -123,7 +121,7 @@ export function AIInputSection({
           {embeddingsInput.toString()}
         </TraceDrawerComponents.MultilineText>
       ) : null}
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }
 
@@ -176,10 +174,7 @@ export function getAIInputMessages(
   if (systemInstructions) {
     return {
       messages: [
-        {
-          role: 'system',
-          content: unwrapStructuredContent(systemInstructions.toString()),
-        },
+        {role: 'system', content: unwrapStructuredContent(systemInstructions.toString())},
       ],
       fixedInvalidJson: false,
     };
@@ -258,10 +253,7 @@ function useInvalidRoleDetection(roles: string[]) {
   const captureMessage = useEffectEvent(() => {
     Sentry.captureMessage('Gen AI message with invalid role', {
       level: 'warning',
-      tags: {
-        feature: 'agent-monitoring',
-        invalid_role_count: invalidRoles.length,
-      },
+      tags: {feature: 'agent-monitoring', invalid_role_count: invalidRoles.length},
       extra: {
         invalid_roles: invalidRoles,
         allowed_roles: Array.from(ALLOWED_MESSAGE_ROLES),
@@ -390,9 +382,7 @@ function TruncationAlert({
               'Due to [link:size limitations], the oldest messages got dropped from the history.',
               {link}
             )
-          : tct('Due to [link:size limitations], the content was truncated.', {
-              link,
-            })}
+          : tct('Due to [link:size limitations], the content was truncated.', {link})}
         {fixedInvalidJson ? ` ${t('Truncated parts are marked with (~~).')}` : null}
       </Alert>
     </Container>

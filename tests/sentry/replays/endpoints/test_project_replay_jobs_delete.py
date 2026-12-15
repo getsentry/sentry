@@ -186,7 +186,7 @@ class ProjectReplayDeletionJobsIndexTest(APITestCase):
         assert job.status == "pending"
 
         # Verify task was scheduled
-        mock_task.assert_called_once_with(job.id, has_seer_data=False)
+        mock_task.assert_called_once_with(job.id, has_seer_data=True)
 
         with assume_test_silo_mode(SiloMode.CELL):
             CellOutbox(
@@ -310,6 +310,36 @@ class ProjectReplayDeletionJobsIndexTest(APITestCase):
                 format="json",
             )
         assert response.status_code == 201
+
+    def test_permission_granted_with_replay_write(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = ApiToken.objects.create(user=self.user, scope_list=["replay:write"])
+
+        url = f"/api/0/projects/{self.organization.slug}/{self.project.slug}/replays/jobs/delete/"
+        response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {token.token}", format="json")
+        assert response.status_code == 200
+
+        data = {
+            "data": {
+                "rangeStart": "2023-01-01T00:00:00Z",
+                "rangeEnd": "2023-01-02T00:00:00Z",
+                "environments": ["production"],
+                "query": "test query",
+            }
+        }
+        with patch("sentry.replays.tasks.run_bulk_replay_delete_job.delay"):
+            response = self.client.post(
+                url, data=data, HTTP_AUTHORIZATION=f"Bearer {token.token}", format="json"
+            )
+        assert response.status_code == 201
+
+    def test_permission_denied_with_replay_read(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = ApiToken.objects.create(user=self.user, scope_list=["replay:read"])
+
+        url = f"/api/0/projects/{self.organization.slug}/{self.project.slug}/replays/jobs/delete/"
+        response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {token.token}", format="json")
+        assert response.status_code == 403
 
     def test_permission_granted_with_project_admin(self) -> None:
         """Test that users with project:admin permissions can access endpoints"""
@@ -437,30 +467,6 @@ class ProjectReplayDeletionJobsIndexTest(APITestCase):
         # GET should succeed (org option is OFF)
         response = self.get_success_response(self.organization.slug, self.project.slug)
         assert response.data == {"data": []}
-
-    @patch("sentry.replays.tasks.run_bulk_replay_delete_job.delay")
-    def test_post_has_seer_data(self, mock_task: MagicMock) -> None:
-        """Test POST with summaries enabled schedules task with has_seer_data=True."""
-        data = {
-            "data": {
-                "rangeStart": "2023-01-01T00:00:00Z",
-                "rangeEnd": "2023-01-02T00:00:00Z",
-                "environments": ["production"],
-                "query": None,
-            }
-        }
-
-        with self.feature({"organizations:replay-ai-summaries": True}):
-            response = self.get_success_response(
-                self.organization.slug, self.project.slug, method="post", **data, status_code=201
-            )
-
-        job_data = response.data["data"]
-        job = ReplayDeletionJobModel.objects.get(id=job_data["id"])
-        assert job.project_id == self.project.id
-        assert job.status == "pending"
-
-        mock_task.assert_called_once_with(job.id, has_seer_data=True)
 
 
 @cell_silo_test

@@ -75,13 +75,11 @@ export function PermissionsObserver({
     const originalPermissions = toResourcePermissions(scopes);
 
     let isElevating = false;
-    Object.keys(newPermissions).some((resource_name: string) => {
+    Object.entries(newPermissions).some(([resource_name, permission]) => {
       if (
         comparePermissionLevels(
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          newPermissions[resource_name],
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          originalPermissions[resource_name]
+          permission,
+          originalPermissions[resource_name as PermissionResource]
         ) > 0
       ) {
         isElevating = true;
@@ -178,10 +176,7 @@ function CollapsiblePanel({
   const panelRef = useRef<HTMLDivElement>(null);
   const [isExpandedByUser, setIsExpandedByUser] = useState(false);
   const isExpanded = forceExpanded || isExpandedByUser;
-  const disclosureProps = {
-    isExpanded,
-    onExpandedChange: setIsExpandedByUser,
-  };
+  const disclosureProps = {isExpanded, onExpandedChange: setIsExpandedByUser};
   const state = useDisclosureState(disclosureProps);
   const {buttonProps, panelProps} = useDisclosure(disclosureProps, state, panelRef);
   const {pressProps} = usePress(buttonProps);

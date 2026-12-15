@@ -4,6 +4,7 @@ import {useQueryState} from 'nuqs';
 
 import {defined} from 'sentry/utils/defined';
 import {decodeScalar} from 'sentry/utils/queryString';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useLocation} from 'sentry/utils/useLocation';
 import {
   LOGS_ANCHOR_TIMESTAMP_KEY,
@@ -23,8 +24,10 @@ function useUrlLogAnchor() {
   const location = useLocation();
   const isFrozen = useLogsFrozenIsFrozen();
   const id = decodeScalar(location.query[LOGS_ROW_ID_KEY]);
-  const timestampPrecise = decodeScalar(location.query[LOGS_ANCHOR_TIMESTAMP_KEY]);
-  const [, setTimestampPrecise] = useQueryState(LOGS_ANCHOR_TIMESTAMP_KEY);
+  const [timestampPrecise, setTimestampPrecise] = useQueryState(
+    LOGS_ANCHOR_TIMESTAMP_KEY,
+    parseAsScalar
+  );
 
   const urlAnchor = useMemo(
     () =>

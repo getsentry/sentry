@@ -226,10 +226,7 @@ function useHiddenItems({
     [hiddenOptions, items]
   );
 
-  return {
-    hiddenOptions,
-    disabledKeys,
-  };
+  return {hiddenOptions, disabledKeys};
 }
 
 function OverlayContent<T extends SelectOptionOrSectionWithKey<string>>({
@@ -315,7 +312,7 @@ function OverlayContent<T extends SelectOptionOrSectionWithKey<string>>({
           </Flex>
         ) : null}
         {enableAISearch ? (
-          <Flex padding="sm" borderTop="muted">
+          <Flex padding="sm" borderTopColor="secondary">
             <OpenAskSeerButton ref={askSeerButtonRef} onTabForward={onTabForward} />
           </Flex>
         ) : null}
@@ -793,5 +790,5 @@ const DescriptionOverlay = styled(Overlay)`
   min-width: 200px;
   max-width: 400px;
   padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;

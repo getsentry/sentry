@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import pytest
 import urllib3.exceptions
 from cryptography.fernet import Fernet
@@ -34,6 +34,7 @@ from sentry.backup.imports import (
 )
 from sentry.backup.scopes import ExportScope, ImportScope, RelocationScope
 from sentry.backup.services.import_export.model import RpcImportErrorKind
+from sentry.integrations.models.integration import Integration
 from sentry.models.apitoken import DEFAULT_EXPIRATION, ApiToken, generate_token
 from sentry.models.importchunk import (
     ControlImportChunk,
@@ -813,8 +814,10 @@ class ScopingTests(ImportTestCase):
             lambda mr: len(mr.get_possible_relocation_scopes() & scope.value) > 0
         )
         excluded_models = get_matching_exportable_models(
-            lambda mr: mr.get_possible_relocation_scopes() != {RelocationScope.Excluded}
-            and not (mr.get_possible_relocation_scopes() & scope.value)
+            lambda mr: (
+                mr.get_possible_relocation_scopes() != {RelocationScope.Excluded}
+                and not (mr.get_possible_relocation_scopes() & scope.value)
+            )
         )
 
         for model in included_models:
@@ -2536,7 +2539,7 @@ class SeerWorkflowServiceAccountTests(ImportTestCase):
         assert ServiceAccountReplica.objects.get(service_account_id=account.id).id != account.id
         config = Factories.create_seer_workflow_config(
             org,
-            strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
             service_account_id=account.id,
             enabled=True,
             filters={"environments": ["production"]},
@@ -2546,10 +2549,12 @@ class SeerWorkflowServiceAccountTests(ImportTestCase):
         Factories.create_seer_workflow_config_project(config, project)
         Factories.create_seer_workflow_config(
             org,
-            strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
             service_account_id=inactive.id,
         )
-        Factories.create_seer_workflow_config(org, strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2)
+        Factories.create_seer_workflow_config(
+            org, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+        )
         return config
 
     def test_account_identity_remapped_before_replication(self) -> None:
@@ -2620,6 +2625,48 @@ class SeerWorkflowServiceAccountTests(ImportTestCase):
         assert SeerWorkflowConfig.objects.count() == 3
         assert SeerWorkflowConfig.objects.filter(service_account_id__isnull=True).count() == 3
         assert SeerWorkflowConfigProject.objects.count() == 1
+
+
+class SeerWorkflowSlackDestinationTests(ImportTestCase):
+    def restore_workflow(self, import_fn: Callable[..., object]) -> SeerWorkflowConfig:
+        organization = self.create_organization()
+        integration = Factories.create_integration(
+            organization, provider="slack", external_id="T123"
+        )
+        Factories.create_seer_workflow_config(
+            organization,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            extras={
+                "slack_destination": {
+                    "integration_id": integration.id,
+                    "channel_id": "C123",
+                    "channel_name": "ops",
+                }
+            },
+        )
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = self.export_to_tmp_file_and_clear_database(tmp_dir)
+            with open(tmp_path, "rb") as tmp_file:
+                import_fn(tmp_file, printer=NOOP_PRINTER)
+
+        return SeerWorkflowConfig.objects.get()
+
+    def test_global_restore_preserves_slack_destination(self) -> None:
+        config = self.restore_workflow(import_in_global_scope)
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            integration = Integration.objects.get(provider="slack", external_id="T123")
+
+        assert config.extras["slack_destination"] == {
+            "integration_id": integration.id,
+            "channel_id": "C123",
+            "channel_name": "ops",
+        }
+
+    def test_organization_restore_clears_unmapped_slack_destination(self) -> None:
+        config = self.restore_workflow(import_in_organization_scope)
+
+        assert "slack_destination" not in config.extras
 
 
 class BatchingTests(TestCase):

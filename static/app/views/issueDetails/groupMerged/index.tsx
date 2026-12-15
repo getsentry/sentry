@@ -18,10 +18,7 @@ import {
   useGroupMergedState,
 } from './useGroupMerged';
 
-type Props = {
-  groupId: Group['id'];
-  project: Project;
-};
+type Props = {groupId: Group['id']; project: Project};
 
 const MERGED_ISSUES_DOCS_LINK =
   'https://docs.sentry.io/product/issues/grouping-and-fingerprints/#merging-similar-issues';
@@ -39,15 +36,21 @@ interface GroupMergedContentProps {
 
 export function GroupMergedView({project, groupId}: Props) {
   const organization = useOrganization();
-  const {dataUpdatedAt, error, fingerprints, loading, pageLinks, refetch} =
-    useGroupMergedHashes({
-      groupId,
-      organization,
-    });
+  const {error, fingerprints, loading, pageLinks, refetch} = useGroupMergedHashes({
+    groupId,
+    organization,
+  });
+
+  // Preserve selection and locally busy checkboxes when a refetch returns the same rows.
+  const contentKey = fingerprints
+    .map(({id, pendingOperation}) =>
+      pendingOperation ? `${id}:${pendingOperation.kind}:${pendingOperation.id}` : id
+    )
+    .join(',');
 
   return (
     <GroupMergedContent
-      key={`${groupId}:${dataUpdatedAt}`}
+      key={`${groupId}:${contentKey}`}
       error={error}
       fingerprints={fingerprints}
       groupId={groupId}
@@ -80,7 +83,7 @@ function GroupMergedContent({
     toggleSelected,
     unmerge,
     unmergeDisabled,
-  } = useGroupMergedState({fingerprints, groupId, organization});
+  } = useGroupMergedState({fingerprints, groupId, organization, refetch});
 
   const handleUnmerge = () => {
     unmerge({
@@ -111,9 +114,7 @@ function GroupMergedContent({
             // See https://github.com/getsentry/sentry/issues/56334.
             tct(
               'These fingerprints identify events that have been merged into this issue. Changes may take up to 24 hours to take effect. [learnMore:Learn more]',
-              {
-                learnMore: <ExternalLink href={MERGED_ISSUES_DOCS_LINK} />,
-              }
+              {learnMore: <ExternalLink href={MERGED_ISSUES_DOCS_LINK} />}
             )
           }
         </Text>

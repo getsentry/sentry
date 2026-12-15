@@ -1,5 +1,5 @@
 import {Fragment, lazy, Suspense, type ReactNode} from 'react';
-import {css} from '@emotion/react';
+import {css, useTheme, type Theme} from '@emotion/react';
 
 import {Button, type ButtonProps} from '@sentry/scraps/button';
 import {useModal} from '@sentry/scraps/modal';
@@ -34,6 +34,7 @@ export function OpenReplayComparisonButton({
   size,
   surface,
 }: Props) {
+  const theme = useTheme();
   const {openModal} = useModal();
 
   const organization = useOrganization();
@@ -73,7 +74,7 @@ export function OpenReplayComparisonButton({
               />
             </Suspense>
           ),
-          {modalCss}
+          {modalCss: modalCss(theme)}
         );
       }}
     >
@@ -82,15 +83,15 @@ export function OpenReplayComparisonButton({
   );
 }
 
-const modalCss = css`
+const modalCss = (theme: Theme) => css`
   /* Swap typical modal margin and padding
-   * We want a minimal space around the modal (hence, 30px 16px)
+   * We want a minimal space around the modal (hence, 30px and the xl space)
    * But this space should also be clickable, so it's not the padding.
    */
-  margin: 30px 16px !important;
+  margin: 30px ${theme.space.xl} !important;
   padding: 0 !important;
   height: calc(100% - 60px);
-  width: calc(100% - 32px);
+  width: calc(100% - 2 * ${theme.space.xl});
   display: flex;
   & > * {
     flex-grow: 1;

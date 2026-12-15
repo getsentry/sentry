@@ -36,6 +36,7 @@ _BASE_RESPONSE = {
     "baseBuildId": None,
     "baseAppInfo": None,
     "comparisons": None,
+    "status": None,
 }
 
 
@@ -388,6 +389,7 @@ class PreprodExamples:
         "diff_threshold": 0.01,
         "comparison_state": "success",
         "approval_status": "requires_approval",
+        "status": "action_required",
         "comparison_error_message": None,
         "approvers": [],
     }
@@ -429,6 +431,7 @@ class PreprodExamples:
         "diff_threshold": 0.01,
         "comparison_state": None,
         "approval_status": None,
+        "status": None,
         "comparison_error_message": None,
         "approvers": [],
     }

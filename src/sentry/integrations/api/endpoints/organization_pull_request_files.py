@@ -160,7 +160,7 @@ def _fetch_files(
     try:
         scm = make_scm(organization_id, repository_id, referrer="pull-request-files")
     except ProviderNotFound:
-        # No integration installed, or a provider without SCM support (e.g. Bitbucket).
+        # No integration installed, or a provider without SCM support.
         return _PullRequestFiles([], None)
     except SCMError:
         raise ResourceDoesNotExist

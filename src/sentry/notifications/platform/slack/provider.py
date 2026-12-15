@@ -12,10 +12,12 @@ from slack_sdk.models.blocks import (
     ContextBlock,
     HeaderBlock,
     ImageBlock,
+    MarkdownBlock,
     MarkdownTextObject,
     PlainTextObject,
     SectionBlock,
 )
+from slack_sdk.models.metadata import EventAndEntityMetadata
 
 from sentry.notifications.platform.provider import (
     NotificationProvider,
@@ -39,6 +41,7 @@ from sentry.notifications.platform.tracking import (
 )
 from sentry.notifications.platform.types import (
     LinkTextBlock,
+    MarkdownSection,
     NotificationData,
     NotificationProviderKey,
     NotificationRenderedTemplate,
@@ -74,6 +77,7 @@ class SlackRenderable(TypedDict):
     blocks: list[Block]
     attachments: NotRequired[list[dict[str, Any]]]
     text: str
+    metadata: NotRequired[EventAndEntityMetadata]
 
 
 class SlackRenderer(NotificationRenderer[SlackRenderable]):
@@ -136,6 +140,11 @@ class SlackRenderer(NotificationRenderer[SlackRenderable]):
                 blocks.append(cls._render_section(text, wrapper="```"))
             elif block.type == NotificationSectionType.BLOCK_QUOTE:
                 blocks.append(cls._render_section(text, prefix=">"))
+            elif block.type == NotificationSectionType.MARKDOWN:
+                markdown = truncatechars(
+                    MarkdownSection.render_blocks(block.blocks), MarkdownBlock.text_max_length
+                )
+                blocks.append(MarkdownBlock(text=markdown))
         return blocks
 
     @classmethod

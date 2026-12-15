@@ -2,10 +2,10 @@ import {Fragment, useMemo} from 'react';
 import partition from 'lodash/partition';
 
 import {t} from 'sentry/locale';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
@@ -68,10 +68,7 @@ function ProjectsNavigationItemsImpl({
               {projectsToDisplay.map(project => (
                 <SecondaryNavigation.ListItem key={project.id}>
                   <SecondaryNavigation.Link
-                    to={makeProjectsPathname({
-                      path: `/${project.slug}/`,
-                      organization,
-                    })}
+                    to={makeProjectsPathname({path: `/${project.slug}/`, organization})}
                     leadingItems={
                       <SecondaryNavigation.ProjectIcon
                         projectPlatforms={

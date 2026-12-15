@@ -16,7 +16,7 @@ import {cache} from '@emotion/css'; // eslint-disable-line @sentry/no-vanilla-em
 import {CacheProvider, ThemeProvider} from '@emotion/react';
 import {QueryClientProvider} from '@tanstack/react-query';
 import * as rtl from '@testing-library/react'; // eslint-disable-line no-restricted-imports
-import {userEvent} from '@testing-library/user-event'; // eslint-disable-line no-restricted-imports
+export {userEvent} from '@testing-library/user-event'; // eslint-disable-line no-restricted-imports
 import type {OnUrlUpdateFunction} from 'nuqs/adapters/testing';
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {ThemeFixture} from 'sentry-fixture/theme';
@@ -240,19 +240,10 @@ function makeRouter({
 }) {
   const childRoutes = createRoutesFromConfig(children, config);
   const routes = outletContext
-    ? [
-        {
-          path: '/',
-          element: <Outlet context={outletContext} />,
-          children: childRoutes,
-        },
-      ]
+    ? [{path: '/', element: <Outlet context={outletContext} />, children: childRoutes}]
     : childRoutes;
 
-  const router = UNSAFE_createRouter({
-    history,
-    routes,
-  }).initialize();
+  const router = UNSAFE_createRouter({history, routes}).initialize();
 
   return router;
 }
@@ -268,10 +259,7 @@ class TestRouter {
     // Return parsed query params for convenience
     const query = qs.parse(this.router.state.location.search);
 
-    return {
-      ...this.router.state.location,
-      query,
-    };
+    return {...this.router.state.location, query};
   }
 
   /**
@@ -302,9 +290,7 @@ function parseLocationConfig(location: LocationConfig | undefined): InitialEntry
     return location.pathname;
   }
 
-  const config: InitialEntry = {
-    pathname: location.pathname,
-  };
+  const config: InitialEntry = {pathname: location.pathname};
 
   if (location.query) {
     config.search = parseQueryString(location.query);
@@ -350,12 +336,13 @@ function getInitialRouterConfig(options: InitialRouterOptions): {
  * access the location or manually navigate to a route. To set the initial
  * location, pass an `initialRouterConfig`.
  */
-function render(ui: React.ReactElement, options: RenderOptions = {}): RenderReturn {
+export function render(
+  ui: React.ReactElement,
+  options: RenderOptions = {}
+): RenderReturn {
   const {initialEntry, config, outletContext} = getInitialRouterConfig(options);
 
-  const history = UNSAFE_createMemoryHistory({
-    initialEntries: [initialEntry],
-  });
+  const history = UNSAFE_createMemoryHistory({initialEntries: [initialEntry]});
 
   const AllTheProviders = makeAllTheProviders({
     organization: options.organization,
@@ -389,22 +376,16 @@ function render(ui: React.ReactElement, options: RenderOptions = {}): RenderRetu
 
   const testRouter = new TestRouter(memoryRouter);
 
-  return {
-    ...renderResult,
-    rerender,
-    router: testRouter,
-  } as RenderReturn;
+  return {...renderResult, rerender, router: testRouter} as RenderReturn;
 }
 
-function renderHookWithProviders<Result = unknown, Props = unknown>(
+export function renderHookWithProviders<Result = unknown, Props = unknown>(
   callback: (initialProps: Props) => Result,
   options: RenderHookWithProvidersOptions<Props> = {}
 ): rtl.RenderHookResult<Result, Props> & {router: TestRouter} {
   const {initialEntry, config, outletContext} = getInitialRouterConfig(options);
 
-  const history = UNSAFE_createMemoryHistory({
-    initialEntries: [initialEntry],
-  });
+  const history = UNSAFE_createMemoryHistory({initialEntries: [initialEntry]});
 
   const AllTheProviders = makeAllTheProviders({
     organization: options.organization,
@@ -439,10 +420,7 @@ function renderHookWithProviders<Result = unknown, Props = unknown>(
   }
   const testRouter = new TestRouter(memoryRouter);
 
-  return {
-    ...hookResult,
-    router: testRouter,
-  };
+  return {...hookResult, router: testRouter};
 }
 
 /**
@@ -450,9 +428,9 @@ function renderHookWithProviders<Result = unknown, Props = unknown>(
  * Use userEvent over fireEvent where possible.
  * More details: https://kentcdodds.com/blog/common-mistakes-with-react-testing-library#not-using-testing-libraryuser-event
  */
-const fireEvent = rtl.fireEvent;
+export const fireEvent = rtl.fireEvent;
 
-function renderGlobalModal(options?: RenderOptions) {
+export function renderGlobalModal(options?: RenderOptions) {
   const result = render(<GlobalModal />, options);
 
   /**
@@ -472,7 +450,7 @@ function renderGlobalModal(options?: RenderOptions) {
  * Helper that waits for the drawer to be hidden from the DOM. You may need to
  * wait for the drawer to be removed to avoid any act warnings.
  */
-function waitForDrawerToHide(ariaLabel: string) {
+export function waitForDrawerToHide(ariaLabel: string) {
   return rtl.waitFor(() => {
     expect(
       rtl.screen.queryByRole('complementary', {name: ariaLabel})
@@ -489,12 +467,3 @@ instrumentUserEvent();
 
 // eslint-disable-next-line no-restricted-imports, import/export
 export * from '@testing-library/react';
-
-export {
-  fireEvent,
-  render,
-  renderGlobalModal,
-  renderHookWithProviders,
-  userEvent,
-  waitForDrawerToHide,
-};

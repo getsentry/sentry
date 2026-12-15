@@ -2,10 +2,7 @@ import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {AdminSearchCombobox} from 'admin/components/adminSearchCombobox';
 
-type Result = {
-  id: string;
-  name: string;
-};
+type Result = {id: string; name: string};
 
 describe('AdminSearchCombobox', () => {
   it('keeps an empty menu closed on click but allows the keyboard to open it', async () => {
@@ -23,7 +20,7 @@ describe('AdminSearchCombobox', () => {
         renderResult={item => item.name}
       />
     );
-    const input = screen.getByRole('textbox', {name: 'Users'});
+    const input = screen.getByRole('combobox', {name: 'Users'});
 
     await userEvent.click(input);
     expect(screen.queryByText('No results found')).not.toBeInTheDocument();
@@ -51,7 +48,7 @@ describe('AdminSearchCombobox', () => {
       />
     );
     const user = userEvent.setup();
-    const input = screen.getByRole('textbox', {name: 'Users'});
+    const input = screen.getByRole('combobox', {name: 'Users'});
 
     await user.type(input, 'ali');
     expect(await screen.findByText('Alice')).toBeInTheDocument();

@@ -3,17 +3,18 @@ import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
 
+import {getDuration} from '@sentry/scraps/duration';
+
 import {
-  getStacktrace,
-  StackTracePreviewContent,
-} from 'sentry/components/groupPreviewTooltip/stackTracePreview';
+  getStackTracePreviewData,
+  IssueStackTracePreview,
+} from 'sentry/components/stackTrace/issueStackTrace/issueStackTracePreview';
 import {t} from 'sentry/locale';
 import type {Event, EventTransaction} from 'sentry/types/event';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {EventView} from 'sentry/utils/discover/eventView';
-import {getDuration} from 'sentry/utils/duration/getDuration';
 
 import {ActionDropDown, ContextValueType} from './actionDropdown';
 import {NoContext} from './noContext';
@@ -66,11 +67,10 @@ export function EventContext(props: EventContextProps) {
   }
 
   if (data.type === 'transaction') {
-    const transactionDuration = getDuration(
-      data.endTimestamp - data.startTimestamp,
-      2,
-      true
-    );
+    const transactionDuration = getDuration(data.endTimestamp - data.startTimestamp, {
+      precision: 2,
+      style: 'short',
+    });
     const status = getStatusBodyText(data);
     return (
       <Wrapper data-test-id="quick-context-hover-body">
@@ -123,7 +123,7 @@ export function EventContext(props: EventContextProps) {
     );
   }
 
-  const stackTrace = getStacktrace(data);
+  const stackTrace = getStackTracePreviewData(data)?.stacktrace;
 
   return stackTrace ? (
     <Fragment>
@@ -147,7 +147,7 @@ export function EventContext(props: EventContextProps) {
         </ErrorTitleContainer>
       )}
       <StackTraceWrapper>
-        <StackTracePreviewContent event={data} stacktrace={stackTrace} />
+        <IssueStackTracePreview event={data} stacktrace={stackTrace} />
       </StackTraceWrapper>
     </Fragment>
   ) : (
@@ -211,10 +211,6 @@ const StackTraceWrapper = styled('div')`
   max-height: 300px;
   width: 500px;
   overflow-y: auto;
-  .traceback {
-    margin-bottom: 0;
-    border: 0;
-  }
   border-radius: ${p => p.theme.radius.md};
 `;
 

@@ -1,5 +1,4 @@
 import type {Theme} from '@emotion/react';
-import compact from 'lodash/compact';
 import moment from 'moment-timezone';
 
 import type {DateTimeObject} from 'sentry/components/charts/utils';
@@ -91,8 +90,8 @@ export function getCrashFreeRateSeries(
   intervals: SessionApiResponse['intervals'] = [],
   field: SessionFieldWithOperation
 ): SeriesDataUnit[] {
-  return compact(
-    intervals.map((interval, i) => {
+  return intervals
+    .map((interval, i) => {
       const intervalTotalSessions = groups.reduce(
         (acc, group) => acc + (group.series[field]?.[i] ?? 0),
         0
@@ -111,12 +110,9 @@ export function getCrashFreeRateSeries(
         return null;
       }
 
-      return {
-        name: interval,
-        value: getCrashFreePercent(100 - crashedSessionsPercent),
-      };
+      return {name: interval, value: getCrashFreePercent(100 - crashedSessionsPercent)};
     })
-  );
+    .filter(defined);
 }
 
 export function getSessionStatusRateSeries(
@@ -125,8 +121,8 @@ export function getSessionStatusRateSeries(
   field: SessionFieldWithOperation,
   status: SessionStatus
 ): SeriesDataUnit[] {
-  return compact(
-    intervals.map((interval, i) => {
+  return intervals
+    .map((interval, i) => {
       const intervalTotalSessions = groups.reduce(
         (acc, group) => acc + group.series[field]![i]!,
         0
@@ -145,12 +141,9 @@ export function getSessionStatusRateSeries(
         return null;
       }
 
-      return {
-        name: interval,
-        value: getSessionStatusPercent(statusSessionsPercent),
-      };
+      return {name: interval, value: getSessionStatusPercent(statusSessionsPercent)};
     })
-  );
+    .filter(defined);
 }
 
 export function getAdoptionSeries(
@@ -171,10 +164,7 @@ export function getAdoptionSeries(
 
     const intervalAdoption = percent(intervalReleaseSessions, intervalTotalSessions);
 
-    return {
-      name: interval,
-      value: Math.round(intervalAdoption),
-    };
+    return {name: interval, value: Math.round(intervalAdoption)};
   });
 }
 
@@ -196,73 +186,41 @@ export function initSessionsChart(theme: Theme) {
       seriesName: sessionTerm.healthy,
       data: [],
       color: theme.colors.green400,
-      areaStyle: {
-        color: theme.colors.green400,
-        opacity: 1,
-      },
-      lineStyle: {
-        opacity: 0,
-        width: 0.4,
-      },
+      areaStyle: {color: theme.colors.green400, opacity: 1},
+      lineStyle: {opacity: 0, width: 0.4},
     },
     [SessionStatus.ERRORED]: {
       seriesName: sessionTerm.errored,
       data: [],
       color: colors[12],
-      areaStyle: {
-        color: colors[12],
-        opacity: 1,
-      },
-      lineStyle: {
-        opacity: 0,
-        width: 0.4,
-      },
+      areaStyle: {color: colors[12], opacity: 1},
+      lineStyle: {opacity: 0, width: 0.4},
     },
     [SessionStatus.UNHANDLED]: {
       seriesName: sessionTerm.unhandled,
       data: [],
       color: colors[13],
-      areaStyle: {
-        color: colors[13],
-        opacity: 1,
-      },
-      lineStyle: {
-        opacity: 0,
-        width: 0.4,
-      },
+      areaStyle: {color: colors[13], opacity: 1},
+      lineStyle: {opacity: 0, width: 0.4},
     },
     [SessionStatus.ABNORMAL]: {
       seriesName: sessionTerm.abnormal,
       data: [],
       color: colors[15],
-      areaStyle: {
-        color: colors[15],
-        opacity: 1,
-      },
-      lineStyle: {
-        opacity: 0,
-        width: 0.4,
-      },
+      areaStyle: {color: colors[15], opacity: 1},
+      lineStyle: {opacity: 0, width: 0.4},
     },
     [SessionStatus.CRASHED]: {
       seriesName: sessionTerm.crashed,
       data: [],
       color: theme.colors.red400,
-      areaStyle: {
-        color: theme.colors.red400,
-        opacity: 1,
-      },
-      lineStyle: {
-        opacity: 0,
-        width: 0.4,
-      },
+      areaStyle: {color: theme.colors.red400, opacity: 1},
+      lineStyle: {opacity: 0, width: 0.4},
     },
   };
 }
 
-type GetSessionsIntervalOptions = {
-  dailyInterval?: boolean;
-};
+type GetSessionsIntervalOptions = {dailyInterval?: boolean};
 
 export function getSessionsInterval(
   datetimeObj: DateTimeObject,

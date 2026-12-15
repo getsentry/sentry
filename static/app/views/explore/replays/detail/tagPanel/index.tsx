@@ -9,10 +9,10 @@ import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {Placeholder} from 'sentry/components/placeholder';
 import {ReplayTagsTableRow} from 'sentry/components/replays/replayTagsTableRow';
 import {t} from 'sentry/locale';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {TabItemContainer} from 'sentry/views/explore/replays/detail/tabItemContainer';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 
 import {TagFilters} from './tagFilters';
 import {useTagFilters} from './useTagFilters';
@@ -54,10 +54,7 @@ export function TagPanel() {
 
   const generateUrl = useCallback(
     (name: string, value: string): LocationDescriptor => ({
-      pathname: makeReplaysPathname({
-        path: '/',
-        organization,
-      }),
+      pathname: makeReplaysPathname({path: '/', organization}),
       query: {
         // The replay index endpoint treats unknown filters as tags, by default. Therefore we don't need the tags[] syntax, whether `name` is a tag or not.
         query: `${name}:"${value}"`,

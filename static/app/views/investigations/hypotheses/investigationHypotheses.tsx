@@ -1,5 +1,4 @@
 import {useState} from 'react';
-import {uuid4} from '@sentry/core';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {useQuery} from '@tanstack/react-query';
 
@@ -7,26 +6,20 @@ import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
-import {toast} from '@sentry/scraps/toast';
 
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
 import {t, tn} from 'sentry/locale';
 import {humanize} from 'sentry/utils/string/humanize';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {
-  investigationOrchestrationQueryOptions,
-  useInvestigationOrchestrationCommandMutation,
-} from 'sentry/views/investigations/api';
+import {investigationOrchestrationQueryOptions} from 'sentry/views/investigations/api';
 import {getSeerStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
-import {InvestigationPromptForm} from 'sentry/views/investigations/statusBlock/investigationPromptForm';
 import {SeerStatusBlock} from 'sentry/views/investigations/statusBlock/seerStatusBlock';
 import type {
   InvestigationHypothesis,
   InvestigationHypothesisStatus,
-  InvestigationOrchestration,
   InvestigationOrchestrationPhase,
   InvestigationOrchestrationStatus,
 } from 'sentry/views/investigations/types';
+import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
 
 import {HypothesisList, HypothesisListPlaceholder} from './hypothesisList';
 
@@ -55,48 +48,15 @@ const TERMINAL_STATUSES = new Set<string>(['completed', 'failed', 'cancelled']);
  * `awaiting_input` is the subtle one. A run blocked on a person does not move
  * until someone supplies a prompt, and an investigation created without one
  * starts there and stays there, so polling it would be a permanent two-second
- * request loop on a run nobody is driving. Supplying input from this client
- * polls again until Seer takes it (see `isInputStarting`).
- *
- * But Sentry parks a brand-new run at `awaiting_input` *before* it has finished
- * creating it in Seer: the create is dispatched after the transaction commits,
- * and until it lands the run carries no Seer id. In that window the status is a
- * placeholder rather than a decision to wait for a person, and the create can
- * still fail the run or rewrite the projection underneath it — so it has to
- * keep being read. `hasSeerRun` is how a caller says which of the two it is.
- *
- * Callers that cannot tell leave it alone and get the blocked-on-a-person
- * reading: the detail view decides from the summary served alongside the
- * investigation, and that summary carries no run id.
+ * request loop on a run nobody is driving.
  */
 export function shouldPollInvestigationRun(
-  status: InvestigationOrchestrationStatus | undefined,
-  hasSeerRun = true
+  status: InvestigationOrchestrationStatus | undefined
 ): boolean {
   if (status === undefined) {
     return true;
   }
-  if (TERMINAL_STATUSES.has(status)) {
-    return false;
-  }
-  return status === 'awaiting_input' ? !hasSeerRun : true;
-}
-
-/**
- * Whether a question this viewer sent is still on its way to the run. Sentry
- * only queues it: the run stays parked at `awaiting_input` until Seer applies
- * it, or until Sentry records against the same request that it couldn't be
- * delivered.
- */
-function isInputStarting(
-  run: InvestigationOrchestration | undefined,
-  requestId: string | null
-): boolean {
-  return (
-    requestId !== null &&
-    run?.status === 'awaiting_input' &&
-    !run.errors.some(error => error.requestId === requestId)
-  );
+  return !TERMINAL_STATUSES.has(status) && status !== 'awaiting_input';
 }
 
 type InvestigationHypothesesProps = {
@@ -155,14 +115,6 @@ export function InvestigationHypotheses({
   status: summaryStatus,
 }: InvestigationHypothesesProps) {
   const organization = useOrganization();
-  // The question this viewer last supplied, kept per investigation because the
-  // page swaps investigations without remounting this.
-  const [sentInput, setSentInput] = useState<{
-    investigationId: string;
-    requestId: string;
-  } | null>(null);
-  const inputRequestId =
-    sentInput?.investigationId === investigationId ? sentInput.requestId : null;
 
   const {
     data: projection,
@@ -173,19 +125,11 @@ export function InvestigationHypotheses({
     enabled,
     refetchInterval: query => {
       const run = query.state.data?.json;
-      // A supplied question leaves the run parked until Seer takes it, and
-      // nothing else polls a parked run.
-      return shouldPollInvestigationRun(run?.status, run?.runId !== null) ||
-        isInputStarting(run, inputRequestId)
+      return run?.runId !== null && shouldPollInvestigationRun(run?.status)
         ? POLL_INTERVAL_MS
         : false;
     },
   });
-
-  const commandMutation = useInvestigationOrchestrationCommandMutation(
-    organization.slug,
-    investigationId
-  );
 
   const phase = projection?.phase ?? summaryPhase;
   const verificationComplete =
@@ -224,13 +168,6 @@ export function InvestigationHypotheses({
     setPanelState({investigationId, settled: true, expanded});
   }
 
-  // Once the run is past the wait, the question has landed. Forget it, so a
-  // later wait — a provider session that needs renewing, say — isn't read as
-  // this question still on its way, and polled for good.
-  if (inputRequestId !== null && projection && projection.status !== 'awaiting_input') {
-    setSentInput(null);
-  }
-
   // Nothing is known yet, so the panel goes up empty rather than appearing a
   // moment later. A run with no hypotheses left to produce is skipped: its
   // panel would open on placeholders and then collapse. So is a run waiting on
@@ -256,30 +193,6 @@ export function InvestigationHypotheses({
   // state — running, waiting on input, failed, stopped — keeps the block.
   const seerStatus = getSeerStatusBlock(projection, dataUpdatedAt);
   const statusBlock = seerStatus?.variant === 'complete' ? null : seerStatus;
-  const {workflowVersion} = projection;
-  const commandPending = commandMutation.isPending;
-  // Seer only asks for a question today. A run waiting on anything else keeps
-  // its status block without a form, rather than one that would overwrite the
-  // question it already has.
-  const needsPrompt =
-    projection.status === 'awaiting_input' &&
-    Boolean(projection.pendingInput?.missingFields?.includes('prompt'));
-
-  function providePrompt(prompt: string) {
-    const requestId = uuid4();
-    commandMutation.mutate(
-      {
-        requestId,
-        expectedWorkflowVersion: workflowVersion,
-        command: {type: 'provide_input', prompt},
-      },
-      {
-        onSuccess: () => setSentInput({investigationId, requestId}),
-        onError: () => toast.error(t('Unable to start the investigation.')),
-      }
-    );
-  }
-
   function getActions(hypothesis: InvestigationHypothesis): MenuItemProps[] {
     return onAskSeer
       ? [{key: 'ask-seer', label: t('Ask Seer'), onAction: () => onAskSeer(hypothesis)}]
@@ -296,22 +209,7 @@ export function InvestigationHypotheses({
 
   return (
     <Stack id={id} gap="3xl">
-      {statusBlock ? (
-        <SeerStatusBlock
-          {...statusBlock}
-          action={
-            needsPrompt ? (
-              <InvestigationPromptForm
-                // The page swaps investigations without remounting, and a
-                // question typed for one run doesn't belong to the next.
-                key={investigationId}
-                busy={commandPending || isInputStarting(projection, inputRequestId)}
-                onSubmit={providePrompt}
-              />
-            ) : undefined
-          }
-        />
-      ) : null}
+      {statusBlock ? <SeerStatusBlock {...statusBlock} /> : null}
       {hasHypotheses || awaitingFirstHypothesis ? (
         <HypothesesPanel
           expanded={panelState.expanded}
@@ -327,6 +225,7 @@ export function InvestigationHypotheses({
             <HypothesisList
               hypotheses={projection.hypotheses}
               primaryHypothesisId={projection.report.primaryHypothesisId}
+              showFindings
               getActions={getActions}
             />
           ) : (
@@ -343,18 +242,20 @@ export function InvestigationHypotheses({
  * first hypothesis lands — only its contents change. Uses the same card as the
  * report's query blocks.
  */
-function HypothesesPanel({
+export function HypothesesPanel({
   children,
+  defaultExpanded,
   expanded,
   hypotheses = [],
   onAskSeer,
   onExpandedChange,
 }: {
   children: React.ReactNode;
-  expanded: boolean;
-  onExpandedChange: (expanded: boolean) => void;
+  defaultExpanded?: boolean;
+  expanded?: boolean;
   hypotheses?: InvestigationHypothesis[];
   onAskSeer?: () => void;
+  onExpandedChange?: (expanded: boolean) => void;
 }) {
   const tally = getHypothesisTally(hypotheses);
 
@@ -378,6 +279,7 @@ function HypothesesPanel({
           />
         ) : null
       }
+      defaultExpanded={defaultExpanded}
       expanded={expanded}
       onExpandedChange={onExpandedChange}
       status={
