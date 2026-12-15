@@ -22,7 +22,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import {t, tct} from 'sentry/locale';
-import type {PageFilters} from 'sentry/types/core';
+import type {PageFilterDatetime, PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import type {User} from 'sentry/types/user';
@@ -311,29 +311,25 @@ export function DataWidgetViewerModal(props: Props) {
 
   const start = decodeScalar(location.query[WidgetViewerQueryField.START]);
   const end = decodeScalar(location.query[WidgetViewerQueryField.END]);
+  const urlZoom = start && end ? {start, end, period: null, utc: null} : null;
+  const [zoom, setZoom] = useState<PageFilterDatetime | null>(urlZoom);
+  const [previousLocationKey, setPreviousLocationKey] = useState(location.key);
+  if (previousLocationKey !== location.key) {
+    setPreviousLocationKey(location.key);
+    if (navigationType === 'POP') {
+      setZoom(urlZoom);
+    }
+  }
+
+  const modalSelection = useMemo(
+    () => (zoom ? {...selection, datetime: zoom} : selection),
+    [selection, zoom]
+  );
+
   const isTableWidget = widget.displayType === DisplayType.TABLE;
   const hasSessionDuration = widget.queries.some(query =>
     query.aggregates.some(aggregate => aggregate.includes('session.duration'))
   );
-  const locationPageFilter = useMemo(
-    () =>
-      start && end
-        ? {...selection, datetime: {start, end, period: null, utc: null}}
-        : selection,
-    [start, end, selection]
-  );
-
-  const [modalSelection, setModalSelection] = useState(locationPageFilter);
-
-  const popSelection = navigationType === 'POP' ? locationPageFilter : null;
-  const [previousPopSelection, setPreviousPopSelection] = useState(popSelection);
-  if (popSelection !== previousPopSelection) {
-    setPreviousPopSelection(popSelection);
-    if (popSelection) {
-      setModalSelection(popSelection);
-    }
-  }
-
   const [totalResults, setTotalResults] = useState<string | undefined>();
 
   // Get pagination settings from location
@@ -569,10 +565,7 @@ export function DataWidgetViewerModal(props: Props) {
     const {startValue, endValue} = model._payload.batch[0];
     const newStart = getUtcDateString(moment.utc(startValue));
     const newEnd = getUtcDateString(moment.utc(endValue));
-    setModalSelection({
-      ...modalSelection,
-      datetime: {...modalSelection.datetime, start: newStart, end: newEnd, period: null},
-    });
+    setZoom({...modalSelection.datetime, start: newStart, end: newEnd, period: null});
     navigate({
       pathname: location.pathname,
       query: {

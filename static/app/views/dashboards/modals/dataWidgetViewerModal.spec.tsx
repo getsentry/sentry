@@ -301,6 +301,7 @@ describe('Modals -> DataWidgetViewerModal', () => {
       let mockQuery: WidgetQuery;
       let additionalMockQuery: WidgetQuery;
       let mockWidget: Widget;
+      let timeseriesMock: jest.Mock;
 
       function mockEvents() {
         return MockApiClient.addMockResponse({
@@ -341,7 +342,7 @@ describe('Modals -> DataWidgetViewerModal', () => {
           widgetType: WidgetType.ERRORS,
         };
         jest.mocked(ReactEchartsCore).mockClear();
-        MockApiClient.addMockResponse({
+        timeseriesMock = MockApiClient.addMockResponse({
           url: '/organizations/org-slug/events-timeseries/',
           body: {
             timeSeries: [
@@ -491,6 +492,66 @@ describe('Modals -> DataWidgetViewerModal', () => {
         router.navigate(-1);
         expect(explore).toHaveAttribute('href', defaultRange);
       });
+
+      it.each([
+        {action: 'push', range: {statsPeriod: '7d'}},
+        {
+          action: 'replace',
+          query: {viewerStart: '2022-03-01T02:00:00', viewerEnd: '2022-03-01T07:33:20'},
+          range: {
+            start: expect.stringContaining('2022-03-01T02:00:00'),
+            end: expect.stringContaining('2022-03-01T07:33:20'),
+          },
+        },
+      ])(
+        'uses current page filters after a $action while preserving any zoom',
+        async ({action, query, range}) => {
+          mockEvents();
+          const {organization} = initialData;
+          const {router} = render(
+            <DataWidgetViewerModal
+              {...modalProps}
+              organization={organization}
+              widget={mockWidget}
+            />,
+            {
+              organization,
+              initialRouterConfig: {location: {pathname: '/mock-pathname/', query}},
+            }
+          );
+          const explore = await screen.findByRole<HTMLAnchorElement>('button', {
+            name: 'Open in Explore',
+          });
+
+          router.navigate('?project=3&environment=staging&statsPeriod=7d', {
+            replace: action === 'replace',
+          });
+          act(() => {
+            PageFiltersStore.onInitializeUrlState({
+              projects: [3],
+              environments: ['staging'],
+              datetime: {start: null, end: null, period: '7d', utc: null},
+            });
+          });
+
+          const params = new URL(explore.href).searchParams;
+          expect(params.getAll('project')).toEqual(['3']);
+          expect(params.getAll('environment')).toEqual(['staging']);
+          expect(Object.fromEntries(params)).toMatchObject(range);
+          await waitFor(() =>
+            expect(timeseriesMock).toHaveBeenCalledWith(
+              '/organizations/org-slug/events-timeseries/',
+              expect.objectContaining({
+                query: expect.objectContaining({
+                  project: [3],
+                  environment: ['staging'],
+                  ...range,
+                }),
+              })
+            )
+          );
+        }
+      );
 
       it('zooms into the selected time range', async () => {
         mockEvents();
