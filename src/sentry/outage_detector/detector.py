@@ -3,7 +3,8 @@ from __future__ import annotations
 import dataclasses
 import logging
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 
 from sentry import options
 from sentry.locks import locks
@@ -93,6 +94,7 @@ class _Run:
     confirmed_parents: list[str] = dataclasses.field(default_factory=list)
     records: list[WindowRecord] = dataclasses.field(default_factory=list)
     to_compact: list[str] = dataclasses.field(default_factory=list)
+    baseline_writes: list[Callable[[], None]] = dataclasses.field(default_factory=list)
     stash_healthy: dict[str, bool] = dataclasses.field(default_factory=dict)
     check_counts: Counter[tuple[str, CheckStatus]] = dataclasses.field(default_factory=Counter)
     org_votes: Counter[VoteKind] = dataclasses.field(default_factory=Counter)
@@ -400,16 +402,18 @@ class ClassDetector:
         bkey = baseline_key(self.window_seconds, self.client_class.name, dependency)
         if new.status in OUTAGE_STATUSES and old.status not in OUTAGE_STATUSES:
             # Drop the windows since the outage started, so they don't raise the baseline.
-            delete_baseline_since(self.client, bkey, new.started_at or run.bucket)
+            run.baseline_writes.append(
+                partial(delete_baseline_since, self.client, bkey, new.started_at or run.bucket)
+            )
         if level_shift:
             # Every window would stay abnormal against the old baseline, so start it over.
             # Keep the old one in case the shift ends.
-            stash_baseline(self.client, bkey, run.bucket)
+            run.baseline_writes.append(partial(stash_baseline, self.client, bkey, run.bucket))
         elif baseline.stash is not None:
             stash_share = baseline.stash_share
             stashed_at = baseline.stash_at or 0
             if run.now - stashed_at >= settings.baseline_min_hours * 3600:
-                drop_stash(self.client, bkey)
+                run.baseline_writes.append(partial(drop_stash, self.client, bkey))
             elif (
                 scored.window.orgs and run.readiness is Readiness.READY and stash_share is not None
             ):
@@ -426,7 +430,7 @@ class ClassDetector:
                     >= settings.resolve_seconds
                 ):
                     # The shift ended, so put the old baseline back.
-                    restore_baseline(self.client, bkey)
+                    run.baseline_writes.append(partial(restore_baseline, self.client, bkey))
                 else:
                     run.stash_healthy[bkey] = healthy
         if baseline.first is not None and baseline.needs_compaction(run.now, dependency):
@@ -495,11 +499,14 @@ class ClassDetector:
         record_recent_call_rates(
             self.client, size, name, run.leaves, settings.recent_call_rate_weight
         )
+        save_states(self.client, skey, run.bucket, run.changed)
+        # Write the baselines after the states are saved, so a failed save can be retried.
+        for write in run.baseline_writes:
+            write()
         record_windows(self.client, size, name, run.bucket, run.records, settings)
         compact_baselines(self.client, run.to_compact, run.now, settings.baseline_max_days)
         if run.stash_healthy:
             count_stash_healthy(self.client, run.stash_healthy)
-        save_states(self.client, skey, run.bucket, run.changed)
 
     def _emit(self, run: _Run) -> None:
         name = self.client_class.name
