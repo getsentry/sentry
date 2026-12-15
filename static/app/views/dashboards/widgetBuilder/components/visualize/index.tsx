@@ -158,7 +158,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
       equationSnapshot: {current: null},
     };
 
-  let hiddenKeys: string[] = [];
+  let hiddenKeys: string[] | undefined;
   if (state.dataset === WidgetType.TRACEMETRICS) {
     hiddenKeys = HiddenTraceMetricSearchFields;
   }

@@ -366,6 +366,18 @@ export function SelectRow({
     return columnOptionsWithSearched;
   }, [columnValue, columnOptionsWithSearched]);
 
+  // CompactSelect rebuilds the keyed menu items whenever its options array changes.
+  const sortedAggregateOptions = useMemo(
+    () =>
+      showAggregateSelector ? sortSelectedFirst(aggregateValue, aggregateOptions) : [],
+    [aggregateValue, aggregateOptions, showAggregateSelector]
+  );
+  const sortedColumnOptions = useMemo(
+    () =>
+      hasColumnParameter ? sortSelectedFirst(columnValue, columnOptionsWithSelected) : [],
+    [columnValue, columnOptionsWithSelected, hasColumnParameter]
+  );
+
   const applySpansConditionalFilter = (
     nextField: QueryFieldValue,
     nextAggregateName: string
@@ -477,7 +489,7 @@ export function SelectRow({
             search
             hasColumnParameter={hasColumnParameter}
             disabled={disabled || aggregateOptions.length <= 1}
-            options={sortSelectedFirst(aggregateValue, aggregateOptions)}
+            options={sortedAggregateOptions}
             value={aggregateValue}
             position="bottom-start"
             menuMinWidth={300}
@@ -787,7 +799,7 @@ export function SelectRow({
                     ? t('No matching attributes')
                     : undefined
               }
-              options={sortSelectedFirst(columnValue, columnOptionsWithSelected)}
+              options={sortedColumnOptions}
               value={columnValue}
               onChange={newField => {
                 const newFields = structuredClone(fields);
