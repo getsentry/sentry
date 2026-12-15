@@ -45,6 +45,7 @@ from sentry.snuba.models import (
     SnubaQueryEventType,
 )
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
+from sentry.telemetry_classifiers.utils import is_classifiers_enabled
 from sentry.workflow_engine.endpoints.validators.base import BaseDataSourceValidator
 
 logger = logging.getLogger(__name__)
@@ -87,6 +88,7 @@ QUERY_TYPE_VALID_EVENT_TYPES = {
         SnubaQueryEventType.EventType.TRACE_ITEM_LOG,
         SnubaQueryEventType.EventType.TRACE_ITEM_SPAN,
         SnubaQueryEventType.EventType.TRACE_ITEM_METRIC,
+        SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT,
     },
 }
 
@@ -204,6 +206,12 @@ class SnubaQueryValidator(BaseDataSourceValidator[QuerySubscription]):
             raise serializers.ValidationError(
                 "You do not have access to the metrics alerts feature."
             )
+
+        if (
+            SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT in validated
+            and not is_classifiers_enabled(self.context["organization"], self.context.get("user"))
+        ):
+            raise serializers.ValidationError("You do not have access to classifier alerts.")
 
         return validated
 

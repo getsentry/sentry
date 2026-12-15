@@ -3,6 +3,7 @@ import styled from '@emotion/styled';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {closeModal} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 import {tct} from 'sentry/locale';
 import {
@@ -43,7 +44,7 @@ export function SentryAppRuleModal({
   return (
     <Fragment>
       <Header closeButton>
-        <div>{tct('[name] Settings', {name: appName})}</div>
+        <Heading as="h4">{tct('[name] Settings', {name: appName})}</Heading>
         {config.description && <Description>{config.description}</Description>}
       </Header>
       <Body>

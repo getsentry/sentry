@@ -2,6 +2,8 @@ import {useCallback, useLayoutEffect, useRef} from 'react';
 import styled from '@emotion/styled';
 import {useResizeObserver} from '@react-aria/utils';
 
+import {Container} from '@sentry/scraps/layout';
+
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Sticky} from 'sentry/components/sticky';
 import {t} from 'sentry/locale';
@@ -20,22 +22,34 @@ import {EventTitle} from './eventTitle';
 export function EventDetails({group, event, project}: EventDetailsContentProps) {
   if (!event) {
     return (
-      <GroupContent role="main">
+      <Container
+        role="main"
+        position="relative"
+        borderColor="primary"
+        background="primary"
+        radius="md"
+      >
         <BannerPadding>
           <EventMissingBanner />
         </BannerPadding>
-      </GroupContent>
+      </Container>
     );
   }
 
   return (
     <PageErrorBoundary mini message={t('There was an error loading the event content')}>
-      <GroupContent role="main">
+      <Container
+        role="main"
+        position="relative"
+        borderColor="primary"
+        background="primary"
+        radius="md"
+      >
         <StickyEventNav event={event} group={group} />
-        <ContentPadding>
+        <Container padding="md lg">
           <EventDetailsContent group={group} event={event} project={project} />
-        </ContentPadding>
-      </GroupContent>
+        </Container>
+      </Container>
     </PageErrorBoundary>
   );
 }
@@ -102,17 +116,6 @@ const FloatingEventNavigation = styled(Sticky)`
       opacity: var(--issue-event-header-opacity, 1);
     }
   }
-`;
-
-const GroupContent = styled('div')`
-  position: relative;
-  border: 1px solid ${p => p.theme.tokens.border.primary};
-  background: ${p => p.theme.tokens.background.primary};
-  border-radius: ${p => p.theme.radius.md};
-`;
-
-const ContentPadding = styled('div')`
-  padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
 `;
 
 const BannerPadding = styled('div')`

@@ -2,31 +2,23 @@ from __future__ import annotations
 
 import http
 from collections.abc import Mapping
-from typing import Any, cast
+from typing import Any
 
 import sentry_sdk
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from sentry import roles
 from sentry.api.base import Endpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.environments import get_environments
 from sentry.api.permissions import StaffPermissionMixin
 from sentry.api.utils import get_date_range_from_params
-from sentry.auth.superuser import superuser_has_permission
-from sentry.auth.system import is_system_auth
-from sentry.constants import ATTACHMENTS_ROLE_DEFAULT, ObjectStatus
+from sentry.constants import ObjectStatus
 from sentry.exceptions import InvalidParams
-from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.projectredirect import ProjectRedirect
-from sentry.organizations.services.organization import (
-    RpcOrganization,
-    RpcUserOrganizationContext,
-)
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.utils.sdk import Scope, bind_organization_context
 from sentry.viewer_context import set_viewer_context_project
@@ -68,6 +60,52 @@ class ProjectPermission(OrganizationPermission):
         assert request.method is not None
         allowed_scopes = set(self.scope_map.get(request.method, []))
         return request.access.has_any_project_scope(project, allowed_scopes)
+
+
+class ProjectAttachmentPermission(ProjectPermission):
+    """
+    Attachments can contain sensitive data, so reading them requires attachment:read and
+    deleting them requires attachment:write. Callers hold these scopes only where they
+    meet the organization's attachments role: see OrganizationMember.get_scopes for
+    members and _roleless_scopes in sentry.auth.access for callers with no role.
+    """
+
+    scope_map = {
+        "GET": ["attachment:read"],
+        "DELETE": ["attachment:write"],
+    }
+
+
+class PublicProjectAttachmentPermission(ProjectAttachmentPermission):
+    """
+    For public attachment endpoints, which keep accepting the project scopes that read
+    attachments before attachment:read existed, until rejects_deprecated_scopes retires them.
+    """
+
+    scope_map = {
+        "GET": ["project:read", "project:write", "project:admin", "attachment:read"],
+        "DELETE": ["attachment:write"],
+    }
+    rejects_deprecated_scopes = True
+
+    def has_object_permission(self, request: Request, view: APIView, project: Project) -> bool:  # type: ignore[override]  # XXX: inheritance-for-convenience
+        if not super().has_object_permission(request, view, project):
+            return False
+        if request.method not in SAFE_METHODS or request.access.has_scope("attachment:read"):
+            return True
+        return self.can_read_with_deprecated_scopes(request, project)
+
+    def can_read_with_deprecated_scopes(self, request: Request, project: Project) -> bool:
+        organization = project.organization
+        if self._deprecated_scopes_retired(organization):
+            return False
+        # The project scopes say nothing about the attachments role, so compare it directly.
+        role = request.access.role
+        if role is None:
+            return is_service_account_auth(request.auth) and organization.can_role_read_attachments(
+                None
+            )
+        return organization.can_role_read_attachments(role)
 
 
 class ProjectAndStaffPermission(StaffPermissionMixin, ProjectPermission):
@@ -149,40 +187,6 @@ class ProjectOwnershipPermission(ProjectPermission):
         "PUT": ["project:read", "project:write", "project:admin"],
         "DELETE": ["project:admin"],
     }
-
-
-class ProjectAttachmentDetailsPermission(ProjectPermission):
-    def has_object_permission(
-        self,
-        request: Request,
-        view: APIView,
-        project: Project | Organization | RpcOrganization | RpcUserOrganizationContext,
-    ) -> bool:
-        project = cast(Project, project)
-        result = super().has_object_permission(request, view, project)
-
-        if not result:
-            return result
-
-        if is_system_auth(request.auth) or superuser_has_permission(request):
-            return True
-
-        if not request.user.is_authenticated:
-            return False
-
-        organization = project.organization
-        required_role = (
-            organization.get_option("sentry:attachments_role") or ATTACHMENTS_ROLE_DEFAULT
-        )
-
-        role = request.access.role
-        if role is None:
-            # A service account has no role: it can read attachments only where any member can.
-            return is_service_account_auth(request.auth) and required_role == roles.get_default().id
-
-        required_role = roles.get(required_role)
-        om_role = roles.get(role)
-        return om_role.priority >= required_role.priority
 
 
 class ProjectEndpoint(Endpoint):

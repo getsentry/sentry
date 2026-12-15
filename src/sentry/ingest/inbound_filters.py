@@ -489,6 +489,9 @@ class InboundFilterFeatures:
 
     ``generic_ip_filter`` serves the legacy IP address list as a generic filter. The
     caller then leaves out the native ``clientIps`` setting.
+
+    ``data_type_guard`` limits each v2 custom filter to the item types of its data type,
+    see ``_RELAY_DATA_TYPES``. Without it, a filter drops every item that answers its fields.
     """
 
     custom_inbound_filters: bool = False
@@ -496,6 +499,7 @@ class InboundFilterFeatures:
     metrics: bool = False
     custom_inbound_filters_v2: bool = False
     generic_ip_filter: bool = False
+    data_type_guard: bool = False
 
 
 def get_generic_filters(
@@ -520,7 +524,9 @@ def get_generic_filters(
         if filter_features.metrics:
             generic_filters += _trace_metric_names_generic_filters(project)
         if filter_features.custom_inbound_filters_v2:
-            generic_filters += get_custom_inbound_filter_generic_filters(project)
+            generic_filters += get_custom_inbound_filter_generic_filters(
+                project, limit_to_data_type=filter_features.data_type_guard
+            )
 
     # These filters are defined once in global config. Keep the project toggle
     # independent from the current condition so global conditions can change
@@ -658,6 +664,31 @@ def _release_matcher(name: str) -> _ConditionMatcher:
     return _ConditionMatcher(TEXT_OPERATORS | COMPARISON_OPERATORS, match)
 
 
+def _any_condition_matcher(matchers: Sequence[_ConditionMatcher]) -> _ConditionMatcher:
+    # Relay reads a field the item does not carry as no match, so the OR reduces to the
+    # item's own field.
+    def match(operator: ConditionOperator | None, values: list[str]) -> RuleCondition:
+        inner: list[RuleCondition] = []
+        for matcher in matchers:
+            condition = matcher.match(operator, values)
+            inner += condition["inner"] if condition["op"] == "or" else [condition]
+        return {"op": "or", "inner": inner}
+
+    operators = frozenset.intersection(*(matcher.operators for matcher in matchers))
+    return _ConditionMatcher(operators, match)
+
+
+def _span_matcher(
+    matcher: Callable[[str], _ConditionMatcher], span_field: str, transaction_field: str
+) -> _ConditionMatcher:
+    """
+    A field of a span filter. A span carries it in an attribute. A span filter also
+    applies to transactions, which carry the spans of older SDKs and hold the field
+    as events do.
+    """
+    return _any_condition_matcher([matcher(span_field), matcher(transaction_field)])
+
+
 _client_ip_matcher = _cidr_matcher("envelope.client_ip")
 
 
@@ -709,13 +740,19 @@ _CONDITION_MATCHERS: Mapping[
         DataType.ERROR: _release_matcher("event.release"),
         DataType.LOG: _release_matcher("log.attributes.sentry.release.value"),
         DataType.METRIC: _release_matcher("trace_metric.attributes.sentry.release.value"),
-        DataType.SPAN: _release_matcher("span.attributes.sentry.release.value"),
+        DataType.REPLAY: _release_matcher("replay.release"),
+        DataType.SPAN: _span_matcher(
+            _release_matcher, "span.attributes.sentry.release.value", "transaction.release"
+        ),
     },
     ConditionType.ENVIRONMENT: {
         DataType.ERROR: _field_matcher("event.environment"),
         DataType.LOG: _field_matcher("log.attributes.sentry.environment.value"),
         DataType.METRIC: _field_matcher("trace_metric.attributes.sentry.environment.value"),
-        DataType.SPAN: _field_matcher("span.attributes.sentry.environment.value"),
+        DataType.REPLAY: _field_matcher("replay.environment"),
+        DataType.SPAN: _span_matcher(
+            _field_matcher, "span.attributes.sentry.environment.value", "transaction.environment"
+        ),
     },
     ConditionType.IP_ADDRESS: _client_ip_matcher,
     # Relay fills the geo from the client IP before filtering, unless the SDK sent one.
@@ -723,34 +760,34 @@ _CONDITION_MATCHERS: Mapping[
         DataType.ERROR: _field_matcher("event.user.geo.country_code"),
     },
     # Relay fills the browser from the user agent before filtering, unless the SDK sent
-    # one. Errors carry it in the browser context, the other data types in the
+    # one. Errors and replays carry it in the browser context, the other data types in the
     # `browser.name` and `browser.version` convention attributes, which Relay also
     # backfills from the deprecated `sentry.browser.*` ones.
     ConditionType.BROWSER_NAME: {
         DataType.ERROR: _field_matcher("event.contexts.browser.name"),
         DataType.LOG: _field_matcher("log.attributes.browser.name.value"),
         DataType.METRIC: _field_matcher("trace_metric.attributes.browser.name.value"),
-        DataType.SPAN: _field_matcher("span.attributes.browser.name.value"),
+        DataType.REPLAY: _field_matcher("replay.contexts.browser.name"),
+        DataType.SPAN: _span_matcher(
+            _field_matcher,
+            "span.attributes.browser.name.value",
+            "transaction.contexts.browser.name",
+        ),
     },
     ConditionType.BROWSER_VERSION: {
         DataType.ERROR: _release_matcher("event.contexts.browser.version"),
         DataType.LOG: _release_matcher("log.attributes.browser.version.value"),
         DataType.METRIC: _release_matcher("trace_metric.attributes.browser.version.value"),
-        DataType.SPAN: _release_matcher("span.attributes.browser.version.value"),
+        DataType.REPLAY: _release_matcher("replay.contexts.browser.version"),
+        DataType.SPAN: _span_matcher(
+            _release_matcher,
+            "span.attributes.browser.version.value",
+            "transaction.contexts.browser.version",
+        ),
     },
 }
 
 _SINGLE_DATA_TYPES = frozenset(DataType) - {DataType.ALL}
-
-
-def _any_condition_matcher(matchers: Sequence[_ConditionMatcher]) -> _ConditionMatcher:
-    # Relay reads a field the item does not carry as no match, so the OR reduces to the
-    # item's own field.
-    def match(operator: ConditionOperator | None, values: list[str]) -> RuleCondition:
-        return {"op": "or", "inner": [matcher.match(operator, values) for matcher in matchers]}
-
-    operators = frozenset.intersection(*(matcher.operators for matcher in matchers))
-    return _ConditionMatcher(operators, match)
 
 
 def _matcher(condition_type: ConditionType, data_type: DataType) -> _ConditionMatcher | None:
@@ -788,13 +825,48 @@ def get_supported_operators(condition_type: ConditionType) -> list[ConditionOper
     return [operator for operator in ConditionOperator if operator in operators]
 
 
+# Relay's `$datatype` values per data type. No filter drops an item type that Relay
+# adds later until it is listed here.
+_RELAY_DATA_TYPES: Mapping[DataType, list[str]] = {
+    DataType.ERROR: [
+        "error",
+        "default",
+        "csp",
+        "feedback",
+        # An event that has no type yet.
+        "event",
+        "session",
+    ],
+    DataType.LOG: ["log"],
+    DataType.METRIC: ["trace_metric"],
+    DataType.REPLAY: ["replay"],
+    DataType.SPAN: ["span", "transaction"],
+    DataType.ALL: [
+        "error",
+        "default",
+        "csp",
+        "feedback",
+        "event",
+        "transaction",
+        "replay",
+        "session",
+        "profile",
+        "span",
+        "log",
+        "trace_metric",
+    ],
+}
+
+
 def _custom_filter_condition(
-    conditions: list[dict[str, Any]], data_type: str | None
+    conditions: list[dict[str, Any]], data_type: str | None, limit_to_data_type: bool
 ) -> RuleCondition | None:
     """
     Translates a custom inbound filter's conditions into a Relay rule condition.
 
-    Conditions are combined with AND. Returns None if the filter cannot be translated
+    Conditions are combined with AND. With ``limit_to_data_type``, a further condition
+    limits the filter to the item types of its data type, see ``_RELAY_DATA_TYPES``.
+    Returns None if the filter cannot be translated
     (a missing data type, a data type, condition type, operator, or value shape unknown
     to this revision, a condition type whose field the filter's data type does not
     carry, an operator the field does not take, or a version comparison that does not
@@ -807,11 +879,17 @@ def _custom_filter_condition(
         return None
 
     try:
-        matchers = _MATCHERS_BY_DATA_TYPE[DataType(data_type)]
+        filter_data_type = DataType(data_type)
     except ValueError:
         return None
+    matchers = _MATCHERS_BY_DATA_TYPE[filter_data_type]
 
     rule_conditions: list[RuleCondition] = []
+    if limit_to_data_type:
+        rule_conditions.append(
+            {"op": "eq", "name": "$datatype", "value": _RELAY_DATA_TYPES[filter_data_type]}
+        )
+
     for condition in conditions:
         try:
             condition_type = ConditionType(condition.get("type", ""))
@@ -840,13 +918,17 @@ def _custom_filter_condition(
     return {"op": "and", "inner": rule_conditions}
 
 
-def get_custom_inbound_filter_generic_filters(project: Project) -> list[GenericFilter]:
+def get_custom_inbound_filter_generic_filters(
+    project: Project, limit_to_data_type: bool
+) -> list[GenericFilter]:
     generic_filters: list[GenericFilter] = []
     custom_filters = CustomInboundFilter.objects.filter(
         project_id=project.id, active=True, legacy_filter__isnull=True
     ).order_by("id")[:MAX_FILTERS_PER_PROJECT]
     for custom_filter in custom_filters:
-        condition = _custom_filter_condition(custom_filter.conditions, custom_filter.data_type)
+        condition = _custom_filter_condition(
+            custom_filter.conditions, custom_filter.data_type, limit_to_data_type
+        )
         if condition is not None:
             generic_filters.append(
                 _generic_filter(f"{CUSTOM_INBOUND_FILTER_ID_PREFIX}{custom_filter.id}", condition)

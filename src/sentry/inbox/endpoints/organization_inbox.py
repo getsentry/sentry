@@ -32,12 +32,14 @@ from sentry.utils.cursors import StringCursor
 
 class InboxUpdateRequest(TypedDict, total=False):
     isRead: bool
+    isArchived: bool
     undoRemoval: bool
 
 
 class InboxUpdate(TypedDict, total=False):
     last_read_at: datetime | None
     status: int
+    is_archived: bool
 
 
 class InboxUpdateSerializer(serializers.Serializer[None, InboxUpdate]):
@@ -45,16 +47,22 @@ class InboxUpdateSerializer(serializers.Serializer[None, InboxUpdate]):
         required=False,
         help_text="Set to `true` to mark items as read, or `false` to mark them as unread.",
     )
+    isArchived = serializers.BooleanField(
+        required=False,
+        help_text="Set to `true` to archive items, or `false` to return them to the inbox.",
+    )
     undoRemoval = serializers.BooleanField(
         required=False, help_text="Set to `true` to restore recently removed items."
     )
 
     def validate(self, attrs: InboxUpdateRequest) -> InboxUpdate:
         if not attrs:
-            raise serializers.ValidationError("Provide isRead or undoRemoval.")
+            raise serializers.ValidationError("Provide isRead, isArchived, or undoRemoval.")
         updates: InboxUpdate = {}
         if "isRead" in attrs:
             updates["last_read_at"] = timezone.now() if attrs["isRead"] else None
+        if "isArchived" in attrs:
+            updates["is_archived"] = attrs["isArchived"]
         if attrs.get("undoRemoval"):
             updates["status"] = ObjectStatus.ACTIVE
         return updates
@@ -93,6 +101,7 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
         """Return inbox items for the authenticated user, ordered by most recent activity.
 
         Each item groups activity for an issue or investigation.
+        Use `is_archived=true` to list archived items.
         """
         filters = InboxFilterSerializer(data=request.GET)
         if not filters.is_valid():
@@ -133,15 +142,18 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
     def put(
         self, request: AuthenticatedHttpRequest, organization: Organization
     ) -> Response[InboxUpdateResponse]:
-        """Update the read status of inbox items or restore recently removed items.
+        """Update the read or archive state of inbox items, or undo a recent removal.
 
-        If no filters are provided, the update applies to all inbox items for the
-        authenticated user.
+        Updates select unarchived items by default. Unarchiving (`isArchived: false`)
+        selects archived items by default. Use `is_archived` to select either set explicitly.
+
+        Archiving preserves read state and event history. A new event for the same
+        subject returns the item to the inbox.
         """
         filters = InboxFilterSerializer(data=request.GET)
         if not filters.is_valid():
             raise ParseError({"detail": filters.errors})
-        serializer = InboxUpdateSerializer(data=request.data)
+        serializer = InboxUpdateSerializer(data=request.data, partial=True)
         if not serializer.is_valid():
             raise ParseError({"detail": serializer.errors})
         updates = serializer.validated_data
@@ -149,7 +161,10 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
             organization=organization,
             user_id=require_user(request).id,
         )
-        items = filter_inbox_items(items, filters.validated_data)
+        item_filters = filters.validated_data
+        if updates.get("is_archived") is False:
+            item_filters.setdefault("is_archived", "true")
+        items = filter_inbox_items(items, item_filters)
         if "status" in updates:
             items = items.filter(status__in=[ObjectStatus.ACTIVE, ObjectStatus.PENDING_DELETION])
         else:
@@ -173,8 +188,9 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
     ) -> Response[None]:
         """Remove inbox items from the authenticated user's inbox.
 
-        If no filters are provided, all inbox items are removed. Removed items can be restored
-        within one hour by updating them with `undoRemoval` set to `true`.
+        By default, this removes matching unarchived items. Use `is_archived=true`
+        to remove archived items. To undo a removal within one hour, use the same
+        archive filter and set `undoRemoval` to `true`.
         """
         filters = InboxFilterSerializer(data=request.GET)
         if not filters.is_valid():

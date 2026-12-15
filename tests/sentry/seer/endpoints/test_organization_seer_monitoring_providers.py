@@ -24,7 +24,6 @@ def _decrypt(value: str) -> str:
 FEATURES = {
     "organizations:seer-infra-telemetry": True,
     "organizations:seer-infra-telemetry-user-level-auth": True,
-    "organizations:service-accounts": True,
 }
 
 
