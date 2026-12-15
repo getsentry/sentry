@@ -86,6 +86,8 @@ type HashRow = tuple[dict[str, str], GroupHash | None]
 class GroupHashesPaginator(GenericOffsetPaginator):
     """Page through Snuba rows that still belong to the issue or have a pending move."""
 
+    MAX_SNUBA_QUERIES = 5
+
     def __init__(self, group: Group, pending: dict[str, OperationReceipt] | None) -> None:
         self.group = group
         self.pending = pending
@@ -115,38 +117,52 @@ class GroupHashesPaginator(GenericOffsetPaginator):
         }
         return [(row, hashes.get(row["primary_hash"])) for row in rows]
 
+    def _fetch_visible_page(
+        self, offset: int, limit: int, *, backwards: bool
+    ) -> tuple[list[HashRow], int, bool]:
+        """Return visible rows in scan order, the next Snuba offset and whether more rows remain."""
+        assert self.pending is not None
+        visible: list[HashRow] = []
+        for query in range(1, self.MAX_SNUBA_QUERIES + 1):
+            # Usually one extra fingerprint is enough to tell if there's another page.
+            # When Snuba still lists moved fingerprints, scan larger batches to fill the page.
+            size = limit + 1 if query == 1 else MAX_LIMIT
+            if backwards:
+                size = min(offset, size)
+                if not size:
+                    return visible, offset, False
+                batch = self.fetch_hashes(offset - size, size)
+                batch.reverse()
+                has_more = len(batch) == size and offset > size
+            else:
+                # On the last query, look ahead one raw row so a short page can still
+                # link to the first unread fingerprint.
+                fetch_size = size + 1 if query == self.MAX_SNUBA_QUERIES else size
+                batch = self.fetch_hashes(offset, fetch_size)
+                has_more = len(batch) == fetch_size
+
+            for row, group_hash in batch[:size]:
+                if group_hash is not None or row["primary_hash"] in self.pending:
+                    if len(visible) == limit:
+                        return visible, offset, True
+                    visible.append((row, group_hash))
+                # The cursor counts every Snuba row, including fingerprints we skipped.
+                offset += -1 if backwards else 1
+
+            if not has_more:
+                return visible, offset, False
+
+        return visible, offset, True
+
     def get_result(self, limit: int, cursor: Cursor | None = None) -> CursorResult[object]:
         if self.pending is None:
             return super().get_result(limit, cursor)
 
-        # Snuba can return a whole page of fingerprints that have already moved.
-        # Keep the cursor in Snuba offsets so skipping them doesn't skip live rows.
         offset = cursor.offset if cursor is not None else 0
         if offset < 0:
             raise BadPaginationError("Pagination offset cannot be negative")
         backwards = cursor is not None and cursor.is_prev
-        position = offset
-        visible: list[tuple[int, HashRow]] = []
-        batch_size = limit + 1
-        while len(visible) <= limit:
-            size = min(position, batch_size) if backwards else batch_size
-            if not size:
-                break
-            batch = self.fetch_hashes(position - size if backwards else position, size)
-            if backwards:
-                batch.reverse()
-            for item in batch:
-                row, group_hash = item
-                if group_hash is not None or row["primary_hash"] in self.pending:
-                    visible.append((position, item))
-                position += -1 if backwards else 1
-            if len(batch) < size:
-                break
-            batch_size = MAX_LIMIT
-
-        more = len(visible) > limit
-        boundary = visible[limit][0] if more else position
-        results = [item for _, item in visible[:limit]]
+        results, boundary, more = self._fetch_visible_page(offset, limit, backwards=backwards)
         if backwards:
             return CursorResult(
                 results[::-1],

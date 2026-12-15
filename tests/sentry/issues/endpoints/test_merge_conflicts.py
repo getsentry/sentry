@@ -1,3 +1,4 @@
+from functools import partial
 from unittest.mock import patch
 
 from rest_framework.response import Response
@@ -23,6 +24,12 @@ from sentry.types.activity import ActivityType
 
 WORKER_FLAG = "organizations:resumable-issue-operations"
 FLAGS = [WORKER_FLAG, "organizations:issue-merge-conflict-checks"]
+
+
+def _fetch_hash_page(
+    rows: list[dict[str, str]], *, offset: int, limit: int, **kwargs: object
+) -> dict[str, list[dict[str, str]]]:
+    return {"data": rows[offset : offset + limit]}
 
 
 class MergeConflictChecksTest(APITestCase, SnubaTestCase):
@@ -288,14 +295,12 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
         )
         rows = [{"primary_hash": h, "event_id": event.event_id} for h in hashes]
 
-        def fetch_page(
-            *, offset: int, limit: int, **kwargs: object
-        ) -> dict[str, list[dict[str, str]]]:
-            return {"data": rows[offset : offset + limit]}
-
         with (
             self.feature(WORKER_FLAG),
-            patch("sentry.issues.endpoints.group_hashes.raw_query", side_effect=fetch_page),
+            patch(
+                "sentry.issues.endpoints.group_hashes.raw_query",
+                side_effect=partial(_fetch_hash_page, rows),
+            ),
         ):
             url = f"{self.url}?full=0&per_page=2"
             first = self.client.get(url)
@@ -306,6 +311,35 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             assert 'rel="next"; results="false"' in second["Link"]
             previous = self.client.get(f"{url}&cursor={self.get_cursor_headers(second)[0]}")
             assert previous.data == first.data
+            assert 'rel="previous"; results="false"' in previous["Link"]
+
+    def test_pagination_stops_after_five_queries_and_resumes_at_the_first_unread_hash(self) -> None:
+        event = self.store_event(data={"message": "source"}, project_id=self.project.id)
+        # With per_page=2 we scan three rows, then four batches of 100 stale hashes.
+        stale = [f"{i:032x}" for i in range(1000, 1403)]
+        hashes = [*stale, self.hashes[0]]
+        rows = [{"primary_hash": h, "event_id": event.event_id} for h in hashes]
+        with (
+            self.feature(WORKER_FLAG),
+            patch(
+                "sentry.issues.endpoints.group_hashes.raw_query",
+                side_effect=partial(_fetch_hash_page, rows),
+            ) as query,
+        ):
+            url = f"{self.url}?full=0&per_page=2"
+            first = self.client.get(url)
+            assert query.call_count == 5
+            assert first.data == []
+            assert 'rel="next"; results="true"' in first["Link"]
+
+            second = self.client.get(f"{url}&cursor={self.get_cursor_headers(first)[1]}")
+            assert [row["id"] for row in second.data] == [self.hashes[0]]
+            assert 'rel="next"; results="false"' in second["Link"]
+
+            query.reset_mock()
+            previous = self.client.get(f"{url}&cursor={self.get_cursor_headers(second)[0]}")
+            assert query.call_count == 5
+            assert previous.data == []
             assert 'rel="previous"; results="false"' in previous["Link"]
 
     def test_worker_does_not_move_the_last_hash_if_ownership_changes_after_dispatch(self) -> None:
