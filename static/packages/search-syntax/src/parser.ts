@@ -321,7 +321,7 @@ function joinListItem<V>([space1, comma, space2, value]: RawListItem<V>): ListIt
 }
 
 /** What the grammar passes to the converter's constructor. */
-export type ConverterOptions<C extends SearchConfig> = {
+export type ConverterOptions<C> = {
   config: C;
   location: () => SourceLocation;
   text: () => string;

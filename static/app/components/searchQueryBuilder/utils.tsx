@@ -19,12 +19,12 @@ import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fiel
 
 import type {FieldDefinitionGetter} from './types';
 
-function getFilterKeysFromQuery(value: string | undefined): string[] {
+function getFilterKeysFromQuery(value: string) {
+  const keys = new Set<string>();
   if (!value) {
-    return [];
+    return keys;
   }
 
-  const keys = new Set<string>();
   const filterKeyPattern = /(?:^|[\s(])!?([^\s():]+):/g;
   // Typed aggregate filters such as `avg(span.size):>1kb` are classified by
   // their arguments, so the arguments need field metadata too.
@@ -45,7 +45,7 @@ function getFilterKeysFromQuery(value: string | undefined): string[] {
     }
   }
 
-  return Array.from(keys);
+  return keys;
 }
 
 export function getFieldDefinitionForFilterKey(
@@ -71,73 +71,53 @@ export function getFieldDefinitionForFilterKey(
   }
 }
 
-function addKeyToSearchConfig(
-  config: Partial<SearchConfig>,
-  key: string,
-  getFieldDefinition: FieldDefinitionGetter,
-  filterKeys: TagCollection
-) {
-  const fieldDef = getFieldDefinitionForFilterKey(key, getFieldDefinition, filterKeys);
-  if (!fieldDef) {
-    return;
-  }
-
-  if (fieldDef.allowComparisonOperators) {
-    config.textOperatorKeys!.add(key);
-  }
-
-  switch (fieldDef.valueType) {
-    case FieldValueType.BOOLEAN:
-      config.booleanKeys!.add(key);
-      break;
-    case FieldValueType.NUMBER:
-    case FieldValueType.INTEGER:
-    case FieldValueType.PERCENTAGE:
-    case FieldValueType.CURRENCY:
-      config.numericKeys!.add(key);
-      break;
-    case FieldValueType.DATE:
-      config.dateKeys!.add(key);
-      break;
-    case FieldValueType.DURATION:
-      config.durationKeys!.add(key);
-      break;
-    case FieldValueType.SIZE:
-      config.sizeKeys!.add(key);
-      break;
-    default:
-      break;
-  }
-}
-
 function getSearchConfigFromKeys({
   keys,
   getFieldDefinition,
-  queryKeys = [],
+  queryKeys,
 }: {
   getFieldDefinition: FieldDefinitionGetter;
   keys: TagCollection;
-  queryKeys?: string[];
+  queryKeys?: Set<string>;
 }): Partial<SearchConfig> {
-  const config = {
-    textOperatorKeys: new Set<string>(),
-    booleanKeys: new Set<string>(),
-    numericKeys: new Set<string>(),
-    dateKeys: new Set<string>(),
-    durationKeys: new Set<string>(),
-    percentageKeys: new Set<string>(),
-    sizeKeys: new Set<string>(),
-  } satisfies Partial<SearchConfig>;
+  // The grammar can try several filter types for the same key. Resolve each
+  // definition once per parse, without walking the entire tag catalog.
+  const definitions = new Map<string, FieldDefinition | null>();
+  function lookup(key: string) {
+    const cached = definitions.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
 
-  for (const key of Object.keys(keys)) {
-    addKeyToSearchConfig(config, key, getFieldDefinition, keys);
+    const definition =
+      Object.hasOwn(keys, key) || queryKeys?.has(key)
+        ? getFieldDefinitionForFilterKey(key, getFieldDefinition, keys)
+        : null;
+    definitions.set(key, definition);
+    return definition;
   }
 
-  for (const key of queryKeys) {
-    addKeyToSearchConfig(config, key, getFieldDefinition, keys);
-  }
-
-  return config;
+  return {
+    textOperatorKeys: {has: key => Boolean(lookup(key)?.allowComparisonOperators)},
+    booleanKeys: {has: key => lookup(key)?.valueType === FieldValueType.BOOLEAN},
+    numericKeys: {
+      has: key => {
+        switch (lookup(key)?.valueType) {
+          case FieldValueType.NUMBER:
+          case FieldValueType.INTEGER:
+          case FieldValueType.PERCENTAGE:
+          case FieldValueType.CURRENCY:
+            return true;
+          default:
+            return false;
+        }
+      },
+    },
+    dateKeys: {has: key => lookup(key)?.valueType === FieldValueType.DATE},
+    durationKeys: {has: key => lookup(key)?.valueType === FieldValueType.DURATION},
+    percentageKeys: new Set(),
+    sizeKeys: {has: key => lookup(key)?.valueType === FieldValueType.SIZE},
+  };
 }
 
 /**
@@ -247,14 +227,12 @@ export function parseQueryBuilderValue(
           keys: options?.filterKeys ?? {},
           getFieldDefinition,
           queryKeys: options?.disallowUnsupportedFilters
-            ? []
+            ? undefined
             : getFilterKeysFromQuery(value),
         }),
         invalidMessages: options?.invalidMessages,
-        supportedTags: {
-          ...(options?.filterKeys ? options.filterKeys : {}),
-          ...(options?.filterKeyAliases ? options.filterKeyAliases : {}),
-        },
+        supportedTags: options?.filterKeys,
+        supportedTagAliases: options?.filterKeyAliases,
       })
     ),
     options?.invalidFilterKeys,
