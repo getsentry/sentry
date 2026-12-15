@@ -641,10 +641,5 @@ class ProjectEventDetailsScopeTest(APITestCase, SnubaTestCase):
         assert response.status_code == 200, response.content
         assert response.data["id"] == self.event.event_id
 
-    def test_org_read_token(self) -> None:
-        response = self.get_with_token("org:read")
-        assert response.status_code == 200, response.content
-        assert response.data["id"] == self.event.event_id
-
     def test_token_without_read_scope(self) -> None:
         assert self.get_with_token("event:read").status_code == 403

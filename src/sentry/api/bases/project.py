@@ -163,22 +163,10 @@ class ProjectEventPermission(ProjectPermission):
 
 
 class ProjectTelemetryPermission(ProjectPermission):
-    """For project endpoints that only read telemetry, such as error events and profiles.
-
-    Accepts the org scopes too, since org:read translates to telemetry:read and the org
-    telemetry endpoints already read the same data with them.
-    """
+    """For project endpoints that only read telemetry, such as profiles."""
 
     scope_map = {
-        "GET": [
-            "project:read",
-            "project:write",
-            "project:admin",
-            "org:read",
-            "org:write",
-            "org:admin",
-            "telemetry:read",
-        ],
+        "GET": ["project:read", "project:write", "project:admin", "telemetry:read"],
     }
 
 
