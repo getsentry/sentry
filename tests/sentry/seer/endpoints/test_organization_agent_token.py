@@ -691,11 +691,15 @@ SERVICE_ACCOUNT_KNOWN_GAPS: dict[str, ServiceAccountGap] = {
 
 # Rows that act on the caller as a person (saved views, stars, personal inbox or team, a
 # Sentry App request that names the acting user, editing or deleting a Sentry App), manage members
-# (including SCIM), create a project or change org-wide settings, which service accounts
-# can't do for now. A service account is denied with user-required instead of matching the
-# oracle.
+# (including SCIM), create a project, change org-wide settings or touch data forwarding,
+# which service accounts can't do for now. A service account is denied with user-required
+# instead of matching the oracle.
 SERVICE_ACCOUNT_USER_REQUIRED = frozenset(
     {
+        "DataForwardingDetails_delete",
+        "DataForwardingDetails_put",
+        "DataForwardingIndex",
+        "DataForwardingIndex_post",
         "OrganizationDashboardsStarred",
         "OrganizationDetails_put",
         "OrganizationGroupSearchViews_post",

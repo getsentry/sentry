@@ -74,6 +74,8 @@ class DataForwardingDetailsEndpoint(OrganizationEndpoint):
     }
     idempotent_methods = frozenset({"PUT"})
     permission_classes = (OrganizationDataForwardingDetailsPermission,)
+    # Forwarder configs hold org-wide destination credentials, so only people manage them.
+    requires_user = True
 
     def convert_args(
         self,

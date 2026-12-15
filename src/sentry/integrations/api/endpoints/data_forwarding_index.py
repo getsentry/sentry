@@ -42,6 +42,8 @@ class DataForwardingIndexEndpoint(OrganizationEndpoint):
     }
     idempotent_methods = frozenset()
     permission_classes = (OrganizationDataForwardingDetailsPermission,)
+    # Forwarder configs hold org-wide destination credentials, so only people manage them.
+    requires_user = True
 
     @extend_schema(
         operation_id="listOrganizationForwarding",
