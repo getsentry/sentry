@@ -153,22 +153,3 @@ def spawn_conversation_title_generation(
                 source_timestamp=source_timestamp,
             )
             metrics.incr("ai_monitoring.conversation_title.enqueued")
-
-
-@instrumented_task(
-    name="sentry.ai_monitoring.tasks.create_default_agent_monitors",
-    namespace=ai_agent_monitoring_tasks,
-    silo_mode=SiloMode.CELL,
-    processing_deadline_duration=150,
-    # Creating monitors is idempotent, so a retry only creates the ones that failed.
-    retry=Retry(times=3, delay=60, on=(Exception,)),
-)
-def create_default_agent_monitors(project_id: int, **kwargs: Any) -> None:
-    from sentry.ai_monitoring.default_monitors import ensure_default_agent_detectors
-
-    try:
-        project = Project.objects.get_from_cache(id=project_id)
-    except Project.DoesNotExist:
-        return
-
-    ensure_default_agent_detectors(project)
