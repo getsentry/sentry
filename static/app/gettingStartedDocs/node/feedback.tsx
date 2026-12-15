@@ -1,5 +1,4 @@
 import type {OnboardingConfig} from 'sentry/components/onboarding/gettingStartedDoc/types';
-import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {t} from 'sentry/locale';
 
 import {getImport} from './utils';
@@ -11,7 +10,6 @@ export function getNodeFeedbackOnboarding(
     install: () => [],
     configure: () => [
       {
-        type: StepType.CONFIGURE,
         title: t('Send feedback from your server'),
         content: [
           {
