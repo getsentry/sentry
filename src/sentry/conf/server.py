@@ -2041,6 +2041,7 @@ SENTRY_SCOPES = {
     "sentry_app:read",
     "sentry_app:write",
     "sentry_app:admin",
+    "sentry_app:publish",
     "service_account:read",
     "service_account:write",
     "telemetry:read",
@@ -2128,6 +2129,7 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     # Explicit by design: write does not grant read, and admin does not grant either.
     "sentry_app:write": {"sentry_app:write"},
     "sentry_app:admin": {"sentry_app:admin"},
+    "sentry_app:publish": {"sentry_app:publish"},
     "service_account:read": {"service_account:read"},
     # Explicit by design: holding write does not grant read.
     "service_account:write": {"service_account:write"},
@@ -2165,6 +2167,7 @@ GRANULAR_SCOPES = frozenset(
         "sentry_app:read",
         "sentry_app:write",
         "sentry_app:admin",
+        "sentry_app:publish",
         "telemetry:read",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
@@ -2364,10 +2367,8 @@ SENTRY_SCOPE_SETS = (
         ("seer:read", "Read access to Seer-generated work."),
     ),
     (
-        (
-            "sentry_app:admin",
-            "Admin access to custom integrations, such as publishing and deleting them.",
-        ),
+        ("sentry_app:admin", "Admin access to custom integrations, such as deleting them."),
+        ("sentry_app:publish", "Request to publish custom integrations."),
         (
             "sentry_app:write",
             "Write access to custom integrations, such as creating them and managing their tokens.",
@@ -2580,6 +2581,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "sentry_app:read",
             "sentry_app:write",
             "sentry_app:admin",
+            "sentry_app:publish",
             "integration:write",
             "integration:admin",
             "member:invite",
@@ -2833,6 +2835,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "sentry_app:read",
             "sentry_app:write",
             "sentry_app:admin",
+            "sentry_app:publish",
             "integration:write",
             "integration:admin",
             "member:invite",

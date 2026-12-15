@@ -57,7 +57,12 @@ class ApiScopes(Sequence[str]):
 
     seer = (("seer:read"), ("seer:write"))
 
-    sentry_app = (("sentry_app:read"), ("sentry_app:write"), ("sentry_app:admin"))
+    sentry_app = (
+        ("sentry_app:read"),
+        ("sentry_app:write"),
+        ("sentry_app:admin"),
+        ("sentry_app:publish"),
+    )
 
     telemetry = ("telemetry:read",)
 

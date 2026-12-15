@@ -258,14 +258,14 @@ class SentryAppPermission(SentryPermission):
     unpublished_scope_map = {
         "GET": ("org:read", "org:integrations", "org:write", "org:admin", "sentry_app:read"),
         "PUT": ("org:write", "org:admin", "sentry_app:write"),
-        "POST": ("org:admin", "sentry_app:admin"),  # used for publishing an app
+        "POST": ("org:admin", "sentry_app:publish"),  # used for publishing an app
         "DELETE": ("org:admin", "sentry_app:admin"),
     }
 
     published_scope_map = scope_map = {
         "GET": (*PARANOID_GET, "sentry_app:read"),
         "PUT": ("org:write", "org:admin", "sentry_app:write"),
-        "POST": ("org:admin", "sentry_app:admin"),
+        "POST": ("org:admin", "sentry_app:publish"),
         "DELETE": ("org:admin", "sentry_app:admin"),
     }
 

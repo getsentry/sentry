@@ -245,11 +245,12 @@ _PERMISSION_RESOURCES = (
     OAuthPermissionResource(
         "sentry_apps",
         "Custom integrations",
-        ("sentry_app:read", "sentry_app:write", "sentry_app:admin"),
+        ("sentry_app:read", "sentry_app:write", "sentry_app:admin", "sentry_app:publish"),
         access_descriptions={
             "read": "View custom integrations and their stats.",
             "write": "Create and update custom integrations, rotate their secrets, and manage their tokens and webhook logs.",
-            "admin": "Publish and delete custom integrations.",
+            "admin": "Delete custom integrations.",
+            "publish": "Request to publish custom integrations.",
         },
     ),
     OAuthPermissionResource(
@@ -331,6 +332,7 @@ _PERMISSION_ACTIONS = {
     "integration:admin": ("admin",),
     "sentry_app:write": ("write",),
     "sentry_app:admin": ("admin",),
+    "sentry_app:publish": ("publish",),
     "org:integrations": ("read", "write", "admin"),
     "project:releases": ("read", "write", "admin"),
 }
