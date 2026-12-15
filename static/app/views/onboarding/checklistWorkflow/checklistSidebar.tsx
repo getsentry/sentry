@@ -1,4 +1,5 @@
 import type {ReactNode} from 'react';
+import styled from '@emotion/styled';
 import {IconCircle} from '@sentry/icons/circle';
 import {IconCircleCheckmark} from '@sentry/icons/circleCheckmark';
 import {IconCircleFill} from '@sentry/icons/circleFill';
@@ -15,6 +16,7 @@ import {platforms} from 'sentry/data/platforms';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
+import {FRAMEWORKS} from './steps/frameworkStep';
 import {
   CHECKLIST_STAGES,
   CHECKLIST_STEPS,
@@ -33,7 +35,7 @@ import {openOrganizationAvatarModal} from './organizationAvatarModal';
  */
 export function ChecklistSidebar() {
   const organization = useOrganization();
-  const {stage} = useChecklistStep();
+  const {stage, step} = useChecklistStep();
   const {projectPick} = useChecklistData();
   const project =
     projectPick && projectPick.kind !== 'create' ? projectPick.project : null;
@@ -83,6 +85,7 @@ export function ChecklistSidebar() {
               <ScmRepositoryAccessInfo />
             </Stack>
           ) : null}
+          {stage === 'set-up' ? <StepExplainer step={step} /> : null}
         </Stack>
       </Container>
       <Container borderTopColor="primary" padding={{xs: 'xl', md: 'xl 3xl'}}>
@@ -138,6 +141,39 @@ function SetupStages() {
     </Stack>
   );
 }
+
+// Explains the step on the left. Steps without an explainer show nothing.
+function StepExplainer({step}: {step: ChecklistStepId}) {
+  switch (step) {
+    case 'framework':
+      return <FrameworkExplainer />;
+    default:
+      return null;
+  }
+}
+
+function FrameworkExplainer() {
+  return (
+    <Stack as="section" aria-label={t('About frameworks')} gap="md">
+      <Text bold size="lg">
+        {t('Sentry hooks into %s languages and frameworks', FRAMEWORKS.length)}
+      </Text>
+      <Text variant="muted">{t('What do you want to set up first?')}</Text>
+      {/* The fade shows there are many more kinds than fit on the line. */}
+      <FadeOut overflow="hidden">
+        <Text wrap="nowrap">
+          {t(
+            'Your backend, frontend, mobile app, desktop app, serverless functions, game, command line tool, browser extension'
+          )}
+        </Text>
+      </FadeOut>
+    </Stack>
+  );
+}
+
+const FadeOut = styled(Container)`
+  mask-image: linear-gradient(to right, black 40%, transparent);
+`;
 
 function getStageTitle(stage: ChecklistStageId): string {
   switch (stage) {

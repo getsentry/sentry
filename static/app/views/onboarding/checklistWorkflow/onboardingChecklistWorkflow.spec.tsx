@@ -456,6 +456,36 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(within(detected).queryByText('Scanning')).not.toBeInTheDocument();
   });
 
+  it('explains the framework step in the sidebar, and only that step', async () => {
+    ProjectsStore.loadInitialData([ProjectFixture()]);
+
+    render(<OnboardingChecklistWorkflow />);
+
+    const continueButton = await screen.findByRole('button', {
+      name: 'Continue without code',
+    });
+    expect(
+      screen.queryByRole('region', {name: 'About frameworks'})
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(continueButton);
+    const explainer = screen.getByRole('region', {name: 'About frameworks'});
+    expect(
+      within(explainer).getByText(/^Sentry hooks into \d+ languages and frameworks$/)
+    ).toBeInTheDocument();
+    expect(
+      within(explainer).getByText('What do you want to set up first?')
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      within(currentStep('Choose a framework')).getByRole('button', {name: 'Django'})
+    );
+    expect(currentStep('Choose features')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', {name: 'About frameworks'})
+    ).not.toBeInTheDocument();
+  });
+
   it('marks code as skipped when continuing without it', async () => {
     ProjectsStore.loadInitialData([ProjectFixture()]);
 
