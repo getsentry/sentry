@@ -16,6 +16,7 @@ from sentry.issue_detection.types import StandaloneSpan
 from sentry.issues.grouptype import PerformanceSlowDBQueryGroupType
 from sentry.issues.issue_occurrence import IssueEvidence
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.issue_detection.segment_span_generators import (
     DEFAULT_CHILD_SPAN_ID,
     create_child_span,
@@ -87,6 +88,26 @@ class SpanFirstSlowDBQueryDetectorTest(TestCase):
         assert self.find_problems(wrong_op_segment) == []
         assert self.find_problems(wrong_desc_segment) == []
         assert self.find_problems(truncated_desc_segment) == []
+
+    def test_fingerprint_uses_span_group_with_option(self) -> None:
+        span = create_child_span(op="db", duration=1001, hash="3333333333333333")
+        span_with_new_column = create_child_span(
+            op="db",
+            duration=1001,
+            description="SELECT count(), max(id) FROM table WHERE id = %s",
+            hash="3333333333333333",
+        )
+        span["hash"] = "a"
+        span_with_new_column["hash"] = "b"
+
+        [problem] = self.find_problems(create_segment([span]))
+        [problem_with_new_column] = self.find_problems(create_segment([span_with_new_column]))
+        assert problem.fingerprint != problem_with_new_column.fingerprint
+
+        with override_options({"performance.issues.db.fingerprint-use-span-group": True}):
+            [problem] = self.find_problems(create_segment([span]))
+            [problem_with_new_column] = self.find_problems(create_segment([span_with_new_column]))
+        assert problem.fingerprint == problem_with_new_column.fingerprint
 
     def test_respects_enablement_flag(self) -> None:
         segment = create_segment(
