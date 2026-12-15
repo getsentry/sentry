@@ -8,11 +8,12 @@ import {Button} from '@sentry/scraps/button';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Input} from '@sentry/scraps/input';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {ExternalLink} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 
 import {partitionScmProviders} from 'sentry/components/onboarding/scm/scmProviderOrder';
-import {t} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {IntegrationProvider} from 'sentry/types/integrations';
 import {useAddIntegration} from 'sentry/utils/integrations/useAddIntegration';
 import {getIntegrationIcon} from 'sentry/utils/integrationUtil';
@@ -49,8 +50,22 @@ export function ConnectCodeStep() {
   return (
     <ChecklistStep
       title={t('Connect code')}
-      description={t(
-        'Choose where your code lives. Sentry reads it to suggest how to set up.'
+      description={tct(
+        'Connecting a repo to a project enables [suspectCommits:Suspect Commits] on issues, [suggestedAssignees:Suggested Assignees] based on code owners, the ability to mark an issue [resolvedViaCommit:Resolved via Commit or PR], and is a requirement for [seer:Seer].',
+        {
+          suspectCommits: (
+            <ExternalLink href="https://docs.sentry.io/product/issues/suspect-commits/" />
+          ),
+          suggestedAssignees: (
+            <ExternalLink href="https://docs.sentry.io/product/issues/ownership-rules/#code-owners" />
+          ),
+          resolvedViaCommit: (
+            <ExternalLink href="https://docs.sentry.io/product/releases/associate-commits/#associate-commits-with-a-release" />
+          ),
+          seer: (
+            <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/#seer-capabilities" />
+          ),
+        }
       )}
       footerEnd={
         <Button variant="transparent" onClick={() => selectRepo(null)}>

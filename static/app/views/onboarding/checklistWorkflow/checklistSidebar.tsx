@@ -9,7 +9,8 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
-import {t, tct} from 'sentry/locale';
+import {ScmRepositoryAccessInfo} from 'sentry/components/onboarding/scm/scmRepositoryAccessInfo';
+import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {
@@ -63,14 +64,8 @@ export function ChecklistSidebar() {
           </Flex>
           <SetupStages />
           <ConnectedSummary />
-          <Stack gap="sm">
-            <SectionLabel>{t('Missing a repo?')}</SectionLabel>
-            <Text variant="muted">
-              {tct(
-                'Sentry only sees the repos each account shares with it. Change that in [link:Settings, Integrations].',
-                {link: <Link to={`/settings/${organization.slug}/integrations/`} />}
-              )}
-            </Text>
+          <Stack gap="2xl">
+            <ScmRepositoryAccessInfo />
           </Stack>
         </Stack>
       </Container>

@@ -137,6 +137,14 @@ describe('OnboardingChecklistWorkflow', () => {
         OrganizationFixture().name
       )
     ).toBeInTheDocument();
+    expect(
+      within(currentStep('Connect code')).getByRole('link', {name: 'Suspect Commits'})
+    ).toHaveAttribute('href', 'https://docs.sentry.io/product/issues/suspect-commits/');
+    const sidebar = screen.getByRole('complementary', {name: 'Your setup'});
+    expect(
+      within(sidebar).getByText('How we use repository access:')
+    ).toBeInTheDocument();
+    expect(within(sidebar).getByText('We will never:')).toBeInTheDocument();
     expect(within(account).getByText('12 repositories')).toBeInTheDocument();
     // Rows outside the scroll window are not rendered.
     expect(
