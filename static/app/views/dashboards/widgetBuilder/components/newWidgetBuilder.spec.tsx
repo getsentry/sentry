@@ -1,3 +1,4 @@
+import {Fragment} from 'react';
 import {DashboardFixture} from 'sentry-fixture/dashboard';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
@@ -410,9 +411,8 @@ describe('NewWidgetBuilder', () => {
       act(triggerResizeObservers);
 
       await waitFor(() => {
-        expect(widgetBuilderContainer).toHaveStyle(expected);
+        expect(screen.getByTestId('widget-builder-area')).toHaveStyle(expected);
       });
-      expect(screen.getByTestId('widget-builder-backdrop')).toHaveStyle(expected);
       expect(await screen.findByPlaceholderText('Name')).toBeInTheDocument();
       expect(screen.getByLabelText('Draggable Preview')).toBeInTheDocument();
       expect(
@@ -455,7 +455,7 @@ describe('NewWidgetBuilder', () => {
       }
     );
 
-    const widgetBuilderContainer = await screen.findByTestId('widget-builder-container');
+    const widgetBuilderArea = await screen.findByTestId('widget-builder-area');
     jest
       .spyOn(
         document.querySelector('[data-seer-explorer-component="content-pane"]')!,
@@ -468,7 +468,116 @@ describe('NewWidgetBuilder', () => {
     });
 
     await waitFor(() => {
-      expect(widgetBuilderContainer).toHaveStyle('right: 500px');
+      expect(widgetBuilderArea).toHaveStyle('right: 500px');
+    });
+  });
+
+  it('ends at the content pane when the screen is small', async () => {
+    jest.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1300);
+    jest.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800);
+    jest
+      .spyOn(window, 'matchMedia')
+      .mockImplementation(query => ({
+        matches: query.includes('max-width'),
+        media: query,
+        onchange: null,
+        addListener: jest.fn(),
+        removeListener: jest.fn(),
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        dispatchEvent: jest.fn(),
+      }));
+
+    render(
+      <SeerExplorerSidebarLayout>
+        <WidgetBuilderV2
+          isOpen
+          onClose={onCloseMock}
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{}}
+          onSave={onSaveMock}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </SeerExplorerSidebarLayout>,
+      {
+        organization: OrganizationFixture({
+          features: ['open-membership', 'visibility-explore-view', 'seer-explorer'],
+          openMembership: true,
+        }),
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/dashboard/1/',
+            query: {project: '-1'},
+          },
+        },
+      }
+    );
+
+    const widgetBuilderArea = await screen.findByTestId('widget-builder-area');
+    jest
+      .spyOn(
+        document.querySelector('[data-seer-explorer-component="content-pane"]')!,
+        'getBoundingClientRect'
+      )
+      .mockReturnValue(DOMRect.fromRect({width: 900, height: 640}));
+    act(triggerResizeObservers);
+
+    await waitFor(() => {
+      expect(widgetBuilderArea).toHaveStyle('right: 400px; bottom: 160px');
+    });
+  });
+
+  it('ends at the content pane when the navigation resizes without resizing the pane', async () => {
+    jest.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1300);
+    jest.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800);
+
+    render(
+      <Fragment>
+        <div data-navigation-component="navigation-layout" />
+        <SeerExplorerSidebarLayout>
+          <WidgetBuilderV2
+            isOpen
+            onClose={onCloseMock}
+            dashboard={DashboardFixture([])}
+            dashboardFilters={{}}
+            onSave={onSaveMock}
+            openWidgetTemplates={false}
+            setOpenWidgetTemplates={jest.fn()}
+          />
+        </SeerExplorerSidebarLayout>
+      </Fragment>,
+      {
+        organization: OrganizationFixture({
+          features: ['open-membership', 'visibility-explore-view', 'seer-explorer'],
+          openMembership: true,
+        }),
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/dashboard/1/',
+            query: {project: '-1'},
+          },
+        },
+      }
+    );
+
+    const widgetBuilderArea = await screen.findByTestId('widget-builder-area');
+    const getPaneRect = jest
+      .spyOn(
+        document.querySelector('[data-seer-explorer-component="content-pane"]')!,
+        'getBoundingClientRect'
+      )
+      .mockReturnValue(DOMRect.fromRect({width: 900, height: 800}));
+    act(triggerResizeObservers);
+    getPaneRect.mockReturnValue(DOMRect.fromRect({x: -190, width: 900, height: 800}));
+    act(() =>
+      triggerResizeObservers(
+        document.querySelector('[data-navigation-component="navigation-layout"]')!
+      )
+    );
+
+    await waitFor(() => {
+      expect(widgetBuilderArea).toHaveStyle('right: 590px');
     });
   });
 

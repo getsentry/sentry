@@ -22,8 +22,8 @@ export class MockResizeObserver implements ResizeObserver {
     liveObservers.delete(this);
   }
 
-  notify() {
-    if (!this.targets.size) {
+  notify(element?: Element) {
+    if (element ? !this.targets.has(element) : !this.targets.size) {
       return;
     }
 
@@ -35,13 +35,14 @@ export class MockResizeObserver implements ResizeObserver {
 }
 
 /**
- * Invoke every observer that is currently connected, as the browser does after
- * a layout change. Stub the element geometry the code under test reads before
- * calling this — jsdom reports every element as zero-sized.
+ * Invoke every observer that is currently connected, or only those observing
+ * `target`, as the browser does after a layout change. Stub the element
+ * geometry the code under test reads before calling this — jsdom reports every
+ * element as zero-sized.
  */
-export function triggerResizeObservers() {
+export function triggerResizeObservers(target?: Element) {
   for (const observer of liveObservers) {
-    observer.notify();
+    observer.notify(target);
   }
 }
 

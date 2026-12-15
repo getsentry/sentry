@@ -1,4 +1,4 @@
-import {Fragment, useCallback, useEffect, useState} from 'react';
+import {Fragment, useCallback, useEffect, useLayoutEffect, useState} from 'react';
 import {closestCorners, DndContext} from '@dnd-kit/core';
 import {css, Global, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
@@ -89,11 +89,11 @@ export function WidgetBuilderV2({
 
   const [contentPaneInsets, setContentPaneInsets] = useState({bottom: 0, right: 0});
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const contentPane = document.querySelector(
       '[data-seer-explorer-component="content-pane"]'
     );
-    if (!contentPane) {
+    if (!isOpen || !contentPane) {
       return;
     }
 
@@ -109,12 +109,19 @@ export function WidgetBuilderV2({
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(contentPane);
+    // Collapsing the navigation can slide the pane without resizing it
+    const navigation = document.querySelector(
+      '[data-navigation-component="navigation-layout"]'
+    );
+    if (navigation) {
+      observer.observe(navigation);
+    }
     window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, []);
+  }, [isOpen]);
 
   const {
     ref: measureBuilder,
@@ -184,96 +191,99 @@ export function WidgetBuilderV2({
               }
             `}
           />
-          <BackdropArea
-            data-test-id="widget-builder-backdrop"
+          {/* contain="paint" holds the fixed builder and its floating preview inside this area */}
+          <BuilderArea
+            data-test-id="widget-builder-area"
+            position="fixed"
+            top="0"
+            left="0"
+            contain="paint"
             style={{
               bottom: `${contentPaneInsets.bottom}px`,
               right: `${contentPaneInsets.right}px`,
             }}
           >
             <Backdrop zIndex="widgetBuilderDrawer" />
-          </BackdropArea>
-          <WidgetBuilderProvider>
-            <ContainerWithoutSidebar
-              ref={measureBuilder}
-              data-test-id="widget-builder-container"
-              left={{zero: '0', 'screen:md': 'auto'}}
-              style={{
-                ...(hasNavigation
-                  ? isMediumScreen
-                    ? {left: 0, top: contentTop, willChange: 'top'}
-                    : {left: `${dimensions.width}px`, top: contentTop, willChange: 'left'}
-                  : {}),
-                bottom: `${contentPaneInsets.bottom}px`,
-                right: `${contentPaneInsets.right}px`,
-              }}
-            >
-              <WidgetBuilderContainer>
-                <Container height="100%" width={isCompact ? '100%' : undefined}>
-                  <WidgetBuilderSlideout
-                    isCompact={isCompact}
-                    onClose={() => {
-                      onClose();
-                      setTranslate(DEFAULT_WIDGET_DRAG_POSITIONING);
-                    }}
-                    onSave={onSave}
-                    onQueryConditionChange={setQueryConditionsValid}
-                    dashboard={dashboard}
-                    dashboardFilters={dashboardFilters}
-                    widgetInterval={widgetInterval}
-                    setIsPreviewDraggable={setIsPreviewDraggable}
-                    isQueryConditionInvalid={!queryConditionsValid}
-                    openWidgetTemplates={openWidgetTemplates}
-                    setOpenWidgetTemplates={setOpenWidgetTemplates}
-                    onDataFetched={handleWidgetDataFetched}
-                    thresholdMetaState={thresholdMetaState}
-                  />
-                </Container>
-                {(!isCompact || (isSmallScreen && isPreviewDraggable)) && (
-                  <DndContext
-                    onDragEnd={handleDragEnd}
-                    onDragMove={handleDragMove}
-                    collisionDetection={closestCorners}
-                  >
-                    <Flex
-                      justify="center"
-                      align="center"
-                      width="100%"
-                      minWidth="0"
-                      height="100%"
-                      padding="0 xl"
-                      overflowX="hidden"
-                      overflowY="auto"
+            <WidgetBuilderProvider>
+              <ContainerWithoutSidebar
+                ref={measureBuilder}
+                data-test-id="widget-builder-container"
+                left={{zero: '0', 'screen:md': 'auto'}}
+                style={
+                  hasNavigation
+                    ? isMediumScreen
+                      ? {left: 0, top: contentTop, willChange: 'top'}
+                      : {
+                          left: `${dimensions.width}px`,
+                          top: contentTop,
+                          willChange: 'left',
+                        }
+                    : undefined
+                }
+              >
+                <WidgetBuilderContainer>
+                  <Container height="100%" width={isCompact ? '100%' : undefined}>
+                    <WidgetBuilderSlideout
+                      isCompact={isCompact}
+                      onClose={() => {
+                        onClose();
+                        setTranslate(DEFAULT_WIDGET_DRAG_POSITIONING);
+                      }}
+                      onSave={onSave}
+                      onQueryConditionChange={setQueryConditionsValid}
+                      dashboard={dashboard}
+                      dashboardFilters={dashboardFilters}
+                      widgetInterval={widgetInterval}
+                      setIsPreviewDraggable={setIsPreviewDraggable}
+                      isQueryConditionInvalid={!queryConditionsValid}
+                      openWidgetTemplates={openWidgetTemplates}
+                      setOpenWidgetTemplates={setOpenWidgetTemplates}
+                      onDataFetched={handleWidgetDataFetched}
+                      thresholdMetaState={thresholdMetaState}
+                    />
+                  </Container>
+                  {(!isCompact || (isSmallScreen && isPreviewDraggable)) && (
+                    <DndContext
+                      onDragEnd={handleDragEnd}
+                      onDragMove={handleDragMove}
+                      collisionDetection={closestCorners}
                     >
-                      <WidgetPreviewContainer
-                        isCompact={isCompact}
-                        dashboardFilters={dashboardFilters}
-                        dashboard={dashboard}
-                        widgetInterval={widgetInterval}
-                        dragPosition={translate}
-                        isDraggable={isPreviewDraggable}
-                        isQueryConditionInvalid={!queryConditionsValid}
-                        onDataFetched={handleWidgetDataFetched}
-                        openWidgetTemplates={openWidgetTemplates}
-                      />
-                    </Flex>
-                  </DndContext>
-                )}
-              </WidgetBuilderContainer>
-            </ContainerWithoutSidebar>
-          </WidgetBuilderProvider>
+                      <Flex
+                        justify="center"
+                        align="center"
+                        width="100%"
+                        minWidth="0"
+                        height="100%"
+                        padding="0 xl"
+                        overflowX="hidden"
+                        overflowY="auto"
+                      >
+                        <WidgetPreviewContainer
+                          isCompact={isCompact}
+                          dashboardFilters={dashboardFilters}
+                          dashboard={dashboard}
+                          widgetInterval={widgetInterval}
+                          dragPosition={translate}
+                          isDraggable={isPreviewDraggable}
+                          isQueryConditionInvalid={!queryConditionsValid}
+                          onDataFetched={handleWidgetDataFetched}
+                          openWidgetTemplates={openWidgetTemplates}
+                        />
+                      </Flex>
+                    </DndContext>
+                  )}
+                </WidgetBuilderContainer>
+              </ContainerWithoutSidebar>
+            </WidgetBuilderProvider>
+          </BuilderArea>
         </Fragment>
       )}
     </AnimatePresence>
   );
 }
 
-const BackdropArea = styled(Container)`
+const BuilderArea = styled(Container)`
   z-index: ${p => p.theme.zIndex.widgetBuilderDrawer};
-  position: fixed;
-  top: 0;
-  left: 0;
-  contain: layout;
 `;
 
 const ContainerWithoutSidebar = styled(Container)`

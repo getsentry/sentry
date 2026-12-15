@@ -1,3 +1,4 @@
+import {useTheme} from '@emotion/react';
 import {IconOpen} from '@sentry/icons/open';
 import {IconPanel} from '@sentry/icons/panel';
 import {IconSliders} from '@sentry/icons/sliders';
@@ -30,6 +31,7 @@ export function SeerExplorerSettingsMenu({
   conversationsUrl,
 }: SeerExplorerSettingsMenuProps) {
   const isSentryEmployee = useIsSentryEmployee();
+  const theme = useTheme();
 
   const showDockRegion = !isPoppedOut && !!onSidebarPositionChange;
   // The agent trace is an internal view, so it shares the employee gate.
@@ -51,6 +53,10 @@ export function SeerExplorerSettingsMenu({
   return (
     <CompositeSelect
       position="top-start"
+      // The portal escapes the composer's sticky layer, but would land in the main window when popped out
+      usePortal={!isPoppedOut}
+      // Seer can sit beside the widget builder, and this menu opens past Seer's edge
+      menuZIndex={theme.zIndex.sidebarPanel}
       preventOverflowOptions={{boundary: document.body}}
       trigger={triggerProps => (
         <OverlayTrigger.IconButton

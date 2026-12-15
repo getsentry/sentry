@@ -263,7 +263,13 @@ function WidgetBuilderSlideoutInner({
       hotkey: 'Escape',
       options: {preventDefault: false},
       callback: (evt: KeyboardEvent) => {
-        if (!isModalVisible) {
+        if (
+          !isModalVisible &&
+          !(
+            evt.target instanceof Element &&
+            evt.target.closest('[data-seer-explorer-root]')
+          )
+        ) {
           evt.preventDefault();
           onCloseWithModal();
         }

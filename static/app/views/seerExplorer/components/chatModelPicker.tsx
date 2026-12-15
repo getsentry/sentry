@@ -1,3 +1,5 @@
+import {useTheme} from '@emotion/react';
+
 import {CompositeSelect} from '@sentry/scraps/compactSelect';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
@@ -60,12 +62,15 @@ export function ChatModelPicker({
   const modelLabel = model?.label ?? selection.model;
   const effortLabel = getReasoningEffortLabel(selection.reasoning_effort);
   const chosenModelOption = followsDefault ? DEFAULT_OPTION : selection.model;
+  const theme = useTheme();
 
   return (
     <CompositeSelect
       size="sm"
       position="top-end"
       usePortal
+      // Seer can sit beside the widget builder, and this menu opens past Seer's edge
+      menuZIndex={theme.zIndex.sidebarPanel}
       // Wide enough that the org default's model and effort stay on one line.
       menuMinWidth="220px"
       preventOverflowOptions={{boundary: document.body}}

@@ -122,6 +122,7 @@ export interface ControlProps
    */
   menuTitle?: React.ReactNode;
   menuWidth?: number | string;
+  menuZIndex?: number;
   /**
    * Controls the selection widget type.
    *
@@ -191,6 +192,7 @@ export function Control<Value extends SelectKey>({
   menuTitle,
   maxMenuHeight = '32rem',
   menuWidth,
+  menuZIndex,
   menuMinWidth,
   menuHeight,
   menuHeaderTrailingItems,
@@ -518,7 +520,7 @@ export function Control<Value extends SelectKey>({
   const menu = (
     <StyledPositionWrapper
       visible={overlayIsOpen}
-      zIndex={theme.zIndex?.dropdown}
+      zIndex={menuZIndex ?? theme.zIndex?.dropdown}
       {...overlayProps}
       onFocusCapture={() => {
         pendingAutoFocus.current = false;

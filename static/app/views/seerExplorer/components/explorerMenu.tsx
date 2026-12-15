@@ -1,4 +1,5 @@
 import {Activity, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useTheme} from '@emotion/react';
 import {IconSlashForward} from '@sentry/icons/slashForward';
 
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
@@ -30,6 +31,7 @@ interface ExplorerMenuProps {
   composerRef: React.RefObject<HTMLElement | null>;
   focusInput: () => void;
   inputValue: string;
+  isPoppedOut: boolean;
   panelSize: 'max' | 'med';
   slashCommandHandlers: SlashCommandHandlers;
   inputAnchorRef?: React.RefObject<HTMLElement | null>;
@@ -52,10 +54,12 @@ export function useExplorerMenu({
   inputValue,
   focusInput,
   composerRef,
+  isPoppedOut,
   panelSize,
   slashCommandHandlers,
   inputAnchorRef,
 }: ExplorerMenuProps) {
+  const theme = useTheme();
   const [isToolbarMenuOpen, setIsToolbarMenuOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState<{
     bottom?: string | number;
@@ -247,6 +251,9 @@ export function useExplorerMenu({
         }))}
         position="top-start"
         strategy="fixed"
+        // The portal lifts it out of the composer's sticky layer above the widget builder, but would put it in the main window when popped out
+        usePortal={!isPoppedOut}
+        zIndex={theme.zIndex.sidebarPanel}
         onOpenChange={setIsToolbarMenuOpen}
         size="sm"
         trigger={triggerProps => (
