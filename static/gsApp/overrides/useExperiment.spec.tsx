@@ -187,6 +187,28 @@ describe('useExperiment (gsApp)', () => {
     expect(screen.getByTestId('assignment')).toHaveTextContent('control');
   });
 
+  it('does not report exposure for a test organization', () => {
+    const org = OrganizationFixture({
+      isTest: true,
+      features: ['test-experiment'],
+      experiments: {'test-experiment': 'active'},
+    });
+    const mockExposure = MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/experiment-exposure/`,
+      method: 'POST',
+      statusCode: 204,
+    });
+
+    render(<TestComponent feature="test-experiment" reportExposure />, {
+      organization: org,
+    });
+
+    expect(Amplitude.groupIdentify).not.toHaveBeenCalled();
+    expect(mockExposure).not.toHaveBeenCalled();
+    expect(screen.getByTestId('in-experiment')).toHaveTextContent('true');
+    expect(screen.getByTestId('assignment')).toHaveTextContent('active');
+  });
+
   it('does not post exposure when reportExposure is false', () => {
     const org = OrganizationFixture({
       features: ['test-experiment'],

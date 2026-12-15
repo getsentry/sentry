@@ -82,3 +82,11 @@ class OrganizationInboxItemEventsTest(APITestCase):
     def test_removed_item(self) -> None:
         item = self.create_inbox_item(status=ObjectStatus.PENDING_DELETION)
         self.get_error_response(self.organization.slug, item.id, status_code=404)
+
+    def test_archived_item(self) -> None:
+        item = self.create_inbox_item(is_archived=True)
+        event = self.create_inbox_item_event(
+            item, data={"assignment_source": None, "activity_id": 1}
+        )
+        response = self.get_success_response(self.organization.slug, item.id)
+        assert [entry["id"] for entry in response.data] == [str(event.id)]

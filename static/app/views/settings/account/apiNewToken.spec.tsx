@@ -238,23 +238,14 @@ describe('ApiNewToken', () => {
     );
   });
 
-  it('does not render service account permissions without the service-accounts flag', () => {
-    render(<ApiNewToken />);
-    expect(
-      screen.queryByRole('combobox', {name: 'Service Accounts'})
-    ).not.toBeInTheDocument();
-  });
-
-  it('submits service account scopes with the service-accounts flag', async () => {
+  it('submits service account scopes', async () => {
     MockApiClient.clearMockResponses();
     const assignMock = MockApiClient.addMockResponse({
       method: 'POST',
       url: '/api-tokens/',
     });
 
-    render(<ApiNewToken />, {
-      organization: OrganizationFixture({features: ['service-accounts']}),
-    });
+    render(<ApiNewToken />);
 
     await selectEvent.select(
       screen.getByRole('combobox', {name: 'Service Accounts'}),
