@@ -197,6 +197,22 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(screen.getByRole('menuitemradio', {name: 'Azure DevOps'})).toBeInTheDocument();
   });
 
+  it("shows the provider's reason when an account's repos fail to load", async () => {
+    ProjectsStore.loadInitialData([ProjectFixture()]);
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/integrations/7/repos/',
+      statusCode: 400,
+      body: {detail: 'The host is not reachable.'},
+    });
+
+    render(<OnboardingChecklistWorkflow />);
+
+    const account = await screen.findByRole('table', {name: 'GitHub'});
+    expect(
+      await within(account).findByText('The host is not reachable.')
+    ).toBeInTheDocument();
+  });
+
   it('searches repos, and does not scan a repo that is not linked', async () => {
     ProjectsStore.loadInitialData([ProjectFixture()]);
 

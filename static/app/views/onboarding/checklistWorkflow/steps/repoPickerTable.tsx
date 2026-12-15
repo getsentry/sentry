@@ -507,7 +507,9 @@ function EmptyRow({
             <Text variant="muted">{t('Loading repositories')}</Text>
           </Flex>
         ) : installation.isError ? (
-          <Text variant="danger">{t('Failed to load repositories')}</Text>
+          <Text variant="danger">
+            {installation.errorDetail ?? t('Failed to load repositories')}
+          </Text>
         ) : repoMatches !== undefined && installation.repos.length > 0 ? (
           <Text variant="muted">{t('No repositories match your search')}</Text>
         ) : (
