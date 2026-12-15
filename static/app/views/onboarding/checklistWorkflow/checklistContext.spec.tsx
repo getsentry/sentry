@@ -15,7 +15,6 @@ function run(actions: ChecklistAction[], state = INITIAL_CHECKLIST_STATE) {
 }
 
 const completed = run([
-  {type: 'select-provider', provider: 'github'},
   {type: 'select-repo', repo: web},
   {type: 'select-platform', platform: 'javascript-react'},
   {type: 'submit-products', products: [ProductSolution.ERROR_MONITORING]},
@@ -26,7 +25,6 @@ describe('checklistReducer', () => {
     expect(completed).toEqual({
       step: 'install',
       selections: {
-        provider: 'github',
         repo: web,
         platform: 'javascript-react',
         products: [ProductSolution.ERROR_MONITORING],
@@ -34,15 +32,18 @@ describe('checklistReducer', () => {
     });
   });
 
-  it('skips the repo step when going on without source control', () => {
-    const state = run([{type: 'select-provider', provider: null}]);
-    expect(state.step).toBe('framework');
-    expect(run([{type: 'back'}], state).step).toBe('scm-provider');
+  it('moves on without code, and back to connecting code', () => {
+    const state = run([{type: 'select-repo', repo: null}]);
+    expect(state).toEqual({
+      step: 'framework',
+      selections: {repo: null, platform: null, products: null},
+    });
+    expect(run([{type: 'back'}], state).step).toBe('connect-code');
   });
 
   it('keeps later picks when going back', () => {
     const state = run([{type: 'back'}, {type: 'back'}, {type: 'back'}], completed);
-    expect(state.step).toBe('repo');
+    expect(state.step).toBe('connect-code');
     expect(state.selections).toEqual(completed.selections);
   });
 
@@ -61,17 +62,18 @@ describe('checklistReducer', () => {
 
   it('clears every pick after the one that changed', () => {
     expect(run([{type: 'select-repo', repo: api}], completed).selections).toEqual({
-      provider: 'github',
       repo: api,
+      platform: null,
+      products: null,
+    });
+    expect(run([{type: 'select-repo', repo: null}], completed).selections).toEqual({
+      repo: null,
       platform: null,
       products: null,
     });
     expect(
       run([{type: 'select-platform', platform: 'python'}], completed).selections
-    ).toEqual({provider: 'github', repo: web, platform: 'python', products: null});
-    expect(
-      run([{type: 'select-provider', provider: 'gitlab'}], completed).selections
-    ).toEqual({provider: 'gitlab', repo: null, platform: null, products: null});
+    ).toEqual({repo: web, platform: 'python', products: null});
   });
 
   it('does not go back past the first step', () => {

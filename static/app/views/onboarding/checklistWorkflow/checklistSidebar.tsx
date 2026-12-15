@@ -61,10 +61,10 @@ export function ChecklistSidebar() {
           <SetupStages />
           <ConnectedSummary />
           <Stack gap="sm">
-            <SectionLabel>{t('Adding another provider')}</SectionLabel>
+            <SectionLabel>{t('Missing a repo?')}</SectionLabel>
             <Text variant="muted">
               {tct(
-                'Other providers and accounts are added in [link:Settings, Integrations]. Their repos show up here next time.',
+                'Sentry only sees the repos each account shares with it. Change that in [link:Settings, Integrations].',
                 {link: <Link to={`/settings/${organization.slug}/integrations/`} />}
               )}
             </Text>
@@ -149,19 +149,13 @@ function StageSummary({stage}: {stage: ChecklistStageId}) {
   let summary: string;
   switch (stage) {
     case 'connect-code': {
-      const provider = scm.providers.scmProviders.find(
-        p => p.key === selections.provider
-      );
-      const accounts = scm.integrationRepos.map(entry => entry.integration.name);
-      const isPastStage = step !== 'scm-provider' && step !== 'repo';
-      if (provider && selections.repo) {
-        summary = [provider.name, selections.repo.identifier].join(' • ');
-      } else if (isPastStage) {
-        summary = t('Skipped');
-      } else if (provider) {
-        summary = [provider.name, ...accounts].join(' • ');
-      } else {
+      const integration = scm.selectedIntegration;
+      if (integration && selections.repo) {
+        summary = [integration.provider.name, selections.repo.identifier].join(' • ');
+      } else if (step === 'connect-code') {
         summary = t('GitHub, GitLab and more');
+      } else {
+        summary = t('Skipped');
       }
       break;
     }
@@ -183,15 +177,9 @@ function StageSummary({stage}: {stage: ChecklistStageId}) {
 }
 
 function ConnectedSummary() {
-  const {selections} = useChecklistSelections();
   const {scm} = useChecklistData();
   const {providers, integrationRepos} = scm;
-
-  // Before a provider is picked, every connection counts. After, only the
-  // picked provider's, since those are the repos on offer.
-  const integrations = selections.provider
-    ? providers.activeIntegrations.filter(i => i.provider.key === selections.provider)
-    : providers.activeIntegrations;
+  const integrations = providers.activeIntegrations;
   if (integrations.length === 0) {
     return null;
   }

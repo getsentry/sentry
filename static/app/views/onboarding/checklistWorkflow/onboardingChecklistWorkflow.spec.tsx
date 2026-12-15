@@ -31,6 +31,17 @@ const linkedRepo = RepositoryFixture({
   provider: {id: 'integrations:github', name: 'GitHub'},
 });
 
+// More than the account shows at once, so its list gets a search box.
+const exampleOrgRepos = [
+  {identifier: 'example-org/web', name: 'web', externalId: '100'},
+  {identifier: 'example-org/api', name: 'api', externalId: '101'},
+  ...['a', 'b', 'c', 'd', 'e', 'f'].map((suffix, index) => ({
+    identifier: `example-org/lib-${suffix}`,
+    name: `lib-${suffix}`,
+    externalId: String(200 + index),
+  })),
+];
+
 function currentStep(title: string) {
   return screen.getByRole('region', {name: title});
 }
@@ -43,27 +54,31 @@ function currentStage() {
 }
 
 describe('OnboardingChecklistWorkflow', () => {
-  let reposRequest: jest.Mock;
   let scanRequest: jest.Mock;
 
   beforeEach(() => {
     ProjectsStore.reset();
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/config/integrations/',
-      body: {providers: [GitHubIntegrationProviderFixture()]},
+      body: {
+        providers: [
+          GitHubIntegrationProviderFixture(),
+          {
+            ...GitHubIntegrationProviderFixture(),
+            key: 'vsts',
+            slug: 'vsts',
+            name: 'Azure DevOps',
+          },
+        ],
+      },
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/integrations/',
       body: [githubIntegration],
     });
-    reposRequest = MockApiClient.addMockResponse({
+    MockApiClient.addMockResponse({
       url: '/organizations/org-slug/integrations/7/repos/',
-      body: {
-        repos: [
-          {identifier: 'example-org/web', name: 'web', externalId: '100'},
-          {identifier: 'example-org/api', name: 'api', externalId: '101'},
-        ],
-      },
+      body: {repos: exampleOrgRepos},
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/repos/',
@@ -93,7 +108,7 @@ describe('OnboardingChecklistWorkflow', () => {
     MockApiClient.clearMockResponses();
   });
 
-  it('steps from provider to install, each pick shaping the next step', async () => {
+  it('steps from a connected repo to install, each pick shaping the next step', async () => {
     ProjectsStore.loadInitialData([
       ProjectFixture({id: '1', slug: 'frontend', firstEvent: null}),
       ProjectFixture({
@@ -106,20 +121,14 @@ describe('OnboardingChecklistWorkflow', () => {
 
     render(<OnboardingChecklistWorkflow />);
 
-    // Connect code: pick a provider. Repos are not loaded until then.
+    // Connect code: the connected account lists its repos.
     expect(screen.getByText('Step 1 of 3')).toBeInTheDocument();
     expect(currentStage()).toHaveTextContent('Connect code');
-    expect(reposRequest).not.toHaveBeenCalled();
-    await userEvent.click(
-      await within(currentStep('Connect code')).findByRole('radio', {name: /GitHub/})
-    );
-
-    // Connect code: pick a repo from the provider's integrations.
-    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument();
-    const repoStep = currentStep('Choose a repository');
-    expect(within(repoStep).getByText('GitHub • example-org')).toBeInTheDocument();
-    expect(await screen.findByText('2 visible to Sentry')).toBeInTheDocument();
-    await userEvent.click(within(repoStep).getByRole('radio', {name: 'example-org/web'}));
+    const account = await screen.findByRole('region', {name: 'example-org'});
+    expect(await screen.findByText('8 visible to Sentry')).toBeInTheDocument();
+    expect(within(account).getByText('2 more. Search to find them.')).toBeInTheDocument();
+    expect(screen.getByText('Connect another account')).toBeInTheDocument();
+    await userEvent.click(within(account).getByRole('button', {name: 'example-org/web'}));
 
     // Set up Sentry: frameworks offered from the scan of the picked repo.
     expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
@@ -169,26 +178,33 @@ describe('OnboardingChecklistWorkflow', () => {
     );
   });
 
-  it('searches repos, and does not scan one that is not linked', async () => {
+  it('lists the main providers as buttons and the rest under More', async () => {
     ProjectsStore.loadInitialData([ProjectFixture()]);
 
     render(<OnboardingChecklistWorkflow />);
 
-    await userEvent.click(await screen.findByRole('radio', {name: /GitHub/}));
-    await userEvent.click(await screen.findByRole('radio', {name: 'example-org/web'}));
-    expect(await screen.findByText('web: 1 detected')).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'GitHub'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Azure DevOps'})).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'More providers'}));
+    expect(screen.getByRole('menuitemradio', {name: 'Azure DevOps'})).toBeInTheDocument();
+  });
 
-    await userEvent.click(screen.getByRole('button', {name: 'Back'}));
-    const repoStep = currentStep('Choose a repository');
-    expect(within(repoStep).getByRole('radio', {name: 'example-org/web'})).toBeChecked();
+  it('searches an account, and does not scan a repo that is not linked', async () => {
+    ProjectsStore.loadInitialData([ProjectFixture()]);
+
+    render(<OnboardingChecklistWorkflow />);
+
+    const account = await screen.findByRole('region', {name: 'example-org'});
     await userEvent.type(
-      within(repoStep).getByRole('textbox', {name: 'Search repositories'}),
+      await within(account).findByRole('textbox', {
+        name: 'Search repositories in example-org',
+      }),
       'api'
     );
     expect(
-      within(repoStep).queryByRole('radio', {name: 'example-org/web'})
+      within(account).queryByRole('button', {name: 'example-org/web'})
     ).not.toBeInTheDocument();
-    await userEvent.click(within(repoStep).getByRole('radio', {name: 'example-org/api'}));
+    await userEvent.click(within(account).getByRole('button', {name: 'example-org/api'}));
 
     const frameworkStep = currentStep('Choose a framework');
     expect(
@@ -199,15 +215,22 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(
       within(frameworkStep).queryByText('Detected in the repo')
     ).not.toBeInTheDocument();
-    expect(scanRequest).toHaveBeenCalledTimes(1);
+    expect(scanRequest).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Back'}));
+    expect(
+      within(await screen.findByRole('region', {name: 'example-org'})).getByRole(
+        'button',
+        {name: 'example-org/api', pressed: true}
+      )
+    ).toBeInTheDocument();
   });
 
-  it('marks code as skipped when continuing without a repo', async () => {
+  it('marks code as skipped when continuing without it', async () => {
     ProjectsStore.loadInitialData([ProjectFixture()]);
 
     render(<OnboardingChecklistWorkflow />);
 
-    await userEvent.click(await screen.findByRole('radio', {name: /GitHub/}));
     await userEvent.click(
       await screen.findByRole('button', {name: 'Continue without code'})
     );
@@ -219,6 +242,6 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(screen.getByText('Skipped')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Back'}));
-    expect(currentStep('Choose a repository')).toBeInTheDocument();
+    expect(currentStep('Connect code')).toBeInTheDocument();
   });
 });

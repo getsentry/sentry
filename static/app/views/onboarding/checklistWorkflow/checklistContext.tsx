@@ -6,8 +6,7 @@ import type {ChecklistProduct} from './getPlatformProducts';
 import type {RepoSelection} from './useChecklistScmData';
 
 export const CHECKLIST_STEPS = [
-  'scm-provider',
-  'repo',
+  'connect-code',
   'framework',
   'products',
   'install',
@@ -24,21 +23,20 @@ export const CHECKLIST_STAGES = ['connect-code', 'set-up', 'verify'] as const;
 export type ChecklistStageId = (typeof CHECKLIST_STAGES)[number];
 
 const STAGE_OF_STEP: Record<ChecklistStepId, ChecklistStageId> = {
-  'scm-provider': 'connect-code',
-  repo: 'connect-code',
+  'connect-code': 'connect-code',
   framework: 'set-up',
   products: 'set-up',
   install: 'set-up',
 };
 
 /**
- * A null provider or repo means nothing is picked yet, or that the user went on
- * without one. The current step tells the two apart.
+ * A null repo means nothing is picked yet, or that the user went on without
+ * code. The current step tells the two apart. The provider is the repo's
+ * integration's, so it is not stored apart.
  */
 export interface ChecklistSelections {
   platform: PlatformKey | null;
   products: ChecklistProduct[] | null;
-  provider: string | null;
   repo: RepoSelection | null;
 }
 
@@ -48,33 +46,29 @@ export interface ChecklistState {
 }
 
 export type ChecklistAction =
-  | {provider: string | null; type: 'select-provider'}
   | {repo: RepoSelection | null; type: 'select-repo'}
   | {platform: PlatformKey; type: 'select-platform'}
   | {products: ChecklistProduct[]; type: 'submit-products'}
   | {type: 'back'};
 
 export const INITIAL_CHECKLIST_STATE: ChecklistState = {
-  step: 'scm-provider',
-  selections: {provider: null, repo: null, platform: null, products: null},
+  step: 'connect-code',
+  selections: {repo: null, platform: null, products: null},
 };
 
 function isSameRepo(a: RepoSelection | null, b: RepoSelection | null) {
   return a?.integrationId === b?.integrationId && a?.identifier === b?.identifier;
 }
 
-function previousStep({step, selections}: ChecklistState): ChecklistStepId {
-  if (step === 'framework' && selections.provider === null) {
-    return 'scm-provider';
-  }
+function previousStep(step: ChecklistStepId): ChecklistStepId {
   const index = CHECKLIST_STEPS.indexOf(step);
-  return CHECKLIST_STEPS[Math.max(index - 1, 0)] ?? 'scm-provider';
+  return CHECKLIST_STEPS[Math.max(index - 1, 0)] ?? 'connect-code';
 }
 
 /**
  * Each pick moves to the next step. Later picks depend on earlier ones (the
- * repo on the provider, the framework on the repo scan, the products on the
- * framework), so changing a pick clears every pick after it. Picking the same
+ * framework on the repo scan, the products on the framework), so changing a
+ * pick clears every pick after it. Picking the same
  * value again keeps them, so stepping back to look does not lose anything.
  */
 export function checklistReducer(
@@ -83,14 +77,6 @@ export function checklistReducer(
 ): ChecklistState {
   const {selections} = state;
   switch (action.type) {
-    case 'select-provider':
-      return {
-        step: action.provider === null ? 'framework' : 'repo',
-        selections:
-          action.provider === selections.provider
-            ? selections
-            : {provider: action.provider, repo: null, platform: null, products: null},
-      };
     case 'select-repo':
       return {
         step: 'framework',
@@ -109,7 +95,7 @@ export function checklistReducer(
     case 'submit-products':
       return {step: 'install', selections: {...selections, products: action.products}};
     case 'back':
-      return {...state, step: previousStep(state)};
+      return {...state, step: previousStep(state.step)};
     default:
       return state;
   }
@@ -128,7 +114,6 @@ interface ChecklistStepContextValue {
 
 interface ChecklistSelectionsContextValue {
   selectPlatform: (platform: PlatformKey) => void;
-  selectProvider: (provider: string | null) => void;
   selectRepo: (repo: RepoSelection | null) => void;
   selections: ChecklistSelections;
   submitProducts: (products: ChecklistProduct[]) => void;
@@ -165,7 +150,6 @@ export function ChecklistProvider({
   };
   const selectionsValue: ChecklistSelectionsContextValue = {
     selections: state.selections,
-    selectProvider: provider => dispatch({type: 'select-provider', provider}),
     selectRepo: repo => dispatch({type: 'select-repo', repo}),
     selectPlatform: platform => dispatch({type: 'select-platform', platform}),
     submitProducts: products => dispatch({type: 'submit-products', products}),

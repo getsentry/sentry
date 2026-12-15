@@ -1,8 +1,7 @@
+import {ConnectCodeStep} from './steps/connectCodeStep';
 import {FrameworkStep} from './steps/frameworkStep';
 import {InstallStep} from './steps/installStep';
 import {ProductsStep} from './steps/productsStep';
-import {RepoStep} from './steps/repoStep';
-import {ScmProviderStep} from './steps/scmProviderStep';
 import {ChecklistProvider, useChecklistStep} from './checklistContext';
 import {ChecklistDataProvider} from './checklistDataContext';
 import {ChecklistLayout} from './checklistLayout';
@@ -27,10 +26,8 @@ export function OnboardingChecklistWorkflow() {
 function CurrentStep() {
   const {step} = useChecklistStep();
   switch (step) {
-    case 'scm-provider':
-      return <ScmProviderStep />;
-    case 'repo':
-      return <RepoStep />;
+    case 'connect-code':
+      return <ConnectCodeStep />;
     case 'framework':
       return <FrameworkStep />;
     case 'products':

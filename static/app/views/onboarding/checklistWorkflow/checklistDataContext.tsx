@@ -37,10 +37,7 @@ const ChecklistDataContext = createContext<ChecklistData | null>(null);
 export function ChecklistDataProvider({children}: {children: ReactNode}) {
   const {selections} = useChecklistSelections();
   const {projects, initiallyLoaded} = useProjects();
-  const scm = useChecklistScmData({
-    providerKey: selections.provider,
-    selection: selections.repo,
-  });
+  const scm = useChecklistScmData(selections.repo);
 
   const detectedPlatforms =
     scm.selectedScan.status === 'scanned'

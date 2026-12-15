@@ -56,22 +56,14 @@ export type SelectedRepoScan =
       status: 'scanned';
     };
 
-export function useChecklistScmData({
-  providerKey,
-  selection,
-}: {
-  providerKey: string | null;
-  selection: RepoSelection | null;
-}) {
+export function useChecklistScmData(selection: RepoSelection | null) {
   const organization = useOrganization();
   const providers = useScmProviders();
 
-  // A provider can be installed more than once, e.g. for several GitHub orgs.
-  const providerIntegrations = providers.activeIntegrations.filter(
-    integration => integration.provider.key === providerKey
-  );
+  // Every connected account lists its repos on the first screen, so all of
+  // them load up front.
   const integrationRepoResults = useQueries({
-    queries: providerIntegrations.map(integration =>
+    queries: providers.activeIntegrations.map(integration =>
       apiOptions.as<{repos: IntegrationRepository[]}>()(
         '/organizations/$organizationIdOrSlug/integrations/$integrationId/repos/',
         {
@@ -81,7 +73,7 @@ export function useChecklistScmData({
       )
     ),
   });
-  const integrationRepos = providerIntegrations.map(
+  const integrationRepos = providers.activeIntegrations.map(
     (integration, index): IntegrationRepos => {
       const result = integrationRepoResults[index];
       return {
@@ -138,6 +130,7 @@ export function useChecklistScmData({
   return {
     providers,
     integrationRepos,
+    selectedIntegration: selectedEntry?.integration ?? null,
     selectedScan: getSelectedScan({
       selectedRepo,
       canScan,
