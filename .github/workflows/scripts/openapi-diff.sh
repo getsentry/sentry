@@ -30,6 +30,12 @@ set -eu
 repo=${GITHUB_REPOSITORY:-getsentry/sentry}
 artifact=api-schemas
 oasdiff_image=ghcr.io/getsentry/image-mirror-tufin-oasdiff:v1.33.0
+# Where `make build-api-docs` and `make build-rpc-schema` write the schemas, and
+# the names a baseline keeps them under.
+api_spec=tests/apidocs/openapi-derefed.json
+rpc_schema=.artifacts/rpc_method_schema.json
+api_spec_name=${api_spec##*/}
+rpc_schema_name=${rpc_schema##*/}
 # How many master commits before the merge-base to search for an artifact.
 # Every commit that can change the schemas uploads one.
 max_commits=30
@@ -55,18 +61,18 @@ from_build() {
   head=$(git rev-parse HEAD) || return 1
   # the PR's own schemas, which the merge-base's build writes over
   saved=$(mktemp -d) || return 1
-  cp tests/apidocs/openapi-derefed.json .artifacts/rpc_method_schema.json "$saved/" || return 1
+  cp "$api_spec" "$rpc_schema" "$saved/" || return 1
   timeout 300 git fetch --quiet --no-tags --depth=1 origin "$mb" || return 1
   git checkout --quiet --force --detach "$mb" || return 1
   built=0
   if timeout 900 make build-api-docs >&2 && timeout 300 make build-rpc-schema >&2; then
-    cp tests/apidocs/openapi-derefed.json .artifacts/rpc_method_schema.json "$dest/" && built=1
+    cp "$api_spec" "$rpc_schema" "$dest/" && built=1
   fi
   # the jobs after this one upload the PR's schemas, so this can't fall through to the next
   # source with the merge-base still checked out
   git checkout --quiet --force --detach "$head" || exit 1
-  cp "$saved/openapi-derefed.json" tests/apidocs/ || exit 1
-  cp "$saved/rpc_method_schema.json" .artifacts/ || exit 1
+  cp "$saved/$api_spec_name" "$api_spec" || exit 1
+  cp "$saved/$rpc_schema_name" "$rpc_schema" || exit 1
   rm -rf "$saved"
   if [ "$built" != 1 ]; then
     echo "The merge-base $mb didn't build." >&2
@@ -104,7 +110,7 @@ from_artifact() {
       unzip -o -q "$zip" -d "$dest/artifact" || return 1
       # The files keep their repository paths, which differ between versions
       # of the openapi workflow, so look them up by name.
-      for name in openapi-derefed.json rpc_method_schema.json; do
+      for name in "$api_spec_name" "$rpc_schema_name"; do
         file=$(find "$dest/artifact" -type f -name "$name") || return 1
         if [ -z "$file" ]; then
           echo "The $artifact artifact for $sha has no $name." >&2
@@ -131,7 +137,7 @@ from_release() {
     return 1
   fi
   timeout 300 gh release download "$tag" --repo "$repo" --dir "$dest" --clobber \
-    --pattern openapi-derefed.json --pattern rpc_method_schema.json || return 1
+    --pattern "$api_spec_name" --pattern "$rpc_schema_name" || return 1
   printf 'the %s release, which can be newer than the merge-base\n' "$tag" > "$dest/source.txt"
   printf 'release\n' > "$dest/kind"
 }
