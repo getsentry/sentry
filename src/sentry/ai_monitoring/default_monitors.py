@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -22,6 +23,13 @@ from sentry.seer.anomaly_detection.types import (
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import QuerySubscription, SnubaQuery, SnubaQueryEventType
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
+from sentry.viewer_context import (
+    Actor,
+    ActorType,
+    ViewerContext,
+    get_viewer_context,
+    viewer_context_scope,
+)
 from sentry.workflow_engine.models import (
     DataCondition,
     DataConditionGroup,
@@ -162,8 +170,19 @@ def ensure_default_agent_detectors(
         duration=120,
         name="ai_monitoring_default_agent_detectors",
     )
+    # Seer requests need a viewer context. Tasks started from ingestion have none.
+    scope: contextlib.AbstractContextManager[None] = contextlib.nullcontext()
+    if get_viewer_context() is None:
+        scope = viewer_context_scope(
+            ViewerContext(
+                actor=Actor(type=ActorType.SYSTEM),
+                organization_id=project.organization_id,
+                project_id=project.id,
+            )
+        )
+
     created: list[Detector] = []
-    with lock.blocking_acquire(initial_delay=0.1, timeout=10):
+    with scope, lock.blocking_acquire(initial_delay=0.1, timeout=10):
         existing = _existing_span_queries(project)
         for monitor in monitors:
             if (monitor.query, monitor.aggregate) in existing:

@@ -16,6 +16,7 @@ from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import QuerySubscription, SnubaQueryEventType
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.viewer_context import ActorType, ViewerContext, get_viewer_context
 from sentry.workflow_engine.models import DataSource, Detector
 from sentry.workflow_engine.models.data_condition import Condition, DataCondition
 from sentry.workflow_engine.types import DetectorPriorityLevel, DetectorType
@@ -131,6 +132,19 @@ class EnsureDefaultAgentDetectorsTest(TestCase):
         ]
         assert len(_agent_detectors(project)) == 2
         assert DataSource.objects.filter(detectors__project=project).count() == 2
+
+    def test_sends_to_seer_as_system_without_viewer_context(self) -> None:
+        project = self.create_project()
+        seen: list[ViewerContext | None] = []
+
+        with mock.patch(SEND_TO_SEER, side_effect=lambda _: seen.append(get_viewer_context())):
+            ensure_default_agent_detectors(project, DEFAULT_AGENT_MONITORS[:1])
+
+        [viewer_context] = seen
+        assert viewer_context is not None
+        assert viewer_context.actor is not None
+        assert viewer_context.actor.type == ActorType.SYSTEM
+        assert viewer_context.organization_id == project.organization_id
 
 
 class CreateDefaultAgentMonitorsTaskTest(TestCase):
