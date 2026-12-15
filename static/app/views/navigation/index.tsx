@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useSyncExternalStore} from 'react';
-import {matchPath} from 'react-router';
+import {useLocation, matchPath} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
@@ -12,7 +12,6 @@ import {HoverOverlayGroupProvider} from '@sentry/scraps/useHoverOverlay';
 import {CommandPaletteSlot} from 'sentry/components/commandPalette/ui/commandPaletteSlot';
 import {CommandPaletteHotkeys} from 'sentry/components/commandPalette/ui/commandPaletteStateContext';
 import {t} from 'sentry/locale';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useCaptureReturnPath} from 'sentry/utils/useReturnPath';
 import {removeStorageValue} from 'sentry/utils/useSessionStorage';

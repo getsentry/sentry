@@ -1,4 +1,5 @@
 import {useEffect, useRef} from 'react';
+import {useLocation} from 'react-router';
 import {useMutation, useQuery} from '@tanstack/react-query';
 
 import {Container} from '@sentry/scraps/layout';
@@ -11,7 +12,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
-import {useLocation} from 'sentry/utils/useLocation';
+import {parse} from 'sentry/utils/url/qs';
 import {useParams} from 'sentry/utils/useParams';
 
 import {SetupWizard} from './index';
@@ -19,7 +20,8 @@ import type {WizardSession} from './types';
 import {WizardError} from './wizardError';
 
 function WizardSessionContent({hash}: {hash: string}) {
-  const {query} = useLocation();
+  const {search} = useLocation();
+  const query = parse(search);
   const session = useQuery({
     ...apiOptions.as<WizardSession>()('/wizard/$wizardHash/session/', {
       path: {wizardHash: hash},

@@ -1,4 +1,5 @@
 import {useMemo} from 'react';
+import {useLocation} from 'react-router';
 import {SentryGlobalSearch} from '@sentry-internal/global-search';
 import {IconAdd} from '@sentry/icons/add';
 import {IconAllProjects} from '@sentry/icons/allProjects';
@@ -66,7 +67,6 @@ import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useUserOptionsMutationOptions} from 'sentry/utils/useMutateUserOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';

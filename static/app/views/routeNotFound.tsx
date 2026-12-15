@@ -1,4 +1,5 @@
 import {useLayoutEffect} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import * as Sentry from '@sentry/react';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -6,8 +7,6 @@ import {Stack} from '@sentry/scraps/layout';
 import {NotFound} from 'sentry/components/errors/notFound';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {useLastKnownRoute} from './lastKnownRouteContextProvider';
 

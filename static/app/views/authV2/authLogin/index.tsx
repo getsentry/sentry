@@ -1,7 +1,9 @@
 import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import {useQuery} from '@tanstack/react-query';
 import {AnimatePresence, motion} from 'motion/react';
+import {useQueryState} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -15,8 +17,7 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {MarkedText} from 'sentry/utils/marked/markedText';
 import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {useParams} from 'sentry/utils/useParams';
 import {AuthCritter} from 'sentry/views/authV2/authCritter';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
@@ -35,8 +36,7 @@ export default function AuthLogin() {
   const theme = useTheme();
   const {orgSlug} = useParams<{orgSlug?: string}>();
   const location = useLocation();
-  const requestedNextUri =
-    typeof location.query.next === 'string' ? location.query.next : undefined;
+  const [requestedNextUri] = useQueryState('next', parseAsSingleScalar);
   const hasStartedAnalyticsSession = useRef(false);
 
   const {
@@ -142,7 +142,7 @@ export default function AuthLogin() {
   const demoLogin = useDemoLogin({
     authOrganization,
     enabled: Boolean(loginConfig && !pendingMfaMethods),
-    nextUri: requestedNextUri,
+    nextUri: requestedNextUri ?? undefined,
     onAuthResult: handleAuthResult,
   });
   const accountAuthConfig = focusedOrgAuth ? undefined : loginConfig;

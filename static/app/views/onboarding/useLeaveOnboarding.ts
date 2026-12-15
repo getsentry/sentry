@@ -1,10 +1,9 @@
 import {useCallback} from 'react';
-import type {LocationDescriptor} from 'history';
+import {useNavigate, type To} from 'react-router';
 
 import {useOnboardingContext} from 'sentry/components/onboarding/onboardingContext';
 import {useOnboardingSidebar} from 'sentry/components/onboarding/useOnboardingSidebar';
 import type {QuickStartEventParameters} from 'sentry/utils/analytics/quickStartAnalyticsEvents';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 type SidebarSource = QuickStartEventParameters['quick_start.opened']['source'];
 
@@ -18,7 +17,7 @@ export function useLeaveOnboarding() {
   const {activateSidebar} = useOnboardingSidebar();
 
   return useCallback(
-    ({to, sidebarSource}: {sidebarSource: SidebarSource; to: LocationDescriptor}) => {
+    ({to, sidebarSource}: {sidebarSource: SidebarSource; to: To}) => {
       // Clear the staged session so the next onboarding visit starts fresh.
       discardOnboardingSession();
       activateSidebar({userClicked: false, source: sidebarSource});

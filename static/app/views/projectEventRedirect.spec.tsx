@@ -58,6 +58,7 @@ describe('ProjectEventRedirect', () => {
       organization,
       initialRouterConfig: {
         location: {
+          query: {project: ['1', '2'], statsPeriod: '14d'},
           pathname: `/organizations/${organization.slug}/projects/my-project/events/event-id/`,
         },
         route: '/organizations/:orgId/projects/:projectId/events/:eventId/',
@@ -66,9 +67,17 @@ describe('ProjectEventRedirect', () => {
 
     await waitFor(() => {
       expect(router.location).toEqual(
-        expect.objectContaining({pathname: expect.stringContaining('/trace/trace-123/')})
+        expect.objectContaining({
+          pathname: expect.stringContaining('/trace/trace-123/'),
+          query: expect.objectContaining({
+            eventId: 'abc123',
+            project: ['1', '2'],
+            statsPeriod: '14d',
+          }),
+        })
       );
     });
+    expect(router.historyAction).toBe('REPLACE');
   });
 
   it('shows NotFound for 404 errors', async () => {

@@ -1,12 +1,12 @@
 import {Fragment, useEffect, useRef} from 'react';
 import {createPortal} from 'react-dom';
+import type {To} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {FocusScope, useFocusRing} from '@react-aria/focus';
 import {useHover} from '@react-aria/interactions';
 import {mergeProps, mergeRefs} from '@react-aria/utils';
 import {IconDefaultsProvider} from '@sentry/icons/useIconDefaults';
-import type {LocationDescriptor} from 'history';
 import {motion} from 'motion/react';
 
 import type {ButtonBarProps, ButtonProps} from '@sentry/scraps/button';
@@ -610,7 +610,7 @@ function ScrollableOverlay(props: OverlayProps) {
 }
 
 export function isPrimaryNavigationLinkActive(
-  to: LocationDescriptor | string,
+  to: To,
   pathname: string,
   options: {end?: boolean} = {end: false}
 ): boolean {

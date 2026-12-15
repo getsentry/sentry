@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useEffectEvent} from 'react';
-import {useBlocker} from 'react-router';
+import {useNavigate, useBlocker} from 'react-router';
 import {IconChevron} from '@sentry/icons/chevron';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -16,7 +16,6 @@ import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {isFromProjectCreation} from './gettingStartedLocationState';
