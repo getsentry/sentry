@@ -305,7 +305,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         return execution
 
     @with_feature("organizations:investigations")
-    @patch("sentry.investigations.services.automation.start_workflow_run")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
     def test_prompt_requires_access_to_all_selected_projects(self, start: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
         self.set_action({"prompt": "Summarize recent errors."})
@@ -319,7 +319,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         start.assert_not_called()
 
     @with_feature("organizations:investigations")
-    @patch("sentry.investigations.services.automation.start_workflow_run")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
     def test_empty_project_selection_cannot_become_org_wide(self, start: MagicMock) -> None:
         self.set_action({"prompt": "Summarize recent errors."})
         self.set_prompt_service_account(all_projects=True)
@@ -332,7 +332,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert not SeerWorkflowOutputLink.objects.exists()
         start.assert_not_called()
 
-    @patch("sentry.investigations.services.automation.start_workflow_run")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
     def test_prompt_does_not_start_without_service_account(self, start: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
         self.set_action({"prompt": "Summarize recent errors."})
@@ -344,7 +344,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         start.assert_not_called()
 
     @with_feature("organizations:investigations")
-    @patch("sentry.investigations.services.automation.start_workflow_run")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
     def test_prompt_rejected_by_seer_leaves_no_notebook(self, start: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
         self.set_action({"prompt": "Summarize recent errors."})
@@ -359,7 +359,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert not SeerWorkflowOutputLink.objects.exists()
 
     @with_feature("organizations:investigations")
-    @patch("sentry.investigations.services.automation.start_workflow_run")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
     def test_prompt_start_retries_into_the_same_notebook(self, start: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
         self.set_action({"prompt": "Summarize recent errors."})
@@ -386,7 +386,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @with_feature("organizations:investigations")
     @patch("sentry.seer.workflows.scheduled.current_task")
-    @patch("sentry.investigations.services.automation.start_workflow_run")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
     def test_prompt_fails_once_seer_retries_run_out(
         self, start: MagicMock, task: MagicMock
     ) -> None:

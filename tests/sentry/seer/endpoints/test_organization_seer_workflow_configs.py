@@ -1772,7 +1772,7 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         assert post.call_args.kwargs["auth"].entity_id == account.id
 
     @with_feature("organizations:investigations")
-    @patch("sentry.investigations.services.automation.start_workflow_run")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
     def test_manual_run_uses_the_saved_prompt(self, post: MagicMock) -> None:
         prompt = "Summarize the latest release."
         with self.workflow.update_config() as update:

@@ -44,11 +44,6 @@ from sentry.cadence.api import (
 )
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import RpcRemoteException
-from sentry.investigations.services.automation import (
-    create_automation_investigation,
-    discard_unstarted_automation_investigation,
-    start_automation_prompt_workflow,
-)
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.notebooks.models import Notebook
@@ -78,6 +73,11 @@ from sentry.seer.workflows.base import (
     WorkflowUpdateError,
     lock_config,
     validate_project_ids,
+)
+from sentry.seer.workflows.prompt import (
+    create_automation_investigation,
+    discard_unstarted_automation_investigation,
+    start_automation_prompt_workflow,
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink

@@ -90,7 +90,7 @@ def start_automation_prompt_workflow(*, notebook: Notebook, prompt: str, request
         raise SeerApiError("Seer could not start the automation prompt.", response.status_code)
     if response.status_code >= 400:
         logger.warning(
-            "investigations.automation_prompt.rejected",
+            "scheduled_automation.prompt.rejected",
             extra={
                 "notebook_id": notebook.id,
                 "status": response.status_code,
