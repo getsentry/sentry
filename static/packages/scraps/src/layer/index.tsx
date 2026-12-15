@@ -1,1 +1,1 @@
-export {Layer, type LayerProps} from './layer';
+export {Layer, useLayerElevation, type LayerElevation, type LayerProps} from './layer';

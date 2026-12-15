@@ -1,6 +1,7 @@
 import type * as React from 'react';
 import styled from '@emotion/styled';
 
+import {useLayerElevation} from '@sentry/scraps/layer';
 import {
   Container,
   type ContainerElement,
@@ -50,7 +51,8 @@ export type SurfaceProps<T extends ContainerElement = 'div'> =
  *   - `primary` | `secondary` | `tertiary`: Flat surfaces with no elevation
  *   - `overlay`: Elevated surface with shadow (e.g., modals, popovers, dropdowns)
  *
- * @param elevation - Shadow depth for overlay variant only. Defaults to `low` for overlays.
+ * @param elevation - Shadow depth for overlay variant only. Defaults to the elevation of
+ *   the nearest elevated `Layer`, then `low`.
  *   - `low`: Subtle shadow for slightly elevated content (default)
  *   - `medium`: Raised shadow for interactive overlays
  *   - `high`: Prominent shadow for modals and dialogs
@@ -81,7 +83,7 @@ function isRenderFunction(
   return typeof props.children === 'function';
 }
 
-export const Surface = styled(
+const StyledSurface = styled(
   <T extends ContainerElement = 'div'>(
     props: (
       | SurfaceProps<T>
@@ -131,3 +133,16 @@ export const Surface = styled(
     | FlatSurfacePropsWithRenderFunction
     | OverlaySurfacePropsWithRenderFunction
 ) => React.ReactElement;
+
+export function Surface<T extends ContainerElement = 'div'>(
+  props:
+    | SurfaceProps<T>
+    | FlatSurfacePropsWithRenderFunction
+    | OverlaySurfacePropsWithRenderFunction
+) {
+  const layerElevation = useLayerElevation();
+  if (props.variant !== 'overlay' || props.elevation || !layerElevation) {
+    return <StyledSurface {...props} />;
+  }
+  return <StyledSurface {...props} elevation={layerElevation} />;
+}

@@ -1,24 +1,31 @@
 import type * as React from 'react';
+import styled from '@emotion/styled';
 
 import {openStackingPage} from 'sentry-test/snapshots/stacking';
 
-import {Layer} from '@sentry/scraps/layer';
+import {Layer, type LayerElevation} from '@sentry/scraps/layer';
+import {Surface as ScrapsSurface} from '@sentry/scraps/layout';
 
 const MAX_Z_INDEX = 2147483647;
+
+const StickyHeader = styled('div')`
+  position: sticky;
+  top: 0;
+`;
 
 const fill: React.CSSProperties = {position: 'absolute', inset: 0};
 
 function Surface({
   name,
-  raised,
+  elevation,
   children,
 }: {
   name: string;
   children?: React.ReactNode;
-  raised?: boolean;
+  elevation?: LayerElevation;
 }) {
   return (
-    <Layer raised={raised}>
+    <Layer elevation={elevation}>
       {props => (
         <div {...props} data-stack={name} style={fill}>
           {children}
@@ -86,11 +93,11 @@ describe('Layer stacking', () => {
     expect(order).toEqual(['nav', 'legacy', 'content']);
   });
 
-  it('raises a Layer above its siblings but not above its parent’s siblings', async () => {
+  it('elevates a Layer above its siblings but not above its parent’s siblings', async () => {
     const order = await stackingOrder(
       <Root>
         <Surface name="page">
-          <Surface name="header" raised />
+          <Surface name="header" elevation="low" />
           <Surface name="row" />
         </Surface>
         <Surface name="drawer" />
@@ -98,6 +105,90 @@ describe('Layer stacking', () => {
     );
 
     expect(order).toEqual(['drawer', 'header', 'row', 'page']);
+  });
+
+  it('orders elevated siblings by elevation, whatever their DOM order', async () => {
+    const order = await stackingOrder(
+      <Root>
+        <Surface name="page">
+          <Surface name="popover" elevation="high" />
+          <Surface name="card" elevation="low" />
+          <Surface name="row" />
+        </Surface>
+      </Root>
+    );
+
+    expect(order).toEqual(['popover', 'card', 'row', 'page']);
+  });
+
+  it('positions an elevated Layer that has no position of its own', async () => {
+    const order = await stackingOrder(
+      <Root>
+        <Layer>
+          {props => (
+            <div {...props} data-stack="page" style={fill}>
+              <Layer elevation="low">
+                {elevatedProps => (
+                  <div {...elevatedProps} data-stack="header" style={{height: 100}} />
+                )}
+              </Layer>
+              <div data-stack="row" style={{...fill, top: 0, height: 100}} />
+            </div>
+          )}
+        </Layer>
+      </Root>
+    );
+
+    expect(order).toEqual(['header', 'row', 'page']);
+  });
+
+  it('keeps the position an elevated element sets itself', async () => {
+    const {page, close} = await openStackingPage(
+      <Root>
+        <Layer elevation="low">
+          {props => <StickyHeader {...props} data-stack="header" />}
+        </Layer>
+      </Root>
+    );
+    try {
+      const position = await page
+        .locator('[data-stack="header"]')
+        .evaluate(el => getComputedStyle(el).position);
+      expect(position).toBe('sticky');
+    } finally {
+      await close();
+    }
+  });
+
+  it('sets the shadow of overlay Surfaces inside an elevated Layer', async () => {
+    const {page, close} = await openStackingPage(
+      <Layer elevation="high">
+        <Layer>
+          <ScrapsSurface variant="overlay" data-stack="inherited">
+            Inherited
+          </ScrapsSurface>
+        </Layer>
+        <ScrapsSurface variant="overlay" elevation="high" data-stack="high">
+          High
+        </ScrapsSurface>
+        <ScrapsSurface variant="overlay" elevation="low" data-stack="low">
+          Low
+        </ScrapsSurface>
+      </Layer>
+    );
+    try {
+      const shadowOf = (name: string) =>
+        page
+          .locator(`[data-stack="${name}"]`)
+          .evaluate(el => getComputedStyle(el).boxShadow);
+      const [inherited, high, low] = await Promise.all(
+        ['inherited', 'high', 'low'].map(shadowOf)
+      );
+      expect(inherited).toBe(high);
+      expect(low).not.toBe(high);
+    } finally {
+      await close();
+    }
   });
 
   it('paints the top layer above every Layer', async () => {

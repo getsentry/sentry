@@ -18,18 +18,22 @@ describe('Layer', () => {
     expect(screen.getByRole('main')).toHaveStyle({isolation: 'isolate'});
   });
 
-  it('raises above its siblings', () => {
+  it.each([
+    ['low', '1'],
+    ['medium', '2'],
+    ['high', '3'],
+  ] as const)('orders a %s elevation above lower siblings', (elevation, zIndex) => {
     render(
-      <Layer raised data-test-id="layer">
+      <Layer elevation={elevation} data-test-id="layer">
         Content
       </Layer>
     );
 
-    expect(screen.getByTestId('layer')).toHaveStyle({isolation: 'isolate', zIndex: '1'});
+    expect(screen.getByTestId('layer')).toHaveStyle({isolation: 'isolate', zIndex});
   });
 
   it('applies to a rendered element without a wrapper', () => {
-    render(<Layer raised>{props => <header {...props}>Header</header>}</Layer>);
+    render(<Layer elevation="low">{props => <header {...props}>Header</header>}</Layer>);
 
     expect(screen.getByRole('banner')).toHaveStyle({isolation: 'isolate', zIndex: '1'});
   });

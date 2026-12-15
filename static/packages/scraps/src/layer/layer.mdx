@@ -23,16 +23,18 @@ A `<Layer>` creates a stacking context with `isolation: isolate`. Nothing inside
 
 A Layer also contains any legacy `z-index` inside it, so wrapping a region in a Layer stops it from fighting the rest of the page.
 
-## Raised
+## Elevation
 
-Use `raised` to paint a child above its siblings within the same Layer, for example a sticky header above the rows that scroll under it. It never lifts the child above a sibling of its parent Layer. The element must be positioned or be a flex or grid item.
+Use `elevation` to paint a child above its siblings within the same Layer, for example a sticky header above the rows that scroll under it. `low`, `medium`, and `high` stack in that order. Elevation never lifts a child above a sibling of its parent Layer. It sets `position: relative` in a cascade layer, so any `position` the element sets itself, such as `sticky`, wins.
 
 ```jsx
 <Layer>
-  <Layer raised>{props => <StickyHeader {...props} />}</Layer>
+  <Layer elevation="low">{props => <StickyHeader {...props} />}</Layer>
   <Rows />
 </Layer>
 ```
+
+Overlay Surfaces take their shadow from the nearest elevated Layer, so a Surface inside `<Layer elevation="high">` gets the high shadow without an `elevation` prop of its own.
 
 The render prop applies the Layer to an element you render, without a wrapper element.
 
