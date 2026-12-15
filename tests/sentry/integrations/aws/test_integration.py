@@ -32,12 +32,15 @@ from sentry.testutils.cases import APITestCase, IntegrationTestCase, TestCase
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 
+PRINCIPAL_ARN = "arn:aws:iam::987654321098:role/SeerWorkload"
+
 
 @control_silo_test
+@override_settings(AWS_SEER_PRINCIPAL_ARN=PRINCIPAL_ARN)
 class AwsApiPipelineTest(APITestCase):
     method = "post"
     role_arn = "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer"
-    principal_arn = "arn:aws:iam::987654321098:role/SeerWorkload"
+    principal_arn = PRINCIPAL_ARN
 
     @property
     def endpoint(self) -> str:
@@ -46,7 +49,6 @@ class AwsApiPipelineTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()
         self.login_as(self.user)
-        self.enterContext(self.options({"aws-seer.principal-arn": self.principal_arn}))
         self.enterContext(self.feature("organizations:integrations-aws"))
 
     def _step(
@@ -116,7 +118,7 @@ class AwsApiPipelineTest(APITestCase):
         return response.data["verificationReceipt"]
 
     def test_unconfigured_cell_returns_actionable_error(self) -> None:
-        with self.options({"aws-seer.principal-arn": ""}):
+        with override_settings(AWS_SEER_PRINCIPAL_ARN=""):
             assert self._initialize(status_code=404)["detail"] == AWS_NOT_CONFIGURED_MESSAGE
 
     def test_setup_external_id_is_stable_and_server_generated(self) -> None:
@@ -214,7 +216,7 @@ class AwsApiPipelineTest(APITestCase):
         self._submit_role()
         receipt = self._verification_receipt(self.role_arn)
         replacement = "arn:aws:iam::987654321098:role/ReplacementWorkload"
-        with self.options({"aws-seer.principal-arn": replacement}):
+        with override_settings(AWS_SEER_PRINCIPAL_ARN=replacement):
             error = self._step(status_code=400, verificationReceipt=receipt)
             assert "workload role changed" in error["data"]["detail"]
             assert not Integration.objects.filter(provider="aws").exists()

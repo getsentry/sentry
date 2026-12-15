@@ -293,7 +293,7 @@ export function UserDetails() {
           name: 'Suspend Account',
           help: 'Prevent this user from logging in. Account and data are preserved.',
           visible: user.isActive && !user.isSuspended,
-          confirmModalOpts: {priority: 'danger', confirmText: 'Suspend Account'},
+          confirmModalOpts: {variant: 'danger', confirmText: 'Suspend Account'},
           onAction: params => suspendMutation.mutate({...params, action: 'suspend'}),
         },
         {

@@ -11,19 +11,18 @@ from django.core.cache import cache
 from django.urls import reverse
 
 from sentry.constants import ObjectStatus
-from sentry.integrations.jira.forge.client import CONNECT_CLIENT_KEY_PROPERTY
-from sentry.integrations.jira.forge.invocation_token import (
+from sentry.integrations.atlassian_forge.installation import (
+    FORGE_SYSTEM_TOKEN_MIN_TTL,
+    FORGE_UNINSTALLED_AT_KEY,
+    uninstalled_cache_key,
+)
+from sentry.integrations.atlassian_forge.invocation_token import (
     ForgeInvocation,
     ForgeInvocationTokenError,
     ForgeSigningKeysUnavailableError,
 )
-from sentry.integrations.jira.tasks import (
-    FORGE_SYSTEM_TOKEN_MIN_TTL,
-    FORGE_UNINSTALLED_AT_KEY,
-    _uninstalled_cache_key,
-    record_forge_uninstall,
-    sync_forge_installation,
-)
+from sentry.integrations.jira.forge.client import CONNECT_CLIENT_KEY_PROPERTY
+from sentry.integrations.jira.tasks import record_forge_uninstall, sync_forge_installation
 from sentry.integrations.models.integration import Integration
 from sentry.shared_integrations.exceptions import ApiError
 from sentry.testutils.cases import APITestCase, TestCase
@@ -56,7 +55,7 @@ def _invocation(**overrides: str | None) -> ForgeInvocation:
 
 @control_silo_test
 @patch("sentry.integrations.jira.webhooks.forge_installation.sync_forge_installation")
-@patch("sentry.integrations.jira.forge.invocation_token.verify_forge_invocation_token")
+@patch("sentry.integrations.atlassian_forge.invocation_token.verify_forge_invocation_token")
 class JiraForgeInstallationWebhookTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -76,12 +75,12 @@ class JiraForgeInstallationWebhookTest(APITestCase):
             response = self.client.post(self.url, headers=self.headers)
 
         assert response.status_code == 202
-        mock_verify.assert_called_once_with("fit")
+        mock_verify.assert_called_once_with("fit", app_ids=[])
         kwargs = mock_task.delay.call_args.kwargs
         assert SYSTEM_TOKEN not in kwargs["encrypted_payload"]
         with (
             patch(
-                "sentry.integrations.jira.tasks.FernetKeyStore.get_fernet_for_key_id",
+                "sentry.integrations.atlassian_forge.installation.FernetKeyStore.get_fernet_for_key_id",
                 return_value=fernet,
             ),
             patch(
@@ -175,7 +174,7 @@ class SyncForgeInstallationTest(TestCase):
             "system_token_expires_at": system_token_expires_at,
         }
         with patch(
-            "sentry.integrations.jira.tasks.FernetKeyStore.get_fernet_for_key_id",
+            "sentry.integrations.atlassian_forge.installation.FernetKeyStore.get_fernet_for_key_id",
             return_value=self.fernet,
         ):
             sync_forge_installation("key", self.fernet.encrypt(orjson.dumps(payload)).decode())
@@ -276,7 +275,7 @@ class SyncForgeInstallationTest(TestCase):
         # A sync for the uninstalled installation that was already queued is ignored, even
         # once the cache entry is gone: its token arrived before the uninstall.
         self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 30)
-        cache_key = _uninstalled_cache_key(INSTALLATION_ID)
+        cache_key = uninstalled_cache_key("jira", INSTALLATION_ID)
         uninstalled_at = cache.get(cache_key)
         cache.delete(cache_key)
         self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 30)
@@ -327,7 +326,7 @@ class SyncForgeInstallationTest(TestCase):
 
     @responses.activate
     @override_options({"jira.forge.native-app-ids": [APP_ID]})
-    @patch("sentry.integrations.jira.tasks.metrics")
+    @patch("sentry.integrations.atlassian_forge.installation.metrics")
     def test_records_the_interval_between_refreshes(self, mock_metrics: MagicMock) -> None:
         responses.get(
             self.server_info_url,
@@ -352,7 +351,7 @@ class SyncForgeInstallationTest(TestCase):
         )
 
     @responses.activate
-    @patch("sentry.integrations.jira.tasks.metrics")
+    @patch("sentry.integrations.atlassian_forge.installation.metrics")
     def test_tags_refreshes_of_connect_integrations(self, mock_metrics: MagicMock) -> None:
         self.create_integration(
             organization=self.organization,

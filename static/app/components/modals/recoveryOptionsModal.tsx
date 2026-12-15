@@ -1,10 +1,10 @@
 import {Fragment, useState} from 'react';
-import {css, useTheme} from '@emotion/react';
 import {useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -22,7 +22,6 @@ export function RecoveryOptionsModal({
   Header,
   Footer,
 }: Props) {
-  const theme = useTheme();
   const {
     isPending,
     isError,
@@ -67,7 +66,9 @@ export function RecoveryOptionsModal({
 
   return (
     <Fragment>
-      <Header closeButton>{t('Two-Factor Authentication Enabled')}</Header>
+      <Header closeButton>
+        <Heading as="h4">{t('Two-Factor Authentication Enabled')}</Heading>
+      </Header>
 
       <Body>
         <TextBlock>
@@ -107,9 +108,6 @@ export function RecoveryOptionsModal({
             variant="primary"
             onClick={closeModal}
             to={`/settings/account/security/mfa/${sms.id}/enroll/`}
-            css={css`
-              margin-left: ${theme.space.md};
-            `}
             autoFocus
           >
             {t('Add a Phone Number')}

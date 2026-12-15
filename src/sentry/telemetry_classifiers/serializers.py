@@ -203,18 +203,20 @@ class TelemetryClassifierRequestSerializer(CamelSnakeSerializer[TelemetryClassif
 
 
 class TelemetryClassifierUpdateRequestSerializer(CamelSnakeSerializer[TelemetryClassifier]):
-    status = serializers.ChoiceField(choices=TelemetryClassifierStatus.choices)
+    name = serializers.CharField(max_length=256, required=False)
+    status = serializers.ChoiceField(choices=TelemetryClassifierStatus.choices, required=False)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        # TODO: Allow editing the classifier definition, not just enabling or disabling it.
-        if self.initial_data.keys() - {"status"}:
-            raise serializers.ValidationError("Only status can be updated.")
+        # TODO: Allow editing the classifier definition, not just its name and status.
+        if self.initial_data.keys() - {"name", "status"}:
+            raise serializers.ValidationError("Only name and status can be updated.")
 
         return attrs
 
     def update(
         self, instance: TelemetryClassifier, validated_data: dict[str, Any]
     ) -> TelemetryClassifier:
-        instance.status = validated_data["status"]
+        instance.name = validated_data.get("name", instance.name)
+        instance.status = validated_data.get("status", instance.status)
         instance.save()
         return instance

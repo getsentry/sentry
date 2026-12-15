@@ -3,10 +3,10 @@ import {IconAdd} from '@sentry/icons/add';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import {type ModalRenderProps} from '@sentry/scraps/modal';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';
@@ -163,7 +163,7 @@ function CreateApplicationModal({
       }}
     >
       <Header closeButton>
-        <h4>{t('Create New Application')}</h4>
+        <Heading as="h4">{t('Create New Application')}</Heading>
       </Header>
       <Body>
         <p>
@@ -194,12 +194,10 @@ function CreateApplicationModal({
         />
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="sm">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button variant="primary" type="submit">
-            {t('Create Application')}
-          </Button>
-        </Grid>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button variant="primary" type="submit">
+          {t('Create Application')}
+        </Button>
       </Footer>
     </form>
   );

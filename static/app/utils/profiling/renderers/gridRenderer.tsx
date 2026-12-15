@@ -15,7 +15,7 @@ export function getIntervalTimeAtX(logicalSpaceToConfigView: mat3, x: number): n
   return Math.round(vector * 10) / 10;
 }
 
-class GridRenderer {
+export class GridRenderer {
   canvas: HTMLCanvasElement;
   context: CanvasRenderingContext2D;
   theme: FlamegraphTheme;
@@ -109,5 +109,3 @@ class GridRenderer {
     }
   }
 }
-
-export {GridRenderer};

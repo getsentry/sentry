@@ -41,9 +41,6 @@
   "components/selectableContainer.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/toggleConsolePlatformsModal.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/users/userEmailLog.tsx": {"@sentry/scraps/no-manual-table": {"count": 9}},
   "components/users/userEmails.tsx": {"@sentry/scraps/no-manual-table": {"count": 4}},
   "components/users/userOverview.tsx": {"@sentry/scraps/no-raw-values": {"count": 2}},

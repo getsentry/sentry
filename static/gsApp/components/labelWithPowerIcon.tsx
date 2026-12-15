@@ -37,30 +37,16 @@ type Props = {children: React.ReactNode; id?: string};
 
 export function LabelWithPowerIcon({children, id}: Props) {
   const subscription = useSubscription();
+  const config = POWER_FEATURE_CONFIG.find(c => c.id === id);
 
-  if (!subscription) {
-    return null;
-  }
-
-  // Must return React Elements
-  // @see https://github.com/DefinitelyTyped/DefinitelyTyped/issues/20544
-
-  if (id === undefined) {
+  // Render the label right away while the subscription loads, so navigation
+  // labels don't pop in after the rest of the sidebar. The power icon follows.
+  if (!config || !subscription?.plan || subscription.planDetails?.isEnterprise) {
     return children;
   }
 
-  const config = POWER_FEATURE_CONFIG.find(c => c.id === id)!;
-
-  if (config === undefined) {
-    return children as React.ReactElement;
-  }
-
-  if (!subscription.plan || subscription.planDetails?.isEnterprise) {
-    return children as React.ReactElement;
-  }
-
   const {partial, features} = config;
-  const leftAligned = TABLE_ITEMS.includes(id);
+  const leftAligned = TABLE_ITEMS.includes(config.id);
 
   const renderDisabled = () => (
     <StyledLabel leftAligned={leftAligned}>
@@ -68,7 +54,7 @@ export function LabelWithPowerIcon({children, id}: Props) {
       <ClassNames>
         {({css}) => (
           <PowerFeatureHovercard
-            {...{id, partial, features}}
+            {...{id: config.id, partial, features}}
             containerClassName={css`
               display: flex;
               align-items: center;

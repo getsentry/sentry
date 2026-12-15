@@ -11,11 +11,9 @@ from django.http.response import HttpResponseBase
 from sentry import options
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.outbox.category import WebhookProviderIdentifier
+from sentry.integrations.atlassian_forge.invocation_token import ForgeRequestError
 from sentry.integrations.jira.endpoints import JiraDescriptorEndpoint, JiraSearchEndpoint
-from sentry.integrations.jira.forge.invocation_token import (
-    ForgeRequestError,
-    authenticate_forge_request,
-)
+from sentry.integrations.jira.forge.invocation_token import authenticate_forge_request
 from sentry.integrations.jira.views import (
     JiraConfigureRedirectView,
     JiraSentryInstallationView,

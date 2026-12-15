@@ -5,10 +5,10 @@ import {IconChevron} from '@sentry/icons/chevron';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {Container, Flex, Grid} from '@sentry/scraps/layout';
+import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Table} from '@sentry/scraps/table';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -223,7 +223,7 @@ export function AllocationForm({
     <div data-test-id="spend-allocation-form">
       <Header>
         <Flex justify="between">
-          <Text size="xl">
+          <Heading as="h4">
             {tct('Allocate [category] by [displayType]', {
               category: getPlanCategoryName({
                 plan: subscription.planDetails,
@@ -232,7 +232,7 @@ export function AllocationForm({
               }),
               displayType: showPrice ? t('Spend') : t('Volume'),
             })}
-          </Text>
+          </Heading>
           <Tooltip
             title={
               <div>
@@ -360,7 +360,7 @@ export function AllocationForm({
           </form>
         </Container>
       </Container>
-      <Container marginTop="xl">
+      <Stack marginTop="xl" gap="xl">
         <Table
           header={
             <Table.HeaderRow>
@@ -470,54 +470,50 @@ export function AllocationForm({
             </Table.RowCell>
           </Table.Row>
         </Table>
-      </Container>
+        {((exhaustedEvents && !overBudgetedEvents) ||
+          (initializedData && allocationVolume < initializedData.consumedQuantity)) && (
+          // attempting to increase, but remaining available events have been exhausted (but still under budget)
+          // OR attempting to decrease below consumed events
+          <Alert variant="danger" showIcon={false}>
+            <div>
+              {t(
+                'Cannot apply this change to your current period due to consumed amounts.'
+              )}
+            </div>
+          </Alert>
+        )}
+        {overBudgetedEvents && (
+          // attempting to increase over the total available amount
+          <Alert variant="danger" showIcon={false}>
+            <div>{t('Cannot allocate more than your subscription Reserved Quota.')}</div>
+            <div>{t('Free up allocation from existing projects to continue.')}</div>
+          </Alert>
+        )}
+        {!rootAllocation && (
+          <Alert variant="danger" showIcon={false}>
+            <div>
+              {t(
+                'There is currently no organization-level allocation for this billing metric.'
+              )}
+            </div>
+            <div>
+              {t(
+                'An organization-level allocation is required to distribute allocations to projects.'
+              )}
+            </div>
+          </Alert>
+        )}
+      </Stack>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          {((exhaustedEvents && !overBudgetedEvents) ||
-            (initializedData && allocationVolume < initializedData.consumedQuantity)) && (
-            // attempting to increase, but remaining available events have been exhausted (but still under budget)
-            // OR attempting to decrease below consumed events
-            <Alert variant="danger" showIcon={false}>
-              <div>
-                {t(
-                  'Cannot apply this change to your current period due to consumed amounts.'
-                )}
-              </div>
-            </Alert>
-          )}
-          {overBudgetedEvents && (
-            // attempting to increase over the total available amount
-            <Alert variant="danger" showIcon={false}>
-              <div>
-                {t('Cannot allocate more than your subscription Reserved Quota.')}
-              </div>
-              <div>{t('Free up allocation from existing projects to continue.')}</div>
-            </Alert>
-          )}
-          {!rootAllocation && (
-            <Alert variant="danger" showIcon={false}>
-              <div>
-                {t(
-                  'There is currently no organization-level allocation for this billing metric.'
-                )}
-              </div>
-              <div>
-                {t(
-                  'An organization-level allocation is required to distribute allocations to projects.'
-                )}
-              </div>
-            </Alert>
-          )}
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button
-            data-test-id="spend-allocation-submit"
-            variant="primary"
-            onClick={onSubmit}
-            disabled={overBudgetedEvents || !rootAllocation}
-          >
-            {initializedData ? t('Save Changes') : t('Submit')}
-          </Button>
-        </Grid>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button
+          data-test-id="spend-allocation-submit"
+          variant="primary"
+          onClick={onSubmit}
+          disabled={overBudgetedEvents || !rootAllocation}
+        >
+          {initializedData ? t('Save Changes') : t('Submit')}
+        </Button>
       </Footer>
     </div>
   );

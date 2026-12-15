@@ -20,6 +20,7 @@ from sentry.backup.helpers import ImportFlags
 from sentry.backup.scopes import ImportScope, RelocationScope
 from sentry.constants import (
     ALERTS_MEMBER_WRITE_DEFAULT,
+    ATTACHMENT_SCOPES,
     ATTACHMENTS_ROLE_DEFAULT,
     EVENTS_MEMBER_ADMIN_DEFAULT,
     RESERVED_ORGANIZATION_SLUGS,
@@ -53,6 +54,17 @@ if TYPE_CHECKING:
 NON_MEMBER_SCOPES = frozenset(["org:write", "project:write", "team:write"])
 ORGANIZATION_NAME_MAX_LENGTH = 64
 ORGANIZATION_DEFAULT_OWNER_CACHE_KEY = "org.default_owner_id:{org_id}"
+
+
+def role_meets_attachments_role(role_id: str | None, attachments_role: str | None) -> bool:
+    """
+    Whether a role meets an organization's `sentry:attachments_role` option value. A caller
+    with no role meets it only where every member does.
+    """
+    required_role_id = attachments_role or ATTACHMENTS_ROLE_DEFAULT
+    if role_id is None:
+        return required_role_id == roles.get_default().id
+    return roles.get(role_id).priority >= roles.get(required_role_id).priority
 
 
 class OrganizationStatus(IntEnum):
@@ -584,10 +596,10 @@ class Organization(ReplicatedCellModel):
         # Before the NON_MEMBER_SCOPES shortcut, because the attachments role can be above admin.
         if (
             isinstance(role, OrganizationRole)
-            and "attachment:read" in role_scopes
+            and role_scopes & ATTACHMENT_SCOPES
             and not self.can_role_read_attachments(role.id)
         ):
-            role_scopes = role_scopes - {"attachment:read"}
+            role_scopes = role_scopes - ATTACHMENT_SCOPES
         if bool(NON_MEMBER_SCOPES & role_scopes):
             return role_scopes
 
@@ -606,10 +618,7 @@ class Organization(ReplicatedCellModel):
         # The top role meets any attachments role, so skip the option read for it.
         if role_id == roles.get_top_dog().id:
             return True
-        required_role_id = self.get_option("sentry:attachments_role") or ATTACHMENTS_ROLE_DEFAULT
-        if role_id is None:
-            return required_role_id == roles.get_default().id
-        return roles.get(role_id).priority >= roles.get(required_role_id).priority
+        return role_meets_attachments_role(role_id, self.get_option("sentry:attachments_role"))
 
     def get_option(
         self, key: str, default: Any | None = None, validate: Callable[[object], bool] | None = None

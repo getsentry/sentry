@@ -77,6 +77,7 @@ class DataType(StrEnum):
     ERROR = "error"
     LOG = "log"
     METRIC = "metric"
+    REPLAY = "replay"
     SPAN = "span"
 
 
