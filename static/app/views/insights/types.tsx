@@ -580,6 +580,7 @@ type SpanResponseRaw = {
     // TODO: This should include all valid HTTP codes or just all integers
     [Property in HttpResponseFunctions as `${Property}(${number})`]: number;
   } & {
+    'min(timestamp)': number;
     'ttfd_contribution_rate()': number;
     'ttid_contribution_rate()': number;
   } & CustomResponseFields & {

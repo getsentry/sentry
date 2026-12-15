@@ -35,6 +35,7 @@ import {
 import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
+import type {Sort} from 'sentry/utils/discover/fields';
 import {FieldKind} from 'sentry/utils/fields';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {parseAsSort} from 'sentry/utils/url/parseAsSort';
@@ -130,7 +131,7 @@ const FIELDS = {
   // Exclude agent runs as they include aggregated data which would lead to double counting
   totalTokens: `sum_if(\`${getAgentRunsFilter({negated: true})}\`,gen_ai.usage.total_tokens)`,
   totalCost: `sum_if(\`${getAgentRunsFilter({negated: true})}\`,gen_ai.cost.total_tokens)`,
-  age: 'min(precise.start_ts)',
+  age: 'min(timestamp)',
 } as const;
 
 function isSortable(key: string): key is keyof typeof FIELDS {
@@ -179,18 +180,38 @@ export function TracesTable({
     parseAsSort.withDefault({field: 'age', kind: 'desc'})
   );
 
-  const tracesRequest = useSpans(
+  const sortField = FIELDS[isSortable(sort.field) ? sort.field : 'age'];
+  const sorts: Sort[] = [
+    {field: sortField, kind: sort.kind},
+    // Break ties so that pages stay stable
+    {field: 'trace', kind: 'asc'},
+  ];
+
+  // Computing every column for every trace times out on large projects. Find the traces on
+  // this page by the sorted column alone, then load the totals of just those traces.
+  const traceIdsRequest = useSpans(
     {
       search: combinedQuery,
-      fields: ['trace', 'any(transaction)', ...Object.values(FIELDS)],
-      sorts: [
-        {field: FIELDS[isSortable(sort.field) ? sort.field : 'age'], kind: sort.kind},
-        // Break ties so that pages stay stable
-        {field: 'trace', kind: 'asc'},
-      ],
+      // Every span has a timestamp, so selecting it keeps traces without a sort value
+      fields: [...new Set(['trace', FIELDS.age, sortField] as const)],
+      sorts,
       cursor,
       limit,
-      enabled: true,
+      samplingMode: SAMPLING_MODE.NORMAL,
+      extrapolationMode: 'none',
+    },
+    Referrer.TRACES_TABLE
+  );
+  const hasTraces = traceIdsRequest.data.length > 0;
+  const traceFilter = `trace:[${traceIdsRequest.data.map(span => `"${span.trace}"`).join(',')}]`;
+
+  const tracesRequest = useSpans(
+    {
+      search: `(${combinedQuery}) ${traceFilter}`,
+      fields: ['trace', 'any(transaction)', ...Object.values(FIELDS)],
+      sorts,
+      limit,
+      enabled: hasTraces,
       samplingMode: SAMPLING_MODE.HIGH_ACCURACY,
       extrapolationMode: 'none',
     },
@@ -200,11 +221,11 @@ export function TracesTable({
 
   const agentsRequest = useSpans(
     {
-      search: `${getAgentRunsFilter()} ${getHasAgentNameFilter()} trace:[${tracesData.map(span => `"${span.trace}"`).join(',')}]`,
+      search: `${getAgentRunsFilter()} ${getHasAgentNameFilter()} ${traceFilter}`,
       fields: ['trace', 'gen_ai.agent.name', 'gen_ai.function_id', 'timestamp'],
       sorts: [{field: 'timestamp', kind: 'asc'}],
       samplingMode: SAMPLING_MODE.HIGH_ACCURACY,
-      enabled: tracesData.length > 0,
+      enabled: hasTraces,
     },
     Referrer.TRACES_TABLE
   );
@@ -286,8 +307,8 @@ export function TracesTable({
 
   const tableComponent = (
     <DataGrid
-      isLoading={tracesRequest.isPending}
-      error={tracesRequest.error}
+      isLoading={traceIdsRequest.isPending || tracesRequest.isLoading}
+      error={traceIdsRequest.error ?? tracesRequest.error}
       data={tableData}
       emptyMessage={<TableNoDataPanel />}
       stickyHeader
@@ -304,7 +325,7 @@ export function TracesTable({
     <Container>
       {tableComponent}
       <StyledPagination
-        {...getPaginationProps(tracesRequest.pageLinks)}
+        {...getPaginationProps(traceIdsRequest.pageLinks)}
         onCursor={setCursor}
       />
     </Container>

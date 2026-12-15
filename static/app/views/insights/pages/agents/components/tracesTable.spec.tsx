@@ -7,38 +7,49 @@ import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {TracesTable} from './tracesTable';
 
 const COST = 'sum_if(`!gen_ai.operation.type:agent`,gen_ai.cost.total_tokens)';
-const isTracesRequest = (_url: string, options: {query?: Record<string, any>}) =>
-  options.query?.field.includes('any(transaction)');
+const TRACE_ID = 'a'.repeat(32);
 
 describe('TracesTable', () => {
   it('sorts all traces from the column headers and returns to the first page', async () => {
     PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
-    const tracesRequest = MockApiClient.addMockResponse({
+    // Finds the traces on the page, reading only the sorted column
+    const traceIdsRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: [{trace: TRACE_ID}]},
+      match: [MockApiClient.matchQuery({sampling: 'NORMAL'})],
+    });
+    // Loads the totals of those traces
+    MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
       body: {
         data: [
           {
-            trace: 'a'.repeat(32),
+            trace: TRACE_ID,
             'any(transaction)': 'POST /api/chat',
-            'min(precise.start_ts)': 1_700_000_000,
+            'min(timestamp)': 1_700_000_000,
             'equation|max(precise.finish_ts) - min(precise.start_ts)': 5,
             [COST]: 1.25,
           },
         ],
       },
-      match: [isTracesRequest],
+      match: [
+        MockApiClient.matchQuery({
+          query: `(has:gen_ai.operation.type) trace:["${TRACE_ID}"]`,
+          sampling: 'HIGHEST_ACCURACY',
+        }),
+      ],
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {data: [{trace: 'a'.repeat(32), 'gen_ai.agent.name': 'support-bot'}]},
-      match: [(url, options) => !isTracesRequest(url, options)],
+      body: {data: [{trace: TRACE_ID, 'gen_ai.agent.name': 'support-bot'}]},
+      match: [(_url, options) => options.query?.field.includes('gen_ai.agent.name')],
     });
-    const expectLastSort = (sort: string) =>
+    const expectLastSort = (sort: string, field: string[]) =>
       waitFor(() =>
-        expect(tracesRequest).toHaveBeenLastCalledWith(
+        expect(traceIdsRequest).toHaveBeenLastCalledWith(
           expect.anything(),
           expect.objectContaining({
-            query: expect.objectContaining({sort: [sort, 'trace']}),
+            query: expect.objectContaining({field, sort: [sort, 'trace']}),
           })
         )
       );
@@ -50,13 +61,13 @@ describe('TracesTable', () => {
     expect(await screen.findByText('support-bot')).toBeInTheDocument();
     expect(screen.getByText('5.00s')).toBeInTheDocument();
     expect(screen.getByText('$1.25')).toBeInTheDocument();
-    await expectLastSort('-min(precise.start_ts)');
+    await expectLastSort('-min(timestamp)', ['trace', 'min(timestamp)']);
 
     await userEvent.click(screen.getByRole('button', {name: 'Total Cost'}));
-    await expectLastSort(`-${COST}`);
+    await expectLastSort(`-${COST}`, ['trace', 'min(timestamp)', COST]);
     expect(router.location.query).toEqual({tracesSort: '-totalCost'});
 
     await userEvent.click(screen.getByRole('button', {name: 'Total Cost'}));
-    await expectLastSort(COST);
+    await expectLastSort(COST, ['trace', 'min(timestamp)', COST]);
   });
 });
