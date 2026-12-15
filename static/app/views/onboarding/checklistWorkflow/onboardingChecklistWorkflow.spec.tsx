@@ -131,7 +131,7 @@ describe('OnboardingChecklistWorkflow', () => {
     const account = await screen.findByRole('table', {name: 'GitHub'});
     expect(await screen.findByText('12 visible to Sentry')).toBeInTheDocument();
     expect(within(account).getByText('example-org')).toBeInTheDocument();
-    expect(currentStep('Connect code')).toHaveTextContent('Setup SentryStep 1 of 3');
+    expect(currentStep('Connect code')).toHaveTextContent('Connect codeStep 1 of 3');
     expect(
       within(screen.getByRole('complementary', {name: 'Your setup'})).getByText(
         OrganizationFixture().name

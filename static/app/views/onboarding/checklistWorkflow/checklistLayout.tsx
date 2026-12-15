@@ -72,14 +72,15 @@ export function ChecklistStep({
     <Stack as="section" aria-label={title} gap="2xl">
       <Stack gap="md">
         <Flex justify="between" align="center" gap="md">
-          <Flex align="center" gap="sm">
-            <IconSentry />
-            <Text bold>{t('Setup Sentry')}</Text>
+          <Flex align="center" gap="md">
+            <IconSentry size="lg" />
+            <Heading as="h1" size="3xl">
+              {title}
+            </Heading>
           </Flex>
           <Flex align="center" gap="lg">
             {canGoBack ? (
-              // Zero size keeps the row as tall as the text, so the title does
-              // not move when Back appears.
+              // Zero size keeps Back from making the row taller than the title.
               <Button
                 size="zero"
                 variant="transparent"
@@ -92,9 +93,6 @@ export function ChecklistStep({
             <Text variant="muted">{t('Step %s of %s', stageNumber, stageCount)}</Text>
           </Flex>
         </Flex>
-        <Heading as="h1" size="3xl">
-          {title}
-        </Heading>
         {description ? (
           <Text as="p" size="lg" variant="muted">
             {description}
