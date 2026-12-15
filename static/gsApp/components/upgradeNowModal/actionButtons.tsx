@@ -16,6 +16,7 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import type {Plan, PreviewData, Subscription} from 'getsentry/types';
@@ -82,9 +83,12 @@ export function ActionButtons({
     } catch (err) {
       Sentry.captureException(err);
       navigate(
-        normalizeUrl(
-          `/checkout/${organization.slug}/?referrer=replay_upgrade_modal-update_plan-error`
-        ),
+        {
+          pathname: normalizeUrl(`/checkout/${organization.slug}/`),
+          search: qs.stringifySearch({
+            referrer: 'replay_upgrade_modal-update_plan-error',
+          }),
+        },
         {replace: true}
       );
     }
@@ -106,7 +110,10 @@ export function ActionButtons({
         {t('Update Now')}
       </Button>
       <LinkButton
-        to={`/checkout/${organization.slug}/?referrer=replay_onboard_modal-owner-modal`}
+        to={{
+          pathname: `/checkout/${organization.slug}/`,
+          search: qs.stringifySearch({referrer: 'replay_onboard_modal-owner-modal'}),
+        }}
         onClick={onClickManageSubscription}
       >
         {t('Manage Subscription')}

@@ -69,7 +69,7 @@ export function WeeklyReportProjectExclusions({
   handleEditNotificationOption,
   handleRemoveNotificationOption,
 }: WeeklyReportProjectExclusionsProps) {
-  const {pathname, hash} = useLocation();
+  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [organizationIdParam] = useQueryState('organizationId', parseAsString);
@@ -170,7 +170,7 @@ export function WeeklyReportProjectExclusions({
 
   const handleOrgChange = (organizationId: string) => {
     navigate(
-      {pathname, hash, search: qs.stringifySearch({organizationId})},
+      {...location, search: qs.stringifySearch({organizationId})},
       {replace: true}
     );
   };

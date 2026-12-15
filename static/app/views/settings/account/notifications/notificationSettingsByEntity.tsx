@@ -53,7 +53,7 @@ export function NotificationSettingsByEntity({
   organizations,
 }: NotificationSettingsByEntityProps) {
   const theme = useTheme();
-  const {pathname, hash} = useLocation();
+  const location = useLocation();
   const navigate = useNavigate();
   const [organizationIdParam] = useQueryState('organizationId', parseAsString);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
@@ -98,7 +98,7 @@ export function NotificationSettingsByEntity({
 
   const handleOrgChange = (organizationId: string) => {
     navigate(
-      {pathname, hash, search: qs.stringifySearch({organizationId})},
+      {...location, search: qs.stringifySearch({organizationId})},
       {replace: true}
     );
   };

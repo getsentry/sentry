@@ -8,6 +8,7 @@ import {toast} from '@sentry/scraps/toast';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -209,7 +210,10 @@ export function UpsellProvider({
                 const baseUrl = subscription.canSelfServe
                   ? `/checkout/${organization.slug}/`
                   : `/settings/${organization.slug}/billing/overview/`;
-                navigate(`${normalizeUrl(baseUrl)}?referrer=upsell-${source}`);
+                navigate({
+                  pathname: normalizeUrl(baseUrl),
+                  search: qs.stringifySearch({referrer: `upsell-${source}`}),
+                });
               }
             } else {
               if (triggerMemberRequests) {

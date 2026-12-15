@@ -5,6 +5,7 @@ import {Button} from '@sentry/scraps/button';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {QuickStartEventParameters} from 'sentry/utils/analytics/quickStartAnalyticsEvents';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {OnboardingStepId} from 'sentry/views/onboarding/types';
 import {useLeaveOnboarding} from 'sentry/views/onboarding/useLeaveOnboarding';
@@ -58,7 +59,10 @@ export function OnboardingSkipButton({stepId}: OnboardingSkipButtonProps) {
       step: stepId,
       onSkip: () =>
         leaveOnboarding({
-          to: `/organizations/${organization.slug}/issues/?referrer=${config.referrer}`,
+          to: {
+            pathname: `/organizations/${organization.slug}/issues/`,
+            search: qs.stringifySearch({referrer: config.referrer}),
+          },
           sidebarSource: config.sidebarSource,
         }),
     });

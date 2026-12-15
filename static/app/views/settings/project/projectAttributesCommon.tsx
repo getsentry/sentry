@@ -1,6 +1,6 @@
 import {t} from 'sentry/locale';
 import {FieldValueType} from 'sentry/utils/fields';
-import {stringifyUrl} from 'sentry/utils/url/qs';
+import * as qs from 'sentry/utils/url/qs';
 import type {
   TraceItemAttribute,
   TraceItemAttributeType,
@@ -93,8 +93,8 @@ export function getAttributeDetailsTarget({
   organizationSlug,
   projectSlug,
 }: AttributeDetailsTargetOptions) {
-  return stringifyUrl({
-    url: `/settings/${organizationSlug}/projects/${projectSlug}/attributes/${attributeType}/${encodeURIComponent(attributeName)}/`,
-    query: {source: attributeSource},
-  });
+  return {
+    pathname: `/settings/${organizationSlug}/projects/${projectSlug}/attributes/${attributeType}/${encodeURIComponent(attributeName)}/`,
+    search: qs.stringifySearch({source: attributeSource}),
+  };
 }

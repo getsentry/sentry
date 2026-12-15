@@ -1,5 +1,5 @@
 import {Fragment, useEffect, useState} from 'react';
-import {useLocation, useNavigate} from 'react-router';
+import {useLocation, useNavigate, type To} from 'react-router';
 import {ThemeProvider} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import Cookies from 'js-cookie';
@@ -26,6 +26,7 @@ import {showIntercom} from 'sentry/utils/intercom';
 import {promptIsDismissed} from 'sentry/utils/promptIsDismissed';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
 
 import {openTrialEndingModal} from 'getsentry/actionCreators/modal';
@@ -128,6 +129,13 @@ function SuspensionModal({
   );
 }
 
+function getBillingDetailsTarget(organization: Organization) {
+  return {
+    pathname: normalizeUrl(`/settings/${organization.slug}/billing/details/`),
+    search: qs.stringifySearch({referrer: 'banner-billing-failure'}),
+  };
+}
+
 type NoticeModalProps = ModalRenderProps & {
   billingPermissions: boolean;
   organization: Organization;
@@ -144,7 +152,7 @@ function NoticeModal({
   billingPermissions,
 }: NoticeModalProps) {
   const navigate = useNavigate();
-  const closeModalAndContinue = (link: string) => {
+  const closeModalAndContinue = (link: To) => {
     closeModal();
     if (whichModal === ModalType.PAST_DUE) {
       trackGetsentryAnalytics('billing_failure.button_clicked', {
@@ -177,7 +185,7 @@ function NoticeModal({
   let subText: React.ReactNode;
   let body: React.ReactNode;
   let title: React.ReactNode;
-  let link: string;
+  let link: To;
   let primaryButtonMessage: React.ReactNode;
 
   switch (whichModal) {
@@ -191,9 +199,7 @@ function NoticeModal({
             'There was an issue with your payment. Please have the Org Owner or Billing Member update your payment information to ensure continued access to Sentry.'
           );
       link = billingPermissions
-        ? normalizeUrl(
-            `/settings/${organization.slug}/billing/details/?referrer=banner-billing-failure`
-          )
+        ? getBillingDetailsTarget(organization)
         : makeLinkToOwnersAndBillingMembers(organization, 'past_due_modal-alert');
       primaryButtonMessage = billingPermissions
         ? t('Update Billing Details')
@@ -513,9 +519,6 @@ function GSBannerContent({
   // TODO: Clean up render function
   if (subscription.isPastDue && subscription.canSelfServe) {
     const billingPermissions = hasBillingPerms;
-    const billingUrl = normalizeUrl(
-      `/settings/${organization.slug}/billing/details/?referrer=banner-billing-failure`
-    );
     const membersPageUrl = makeLinkToOwnersAndBillingMembers(
       organization,
       'past_due_banner-alert'
@@ -546,7 +549,7 @@ function GSBannerContent({
                 {
                   updateUrl: (
                     <LinkButton
-                      to={billingUrl}
+                      to={getBillingDetailsTarget(organization)}
                       size="zero"
                       variant="secondary"
                       aria-label={t('Update payment information')}
@@ -582,7 +585,6 @@ function GSBannerContent({
   // if there are deactivated members, than anyone who doesn't have org:billing will be
   // prevented from accessing this view anyways cause they will be deactivated
   if (isOverMemberLimit && !deactivatedMemberDismissed && hasBillingPerms) {
-    const checkoutUrl = `/checkout/${organization.slug}/?referrer=deactivated_member_header`;
     const wrappedNumber = <strong>{membersDeactivatedFromLimit}</strong>;
     // only disabling members if the plan allows exactly one member
     return (
@@ -593,7 +595,10 @@ function GSBannerContent({
             trailingItems={
               <Grid flow="column" align="center" gap="md">
                 <LinkButton
-                  to={checkoutUrl}
+                  to={{
+                    pathname: `/checkout/${organization.slug}/`,
+                    search: qs.stringifySearch({referrer: 'deactivated_member_header'}),
+                  }}
                   onClick={handleUpgradeLinkClick}
                   size="xs"
                   variant="primary"

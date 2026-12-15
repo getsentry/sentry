@@ -1,4 +1,5 @@
 import {useMemo} from 'react';
+import {createPath} from 'react-router';
 import {IconPin} from '@sentry/icons/pin';
 
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
@@ -342,5 +343,5 @@ function getAttributeDetailsHref(
     organizationSlug,
     projectSlug,
   });
-  return normalizeUrl(target);
+  return normalizeUrl(createPath(target));
 }

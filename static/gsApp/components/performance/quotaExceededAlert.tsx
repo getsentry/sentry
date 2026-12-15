@@ -10,6 +10,7 @@ import {tct} from 'sentry/locale';
 import type {PageFilterDatetime} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {useSubscription} from 'getsentry/hooks/useSubscription';
@@ -83,7 +84,12 @@ function useQuotaExceededAlertMessage(
 
   const formattedDateRange = getFormattedDateTime(selection.datetime);
   const billingPageLink = (
-    <Link to={`/checkout/?referrer=${encodeURIComponent(referrer)}&skipBundles=true`} />
+    <Link
+      to={{
+        pathname: '/checkout/',
+        search: qs.stringifySearch({referrer, skipBundles: true}),
+      }}
+    />
   );
 
   const periodRenewalDate = moment(subscription.onDemandPeriodEnd)

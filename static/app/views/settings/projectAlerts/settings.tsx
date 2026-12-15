@@ -14,6 +14,7 @@ import {useUpdateProjectMutationOptions} from 'sentry/utils/project/useUpdatePro
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {routeTitleGen} from 'sentry/utils/routeTitle';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeMonitorBasePathname} from 'sentry/views/detectors/pathnames';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -29,6 +30,11 @@ const alertSettingsSchema = z.object({
 export default function ProjectAlertSettings() {
   const organization = useOrganization();
   const {canEditRule, project} = useProjectAlertsOutlet();
+
+  const alertRulesTo = {
+    pathname: makeMonitorBasePathname(organization.slug),
+    search: qs.stringifySearch({project: project.id}),
+  };
 
   const projectMutationOptions = useUpdateProjectMutationOptions(project);
 
@@ -67,10 +73,7 @@ export default function ProjectAlertSettings() {
       <ProjectPermissionAlert project={project} />
 
       <Flex justify="end" paddingBottom="sm">
-        <LinkButton
-          to={`${makeMonitorBasePathname(organization.slug)}?project=${project.id}`}
-          size="sm"
-        >
+        <LinkButton to={alertRulesTo} size="sm">
           {t('View Alert Rules')}
         </LinkButton>
       </Flex>

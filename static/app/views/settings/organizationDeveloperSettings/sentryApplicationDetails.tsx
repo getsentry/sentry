@@ -50,6 +50,7 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {selectText} from 'sentry/utils/selectText';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
@@ -378,7 +379,6 @@ function useSaveSentryApp({
     onSuccess: data => {
       const type = isInternal ? 'internal' : 'public';
       const baseUrl = `/settings/${organization.slug}/developer-settings/`;
-      const url = app ? `${baseUrl}?type=${type}` : `${baseUrl}${data.slug}/`;
 
       if (app) {
         toast.success(t('%s successfully saved.', data.name));
@@ -401,7 +401,10 @@ function useSaveSentryApp({
         toast.success(t('%s successfully created.', data.name));
       }
 
-      navigate(normalizeUrl(url));
+      navigate({
+        pathname: normalizeUrl(app ? baseUrl : `${baseUrl}${data.slug}/`),
+        search: app ? qs.stringifySearch({type}) : '',
+      });
     },
   });
 
@@ -857,9 +860,10 @@ function SentryAppEditForm({
         old => old && {...old, json: old.json.filter(item => item.slug !== app.slug)}
       );
       const type = isInternal ? 'internal' : 'public';
-      navigate(
-        normalizeUrl(`/settings/${organization.slug}/developer-settings/?type=${type}`)
-      );
+      navigate({
+        pathname: normalizeUrl(`/settings/${organization.slug}/developer-settings/`),
+        search: qs.stringifySearch({type}),
+      });
     },
     onError: () => {
       toast.error(t('Unable to remove %s integration', app.slug));

@@ -4,6 +4,7 @@ import {parseAsStringEnum, useQueryState} from 'nuqs';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {t} from 'sentry/locale';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useGetStarredDashboards} from 'sentry/views/dashboards/hooks/useGetStarredDashboards';
 import {getIsOnlyPrebuilt} from 'sentry/views/dashboards/manage/utils/getIsOnlyPrebuilt';
@@ -76,7 +77,10 @@ function DashboardsSecondaryNavigationImpl() {
             {hasPrebuiltDashboards ? (
               <SecondaryNavigation.ListItem>
                 <SecondaryNavigation.Link
-                  to={`${baseUrl}/?filter=${DashboardFilter.ONLY_PREBUILT}`}
+                  to={{
+                    pathname: `${baseUrl}/`,
+                    search: qs.stringifySearch({filter: DashboardFilter.ONLY_PREBUILT}),
+                  }}
                   isActive={isOnDashboardsList && isOnlyPrebuilt}
                   analyticsItemName="dashboards_sentry_built"
                 >
@@ -87,7 +91,12 @@ function DashboardsSecondaryNavigationImpl() {
             {hasPrebuiltDashboards ? (
               <SecondaryNavigation.ListItem>
                 <SecondaryNavigation.Link
-                  to={`${baseUrl}/?filter=${DashboardFilter.EXCLUDE_PREBUILT}`}
+                  to={{
+                    pathname: `${baseUrl}/`,
+                    search: qs.stringifySearch({
+                      filter: DashboardFilter.EXCLUDE_PREBUILT,
+                    }),
+                  }}
                   isActive={isOnDashboardsList && isOnlyCustom}
                   analyticsItemName="dashboards_custom"
                 >

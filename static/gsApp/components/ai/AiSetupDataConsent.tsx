@@ -19,6 +19,7 @@ import {useSeerAcknowledgeMutation} from 'sentry/components/events/autofix/useSe
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -28,6 +29,11 @@ import {StartTrialButton} from 'getsentry/components/startTrialButton';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {BillingType, OnDemandBudgetMode} from 'getsentry/types';
 import {getPotentialProductTrial, getSeerTrialCategory} from 'getsentry/utils/billing';
+
+const checkoutTarget = {
+  pathname: '/checkout/',
+  search: qs.stringifySearch({referrer: 'ai_setup_data_consent'}),
+};
 
 type AiSetupDataConsentProps = {groupId?: string};
 
@@ -80,7 +86,7 @@ export function AiSetupDataConsent({groupId}: AiSetupDataConsentProps) {
   const autofixAcknowledgeMutation = useSeerAcknowledgeMutation();
 
   function handlePurchaseSeer() {
-    navigate('/checkout/?referrer=ai_setup_data_consent');
+    navigate(checkoutTarget);
   }
 
   function handleAddBudget() {
@@ -89,7 +95,7 @@ export function AiSetupDataConsent({groupId}: AiSetupDataConsentProps) {
     }
     if (isPerCategoryOnDemand) {
       // Seer does not support per category on demand budgets, so we need to redirect to the checkout page to prompt the user to switch
-      navigate('/checkout/?referrer=ai_setup_data_consent#step2');
+      navigate({...checkoutTarget, hash: '#step2'});
       return;
     }
     openOnDemandBudgetEditModal({organization, subscription});

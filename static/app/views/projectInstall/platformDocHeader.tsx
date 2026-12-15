@@ -15,6 +15,7 @@ import type {ProjectCreationVariant} from 'sentry/utils/analytics/projectCreatio
 import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -92,8 +93,13 @@ export function PlatformDocHeader({
     }
 
     navigate(
-      makeProjectsPathname({path: '/new/', organization}) +
-        `?referrer=getting-started&project=${recentCreatedProject.id}`,
+      {
+        pathname: makeProjectsPathname({path: '/new/', organization}),
+        search: qs.stringifySearch({
+          referrer: 'getting-started',
+          project: recentCreatedProject.id,
+        }),
+      },
       {replace: true}
     );
   }, [

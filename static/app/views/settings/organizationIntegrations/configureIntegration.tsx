@@ -48,6 +48,7 @@ import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnaly
 import {buildGcpVerifyPayload} from 'sentry/utils/seer/gcpConnection';
 import {unreachable} from 'sentry/utils/unreachable';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -665,7 +666,10 @@ function IntegrationNavigationHeader({
 }) {
   const organization = useOrganization();
   const {providerKey} = useParams<{providerKey: string}>();
-  const configurationsHref = `/settings/${organization.slug}/integrations/${providerKey}/?tab=configurations`;
+  const configurationsHref = {
+    pathname: `/settings/${organization.slug}/integrations/${providerKey}/`,
+    search: qs.stringifySearch({tab: 'configurations'}),
+  };
 
   return (
     <Fragment>

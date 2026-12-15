@@ -16,6 +16,7 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import type {Plan, Subscription} from 'getsentry/types';
@@ -81,9 +82,12 @@ export function UpgradeNowModal({
     } catch (err) {
       Sentry.captureException(err);
       navigate(
-        normalizeUrl(
-          `/checkout/${organization.slug}/?referrer=replay_same_price_modal-update_plan-error`
-        ),
+        {
+          pathname: normalizeUrl(`/checkout/${organization.slug}/`),
+          search: qs.stringifySearch({
+            referrer: 'replay_same_price_modal-update_plan-error',
+          }),
+        },
         {replace: true}
       );
       toast.error(

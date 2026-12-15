@@ -12,25 +12,25 @@ import {useLastKnownRoute} from './lastKnownRouteContextProvider';
 
 export function RouteNotFound() {
   const navigate = useNavigate();
-  const {pathname, search, hash} = useLocation();
+  const location = useLocation();
   const lastKnownRoute = useLastKnownRoute();
-  const isMissingSlash = pathname[pathname.length - 1] !== '/';
+  const isMissingSlash = !location.pathname.endsWith('/');
 
   useLayoutEffect(() => {
     // Attempt to fix trailing slashes first
     if (isMissingSlash) {
-      navigate(`${pathname}/${search}${hash}`, {replace: true});
+      navigate({...location, pathname: `${location.pathname}/`}, {replace: true});
       return;
     }
 
     Sentry.withScope(scope => {
       scope.setFingerprint(['RouteNotFound']);
       scope.setTag('isMissingSlash', isMissingSlash);
-      scope.setTag('pathname', pathname);
+      scope.setTag('pathname', location.pathname);
       scope.setTag('lastKnownRoute', lastKnownRoute);
       Sentry.captureException(new Error('Route not found'));
     });
-  }, [pathname, search, hash, isMissingSlash, lastKnownRoute, navigate]);
+  }, [location, isMissingSlash, lastKnownRoute, navigate]);
 
   if (isMissingSlash) {
     return null;

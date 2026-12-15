@@ -203,7 +203,7 @@ export default function IntegrationOrganizationLink() {
       // Preserve the `next` param (e.g. Vercel's marketplace return URL) so the
       // integration's configure page can offer a "Complete on <provider>" link
       // back to where the install was initiated.
-      const search = nextParam ? `?${qs.stringify({next: nextParam})}` : '';
+      const search = qs.stringifySearch({next: nextParam || undefined});
       testableWindowLocation.assign(
         `${organization?.links.organizationUrl || ''}${normalizedUrl}${search}`
       );

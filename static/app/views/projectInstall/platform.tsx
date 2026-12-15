@@ -24,6 +24,7 @@ import type {ProjectCreationVariant} from 'sentry/utils/analytics/projectCreatio
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {OtherPlatformsInfo} from './otherPlatformsInfo';
@@ -96,7 +97,10 @@ export function ProjectInstallPlatform({project, platform}: Props) {
     PageFiltersStore.pin('projects', true);
     setPageFiltersStorage(organization.slug, new Set(['projects']));
 
-    navigate(`/organizations/${organization.slug}/issues/?project=${project.id}`);
+    navigate({
+      pathname: `/organizations/${organization.slug}/issues/`,
+      search: qs.stringifySearch({project: project.id}),
+    });
   };
 
   if (!platform) {

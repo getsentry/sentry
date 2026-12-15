@@ -236,12 +236,11 @@ function SortableHeaderCell({
     <Table.HeaderCell
       sort={sort.field === field ? sort.kind : undefined}
       to={{
-        pathname: location.pathname,
+        ...location,
         search: serializeAttributesQuery(location.search, {
           cursor: null,
           sort: getNextSort(field, sort, 'asc'),
         }),
-        hash: location.hash,
       }}
     >
       {children}
