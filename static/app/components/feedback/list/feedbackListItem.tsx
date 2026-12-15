@@ -21,9 +21,9 @@ import {feedbackHasLinkedError} from 'sentry/utils/feedback/hasLinkedError';
 import {type FeedbackIssueListItem} from 'sentry/utils/feedback/types';
 import {ListItemSelectCheckbox} from 'sentry/utils/list/listItemSelectCheckbox';
 import {useReplayCountForFeedbacks} from 'sentry/utils/replayCount/useReplayCountForFeedbacks';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 
 import {IssueTrackingSignals} from './issueTrackingSignals';
 

@@ -30,7 +30,7 @@ describe('SeerUsageStats', () => {
     ProjectsStore.loadInitialData([ProjectFixture()]);
   });
 
-  it('shows the credits of each product and the total', async () => {
+  it('shows what each product spent and the total', async () => {
     const request = MockApiClient.addMockResponse({
       url: endpoint,
       body: {
@@ -62,14 +62,14 @@ describe('SeerUsageStats', () => {
     render(<SeerUsageStats />, {organization, initialRouterConfig});
 
     expect(await screen.findByRole('cell', {name: 'Autofix'})).toBeInTheDocument();
-    expect(screen.getByRole('cell', {name: '300'})).toBeInTheDocument();
+    expect(screen.getByRole('cell', {name: '$3.00'})).toBeInTheDocument();
     expect(screen.getByRole('cell', {name: 'Agent'})).toBeInTheDocument();
-    expect(screen.getByRole('cell', {name: '50'})).toBeInTheDocument();
-    expect(screen.getByRole('cell', {name: '350'})).toBeInTheDocument();
+    expect(screen.getByRole('cell', {name: '$0.50'})).toBeInTheDocument();
+    expect(screen.getByRole('cell', {name: '$3.50'})).toBeInTheDocument();
     expect(request).toHaveBeenCalled();
   });
 
-  it('says when no credits were used in the date range', async () => {
+  it('says when nothing was spent in the date range', async () => {
     MockApiClient.addMockResponse({
       url: endpoint,
       body: {
@@ -83,7 +83,7 @@ describe('SeerUsageStats', () => {
     render(<SeerUsageStats />, {organization, initialRouterConfig});
 
     expect(
-      await screen.findByText('No Seer credits used in this date range.')
+      await screen.findByText('No Seer spend in this date range.')
     ).toBeInTheDocument();
   });
 

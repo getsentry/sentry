@@ -4,13 +4,13 @@ import {z} from 'zod';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
 import type {IntegrationType} from 'sentry/types/integrations';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -51,7 +51,7 @@ export function RequestIntegrationModal({
         data: {providerSlug: slug, providerType: type, message: data.message},
       }),
     onMutate: () => {
-      trackIntegrationAnalytics('integrations.request_install', {
+      trackAnalytics('integrations.request_install', {
         integration_type: type,
         integration: slug,
         organization,
@@ -77,7 +77,9 @@ export function RequestIntegrationModal({
   return (
     <form.AppForm form={form}>
       <Header>
-        <h4>{t('Request %s Installation', name)}</h4>
+        <Heading as="h4" size="xl">
+          {t('Request %s Installation', name)}
+        </Heading>
         <CloseButton />
       </Header>
       <Body>

@@ -1,4 +1,4 @@
-import {useMemo} from 'react';
+import {Fragment, useMemo} from 'react';
 import {useIsMutating, type UseMutationResult} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -162,89 +162,62 @@ export function ProjectTableHeader({
   const isDisabled = !canWrite || isRowSaving || isBulkSaving;
 
   return (
-    <InfiniteTable.Head sticky>
-      <ListItemSelectedState selected="none">
-        <InfiniteTable.Header>
-          <InfiniteTable.HeaderCell>
-            <ListSelectAllCheckbox
-              data={settings}
-              listItemCheckboxState={listItemCheckboxState}
-            />
-          </InfiniteTable.HeaderCell>
-          {columns.map(({title, key, sortKey}) => (
-            <InfiniteTable.HeaderCell
-              key={key}
-              handleSortClick={
-                sortKey ? () => onSortClick(getNextSort(sortKey, sort)) : undefined
-              }
-              sort={sort?.field === sortKey ? sort.kind : undefined}
-            >
-              {typeof title === 'function' ? title({organization}) : title}
+    <Fragment>
+      <InfiniteTable.Head sticky>
+        <ListItemSelectedState selected="none">
+          <InfiniteTable.Header>
+            <InfiniteTable.HeaderCell>
+              <ListSelectAllCheckbox
+                data={settings}
+                listItemCheckboxState={listItemCheckboxState}
+              />
             </InfiniteTable.HeaderCell>
-          ))}
-        </InfiniteTable.Header>
-      </ListItemSelectedState>
+            {columns.map(({title, key, sortKey}) => (
+              <InfiniteTable.HeaderCell
+                key={key}
+                handleSortClick={
+                  sortKey ? () => onSortClick(getNextSort(sortKey, sort)) : undefined
+                }
+                sort={sort?.field === sortKey ? sort.kind : undefined}
+              >
+                {typeof title === 'function' ? title({organization}) : title}
+              </InfiniteTable.HeaderCell>
+            ))}
+          </InfiniteTable.Header>
+        </ListItemSelectedState>
 
-      <ListItemSelectedState selected="indeterminate-or-all">
-        <InfiniteTable.Header>
-          <InfiniteTable.HeaderCell variant="first">
-            <ListSelectAllCheckbox
-              data={settings}
-              listItemCheckboxState={listItemCheckboxState}
-            />
-          </InfiniteTable.HeaderCell>
-          <InfiniteTable.HeaderCellRemaining>
-            <PreferredAgentDropdownMenu
-              isDisabled={isDisabled}
-              onChange={value => {
-                mutate(
-                  {query: mutableSearch.formatString(), selectedIds, agentOption: value},
-                  {
-                    onError: () =>
-                      toast.error(
-                        tn(
-                          'Failed to update agent for %s project',
-                          'Failed to update agent for %s projects',
-                          projectIds.length
-                        )
-                      ),
-                    onSuccess: () => {
-                      toast.success(
-                        tn(
-                          'Agent updated for %s project',
-                          'Agent updated for %s projects',
-                          projectIds.length
-                        )
-                      );
-                    },
-                  }
-                );
-              }}
-            />
-            {showAutomationSteps && (
-              <StoppingPointDropdownMenu
+        <ListItemSelectedState selected="indeterminate-or-all">
+          <InfiniteTable.Header>
+            <InfiniteTable.HeaderCell variant="first">
+              <ListSelectAllCheckbox
+                data={settings}
+                listItemCheckboxState={listItemCheckboxState}
+              />
+            </InfiniteTable.HeaderCell>
+            <InfiniteTable.HeaderCellRemaining>
+              <PreferredAgentDropdownMenu
                 isDisabled={isDisabled}
                 onChange={value => {
                   mutate(
                     {
                       query: mutableSearch.formatString(),
                       selectedIds,
-                      stoppingPoint: value,
+                      agentOption: value,
                     },
                     {
                       onError: () =>
                         toast.error(
                           tn(
-                            'Failed to update stopping point for %s project',
-                            'Failed to update stopping point for %s projects',
+                            'Failed to update agent for %s project',
+                            'Failed to update agent for %s projects',
                             projectIds.length
                           )
                         ),
                       onSuccess: () => {
                         toast.success(
                           tn(
-                            'Stopping point updated for %s project',
-                            'Stopping point updated for %s projects',
+                            'Agent updated for %s project',
+                            'Agent updated for %s projects',
                             projectIds.length
                           )
                         );
@@ -253,74 +226,107 @@ export function ProjectTableHeader({
                   );
                 }}
               />
-            )}
-            {showOpenPrs && (
+              {showAutomationSteps && (
+                <StoppingPointDropdownMenu
+                  isDisabled={isDisabled}
+                  onChange={value => {
+                    mutate(
+                      {
+                        query: mutableSearch.formatString(),
+                        selectedIds,
+                        stoppingPoint: value,
+                      },
+                      {
+                        onError: () =>
+                          toast.error(
+                            tn(
+                              'Failed to update stopping point for %s project',
+                              'Failed to update stopping point for %s projects',
+                              projectIds.length
+                            )
+                          ),
+                        onSuccess: () => {
+                          toast.success(
+                            tn(
+                              'Stopping point updated for %s project',
+                              'Stopping point updated for %s projects',
+                              projectIds.length
+                            )
+                          );
+                        },
+                      }
+                    );
+                  }}
+                />
+              )}
+              {showOpenPrs && (
+                <OnOffDropdownMenu
+                  triggerLabel={t('Open PRs')}
+                  isDisabled={isDisabled}
+                  onChange={openPrs => {
+                    mutate(
+                      {query: mutableSearch.formatString(), selectedIds, openPrs},
+                      {
+                        onError: () =>
+                          toast.error(
+                            tn(
+                              'Failed to update Open PRs for %s project',
+                              'Failed to update Open PRs for %s projects',
+                              projectIds.length
+                            )
+                          ),
+                        onSuccess: () => {
+                          toast.success(
+                            tn(
+                              'Open PRs updated for %s project',
+                              'Open PRs updated for %s projects',
+                              projectIds.length
+                            )
+                          );
+                        },
+                      }
+                    );
+                  }}
+                />
+              )}
               <OnOffDropdownMenu
-                triggerLabel={t('Open PRs')}
+                triggerLabel={t('Auto-Iterate on PRs')}
                 isDisabled={isDisabled}
-                onChange={openPrs => {
+                onChange={prIteration => {
                   mutate(
-                    {query: mutableSearch.formatString(), selectedIds, openPrs},
+                    {query: mutableSearch.formatString(), selectedIds, prIteration},
                     {
                       onError: () =>
                         toast.error(
                           tn(
-                            'Failed to update Open PRs for %s project',
-                            'Failed to update Open PRs for %s projects',
+                            'Failed to update PR iteration for %s project',
+                            'Failed to update PR iteration for %s projects',
                             projectIds.length
                           )
                         ),
                       onSuccess: () => {
                         toast.success(
-                          tn(
-                            'Open PRs updated for %s project',
-                            'Open PRs updated for %s projects',
-                            projectIds.length
-                          )
+                          prIteration
+                            ? tn(
+                                'PR iteration enabled for %s project',
+                                'PR iteration enabled for %s projects',
+                                projectIds.length
+                              )
+                            : tn(
+                                'PR iteration disabled for %s project',
+                                'PR iteration disabled for %s projects',
+                                projectIds.length
+                              )
                         );
                       },
                     }
                   );
                 }}
               />
-            )}
-            <OnOffDropdownMenu
-              triggerLabel={t('Auto-Iterate on PRs')}
-              isDisabled={isDisabled}
-              onChange={prIteration => {
-                mutate(
-                  {query: mutableSearch.formatString(), selectedIds, prIteration},
-                  {
-                    onError: () =>
-                      toast.error(
-                        tn(
-                          'Failed to update PR iteration for %s project',
-                          'Failed to update PR iteration for %s projects',
-                          projectIds.length
-                        )
-                      ),
-                    onSuccess: () => {
-                      toast.success(
-                        prIteration
-                          ? tn(
-                              'PR iteration enabled for %s project',
-                              'PR iteration enabled for %s projects',
-                              projectIds.length
-                            )
-                          : tn(
-                              'PR iteration disabled for %s project',
-                              'PR iteration disabled for %s projects',
-                              projectIds.length
-                            )
-                      );
-                    },
-                  }
-                );
-              }}
-            />
-          </InfiniteTable.HeaderCellRemaining>
-        </InfiniteTable.Header>
-      </ListItemSelectedState>
+            </InfiniteTable.HeaderCellRemaining>
+          </InfiniteTable.Header>
+        </ListItemSelectedState>
+      </InfiniteTable.Head>
 
       <ListItemSelectedState selected="indeterminate">
         <InfiniteTable.HeaderBanner>
@@ -354,6 +360,6 @@ export function ProjectTableHeader({
           </Alert>
         </InfiniteTable.HeaderBanner>
       </ListItemSelectedState>
-    </InfiniteTable.Head>
+    </Fragment>
   );
 }

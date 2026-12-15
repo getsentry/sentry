@@ -46,7 +46,11 @@ from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.receivers.features import record_generic_event_processed
 from sentry.receivers.onboarding import record_release_received
 from sentry.releases.auto_creation import should_auto_create_releases
-from sentry.signals import first_insight_span_received, first_transaction_received
+from sentry.signals import (
+    first_ai_conversation_received,
+    first_insight_span_received,
+    first_transaction_received,
+)
 from sentry.spans.consumers.process_segments.enrichment import TreeEnricher, compute_breakdowns
 from sentry.spans.consumers.process_segments.shim import build_shim_event_data, make_compatible
 from sentry.spans.consumers.process_segments.types import CompatibleSpan, attribute_value
@@ -752,6 +756,8 @@ def _record_signals(
             first_insight_span_received,
             module=module,
         )
+    if any(attribute_value(span, ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID) for span in spans):
+        set_project_flag_and_signal(project, "has_ai_conversations", first_ai_conversation_received)
 
 
 @metrics.wraps("spans.consumers.process_segments.record_outcomes")

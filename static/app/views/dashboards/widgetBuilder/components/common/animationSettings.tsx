@@ -1,4 +1,4 @@
-import type {MotionNodeAnimationOptions} from 'framer-motion';
+import type {MotionNodeAnimationOptions} from 'motion/react';
 
 export const animationTransitionSettings: MotionNodeAnimationOptions['transition'] = {
   type: 'tween',

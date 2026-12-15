@@ -28,8 +28,9 @@ import {getTaxFieldInfo} from 'getsentry/utils/salesTax';
 import {SubscriptionPageContainer} from 'getsentry/views/subscriptionPage/components/subscriptionPageContainer';
 
 import {InvoiceDetailsActions} from './actions';
+import {InvoiceDetailsUsage} from './usage';
 
-function InvoiceDetails() {
+export default function InvoiceDetails() {
   const {invoiceGuid} = useParams<{invoiceGuid: string}>();
 
   const organization = useOrganization();
@@ -97,6 +98,7 @@ function InvoiceDetails() {
       staleTime: Infinity,
     })
   );
+  const isReceiptLoading = isInvoiceLoading || isBillingDetailsLoading;
 
   if (isBillingDetailsError || isInvoiceError) {
     return (
@@ -123,7 +125,7 @@ function InvoiceDetails() {
         }
       />
       <Panel>
-        {isInvoiceLoading || isBillingDetailsLoading ? (
+        {isReceiptLoading ? (
           <PanelBody withPadding>
             <LoadingIndicator />
           </PanelBody>
@@ -185,6 +187,14 @@ function InvoiceDetails() {
           </PanelBody>
         )}
       </Panel>
+      {/* Not in the loaded branch: the usage request must not wait for the receipt. */}
+      {organization.features.includes('invoice-usage-downloads') && (
+        <InvoiceDetailsUsage
+          key={invoiceGuid}
+          invoiceId={invoiceGuid}
+          isReceiptLoading={isReceiptLoading}
+        />
+      )}
     </SubscriptionPageContainer>
   );
 }
@@ -330,8 +340,6 @@ function InvoiceDetailsContents({billingDetails, invoice}: ContentsProps) {
     </Fragment>
   );
 }
-
-export default InvoiceDetails;
 
 const SenderName = styled('h3')`
   display: flex;

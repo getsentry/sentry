@@ -10,6 +10,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectEndpoint, ProjectPermission
+from sentry.api.client_kind import ClientKind, get_client_kind
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.project_repository import (
@@ -39,10 +40,29 @@ class _ProjectRepoLinkResponse(TypedDict):
     created: bool
 
 
+_SOURCE_BY_LABEL = {source.label: source for source in ProjectRepositorySource}
+
+
 class ProjectRepoLinkRequestSerializer(serializers.Serializer[ProjectRepository]):
     repositoryId = serializers.IntegerField(
         required=True, help_text="The ID of the repository to link."
     )
+
+    def get_fields(self) -> dict[str, serializers.Field[Any, Any, Any, Any]]:
+        fields = super().get_fields()
+        # Added here, not as a class attribute: that would shadow `Field.source`.
+        fields["source"] = serializers.ChoiceField(
+            choices=[
+                ProjectRepositorySource.SCM_ONBOARDING.label,
+                ProjectRepositorySource.CLI.label,
+            ],
+            default=ProjectRepositorySource.SCM_ONBOARDING.label,
+            help_text=(
+                "How the link was found: `scm_onboarding` (default) or `cli`, for the "
+                "Sentry CLI. An existing link keeps its source unless this one is stronger."
+            ),
+        )
+        return fields
 
     @property
     def project(self) -> Project:
@@ -61,7 +81,7 @@ class ProjectRepoLinkRequestSerializer(serializers.Serializer[ProjectRepository]
         project_repo, created = ProjectRepository.objects.get_or_create_with_source(
             project_id=self.project.id,
             repository_id=validated_data["repositoryId"],
-            source=ProjectRepositorySource.SCM_ONBOARDING,
+            source=_SOURCE_BY_LABEL[validated_data["source"]],
         )
         self._created = created
         return project_repo
@@ -123,6 +143,8 @@ class ProjectRepoEndpoint(ProjectEndpoint):
             .select_related("repository")
             .order_by("repository__name", "id")
         )
+        if get_client_kind(request) == ClientKind.SEER:
+            qs = qs.filter(repository__integration_id__isnull=False)
 
         if include_mapping_count:
             qs = qs.annotate(mapping_count=Count("repositoryprojectpathconfig"))
@@ -157,7 +179,7 @@ class ProjectRepoEndpoint(ProjectEndpoint):
                     "projectId": serializers.CharField(help_text="ID of the project."),
                     "repositoryId": serializers.CharField(help_text="ID of the repository."),
                     "source": serializers.CharField(
-                        help_text="How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference."
+                        help_text="How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli."
                     ),
                     "created": serializers.BooleanField(
                         help_text="Whether the request created the link. False when it already existed."

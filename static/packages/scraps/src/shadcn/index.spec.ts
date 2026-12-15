@@ -1,17 +1,21 @@
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 
 import {baseTheme} from '@sentry/scraps/theme';
 
 import {generateShadcnRegistry} from '.';
 
-const registry = generateShadcnRegistry();
+const uiDir = path.join(import.meta.dirname, 'ui');
+const uiFiles = readdirSync(uiDir)
+  .sort()
+  .map(name => ({name, source: readFileSync(path.join(uiDir, name), 'utf8')}));
+const registry = generateShadcnRegistry(uiFiles);
 const [item] = registry.items;
 
 describe('generateShadcnRegistry', () => {
   it('matches the committed registry.json', () => {
     const committed = JSON.parse(
-      readFileSync(path.join(__dirname, '../../registry.json'), 'utf8')
+      readFileSync(path.join(import.meta.dirname, '../../registry.json'), 'utf8')
     );
 
     // Run `pnpm --dir static/packages/scraps build:registry` to update it.
@@ -19,7 +23,10 @@ describe('generateShadcnRegistry', () => {
   });
 
   it('only references variables that theme.css declares', () => {
-    const css = readFileSync(path.join(__dirname, '../theme/variables.css'), 'utf8');
+    const css = readFileSync(
+      path.join(import.meta.dirname, '../theme/variables.css'),
+      'utf8'
+    );
     const values = [
       ...Object.entries(item.cssVars.theme)
         .filter(([name]) => !name.startsWith('breakpoint-'))
@@ -35,24 +42,44 @@ describe('generateShadcnRegistry', () => {
     }
   });
 
-  it('installs each component item as a re-export of its component', async () => {
-    const uiItems = registry.items.flatMap(entry =>
-      'files' in entry && entry.type === 'registry:ui' ? [entry] : []
+  it.each([
+    [
+      'without its props type',
+      "// A flexbox layout.\nexport {Flex} from '@sentry/scraps/layout';\n",
+    ],
+    [
+      'whose summary has no period',
+      "// A flexbox layout\nexport {Flex, type FlexProps} from '@sentry/scraps/layout';\n",
+    ],
+  ])('rejects a component file %s', (_, source) => {
+    expect(() => generateShadcnRegistry([{name: 'flex.tsx', source}])).toThrow(
+      'src/shadcn/ui/flex.tsx must be a summary comment'
     );
-    const targets = uiItems.flatMap(entry => entry.files.map(file => file.target));
+  });
+
+  it('skips tests next to the component files', () => {
+    const files = [
+      {
+        name: 'flex.tsx',
+        source:
+          "// A flexbox layout.\nexport {Flex, type FlexProps} from '@sentry/scraps/layout';\n",
+      },
+      {name: 'flex.spec.tsx', source: "it('renders', () => {});\n"},
+    ];
+
+    expect(generateShadcnRegistry(files).items.map(entry => entry.name)).toEqual([
+      'scraps',
+      'scraps/flex',
+      'scraps/theme-provider',
+    ]);
+  });
+
+  it('installs each component at its own target', () => {
+    const targets = registry.items.flatMap(entry =>
+      'files' in entry ? entry.files.map(file => file.target) : []
+    );
 
     expect(new Set(targets).size).toBe(targets.length);
-
-    for (const entry of uiItems) {
-      const component = entry.title.replace(/^Scraps /, '');
-
-      for (const file of entry.files) {
-        const module = await import(path.join(__dirname, '../..', file.path));
-
-        expect(file.target).toBe(`components/ui/${entry.name}.tsx`);
-        expect(module).toHaveProperty(component);
-      }
-    }
   });
 
   it('points Tailwind colors at the same variables as the shadcn aliases', () => {

@@ -80,11 +80,13 @@ describe('GlobalModal', () => {
       </Fragment>
     );
     await userEvent.click(screen.getByRole('button', {name: 'Open drawer'}));
-    await userEvent.click(await screen.findByRole('button', {name: 'Open modal'}));
+    const drawer = await screen.findByRole('complementary', {name: 'Underlying drawer'});
+    await userEvent.click(within(drawer).getByRole('button', {name: 'Open modal'}));
     await userEvent.click(screen.getByRole('button', {name: 'Modal action'}));
+    expect(drawer).toBeInTheDocument();
     expect(
-      screen.getByRole('complementary', {name: 'Underlying drawer'})
-    ).toBeInTheDocument();
+      screen.queryByRole('complementary', {name: 'Underlying drawer'})
+    ).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(
@@ -93,7 +95,7 @@ describe('GlobalModal', () => {
     expect(document.body).toHaveStyle({position: 'fixed'});
   });
 
-  it('preserves Escape behavior when a modal is above a drawer', async () => {
+  it('closes the top modal with Escape and keeps the drawer open', async () => {
     render(
       <Fragment>
         <GlobalModal />
@@ -103,12 +105,10 @@ describe('GlobalModal', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Open drawer'}));
     await userEvent.click(await screen.findByRole('button', {name: 'Open modal'}));
     await userEvent.keyboard('{Escape}');
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('complementary', {name: 'Underlying drawer'})
-      ).not.toBeInTheDocument()
-    );
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(
+      screen.getByRole('complementary', {name: 'Underlying drawer'})
+    ).toBeInTheDocument();
   });
 
   describe('error recovery', () => {
@@ -240,7 +240,11 @@ describe('GlobalModal', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Option One'}));
-    expect(screen.getByRole('option', {name: 'Option One'})).toBeInTheDocument();
+    // CompactSelect moves focus into the list on the next animation frame. An
+    // Escape pressed before that lands on the trigger and closes the modal.
+    await waitFor(() =>
+      expect(screen.getByRole('option', {name: 'Option One'})).toHaveFocus()
+    );
 
     // Press ESC — should close the dropdown, NOT the modal
     await userEvent.keyboard('{Escape}');

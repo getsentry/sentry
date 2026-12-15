@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from datetime import timezone
 from typing import Any, cast
 
-import orjson
+import meteorjson as orjson
 from dateutil.parser import parse as parse_date
 from django.db import IntegrityError, router, transaction
 from django.http import Http404, HttpRequest, HttpResponse
@@ -49,11 +49,7 @@ def is_valid_signature(body: bytes, secret: str, signature: str) -> bool:
     expected_signature = hash_object.hexdigest()
 
     if not hmac.compare_digest(expected_signature, signature):
-        logger.info(
-            "%s.webhook.invalid-signature",
-            PROVIDER_NAME,
-            extra={"expected": expected_signature, "given": signature},
-        )
+        logger.info("integrations:bitbucket.webhook.invalid-signature")
         return False
     return True
 
@@ -271,6 +267,11 @@ class BitbucketWebhookEndpoint(Endpoint):
 
             if not is_valid_signature(request.body, secret, signature):
                 raise WebhookInvalidSignatureException()
+        else:
+            logger.info(
+                "integrations:bitbucket.webhook.no-secret",
+                extra={"organization_id": organization.id, "integration_id": integration.id},
+            )
 
         event_handler = handler()
 

@@ -4,7 +4,7 @@ import styled from '@emotion/styled';
 import {Flex} from '@sentry/scraps/layout';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 
-import {FeatureFeedback} from 'sentry/components/featureFeedback';
+import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
@@ -22,6 +22,7 @@ interface GroupingInfoProps {
   showGroupingConfig: boolean;
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function GroupingInfo({
   event,
   projectSlug,
@@ -61,14 +62,15 @@ export default function GroupingInfo({
     : [];
 
   const feedbackComponent = (
-    <FeatureFeedback
-      featureName="grouping"
-      feedbackTypes={[
-        t('Too eager grouping'),
-        t('Too specific grouping'),
-        t('Other grouping issue'),
-      ]}
-      buttonProps={{size: 'xs'}}
+    <FeedbackButton
+      variant="secondary"
+      size="xs"
+      feedbackOptions={{
+        messagePlaceholder: t(
+          'Is the grouping too eager, too specific, or is something else wrong?'
+        ),
+        tags: {'feedback.source': 'grouping', featureName: 'grouping'},
+      }}
     />
   );
 

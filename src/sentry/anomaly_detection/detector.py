@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
 from typing import override
 
-from sentry.anomaly_detection.contracts import AnomalyKey
+from sentry.anomaly_detection.contracts import AnomalyKey, Minute
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
 from sentry.utils import metrics
 from sentry.workflow_engine.handlers.detector.base import (
@@ -48,7 +47,7 @@ class MinuteDecisions:
     evaluator lost (a cold start, a replay that saw different data) can't stay open.
     """
 
-    minute: datetime  # UTC, like the evaluator.
+    minute: Minute  # UTC, like the evaluator.
     decisions: Mapping[AnomalyKey, AnomalyDecision]
     open_anomalies: frozenset[AnomalyKey] | None = None
 
@@ -82,7 +81,11 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
         if packet.open_anomalies is not None:
             stranded = self._triggered_group_keys() - packet.open_anomalies - values.keys()
             if stranded:
-                metrics.incr("anomaly_detection.stranded_groups_resolved", amount=len(stranded))
+                metrics.incr(
+                    "anomaly_detection.stranded_groups_resolved",
+                    amount=len(stranded),
+                    sample_rate=1.0,
+                )
                 values.update(dict.fromkeys(stranded, DetectorPriorityLevel.OK))
         return DetectorGroupValues(values)
 
@@ -131,7 +134,9 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
                 ).with_result(
                     # The platform's occurrence id for this open: replaying the minute
                     # yields the same id, so it can't start a second investigation.
-                    _investigation(decision, self.get_occurrence_id(group_key, str(minute)))
+                    DetectorInvestigation(
+                        id=self.get_occurrence_id(group_key, str(minute)), decision=decision
+                    )
                 )
 
         self.state_manager.commit_state_updates()
@@ -142,29 +147,6 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
         self, evaluation: DetectorEvaluation, data_packet: DataPacket[MinuteDecisions]
     ) -> tuple[DetectorOccurrence, EventData]:
         raise NotImplementedError("Anomalies start investigations and never create occurrences")
-
-
-def _investigation(decision: AnomalyDecision, investigation_id: str) -> DetectorInvestigation:
-    evidence = decision.evidence
-    display: list[tuple[str, object]] = [
-        ("Signal", evidence["signal"]),
-        ("Change", evidence["change_type"]),
-        ("Urgency", decision.urgency),
-        ("Started", evidence["started_at"]),
-    ]
-    if "actual" in evidence:
-        display.append(("Observed", evidence["actual"]))
-    if "expected" in evidence:
-        display.append(("Expected", evidence["expected"]))
-    return DetectorInvestigation(
-        id=investigation_id,
-        title=decision.title,
-        subtitle="Anomaly detected",
-        detection_time=decision.timestamp,
-        environment=decision.env or None,
-        evidence_display=[(name, str(value)) for name, value in display],
-        evidence_data=evidence,
-    )
 
 
 @detector_settings_registry.register(DetectorType.ANOMALY_DETECTION)

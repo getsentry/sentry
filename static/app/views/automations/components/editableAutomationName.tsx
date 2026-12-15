@@ -3,8 +3,8 @@ import {useContext} from 'react';
 import {FormContext} from 'sentry/components/forms/formContext';
 import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {t} from 'sentry/locale';
+import {makeAutomationBasePathname} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeAutomationBasePathname} from 'sentry/views/automations/pathnames';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 import {useAutomationFormContext} from './forms/context';

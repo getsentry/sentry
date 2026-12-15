@@ -19,11 +19,10 @@ import {
 } from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {AddTransformationButton} from 'sentry/views/explore/components/toolbar/toolbarVisualize/visualizeTransformations';
-import {RATE_AGGREGATES} from 'sentry/views/explore/metrics/constants';
 import {MetricFilterBar} from 'sentry/views/explore/metrics/metricToolbar/filter';
 
 import {MetricSelectRow} from './metricSelectRow';
-import {RowLabel} from './rowLabel';
+import {ROW_LABEL_WIDTH, RowLabel} from './rowLabel';
 import type {MetricRow} from './rowModel';
 
 interface TraceMetricRowProps {
@@ -40,17 +39,6 @@ interface TraceMetricRowProps {
    */
   onFieldChange?: (field: QueryFieldValue) => void;
 }
-
-/**
- * Rate aggregates are not supported in equations.
- */
-export const RATE_AGGREGATES_IN_EQUATION_DISABLED: Record<string, string> =
-  Object.fromEntries(
-    Array.from(RATE_AGGREGATES, aggregate => [
-      aggregate,
-      t('Rate aggregates are not supported in equations'),
-    ])
-  );
 
 /**
  * Label, control, alias and filter bar of a row. Shared by visible and hidden
@@ -81,17 +69,20 @@ export function TraceMetricRow({
         )}
       </Flex>
       {showFilter && (
-        <Container width="100%" minWidth="0">
-          <MetricFilterBar
-            traceMetric={extractTraceMetricFromColumn(field) ?? {name: '', type: ''}}
-            query={getTraceMetricFunctionParts(field)?.filter ?? ''}
-            disabled={disabled}
-            portalTarget={document.body}
-            onSearch={filter =>
-              onFieldChange(applyTraceMetricAggregateFilter(field, filter))
-            }
-          />
-        </Container>
+        <Flex gap="md" width="100%" minWidth="0">
+          {label && <Container flexShrink={0} width={ROW_LABEL_WIDTH} />}
+          <Container flex="1" minWidth="0">
+            <MetricFilterBar
+              traceMetric={extractTraceMetricFromColumn(field) ?? {name: '', type: ''}}
+              query={getTraceMetricFunctionParts(field)?.filter ?? ''}
+              disabled={disabled}
+              portalTarget={document.body}
+              onSearch={filter =>
+                onFieldChange(applyTraceMetricAggregateFilter(field, filter))
+              }
+            />
+          </Container>
+        </Flex>
       )}
     </Fragment>
   );
@@ -152,7 +143,6 @@ export function HiddenTraceMetricRow({
               field={row.field}
               index={-1}
               onFieldChange={onFieldChange}
-              disabledAggregates={RATE_AGGREGATES_IN_EQUATION_DISABLED}
             />
           </TraceMetricRow>
         </FieldBar>
@@ -185,6 +175,10 @@ export function HiddenTraceMetricRow({
 
 const HiddenRow = styled(Flex)`
   opacity: 0.75;
+
+  &:focus-within {
+    opacity: 1;
+  }
 `;
 
 const DragHandleSpacer = styled('div')`

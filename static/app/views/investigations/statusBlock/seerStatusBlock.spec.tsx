@@ -43,7 +43,7 @@ describe('SeerStatusBlock', () => {
     expect(screen.getByRole('button', {name: 'Connect Datadog'})).toBeInTheDocument();
   });
 
-  it('lists every tool call in an open thinking block, in the order they ran', async () => {
+  it('starts closed, with the calls folded behind a line that counts them', async () => {
     render(
       <SeerStatusBlock
         variant="running"
@@ -51,31 +51,43 @@ describe('SeerStatusBlock', () => {
         toolActivity={[
           {id: 'a', kind: 'tool', status: 'completed', title: 'Query spans'},
           {id: 'b', kind: 'tool', status: 'failed', title: 'Fetch traces'},
-          {id: 'c', kind: 'tool', status: 'running', title: 'Compare releases'},
+          {id: 'c', kind: 'tool', status: 'queued', title: 'Group errors'},
+          {id: 'd', kind: 'tool', status: 'running', title: 'Compare releases'},
         ]}
       />
     );
 
     const thinking = screen.getByTestId('seer-status-block-thinking');
-    // The latest call is the title, as the agent's current tool is in its own
-    // thinking block.
+    // Titled by the latest call, and closed even while the run works.
     const toggle = within(thinking).getByRole('button', {name: /Compare releases/});
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    await userEvent.click(toggle);
+    const calls = within(thinking).getByRole('button', {name: '4 tool calls'});
+    expect(calls).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('Query spans')).not.toBeVisible();
+
+    await userEvent.click(calls);
     expect(
       within(thinking)
-        .getAllByText(/^(Query spans|Fetch traces|Compare releases)$/)
+        .getAllByText(/^(Query spans|Fetch traces|Group errors|Compare releases)$/)
         .map(node => node.textContent)
-    ).toEqual(['Compare releases', 'Query spans', 'Fetch traces', 'Compare releases']);
+    ).toEqual([
+      'Compare releases',
+      'Query spans',
+      'Fetch traces',
+      'Group errors',
+      'Compare releases',
+    ]);
+    expect(within(thinking).getByRole('img', {name: 'Succeeded'})).toBeVisible();
+    expect(within(thinking).getByRole('img', {name: 'Failed'})).toBeVisible();
     expect(within(thinking).getByRole('status', {name: 'Running'})).toBeVisible();
-
-    // Open while the run works, but the viewer can fold it away.
-    await userEvent.click(toggle);
-
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText('Query spans')).not.toBeVisible();
+    // A queued call is waiting, not awaiting approval.
+    expect(within(thinking).getByRole('status', {name: 'Waiting'})).toBeVisible();
+    expect(screen.queryByLabelText('Waiting for approval')).not.toBeInTheDocument();
   });
 
-  it("shows the agent's reasoning between its calls, in the order they happened", () => {
+  it("folds each run of calls between the agent's reasoning on its own", async () => {
     render(
       <SeerStatusBlock
         variant="running"
@@ -83,43 +95,39 @@ describe('SeerStatusBlock', () => {
         toolActivity={[
           {id: 'r1', kind: 'thought', text: 'Start with the error spans.'},
           {id: 'a', kind: 'api', status: 'completed', title: 'Query spans'},
-          {
-            id: 'r2',
-            kind: 'thought',
-            text: 'The baseline looks backwards.\n\nCheck the environment filter.',
-          },
+          {id: 'b', kind: 'api', status: 'completed', title: 'Query traces'},
+          {id: 'r2', kind: 'thought', text: 'The baseline looks backwards.'},
+          {id: 'c', kind: 'api', status: 'completed', title: 'Compare releases'},
+          {id: 'r3', kind: 'thought', text: 'Check the environment filter.'},
         ]}
       />
     );
 
     const thinking = screen.getByTestId('seer-status-block-thinking');
     // Reasoning came last, but the block is still titled by what the agent did.
-    expect(
-      within(thinking).getByRole('button', {name: /Query spans/})
-    ).toBeInTheDocument();
-    const first = within(thinking).getByText('Start with the error spans.');
-    const call = within(thinking).getAllByText('Query spans').at(-1)!;
-    const second = within(thinking).getByText('Check the environment filter.');
-    expect(first.compareDocumentPosition(call)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(call.compareDocumentPosition(second)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    // Reasoning is prose, not a call, so only the call carries a status glyph.
-    expect(within(thinking).getAllByLabelText('Succeeded')).toHaveLength(1);
-  });
-
-  it('announces a queued call as waiting, not as awaiting approval', () => {
-    render(
-      <SeerStatusBlock
-        variant="running"
-        title="Seer is gathering context"
-        toolActivity={[
-          {id: 'a', kind: 'tool', status: 'completed', title: 'Query spans'},
-          {id: 'b', kind: 'tool', status: 'queued', title: 'Fetch traces'},
-        ]}
-      />
+    await userEvent.click(
+      within(thinking).getByRole('button', {name: /Compare releases/})
     );
 
-    expect(screen.getByRole('status', {name: 'Waiting'})).toBeInTheDocument();
-    expect(screen.queryByLabelText('Waiting for approval')).not.toBeInTheDocument();
+    const inOrder = [
+      within(thinking).getByText('Start with the error spans.'),
+      within(thinking).getByRole('button', {name: '2 tool calls'}),
+      within(thinking).getByText('The baseline looks backwards.'),
+      within(thinking).getByRole('button', {name: '1 tool call'}),
+      within(thinking).getByText('Check the environment filter.'),
+    ];
+    inOrder
+      .slice(1)
+      .forEach((node, i) =>
+        expect(inOrder[i]!.compareDocumentPosition(node)).toBe(
+          Node.DOCUMENT_POSITION_FOLLOWING
+        )
+      );
+
+    await userEvent.click(within(thinking).getByRole('button', {name: '2 tool calls'}));
+    await userEvent.click(within(thinking).getByRole('button', {name: '1 tool call'}));
+    // Reasoning is prose, not a call, so only the calls carry a status dot.
+    expect(within(thinking).getAllByRole('img', {name: 'Succeeded'})).toHaveLength(3);
   });
 
   it('shows a thinking block before any call has landed', () => {

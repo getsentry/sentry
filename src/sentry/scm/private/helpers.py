@@ -7,10 +7,18 @@ from django.db.models import Q
 from scm import Secret
 from scm.errors import ResourceServiceUnavailable, SCMCodedError, UnhandledException
 from scm.git.types import GitOperation
+from scm.providers.bitbucket.provider import BitbucketInstallationProvider, BitbucketProvider
 from scm.providers.cursor_origin.provider import CursorOriginProvider
 from scm.providers.github.provider import GitHubProvider
 from scm.providers.gitlab.provider import GitLabProvider
-from scm.types import Provider, Repository, RepositoryId
+from scm.types import (
+    PROVIDER_SET,
+    Installation,
+    InstallationProvider,
+    Provider,
+    Repository,
+    RepositoryId,
+)
 
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import RpcRemoteException, RpcResponseException
@@ -49,11 +57,68 @@ def make_fetchers(*, disable_proxy_retries: bool = False) -> Fetchers:
     )
 
 
+class InstallationFetchers(NamedTuple):
+    fetch_installation: Callable[[int, int], Installation | None]
+    fetch_installation_provider: Callable[[int, Installation], InstallationProvider | None]
+
+
+def make_installation_fetchers() -> InstallationFetchers:
+    """Return the installation and provider lookups to build one installation client with.
+
+    Like make_fetchers, they share one integration fetch, so make new ones for every client.
+    """
+    get_integration = functools.cache(_get_integration)
+    return InstallationFetchers(
+        fetch_installation=functools.partial(fetch_installation, get_integration=get_integration),
+        fetch_installation_provider=functools.partial(
+            fetch_installation_provider, get_integration=get_integration
+        ),
+    )
+
+
 def _get_integration(organization_id: int, integration_id: int) -> RpcIntegration | None:
     return integration_service.get_integration(
         integration_id=integration_id,
         organization_id=organization_id,
     )
+
+
+def fetch_installation(
+    organization_id: int,
+    integration_id: int,
+    *,
+    get_integration: IntegrationGetter = _get_integration,
+) -> Installation | None:
+    integration = get_integration(organization_id, integration_id)
+    if integration is None or integration.provider not in PROVIDER_SET:
+        return None
+    return Installation(
+        id=integration.id,
+        is_active=integration.status == ObjectStatus.ACTIVE,
+        provider_name=integration.provider,
+    )
+
+
+def fetch_installation_provider(
+    organization_id: int,
+    installation: Installation,
+    *,
+    get_integration: IntegrationGetter = _get_integration,
+) -> InstallationProvider | None:
+    integration = get_integration(organization_id, installation["id"])
+    if not integration:
+        return None
+
+    try:
+        client = integration.get_installation(organization_id=organization_id).get_client()
+    except (IntegrationError, OrganizationIntegrationNotFound):
+        return None
+
+    if integration.provider == "bitbucket":
+        # Installs without a uuid go by their name, as in BitbucketIntegration.get_repositories.
+        workspace = integration.metadata.get("uuid", integration.name)
+        return BitbucketInstallationProvider(client, organization_id, workspace)
+    return None
 
 
 def fetch_service_provider(
@@ -79,6 +144,8 @@ def fetch_service_provider(
         return GitHubProvider(client, organization_id, repository)
     elif integration.provider == "gitlab":
         return GitLabProvider(client, organization_id, repository)
+    elif integration.provider == "bitbucket":
+        return BitbucketProvider(client, organization_id, repository)
     elif integration.provider == "cursor_origin":
         return CursorOriginProvider(
             client, organization_id, repository, installation_id=integration.external_id

@@ -27,6 +27,7 @@ from sentry.api.utils import MAX_STATS_PERIOD, default_start_end_dates, get_date
 from sentry.constants import ALL_ACCESS_PROJECT_ID, ObjectStatus
 from sentry.integrations.services.integration import RpcIntegration
 from sentry.integrations.types import IntegrationProviderSlug
+from sentry.integrations.utils.github_permissions import get_github_installation_url
 from sentry.issues.action_log.types import GroupActionType, GroupActorType
 from sentry.issues.formatting.formatter import Format
 from sentry.issues.formatting.limits import LIMITS_DEFAULT, LIMITS_LOW
@@ -992,6 +993,22 @@ def get_repo_account_integration_ids(
         if _is_under_account(repo_name, integration)
         or _may_be_under_account(repo_name, integration)
     ]
+
+
+def get_repo_account_installation_url(
+    organization_id: int, repo_name: str, providers: list[str]
+) -> str | None:
+    for integration in get_seer_scm_integrations(organization_id, providers):
+        if integration.provider in (
+            IntegrationProviderSlug.GITHUB.value,
+            IntegrationProviderSlug.GITHUB_ENTERPRISE.value,
+        ) and _is_under_account(repo_name, integration):
+            return get_github_installation_url(
+                str(integration.external_id),
+                integration.metadata.get("account_type"),
+                integration.name,
+            )
+    return None
 
 
 def _unique(matches: list[Repository]) -> tuple[Repository | None, RepoResolution]:

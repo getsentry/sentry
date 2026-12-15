@@ -2,7 +2,7 @@ __all__ = ("Message",)
 
 from typing import Any, Self
 
-import orjson
+import meteorjson as orjson
 
 from sentry.interfaces.base import Interface
 from sentry.utils.json import prune_empty_keys

@@ -1,8 +1,15 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
-from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, Signal
+from sentry.anomaly_detection.contracts import (
+    Metric,
+    Minute,
+    SeriesKey,
+    SeriesRow,
+    Signal,
+    utc_minute,
+)
 from sentry.anomaly_detection.evaluation.series import (
     build,
     has_traffic,
@@ -11,16 +18,16 @@ from sentry.anomaly_detection.evaluation.series import (
     uses_trials,
 )
 
-START = datetime(2024, 1, 8, 12, tzinfo=UTC)
+START = utc_minute(2024, 1, 8, 12)
 LATENCY = SeriesKey(1, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "catalog-db")
 
 
-def minute(i: int) -> datetime:
+def minute(i: int) -> Minute:
     return START + timedelta(minutes=i)
 
 
 def test_build_masks_empty_latency_and_distinguishes_zero_from_missing_rate_inputs() -> None:
-    rows: list[SeriesRow] = [
+    rows: list[SeriesRow[Minute]] = [
         SeriesRow(minute(0), SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT), 2000),
         SeriesRow(minute(1), SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT), 2000),
         SeriesRow(minute(0), SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT_SAMPLE), 20),
@@ -53,7 +60,7 @@ def test_build_masks_empty_latency_and_distinguishes_zero_from_missing_rate_inpu
 
 
 def test_build_masks_by_count_when_a_slice_has_no_sample_series() -> None:
-    def endpoint(i: int, metric: Metric, value: float) -> SeriesRow:
+    def endpoint(i: int, metric: Metric, value: float) -> SeriesRow[Minute]:
         return SeriesRow(
             minute(i), SeriesKey(1, "prod", Signal.ENDPOINTS, metric, "/checkout"), value
         )

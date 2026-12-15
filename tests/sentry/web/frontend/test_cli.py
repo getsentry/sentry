@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -56,7 +57,7 @@ class GetCliDownloadUrlTestCase(TestCase):
             download = self._first_download(version)
             assert "https://cli.sentry.dev/install" in download, version
 
-    def _installer_sentry_version(self, env: dict[str, str]) -> str:
+    def _installer_sentry_version(self, env: dict[str, str], path: str = os.environ["PATH"]) -> str:
         """Run the get-cli script with a fake v4 installer and return the SENTRY_VERSION it got."""
         script = self.client.get(reverse("get_cli_script")).content
         with tempfile.TemporaryDirectory() as tmp:
@@ -76,7 +77,7 @@ class GetCliDownloadUrlTestCase(TestCase):
             subprocess.run(
                 ["sh", str(tmp_path / "get-cli.sh")],
                 env={
-                    "PATH": f"{tmp}:{os.environ['PATH']}",
+                    "PATH": f"{tmp}:{path}",
                     "HOME": tmp,
                     "TMPDIR": tmp,
                     "INSTALL_DIR": str(tmp_path / "bin"),
@@ -96,6 +97,15 @@ class GetCliDownloadUrlTestCase(TestCase):
             )
             == "4.0.0"
         )
+
+    def test_cli_v4_runs_without_bash(self) -> None:
+        # Hosts such as bare Alpine have no bash, so the v4 path must run on sh alone.
+        with tempfile.TemporaryDirectory() as bin_dir:
+            for tool in ("sh", "mktemp", "rm", "cp"):
+                tool_path = shutil.which(tool)
+                assert tool_path is not None, tool
+                os.symlink(tool_path, Path(bin_dir) / tool)
+            assert self._installer_sentry_version({}, path=bin_dir) == "unset"
 
     def test_valid_platform_arch(self) -> None:
         resp = self.client.get(
@@ -146,4 +156,4 @@ class GetCliDownloadUrlTestCase(TestCase):
 
             assert resp.status_code == 404, (platform, arch)
             assert resp["Content-Type"] == "text/plain"
-            assert b"SENTRY_CLI_VERSION=3.8.2" in resp.content
+            assert b"SENTRY_CLI_VERSION=3 sh" in resp.content

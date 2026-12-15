@@ -274,7 +274,7 @@ const StyledInput = styled(Input)<{isCompact: boolean}>`
     p.isCompact &&
     css`
       /* Match TextOverflow's line-height so the baseline doesn't shift on edit. */
-      line-height: 1.2;
+      line-height: ${p.theme.font.lineHeight.default};
       font-weight: inherit;
       border-radius: 0 !important;
     `}

@@ -133,7 +133,7 @@ describe('MetricDetectorTriggeredSection', () => {
       screen.getByText('All active releases increased together.')
     ).toBeInTheDocument();
     expect(
-      await screen.findByRole('button', {name: 'View Investigation'})
+      await screen.findByRole('button', {name: 'View previous investigation'})
     ).toHaveAttribute('href', '/seer/investigations/4567/');
     expect(screen.getByTestId('seer-status-block')).toHaveAttribute(
       'data-variant',
@@ -183,7 +183,9 @@ describe('MetricDetectorTriggeredSection', () => {
       'data-variant',
       'running'
     );
-    expect(screen.getByRole('button', {name: 'View Investigation'})).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {name: 'View previous investigation'})
+    ).toBeInTheDocument();
   });
 
   it('shows when an investigation run needs more information', async () => {
@@ -365,7 +367,7 @@ describe('MetricDetectorTriggeredSection', () => {
     render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
 
     expect(
-      await screen.findByRole('button', {name: 'View Investigation'})
+      await screen.findByRole('button', {name: 'View previous investigation'})
     ).toBeInTheDocument();
     expect(screen.queryByTestId('seer-status-block')).not.toBeInTheDocument();
   });
@@ -488,7 +490,7 @@ describe('MetricDetectorTriggeredSection', () => {
       render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
 
       expect(
-        await screen.findByRole('button', {name: 'View Investigation'})
+        await screen.findByRole('button', {name: 'View previous investigation'})
       ).toBeInTheDocument();
       act(() => jest.advanceTimersByTime(2000));
       await waitFor(() => expect(detailRequest).toHaveBeenCalledTimes(2));
@@ -533,13 +535,13 @@ describe('MetricDetectorTriggeredSection', () => {
       render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
 
       expect(
-        await screen.findByRole('button', {name: 'View Investigation'})
+        await screen.findByRole('button', {name: 'View previous investigation'})
       ).toBeInTheDocument();
       act(() => jest.advanceTimersByTime(2000));
       await waitFor(() => expect(detailRequest).toHaveBeenCalledTimes(2));
     });
 
-    it('polls a beta notebook slowly while waiting for an answer', async () => {
+    it('polls a workflow notebook slowly while waiting for an answer', async () => {
       const url = '/organizations/org-slug/notebooks/7654/';
       const details = MockApiClient.addMockResponse({
         url,
@@ -556,7 +558,7 @@ describe('MetricDetectorTriggeredSection', () => {
           openMembership: true,
         }),
       });
-      await screen.findByText('View investigation with v2 (beta)');
+      await screen.findByText('View Investigation');
       await act(() => jest.advanceTimersByTimeAsync(2000));
       expect(details).toHaveBeenCalledTimes(1);
       await act(() => jest.advanceTimersByTimeAsync(28_000));
@@ -610,6 +612,7 @@ describe('MetricDetectorTriggeredSection', () => {
       expect(launchMock).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
+          query: {version: 2},
           data: {
             source: {
               type: 'metric_open_period',
@@ -622,50 +625,7 @@ describe('MetricDetectorTriggeredSection', () => {
     expect(router.location.pathname).toBe('/seer/investigations/4567/');
   });
 
-  it('opens the v2 notebook for the same open period as the legacy button', async () => {
-    const organization = OrganizationFixture({
-      features: ['investigations'],
-      openMembership: true,
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/investigations/candidates/',
-      method: 'POST',
-      body: {items: [{status: 'investigate'}]},
-    });
-    const launch = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/investigations/',
-      method: 'POST',
-      body: {id: '7654'},
-    });
-    const {router} = render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
-      organization,
-    });
-    expect(
-      await screen.findByRole('button', {name: 'Launch Investigation'})
-    ).toBeEnabled();
-    await userEvent.click(
-      screen.getByRole('button', {name: 'Investigation with v2 (beta)'})
-    );
-    await waitFor(() =>
-      expect(router.location.pathname).toBe(
-        '/organizations/org-slug/seer/investigations/7654/'
-      )
-    );
-    expect(launch).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        query: {version: 2},
-        data: {
-          source: {
-            type: 'metric_open_period',
-            ref: {groupId: defaultGroup.id, openPeriodId: '101'},
-          },
-        },
-      })
-    );
-  });
-
-  it('reopens the existing beta notebook directly', async () => {
+  it('reopens the existing workflow notebook directly', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/notebooks/7654/',
       body: {workflowReport: null},
@@ -682,7 +642,7 @@ describe('MetricDetectorTriggeredSection', () => {
     const {router} = render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
       organization,
     });
-    await userEvent.click(await screen.findByText('View investigation with v2 (beta)'));
+    await userEvent.click(await screen.findByText('View Investigation'));
     await waitFor(() =>
       expect(router.location.pathname).toBe(
         '/organizations/org-slug/seer/investigations/7654/'
@@ -772,7 +732,7 @@ describe('MetricDetectorTriggeredSection', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('hides the investigation section when the existing investigation cannot be loaded', async () => {
+  it('can launch a workflow when the previous investigation cannot be loaded', async () => {
     const organization = OrganizationFixture({
       slug: 'org-slug',
       features: ['investigations'],
@@ -790,12 +750,11 @@ describe('MetricDetectorTriggeredSection', () => {
 
     render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
 
-    await waitFor(() => {
-      expect(detailMock).toHaveBeenCalled();
-      expect(
-        screen.queryByRole('region', {name: 'Seer Investigation'})
-      ).not.toBeInTheDocument();
-    });
+    await waitFor(() => expect(detailMock).toHaveBeenCalled());
+    expect(
+      await screen.findByRole('button', {name: 'Launch Investigation'})
+    ).toBeEnabled();
+    expect(screen.queryByText('View previous investigation')).not.toBeInTheDocument();
   });
 
   it('hides the investigation section when the issue has no open period', async () => {

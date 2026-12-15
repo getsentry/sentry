@@ -25,7 +25,7 @@ function renderGettingStartedAfter(previousPath: string) {
   const project = ProjectFixture({slug: 'python', platform: 'python', firstEvent: null});
   jest
     .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
-    .mockReturnValue({project, isProjectActive: false});
+    .mockReturnValue({project, isProjectActive: false, isProjectUnavailable: false});
   const deleteRequest = MockApiClient.addMockResponse({
     url: `/projects/${organization.slug}/${project.slug}/`,
     method: 'DELETE',

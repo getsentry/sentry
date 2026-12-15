@@ -60,6 +60,8 @@ class OrganizationDashboardGenerateEndpointTest(APITestCase):
             category_key="dashboard_generate",
             category_value=str(self.organization.id),
             reasoning_effort="medium",
+            enable_code_mode_tools="only",
+            code_mode_read_only=True,
         )
         call_kwargs = mock_client.start_run.call_args[1]
         assert "Show me error rates by project" in call_kwargs["prompt"]
@@ -154,6 +156,8 @@ class OrganizationDashboardGenerateEndpointTest(APITestCase):
             category_key="dashboard_generate",
             category_value=str(self.organization.id),
             reasoning_effort="medium",
+            enable_code_mode_tools="only",
+            code_mode_read_only=True,
         )
 
         # Verify on_page_context includes the current dashboard JSON
@@ -218,7 +222,6 @@ class OrganizationDashboardGenerateScopeTest(APITestCase):
         response = self.client.post(self.url, self.data, format="json")
         assert response.status_code == 200, response.content
 
-    @with_feature("organizations:service-accounts")
     def test_service_account_token_is_user_required(self, mock_client_class: MagicMock) -> None:
         service_account = self.create_service_account(
             organization=self.organization,

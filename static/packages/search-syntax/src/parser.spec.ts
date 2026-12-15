@@ -15,7 +15,7 @@ import {FilterType, TermOperator, Token} from './tokens';
 
 // The frontend parser and the backend `event_search.py` grammar test against
 // the same fixtures, so they are the contract between all three.
-const FIXTURES_DIR = resolve(__dirname, '../../../../fixtures/search-syntax');
+const FIXTURES_DIR = resolve(import.meta.dirname, '../../../../fixtures/search-syntax');
 
 type FixtureCase = {
   query: string;

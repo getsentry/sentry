@@ -146,7 +146,7 @@ function startGroupCoolDown(group: DelayGroup) {
 type OverlayStatus = 'idle' | 'warming' | 'open' | 'cooling';
 type UnderlineColor = 'warning' | 'danger' | 'success' | 'muted' | 'primary';
 
-interface UseHoverOverlayProps {
+export interface UseHoverOverlayProps {
   /**
    * className for when a wrapper is used. Does nothing using skipWrapper.
    */
@@ -265,7 +265,7 @@ const tooltipUnderline = (theme: Theme, underlineColor: UnderlineColor = 'muted'
 /**
  * A hook used to trigger a positioned overlay on hover.
  */
-function useHoverOverlay({
+export function useHoverOverlay({
   className,
   style,
   delay,
@@ -720,6 +720,3 @@ function useHoverOverlay({
     reset,
   };
 }
-
-export type {UseHoverOverlayProps};
-export {useHoverOverlay};

@@ -1,9 +1,9 @@
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
+import type {ReplayRecord} from 'sentry/types/replay';
 import type {useLoadReplayReader} from 'sentry/utils/replays/hooks/useLoadReplayReader';
 import type {ReplayReader} from 'sentry/utils/replays/replayReader';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {ReplayLoadingState} from './replayLoadingState';
 

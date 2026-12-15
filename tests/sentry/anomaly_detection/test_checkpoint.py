@@ -2,27 +2,33 @@ import zlib
 from collections import Counter, deque
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from math import copysign, inf
 from random import Random
 from unittest.mock import patch
 
 import pytest
 
+from sentry import options
+from sentry.anomaly_detection import schedule
 from sentry.anomaly_detection.checkpoint import codec
 from sentry.anomaly_detection.checkpoint.replay import advance_org, snapshot
 from sentry.anomaly_detection.checkpoint.retention import evict_stale_series, history_floor
 from sentry.anomaly_detection.contracts import (
     ChangeType,
     Episode,
+    Hour,
     Metric,
+    Minute,
     SeriesKey,
     SeriesRow,
     Service,
     Signal,
     Urgency,
+    hour_of,
+    utc_minute,
 )
-from sentry.anomaly_detection.correlation.correlator import MemberState, episode_key
+from sentry.anomaly_detection.correlation.correlator import MemberState
 from sentry.anomaly_detection.correlation.footprint import (
     CallEdge,
     ServiceSlice,
@@ -46,9 +52,18 @@ from sentry.anomaly_detection.evaluation.organization import (
 )
 from sentry.anomaly_detection.evaluation.series import build, samples_key
 from sentry.anomaly_detection.inputs.measurements import MAX_ENVIRONMENTS, MAX_SLICES, SPAN_SLICES
-from sentry.anomaly_detection.inputs.shapes import SeriesShape, compute, day_of
+from sentry.anomaly_detection.inputs.shapes import DailyShapes, SeriesShape, compute, day_of
+from sentry.anomaly_detection.inputs.shapes import store as store_shapes
+from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
+from sentry.anomaly_detection.state import get_state
+from sentry.models.organization import Organization
+from sentry.models.project import Project
+from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.silo import cell_silo_test
+from sentry.workflow_engine.types import DetectorType
 
-START = datetime(2024, 1, 8, 12, tzinfo=UTC)
+START = utc_minute(2024, 1, 8, 12)
 PROJECT = 42
 ENV = "production"
 ENDPOINT = "/checkout"
@@ -56,7 +71,7 @@ LATENCY = SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, Metric.P95_DURATION, ENDPOIN
 
 
 class Footprints:
-    def footprint(self, episode: Episode, observation_end: datetime, /) -> TraceFootprint:
+    def footprint(self, episode: Episode, observation_end: Minute, /) -> TraceFootprint:
         return TraceFootprint(
             slices={
                 ServiceSlice(Service(PROJECT, ENV), Signal.ENDPOINTS, ENDPOINT): SliceStats(
@@ -67,7 +82,7 @@ class Footprints:
         )
 
 
-def _at(minute: int) -> datetime:
+def _at(minute: int) -> Minute:
     return START + timedelta(minutes=minute)
 
 
@@ -79,7 +94,7 @@ def _round_trip(checkpoint: Checkpoint) -> Checkpoint:
 
 def _endpoint_rows(
     start: int, stop: int, *, slow_until: int = 156, normal: float = 100.0
-) -> list[SeriesRow]:
+) -> list[SeriesRow[Minute]]:
     return [
         SeriesRow(_at(i), SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, metric, ENDPOINT), value)
         for i in range(start, stop)
@@ -90,7 +105,7 @@ def _endpoint_rows(
     ]
 
 
-def _shapes(rows: Sequence[SeriesRow]) -> dict[SeriesKey, SeriesShape]:
+def _shapes(rows: Sequence[SeriesRow[Hour]]) -> dict[SeriesKey, SeriesShape]:
     """The daily shapes a build over these hourly rows stores for START's day."""
     return compute(build(rows), day_of(START), [PROJECT]).series
 
@@ -101,7 +116,7 @@ def _endpoint_shapes() -> dict[SeriesKey, SeriesShape]:
             SeriesRow(ts, SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, metric, ENDPOINT), value)
             for hour in range(12, 16)
             for day in range(1, 15)
-            for ts in [START.replace(hour=hour) - timedelta(days=day)]
+            for ts in [hour_of(START).replace(hour=hour) - timedelta(days=day)]
             for metric, value in ((Metric.COUNT_SAMPLE, 6000.0), (Metric.P95_DURATION, 100.0))
         ]
     )
@@ -157,7 +172,7 @@ def test_shared_episode_identity_survives_round_trip() -> None:
     assert episode is not None
     (anomaly,) = restored.state.correlation.open_anomalies.values()
     assert anomaly.root is episode
-    assert anomaly.members[episode_key(episode)].episode is episode
+    assert anomaly.members[episode.key].episode is episode
 
 
 @pytest.mark.parametrize(
@@ -171,11 +186,11 @@ def test_restored_slowdown_keeps_its_shape_when_daily_top_slices_change(
 ) -> None:
     # The normal level changes from 100 to 250 at 15:00. A fixed-scale
     # fallback would still see normal 15:00 latency as a slowdown.
-    hourly: list[SeriesRow] = [
+    hourly: list[SeriesRow[Hour]] = [
         SeriesRow(ts, SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, metric, ENDPOINT), value)
         for hour in range(12, 16)
         for day in range(1, 16)  # Includes an out-of-window day.
-        for ts in [START.replace(hour=hour) - timedelta(days=day)]
+        for ts in [hour_of(START).replace(hour=hour) - timedelta(days=day)]
         for metric, value in (
             (Metric.COUNT_SAMPLE, 6000.0),
             (Metric.P95_DURATION, 250.0 if hour == 15 else 100.0),
@@ -228,7 +243,7 @@ def test_restored_slowdown_keeps_its_shape_when_daily_top_slices_change(
 
 
 def test_split_during_change_point_persistence_and_open_episode() -> None:
-    def rows(start: int, stop: int) -> list[SeriesRow]:
+    def rows(start: int, stop: int) -> list[SeriesRow[Minute]]:
         # A 1.45x increase is large enough for CP without opening a 1.5x spike.
         return [
             SeriesRow(_at(i), SeriesKey(PROJECT, ENV, signal, metric), value)
@@ -284,7 +299,7 @@ def test_split_during_change_point_persistence_and_open_episode() -> None:
 def test_closed_anomaly_can_continue_with_pending_issue_after_restart() -> None:
     def issue(start: int, detected: int) -> Episode:
         return Episode(
-            key=SeriesKey(PROJECT, ENV, Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "123"),
+            series_key=SeriesKey(PROJECT, ENV, Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "123"),
             change_type=ChangeType.NEW_FAILURE_MODE,
             start=_at(start),
             detected_at=_at(detected),
@@ -520,7 +535,9 @@ def test_over_capacity_active_slices_expire_deterministically() -> None:
     episode = series_states[dropped].active_episode
     with patch("sentry.anomaly_detection.checkpoint.retention.metrics.incr") as incr:
         assert not evict_stale_series(evaluator, _at(2), _at(1))
-    incr.assert_called_once_with("anomaly_detection.active_episode_evicted", amount=1)
+    incr.assert_called_once_with(
+        "anomaly_detection.active_episode_evicted", amount=1, sample_rate=1.0
+    )
 
     kept = set(keys) - {dropped}
     assert series_states.keys() == kept
@@ -574,7 +591,7 @@ def test_stale_slice_evicts_watch_state_but_keeps_aggregate_presence() -> None:
     assert deviations.watched_rules.keys() == deviations.series_states.keys() == {total, current}
     assert stale not in deviations.excluded_series
     # Retiring minute data does not lose recent novelty exposure.
-    assert restored.state.novelty.coverage[stale][START] == 1
+    assert restored.state.novelty.coverage[stale][hour_of(START)] == 1
 
 
 def _unobserved_open_slice() -> tuple[AnomalyDecision, Checkpoint]:
@@ -665,16 +682,16 @@ def test_checkpoint_prunes_old_anomaly_members_without_losing_live_aliases() -> 
     root = Episode(LATENCY, ChangeType.SLOWDOWN, START, 400.0, 100.0, 0.9, ended_at=_at(5))
     evaluator.correlator.step(START, [("open", root)])
     (anomaly,) = evaluator.correlator.anomalies
-    anomaly.members[episode_key(root)].closed_at = _at(5)
+    anomaly.members[root.key].closed_at = _at(5)
 
     alias_key = LATENCY._replace(dim_value="/alias")
-    old = root.replace(key=alias_key._replace(project_id=43), start=_at(1), issue_ids=(123,))
-    live = root.replace(key=alias_key, start=_at(400), ended_at=None)
-    recent = root.replace(key=alias_key, start=_at(390), ended_at=_at(395), issue_ids=(456,))
-    anomaly.members[episode_key(old)] = MemberState(old, 4.0, closed_at=old.ended_at)
-    anomaly.members[episode_key(live)] = MemberState(live, 4.0, alias_parent=episode_key(old))
-    anomaly.members[episode_key(recent)] = MemberState(
-        recent, 4.0, closed_at=recent.ended_at, alias_parent=episode_key(old)
+    old = root.replace(series_key=alias_key._replace(project_id=43), start=_at(1), issue_ids=(123,))
+    live = root.replace(series_key=alias_key, start=_at(400), ended_at=None)
+    recent = root.replace(series_key=alias_key, start=_at(390), ended_at=_at(395), issue_ids=(456,))
+    anomaly.members[old.key] = MemberState(old, 4.0, closed_at=old.ended_at)
+    anomaly.members[live.key] = MemberState(live, 4.0, alias_parent=old.key)
+    anomaly.members[recent.key] = MemberState(
+        recent, 4.0, closed_at=recent.ended_at, alias_parent=old.key
     )
     anomaly.localization = f"{PROJECT}/{ENV} endpoint {ENDPOINT} (shared with 43/{ENV})"
     evaluator.state.next_minute = _at(410)
@@ -689,12 +706,12 @@ def test_checkpoint_prunes_old_anomaly_members_without_losing_live_aliases() -> 
     assert continued.driving_issues == [456]
     assert continued.localization == f"{PROJECT}/{ENV} endpoint {ENDPOINT}"
     assert set(restored.correlator.by_episode) == {
-        episode_key(root),
-        episode_key(live),
-        episode_key(recent),
+        root.key,
+        live.key,
+        recent.key,
     }
     assert restored.correlator.independent_count(continued) == 2
-    assert continued.members[episode_key(live)].alias_parent == episode_key(recent)
+    assert continued.members[live.key].alias_parent == recent.key
 
 
 def test_novelty_retains_recent_episodes_but_ages_out_old_ones() -> None:
@@ -744,12 +761,12 @@ def test_project_scope_change_retires_mixed_anomaly_without_rebinding(
     )
     evaluator = OrgEvaluator(Footprints(), projects=(PROJECT, disabled))
     for episode in (retained, removed):
-        evaluator.series[episode.key] = {episode.start: episode.actual}
-        evaluator.novelty.observe(episode.key, episode.start)
+        evaluator.series[episode.series_key] = {episode.start: episode.actual}
+        evaluator.novelty.observe(episode.series_key, episode.start)
         evaluator.novelty.record(episode)
     evaluator.deviations.refresh()
     for episode in (retained, removed):
-        evaluator.deviations.state.series_states[episode.key].active_episode = episode
+        evaluator.deviations.state.series_states[episode.series_key].active_episode = episode
 
     record = evaluator.decision_log.record
     record(evaluator.correlator.step(START, [("open", retained)]))
@@ -811,7 +828,7 @@ def test_project_scope_change_retires_mixed_anomaly_without_rebinding(
     assert not restored.correlation.edges
     assert not restored.correlation.edge_seen_at
     assert not restored.correlation.shared.pairs
-    routine = restored.correlation.routine[episode_key(retained)]
+    routine = restored.correlation.routine[retained.key]
     assert routine is restored.deviations.series_states[retained_key].active_episode
 
 
@@ -880,3 +897,97 @@ def test_empty_advance_with_narrower_scope_keeps_other_projects_shape_support() 
     restored = _round_trip(checkpoint)
     assert set(restored.state.deviations.series_states) == set(keys)
     assert restored.shapes == dict.fromkeys(keys, shape)
+
+
+def _measurement(key_index: int, minute_index: int, scale: float) -> float:
+    # Deterministic and non-repeating, so values don't compress to a pattern.
+    return scale * (1 + ((key_index * 104_729 + minute_index * 7_919) % 1_009) / 10_090)
+
+
+@cell_silo_test
+class TestDenseWorkerCheckpoint(TestCase):
+    def test_writes_and_restores_dense_checkpoint_at_project_limit(self) -> None:
+        projects = [
+            self.create_project(organization=self.organization)
+            for _ in range(options.get("anomaly_detection.max_projects_per_organization"))
+        ]
+        for project in projects:
+            self.create_detector(project=project, type=DetectorType.ANOMALY_DETECTION, enabled=True)
+        project_ids = {project.id for project in projects}
+        scale = {
+            Metric.COUNT: 1000.0,
+            Metric.COUNT_SAMPLE: 100.0,
+            Metric.P95_DURATION: 100.0,
+            Metric.FAILURE_RATE: 0.1,
+        }
+        series = [
+            SeriesKey(project, f"env-{env}", signal.name, metric, f"slice-{dim}")
+            for project in sorted(project_ids)
+            for env in range(MAX_ENVIRONMENTS)
+            for signal in SPAN_SLICES
+            for dim in range(MAX_SLICES)
+            for metric in signal.metrics
+        ]
+        # A full, non-repeating slice cohort at all project slots, shorter than warmup and
+        # past the baseline's minimum points. Evaluation cost grows with the square of the
+        # depth; full history depth has its own round-trip test.
+        warm_minutes = 32
+        first_end = _at(warm_minutes)
+        second_end = _at(warm_minutes + 1)
+
+        def collect(
+            organization: Organization,
+            scoped_projects: Sequence[Project],
+            start: Minute,
+            end: Minute,
+            interval: str,
+        ) -> list[SeriesRow[Minute]]:
+            assert organization == self.organization
+            assert {project.id for project in scoped_projects} == project_ids
+            assert interval == "1m"
+            first = max(start, START)
+            return [
+                SeriesRow(
+                    minute,
+                    SeriesKey(key.project_id, key.env, key.signal, key.metric, key.dim_value),
+                    _measurement(
+                        index, (minute - START) // timedelta(minutes=1), scale[key.metric]
+                    ),
+                )
+                for offset in range((end - first) // timedelta(minutes=1))
+                for minute in [first + timedelta(minutes=offset)]
+                for index, key in enumerate(series)
+            ]
+
+        store_shapes(
+            self.organization.id, DailyShapes(day_of(first_end), frozenset(project_ids), {}, {})
+        )
+        with (
+            # The second run resumes only while its checkpoint is within the resume lag of now.
+            freeze_time(second_end + timedelta(minutes=2)),
+            self.feature(schedule.FEATURE),
+            patch.object(schedule, "collect", side_effect=collect),
+            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(TraceLookup, "footprint", return_value=None),
+        ):
+            assert not schedule._run_organization(self.organization.id, first_end)
+            state = get_state(self.organization.id)
+            assert state is not None
+            assert state.next_minute == first_end
+            assert codec.decode(state.checkpoint) is not None
+
+            assert not schedule._run_organization(self.organization.id, second_end)
+            state = get_state(self.organization.id)
+            assert state is not None
+            assert state.next_minute == second_end
+
+        restored = codec.decode(state.checkpoint)
+        assert restored is not None
+        assert restored.state.next_minute == second_end
+        assert restored.series.keys() == set(series)
+        assert all(len(points) == warm_minutes + 1 for points in restored.series.values())
+        for index, key in [(0, series[0]), (len(series) - 1, series[-1])]:
+            assert restored.series[key] == {
+                _at(minute): _measurement(index, minute, scale[key.metric])
+                for minute in range(warm_minutes + 1)
+            }

@@ -9,7 +9,7 @@ import type {
   StackTraceViewStateProviderProps,
 } from './types';
 
-/** Values saved to localStorage, shared with the legacy stack trace. */
+/** Values saved to localStorage. */
 export const DISPLAY_OPTION = {
   ABSOLUTE_ADDRESSES: 'absolute-addresses',
   ABSOLUTE_FILE_PATHS: 'absolute-file-paths',

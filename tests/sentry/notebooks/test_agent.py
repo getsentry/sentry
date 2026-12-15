@@ -891,6 +891,45 @@ class NotebookAgentTest(TestCase):
         assert off_policy is False
         assert "policyError" not in blocks[0]
 
+    def test_harness_code_mode_tool_names_get_the_same_policy(self) -> None:
+        run_state = state(
+            status="processing",
+            blocks=[
+                MemoryBlock(
+                    id="search",
+                    timestamp="2026-08-03T00:00:00Z",
+                    message=Message(
+                        role="tool_use",
+                        tool_calls=[
+                            ToolCall(id="search", function="search", args='{"code":"skills"}')
+                        ],
+                    ),
+                ),
+                MemoryBlock(
+                    id="execute",
+                    timestamp="2026-08-03T00:00:01Z",
+                    message=Message(
+                        role="tool_use",
+                        tool_calls=[
+                            ToolCall(
+                                id="execute",
+                                function="execute",
+                                args='{"code":"sentry.write_investigation_query_result()"}',
+                            )
+                        ],
+                    ),
+                ),
+            ],
+        )
+
+        blocks, _, off_policy = sanitize_state(run_state)
+
+        assert "policyError" not in blocks[0]
+        assert off_policy is True
+        assert blocks[1]["policyError"] == (
+            "Unsupported Sentry API call: sentry.write_investigation_query_result."
+        )
+
     def test_result_writer_is_not_an_allowed_sentry_api(self) -> None:
         run_state = state(
             status="processing",

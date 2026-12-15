@@ -15,6 +15,8 @@ NOTEBOOKS_FEATURE = "organizations:investigations"
 ISSUE_LINKS_FEATURE = "organizations:investigations-issue-links"
 # Any one of these lets a member read and manage investigations.
 NOTEBOOK_SCOPES = frozenset({"org:read", "org:write", "org:admin"})
+# Any one of these lets a caller change an investigation or start a run.
+NOTEBOOK_WRITE_SCOPES = frozenset({"org:write", "org:admin", "seer:write"})
 
 
 def has_notebooks_access(organization: Organization, actor: RequestPrincipal | None = None) -> bool:

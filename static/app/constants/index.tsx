@@ -111,8 +111,7 @@ export const DISTRIBUTION_SENTRY_APP_PERMISSION: PermissionObj = {
   },
 };
 
-// Only offered on personal tokens, for organizations with
-// `organizations:service-accounts`. The backend doesn't make
+// Only offered on personal tokens. The backend doesn't make
 // `service_account:write` imply read, so Read & Write requests both.
 export const SERVICE_ACCOUNT_SENTRY_APP_PERMISSION: PermissionObj = {
   resource: 'ServiceAccount',
@@ -143,6 +142,16 @@ export const USER_PREFERENCE_SENTRY_APP_PERMISSION: PermissionObj = {
       label: 'Read & Write',
       scopes: ['user_preference:read', 'user_preference:write'],
     },
+  },
+};
+
+export const SEER_SENTRY_APP_PERMISSION: PermissionObj = {
+  resource: 'Seer',
+  help: 'Seer-generated work, such as running Autofix analysis',
+  choices: {
+    'no-access': {label: 'No Access', scopes: []},
+    read: {label: 'Read', scopes: ['seer:read']},
+    write: {label: 'Read & Write', scopes: ['seer:read', 'seer:write']},
   },
 };
 
@@ -462,8 +471,6 @@ export const DEFAULT_DEBOUNCE_DURATION = 300;
 
 // sentry.io project ID for seer-agents.
 export const SEER_AGENTS_PROJECT_ID = 6178942;
-
-export const SLOW_TOOLTIP_DELAY = 1000;
 
 export const MAX_PICKABLE_DAYS = 90;
 

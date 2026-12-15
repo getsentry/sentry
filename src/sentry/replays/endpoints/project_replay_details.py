@@ -32,8 +32,8 @@ from sentry.replays.validators import validate_fields
 
 class ReplayDetailsPermission(ProjectPermission):
     scope_map = {
-        "GET": ["project:read", "project:write", "project:admin"],
-        "DELETE": ["project:write", "project:admin"],
+        "GET": ["project:read", "project:write", "project:admin", "replay:read"],
+        "DELETE": ["project:write", "project:admin", "replay:write"],
     }
 
 

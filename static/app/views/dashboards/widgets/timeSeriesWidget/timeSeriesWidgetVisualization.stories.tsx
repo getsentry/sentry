@@ -10,7 +10,10 @@ import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Heading} from '@sentry/scraps/text';
 
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import type {
+  AnnotationCount,
+  AnnotationItem,
+} from 'sentry/components/charts/annotations/types';
 import {ConfigStore} from 'sentry/stores/configStore';
 import * as Storybook from 'sentry/stories';
 import type {DateString} from 'sentry/types/core';
@@ -112,7 +115,14 @@ const flagAnnotations: AnnotationItem[] = [
 
 const changeAnnotations: AnnotationItem[] = (
   [
-    [8, 'high', true, 'sentry_outage', 'Delayed event ingestion in the US region', 12],
+    [
+      8,
+      'high',
+      true,
+      'infrastructure_change',
+      'Delayed event ingestion in the US region',
+      12,
+    ],
     [14, 'low', false, 'sdk_update', 'Upgraded @sentry/browser to 10.0.0'],
     [
       30,
@@ -136,6 +146,10 @@ const changeAnnotations: AnnotationItem[] = (
   pinned,
   severity,
 }));
+
+function countEach(items: AnnotationItem[]): AnnotationCount[] {
+  return items.map(({category, start}) => ({category, count: 1, start}));
+}
 
 export default Storybook.story('TimeSeriesWidgetVisualization', story => {
   story('Getting Started', () => {
@@ -1294,10 +1308,11 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
         </p>
 
         <p>
-          Releases and flag changes can also be passed as <code>annotations</code>, which
-          draws a band that marks each of the chart's time buckets that has annotations,
-          so it lines up with the other bands under the plot, like dropped data. Its
-          tooltip counts each kind of annotation in the bucket.
+          Counts of releases and flag changes per time bucket can also be passed as{' '}
+          <code>annotationCounts</code>, which draws a band that marks each of the chart's
+          time buckets that has annotations, so it lines up with the other bands under the
+          plot, like dropped data. Its tooltip counts each kind of annotation in the
+          bucket.
         </p>
 
         <Storybook.SideBySide>
@@ -1340,7 +1355,7 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
                 new Line(sampleDurationTimeSeries),
                 new Line(sampleDurationTimeSeriesP50),
               ]}
-              annotations={[...releaseAnnotations, ...flagAnnotations]}
+              annotationCounts={countEach([...releaseAnnotations, ...flagAnnotations])}
             />
           </MediumWidget>
         </Storybook.SideBySide>
@@ -1352,19 +1367,20 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
     return (
       <Fragment>
         <p>
-          Pinned <code>annotations</code> also get a marker on the plot: a dotted vertical
-          line with a circle on top, at the center of their time bucket. Pinned
-          annotations in the same bucket share one marker. A pinned annotation that covers
-          a range of time also gets a solid line along the top of the plot, up to the
-          bucket it ends in, or to the right edge when it's ongoing. Hovering a marker
-          shows the annotations it stands for. Every annotation, pinned or not, still
-          counts toward the band under the plot.
+          <code>pinnedAnnotations</code> get a marker on the plot: a dotted vertical line
+          with a circle on top, at the center of their time bucket. Pinned annotations in
+          the same bucket share one marker. A pinned annotation that covers a range of
+          time also gets a solid line along the top of the plot, up to the bucket it ends
+          in, or to the right edge when it's ongoing. Hovering a marker shows the
+          annotations it stands for. The band under the plot comes from{' '}
+          <code>annotationCounts</code>, which count pinned annotations too.
         </p>
 
         <MediumWidget>
           <TimeSeriesWidgetVisualization
             plottables={[new Bars(sampleThroughputTimeSeries)]}
-            annotations={[...releaseAnnotations, ...changeAnnotations]}
+            annotationCounts={countEach([...releaseAnnotations, ...changeAnnotations])}
+            pinnedAnnotations={changeAnnotations.filter(({pinned}) => pinned)}
           />
         </MediumWidget>
       </Fragment>

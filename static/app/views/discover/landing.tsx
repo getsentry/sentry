@@ -124,7 +124,7 @@ const useDiscoverLandingQuery = (renderPrebuilt: boolean) => {
 
 const RENDER_PREBUILT_KEY = 'discover-render-prebuilt';
 
-function DiscoverLanding() {
+export default function DiscoverLanding() {
   const navigate = useNavigate();
   const organization = useOrganization();
   const location = useLocation();
@@ -259,5 +259,3 @@ const PrebuiltSwitch = styled('label')`
 const StyledSearchBar = styled(SearchBar)`
   flex-grow: 1;
 `;
-
-export default DiscoverLanding;

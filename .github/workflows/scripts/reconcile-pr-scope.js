@@ -19,9 +19,10 @@ function count(outputs, name) {
 }
 
 export function deriveScopeState(pathFilterOutputs) {
-  const frontendChanges = count(pathFilterOutputs, 'frontend_all_count');
+  const frontendChanges =
+    count(pathFilterOutputs, 'frontend_all_count') -
+    count(pathFilterOutputs, 'frontend_codegen_count');
   const backendChanges = count(pathFilterOutputs, 'backend_src_count');
-  const frontendWarningExemptions = count(pathFilterOutputs, 'api_url_codegen_count');
   const backendWarningExemptions =
     count(pathFilterOutputs, 'embed_widget_codegen_count') +
     count(pathFilterOutputs, 'nav_snapshot_codegen_count') +
@@ -30,9 +31,7 @@ export function deriveScopeState(pathFilterOutputs) {
   return {
     frontend: frontendChanges > 0,
     backend: backendChanges > 0,
-    shouldWarn:
-      frontendChanges > frontendWarningExemptions &&
-      backendChanges > backendWarningExemptions,
+    shouldWarn: frontendChanges > 0 && backendChanges > backendWarningExemptions,
   };
 }
 

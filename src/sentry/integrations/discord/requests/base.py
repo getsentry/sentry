@@ -3,7 +3,7 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Mapping
 
-import orjson
+import meteorjson as orjson
 from cryptography.exceptions import InvalidSignature
 from django.conf import settings
 from rest_framework import status
