@@ -444,7 +444,7 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
     // Harness v2 conversations are shared and handle multiplayer
     // natively.
     ownerOnly: false,
-    isPolling: isProcessing,
+    isBusy: isProcessing,
     isError,
     // useSeerExplorer sets this for a run that loaded but failed before
     // rendering anything. We can't reach this failure state in harness v2:

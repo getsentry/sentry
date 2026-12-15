@@ -1,13 +1,15 @@
 import {
   createContext,
+  useCallback,
   useContext,
-  useLayoutEffect,
   useEffect,
+  useMemo,
   useReducer,
   type Dispatch,
   type ReactNode,
 } from 'react';
 
+import {uniqueId} from 'sentry/utils/guid';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 
 import {useRefreshPageOnSeerWrite} from './hooks/useRefreshPageOnSeerWrite';
@@ -30,15 +32,17 @@ type SeerExplorerChatState = {
   /** An "Ask Seer" question waiting for the user's reply. Never persisted. */
   chatPrompt: ChatPrompt | null;
   chatStates: Record<SeerExplorerRunId, ChatState>;
+  newChatId: string;
   pendingRestart: PendingRestart | null;
   runId: SeerExplorerRunId | null;
 };
 
+type StoredChatState = Omit<SeerExplorerChatState, 'chatStates'>;
+
 type ChatStateAction =
-  | {payload: {polling: PollingState; runId: SeerExplorerRunId}; type: 'set polling'}
-  | {payload: SeerExplorerRunId | null; type: 'set run id'}
+  | {payload: SeerExplorerRunId | null; type: 'set run id'; newChatId?: string}
   /** The unsaved chat on screen was created on the server; it's the same conversation. */
-  | {payload: SeerExplorerRunId; type: 'set created run id'}
+  | {newChatId: string; payload: SeerExplorerRunId; type: 'set created run id'}
   | {payload: ChatPrompt | null; type: 'set chat prompt'}
   | {payload: PendingRestart | null; type: 'set pending restart'}
   /** Puts back a prompt whose send failed, unless a newer one has taken its place. */
@@ -59,50 +63,39 @@ function readRunIdFromStorage(): SeerExplorerRunId | null {
   }
 }
 
-function initState(): SeerExplorerChatState {
+function initState(): StoredChatState {
   return {
     runId: readRunIdFromStorage(),
+    newChatId: uniqueId(),
     chatPrompt: null,
-    chatStates: {},
     pendingRestart: null,
   };
 }
 
 function chatStateReducer(
-  state: SeerExplorerChatState,
+  state: StoredChatState,
   action: ChatStateAction
-): SeerExplorerChatState {
+): StoredChatState {
   switch (action.type) {
-    case 'set polling': {
-      if (state.chatStates[action.payload.runId]?.polling === action.payload.polling) {
-        return state;
-      }
-      return {
-        ...state,
-        chatStates: {
-          ...state.chatStates,
-          [action.payload.runId]: {polling: action.payload.polling},
-        },
-      };
-    }
     case 'set run id': {
+      const newChatId = action.newChatId ?? state.newChatId;
       if (state.runId === action.payload) {
-        return state;
+        return state.newChatId === newChatId ? state : {...state, newChatId};
       }
       // A pending question belongs to the conversation it was asked in.
-      return {...state, runId: action.payload, chatPrompt: null, pendingRestart: null};
-    }
-    case 'set created run id': {
-      if (state.runId === action.payload) {
-        return state;
-      }
-      // Still on the unsaved chat, so its pending question stays; otherwise the user has
-      // moved on and this is an ordinary run change.
       return {
         ...state,
         runId: action.payload,
-        chatPrompt: state.runId === null ? state.chatPrompt : null,
+        newChatId,
+        chatPrompt: null,
+        pendingRestart: null,
       };
+    }
+    case 'set created run id': {
+      if (state.runId !== null || state.newChatId !== action.newChatId) {
+        return state;
+      }
+      return {...state, runId: action.payload};
     }
     case 'set chat prompt': {
       if (state.chatPrompt === action.payload) {
@@ -127,6 +120,7 @@ function chatStateReducer(
 // Exported for stories, which supply a run without the provider's sessionStorage persistence.
 export const SeerExplorerChatStateContext = createContext<SeerExplorerChatState>({
   runId: null,
+  newChatId: '',
   chatPrompt: null,
   chatStates: {},
   pendingRestart: null,
@@ -136,7 +130,28 @@ export const SeerExplorerChatDispatchContext = createContext<Dispatch<ChatStateA
 );
 
 export function SeerExplorerChatStateProvider({children}: {children: ReactNode}) {
-  const [state, dispatch] = useReducer(chatStateReducer, undefined, initState);
+  const [state, dispatchToReducer] = useReducer(chatStateReducer, undefined, initState);
+  const {runId} = state;
+  const dispatch = useCallback(
+    (action: ChatStateAction) =>
+      dispatchToReducer(
+        action.type === 'set run id' && action.payload === null
+          ? {newChatId: uniqueId(), ...action}
+          : action
+      ),
+    []
+  );
+
+  const {pollingState, apiData} = useSeerExplorerPolling({runId});
+  useRefreshPageOnSeerWrite({runId, blocks: apiData?.session?.blocks});
+
+  const value = useMemo<SeerExplorerChatState>(
+    () => ({
+      ...state,
+      chatStates: runId === null ? {} : {[runId]: {polling: pollingState}},
+    }),
+    [state, runId, pollingState]
+  );
 
   useEffect(() => {
     try {
@@ -152,39 +167,13 @@ export function SeerExplorerChatStateProvider({children}: {children: ReactNode})
 
   return (
     <SeerExplorerChatDispatchContext.Provider value={dispatch}>
-      <SeerExplorerChatStateContext.Provider value={state}>
-        <SeerExplorerChatStatePolling runId={state.runId} dispatch={dispatch}>
-          {/* Wraps every Explorer surface (drawer, sidebar, popped-out window), which the
-              deep link listeners need to share what they've already handled. */}
-          <SeerExplorerDeepLinkParamProvider>
-            {children}
-          </SeerExplorerDeepLinkParamProvider>
-        </SeerExplorerChatStatePolling>
+      <SeerExplorerChatStateContext.Provider value={value}>
+        {/* Wraps every Explorer surface (drawer, sidebar, popped-out window), which the
+            deep link listeners need to share what they've already handled. */}
+        <SeerExplorerDeepLinkParamProvider>{children}</SeerExplorerDeepLinkParamProvider>
       </SeerExplorerChatStateContext.Provider>
     </SeerExplorerChatDispatchContext.Provider>
   );
-}
-
-function SeerExplorerChatStatePolling({
-  children,
-  runId,
-  dispatch,
-}: {
-  children: ReactNode;
-  dispatch: Dispatch<ChatStateAction>;
-  runId: SeerExplorerRunId | null;
-}) {
-  const {pollingState, apiData} = useSeerExplorerPolling({runId});
-  useRefreshPageOnSeerWrite({runId, blocks: apiData?.session?.blocks});
-
-  useLayoutEffect(() => {
-    if (runId === null) {
-      return;
-    }
-    dispatch({type: 'set polling', payload: {runId, polling: pollingState}});
-  }, [dispatch, runId, pollingState]);
-
-  return children;
 }
 
 export function useSeerExplorerChatState(): SeerExplorerChatState {
