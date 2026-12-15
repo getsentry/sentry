@@ -67,23 +67,6 @@ class BitbucketForgeInstallationEndpointTest(APITestCase):
             assert payload["api_base_url"] == "https://api.bitbucket.org"
             assert payload["system_token"] == SYSTEM_TOKEN
 
-    def test_reads_workspace_from_event_context(
-        self, mock_verify: MagicMock, mock_task: MagicMock
-    ) -> None:
-        mock_verify.return_value = _invocation(workspace_id=None)
-        ari = f"ari:cloud:bitbucket::workspace/{WORKSPACE_UUID.strip('{}')}"
-
-        with patch(
-            "sentry.utils.security.encrypted_field_key_store.FernetKeyStore.get_primary_fernet",
-            return_value=("key", Fernet(Fernet.generate_key())),
-        ):
-            response = self.client.post(
-                self.url, data={"context": ari}, format="json", headers=self.headers
-            )
-
-        assert response.status_code == 202
-        assert mock_task.delay.called
-
     def test_rejects_bad_requests(self, mock_verify: MagicMock, mock_task: MagicMock) -> None:
         mock_verify.side_effect = ForgeInvocationTokenError("bad")
         assert self.client.post(self.url, headers=self.headers).status_code == 401
@@ -92,8 +75,13 @@ class BitbucketForgeInstallationEndpointTest(APITestCase):
         mock_verify.return_value = _invocation(module_key="sentry-settings")
         assert self.client.post(self.url, headers=self.headers).status_code == 403
 
+        # The body isn't signed, so a workspace it names is ignored.
         mock_verify.return_value = _invocation(workspace_id=None)
-        assert self.client.post(self.url, headers=self.headers).status_code == 400
+        ari = f"ari:cloud:bitbucket::workspace/{WORKSPACE_UUID.strip('{}')}"
+        response = self.client.post(
+            self.url, data={"context": ari}, format="json", headers=self.headers
+        )
+        assert response.status_code == 400
 
         # The system token is only ever sent to Bitbucket's API.
         mock_verify.return_value = _invocation(api_base_url="https://attacker.example.com")

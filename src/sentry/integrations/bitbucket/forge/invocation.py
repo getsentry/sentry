@@ -9,15 +9,12 @@ https://developer.atlassian.com/platform/forge/remote/essentials/
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any
 from uuid import UUID
 
 from django.http import HttpRequest
 
 from sentry import options
 from sentry.integrations.atlassian_forge.invocation_token import (
-    BITBUCKET_WORKSPACE_ARI_PREFIX,
     ForgeInvocation,
     authenticate_forge_invocation,
 )
@@ -59,28 +56,6 @@ def is_bitbucket_api_base_url(api_base_url: str) -> bool:
         return True
     rest = api_base_url.removeprefix(ATLASSIAN_BITBUCKET_API_BASE_URL)
     return rest != api_base_url and bool(rest) and "/" not in rest and "?" not in rest
-
-
-def installation_workspace_uuid(invocation: ForgeInvocation, body: Mapping[str, Any]) -> str | None:
-    """The braced UUID of the workspace a Forge installation call was made for, or None.
-
-    The signed context names it as the workspace's ARI,
-    `ari:cloud:bitbucket::workspace/<uuid>`. Lifecycle events also carry that ARI as the
-    body's `context`, which is the fallback for a call without a signed context. A body
-    that disagrees with the signed context is rejected.
-    """
-    signed = braced_uuid(invocation.workspace_id) if invocation.workspace_id else None
-    from_body = _body_workspace_uuid(body)
-    if signed is not None and from_body not in (None, signed):
-        return None
-    return signed or from_body
-
-
-def _body_workspace_uuid(body: Mapping[str, Any]) -> str | None:
-    context = body.get("context")
-    if isinstance(context, str) and context.startswith(BITBUCKET_WORKSPACE_ARI_PREFIX):
-        return braced_uuid(context.removeprefix(BITBUCKET_WORKSPACE_ARI_PREFIX))
-    return None
 
 
 def braced_uuid(value: object) -> str | None:

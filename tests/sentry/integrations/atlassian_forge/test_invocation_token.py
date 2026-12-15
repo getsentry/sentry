@@ -110,6 +110,28 @@ class VerifyForgeInvocationTokenTest(TestCase):
         )
         assert invocation.workspace_id is None
 
+    def test_reads_workspace_id_from_installation_contexts(self) -> None:
+        # Backend calls, such as triggers, have an empty top-level context.
+        workspace_uuid = "b7ea02c9-0871-4858-a2a6-a190d7de977c"
+        other_uuid = "11111111-2222-3333-4444-555555555555"
+        jira = {"name": "jira", "cloudId": "cloud-123"}
+        bitbucket = {"name": "bitbucket", "workspaceId": workspace_uuid}
+        by_ari = {"name": "bitbucket", "id": f"ari:cloud:bitbucket::workspace/{workspace_uuid}"}
+        other = {"name": "bitbucket", "workspaceId": other_uuid}
+
+        def workspace_id(contexts: object, context: dict[str, Any]) -> str | None:
+            app = {**_claims()["app"], "installation": {"contexts": contexts}}
+            token = _token(_claims(app=app, context=context))
+            return verify_forge_invocation_token(token, app_ids=[APP_ID]).workspace_id
+
+        assert workspace_id([jira, bitbucket], {}) == workspace_uuid
+        assert workspace_id([by_ari], {}) == workspace_uuid
+        # The workspace the call was made for wins over where the app is installed.
+        assert workspace_id([other], {"workspaceId": workspace_uuid}) == workspace_uuid
+        assert workspace_id([bitbucket, other], {}) is None
+        assert workspace_id([jira], {}) is None
+        assert workspace_id(None, {}) is None
+
     def test_rejects_invalid_tokens(self) -> None:
         now = int(time.time())
         app = _claims()["app"]
