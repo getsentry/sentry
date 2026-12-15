@@ -105,7 +105,10 @@ def statuses(
         # But they don't reset progress or count toward resolve.
         (". s . . . S", ". S S S . S"),
         (". s s A s s", ". S S S S C"),
-        (". f f . . . . . . . . A F . .", ". S C C C C C C C C C C C C R"),
+        (". f f . . . . . . . . A . .", ". S C C C C C C C C C C C R"),
+        # Unless they pass suspect, which restarts the resolve clock like any failing window.
+        (". f f . . . . . . . . A F . .", ". S C C C C C C C C C C C C C"),
+        (". f f . . . . . . . . S" + " ." * 10, ". S C C C C C C C C C C" + " C" * 9 + " R"),
         # A confirmed outage they still show failing doesn't expire.
         ("f f" + " F" * 40, "S C" + " C" * 40),
     ],
