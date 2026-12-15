@@ -40,6 +40,8 @@ export const ModalFooter = styled((props: React.HTMLAttributes<HTMLElement>) => 
       {...props}
       as="footer"
       justify="end"
+      align="center"
+      gap="md"
       borderTopColor="primary"
       padding={{zero: '2xl xl', '3xl': '2xl 3xl'}}
       css={(theme: Theme) => css`

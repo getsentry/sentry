@@ -11,6 +11,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {useInvertedTheme} from '@sentry/scraps/theme';
 
 import {batchedPromptsCheck, promptsUpdate} from 'sentry/actionCreators/prompts';
@@ -102,7 +103,9 @@ function SuspensionModal({
 
   return (
     <Fragment>
-      <Header>{'Action Required'}</Header>
+      <Header>
+        <Heading as="h4">{'Action Required'}</Heading>
+      </Header>
       <Body>
         <Alert.Container>
           <Alert variant="warning">{t('Your account has been suspended')}</Alert>
@@ -204,7 +207,7 @@ function NoticeModal({
   return (
     <Fragment>
       <Header data-test-id={`modal-${whichModal}`}>
-        <h4>{t('Action Required')}</h4>
+        <Heading as="h4">{t('Action Required')}</Heading>
       </Header>
       <Body>
         <Alert.Container>

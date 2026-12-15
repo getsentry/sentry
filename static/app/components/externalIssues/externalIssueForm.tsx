@@ -3,7 +3,7 @@ import type {Span} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Grid, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import type {SelectValue} from '@sentry/scraps/select';
 import {Tabs} from '@sentry/scraps/tabs';
@@ -415,14 +415,12 @@ export function ExternalIssueForm({
             submitDisabled={hasFormErrors}
             footer={({SubmitButton, disabled}) => (
               <Footer>
-                <Flex align="center" gap="md">
-                  {isDynamicallyRefetching && (
-                    <LoadingIndicator size={20} style={{margin: 0}} />
-                  )}
-                  <SubmitButton disabled={disabled}>
-                    {SUBMIT_LABEL_BY_ACTION[action]}
-                  </SubmitButton>
-                </Flex>
+                {isDynamicallyRefetching && (
+                  <LoadingIndicator size={20} style={{margin: 0}} />
+                )}
+                <SubmitButton disabled={disabled}>
+                  {SUBMIT_LABEL_BY_ACTION[action]}
+                </SubmitButton>
               </Footer>
             )}
           />

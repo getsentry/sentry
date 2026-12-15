@@ -227,7 +227,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                             onDismiss={onCloseButtonClick}
                             header={
                               <Header>
-                                <Heading as="h2">{t('Something went wrong')}</Heading>
+                                <Heading as="h4">{t('Something went wrong')}</Heading>
                               </Header>
                             }
                           >
