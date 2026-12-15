@@ -5,7 +5,7 @@ import {IconCircleFill} from '@sentry/icons/circleFill';
 import {IconSentry} from '@sentry/icons/sentry';
 
 import {DescriptionList} from '@sentry/scraps/descriptionList';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
@@ -103,36 +103,47 @@ function SetupStages() {
   const currentIndex = CHECKLIST_STAGES.indexOf(currentStage);
 
   return (
-    <Stack gap="lg">
-      <SectionLabel>{t('Your setup')}</SectionLabel>
-      <Stack role="list" gap="lg">
-        {CHECKLIST_STAGES.map((stage, index) => {
-          const isCurrent = index === currentIndex;
-          return (
-            <Flex
-              key={stage}
-              role="listitem"
-              aria-current={isCurrent ? 'step' : undefined}
-              gap="md"
-              align="start"
-            >
-              {index < currentIndex ? (
-                <IconCircleCheckmark variant="success" />
-              ) : isCurrent ? (
-                <IconCircleFill variant="accent" />
-              ) : (
-                <IconCircle variant="muted" />
-              )}
-              <Stack gap="2xs">
-                <Text bold={isCurrent} variant={isCurrent ? undefined : 'muted'}>
-                  {getStageTitle(stage)}
-                </Text>
-                <StageSummary stage={stage} />
-              </Stack>
+    <Stack role="list" gap="lg">
+      {CHECKLIST_STAGES.map((stage, index) => {
+        const isCurrent = index === currentIndex;
+        return (
+          <Grid
+            key={stage}
+            role="listitem"
+            aria-current={isCurrent ? 'step' : undefined}
+            columns="auto 1fr"
+            gap="2xs md"
+            align="center"
+          >
+            <Flex justify="center">
+              <Text bold variant={isCurrent ? undefined : 'muted'}>
+                {index + 1}
+              </Text>
             </Flex>
-          );
-        })}
-      </Stack>
+            <Text bold={isCurrent} variant={isCurrent ? undefined : 'muted'}>
+              {getStageTitle(stage)}
+            </Text>
+            <Flex justify="center">
+              {index < currentIndex ? (
+                <IconCircleCheckmark
+                  role="img"
+                  aria-label={t('Done')}
+                  variant="success"
+                />
+              ) : isCurrent ? (
+                <IconCircleFill
+                  role="img"
+                  aria-label={t('In progress')}
+                  variant="accent"
+                />
+              ) : (
+                <IconCircle role="img" aria-label={t('To do')} variant="muted" />
+              )}
+            </Flex>
+            <StageSummary stage={stage} />
+          </Grid>
+        );
+      })}
     </Stack>
   );
 }
