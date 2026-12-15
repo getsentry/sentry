@@ -26,6 +26,7 @@ describe('Analytics Debug Mode', () => {
 
   afterEach(() => {
     localStorageWrapper.removeItem('DEBUG_ANALYTICS');
+    window.pendo = undefined;
     jest.restoreAllMocks();
   });
 
@@ -83,7 +84,6 @@ describe('Analytics Debug Mode', () => {
       'Reload: sent, Amplitude: sent, Pendo: sent',
       expect.any(Object)
     );
-    window.pendo = undefined;
   });
 
   it('logs why each destination skipped the event', () => {
