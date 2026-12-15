@@ -9,7 +9,7 @@ while the execution flag is off.
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -17,11 +17,13 @@ from typing import Any, ClassVar, Literal, assert_never
 from uuid import UUID, uuid4
 
 from django.contrib.auth.models import AnonymousUser
-from django.db import router, transaction
+from django.db import OperationalError, router, transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 from pydantic import BaseModel, root_validator, validator
 from rest_framework.exceptions import PermissionDenied
+from taskbroker_client.retry import Retry
+from taskbroker_client.state import current_task
 
 from sentry import features, search
 from sentry.api.client import client
@@ -41,12 +43,16 @@ from sentry.cadence.api import (
     set_schedule,
 )
 from sentry.constants import ObjectStatus
-from sentry.investigations.services.actor_access import resolve_investigation_service_account
-from sentry.investigations.services.workflow_client import start_workflow_run
+from sentry.hybridcloud.rpc.service import RpcRemoteException
+from sentry.investigations.services.automation import (
+    create_automation_investigation,
+    discard_unstarted_automation_investigation,
+    start_automation_prompt_workflow,
+)
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.notebooks.models import Notebook
-from sentry.notebooks.services.notebooks import create_manual_notebook
+from sentry.seer.models.seer_api_models import SeerApiError
 from sentry.seer.models.workflow import (
     SeerSkill,
     SeerWorkflowConfig,
@@ -56,7 +62,6 @@ from sentry.seer.models.workflow import (
     SeerWorkflowFilters,
     SeerWorkflowRun,
     SeerWorkflowRunExecution,
-    SeerWorkflowRunExtras,
     SeerWorkflowRunSource,
     SeerWorkflowStrategy,
     WorkflowRunError,
@@ -303,92 +308,136 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         (execution,) = run.create_executions([SeerWorkflowExecutionExtras()])
         execution = run.start_execution(execution.id)
         request_id = uuid4()
+        start: Callable[[], object] | WorkflowRunError
         match settings or None:
             case {"prompt": str(prompt)}:
-                start = partial(_start_prompt, run, execution, request_id, prompt)
+                start = _prompt_start(config, run, execution, request_id, prompt)
             case {"skill": SeerSkill.AGENTIC_TRIAGE} | None:
                 start = partial(_start_autofix_workflow, run, execution, request_id)
             case _:
-                run.complete_execution(
-                    execution.id,
-                    error=WorkflowRunError(
-                        code="dispatch_failed", message="Unsupported scheduled automation action."
-                    ),
+                start = WorkflowRunError(
+                    code="dispatch_failed", message="Unsupported scheduled automation action."
                 )
-                return
+        if isinstance(start, WorkflowRunError):
+            run.complete_execution(execution.id, error=start)
+            return
 
         # The caller holds the config's lock in a transaction, so the workflow starts once the
         # execution has committed.
         transaction.on_commit(start, using=router.db_for_write(SeerWorkflowRunExecution))
 
 
-def _start_prompt(
+def _prompt_start(
+    config: LockedConfig,
     run: SeerWorkflowRunLifecycle,
     execution: SeerWorkflowRunExecution,
     request_id: UUID,
     prompt: str,
-) -> None:
-    try:
-        workflow_run = run.get_run()
-        config = workflow_run.workflow_config
-        snapshot = SeerWorkflowRunExtras.parse_obj(workflow_run.extras).snapshot
-        if config is None:
-            raise PermissionDenied
-        # An empty notebook scope means all projects, never an empty selection.
-        if not snapshot.filters.all_projects and not snapshot.project_ids:
-            raise PermissionDenied
-        project_ids = [] if snapshot.filters.all_projects else list(snapshot.project_ids)
-        viewer = resolve_investigation_service_account(
-            organization=workflow_run.organization,
-            account_id=config.service_account_id,
-            project_ids=project_ids,
+) -> Callable[[], object] | WorkflowRunError:
+    """Enqueues the task that starts the saved prompt, or says why this run can't start."""
+    if config.service_account_id is None:
+        return WorkflowRunError(
+            code="service_account_unavailable", message="The automation has no service account."
         )
-        with transaction.atomic(using=router.db_for_write(Notebook)):
-            notebook = create_manual_notebook(
-                organization=workflow_run.organization,
-                creator={
-                    "created_by_id": None,
-                    "created_by_service_account_id": config.service_account_id,
-                    "created_by_org_auth_token_id": None,
-                },
-                title=config.backing_workflow.name
-                if config.backing_workflow
-                else "Scheduled investigation",
-                project_ids=project_ids,
-                filters={},
-            )
-            SeerWorkflowOutputLink.objects.create(execution=execution, notebook=notebook)
+    snapshot = run.extras.snapshot
+    # An investigation reads an empty project list as every project, never as no projects.
+    if not snapshot.filters.all_projects and not snapshot.project_ids:
+        return WorkflowRunError(
+            code="no_projects", message="The automation has no active projects selected."
+        )
+    return partial(
+        start_automation_prompt.delay,
+        organization_id=run.organization_id,
+        run_id=run.run_id,
+        execution_id=execution.id,
+        automation_id=config.id,
+        service_account_id=config.service_account_id,
+        request_id=str(request_id),
+        title=config.backing_workflow.name
+        if config.backing_workflow
+        else "Scheduled investigation",
+        prompt=prompt,
+        project_ids=[] if snapshot.filters.all_projects else list(snapshot.project_ids),
+    )
 
-        with viewer_context_scope(viewer):
-            response = start_workflow_run(
-                {
-                    "workflow": "automation_prompt",
-                    "requestId": str(request_id),
-                    "input": {
-                        "prompt": prompt,
-                        "notebookId": str(notebook.id),
-                        "projectIds": project_ids,
-                    },
-                }
+
+@instrumented_task(
+    name="sentry.seer.workflows.scheduled.start_automation_prompt",
+    namespace=seer_tasks,
+    processing_deadline_duration=60,
+    retry=Retry(times=3, delay=2, on=(SeerApiError, RpcRemoteException, OperationalError)),
+    silo_mode=SiloMode.CELL,
+)
+def start_automation_prompt(
+    *,
+    organization_id: int,
+    run_id: int,
+    execution_id: int,
+    automation_id: int,
+    service_account_id: int,
+    request_id: str,
+    title: str,
+    prompt: str,
+    project_ids: list[int],
+    **kwargs: Any,
+) -> None:
+    """Start a scheduled automation's saved prompt in Seer, as the automation's service account.
+
+    The notebook is linked as the execution's output before Seer starts, and the finished
+    workflow run finds the execution through that link. A retry reuses the notebook and Seer's
+    run, both keyed by `request_id`. An empty `project_ids` means every project.
+    """
+    log_extra = {
+        "organization_id": organization_id,
+        "run_id": run_id,
+        "execution_id": execution_id,
+        "request_id": request_id,
+    }
+    notebook: Notebook | None = None
+    try:
+        with transaction.atomic(using=router.db_for_write(Notebook)):
+            notebook = create_automation_investigation(
+                organization=Organization.objects.get_from_cache(id=organization_id),
+                service_account_id=service_account_id,
+                automation_id=automation_id,
+                request_id=UUID(request_id),
+                title=title,
+                project_ids=project_ids,
             )
-        if response.status_code != 200:
-            raise RuntimeError("Seer could not start the automation prompt.")
+            SeerWorkflowOutputLink.objects.get_or_create(
+                execution_id=execution_id, notebook=notebook
+            )
+        if start_automation_prompt_workflow(
+            notebook=notebook, prompt=prompt, request_id=UUID(request_id)
+        ):
+            return
+        error = WorkflowRunError(
+            code="dispatch_failed", message="Seer rejected the automation prompt."
+        )
     except PermissionDenied:
-        run.complete_execution(
-            execution.id,
-            error=WorkflowRunError(
-                code="project_access_denied",
-                message="The service account cannot investigate the selected projects.",
-            ),
+        error = WorkflowRunError(
+            code="service_account_access_denied",
+            message="The automation's service account lacks the scopes or project access "
+            "to investigate.",
+        )
+    except (SeerApiError, RpcRemoteException, OperationalError):
+        task = current_task()
+        if task is None or task.retries_remaining:
+            raise
+        logger.exception("scheduled_automation.prompt.retries_exhausted", extra=log_extra)
+        error = WorkflowRunError(
+            code="dispatch_failed", message="Could not reach Seer to start the automation prompt."
         )
     except Exception:
-        logger.exception("scheduled_automation.prompt.failed", extra={"execution_id": execution.id})
-        run.complete_execution(
-            execution.id,
-            error=WorkflowRunError(
-                code="dispatch_failed", message="Could not start the automation prompt."
-            ),
+        logger.exception("scheduled_automation.prompt.failed", extra=log_extra)
+        error = WorkflowRunError(
+            code="dispatch_failed", message="Could not start the automation prompt."
         )
+    if notebook is not None:
+        discard_unstarted_automation_investigation(notebook)
+    SeerWorkflowRunLifecycle(run_id=run_id, organization_id=organization_id).complete_execution(
+        execution_id, error=error
+    )
 
 
 def _start_autofix_workflow(

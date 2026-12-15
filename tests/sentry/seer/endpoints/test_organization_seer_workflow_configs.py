@@ -1772,7 +1772,7 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         assert post.call_args.kwargs["auth"].entity_id == account.id
 
     @with_feature("organizations:investigations")
-    @patch("sentry.seer.workflows.scheduled.start_workflow_run")
+    @patch("sentry.investigations.services.automation.start_workflow_run")
     def test_manual_run_uses_the_saved_prompt(self, post: MagicMock) -> None:
         prompt = "Summarize the latest release."
         with self.workflow.update_config() as update:
@@ -1787,7 +1787,7 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         self.config.update(service_account_id=account.id)
         post.return_value = Response({"notebook": True})
 
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
             self.get_success_response(
                 self.organization.slug, configId=self.config.id, status_code=201
             )

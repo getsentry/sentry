@@ -8,6 +8,7 @@ import meteorjson as orjson
 import pytest
 from django.db import router, transaction
 from django.test import override_settings
+from rest_framework.response import Response
 from urllib3.response import HTTPResponse
 
 from sentry.api.client import client
@@ -21,10 +22,12 @@ from sentry.cadence.api import (
 from sentry.cadence.registry import trigger_type_registry
 from sentry.cadence.tasks import cadence_tick
 from sentry.models.group import Group, GroupStatus
+from sentry.notebooks.models import Notebook, NotebookSourceType
 from sentry.notifications.models.notificationthread import (
     NotificationThread,
     NotificationThreadObjectType,
 )
+from sentry.seer.models.seer_api_models import SeerApiError
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
     SeerWorkflowExecutionStatus,
@@ -40,6 +43,7 @@ from sentry.seer.workflows.scheduled import (
     SeerWorkflowTriggerHandler,
     record_scheduled_automation_run,
     schedule_for,
+    start_automation_prompt,
     sync_schedule,
     top_issue_by_volume,
     trigger_key_for,
@@ -271,7 +275,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         ) as pool:
             pool.scheme, pool.host, pool.port = "http", "localhost", 9091
             pool.urlopen.side_effect = start
-            with self.captureOnCommitCallbacks(execute=True):
+            with self.tasks(), self.captureOnCommitCallbacks(execute=True):
                 self.run_task()
                 self.set_action({"prompt": "Check the latest release."})
                 self.run_task()
@@ -289,6 +293,7 @@ class RecordScheduledAutomationRunTest(TestCase):
             "notebookId": str(notebook.id),
             "projectIds": [self.project.id],
         }
+        assert notebook.source_type == NotebookSourceType.AUTOMATION
         assert notebook.created_by_service_account_id == self.config.service_account_id
         assert list(notebook.projects.all()) == [self.project]
 
@@ -300,32 +305,102 @@ class RecordScheduledAutomationRunTest(TestCase):
         return execution
 
     @with_feature("organizations:investigations")
-    @patch("sentry.seer.workflows.scheduled.start_workflow_run")
-    def test_prompt_requires_access_to_all_selected_projects(self, post: MagicMock) -> None:
+    @patch("sentry.investigations.services.automation.start_workflow_run")
+    def test_prompt_requires_access_to_all_selected_projects(self, start: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
         self.set_action({"prompt": "Summarize recent errors."})
         self.set_prompt_service_account(project_ids=())
 
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
             self.run_task()
 
-        assert self.failed_execution().extras["error"]["code"] == "project_access_denied"
+        assert self.failed_execution().extras["error"]["code"] == "service_account_access_denied"
         assert not SeerWorkflowOutputLink.objects.exists()
-        post.assert_not_called()
+        start.assert_not_called()
 
     @with_feature("organizations:investigations")
-    @patch("sentry.seer.workflows.scheduled.start_workflow_run")
+    @patch("sentry.investigations.services.automation.start_workflow_run")
     def test_empty_project_selection_cannot_become_org_wide(self, start: MagicMock) -> None:
         self.set_action({"prompt": "Summarize recent errors."})
         self.set_prompt_service_account(all_projects=True)
         self.config.update(filters={"all_projects": False})
 
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
             self.run_task()
 
-        assert self.failed_execution().extras["error"]["code"] == "project_access_denied"
+        assert self.failed_execution().extras["error"]["code"] == "no_projects"
         assert not SeerWorkflowOutputLink.objects.exists()
         start.assert_not_called()
+
+    @patch("sentry.investigations.services.automation.start_workflow_run")
+    def test_prompt_does_not_start_without_service_account(self, start: MagicMock) -> None:
+        Factories.create_seer_workflow_config_project(self.config, self.project)
+        self.set_action({"prompt": "Summarize recent errors."})
+
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
+            self.run_task()
+
+        assert self.failed_execution().extras["error"]["code"] == "service_account_unavailable"
+        start.assert_not_called()
+
+    @with_feature("organizations:investigations")
+    @patch("sentry.investigations.services.automation.start_workflow_run")
+    def test_prompt_rejected_by_seer_leaves_no_notebook(self, start: MagicMock) -> None:
+        Factories.create_seer_workflow_config_project(self.config, self.project)
+        self.set_action({"prompt": "Summarize recent errors."})
+        self.set_prompt_service_account(project_ids=(self.project.id,))
+        start.return_value = Response({"detail": "Conflicting workflow request."}, status=409)
+
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
+            self.run_task()
+
+        assert self.failed_execution().extras["error"]["code"] == "dispatch_failed"
+        assert not Notebook.objects.filter(source_type=NotebookSourceType.AUTOMATION).exists()
+        assert not SeerWorkflowOutputLink.objects.exists()
+
+    @with_feature("organizations:investigations")
+    @patch("sentry.investigations.services.automation.start_workflow_run")
+    def test_prompt_start_retries_into_the_same_notebook(self, start: MagicMock) -> None:
+        Factories.create_seer_workflow_config_project(self.config, self.project)
+        self.set_action({"prompt": "Summarize recent errors."})
+        self.set_prompt_service_account(project_ids=(self.project.id,))
+        with (
+            patch.object(start_automation_prompt, "delay") as enqueue,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.run_task()
+        task_kwargs = enqueue.call_args.kwargs
+
+        start.return_value = Response({"detail": "Could not reach Seer."}, status=502)
+        with pytest.raises(SeerApiError):
+            start_automation_prompt(**task_kwargs)
+        start.return_value = Response({"id": str(uuid4()), "notebook": True})
+        start_automation_prompt(**task_kwargs)
+
+        (run,) = self.runs()
+        assert run.status == SeerWorkflowRunStatus.RUNNING
+        notebook = Notebook.objects.get(source_type=NotebookSourceType.AUTOMATION)
+        assert run.executions.get().output_links.get().notebook == notebook
+        first, second = (attempt.args[0] for attempt in start.call_args_list)
+        assert first == second
+
+    @with_feature("organizations:investigations")
+    @patch("sentry.seer.workflows.scheduled.current_task")
+    @patch("sentry.investigations.services.automation.start_workflow_run")
+    def test_prompt_fails_once_seer_retries_run_out(
+        self, start: MagicMock, task: MagicMock
+    ) -> None:
+        Factories.create_seer_workflow_config_project(self.config, self.project)
+        self.set_action({"prompt": "Summarize recent errors."})
+        self.set_prompt_service_account(project_ids=(self.project.id,))
+        start.return_value = Response({"detail": "Could not reach Seer."}, status=502)
+        task.return_value.retries_remaining = 0
+
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
+            self.run_task()
+
+        assert self.failed_execution().extras["error"]["code"] == "dispatch_failed"
+        assert not Notebook.objects.filter(source_type=NotebookSourceType.AUTOMATION).exists()
 
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
     def test_unknown_skill_does_not_run_autofix(self, top_issue: MagicMock) -> None:
