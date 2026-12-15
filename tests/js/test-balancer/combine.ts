@@ -35,8 +35,9 @@ for (const folder of readdirSync(artifactsDir)) {
   }
 }
 
-// The download step is skipped when master has no unexpired jest-balance.json,
-// so a missing file means there is nothing to blend with.
+// The download step is skipped on manual runs, which replace the balance, and
+// when master has no unexpired jest-balance.json. With no previous file, there is
+// nothing to blend with, and files without a new duration are left out.
 let previous: Record<string, number> = {};
 if (existsSync(previousBalancePath)) {
   previous = JSON.parse(readFileSync(previousBalancePath, 'utf8'));

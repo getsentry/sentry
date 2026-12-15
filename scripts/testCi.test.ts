@@ -392,7 +392,8 @@ test('parallel workspace reports retain repository paths and combine with the pr
         import writeReport from ${JSON.stringify(processor)};
         writeReport({testResults: [
           {testFilePath: ${JSON.stringify(path.join(directory, workspace, 'example.spec.ts'))}, numFailingTests: 0, perfStats: {runtime: 123}},
-          {testFilePath: ${JSON.stringify(path.join(directory, workspace, 'failed.spec.ts'))}, numFailingTests: 1, perfStats: {runtime: 999}}
+          {testFilePath: ${JSON.stringify(path.join(directory, workspace, 'failed.spec.ts'))}, numFailingTests: 1, perfStats: {runtime: 999}},
+          {testFilePath: ${JSON.stringify(path.join(directory, workspace, 'crashed.spec.ts'))}, numFailingTests: 0, perfStats: {runtime: 0}, testExecError: {message: 'Cannot find module'}}
         ]});
       `;
       await exec(process.execPath, ['--input-type=module', '-e', source], {
