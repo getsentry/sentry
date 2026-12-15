@@ -3686,6 +3686,11 @@ SEER_AUTOFIX_FORCE_USE_REPOS: list[dict[str, object]] = []
 # For encrypting the access token for the GHE integration
 SEER_GHE_ENCRYPT_KEY: str | None = os.getenv("SEER_GHE_ENCRYPT_KEY")
 
+# AWS for Seer: the IAM role this cell's workload assumes, which customer roles trust.
+# Each cell has its own role, so the deployment sets this per cell. Empty means AWS for
+# Seer is not configured in this cell.
+AWS_SEER_PRINCIPAL_ARN: str = os.getenv("AWS_SEER_PRINCIPAL_ARN", "")
+
 # This is the URL to the profiling service
 SENTRY_VROOM = os.getenv("VROOM", "http://127.0.0.1:8085")
 
