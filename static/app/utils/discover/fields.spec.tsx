@@ -352,7 +352,7 @@ describe('explodeField', () => {
     // has aggregation
     expect(explodeField({field: 'count(foobar)', width: 123})).toEqual({
       kind: 'function',
-      function: ['count', 'foobar', undefined, undefined],
+      function: ['count', 'foobar'],
     });
 
     // custom tag
@@ -364,7 +364,7 @@ describe('explodeField', () => {
     // custom tag with aggregation
     expect(explodeField({field: 'count(foo.bar.is-Enterprise_42)', width: 123})).toEqual({
       kind: 'function',
-      function: ['count', 'foo.bar.is-Enterprise_42', undefined, undefined],
+      function: ['count', 'foo.bar.is-Enterprise_42'],
     });
   });
 

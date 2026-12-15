@@ -16,7 +16,7 @@ const VERSION_CHECK_DELAY_MS = 60 * 60 * 1000; // 1 hour
  * Static check for whether version checking can be enabled. These values are
  * determined at build time and never change at runtime.
  */
-const IS_PRODUCTION_BUILD = NODE_ENV === 'production' && !DEPLOY_PREVIEW_CONFIG;
+const isProductionBuild = () => NODE_ENV === 'production' && !DEPLOY_PREVIEW_CONFIG;
 
 interface FrontendVersionResponse {
   /**
@@ -80,7 +80,7 @@ export function FrontendVersionProvider({children, releaseVersion}: Props) {
 
   // Version checking only applies to production SAAS builds
   const isSaas = sentryMode === 'SAAS';
-  const canCheckVersion = IS_PRODUCTION_BUILD && isSaas;
+  const canCheckVersion = isProductionBuild() && isSaas;
 
   const [delayElapsed, setDelayElapsed] = useState(false);
 

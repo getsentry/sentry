@@ -33,13 +33,17 @@ jest.mock('sentry/makeLazyloadComponent', () => {
   const actual = jest.requireActual('sentry/makeLazyloadComponent');
   // Inlined (not imported) because jest hoists this factory above imports.
   const RE = /(?:require|import)\(\s*["']([^"']+)["']\s*\)/;
+  // Rspack replaces the import with a bound require of the resolved file.
+  const bundledPath = /["']\.\/static\/app\/([^"']+?)\.[jt]sx?["']/;
   return {
     __esModule: true,
     ...actual,
     makeLazyloadComponent: (resolve: () => Promise<unknown>, fallback?: unknown) => {
       const component = actual.makeLazyloadComponent(resolve, fallback);
+      const source = resolve.toString();
+      const resolved = source.match(bundledPath)?.[1];
       (component as Record<string, unknown>).__modulePath =
-        resolve.toString().match(RE)?.[1] ?? null;
+        source.match(RE)?.[1] ?? (resolved ? `sentry/${resolved}` : null);
       return component;
     },
   };

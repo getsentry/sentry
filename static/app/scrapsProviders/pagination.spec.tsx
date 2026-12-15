@@ -1,7 +1,13 @@
 import {ThemeProvider} from '@emotion/react';
 import {render as renderWithoutRouter} from '@testing-library/react'; // eslint-disable-line no-restricted-imports
 
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  TestCacheProvider,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 
 import {Pagination} from '@sentry/scraps/pagination';
 import {lightTheme} from '@sentry/scraps/theme';
@@ -214,7 +220,8 @@ it('uses a custom cursor handler without a router', async () => {
   renderWithoutRouter(
     <ThemeProvider theme={lightTheme}>
       <Pagination {...getPaginationProps(pageLinks)} onCursor={onCursor} />
-    </ThemeProvider>
+    </ThemeProvider>,
+    {wrapper: TestCacheProvider}
   );
   await userEvent.click(screen.getByRole('button', {name: 'Next'}));
   expect(onCursor).toHaveBeenCalledWith('0:25:0', 1);

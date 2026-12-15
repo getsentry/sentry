@@ -34,8 +34,8 @@ async function openModal() {
 
 describe('RenameInvestigationModal', () => {
   beforeEach(() => {
-    jest.spyOn(toast, 'success').mockImplementation();
-    jest.spyOn(toast, 'error').mockImplementation();
+    jest.spyOn(toast, 'success').mockReturnValue('toast-id');
+    jest.spyOn(toast, 'error').mockReturnValue('toast-id');
   });
 
   afterEach(() => {

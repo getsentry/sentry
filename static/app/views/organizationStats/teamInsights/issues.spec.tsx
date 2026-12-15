@@ -56,6 +56,7 @@ describe('TeamStatsIssues', () => {
   });
 
   beforeEach(() => {
+    localStorageWrapper.clear();
     TeamStore.reset();
 
     MockApiClient.addMockResponse({

@@ -11,8 +11,12 @@ describe('useNotificationPermission', () => {
     });
   });
 
+  // Reset the module-level feature checks while keeping the renderer's React instance.
+  const react = jest.requireActual<typeof import('react')>('react');
+
   async function loadHook() {
     jest.resetModules();
+    jest.doMock('react', () => react);
     const mod = await import('sentry/serviceWorker/client/useNotificationPermission');
     return mod.useNotificationPermission;
   }

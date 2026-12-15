@@ -1,14 +1,21 @@
 import {act, render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import * as constants from 'sentry/constants';
+import type * as constants from 'sentry/constants';
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {FrontendVersionProvider, useFrontendVersion} from './frontendVersionContext';
 
+let mockNodeEnv = 'production';
+let mockDeployPreviewConfig: typeof constants.DEPLOY_PREVIEW_CONFIG;
+
 jest.mock('sentry/constants', () => ({
   __esModule: true,
-  DEPLOY_PREVIEW_CONFIG: undefined,
-  NODE_ENV: 'production',
+  get DEPLOY_PREVIEW_CONFIG() {
+    return mockDeployPreviewConfig;
+  },
+  get NODE_ENV() {
+    return mockNodeEnv;
+  },
 }));
 
 function TestComponent() {
@@ -27,6 +34,8 @@ const ONE_HOUR = 60 * 60 * 1000;
 
 describe('FrontendVersionProvider', () => {
   beforeEach(() => {
+    mockNodeEnv = 'production';
+    mockDeployPreviewConfig = undefined;
     jest.useFakeTimers();
     MockApiClient.clearMockResponses();
     ConfigStore.set('sentryMode', 'SAAS');
@@ -126,13 +135,14 @@ describe('FrontendVersionProvider', () => {
       </FrontendVersionProvider>
     );
 
+    await act(() => jest.advanceTimersByTimeAsync(ONE_HOUR));
     expect(await screen.findByTestId('state')).toHaveTextContent('disabled');
     expect(await screen.findByTestId('deployed-version')).toHaveTextContent('null');
     expect(await screen.findByTestId('running-version')).toHaveTextContent('abc123');
   });
 
   it('provides state="disabled" when NODE_ENV is not production', async () => {
-    jest.mocked(constants).NODE_ENV = 'development';
+    mockNodeEnv = 'development';
 
     MockApiClient.addMockResponse({
       url: '/internal/frontend-version/',
@@ -145,13 +155,14 @@ describe('FrontendVersionProvider', () => {
       </FrontendVersionProvider>
     );
 
+    await act(() => jest.advanceTimersByTimeAsync(ONE_HOUR));
     expect(await screen.findByTestId('state')).toHaveTextContent('disabled');
     expect(await screen.findByTestId('deployed-version')).toHaveTextContent('null');
     expect(await screen.findByTestId('running-version')).toHaveTextContent('abc123');
   });
 
   it('provides state="disabled" when DEPLOY_PREVIEW_CONFIG is defined', async () => {
-    jest.mocked(constants).DEPLOY_PREVIEW_CONFIG = {
+    mockDeployPreviewConfig = {
       branch: 'test-branch',
       commitSha: 'abdc',
       githubOrg: 'getsentry',
@@ -169,6 +180,7 @@ describe('FrontendVersionProvider', () => {
       </FrontendVersionProvider>
     );
 
+    await act(() => jest.advanceTimersByTimeAsync(ONE_HOUR));
     expect(await screen.findByTestId('state')).toHaveTextContent('disabled');
     expect(await screen.findByTestId('deployed-version')).toHaveTextContent('null');
     expect(await screen.findByTestId('running-version')).toHaveTextContent('abc123');

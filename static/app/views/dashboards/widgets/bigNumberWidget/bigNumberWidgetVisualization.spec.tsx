@@ -14,7 +14,7 @@ describe('BigNumberWidgetVisualization', () => {
 
     it('Hides the internal error behind a friendly message for non-numeric data', () => {
       // React reports the error caught by the widget's error boundary.
-      const errorSpy = jest.spyOn(console, 'error').mockImplementation();
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
       render(
         <Widget
           Visualization={

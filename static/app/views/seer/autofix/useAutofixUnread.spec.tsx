@@ -32,6 +32,7 @@ describe('useAutofixUnread', () => {
   }
 
   beforeEach(() => {
+    jest.useFakeTimers();
     MockApiClient.clearMockResponses();
     localStorage.clear();
   });
@@ -57,7 +58,6 @@ describe('useAutofixUnread', () => {
   });
 
   it('stays read while a run works and turns unread when it finishes', async () => {
-    jest.useFakeTimers();
     const request = mockRun('processing');
 
     const {result} = renderUnread();

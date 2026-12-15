@@ -5,9 +5,6 @@ import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {getHighlightedSpanAttributes} from './highlightedAttributes';
 
-// Mock Sentry
-jest.mock('@sentry/react', () => ({captureMessage: jest.fn()}));
-
 describe('getHighlightedSpanAttributes', () => {
   beforeEach(() => {
     jest.clearAllMocks();

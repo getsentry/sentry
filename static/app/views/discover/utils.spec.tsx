@@ -111,7 +111,7 @@ describe('decodeColumnOrder', () => {
     expect(results[0]).toEqual({
       key: 'count()',
       name: 'count()',
-      column: {kind: 'function', function: ['count', '', undefined, undefined]},
+      column: {kind: 'function', function: ['count', '']},
       width: 123,
       isSortable: true,
       type: 'number',
@@ -132,10 +132,7 @@ describe('decodeColumnOrder', () => {
     expect(results[0]).toEqual({
       key: 'avg(transaction.duration)',
       name: 'avg(transaction.duration)',
-      column: {
-        kind: 'function',
-        function: ['avg', 'transaction.duration', undefined, undefined],
-      },
+      column: {kind: 'function', function: ['avg', 'transaction.duration']},
       width: COL_WIDTH_UNDEFINED,
       isSortable: true,
       type: 'duration',
@@ -154,7 +151,7 @@ describe('decodeColumnOrder', () => {
       name: 'percentile(transaction.duration, 0.65)',
       column: {
         kind: 'function',
-        function: ['percentile', 'transaction.duration', '0.65', undefined],
+        function: ['percentile', 'transaction.duration', '0.65'],
       },
       width: COL_WIDTH_UNDEFINED,
       isSortable: true,
@@ -170,10 +167,7 @@ describe('decodeColumnOrder', () => {
     expect(results[0]).toEqual({
       key: 'avg(measurements.foo)',
       name: 'avg(measurements.foo)',
-      column: {
-        kind: 'function',
-        function: ['avg', 'measurements.foo', undefined, undefined],
-      },
+      column: {kind: 'function', function: ['avg', 'measurements.foo']},
       width: COL_WIDTH_UNDEFINED,
       isSortable: true,
       type: 'number',
@@ -188,10 +182,7 @@ describe('decodeColumnOrder', () => {
     expect(results[0]).toEqual({
       key: 'percentile(measurements.lcp, 0.65)',
       name: 'percentile(measurements.lcp, 0.65)',
-      column: {
-        kind: 'function',
-        function: ['percentile', 'measurements.lcp', '0.65', undefined],
-      },
+      column: {kind: 'function', function: ['percentile', 'measurements.lcp', '0.65']},
       width: COL_WIDTH_UNDEFINED,
       isSortable: true,
       type: 'duration',
@@ -206,7 +197,7 @@ describe('decodeColumnOrder', () => {
     expect(results[0]).toEqual({
       key: 'avg(spans.foo)',
       name: 'avg(spans.foo)',
-      column: {kind: 'function', function: ['avg', 'spans.foo', undefined, undefined]},
+      column: {kind: 'function', function: ['avg', 'spans.foo']},
       width: COL_WIDTH_UNDEFINED,
       isSortable: true,
       type: 'duration',
@@ -221,10 +212,7 @@ describe('decodeColumnOrder', () => {
     expect(results[0]).toEqual({
       key: 'percentile(spans.lcp, 0.65)',
       name: 'percentile(spans.lcp, 0.65)',
-      column: {
-        kind: 'function',
-        function: ['percentile', 'spans.lcp', '0.65', undefined],
-      },
+      column: {kind: 'function', function: ['percentile', 'spans.lcp', '0.65']},
       width: COL_WIDTH_UNDEFINED,
       isSortable: true,
       type: 'duration',

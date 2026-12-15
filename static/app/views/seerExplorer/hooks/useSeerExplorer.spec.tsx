@@ -2829,6 +2829,4 @@ describe('useSeerExplorer', () => {
       expect(postMock.mock.calls[0][1].data.model_selection).toBeUndefined();
     });
   });
-
-  describe('timeout logic', () => {});
 });

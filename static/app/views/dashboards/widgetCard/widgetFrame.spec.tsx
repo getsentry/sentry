@@ -19,7 +19,7 @@ describe('WidgetFrame', () => {
 
     it('Catches errors in the visualization and hides the internal message', async () => {
       // React reports the error caught by the widget's error boundary.
-      const errorSpy = jest.spyOn(console, 'error').mockImplementation();
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
       render(
         <WidgetFrame title="Uh Oh">
           <UhOh />

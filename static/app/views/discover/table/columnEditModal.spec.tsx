@@ -497,7 +497,7 @@ describe('Discover -> ColumnEditModal', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
       expect(onApply).toHaveBeenCalledWith([
         {kind: 'function', function: ['count_if', 'user', 'equals', '300']},
-        {kind: 'function', function: ['p95', '']},
+        {kind: 'function', function: ['p95', '', undefined, undefined]},
         {kind: 'equation', field: '(p95() / count_if(user,equals,300)  ) *   100'},
       ]);
     });

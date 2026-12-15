@@ -144,7 +144,7 @@ describe('OrganizationContext', () => {
   });
 
   it('opens sudo modal for superusers on 403s', async () => {
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation();
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     ConfigStore.set('user', UserFixture({isSuperuser: true}));
 
     getOrgMock = MockApiClient.addMockResponse({

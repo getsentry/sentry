@@ -11,6 +11,7 @@ describe('TempestSettings', () => {
   const project = ProjectFixture();
 
   const setupMocks = (organization: Organization) => {
+    MockApiClient.addMockResponse({url: '/tempest-ips/', body: ''});
     MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/tempest-credentials/`,
       body: [],
@@ -164,7 +165,6 @@ describe('TempestSettings', () => {
           },
         ],
       });
-      MockApiClient.addMockResponse({url: '/tempest-ips/', body: []});
 
       const onNuqsUrlUpdate = jest.fn();
 

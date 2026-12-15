@@ -43,6 +43,7 @@ describe('TeamStatsHealth', () => {
   });
 
   beforeEach(() => {
+    localStorageWrapper.clear();
     TeamStore.reset();
 
     MockApiClient.addMockResponse({

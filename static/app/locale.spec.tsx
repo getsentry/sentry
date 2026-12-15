@@ -1,3 +1,5 @@
+import moment from 'moment-timezone';
+
 import {act, cleanup, render, screen} from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
@@ -151,6 +153,10 @@ describe('shared formatter translations', () => {
   });
 
   it('preserves localized numeric timezone labels from the application source', () => {
+    // Load the locale data as initializeLocale does, without changing Moment's default.
+    const previousLocale = moment.locale();
+    jest.requireActual('moment/locale/fa.js');
+    moment.locale(previousLocale);
     setLocale({...DEFAULT_LOCALE_DATA, '': {...DEFAULT_LOCALE_DATA[''], lang: 'fa'}});
     const date = '2025-01-01T00:00:00Z';
     expect(formatTimezone(Date.parse(date), 'Asia/Kathmandu')).toBe('+۰۵۴۵');

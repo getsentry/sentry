@@ -186,7 +186,7 @@ describe('FeatureFlagCommandPaletteActions', () => {
     render(<ExampleFeatureFlagActions />, {
       organization: OrganizationFixture({features: ['enabled-feature']}),
     });
-    const reloadError = jest.spyOn(console, 'error').mockImplementation();
+    const reloadError = jest.spyOn(console, 'error').mockImplementation(() => {});
 
     await openCommandPalette();
     await userEvent.type(
@@ -198,12 +198,8 @@ describe('FeatureFlagCommandPaletteActions', () => {
     );
 
     expect(localStorageWrapper.getItem(LOCALSTORAGE_KEY)).toBeNull();
-    expect(reloadError).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: expect.stringContaining(
-          'Not implemented: navigation to another Document'
-        ),
-      })
+    expect(reloadError.mock.calls.flat().map(String)).toContainEqual(
+      expect.stringContaining('Not implemented: navigation to another Document')
     );
     reloadError.mockRestore();
   });

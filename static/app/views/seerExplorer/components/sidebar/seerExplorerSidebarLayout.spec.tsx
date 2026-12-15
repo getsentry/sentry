@@ -20,6 +20,12 @@ import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerC
 
 import {SeerExplorerSidebarLayout} from './seerExplorerSidebarLayout';
 
+// Give spyOn a writable copy of the re-exported bindings.
+jest.mock('@sentry/scraps/drawer', () => ({
+  __esModule: true,
+  ...jest.requireActual('@sentry/scraps/drawer'),
+}));
+
 const POSITION_KEY = 'seer-explorer-sidebar-position';
 
 const seerFeatures = ['seer-explorer'];

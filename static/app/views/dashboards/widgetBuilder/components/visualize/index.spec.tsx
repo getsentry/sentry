@@ -3365,10 +3365,10 @@ describe('Visualize', () => {
         await screen.findByRole('option', {name: 'beta_metric'})
       ).toBeInTheDocument();
       expect(screen.queryByRole('option', {name: 'field'})).not.toBeInTheDocument();
-      await userEvent.keyboard('{Escape}');
+      await userEvent.click(document.body);
 
       // Visible columns keep it
-      await userEvent.click(screen.getByRole('button', {name: 'alpha_metric'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'alpha_metric'}));
       expect(await screen.findByRole('option', {name: 'field'})).toBeInTheDocument();
     });
 

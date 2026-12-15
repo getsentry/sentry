@@ -4,6 +4,7 @@ import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {QueryError} from 'sentry/utils/discover/genericDiscoverQuery';
 import {SpansQueryParamsProvider} from 'sentry/views/explore/spans/spansQueryParamsProvider';
 import {SpanFields} from 'sentry/views/insights/types';
 
@@ -179,7 +180,7 @@ describe('useExploreAggregatesTable', () => {
     expect(result.current.result.isPending).toBe(false);
     expect(result.current.result.isError).toBe(true);
     expect(result.current.result.error).toEqual(
-      new Error('Aggregates cannot be used in conditional filters')
+      new QueryError('Aggregates cannot be used in conditional filters')
     );
   });
 

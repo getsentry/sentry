@@ -4,7 +4,13 @@ import {RouterProvider} from 'react-router/dom';
 import {ThemeProvider} from '@emotion/react';
 import {render as renderWithoutProviders} from '@testing-library/react'; // eslint-disable-line no-restricted-imports
 
-import {act, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  screen,
+  TestCacheProvider,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 
 import {Pagination} from '@sentry/scraps/pagination';
 import {lightTheme} from '@sentry/scraps/theme';
@@ -45,7 +51,8 @@ it('settles lazy routes and paginates through the production Nuqs adapter', asyn
       <NuqsAdapter defaultOptions={{shallow: false}}>
         <RouterProvider router={router} useTransitions={false} />
       </NuqsAdapter>
-    </ThemeProvider>
+    </ThemeProvider>,
+    {wrapper: TestCacheProvider}
   );
   try {
     expect(await screen.findByRole('heading', {name: 'Loaded page'})).toBeInTheDocument();

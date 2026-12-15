@@ -189,7 +189,7 @@ describe('Settings navigation tour', () => {
       </div>,
       {organization}
     );
-    await userEvent.click(screen.getByRole('textbox', {name: 'Search'}));
+    act(() => screen.getByRole('textbox', {name: 'Search'}).focus());
     expect(await screen.findByRole('dialog', {name: 'Tour entry'})).not.toHaveFocus();
     await userEvent.keyboard('issues');
     expect(screen.getByRole('textbox', {name: 'Search'})).toHaveFocus();

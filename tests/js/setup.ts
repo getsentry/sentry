@@ -144,20 +144,21 @@ jest.mock('sentry/utils/testableWindowLocation', () => ({
   testableWindowLocation: {assign: jest.fn(), replace: jest.fn(), reload: jest.fn()},
 }));
 
-// The hooks below reset state only when its module is already loaded. Check
-// require.cache to avoid loading the module and its imports into every spec.
+// Jest can skip unused modules. Rstest bundles these aliases outside Node's require.cache.
 beforeEach(() => {
-  if (require.resolve('@sentry/scraps/modal') in require.cache) {
-    jest
-      .requireActual<typeof import('@sentry/scraps/modal')>('@sentry/scraps/modal')
-      .closeModal();
+  if (process.env.RSTEST || require.resolve('@sentry/scraps/modal') in require.cache) {
+    const modal = process.env.RSTEST
+      ? require('@sentry/scraps/modal/state')
+      : jest.requireActual<typeof import('@sentry/scraps/modal')>('@sentry/scraps/modal');
+    modal.closeModal();
   }
 });
 afterEach(() => {
   // Avoid loading the toast module into tests that do not use it.
-  if (require.resolve('@sentry/scraps/toast') in require.cache) {
-    const {toast} =
-      jest.requireActual<typeof import('@sentry/scraps/toast')>('@sentry/scraps/toast');
+  if (process.env.RSTEST || require.resolve('@sentry/scraps/toast') in require.cache) {
+    const {toast} = process.env.RSTEST
+      ? require('@sentry/scraps/toast/toastApi')
+      : jest.requireActual<typeof import('@sentry/scraps/toast')>('@sentry/scraps/toast');
     act(() => void toast.dismiss());
   }
   resetResizeObservers();

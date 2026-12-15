@@ -113,7 +113,8 @@ describe('makeLazyloadComponent', () => {
 
     it('handles loading errors gracefully', async () => {
       const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-      const errorResolver = () => Promise.reject(new Error('Load failed'));
+      const loadError = new Error('Load failed');
+      const errorResolver = () => Promise.reject(loadError);
       const LazyComponent = makeLazyloadComponent(errorResolver);
 
       // Should not throw when rendering
@@ -124,7 +125,7 @@ describe('makeLazyloadComponent', () => {
           screen.getByText('There was an error loading a component.')
         ).toBeInTheDocument();
       });
-      expect(consoleSpy).toHaveBeenCalledWith(new Error('Load failed'));
+      expect(consoleSpy).toHaveBeenCalledWith(loadError);
     });
   });
 
@@ -206,10 +207,8 @@ describe('makeLazyloadComponent', () => {
       const LazyComponent = makeLazyloadComponent(conditionalResolver);
 
       // Preload should fail
-      await waitFor(async () => {
-        await expect(act(() => LazyComponent[PRELOAD_HANDLE]())).rejects.toThrow(
-          'Preload failed'
-        );
+      await act(async () => {
+        await expect(LazyComponent[PRELOAD_HANDLE]()).rejects.toThrow('Preload failed');
       });
 
       // But subsequent rendering attempts should still work

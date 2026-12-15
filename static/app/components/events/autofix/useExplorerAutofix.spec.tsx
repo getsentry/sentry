@@ -1317,9 +1317,9 @@ describe('useExplorerAutofix - createPR', () => {
       await waitFor(() => expect(result.current.autofix.runState?.run_id).toBe(42));
       await waitFor(() => expect(creditCheck).toHaveBeenCalledTimes(1));
 
-      await expect(
-        act(() => result.current.autofix.createPR(42, 'org/repo'))
-      ).rejects.toThrow();
+      await act(async () => {
+        await expect(result.current.autofix.createPR(42, 'org/repo')).rejects.toThrow();
+      });
 
       expect(errorSpy).toHaveBeenCalledWith(message);
       await waitFor(() => expect(creditCheck).toHaveBeenCalledTimes(2));
@@ -1336,7 +1336,9 @@ describe('useExplorerAutofix - createPR', () => {
 
     const {result} = renderHookWithProviders(() => useExplorerAutofix(MOCK_GROUP));
 
-    await expect(act(() => result.current.createPR(42))).rejects.toThrow();
+    await act(async () => {
+      await expect(result.current.createPR(42)).rejects.toThrow();
+    });
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('Server error');
@@ -1477,11 +1479,11 @@ describe('useExplorerAutofix - startStep pr_iteration', () => {
       },
     });
 
-    await expect(
-      act(() =>
+    await act(async () => {
+      await expect(
         result.current.startStep('pr_iteration', {runId: 42, userContext: 'make it blue'})
-      )
-    ).rejects.toThrow();
+      ).rejects.toThrow();
+    });
 
     expect(errorSpy).toHaveBeenCalledWith(
       "Seer couldn't start on this feedback because your organization does not have enough credit. Seer continues the next time it iterates on the pull request."
@@ -1558,9 +1560,11 @@ describe('useExplorerAutofix - codingAgentErrors', () => {
 
     const {result} = renderHookWithProviders(() => useExplorerAutofix(MOCK_GROUP));
 
-    await expect(
-      act(() => result.current.triggerCodingAgentHandoff(1, integration))
-    ).rejects.toBeDefined();
+    await act(async () => {
+      await expect(
+        result.current.triggerCodingAgentHandoff(1, integration)
+      ).rejects.toBeDefined();
+    });
 
     await waitFor(() => {
       expect(result.current.codingAgentErrors.map(e => e.message)).toEqual(['boom']);
@@ -1692,9 +1696,11 @@ describe('useExplorerAutofix - startStep errors', () => {
 
     await waitFor(() => expect(result.current.runState?.run_id).toBe(42));
 
-    await expect(
-      act(() => result.current.startStep('pr_iteration', {runId: 42}))
-    ).rejects.toThrow();
+    await act(async () => {
+      await expect(
+        result.current.startStep('pr_iteration', {runId: 42})
+      ).rejects.toThrow();
+    });
 
     expect(toast.error).toHaveBeenCalledWith('Something went wrong');
     expect(result.current.runState).toEqual(existingRun);
@@ -1717,14 +1723,14 @@ describe('useExplorerAutofix - startStep errors', () => {
 
     await waitFor(() => expect(result.current.runState?.run_id).toBe(42));
 
-    await expect(
-      act(() =>
+    await act(async () => {
+      await expect(
         result.current.startStep('pr_iteration', {
           runId: 42,
           userContext: 'x'.repeat(1001),
         })
-      )
-    ).rejects.toThrow();
+      ).rejects.toThrow();
+    });
 
     expect(toast.error).toHaveBeenCalledWith('An error occurred');
     expect(result.current.runState).toEqual(existingRun);
@@ -1880,9 +1886,9 @@ describe('useExplorerAutofix - startStep errors', () => {
       await waitFor(() => expect(result.current.autofix.isLoading).toBe(false));
       await waitFor(() => expect(creditCheck).toHaveBeenCalledTimes(1));
 
-      await expect(
-        act(() => result.current.autofix.startStep('root_cause'))
-      ).rejects.toThrow();
+      await act(async () => {
+        await expect(result.current.autofix.startStep('root_cause')).rejects.toThrow();
+      });
 
       expect(errorSpy).toHaveBeenCalledWith(message);
       expect(result.current.autofix.runState).toBeNull();
@@ -1907,7 +1913,9 @@ describe('useExplorerAutofix - startStep errors', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    await expect(act(() => result.current.startStep('root_cause'))).rejects.toThrow();
+    await act(async () => {
+      await expect(result.current.startStep('root_cause')).rejects.toThrow();
+    });
 
     await waitFor(() => expect(result.current.runState?.status).toBe('error'));
     expect(result.current.runState?.blocks[0]?.message.content).toBe(

@@ -175,16 +175,8 @@ describe('useWidgetBuilderState', () => {
         {field: 'event.type', alias: undefined, kind: 'field'},
       ]);
       expect(result.current.state.yAxis).toEqual([
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
-        {
-          function: ['count_unique', 'user', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
+        {function: ['count_unique', 'user'], alias: undefined, kind: 'function'},
       ]);
 
       act(() => {
@@ -199,16 +191,8 @@ describe('useWidgetBuilderState', () => {
         {field: 'event.type', alias: undefined, kind: 'field'},
       ]);
       expect(result.current.state.yAxis).toEqual([
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
-        {
-          function: ['count_unique', 'user', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
+        {function: ['count_unique', 'user'], alias: undefined, kind: 'function'},
       ]);
     });
 
@@ -224,16 +208,8 @@ describe('useWidgetBuilderState', () => {
         {field: 'event.type', alias: undefined, kind: 'field'},
       ]);
       expect(result.current.state.yAxis).toEqual([
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
-        {
-          function: ['count_unique', 'user', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
+        {function: ['count_unique', 'user'], alias: undefined, kind: 'function'},
       ]);
 
       act(() => {
@@ -246,16 +222,8 @@ describe('useWidgetBuilderState', () => {
       expect(result.current.state.displayType).toBe(DisplayType.TABLE);
       expect(result.current.state.fields).toEqual([
         {field: 'event.type', alias: undefined, kind: 'field'},
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
-        {
-          function: ['count_unique', 'user', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
+        {function: ['count_unique', 'user'], alias: undefined, kind: 'function'},
       ]);
     });
 
@@ -277,26 +245,10 @@ describe('useWidgetBuilderState', () => {
       expect(result.current.state.fields).toEqual([
         {field: 'event.type', alias: undefined, kind: 'field'},
         {field: 'potato', alias: undefined, kind: 'field'},
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
-        {
-          function: ['count_unique', 'user', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
-        {
-          function: ['count_unique', 'potato', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
-        {
-          function: ['count_unique', 'thisIsRemoved', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
+        {function: ['count_unique', 'user'], alias: undefined, kind: 'function'},
+        {function: ['count_unique', 'potato'], alias: undefined, kind: 'function'},
+        {function: ['count_unique', 'thisIsRemoved'], alias: undefined, kind: 'function'},
       ]);
 
       act(() => {
@@ -312,21 +264,9 @@ describe('useWidgetBuilderState', () => {
         {field: 'potato', alias: undefined, kind: 'field'},
       ]);
       expect(result.current.state.yAxis).toEqual([
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
-        {
-          function: ['count_unique', 'user', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
-        {
-          function: ['count_unique', 'potato', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
+        {function: ['count_unique', 'user'], alias: undefined, kind: 'function'},
+        {function: ['count_unique', 'potato'], alias: undefined, kind: 'function'},
       ]);
     });
 
@@ -338,11 +278,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.yAxis).toEqual([
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
       ]);
 
       act(() => {
@@ -353,11 +289,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.yAxis).toEqual([
-        {
-          function: ['count_unique', 'user', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count_unique', 'user'], alias: undefined, kind: 'function'},
       ]);
       expect(result.current.state.fields).toEqual([]);
 
@@ -369,11 +301,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.fields).toEqual([
-        {
-          function: ['count_unique', 'user', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count_unique', 'user'], alias: undefined, kind: 'function'},
       ]);
     });
 
@@ -385,11 +313,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.fields).toEqual([
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
       ]);
 
       act(() => {
@@ -400,11 +324,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.fields).toEqual([
-        {
-          function: ['count', 'span.duration', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', 'span.duration'], alias: undefined, kind: 'function'},
       ]);
       expect(result.current.state.yAxis).toEqual([]);
 
@@ -416,11 +336,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.yAxis).toEqual([
-        {
-          function: ['count', 'span.duration', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', 'span.duration'], alias: undefined, kind: 'function'},
       ]);
     });
 
@@ -432,11 +348,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.fields).toEqual([
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
       ]);
 
       act(() => {
@@ -447,11 +359,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.fields).toEqual([
-        {
-          function: ['count_unique', 'user', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count_unique', 'user'], alias: undefined, kind: 'function'},
       ]);
       expect(result.current.state.yAxis).toEqual([]);
 
@@ -463,11 +371,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.fields).toEqual([
-        {
-          function: ['count_unique', 'user', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count_unique', 'user'], alias: undefined, kind: 'function'},
       ]);
     });
 
@@ -480,11 +384,7 @@ describe('useWidgetBuilderState', () => {
 
       expect(result.current.state.fields).toEqual([
         {field: 'event.type', alias: undefined, kind: 'field'},
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
       ]);
 
       act(() => {
@@ -495,11 +395,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.fields).toEqual([
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
       ]);
       expect(result.current.state.sort).toEqual([]);
     });
@@ -527,11 +423,7 @@ describe('useWidgetBuilderState', () => {
 
       expect(result.current.state.fields).toEqual([
         {field: 'event.type', alias: undefined, kind: 'field'},
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
       ]);
 
       act(() => {
@@ -543,11 +435,7 @@ describe('useWidgetBuilderState', () => {
 
       // Columns are dropped; only the aggregate ("Visualize") remains.
       expect(result.current.state.fields).toEqual([
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
       ]);
       expect(result.current.state.sort).toEqual([]);
     });
@@ -566,11 +454,7 @@ describe('useWidgetBuilderState', () => {
 
       // Only the non-equation aggregate survives.
       expect(result.current.state.fields).toEqual([
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
       ]);
     });
 
@@ -955,11 +839,7 @@ describe('useWidgetBuilderState', () => {
       expect(result.current.state.title).toBe('This title should persist');
       expect(result.current.state.description).toBe('This description should persist');
       expect(result.current.state.fields).toEqual([
-        {
-          function: ['count', 'span.duration', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', 'span.duration'], alias: undefined, kind: 'function'},
       ]);
       expect(result.current.state.yAxis).toEqual([]);
       expect(result.current.state.query).toEqual(['']);
@@ -976,16 +856,8 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.yAxis).toEqual([
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
-        {
-          function: ['count_unique', 'user', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
+        {function: ['count_unique', 'user'], alias: undefined, kind: 'function'},
       ]);
 
       act(() => {
@@ -1125,11 +997,7 @@ describe('useWidgetBuilderState', () => {
       expect(result.current.state.fields).toEqual([
         {field: 'event.type', alias: undefined, kind: 'field'},
         {field: 'potato', alias: undefined, kind: 'field'},
-        {
-          alias: undefined,
-          kind: 'function',
-          function: ['count', '', undefined, undefined],
-        },
+        {alias: undefined, kind: 'function', function: ['count', '']},
       ]);
     });
 
@@ -1140,11 +1008,7 @@ describe('useWidgetBuilderState', () => {
 
       expect(result.current.state.fields).toEqual([
         {field: 'event.type', alias: 'test', kind: 'field'},
-        {
-          function: ['p90', 'transaction.duration', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['p90', 'transaction.duration'], alias: undefined, kind: 'function'},
       ]);
     });
 
@@ -1264,11 +1128,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.fields).toEqual([
-        {
-          function: ['count_unique', 'user', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count_unique', 'user'], alias: undefined, kind: 'function'},
       ]);
     });
 
@@ -1279,7 +1139,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.fields).toEqual([
-        {function: ['count', '', undefined, undefined], alias: 'test', kind: 'function'},
+        {function: ['count', ''], alias: 'test', kind: 'function'},
       ]);
 
       act(() => {
@@ -1290,11 +1150,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.yAxis).toEqual([
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
       ]);
     });
 
@@ -1364,7 +1220,7 @@ describe('useWidgetBuilderState', () => {
       });
 
       expect(result.current.state.yAxis).toEqual([
-        {function: ['count', '', undefined, undefined], kind: 'function'},
+        {function: ['count', ''], kind: 'function'},
       ]);
 
       act(() => {
@@ -1824,23 +1680,11 @@ describe('useWidgetBuilderState', () => {
       expect(result.current.state.fields).toEqual([
         {field: 'event.type', alias: undefined, kind: 'field'},
         {field: 'potato', alias: undefined, kind: 'field'},
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
       ]);
       expect(result.current.state.yAxis).toEqual([
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
-        {
-          function: ['count_unique', 'user', undefined, undefined],
-          alias: undefined,
-          kind: 'function',
-        },
+        {function: ['count', ''], alias: undefined, kind: 'function'},
+        {function: ['count_unique', 'user'], alias: undefined, kind: 'function'},
       ]);
     });
 
@@ -2339,10 +2183,7 @@ describe('useWidgetBuilderState', () => {
         expect.objectContaining({
           field: serializeFields([
             {kind: FieldValueKind.FIELD, field: 'project'},
-            {
-              kind: FieldValueKind.FUNCTION,
-              function: ['count', '', undefined, undefined],
-            },
+            {kind: FieldValueKind.FUNCTION, function: ['count', '']},
           ]),
         })
       );
@@ -2504,10 +2345,7 @@ describe('useWidgetBuilderState', () => {
         expect.objectContaining({
           field: serializeFields([
             {kind: FieldValueKind.FIELD, field: 'title'},
-            {
-              kind: FieldValueKind.FUNCTION,
-              function: ['count', '', undefined, undefined],
-            },
+            {kind: FieldValueKind.FUNCTION, function: ['count', '']},
             {kind: FieldValueKind.EQUATION, field: 'count() / 5'},
           ]),
         })
@@ -2576,10 +2414,7 @@ describe('useWidgetBuilderState', () => {
           // Errors dataset defaults: title (X-axis) + count_unique(user) (aggregate)
           field: serializeFields([
             {kind: FieldValueKind.FIELD, field: 'title'},
-            {
-              kind: FieldValueKind.FUNCTION,
-              function: ['count_unique', 'user', undefined, undefined],
-            },
+            {kind: FieldValueKind.FUNCTION, function: ['count_unique', 'user']},
           ]),
         })
       );
@@ -2602,11 +2437,7 @@ describe('useWidgetBuilderState', () => {
 
       expect(result.current.state.fields).toEqual([
         {field: 'event.type', alias: undefined, kind: FieldValueKind.FIELD},
-        {
-          function: ['count', '', undefined, undefined],
-          alias: undefined,
-          kind: FieldValueKind.FUNCTION,
-        },
+        {function: ['count', ''], alias: undefined, kind: FieldValueKind.FUNCTION},
       ]);
       expect(result.current.state.query).toEqual(['event.type:error']);
       expect(result.current.state.sort).toEqual([{field: 'count()', kind: 'desc'}]);

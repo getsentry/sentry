@@ -16,7 +16,7 @@ import {cache} from '@emotion/css'; // eslint-disable-line @sentry/no-vanilla-em
 import {CacheProvider, ThemeProvider} from '@emotion/react';
 import {QueryClientProvider} from '@tanstack/react-query';
 import * as rtl from '@testing-library/react'; // eslint-disable-line no-restricted-imports
-export {userEvent} from '@testing-library/user-event'; // eslint-disable-line no-restricted-imports
+import {userEvent as testingLibraryUserEvent} from '@testing-library/user-event'; // eslint-disable-line no-restricted-imports
 import type {OnUrlUpdateFunction} from 'nuqs/adapters/testing';
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {ThemeFixture} from 'sentry-fixture/theme';
@@ -166,7 +166,7 @@ function makeAllTheProviders(options: ProviderOptions) {
     const wrappedContent = <ProvideAriaRouter>{content}</ProvideAriaRouter>;
 
     return (
-      <CacheProvider value={{...cache, compat: true}}>
+      <TestCacheProvider>
         <QueryClientProvider client={makeTestQueryClient()}>
           <SentryNuqsTestingAdapter
             defaultOptions={{shallow: false}}
@@ -179,7 +179,7 @@ function makeAllTheProviders(options: ProviderOptions) {
             </ThemeProvider>
           </SentryNuqsTestingAdapter>
         </QueryClientProvider>
-      </CacheProvider>
+      </TestCacheProvider>
     );
   };
 }
@@ -463,7 +463,12 @@ export function waitForDrawerToHide(ariaLabel: string) {
  * isolated environment for each test suite. This means that if we were to apply
  * the monkey patching ahead of time, it would be shadowed by Jest.
  */
-instrumentUserEvent();
+instrumentUserEvent(testingLibraryUserEvent);
+export const userEvent = testingLibraryUserEvent;
 
 // eslint-disable-next-line no-restricted-imports, import/export
 export * from '@testing-library/react';
+
+export function TestCacheProvider({children}: {children: React.ReactNode}) {
+  return <CacheProvider value={{...cache, compat: true}}>{children}</CacheProvider>;
+}

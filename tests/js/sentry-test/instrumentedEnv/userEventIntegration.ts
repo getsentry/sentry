@@ -1,10 +1,10 @@
 import {fill, isThenable} from '@sentry/core';
-import {loadModule} from '@sentry/core/server';
 import * as Sentry from '@sentry/react';
 
-export function instrumentUserEvent(): void {
-  const pkg = loadModule<any>('@testing-library/user-event');
-  ACTIONS.forEach((action: Action) => _patchAction(pkg.default, action));
+export function instrumentUserEvent(
+  userEvent: typeof import('@testing-library/user-event').userEvent
+): void {
+  ACTIONS.forEach((action: Action) => _patchAction(userEvent, action));
 }
 
 type Action = (typeof ACTIONS)[number];

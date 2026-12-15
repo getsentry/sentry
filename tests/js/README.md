@@ -25,6 +25,23 @@ disabled. The root `test-ci` command runs each workspace's test script in a
 separate Jest process, one workspace at a time. Both commands
 exclude the root package, which owns the combined `test` watcher.
 
+### Trying Rstest locally
+
+Run `node --run test:rstest -- components/ansiText.spec.tsx` from the repository
+root with a file or directory under `static/app`. [Rstest](./rstest.config.mjs)
+uses the local Jest worker limit and isolates each file in a jsdom VM.
+
+Both runners share inline snapshots. External snapshots use different keys,
+so update and review both `__snapshots__` and `__rstest_snapshots__` when
+the expected output changes.
+
+```sh
+node --run test:rstest -- -u static/app/utils/highlightFuseMatches.spec.tsx
+node --run test-ci -- -u static/app/utils/highlightFuseMatches.spec.tsx
+```
+
+### CI
+
 Standalone package tests run once after the app, lint, and test-support workspaces.
 CI runs standalone package tests only on shard 0.
 

@@ -224,28 +224,26 @@ describe('api', () => {
         initialEntries: ['/previous/', '/current/'],
       });
 
-      jest.isolateModules(() => {
-        jest.doMock('./constants', () => ({
-          ...jest.requireActual('./constants'),
-          EXPERIMENTAL_SPA: true,
-        }));
-        const spaApi = jest.requireActual<typeof import('./api')>('./api');
-        const {ConfigStore} =
-          jest.requireActual<typeof import('./stores/configStore')>(
-            './stores/configStore'
-          );
-        ConfigStore.set('features', new Set());
-        spaApi.setApiNavigate(router.navigate.bind(router));
-        unregister = spaApi.initApiClientErrorHandling();
-        client = new spaApi.Client();
-      });
+      jest.resetModules();
+      jest.doMock('./constants', () => ({
+        ...jest.requireActual('./constants'),
+        EXPERIMENTAL_SPA: true,
+      }));
+      const spaApi = jest.requireActual<typeof import('./api')>('./api');
+      const {ConfigStore} =
+        jest.requireActual<typeof import('./stores/configStore')>('./stores/configStore');
+      ConfigStore.set('features', new Set());
+      spaApi.setApiNavigate(router.navigate.bind(router));
+      unregister = spaApi.initApiClientErrorHandling();
+      client = new spaApi.Client();
     });
 
     afterEach(() => {
       unregister?.();
       unregister = undefined;
       router.dispose();
-      jest.dontMock('./constants');
+      jest.unmock('./constants');
+      jest.resetModules();
       Cookies.remove('session_expired');
     });
 

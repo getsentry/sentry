@@ -36,10 +36,8 @@ it('logs duplicate CompactSelect keys through the app provider', () => {
 });
 
 it('captures a missing Slot provider once in production', () => {
-  const env = jest.replaceProperty(process, 'env', {
-    ...process.env,
-    NODE_ENV: 'production',
-  });
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
   const Slot = slot(['diagnostics-test'] as const);
   try {
     render(
@@ -61,6 +59,6 @@ it('captures a missing Slot provider once in production', () => {
       }
     );
   } finally {
-    env.restore();
+    process.env.NODE_ENV = originalNodeEnv;
   }
 });

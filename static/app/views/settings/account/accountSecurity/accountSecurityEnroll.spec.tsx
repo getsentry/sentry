@@ -13,6 +13,12 @@ import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 
 import AccountSecurityEnroll from './accountSecurityEnroll';
 
+// Give spyOn a writable copy of the re-exported bindings.
+jest.mock('@sentry/scraps/modal', () => ({
+  __esModule: true,
+  ...jest.requireActual('@sentry/scraps/modal'),
+}));
+
 jest.mock('sentry/components/webAuthn/handlers');
 
 const ENDPOINT = '/users/me/authenticators/';

@@ -51,7 +51,7 @@ describe('TextWidgetVisualization', () => {
   it('renders markdown code blocks', async () => {
     const code = '```javascript\nconst foo = "bar";\n```';
     render(<TextWidgetVisualization text={code} />);
-    expect(await screen.findByText(/const foo/)).toBeInTheDocument();
+    expect(await screen.findByRole('code')).toHaveTextContent('const foo = "bar";');
   });
 
   it('renders markdown lists', () => {

@@ -1725,10 +1725,10 @@ describe('DetectorEdit', () => {
         await screen.findByRole('option', {name: /browser\.web_vital\.lcp\.score/})
       );
 
-      await userEvent.type(
-        screen.getByRole('spinbutton', {name: 'High threshold'}),
-        '0.5'
-      );
+      const threshold = await screen.findByRole('spinbutton', {name: 'High threshold'});
+      await userEvent.click(threshold);
+      await userEvent.paste('0.5');
+      expect(threshold).toHaveValue(0.5);
 
       await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
 

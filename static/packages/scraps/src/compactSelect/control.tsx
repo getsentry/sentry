@@ -685,17 +685,17 @@ const StyledOverlay = styled(Overlay, {shouldForwardProp: prop => isPropValid(pr
   overflow: hidden;
 
   ${p =>
-    p.width &&
+    !!p.width &&
     css`
       width: ${withUnits(p.width)};
     `}
   ${p =>
-    p.height &&
+    !!p.height &&
     css`
       height: ${withUnits(p.height)};
     `}
   ${p =>
-    p.minWidth &&
+    !!p.minWidth &&
     css`
       min-width: ${withUnits(p.minWidth)};
     `}

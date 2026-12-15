@@ -146,9 +146,6 @@ describe('Chart Utils', () => {
         expect(getDiffInMinutes({period: '90d-trial'})).toBe(129600);
       });
     });
-
-    // This uses moment so we probably don't need to test it too extensively
-    describe('with absolute dates', () => {});
   });
 
   describe('canIncludePreviousPeriod()', () => {

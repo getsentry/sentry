@@ -556,6 +556,7 @@ const config = defineConfig({
         'tests/js/bin/*.mjs',
         'tests/js/createJestConfig.ts',
         'tests/js/jest-pegjs-transform.js',
+        'tests/js/rstest/*.cjs',
         'tests/js/sentry-test/jest-environment.cjs',
         'tests/js/sentry-test/jest-environment-node.cjs',
         'tests/js/sentry-test/wrapWithStructuredClone.cjs',

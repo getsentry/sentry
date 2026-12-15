@@ -33,7 +33,10 @@ describe('CronDetectorDetails - check-ins', () => {
       ...CronMonitorDataSourceFixture().queryObj,
       // Ensure we have a lastCheckIn so the check-ins section is shown
       environments: [
-        CronMonitorEnvironmentFixture({lastCheckIn: '2025-01-01T00:00:00Z'}),
+        CronMonitorEnvironmentFixture({
+          lastCheckIn: '2025-01-01T00:00:00Z',
+          nextCheckIn: null,
+        }),
       ],
     },
   });
@@ -534,11 +537,13 @@ describe('CronDetectorDetails - check-ins', () => {
                 CronMonitorEnvironmentFixture({
                   name: 'production',
                   lastCheckIn: '2025-01-01T00:00:00Z',
+                  nextCheckIn: null,
                   isMuted: false,
                 }),
                 CronMonitorEnvironmentFixture({
                   name: 'staging',
                   lastCheckIn: '2025-01-01T00:00:00Z',
+                  nextCheckIn: null,
                   isMuted: false,
                 }),
               ],
