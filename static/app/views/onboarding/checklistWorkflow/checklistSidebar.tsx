@@ -104,14 +104,16 @@ function SetupStages() {
             align="center"
           >
             <Flex justify="center">
-              <Text bold variant={isCurrent ? undefined : 'muted'}>
+              <Text bold size="lg" variant={isCurrent ? undefined : 'muted'}>
                 {index + 1}
               </Text>
             </Flex>
-            <Text bold={isCurrent} variant={isCurrent ? undefined : 'muted'}>
+            <Text bold={isCurrent} size="lg" variant={isCurrent ? undefined : 'muted'}>
               {getStageTitle(stage)}
             </Text>
-            <Flex justify="center">
+            {/* Under the title, not the number, so the state icon lines up with
+                the title. */}
+            <Flex column="2" align="center" gap="sm">
               {index < currentIndex ? (
                 <IconCircleCheckmark
                   role="img"
@@ -127,8 +129,8 @@ function SetupStages() {
               ) : (
                 <IconCircle role="img" aria-label={t('To do')} variant="muted" />
               )}
+              <StageSummary stage={stage} />
             </Flex>
-            <StageSummary stage={stage} />
           </Grid>
         );
       })}
@@ -178,7 +180,7 @@ function StageSummary({stage}: {stage: ChecklistStageId}) {
   }
 
   return (
-    <Text size="sm" variant="muted">
+    <Text size="md" variant="muted">
       {summary}
     </Text>
   );
