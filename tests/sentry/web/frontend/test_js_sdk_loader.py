@@ -990,10 +990,16 @@ class JavaScriptSdkLoaderBundleManifestTest(TestCase):
         assert url == "https://browser.sentry-cdn.com/9.47.2/bundle.min.js"
         assert config == {"dsn": dsn}
 
-    def test_missing_debug_variant_serves_regular_bundle(self) -> None:
-        url, config = self.render("5.30.0", DynamicSdkLoaderOption.HAS_DEBUG)
-        assert url == "https://browser.sentry-cdn.com/5.30.0/bundle.min.js"
-        assert config == {"dsn": self.projectkey.get_dsn(public=True), "debug": True}
+    def test_debug_bundle_only_from_v6(self) -> None:
+        dsn = self.projectkey.get_dsn(public=True)
+        for version in ("4.6.6", "5.30.0"):
+            url, config = self.render(version, DynamicSdkLoaderOption.HAS_DEBUG)
+            assert url == f"https://browser.sentry-cdn.com/{version}/bundle.min.js"
+            assert config == {"dsn": dsn}
+
+        url, config = self.render("6.19.7", DynamicSdkLoaderOption.HAS_DEBUG)
+        assert url == "https://browser.sentry-cdn.com/6.19.7/bundle.debug.min.js"
+        assert config == {"dsn": dsn, "debug": True}
 
     def test_logs_and_metrics_never_set_enable_logs(self) -> None:
         dsn = self.projectkey.get_dsn(public=True)

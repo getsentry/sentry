@@ -6,9 +6,15 @@ from django.db.models import Q
 
 from sentry import features
 from sentry.inbox.event_data import InboxEventData
-from sentry.inbox.issue import ISSUE
+from sentry.inbox.issue import (
+    ISSUE,
+    ISSUE_TEAM_PR_READY_FOR_REVIEW,
+    ISSUE_USER_PR_READY_FOR_REVIEW,
+    IssuePRReadyForReviewData,
+)
 from sentry.inbox.types import InboxActor, InboxEventType
 from sentry.models.activity import Activity
+from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
@@ -68,6 +74,37 @@ def create_inbox_items[SubjectT, DataT: InboxEventData](
                 events=events,
             ),
             using=router.db_for_write(InboxItemEvent),
+        )
+
+
+def create_pr_ready_inbox_items(
+    *, group: Group, data: IssuePRReadyForReviewData, actor: InboxActor
+) -> None:
+    users, teams = IssueOwnersActivityAlertStrategy(group=group).get_issue_owner_ids()
+    if users:
+        create_inbox_items(
+            event_type=ISSUE_USER_PR_READY_FOR_REVIEW,
+            subject=group,
+            data=data,
+            actor=actor,
+            user_ids=users,
+        )
+    if teams:
+        # Suggested owners can include both a team and one of its members.
+        team_only_users: set[int] = set()
+        if users:
+            members = _get_recipient_user_ids(
+                organization_id=group.project.organization_id, user_ids=(), team_ids=teams
+            )
+            team_only_users = set(members) - users
+            teams = set()
+        create_inbox_items(
+            event_type=ISSUE_TEAM_PR_READY_FOR_REVIEW,
+            subject=group,
+            data=data,
+            actor=actor,
+            user_ids=team_only_users,
+            team_ids=teams,
         )
 
 

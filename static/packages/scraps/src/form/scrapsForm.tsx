@@ -74,7 +74,11 @@ const fieldComponents = {
 
 export type BoundFieldComponents = typeof fieldComponents;
 
-const {useAppForm, withFieldGroup, withForm} = createFormHook({
+export const {
+  useAppForm: useScrapsForm,
+  withFieldGroup,
+  withForm,
+} = createFormHook({
   fieldComponents,
   formComponents: {FieldGroup, SubmitButton, ResetButton, AppForm},
   fieldContext,
@@ -145,9 +149,8 @@ function FormWrapper({children}: {children: React.ReactNode}) {
   );
 }
 
-export const useScrapsForm = useAppForm;
 /** @public */
-export {formOptions, withFieldGroup, withForm};
+export {formOptions} from '@tanstack/react-form'; // eslint-disable-line no-restricted-imports
 
 /**
  * Type for field errors that can be set after form submission (e.g., from backend validation).

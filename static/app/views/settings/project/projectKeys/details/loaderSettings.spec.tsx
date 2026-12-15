@@ -408,6 +408,76 @@ describe('Loader Script Settings', () => {
     );
   });
 
+  it('resets debug when selecting SDK version <6', async () => {
+    const {organization, project} = initializeOrg();
+    const params = {projectSlug: project.slug, keyId: '1'};
+
+    const mockRequests = renderMockRequests(
+      organization.slug,
+      params.projectSlug,
+      params.keyId
+    );
+
+    render(
+      <LoaderSettings
+        updateData={jest.fn()}
+        orgSlug={organization.slug}
+        keyId={params.keyId}
+        project={project}
+        data={{
+          ...ProjectKeysFixture()[0],
+          dynamicSdkLoaderOptions: fullDynamicSdkLoaderOptions,
+        }}
+      />
+    );
+
+    await selectEvent.select(screen.getByText('7.x'), '5.x');
+
+    await waitFor(() => {
+      expect(mockRequests.projectKeys).toHaveBeenCalledWith(
+        `/projects/${organization.slug}/${params.projectSlug}/keys/${params.keyId}/`,
+        expect.objectContaining({
+          data: {
+            browserSdkVersion: '5.x',
+            dynamicSdkLoaderOptions: {
+              hasDebug: false,
+              hasFeedback: false,
+              hasPerformance: false,
+              hasReplay: false,
+              hasLogsAndMetrics: false,
+            },
+          },
+        })
+      );
+    });
+  });
+
+  it.each(['4.x', '5.x'])('disables debug for SDK version %s', sdkVersion => {
+    const {organization, project} = initializeOrg();
+    const params = {projectSlug: project.slug, keyId: '1'};
+
+    render(
+      <LoaderSettings
+        updateData={jest.fn()}
+        orgSlug={organization.slug}
+        keyId={params.keyId}
+        project={project}
+        data={{
+          ...ProjectKeysFixture()[0],
+          dynamicSdkLoaderOptions: {...dynamicSdkLoaderOptions, hasDebug: true},
+          browserSdkVersion: sdkVersion,
+        }}
+      />
+    );
+
+    const debugCheckbox = screen.getByRole('checkbox', {name: 'Enable SDK debugging'});
+    expect(debugCheckbox).toBeDisabled();
+    expect(debugCheckbox).not.toBeChecked();
+    expect(
+      screen.getByText('Only available in SDK version 6.x and above')
+    ).toBeInTheDocument();
+  });
+
   it('disables logs and metrics for SDK versions below 10.x', () => {
     const {organization, project} = initializeOrg();
     const params = {projectSlug: project.slug, keyId: '1'};
