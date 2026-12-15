@@ -177,7 +177,8 @@ export function NetworkList() {
                         unfilteredItems={networkFrames}
                         clearSearchTerm={clearSearchTerm}
                       >
-                        {replay?.getReplay()?.sdk.name?.includes('flutter')
+                        {replay?.isVideoReplay() &&
+                        replay.getReplay()?.sdk.name?.includes('flutter')
                           ? tct(
                               'No network requests recorded. Make sure you are using either the [link1:Sentry Dio] or the [link2:Sentry HTTP] integration.',
                               {
