@@ -32,9 +32,7 @@ export function CreateNewIntegrationModal({
   return (
     <Fragment>
       <Header>
-        <Heading as="h3" size="xl">
-          {t('Choose Integration Type')}
-        </Heading>
+        <Heading as="h4">{t('Choose Integration Type')}</Heading>
       </Header>
       <Body>
         <Alert.Container>

@@ -8,6 +8,7 @@ from sentry.outage_detector.outcomes import Outcome
 from sentry.outage_detector.settings import (
     DEFAULT_SETTINGS,
     ClassSettings,
+    fit_ready_waits,
     load_failure_outcomes,
     load_settings,
     parse_settings,
@@ -40,6 +41,29 @@ def test_parse_settings_rejects_bad_overrides(
     with caplog.at_level(logging.ERROR, logger="sentry.outage_detector.settings"):
         assert parse_settings(overrides) == DEFAULT_SETTINGS
     assert [r.message for r in caplog.records] == ["outage_detector.bad_settings"]
+
+
+@pytest.mark.parametrize(
+    "overrides,window_seconds,fits",
+    [
+        ({}, 30, True),
+        ({"ready_max_wait": 300}, 30, True),
+        ({"ready_max_wait": 301}, 30, False),
+        ({"ready_volume_windows": 18}, 30, True),
+        ({"ready_volume_windows": 19}, 30, False),
+        ({"ready_fixed_delay": 840}, 30, True),
+        ({"ready_fixed_delay": 841}, 30, False),
+        ({"ready_fixed_delay": 840}, 60, False),
+    ],
+)
+def test_fit_ready_waits(
+    overrides: dict[str, int], window_seconds: int, fits: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    settings = ClassSettings(org_min_calls=7, **overrides)
+    with caplog.at_level(logging.ERROR, logger="sentry.outage_detector.settings"):
+        fitted = fit_ready_waits(settings, window_seconds)
+    assert fitted == (settings if fits else DEFAULT_SETTINGS)
+    assert [r.message for r in caplog.records] == ([] if fits else ["outage_detector.bad_settings"])
 
 
 def test_every_class_has_a_registered_thresholds_option() -> None:

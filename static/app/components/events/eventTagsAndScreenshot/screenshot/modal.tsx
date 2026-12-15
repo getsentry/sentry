@@ -7,8 +7,9 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {useHotkeys} from '@sentry/scraps/hotkey';
-import {Stack, Grid} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 import {ImageViewer} from 'sentry/components/events/attachmentViewers/imageViewer';
 import {webmMimeTypes} from 'sentry/components/events/attachmentViewers/previewAttachmentTypes';
@@ -105,7 +106,7 @@ export function ScreenshotModal({
   return (
     <Fragment>
       <Header closeButton>
-        <h5>{t('Screenshot')}</h5>
+        <Heading as="h4">{t('Screenshot')}</Heading>
       </Header>
       <Body>
         <Stack gap="lg">
@@ -147,21 +148,19 @@ export function ScreenshotModal({
         </Stack>
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          {onDelete && (
-            <Confirm
-              confirmText={t('Delete')}
-              message={<h6>{t('Are you sure you want to delete this screenshot?')}</h6>}
-              priority="danger"
-              onConfirm={onDelete}
-            >
-              <Button variant="danger">{t('Delete')}</Button>
-            </Confirm>
-          )}
-          <LinkButton onClick={onDownload} href={downloadUrl}>
-            {t('Download')}
-          </LinkButton>
-        </Grid>
+        {onDelete && (
+          <Confirm
+            confirmText={t('Delete')}
+            message={<h6>{t('Are you sure you want to delete this screenshot?')}</h6>}
+            priority="danger"
+            onConfirm={onDelete}
+          >
+            <Button variant="danger">{t('Delete')}</Button>
+          </Confirm>
+        )}
+        <LinkButton onClick={onDownload} href={downloadUrl}>
+          {t('Download')}
+        </LinkButton>
       </Footer>
     </Fragment>
   );
