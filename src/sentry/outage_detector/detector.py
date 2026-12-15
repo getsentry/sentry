@@ -136,8 +136,9 @@ def run_detector(now: float) -> None:
         # One class failing shouldn't stop the others.
         try:
             client = redis_client()
+            defaults = client_class.default_settings
             settings = fit_ready_waits(
-                load_settings(client_class.thresholds_option), window_seconds
+                load_settings(client_class.thresholds_option, defaults), window_seconds, defaults
             )
             detector = ClassDetector(
                 client, client_class, settings, window_seconds, failure_outcomes

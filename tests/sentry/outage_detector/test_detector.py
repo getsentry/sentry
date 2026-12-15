@@ -907,6 +907,17 @@ def test_run_detector_scores_a_window() -> None:
 
 
 @django_db_all
+def test_run_detector_uses_the_class_defaults() -> None:
+    with mock.patch.object(detector_module, "ClassDetector", wraps=ClassDetector) as spy:
+        run_detector(NOW)
+
+    settings = {call.args[1].name: call.args[2] for call in spy.call_args_list}
+    assert settings["backend"].fast_confirm_seconds == 60
+    assert settings["mobile"].fast_confirm_seconds == 90
+    assert settings["browser"].fast_confirm_seconds == 90
+
+
+@django_db_all
 def test_bad_window_size_does_nothing() -> None:
     client = redis.redis_clusters.get("default")
     with override_options({**DETECTOR_OPTIONS, "outage_detector.window_seconds": 0}):
