@@ -85,7 +85,7 @@ function findNextMatchingItem(
   return nextItem;
 }
 
-function useFilterKeyItems(enabled: boolean) {
+function useFilterKeyItems({enabled}: {enabled: boolean}) {
   const {filterKeySections, getFieldDefinition, filterKeys} =
     useSearchQueryBuilderConfig();
 
@@ -192,7 +192,7 @@ interface UseFilterKeyListBoxArgs {
 export function useFilterKeyListBox({enabled, filterValue}: UseFilterKeyListBoxArgs) {
   const {filterKeys, getFieldDefinition, disallowLogicalOperators} =
     useSearchQueryBuilderConfig();
-  const {sectionedItems} = useFilterKeyItems(enabled);
+  const {sectionedItems} = useFilterKeyItems({enabled});
   const {data: recentSearches} = useRecentSearches();
   const recentFilters = useRecentSearchFilters(enabled ? recentSearches : undefined);
   const {sections, selectedSection, setSelectedSection} = useFilterKeySections({
