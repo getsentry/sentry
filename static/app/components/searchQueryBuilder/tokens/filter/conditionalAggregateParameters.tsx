@@ -403,7 +403,10 @@ function ValueArgumentInput({
     () =>
       suggestions.map(item => {
         const label = getConditionalAggregateArgumentLabel(parameter, item.value);
-        return label === item.value ? item : {...item, label, textValue: label};
+        // Typing the column key (`span.duration`) still finds its default label.
+        return label === item.value
+          ? item
+          : {...item, label, textValue: `${label} ${item.textValue ?? item.value}`};
       }),
     [parameter, suggestions]
   );

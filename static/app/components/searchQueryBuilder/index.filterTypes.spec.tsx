@@ -3247,6 +3247,28 @@ describe('SearchQueryBuilder', () => {
           ).toBeInTheDocument();
         });
 
+        it('finds the default column by its key', async () => {
+          render(
+            <SearchQueryBuilder
+              {...conditionalDefaultProps}
+              initialQuery="count_if(`timesSeen:5`,transaction.duration):>100"
+            />
+          );
+          await userEvent.click(
+            await screen.findByRole('button', {
+              name: 'Edit parameters for filter: count_if',
+            })
+          );
+          await userEvent.click(
+            screen.getByRole('combobox', {name: 'Select an attribute'})
+          );
+          await userEvent.keyboard('transaction.duration');
+
+          expect(
+            await screen.findByRole('option', {name: 'transactions'})
+          ).toBeInTheDocument();
+        });
+
         it('discards edits on escape', async () => {
           const query = 'count_if(`timesSeen:5`,transaction.duration):>100';
           const onChange = jest.fn();
