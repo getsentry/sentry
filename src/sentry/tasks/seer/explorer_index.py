@@ -44,6 +44,7 @@ FEATURE_NAMES = [
     "organizations:seer-explorer-index",
     "organizations:seat-based-seer-enabled",
     "organizations:seer-added",
+    "organizations:token-billed-seer-enabled",
 ]
 
 
