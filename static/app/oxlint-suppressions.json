@@ -161,9 +161,6 @@
   "components/core/form/field/rangeField.spec.tsx": {
     "@sentry/prefer-fake-timers": {"count": 1}
   },
-  "components/core/markdown/__stories__/components.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 1}
-  },
   "components/customIgnoreDurationModal.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 2}
   },

@@ -1,9 +1,11 @@
+import type * as React from 'react';
 import {Fragment} from 'react';
+import {ThemeProvider} from '@emotion/react';
+import {render as rtlRender, screen, within} from '@testing-library/react';
 import {expectTypeOf} from 'expect-type';
 
-import {render, screen, within} from 'sentry-test/reactTestingLibrary';
-
 import {Markdown} from '@sentry/scraps/markdown';
+import {lightTheme} from '@sentry/scraps/theme';
 
 describe('Markdown', () => {
   describe('basic rendering', () => {
@@ -645,3 +647,11 @@ describe('Markdown', () => {
     });
   });
 });
+
+function render(ui: React.ReactElement) {
+  return rtlRender(ui, {wrapper: ThemeWrapper});
+}
+
+function ThemeWrapper({children}: {children: React.ReactNode}) {
+  return <ThemeProvider theme={lightTheme}>{children}</ThemeProvider>;
+}
