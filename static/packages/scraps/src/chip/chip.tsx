@@ -251,7 +251,7 @@ function ChipSection({
   tone,
   children,
   variant,
-  ellipsis = false,
+  ellipsis,
   interactive,
   onClick,
   ref,
