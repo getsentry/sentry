@@ -37,7 +37,7 @@ const STAGE_OF_STEP: Record<ChecklistStepId, ChecklistStageId> = {
 /**
  * The SDK's `dataCollection` option. Only JavaScript SDKs have it.
  */
-export interface ChecklistDataCollection {
+interface ChecklistDataCollection {
   userInfo: boolean;
 }
 
