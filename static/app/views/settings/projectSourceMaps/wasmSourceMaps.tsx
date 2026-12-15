@@ -126,17 +126,19 @@ export function WasmSourceMaps({project, sourceMaps}: Props) {
                 )}
                 aria-label={t('Download Source Map')}
                 tooltipProps={{
-                  title: tct(
-                    'Source maps can only be downloaded by users with organization [role] role[orHigher]. This can be changed in [settingsLink:Debug Files Access] settings.',
-                    {
-                      role: roleRequired,
-                      orHigher: roleRequired === 'owner' ? '' : ` ${t('or higher')}`,
-                      settingsLink: (
-                        <Link to={`/settings/${organization.slug}/#debugFilesRole`} />
+                  // LinkButton disables its tooltip only when the title is empty.
+                  title: hasRole
+                    ? undefined
+                    : tct(
+                        'Source maps can only be downloaded by users with organization [role] role[orHigher]. This can be changed in [settingsLink:Debug Files Access] settings.',
+                        {
+                          role: roleRequired,
+                          orHigher: roleRequired === 'owner' ? '' : ` ${t('or higher')}`,
+                          settingsLink: (
+                            <Link to={`/settings/${organization.slug}/#debugFilesRole`} />
+                          ),
+                        }
                       ),
-                    }
-                  ),
-                  disabled: hasRole,
                 }}
               />
             </Table.RowCell>
