@@ -6,7 +6,6 @@ import type {Location} from 'history';
 import {Button} from '@sentry/scraps/button';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {createDashboard} from 'sentry/actionCreators/dashboards';
@@ -32,6 +31,7 @@ export interface ImportDashboardFromFileModalProps {
 // Internal feature - no specs written.
 export function ImportDashboardFromFileModal({
   Header,
+  Title,
   Body,
   Footer,
   organization,
@@ -103,7 +103,7 @@ export function ImportDashboardFromFileModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Import Dashboard from JSON File')}</Heading>
+        <Title>{t('Import Dashboard from JSON File')}</Title>
       </Header>
       <Body>
         <Wrapper>

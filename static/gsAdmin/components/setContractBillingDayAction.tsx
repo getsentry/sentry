@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
@@ -32,6 +32,7 @@ const defaultValues: typeof adminAuditDefaults & {billingDayOfMonth: number | nu
  */
 export function SetContractBillingDayAction({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -50,7 +51,7 @@ export function SetContractBillingDayAction({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">Set Billing Day</Heading>
+        <Title>Set Billing Day</Title>
       </Header>
       <Body>
         <Stack gap="xl">

@@ -11,7 +11,7 @@ import {InputGroup} from '@sentry/scraps/input';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
 
@@ -131,11 +131,11 @@ function AutoTopUpModal(props: AutoTopUpModalProps) {
   return <AutoTopUpSettingsLoader {...props} />;
 }
 
-function AutoTopUpHeader({Header}: Pick<ModalRenderProps, 'Header'>) {
+function AutoTopUpHeader({Header, Title}: Pick<ModalRenderProps, 'Header' | 'Title'>) {
   return (
     <Header closeButton>
       <Stack gap="xs">
-        <Heading as="h4">{t('Auto-reload credit')}</Heading>
+        <Title>{t('Auto-reload credit')}</Title>
         <Text size="lg" variant="muted">
           {t(
             'Automatically purchase credit when your balance is low, for uninterrupted Seer usage'
@@ -315,7 +315,7 @@ function AutoTopUpContactAdmin(props: AutoTopUpModalProps) {
   // button while the subscription loads or if it fails to.
   return (
     <Fragment>
-      <AutoTopUpHeader Header={props.Header} />
+      <AutoTopUpHeader Header={props.Header} Title={props.Title} />
       <ContactAdminContent {...props} />
     </Fragment>
   );
@@ -327,7 +327,7 @@ function AutoTopUpContactAdmin(props: AutoTopUpModalProps) {
  * the cache.
  */
 function AutoTopUpSettingsLoader(props: AutoTopUpModalProps) {
-  const {Header, Body, organization} = props;
+  const {Header, Title, Body, organization} = props;
   const balanceQuery = useQuery(seerWalletBalanceOptions(organization));
   const autoTopUpQuery = useQuery(seerWalletAutoTopUpOptions(organization));
 
@@ -355,7 +355,7 @@ function AutoTopUpSettingsLoader(props: AutoTopUpModalProps) {
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Auto-reload credit')}</Heading>
+        <Title>{t('Auto-reload credit')}</Title>
       </Header>
       <Body>
         {isError ? (
@@ -383,6 +383,7 @@ function getAutoReloadChange(wasEnabled: boolean, enabled: boolean) {
 
 function AutoTopUpForm({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -501,9 +502,9 @@ function AutoTopUpForm({
     return (
       <Fragment>
         <Header closeButton>
-          <Heading as="h4">
+          <Title>
             {pendingPayment.verification ? t('Verify payment') : t('Pay for Seer credit')}
-          </Heading>
+          </Title>
         </Header>
         <Body>
           {pendingPayment.verification ? (
@@ -536,7 +537,7 @@ function AutoTopUpForm({
     return (
       <Fragment>
         <Header closeButton>
-          <Heading as="h4">{t('Turn off auto-reload?')}</Heading>
+          <Title>{t('Turn off auto-reload?')}</Title>
         </Header>
         <Body>
           <Text as="p" size="lg">
@@ -564,7 +565,7 @@ function AutoTopUpForm({
 
   return (
     <Fragment>
-      <AutoTopUpHeader Header={Header} />
+      <AutoTopUpHeader Header={Header} Title={Title} />
       <Body>
         <Stack gap="2xl">
           {error && (

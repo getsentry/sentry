@@ -7,7 +7,7 @@ import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {IgnoredStatusDetails} from 'sentry/types/group';
@@ -16,7 +16,7 @@ type Props = ModalRenderProps & {onSelected: (details: IgnoredStatusDetails) => 
 
 export function CustomIgnoreDurationModal(props: Props) {
   const [dateWarning, setDateWarning] = useState(false);
-  const {Header, Body, Footer, onSelected, closeModal} = props;
+  const {Header, Title, Body, Footer, onSelected, closeModal} = props;
 
   const snoozeDateInputRef = useRef<HTMLInputElement>(null);
 
@@ -69,7 +69,7 @@ export function CustomIgnoreDurationModal(props: Props) {
   return (
     <Fragment>
       <Header>
-        <Heading as="h4">{t('Archive this issue until\u2026')}</Heading>
+        <Title>{t('Archive this issue until\u2026')}</Title>
       </Header>
       <Body>
         <form>

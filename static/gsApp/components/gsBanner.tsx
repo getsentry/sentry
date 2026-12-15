@@ -11,7 +11,6 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {useInvertedTheme} from '@sentry/scraps/theme';
 
 import {batchedPromptsCheck, promptsUpdate} from 'sentry/actionCreators/prompts';
@@ -74,6 +73,7 @@ type SuspensionModalProps = ModalRenderProps & {
 
 function SuspensionModal({
   Header,
+  Title,
   Body,
   Footer,
   organization,
@@ -104,7 +104,7 @@ function SuspensionModal({
   return (
     <Fragment>
       <Header>
-        <Heading as="h4">{'Action Required'}</Heading>
+        <Title>{'Action Required'}</Title>
       </Header>
       <Body>
         <Alert.Container>
@@ -137,6 +137,7 @@ type NoticeModalProps = ModalRenderProps & {
 
 function NoticeModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -206,7 +207,7 @@ function NoticeModal({
   return (
     <Fragment>
       <Header data-test-id={`modal-${whichModal}`}>
-        <Heading as="h4">{t('Action Required')}</Heading>
+        <Title>{t('Action Required')}</Title>
       </Header>
       <Body>
         <Alert.Container>

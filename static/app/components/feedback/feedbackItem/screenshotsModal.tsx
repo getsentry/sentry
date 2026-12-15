@@ -6,7 +6,7 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 
 import {ScreenshotPagination} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/screenshotPagination';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {EventAttachment} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -23,6 +23,7 @@ type Props = ModalRenderProps & {
 export function ScreenshotsModal({
   Body,
   Header,
+  Title,
   initialIndex,
   organization,
   projectSlug,
@@ -38,6 +39,7 @@ export function ScreenshotsModal({
   return (
     <Fragment>
       <Header closeButton>
+        <Title>{t('Screenshot')}</Title>
         {screenshots.length > 1 && (
           <PaginationWrapper lightText>
             <StyledScreenshotPagination

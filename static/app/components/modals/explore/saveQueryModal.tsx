@@ -7,7 +7,6 @@ import {Input} from '@sentry/scraps/input';
 import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
@@ -31,6 +30,7 @@ type Props = ModalRenderProps & SaveQueryModalProps;
 
 export function SaveQueryModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -108,9 +108,7 @@ export function SaveQueryModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">
-          {defined(initialName) ? t('Rename Query') : t('New Query')}
-        </Heading>
+        <Title>{defined(initialName) ? t('Rename Query') : t('New Query')}</Title>
       </Header>
       <Body>
         <Container marginBottom="xl">

@@ -2,6 +2,8 @@ import {CodeOwnerFixture} from 'sentry-fixture/codeOwner';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
+import {ModalTitle} from '@sentry/scraps/modal';
+
 import {ViewCodeOwnerModal} from './viewCodeOwnerModal';
 
 describe('ViewCodeOwnerModal', () => {
@@ -17,6 +19,7 @@ describe('ViewCodeOwnerModal', () => {
         codeowner={CodeOwnerFixture({ownershipSyntax})}
         closeModal={jest.fn()}
         Header={mockComponent}
+        Title={ModalTitle}
         Footer={mockComponent}
         Body={mockComponent}
         CloseButton={mockComponent}

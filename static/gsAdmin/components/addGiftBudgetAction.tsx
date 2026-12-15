@@ -6,7 +6,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {DataCategory} from 'sentry/types/core';
@@ -39,6 +39,7 @@ function AddGiftBudgetModal({
   subscription,
   closeModal,
   Header,
+  Title,
   Body,
   Footer,
 }: ModalProps) {
@@ -89,7 +90,7 @@ function AddGiftBudgetModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">Add Gift Budget</Heading>
+        <Title>Add Gift Budget</Title>
       </Header>
       <Body>
         <form.AppField name="selectedBudgetId">

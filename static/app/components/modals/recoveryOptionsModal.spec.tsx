@@ -7,7 +7,7 @@ import {
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
+import {makeCloseButton, ModalTitle} from '@sentry/scraps/modal';
 
 import {RecoveryOptionsModal} from './recoveryOptionsModal';
 
@@ -31,6 +31,7 @@ describe('RecoveryOptionsModal', () => {
       <RecoveryOptionsModal
         Body={styledWrapper()}
         Header={p => <span>{p.children}</span>}
+        Title={ModalTitle}
         Footer={styledWrapper()}
         authenticatorName="Authenticator App"
         closeModal={closeModal}

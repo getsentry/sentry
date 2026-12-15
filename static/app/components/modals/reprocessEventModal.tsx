@@ -8,7 +8,6 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Separator} from '@sentry/scraps/separator';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {List} from 'sentry/components/list';
@@ -36,6 +35,7 @@ type FormValues = z.infer<typeof schema>;
 
 export function ReprocessingEventModal({
   Header,
+  Title,
   Body,
   Footer,
   organization,
@@ -85,7 +85,7 @@ export function ReprocessingEventModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">{t('Reprocess Events')}</Heading>
+        <Title>{t('Reprocess Events')}</Title>
       </Header>
       <Body>
         <Introduction>

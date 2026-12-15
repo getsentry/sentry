@@ -6,7 +6,7 @@ import partition from 'lodash/partition';
 import {LinkButton} from '@sentry/scraps/button';
 import {Container, Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getFileName} from 'sentry/components/events/interfaces/debugMeta/utils';
@@ -223,6 +223,7 @@ export function DebugImageDetails({
   image,
   projSlug,
   Header,
+  Title,
   Body,
   Footer,
   event,
@@ -308,14 +309,14 @@ export function DebugImageDetails({
     <Fragment>
       <Header closeButton>
         <Container width="calc(100% - 40px)">
-          <Heading as="h4" variant="inherit" wordBreak="break-all">
+          <Title>
             <Grid as="span" align="center" columns="max-content 1fr" gap="md">
               {t('Image')}
-              <Text monospace size="xl">
+              <Text monospace size="xl" wordBreak="break-all">
                 {fileName ?? t('Unknown')}
               </Text>
             </Grid>
-          </Heading>
+          </Title>
         </Container>
       </Header>
       <Body>

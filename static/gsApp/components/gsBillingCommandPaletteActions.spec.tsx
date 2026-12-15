@@ -8,6 +8,7 @@ import {
   makeClosableHeader,
   ModalBody,
   ModalFooter,
+  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import {CommandPaletteProvider} from 'sentry/components/commandPalette/ui/cmdk';
@@ -39,6 +40,7 @@ function renderPalette(organization: Organization) {
         Body={ModalBody}
         Footer={ModalFooter}
         Header={makeClosableHeader(closeModal)}
+        Title={ModalTitle}
         CloseButton={makeCloseButton(closeModal)}
       />
     </CommandPaletteProvider>,

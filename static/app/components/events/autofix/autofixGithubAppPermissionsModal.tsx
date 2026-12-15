@@ -5,7 +5,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 
@@ -33,6 +33,7 @@ function updateSettingsSentence(installationUrl?: string) {
 /** Shared chrome (heading + footer) that each variant renders its body into. */
 function PermissionsModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -44,7 +45,7 @@ function PermissionsModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Update GitHub App Permissions')}</Heading>
+        <Title>{t('Update GitHub App Permissions')}</Title>
       </Header>
       <Body>{children}</Body>
       <Footer>

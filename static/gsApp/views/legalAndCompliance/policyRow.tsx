@@ -99,12 +99,12 @@ export function PolicyRow({
 
   const showModal = () => {
     openModal(
-      ({Header, Footer, Body, closeModal}) => (
+      ({Header, Title, Footer, Body, closeModal}) => (
         <Fragment>
           <Header>
             {curPolicy.slug === policy.slug ? (
               <Flex justify="between" align="center">
-                <Heading as="h4">{curPolicy.name}</Heading>
+                <Title>{curPolicy.name}</Title>
                 <Button size="sm" onClick={showPolicy}>
                   {t('Download')}
                 </Button>

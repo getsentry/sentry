@@ -5,7 +5,7 @@ import {SentryAppFixture} from 'sentry-fixture/sentryApp';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
+import {makeCloseButton, ModalTitle} from '@sentry/scraps/modal';
 
 import {SentryAppPublishRequestModal} from './sentryAppPublishRequestModal';
 
@@ -22,6 +22,7 @@ describe('SentryAppDetailsModal', () => {
       <SentryAppPublishRequestModal
         closeModal={jest.fn()}
         Header={p => <span>{p.children}</span>}
+        Title={ModalTitle}
         Footer={styledWrapper()}
         Body={styledWrapper()}
         CloseButton={makeCloseButton(() => {})}
@@ -90,6 +91,7 @@ describe('SentryAppDetailsModal', () => {
       <SentryAppPublishRequestModal
         closeModal={jest.fn()}
         Header={p => <span>{p.children}</span>}
+        Title={ModalTitle}
         Footer={styledWrapper()}
         Body={styledWrapper()}
         CloseButton={makeCloseButton(() => {})}
@@ -186,6 +188,7 @@ describe('SentryAppDetailsModal', () => {
       <SentryAppPublishRequestModal
         closeModal={jest.fn()}
         Header={p => <span>{p.children}</span>}
+        Title={ModalTitle}
         Footer={styledWrapper()}
         Body={styledWrapper()}
         CloseButton={makeCloseButton(() => {})}
@@ -222,6 +225,7 @@ describe('SentryAppDetailsModal', () => {
       <SentryAppPublishRequestModal
         closeModal={closeModal}
         Header={p => <span>{p.children}</span>}
+        Title={ModalTitle}
         Footer={styledWrapper()}
         Body={styledWrapper()}
         CloseButton={makeCloseButton(() => {})}
@@ -293,6 +297,7 @@ describe('SentryAppDetailsModal', () => {
       <SentryAppPublishRequestModal
         closeModal={closeModal}
         Header={p => <span>{p.children}</span>}
+        Title={ModalTitle}
         Footer={styledWrapper()}
         Body={styledWrapper()}
         CloseButton={makeCloseButton(() => {})}
@@ -323,6 +328,7 @@ describe('SentryAppDetailsModal', () => {
       <SentryAppPublishRequestModal
         closeModal={closeModal}
         Header={p => <span>{p.children}</span>}
+        Title={ModalTitle}
         Footer={styledWrapper()}
         Body={styledWrapper()}
         CloseButton={makeCloseButton(() => {})}

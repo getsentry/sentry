@@ -31,6 +31,7 @@ import {
   ModalBody,
   ModalFooter,
   closeModal,
+  ModalTitle,
 } from '@sentry/scraps/modal';
 import * as modalActions from '@sentry/scraps/modal';
 
@@ -53,6 +54,7 @@ function makeRenderProps(onClose: () => void) {
     Body: ModalBody,
     Footer: ModalFooter,
     Header: makeClosableHeader(onClose),
+    Title: ModalTitle,
     CloseButton: makeCloseButton(onClose),
   };
 }

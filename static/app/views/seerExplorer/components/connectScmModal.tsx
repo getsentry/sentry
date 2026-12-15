@@ -6,7 +6,7 @@ import {Alert} from '@sentry/scraps/alert';
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {useSeerSupportedProviderIds} from 'sentry/components/events/autofix/utils';
@@ -138,7 +138,7 @@ function ConnectScmModal({
   onAccess,
   ...modalProps
 }: ConnectScmModalProps) {
-  const {Header, Body} = modalProps;
+  const {Header, Title, Body} = modalProps;
   const organization = useOrganization();
   const queryClient = useQueryClient();
   const {data, isPending, isLoadingError} = useQuery(
@@ -210,7 +210,7 @@ function ConnectScmModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Connect source control')}</Heading>
+        <Title>{t('Connect source control')}</Title>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -259,6 +259,7 @@ function ReposStep({
   inputId,
   onAccess,
   Header,
+  Title,
   Body,
   closeModal,
 }: ReposStepProps) {
@@ -319,7 +320,7 @@ function ReposStep({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Connect source control')}</Heading>
+        <Title>{t('Connect source control')}</Title>
       </Header>
       <Body>
         <Stack gap="lg">

@@ -4,7 +4,6 @@ import {z} from 'zod';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Organization} from 'sentry/types/organization';
@@ -25,6 +24,7 @@ const schema = z.object({regionUrl: z.string().min(1, 'Region is required')});
  */
 export function ForkCustomerAction({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -70,7 +70,7 @@ export function ForkCustomerAction({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">Fork Customer</Heading>
+        <Title>Fork Customer</Title>
       </Header>
       <Body>
         <form.AppField name="regionUrl">

@@ -9,7 +9,6 @@ import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/
 import {Container, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Spinner} from '@sentry/scraps/spinner';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {AvatarChooser} from 'sentry/components/avatarChooser';
@@ -62,6 +61,7 @@ export function DocIntegrationModal(props: Props) {
     Body,
     Footer,
     Header,
+    Title,
     onSubmit: propsOnSubmit,
     closeModal,
   } = props;
@@ -140,9 +140,9 @@ export function DocIntegrationModal(props: Props) {
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">
+        <Title>
           {docIntegration ? `Edit ${docIntegration.name}` : 'Add New Doc Integration'}
-        </Heading>
+        </Title>
       </Header>
       <Body>
         <Stack gap="xl">

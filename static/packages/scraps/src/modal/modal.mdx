@@ -37,9 +37,11 @@ function MyPage() {
   return (
     <button
       onClick={() =>
-        openModal(({Header, Body, Footer, closeModal}) => (
+        openModal(({Header, Title, Body, Footer, closeModal}) => (
           <Fragment>
-            <Header closeButton>My Modal</Header>
+            <Header closeButton>
+              <Title>My Modal</Title>
+            </Header>
             <Body>Hello, world!</Body>
             <Footer>
               <Button variant="primary" onClick={closeModal}>
@@ -74,14 +76,15 @@ function MyPage() {
 
 The `renderer` function receives a `ModalRenderProps` object with sub-components:
 
-| Prop                | Type                                | Description                                               |
-| ------------------- | ----------------------------------- | --------------------------------------------------------- |
-| `Header`            | `Component`                         | Modal header. Pass `closeButton` prop to show close icon. |
-| `Body`              | `Component`                         | Scrollable body container.                                |
-| `Footer`            | `Component`                         | Footer for action buttons.                                |
-| `CloseButton`       | `Component`                         | Standalone close button, pre-wired to close the modal.    |
-| `closeModal`        | `() => void`                        | Closes the modal from within the renderer.                |
-| `modalContainerRef` | `RefObject<HTMLDivElement \| null>` | Ref to the modal container element.                       |
+| Prop                | Type                                | Description                                                                                        |
+| ------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `Header`            | `Component`                         | Modal header. Pass `closeButton` prop to show close icon.                                          |
+| `Title`             | `Component`                         | Modal title. Place it inside `Header`. It renders an `h4` and names the dialog for screen readers. |
+| `Body`              | `Component`                         | Scrollable body container.                                                                         |
+| `Footer`            | `Component`                         | Footer for action buttons.                                                                         |
+| `CloseButton`       | `Component`                         | Standalone close button, pre-wired to close the modal.                                             |
+| `closeModal`        | `() => void`                        | Closes the modal from within the renderer.                                                         |
+| `modalContainerRef` | `RefObject<HTMLDivElement \| null>` | Ref to the modal container element.                                                                |
 
 ### Options
 
@@ -115,9 +118,11 @@ For imperative usage outside hooks (e.g., event handlers, async functions):
 ```jsx
 import {openModal, closeModal} from '@sentry/scraps/modal';
 
-openModal(({Header, Body}) => (
+openModal(({Header, Title, Body}) => (
   <Fragment>
-    <Header closeButton>Title</Header>
+    <Header closeButton>
+      <Title>Title</Title>
+    </Header>
     <Body>Content</Body>
   </Fragment>
 ));

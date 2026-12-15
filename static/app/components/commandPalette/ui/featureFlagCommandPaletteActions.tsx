@@ -9,7 +9,7 @@ import {Input} from '@sentry/scraps/input';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {cmdkQueryOptions} from 'sentry/components/commandPalette/types';
@@ -68,6 +68,7 @@ function AddOrgFeatureFlagModal({
   Body,
   Footer,
   Header,
+  Title,
   closeModal,
   onSubmit,
 }: AddOrgFeatureFlagModalProps) {
@@ -86,7 +87,7 @@ function AddOrgFeatureFlagModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Add Org Feature Flag')}</Heading>
+        <Title>{t('Add Org Feature Flag')}</Title>
       </Header>
       <Body>
         <Stack gap="lg">

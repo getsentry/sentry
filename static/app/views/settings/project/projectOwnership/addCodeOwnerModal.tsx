@@ -10,7 +10,7 @@ import {defaultFormOptions, useScrapsForm, useStore} from '@sentry/scraps/form';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
@@ -47,6 +47,7 @@ type FormValues = z.input<typeof schema>;
 export function AddCodeOwnerModal({
   organization,
   Header,
+  Title,
   Body,
   Footer,
   project,
@@ -79,7 +80,7 @@ export function AddCodeOwnerModal({
     return (
       <Fragment>
         <Header closeButton>
-          <Heading as="h4">{t('Add Code Owner File')}</Heading>
+          <Title>{t('Add Code Owner File')}</Title>
         </Header>
         <Body>
           <LinkCodeOwners organization={organization} project={project} />
@@ -91,6 +92,7 @@ export function AddCodeOwnerModal({
   return (
     <ApplyCodeMappings
       Header={Header}
+      Title={Title}
       Body={Body}
       Footer={Footer}
       closeModal={closeModal}
@@ -104,6 +106,7 @@ export function AddCodeOwnerModal({
 
 function ApplyCodeMappings({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -115,6 +118,7 @@ function ApplyCodeMappings({
   Body: ModalRenderProps['Body'];
   Footer: ModalRenderProps['Footer'];
   Header: ModalRenderProps['Header'];
+  Title: ModalRenderProps['Title'];
   closeModal: ModalRenderProps['closeModal'];
   codeMappings: RepositoryProjectPathConfig[];
   onSave: ((data: CodeOwner) => void) | undefined;
@@ -173,7 +177,7 @@ function ApplyCodeMappings({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">{t('Add Code Owner File')}</Heading>
+        <Title>{t('Add Code Owner File')}</Title>
       </Header>
       <Body>
         <Stack gap="xl">

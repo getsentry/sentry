@@ -4,7 +4,7 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm, useStore} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {generateExportRowCountOptions} from 'sentry/components/exports/generateExportRowCountOptions';
@@ -40,6 +40,7 @@ export function ExploreExportModal({
   Body,
   Footer,
   Header,
+  Title,
   closeModal,
   config,
   onCancel,
@@ -129,7 +130,7 @@ export function ExploreExportModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">{title}</Heading>
+        <Title>{title}</Title>
       </Header>
       <Body>
         <Stack gap="xl">

@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
@@ -22,7 +22,7 @@ const mergeSchema = z.object({
 const defaultValues: z.infer<typeof mergeSchema> = {users: []};
 
 export function MergeAccountsModal(props: Props) {
-  const {userId, onAction, closeModal, Header, Body, Footer} = props;
+  const {userId, onAction, closeModal, Header, Title, Body, Footer} = props;
   const endpoint = getApiUrl('/users/$userId/merge-accounts/', {path: {userId}});
   const accountsQueryOptions = apiOptions.as<{users: User[]}>()(
     '/users/$userId/merge-accounts/',
@@ -72,7 +72,7 @@ export function MergeAccountsModal(props: Props) {
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">Merge Accounts</Heading>
+        <Title>Merge Accounts</Title>
       </Header>
       <Body>
         <Stack gap="sm">

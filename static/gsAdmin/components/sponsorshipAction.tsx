@@ -4,7 +4,6 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
-import {Heading} from '@sentry/scraps/text';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
@@ -40,6 +39,7 @@ const defaultValues: typeof adminAuditDefaults & {sponsoredType: string | null} 
  */
 export function SponsorshipAction({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -70,9 +70,9 @@ export function SponsorshipAction({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">
+        <Title>
           {subscription.isSponsored ? 'Change Sponsorship' : 'Convert to Sponsored'}
-        </Heading>
+        </Title>
       </Header>
       <Body>
         <Stack gap="xl">

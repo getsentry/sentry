@@ -2,7 +2,6 @@ import {Fragment} from 'react';
 import {css} from '@emotion/react';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import type {Theme} from '@sentry/scraps/theme';
 
 import {IssueDiff} from 'sentry/components/issueDiff';
@@ -18,6 +17,7 @@ interface Props extends ModalRenderProps, React.ComponentProps<typeof IssueDiff>
 export function DiffModal({
   Body,
   Header: Header,
+  Title,
   Footer: _Footer,
   closeModal: _closeModal,
   modalContainerRef: _modalContainerRef,
@@ -37,7 +37,7 @@ export function DiffModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Issue Diff')}</Heading>
+        <Title>{t('Issue Diff')}</Title>
       </Header>
       <Body>
         <IssueDiff

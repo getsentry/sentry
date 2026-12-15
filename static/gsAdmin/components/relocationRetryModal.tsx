@@ -3,7 +3,7 @@ import {useMutation} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -20,6 +20,7 @@ type Props = ModalRenderProps & {
 export function RelocationRetryModal({
   Body,
   Header,
+  Title,
   Footer,
   relocation,
   onSuccess,
@@ -54,7 +55,7 @@ export function RelocationRetryModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">Retry Relocation</Heading>
+        <Title>Retry Relocation</Title>
       </Header>
       <Body>
         <Text as="p">

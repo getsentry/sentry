@@ -8,6 +8,7 @@ import {
   makeCloseButton,
   ModalBody,
   ModalFooter,
+  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -19,6 +20,7 @@ describe('CreateIssueViewModal', () => {
   const defaultProps = {
     Body: ModalBody,
     Header: makeClosableHeader(jest.fn()),
+    Title: ModalTitle,
     Footer: ModalFooter,
     CloseButton: makeCloseButton(jest.fn()),
     closeModal: jest.fn(),

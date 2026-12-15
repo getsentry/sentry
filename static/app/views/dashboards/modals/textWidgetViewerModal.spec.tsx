@@ -5,6 +5,7 @@ import {WidgetFixture} from 'sentry-fixture/widget';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {ModalTitle} from '@sentry/scraps/modal';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -46,6 +47,7 @@ function renderModal({
   return render(
     <TextWidgetViewerModal
       Header={stubEl}
+      Title={ModalTitle}
       Footer={stubEl as ModalRenderProps['Footer']}
       Body={stubEl as ModalRenderProps['Body']}
       CloseButton={stubEl}

@@ -15,7 +15,6 @@ import {
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Client} from 'sentry/api';
@@ -83,6 +82,7 @@ export function DataScrubFormModal({
   projectId,
   closeModal,
   Header,
+  Title,
   Body,
   Footer,
 }: DataScrubFormModalProps) {
@@ -221,7 +221,7 @@ export function DataScrubFormModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">{title}</Heading>
+        <Title>{title}</Title>
       </Header>
       <Body>
         <Stack gap={{sm: 'md', xl: 'xl'}}>

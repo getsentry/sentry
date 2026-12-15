@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
@@ -23,6 +23,7 @@ const defaultValues: z.input<typeof schema> = {...adminAuditDefaults, packageUid
  */
 export function SetContractPackageAction({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -41,7 +42,7 @@ export function SetContractPackageAction({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">Set Contract Package</Heading>
+        <Title>Set Contract Package</Title>
       </Header>
       <Body>
         <Stack gap="xl">

@@ -8,6 +8,7 @@ import {
   makeCloseButton,
   ModalBody,
   ModalFooter,
+  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import {MessagingIntegrationModal} from './messagingIntegrationModal';
@@ -26,6 +27,7 @@ describe('MessagingIntegrationModal', () => {
     <MessagingIntegrationModal
       closeModal={closeModal}
       Header={makeClosableHeader(() => {})}
+      Title={ModalTitle}
       Body={ModalBody}
       headerContent="Connect with a messaging tool"
       bodyContent="Receive alerts and digests right where you work."

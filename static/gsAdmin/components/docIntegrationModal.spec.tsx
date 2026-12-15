@@ -7,6 +7,7 @@ import {
   makeCloseButton,
   ModalBody,
   ModalFooter,
+  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import {DocIntegrationModal} from 'admin/components/docIntegrationModal';
@@ -14,6 +15,7 @@ import {DocIntegrationModal} from 'admin/components/docIntegrationModal';
 const closeModal = jest.fn();
 const modalProps = {
   Header: makeClosableHeader(closeModal),
+  Title: ModalTitle,
   Body: ModalBody,
   Footer: ModalFooter,
   CloseButton: makeCloseButton(closeModal),

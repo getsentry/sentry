@@ -11,6 +11,7 @@ import {
   makeCloseButton,
   ModalBody,
   ModalFooter,
+  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import {AddCodeOwnerModal} from './addCodeOwnerModal';
@@ -54,6 +55,7 @@ describe('AddCodeOwnerModal', () => {
         closeModal={jest.fn()}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Footer={ModalFooter}
         organization={org}
         project={project}
@@ -77,6 +79,7 @@ describe('AddCodeOwnerModal', () => {
         closeModal={jest.fn()}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Footer={ModalFooter}
         organization={org}
         project={project}
@@ -111,6 +114,7 @@ describe('AddCodeOwnerModal', () => {
         closeModal={jest.fn()}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Footer={ModalFooter}
         organization={org}
         project={project}
@@ -148,6 +152,7 @@ describe('AddCodeOwnerModal', () => {
         closeModal={handleCloseModal}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Footer={ModalFooter}
         organization={org}
         project={project}
@@ -192,6 +197,7 @@ describe('AddCodeOwnerModal', () => {
           closeModal={jest.fn()}
           CloseButton={makeCloseButton(jest.fn())}
           Header={makeClosableHeader(jest.fn())}
+          Title={ModalTitle}
           Footer={ModalFooter}
           organization={org}
           project={project}
@@ -220,6 +226,7 @@ describe('AddCodeOwnerModal', () => {
           closeModal={jest.fn()}
           CloseButton={makeCloseButton(jest.fn())}
           Header={makeClosableHeader(jest.fn())}
+          Title={ModalTitle}
           Footer={ModalFooter}
           organization={org}
           project={project}

@@ -4,7 +4,6 @@ import {css} from '@emotion/react';
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t, tct} from 'sentry/locale';
@@ -43,6 +42,7 @@ export function TextWidgetViewerModal(props: Props) {
     Footer,
     Body,
     Header,
+    Title,
     closeModal,
     onEdit,
     dashboardPermissions,
@@ -64,7 +64,7 @@ export function TextWidgetViewerModal(props: Props) {
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{widget.title}</Heading>
+        <Title>{widget.title}</Title>
       </Header>
       <Body>
         <Flex maxHeight={`${HALF_CONTAINER_HEIGHT}px`} overflowY="auto">

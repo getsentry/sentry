@@ -3,7 +3,7 @@ import {Fragment} from 'react';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 
@@ -11,6 +11,7 @@ const GITHUB_COPILOT_URL = 'https://github.com/features/copilot';
 
 export function AutofixGithubCopilotPurchaseModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -18,7 +19,7 @@ export function AutofixGithubCopilotPurchaseModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('GitHub Copilot License Required')}</Heading>
+        <Title>{t('GitHub Copilot License Required')}</Title>
       </Header>
       <Body>
         <Text as="p">

@@ -13,7 +13,7 @@ import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {InviteStatus} from 'sentry/components/modals/inviteMembersModal/types';
@@ -122,6 +122,7 @@ export function InviteMissingMembersModal({
   closeModal,
   modalContainerRef,
   Header,
+  Title,
   Body,
   Footer,
 }: InviteMissingMembersModalProps) {
@@ -211,7 +212,7 @@ export function InviteMissingMembersModal({
   const overrideRenderer: InviteModalRenderFunc = ({headerInfo}) => (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Invite Your Dev Team')}</Heading>
+        <Title>{t('Invite Your Dev Team')}</Title>
       </Header>
       <Body>
         {headerInfo}

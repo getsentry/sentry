@@ -6,7 +6,7 @@ import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -58,6 +58,7 @@ function AddToStartupProgramModal({
   subscription,
   closeModal,
   Header,
+  Title,
   Body,
   Footer,
 }: AddToStartupProgramModalProps) {
@@ -111,7 +112,7 @@ function AddToStartupProgramModal({
   return (
     <form.AppForm form={form}>
       <Header>
-        <Heading as="h4">Add to Startup Program</Heading>
+        <Title>Add to Startup Program</Title>
       </Header>
       <Body>
         <Stack gap="lg">

@@ -9,6 +9,7 @@ import {
   makeCloseButton,
   ModalBody,
   ModalFooter,
+  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
@@ -27,6 +28,7 @@ describe('ReprocessEventModal', () => {
         closeModal={jest.fn()}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Footer={ModalFooter}
         groupId="1337"
         organization={organization}
@@ -78,6 +80,7 @@ describe('ReprocessEventModal', () => {
         closeModal={handleCloseModal}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Footer={ModalFooter}
         groupId="1337"
         organization={organization}

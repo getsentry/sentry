@@ -3,7 +3,6 @@ import {z} from 'zod';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
-import {Heading} from '@sentry/scraps/text';
 
 import {DataCategory} from 'sentry/types/core';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
@@ -58,6 +57,7 @@ function formatThousands(value: number) {
  */
 export function AddGiftEventsAction({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -123,7 +123,7 @@ export function AddGiftEventsAction({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">Gift {displayName}</Heading>
+        <Title>Gift {displayName}</Title>
       </Header>
       <Body>
         <Stack gap="xl">

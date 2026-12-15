@@ -4,7 +4,6 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -23,6 +22,7 @@ const schema = z.object({name: z.string().min(1, t('Name is required'))});
 
 export function RenameIssueViewModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -55,7 +55,7 @@ export function RenameIssueViewModal({
   return (
     <form.AppForm form={form}>
       <Header>
-        <Heading as="h4">{t('Rename Issue View')}</Heading>
+        <Title>{t('Rename Issue View')}</Title>
       </Header>
 
       <Body>

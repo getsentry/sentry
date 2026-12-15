@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {ORG_ROLES} from 'sentry/constants';
@@ -32,6 +32,7 @@ const removeFromOrgSchema = z.object({
 
 export function AddToOrgModal({
   Header,
+  Title,
   Body,
   Footer,
   userId,
@@ -68,7 +69,7 @@ export function AddToOrgModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">Add Member to an Organization</Heading>
+        <Title>Add Member to an Organization</Title>
       </Header>
       <Body>
         <Stack gap="lg">
@@ -107,6 +108,7 @@ export function AddToOrgModal({
 
 export function RemoveFromOrgModal({
   Header,
+  Title,
   Body,
   Footer,
   userId,
@@ -142,7 +144,7 @@ export function RemoveFromOrgModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">Remove Member from an Organization</Heading>
+        <Title>Remove Member from an Organization</Title>
       </Header>
       <Body>
         <Stack gap="lg">

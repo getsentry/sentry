@@ -6,7 +6,7 @@ import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -42,6 +42,7 @@ function ChangeBalanceModal({
   subscription,
   closeModal,
   Header,
+  Title,
   Body,
   Footer,
 }: ChangeBalanceModalProps) {
@@ -85,7 +86,7 @@ function ChangeBalanceModal({
   return (
     <form.AppForm form={form}>
       <Header>
-        <Heading as="h4">Add or Remove Credit</Heading>
+        <Title>Add or Remove Credit</Title>
       </Header>
       <Body>
         <Stack gap="lg">

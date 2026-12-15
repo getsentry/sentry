@@ -2,7 +2,6 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {LoadingError} from 'sentry/components/loadingError';
@@ -28,6 +27,7 @@ interface InviteMembersModalProps extends ModalRenderProps {
 
 export function InviteMembersModal({
   Header,
+  Title,
   Body,
   initialData,
   source,
@@ -102,7 +102,7 @@ export function InviteMembersModal({
             >
               <Header closeButton>
                 <ErrorAlert />
-                <Heading as="h4">{t('Invite New Members')}</Heading>
+                <Title>{t('Invite New Members')}</Title>
               </Header>
               <Body>
                 <InviteMessage />

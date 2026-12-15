@@ -9,7 +9,6 @@ import {Checkbox} from '@sentry/scraps/checkbox';
 import {Grid, type GridProps, Stack, Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {bulkUpdate} from 'sentry/actionCreators/group';
@@ -46,6 +45,7 @@ export function getShareUrl(organization: Organization, group: Group) {
 
 export function ShareIssueModal({
   Header,
+  Title,
   Body,
   organization,
   groupId,
@@ -127,7 +127,7 @@ export function ShareIssueModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Share Issue')}</Heading>
+        <Title>{t('Share Issue')}</Title>
       </Header>
       <Body>
         <Stack gap="md">
@@ -187,7 +187,7 @@ export function ShareIssueModal({
               <SectionDivider orientation="horizontal" />
               <Grid align="center" gap="xl" columns="1fr max-content max-content">
                 <div>
-                  <Title>{t('Create a public link')}</Title>
+                  <PublicLinkTitle>{t('Create a public link')}</PublicLinkTitle>
                   <SubText>
                     {t('Share a link with anyone outside your organization')}
                   </SubText>
@@ -285,7 +285,7 @@ const StyledButtonBar = styled((props: GridProps) => (
   justify-content: flex-end;
 `;
 
-const Title = styled('div')`
+const PublicLinkTitle = styled('div')`
   padding-right: ${p => p.theme.space['3xl']};
   white-space: nowrap;
 `;

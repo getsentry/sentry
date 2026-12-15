@@ -6,7 +6,6 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {ExternalLink} from 'sentry/components/links/externalLink';
 import {ConsolePlatform} from 'sentry/constants/consolePlatforms';
@@ -97,6 +96,7 @@ export interface ConsoleModalProps {
 export function ConsoleModal({
   Body,
   Header,
+  Title,
   Footer,
   selectedPlatform,
   closeModal,
@@ -123,7 +123,7 @@ export function ConsoleModal({
       <Header closeButton>
         <Flex align="center" gap="xl">
           <PlatformIcon size={32} format="lg" platform={selectedPlatform.key} alt="" />
-          <Heading as="h4">{t('Request Access for %s', selectedPlatform.name)}</Heading>
+          <Title>{t('Request Access for %s', selectedPlatform.name)}</Title>
         </Flex>
       </Header>
       <Body>{config}</Body>

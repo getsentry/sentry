@@ -3,7 +3,6 @@ import {useMutation} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -12,7 +11,14 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 
 type Props = ModalRenderProps & {clientID: string | null; name: string | null};
 
-export function ConfirmClientDeleteModal({Body, Footer, Header, clientID, name}: Props) {
+export function ConfirmClientDeleteModal({
+  Body,
+  Footer,
+  Header,
+  Title,
+  clientID,
+  name,
+}: Props) {
   const navigate = useNavigate();
 
   const deleteClient = useMutation({
@@ -33,7 +39,7 @@ export function ConfirmClientDeleteModal({Body, Footer, Header, clientID, name}:
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">Delete client: {name}</Heading>
+        <Title>Delete client: {name}</Title>
       </Header>
       <Body>
         <b>WARNING: THIS ACTION WILL PERMANENTLY DELETE CLIENT WITH ID</b> {clientID}

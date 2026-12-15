@@ -7,7 +7,7 @@ import {InfoText} from '@sentry/scraps/info';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 export function BasicDemo() {
   const [isOpen, setIsOpen] = useState(false);
@@ -89,10 +89,10 @@ export function ModalDemo() {
   return (
     <Button
       onClick={() =>
-        openModal(({Header, Body}) => (
+        openModal(({Header, Title, Body}) => (
           <Fragment>
             <Header closeButton>
-              <Heading as="h4">Project settings</Heading>
+              <Title>Project settings</Title>
             </Header>
             <Body>
               <Stack gap="lg" align="start">

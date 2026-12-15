@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Tabs} from '@sentry/scraps/tabs';
-import {Heading} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -61,6 +60,7 @@ function SentryAppExternalIssueModal(props: Props) {
   const [action, setAction] = useState<'create' | 'link'>('create');
   const {
     Header,
+    Title,
     Body,
     sentryAppComponent,
     sentryAppInstallationUuid,
@@ -75,7 +75,7 @@ function SentryAppExternalIssueModal(props: Props) {
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{tct('[name] Issue', {name})}</Heading>
+        <Title>{tct('[name] Issue', {name})}</Title>
       </Header>
       <TabsContainer>
         <Tabs aria-label={t('Issue action')} value={action} onChange={setAction}>

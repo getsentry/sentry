@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
@@ -30,6 +30,7 @@ const schema = z.object({message: z.string()});
  */
 export function RequestIntegrationModal({
   Header,
+  Title,
   Body,
   Footer,
   CloseButton,
@@ -77,7 +78,7 @@ export function RequestIntegrationModal({
   return (
     <form.AppForm form={form}>
       <Header>
-        <Heading as="h4">{t('Request %s Installation', name)}</Heading>
+        <Title>{t('Request %s Installation', name)}</Title>
         <CloseButton />
       </Header>
       <Body>

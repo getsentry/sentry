@@ -7,7 +7,6 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Broadcast} from 'sentry/types/system';
@@ -64,6 +63,7 @@ type CreateBroadcastPayload = Omit<
 
 export function CreateBroadcastModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -128,7 +128,7 @@ export function CreateBroadcastModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">Add Broadcast</Heading>
+        <Title>Add Broadcast</Title>
       </Header>
       <form.AppForm form={form}>
         <Body>

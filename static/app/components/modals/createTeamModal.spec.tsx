@@ -4,7 +4,7 @@ import {TeamFixture} from 'sentry-fixture/team';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
+import {makeCloseButton, ModalTitle} from '@sentry/scraps/modal';
 
 import {CreateTeamModal} from './createTeamModal';
 
@@ -32,6 +32,7 @@ describe('CreateTeamModal', () => {
         Body={styledWrapper()}
         Footer={styledWrapper()}
         Header={p => <span>{p.children}</span>}
+        Title={ModalTitle}
         organization={org}
         closeModal={closeModal}
         onClose={onClose}

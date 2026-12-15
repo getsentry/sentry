@@ -3,7 +3,6 @@ import {z} from 'zod';
 
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -24,6 +23,7 @@ const schema = z.object({untilStep: z.string()});
 export function RelocationUnpauseModal({
   Body,
   Header,
+  Title,
   Footer,
   relocation,
   onSuccess,
@@ -84,7 +84,7 @@ export function RelocationUnpauseModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">Unpause Relocation</Heading>
+        <Title>Unpause Relocation</Title>
       </Header>
       <Body>
         <form.AppField name="untilStep">

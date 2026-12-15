@@ -3,7 +3,7 @@ import {Fragment} from 'react';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 
@@ -11,6 +11,7 @@ const CURSOR_GITHUB_APP_URL = 'https://github.com/apps/cursor';
 
 export function AutofixCursorGithubAccessModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -18,7 +19,7 @@ export function AutofixCursorGithubAccessModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Grant Cursor GitHub Access')}</Heading>
+        <Title>{t('Grant Cursor GitHub Access')}</Title>
       </Header>
       <Body>
         <Text as="p">

@@ -3,17 +3,16 @@ import {Fragment} from 'react';
 import {Button} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ModalBody, ModalFooter, useModal} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 export function BasicDemo() {
   const {openModal} = useModal();
   return (
     <Button
       onClick={() =>
-        openModal(({Header, Body, Footer, closeModal}) => (
+        openModal(({Header, Title, Body, Footer, closeModal}) => (
           <Fragment>
             <Header closeButton>
-              <Heading as="h4">Example Modal</Heading>
+              <Title>Example Modal</Title>
             </Header>
             <Body>This is the modal content.</Body>
             <Footer>
@@ -37,10 +36,10 @@ export function CloseEventsDemo() {
       <Button
         onClick={() =>
           openModal(
-            ({Header, Body}) => (
+            ({Header, Title, Body}) => (
               <Fragment>
                 <Header closeButton>
-                  <Heading as="h4">Escape Only</Heading>
+                  <Title>Escape Only</Title>
                 </Header>
                 <Body>Clicking outside will not close this modal.</Body>
               </Fragment>
@@ -54,10 +53,10 @@ export function CloseEventsDemo() {
       <Button
         onClick={() =>
           openModal(
-            ({Header, Body, Footer, closeModal}) => (
+            ({Header, Title, Body, Footer, closeModal}) => (
               <Fragment>
                 <Header>
-                  <Heading as="h4">No Auto-Close</Heading>
+                  <Title>No Auto-Close</Title>
                 </Header>
                 <Body>This modal can only be closed via the button below.</Body>
                 <Footer>
@@ -83,10 +82,10 @@ export function HookDemo() {
     <Flex gap="sm" align="center">
       <Button
         onClick={() =>
-          openModal(({Header, Body}) => (
+          openModal(({Header, Title, Body}) => (
             <Fragment>
               <Header closeButton>
-                <Heading as="h4">Hook Demo</Heading>
+                <Title>Hook Demo</Title>
               </Header>
               <Body>Opened via useModal() hook.</Body>
             </Fragment>

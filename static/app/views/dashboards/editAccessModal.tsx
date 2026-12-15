@@ -14,7 +14,7 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -115,6 +115,7 @@ export function useOpenEditAccessModal(
  */
 function EditAccessModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -223,7 +224,7 @@ function EditAccessModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('View Permissions')}</Heading>
+        <Title>{t('View Permissions')}</Title>
       </Header>
       <Body>
         <Stack gap="md">

@@ -2,7 +2,6 @@ import {Fragment, useEffect} from 'react';
 import {css, type Theme} from '@emotion/react';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -21,6 +20,7 @@ interface CreateOwnershipRuleProps extends ModalRenderProps {
 export function IssueOwnershipRuleModal({
   Body,
   Header,
+  Title,
   Footer: _Footer,
   organization,
   project,
@@ -38,7 +38,7 @@ export function IssueOwnershipRuleModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Edit Ownership Rules')}</Heading>
+        <Title>{t('Edit Ownership Rules')}</Title>
       </Header>
       <Body>
         <ProjectOwnershipModal

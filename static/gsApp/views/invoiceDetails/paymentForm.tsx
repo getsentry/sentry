@@ -3,7 +3,7 @@ import {useQueryState} from 'nuqs';
 
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
@@ -12,7 +12,7 @@ import {CreditCardForm} from 'getsentry/components/creditCardEdit/form';
 import type {Invoice} from 'getsentry/types';
 import {displayPriceWithCents} from 'getsentry/utils/billing';
 
-type Props = Pick<ModalRenderProps, 'Header' | 'Body' | 'closeModal'> & {
+type Props = Pick<ModalRenderProps, 'Header' | 'Title' | 'Body' | 'closeModal'> & {
   invoice: Invoice;
   organization: Organization;
   reloadInvoice: () => void;
@@ -21,6 +21,7 @@ type Props = Pick<ModalRenderProps, 'Header' | 'Body' | 'closeModal'> & {
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function InvoiceDetailsPaymentForm({
   Header,
+  Title,
   Body,
   closeModal,
   organization,
@@ -32,7 +33,7 @@ export default function InvoiceDetailsPaymentForm({
   return (
     <Fragment>
       <Header>
-        <Heading as="h4">{t('Pay Bill')}</Heading>
+        <Title>{t('Pay Bill')}</Title>
       </Header>
       <Body>
         <Stack gap="sm">

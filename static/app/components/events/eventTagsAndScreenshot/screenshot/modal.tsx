@@ -9,7 +9,6 @@ import {DateTime} from '@sentry/scraps/dateTime';
 import {useHotkeys} from '@sentry/scraps/hotkey';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {ImageViewer} from 'sentry/components/events/attachmentViewers/imageViewer';
 import {webmMimeTypes} from 'sentry/components/events/attachmentViewers/previewAttachmentTypes';
@@ -49,6 +48,7 @@ export function ScreenshotModal({
   attachments = [],
   projectSlug,
   Header,
+  Title,
   Body,
   Footer,
   onDelete,
@@ -106,7 +106,7 @@ export function ScreenshotModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Screenshot')}</Heading>
+        <Title>{t('Screenshot')}</Title>
       </Header>
       <Body>
         <Stack gap="lg">

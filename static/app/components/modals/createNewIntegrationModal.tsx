@@ -6,7 +6,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -22,6 +22,7 @@ const analyticsView = 'new_integration_modal';
 export function CreateNewIntegrationModal({
   Body,
   Header,
+  Title,
   Footer,
   closeModal,
 }: ModalRenderProps) {
@@ -32,7 +33,7 @@ export function CreateNewIntegrationModal({
   return (
     <Fragment>
       <Header>
-        <Heading as="h4">{t('Choose Integration Type')}</Heading>
+        <Title>{t('Choose Integration Type')}</Title>
       </Header>
       <Body>
         <Alert.Container>

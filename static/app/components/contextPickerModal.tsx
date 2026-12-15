@@ -9,7 +9,6 @@ import {Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import type {SelectHandle, StylesConfig} from '@sentry/scraps/select';
 import {Select} from '@sentry/scraps/select';
-import {Heading} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -94,6 +93,7 @@ function ContextPickerContent({
   onFinish,
   allowAllProjectsSelection,
   Header,
+  Title,
   Body,
 }: ContentProps) {
   // --- Data fetching ---
@@ -274,7 +274,7 @@ function ContextPickerContent({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{getHeaderText()}</Heading>
+        <Title>{getHeaderText()}</Title>
       </Header>
       <Body>
         <Stack gap="md">

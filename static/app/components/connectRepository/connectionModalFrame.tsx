@@ -7,7 +7,7 @@ import {Button} from '@sentry/scraps/button';
 import {Container, Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
@@ -100,6 +100,7 @@ export interface ConnectionModalFrameProps {
   Body: ModalRenderProps['Body'];
   Footer: ModalRenderProps['Footer'];
   Header: ModalRenderProps['Header'];
+  Title: ModalRenderProps['Title'];
   alerts: ReactNode;
   canSave: boolean;
   closeModal: () => void;
@@ -118,6 +119,7 @@ export interface ConnectionModalFrameProps {
 
 export function ConnectionModalFrame({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -136,7 +138,7 @@ export function ConnectionModalFrame({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{title}</Heading>
+        <Title>{title}</Title>
       </Header>
       <Body>
         <Stack gap="xl">

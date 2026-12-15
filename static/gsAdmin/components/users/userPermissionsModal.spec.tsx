@@ -3,6 +3,7 @@ import {UserFixture} from 'sentry-fixture/user';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {ModalTitle} from '@sentry/scraps/modal';
 
 import {UserPermissionsModal} from 'admin/components/users/userPermissionsModal';
 
@@ -28,6 +29,7 @@ describe('UserPermissionsModal', () => {
         onSubmit={jest.fn()}
         closeModal={jest.fn()}
         Header={ModalSection}
+        Title={ModalTitle}
         Body={ModalSection as ModalRenderProps['Body']}
         Footer={ModalSection as ModalRenderProps['Footer']}
         CloseButton={ModalSection}
@@ -77,6 +79,7 @@ describe('UserPermissionsModal', () => {
         onSubmit={onSubmit}
         closeModal={closeModal}
         Header={ModalSection}
+        Title={ModalTitle}
         Body={ModalSection as ModalRenderProps['Body']}
         Footer={ModalSection as ModalRenderProps['Footer']}
         CloseButton={ModalSection}

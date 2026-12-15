@@ -6,7 +6,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -31,6 +31,7 @@ function RefundVercelRequestModal({
   subscription,
   closeModal,
   Header,
+  Title,
   Body,
   Footer,
 }: ModalProps) {
@@ -67,7 +68,7 @@ function RefundVercelRequestModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">Initiate Vercel Refund</Heading>
+        <Title>Initiate Vercel Refund</Title>
       </Header>
       <Body>
         <Stack gap="xl">

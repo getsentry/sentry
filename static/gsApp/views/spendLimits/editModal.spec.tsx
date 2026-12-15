@@ -8,6 +8,7 @@ import {
   makeCloseButton,
   ModalBody,
   ModalFooter,
+  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import {OnDemandBudgetMode} from 'getsentry/types';
@@ -35,6 +36,7 @@ describe('SpendLimitsEditModal', () => {
       Body: ModalBody,
       CloseButton: makeCloseButton(jest.fn()),
       Header: makeClosableHeader(jest.fn()),
+      Title: ModalTitle,
       Footer: ModalFooter,
     };
   }

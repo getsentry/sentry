@@ -3,7 +3,6 @@ import {css, type Theme} from '@emotion/react';
 
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {SectionHeading} from 'sentry/components/charts/styles';
 import {t} from 'sentry/locale';
@@ -16,13 +15,18 @@ interface ViewCodeOwnerModalProps extends ModalRenderProps {
   codeowner: CodeOwner;
 }
 
-export function ViewCodeOwnerModal({Body, Header, codeowner}: ViewCodeOwnerModalProps) {
+export function ViewCodeOwnerModal({
+  Body,
+  Header,
+  Title,
+  codeowner,
+}: ViewCodeOwnerModalProps) {
   return (
     <Fragment>
       <Header closeButton>
         <Flex align="center" gap="md">
           {getCodeOwnerIcon(codeowner.provider)}
-          <Heading as="h4">{codeowner.codeMapping?.repoName}</Heading>
+          <Title>{codeowner.codeMapping?.repoName}</Title>
         </Flex>
       </Header>
       <Body>

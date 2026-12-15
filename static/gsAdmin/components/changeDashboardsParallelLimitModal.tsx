@@ -6,7 +6,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Organization} from 'sentry/types/organization';
@@ -31,6 +31,7 @@ interface ChangeDashboardsParallelLimitModalProps extends ModalRenderProps {
 
 function ChangeDashboardsParallelLimitModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -72,7 +73,7 @@ function ChangeDashboardsParallelLimitModal({
   return (
     <form.AppForm form={form}>
       <Header>
-        <Heading as="h4">Change Dashboard Parallel Query Limit</Heading>
+        <Title>Change Dashboard Parallel Query Limit</Title>
       </Header>
       <Body>
         <Stack gap="xl">

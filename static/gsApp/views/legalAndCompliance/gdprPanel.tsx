@@ -8,7 +8,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {Panel} from 'sentry/components/panels/panel';
@@ -40,6 +40,7 @@ type GDPRFormValues = z.infer<typeof gdprSchema>;
 
 function GDPREditModal({
   Header,
+  Title,
   Footer,
   closeModal,
   prefix,
@@ -89,7 +90,7 @@ function GDPREditModal({
   return (
     <Fragment>
       <Header>
-        <Heading as="h4">{sectionTitles[prefix]}</Heading>
+        <Title>{sectionTitles[prefix]}</Title>
       </Header>
       <form.AppForm form={form}>
         <Stack gap="lg">

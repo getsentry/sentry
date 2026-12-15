@@ -4,7 +4,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {
   AWS_REGIONS,
@@ -47,7 +47,7 @@ const REGION_OPTIONS: Array<{label: React.ReactNode; value: string}> = AWS_REGIO
   })
 );
 
-type ModalProps = Pick<ModalRenderProps, 'Header' | 'Body' | 'Footer'>;
+type ModalProps = Pick<ModalRenderProps, 'Header' | 'Title' | 'Body' | 'Footer'>;
 
 type S3Props = ModalProps & {
   onSubmit: (data: S3SubmitData) => Promise<void>;
@@ -64,14 +64,21 @@ type AzureProps = ModalProps & {
   sourceConfig?: CustomRepoAzure;
 };
 
-function Title({type, isEditing}: {isEditing: boolean; type: CustomRepoType}) {
+function RepositoryTitle({type, isEditing}: {isEditing: boolean; type: CustomRepoType}) {
   const name = getDebugSourceName(type);
   return isEditing
     ? tct('Update [name] Repository', {name})
     : tct('Add [name] Repository', {name});
 }
 
-export function S3Repository({Header, Body, Footer, onSubmit, sourceConfig}: S3Props) {
+export function S3Repository({
+  Header,
+  Title,
+  Body,
+  Footer,
+  onSubmit,
+  sourceConfig,
+}: S3Props) {
   const {
     secret_key,
     layout,
@@ -147,9 +154,9 @@ export function S3Repository({Header, Body, Footer, onSubmit, sourceConfig}: S3P
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">
-          <Title type={CustomRepoType.S3} isEditing={!!sourceConfig} />
-        </Heading>
+        <Title>
+          <RepositoryTitle type={CustomRepoType.S3} isEditing={!!sourceConfig} />
+        </Title>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -295,7 +302,14 @@ export function S3Repository({Header, Body, Footer, onSubmit, sourceConfig}: S3P
   );
 }
 
-export function GcsRepository({Header, Body, Footer, onSubmit, sourceConfig}: GcsProps) {
+export function GcsRepository({
+  Header,
+  Title,
+  Body,
+  Footer,
+  onSubmit,
+  sourceConfig,
+}: GcsProps) {
   const {
     private_key,
     layout,
@@ -365,9 +379,9 @@ export function GcsRepository({Header, Body, Footer, onSubmit, sourceConfig}: Gc
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">
-          <Title type={CustomRepoType.GCS} isEditing={!!sourceConfig} />
-        </Heading>
+        <Title>
+          <RepositoryTitle type={CustomRepoType.GCS} isEditing={!!sourceConfig} />
+        </Title>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -507,6 +521,7 @@ export function GcsRepository({Header, Body, Footer, onSubmit, sourceConfig}: Gc
 
 export function AzureRepository({
   Header,
+  Title,
   Body,
   Footer,
   onSubmit,
@@ -593,9 +608,9 @@ export function AzureRepository({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">
-          <Title type={CustomRepoType.AZURE} isEditing={!!sourceConfig} />
-        </Heading>
+        <Title>
+          <RepositoryTitle type={CustomRepoType.AZURE} isEditing={!!sourceConfig} />
+        </Title>
       </Header>
       <Body>
         <Stack gap="xl">

@@ -21,7 +21,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Separator} from '@sentry/scraps/separator';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {RepoAccessHint} from 'sentry/components/repositories/repoAccessHint';
@@ -65,7 +65,14 @@ interface Props extends ModalRenderProps {
   title: string;
 }
 
-export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: Props) {
+export function ProjectAddRepoModal({
+  Header,
+  Title,
+  Body,
+  Footer,
+  title,
+  closeModal,
+}: Props) {
   const organization = useOrganization();
   const projectsById = useProjectsById();
   const repositoriesById = useRepositoriesById();
@@ -195,7 +202,7 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{title}</Heading>
+        <Title>{title}</Title>
       </Header>
       <form.AppForm form={form}>
         <Body>

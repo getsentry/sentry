@@ -10,6 +10,7 @@ import {
   makeCloseButton,
   ModalBody,
   ModalFooter,
+  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import {OrganizationContext} from 'sentry/utils/organizationContext';
@@ -43,6 +44,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(handleCloseModal)}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={handleCloseModal}
@@ -115,6 +117,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -147,6 +150,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -193,6 +197,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -245,6 +250,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -296,6 +302,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={closeModal}
@@ -346,6 +353,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -395,6 +403,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -454,6 +463,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -492,6 +502,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -528,6 +539,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -574,6 +586,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -638,6 +651,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -709,6 +723,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -767,6 +782,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -821,6 +837,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -847,6 +864,7 @@ describe('Add Modal', () => {
     render(
       <Add
         Header={makeClosableHeader(handleCloseModal)}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={handleCloseModal}
@@ -887,6 +905,7 @@ describe('Add Modal with ourlogs-enabled', () => {
       <OrganizationContext.Provider value={organization}>
         <Add
           Header={makeClosableHeader(handleCloseModal)}
+          Title={ModalTitle}
           Body={ModalBody}
           Footer={ModalFooter}
           closeModal={handleCloseModal}
@@ -920,6 +939,7 @@ describe('Add Modal with ourlogs-enabled', () => {
       <OrganizationContext.Provider value={organization}>
         <Add
           Header={makeClosableHeader(handleCloseModal)}
+          Title={ModalTitle}
           Body={ModalBody}
           Footer={ModalFooter}
           closeModal={handleCloseModal}
@@ -952,6 +972,7 @@ describe('Add Modal with ourlogs-enabled', () => {
       <OrganizationContext.Provider value={organization}>
         <Add
           Header={makeClosableHeader(handleCloseModal)}
+          Title={ModalTitle}
           Body={ModalBody}
           Footer={ModalFooter}
           closeModal={handleCloseModal}
@@ -981,6 +1002,7 @@ describe('Add Modal with ourlogs-enabled', () => {
       <OrganizationContext.Provider value={organization}>
         <Add
           Header={makeClosableHeader(jest.fn())}
+          Title={ModalTitle}
           Body={ModalBody}
           Footer={ModalFooter}
           closeModal={jest.fn()}
@@ -1024,6 +1046,7 @@ describe('Add Modal with ourlogs-enabled', () => {
       <OrganizationContext.Provider value={organization}>
         <Add
           Header={makeClosableHeader(handleCloseModal)}
+          Title={ModalTitle}
           Body={ModalBody}
           Footer={ModalFooter}
           closeModal={handleCloseModal}

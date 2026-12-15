@@ -8,7 +8,7 @@ import {Input} from '@sentry/scraps/input';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
@@ -25,6 +25,7 @@ interface DatadogPatConnectModalProps extends ModalRenderProps {
 
 export function DatadogPatConnectModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -69,11 +70,11 @@ export function DatadogPatConnectModal({
   return (
     <form onSubmit={handleSubmit}>
       <Header>
-        <Heading as="h4">
+        <Title>
           {isReauth
             ? t('Reconnect Datadog (Personal Access Token)')
             : t('Connect Datadog (Personal Access Token)')}
-        </Heading>
+        </Title>
       </Header>
       <Body>
         <Stack gap="md">

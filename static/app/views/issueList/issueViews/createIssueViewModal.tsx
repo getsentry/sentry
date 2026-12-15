@@ -7,7 +7,6 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -50,6 +49,7 @@ const schema = z.object({
 
 export function CreateIssueViewModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -136,7 +136,7 @@ export function CreateIssueViewModal({
   return (
     <form.AppForm form={form}>
       <Header>
-        <Heading as="h4">{t('New Issue View')}</Heading>
+        <Title>{t('New Issue View')}</Title>
       </Header>
 
       <Body>

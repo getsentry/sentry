@@ -5,7 +5,7 @@ import {InvoiceFixture} from 'getsentry-test/fixtures/invoice';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {ModalBody} from '@sentry/scraps/modal';
+import {ModalBody, ModalTitle} from '@sentry/scraps/modal';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import InvoiceDetailsPaymentForm from 'getsentry/views/invoiceDetails/paymentForm';
@@ -54,6 +54,7 @@ describe('InvoiceDetails > Payment Form', () => {
       <InvoiceDetailsPaymentForm
         organization={organization}
         Header={modalDummy}
+        Title={ModalTitle}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={jest.fn()}
@@ -92,6 +93,7 @@ describe('InvoiceDetails > Payment Form', () => {
       <InvoiceDetailsPaymentForm
         organization={organization}
         Header={modalDummy}
+        Title={ModalTitle}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}
@@ -140,6 +142,7 @@ describe('InvoiceDetails > Payment Form', () => {
       <InvoiceDetailsPaymentForm
         organization={organization}
         Header={modalDummy}
+        Title={ModalTitle}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}
@@ -177,6 +180,7 @@ describe('InvoiceDetails > Payment Form', () => {
       <InvoiceDetailsPaymentForm
         organization={organization}
         Header={modalDummy}
+        Title={ModalTitle}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}
@@ -209,6 +213,7 @@ describe('InvoiceDetails > Payment Form', () => {
       <InvoiceDetailsPaymentForm
         organization={organization}
         Header={modalDummy}
+        Title={ModalTitle}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}
@@ -236,6 +241,7 @@ describe('InvoiceDetails > Payment Form', () => {
       <InvoiceDetailsPaymentForm
         organization={organization}
         Header={modalDummy}
+        Title={ModalTitle}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}
@@ -274,6 +280,7 @@ describe('InvoiceDetails > Payment Form', () => {
       <InvoiceDetailsPaymentForm
         organization={organization}
         Header={modalDummy}
+        Title={ModalTitle}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}
@@ -313,6 +320,7 @@ describe('InvoiceDetails > Payment Form', () => {
       <InvoiceDetailsPaymentForm
         organization={organization}
         Header={modalDummy}
+        Title={ModalTitle}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}

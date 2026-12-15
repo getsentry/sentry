@@ -65,6 +65,7 @@ function buildProjectOptions(projects: Project[]) {
 
 export function RepoLockedConnectForm({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -250,6 +251,7 @@ export function RepoLockedConnectForm({
           return (
             <ConnectionModalFrame
               Header={Header}
+              Title={Title}
               Body={Body}
               Footer={Footer}
               closeModal={closeModal}

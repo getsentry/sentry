@@ -2,7 +2,12 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
+import {
+  makeClosableHeader,
+  ModalBody,
+  ModalFooter,
+  ModalTitle,
+} from '@sentry/scraps/modal';
 
 import {registerOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -136,6 +141,7 @@ describe('Sudo Modal', () => {
     render(
       <SudoModal
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -167,6 +173,7 @@ describe('Sudo Modal', () => {
     render(
       <SudoModal
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -191,6 +198,7 @@ describe('Sudo Modal', () => {
     render(
       <SudoModal
         Header={makeClosableHeader(jest.fn())}
+        Title={ModalTitle}
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
@@ -216,6 +224,7 @@ describe('Sudo Modal', () => {
       return render(
         <SudoModal
           Header={makeClosableHeader(jest.fn())}
+          Title={ModalTitle}
           Body={ModalBody}
           Footer={ModalFooter}
           closeModal={jest.fn()}
@@ -323,6 +332,7 @@ describe('Sudo Modal', () => {
       render(
         <SudoModal
           Header={makeClosableHeader(jest.fn())}
+          Title={ModalTitle}
           Body={ModalBody}
           Footer={ModalFooter}
           closeModal={jest.fn()}

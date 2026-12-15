@@ -7,7 +7,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 export type AdminConfirmParams = {
   /**
@@ -75,6 +75,7 @@ type AdminConfirmOptions = {
 
 function AdminConfirmModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -113,7 +114,7 @@ function AdminConfirmModal({
     <form.AppForm form={form}>
       {header && (
         <Header closeButton>
-          {typeof header === 'string' ? <Heading as="h4">{header}</Heading> : header}
+          {typeof header === 'string' ? <Title>{header}</Title> : header}
         </Header>
       )}
       <Body>

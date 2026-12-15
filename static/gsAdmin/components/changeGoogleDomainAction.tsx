@@ -7,7 +7,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -31,6 +31,7 @@ type ModalProps = Props & ModalRenderProps;
 
 function ChangeGoogleDomainModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -78,7 +79,7 @@ function ChangeGoogleDomainModal({
   return (
     <form.AppForm form={form}>
       <Header>
-        <Heading as="h4">Change Google Domain</Heading>
+        <Title>Change Google Domain</Title>
       </Header>
       <Body>
         <Stack gap="lg">

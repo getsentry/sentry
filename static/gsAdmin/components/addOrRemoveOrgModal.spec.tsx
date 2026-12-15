@@ -1,6 +1,7 @@
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {ModalTitle} from '@sentry/scraps/modal';
 
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 
@@ -22,6 +23,7 @@ describe('AddToOrgModal', () => {
     render(
       <AddToOrgModal
         Header={ModalSection}
+        Title={ModalTitle}
         Body={ModalSection as ModalRenderProps['Body']}
         Footer={ModalSection as ModalRenderProps['Footer']}
         CloseButton={ModalSection}

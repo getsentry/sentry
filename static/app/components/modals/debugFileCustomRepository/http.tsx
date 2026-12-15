@@ -5,7 +5,6 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {
   DEBUG_SOURCE_CASINGS,
@@ -43,12 +42,12 @@ const schema = z.object({
   layoutCasing: z.string(),
 });
 
-type Props = Pick<ModalRenderProps, 'Header' | 'Body' | 'Footer'> & {
+type Props = Pick<ModalRenderProps, 'Header' | 'Title' | 'Body' | 'Footer'> & {
   onSubmit: (data: SubmitData) => Promise<void>;
   initialData?: CustomRepoHttp;
 };
 
-export function Http({Header, Body, Footer, onSubmit, initialData}: Props) {
+export function Http({Header, Title, Body, Footer, onSubmit, initialData}: Props) {
   const isEditing = !!initialData;
   const {id, name, url, username, password, layout, ...preservedConfig} =
     initialData ?? {};
@@ -93,11 +92,11 @@ export function Http({Header, Body, Footer, onSubmit, initialData}: Props) {
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">
+        <Title>
           {isEditing
             ? tct('Update [name] Repository', {name: DEBUG_SOURCE_TYPES.http})
             : tct('Add [name] Repository', {name: DEBUG_SOURCE_TYPES.http})}
-        </Heading>
+        </Title>
       </Header>
       <Body>
         <Stack gap="xl">

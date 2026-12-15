@@ -14,7 +14,7 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
 import {Table} from '@sentry/scraps/table';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -948,10 +948,10 @@ function SentryAppEditForm({
     const rotateResponse = await rotateClientSecretMutation.mutateAsync(app.slug);
 
     requestAnimationFrame(() => {
-      openModal(({Body, Header}) => (
+      openModal(({Body, Header, Title}) => (
         <Fragment>
           <Header>
-            <Heading as="h4">{t('Your new Client Secret')}</Heading>
+            <Title>{t('Your new Client Secret')}</Title>
           </Header>
           <Body>
             <Alert.Container>

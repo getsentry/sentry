@@ -13,7 +13,6 @@ import {
   FormSearch,
 } from '@sentry/scraps/form';
 import {useModal} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {FieldGroup} from 'sentry/components/forms/fieldGroup';
@@ -73,10 +72,10 @@ export default function ApiApplicationsDetails() {
       });
     },
     onSuccess: data => {
-      openModal(({Body, Header}) => (
+      openModal(({Body, Header, Title}) => (
         <Fragment>
           <Header>
-            <Heading as="h4">{t('Your new Client Secret')}</Heading>
+            <Title>{t('Your new Client Secret')}</Title>
           </Header>
           <Body>
             <Alert.Container>

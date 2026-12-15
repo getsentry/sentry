@@ -5,6 +5,7 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {ModalTitle} from '@sentry/scraps/modal';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {DashboardCreateLimitWrapper} from 'sentry/views/dashboards/createLimitWrapper';
@@ -136,6 +137,7 @@ describe('add to dashboard modal', () => {
     render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -172,6 +174,7 @@ describe('add to dashboard modal', () => {
     render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -210,6 +213,7 @@ describe('add to dashboard modal', () => {
     render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -234,6 +238,7 @@ describe('add to dashboard modal', () => {
     render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -283,6 +288,7 @@ describe('add to dashboard modal', () => {
     render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -328,6 +334,7 @@ describe('add to dashboard modal', () => {
     const {router} = render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -391,6 +398,7 @@ describe('add to dashboard modal', () => {
     render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -465,6 +473,7 @@ describe('add to dashboard modal', () => {
     render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -545,6 +554,7 @@ describe('add to dashboard modal', () => {
     render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -630,6 +640,7 @@ describe('add to dashboard modal', () => {
     render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -670,6 +681,7 @@ describe('add to dashboard modal', () => {
     render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -697,6 +709,7 @@ describe('add to dashboard modal', () => {
     render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -740,6 +753,7 @@ describe('add to dashboard modal', () => {
     render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -790,6 +804,7 @@ describe('add to dashboard modal', () => {
     render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -825,6 +840,7 @@ describe('add to dashboard modal', () => {
     const {router} = render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -878,6 +894,7 @@ describe('add to dashboard modal', () => {
     const {router} = render(
       <AddToDashboardModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -935,6 +952,7 @@ describe('add to dashboard modal', () => {
       render(
         <AddToDashboardModal
           Header={stubEl}
+          Title={ModalTitle}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
           CloseButton={stubEl}
@@ -967,6 +985,7 @@ describe('add to dashboard modal', () => {
       render(
         <AddToDashboardModal
           Header={stubEl}
+          Title={ModalTitle}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
           CloseButton={stubEl}
@@ -1009,6 +1028,7 @@ describe('add to dashboard modal', () => {
       const {router} = render(
         <AddToDashboardModal
           Header={stubEl}
+          Title={ModalTitle}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
           CloseButton={stubEl}
@@ -1050,6 +1070,7 @@ describe('add to dashboard modal', () => {
       const {router} = render(
         <AddToDashboardModal
           Header={stubEl}
+          Title={ModalTitle}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
           CloseButton={stubEl}
@@ -1131,6 +1152,7 @@ describe('add to dashboard modal', () => {
       render(
         <AddToDashboardModal
           Header={stubEl}
+          Title={ModalTitle}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
           CloseButton={stubEl}
@@ -1154,6 +1176,7 @@ describe('add to dashboard modal', () => {
       render(
         <AddToDashboardModal
           Header={stubEl}
+          Title={ModalTitle}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
           CloseButton={stubEl}
@@ -1181,6 +1204,7 @@ describe('add to dashboard modal', () => {
       render(
         <AddToDashboardModal
           Header={stubEl}
+          Title={ModalTitle}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
           CloseButton={stubEl}
@@ -1208,6 +1232,7 @@ describe('add to dashboard modal', () => {
       render(
         <AddToDashboardModal
           Header={stubEl}
+          Title={ModalTitle}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
           CloseButton={stubEl}
@@ -1248,6 +1273,7 @@ describe('add to dashboard modal', () => {
       const {router} = render(
         <AddToDashboardModal
           Header={stubEl}
+          Title={ModalTitle}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
           CloseButton={stubEl}
@@ -1299,6 +1325,7 @@ describe('add to dashboard modal', () => {
       const {router} = render(
         <AddToDashboardModal
           Header={stubEl}
+          Title={ModalTitle}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
           CloseButton={stubEl}

@@ -18,6 +18,7 @@ import {
 import {resetMockDate, setMockDate} from 'sentry-test/utils';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {ModalTitle} from '@sentry/scraps/modal';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -66,6 +67,7 @@ async function renderModal({
   const rendered = render(
     <DataWidgetViewerModal
       Header={stubEl}
+      Title={ModalTitle}
       Footer={stubEl as ModalRenderProps['Footer']}
       Body={stubEl as ModalRenderProps['Body']}
       CloseButton={stubEl}

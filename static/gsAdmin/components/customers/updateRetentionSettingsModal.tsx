@@ -7,7 +7,7 @@ import {defaultFormOptions, FieldGroup, useScrapsForm} from '@sentry/scraps/form
 import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {DataCategory} from 'sentry/types/core';
@@ -106,6 +106,7 @@ function UpdateRetentionSettingsModal({
   subscription,
   closeModal,
   Header,
+  Title,
   Body,
   Footer,
 }: ModalProps) {
@@ -174,7 +175,7 @@ function UpdateRetentionSettingsModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">Update Retention Settings</Heading>
+        <Title>Update Retention Settings</Title>
       </Header>
       <Body>
         <Container paddingBottom="xl">

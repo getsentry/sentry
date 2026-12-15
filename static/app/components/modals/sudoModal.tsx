@@ -7,7 +7,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {logout} from 'sentry/actionCreators/account';
 import {
@@ -50,7 +50,7 @@ type SuperuserStep = {step: 'access'} | {access: AccessDetails; step: 'webauthn'
 type DefaultProps = {closeButton?: boolean};
 
 type Props = DefaultProps &
-  Pick<ModalRenderProps, 'Body' | 'Footer' | 'Header'> & {
+  Pick<ModalRenderProps, 'Body' | 'Footer' | 'Header' | 'Title'> & {
     closeModal: () => void;
     accessMode?: 'sudo' | 'superuser' | 'staff';
     /**
@@ -99,6 +99,7 @@ export function SudoModal({
   orgSlug: targetOrgSlug,
   retryRequest,
   Header,
+  Title,
   Body,
   Footer,
   closeButton,
@@ -317,9 +318,7 @@ export function SudoModal({
   const validateSUForm = ConfigStore.get('validateSUForm');
   const header = (
     <Header closeButton={closeButton}>
-      <Heading as="h4">
-        {isStaff ? t('Admin access') : t('Confirm Password to Continue')}
-      </Heading>
+      <Title>{isStaff ? t('Admin access') : t('Confirm Password to Continue')}</Title>
     </Header>
   );
 

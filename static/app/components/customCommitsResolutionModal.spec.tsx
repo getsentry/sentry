@@ -4,7 +4,7 @@ import {CommitFixture} from 'sentry-fixture/commit';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
+import {makeCloseButton, ModalTitle} from '@sentry/scraps/modal';
 
 import {CustomCommitsResolutionModal} from './customCommitsResolutionModal';
 
@@ -24,6 +24,7 @@ describe('CustomCommitsResolutionModal', () => {
     render(
       <CustomCommitsResolutionModal
         Header={p => <span>{p.children}</span>}
+        Title={ModalTitle}
         Body={wrapper()}
         Footer={wrapper()}
         orgSlug="org-slug"
@@ -69,6 +70,7 @@ describe('CustomCommitsResolutionModal', () => {
     render(
       <CustomCommitsResolutionModal
         Header={p => <span>{p.children}</span>}
+        Title={ModalTitle}
         Body={wrapper()}
         Footer={wrapper()}
         orgSlug="org-slug"
@@ -115,6 +117,7 @@ describe('CustomCommitsResolutionModal', () => {
     render(
       <CustomCommitsResolutionModal
         Header={p => <span>{p.children}</span>}
+        Title={ModalTitle}
         Body={wrapper()}
         Footer={wrapper()}
         orgSlug="org-slug"

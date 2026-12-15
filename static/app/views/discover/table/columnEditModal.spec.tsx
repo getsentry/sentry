@@ -10,7 +10,7 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
+import {makeCloseButton, ModalTitle} from '@sentry/scraps/modal';
 
 import {TagStore} from 'sentry/stores/tagStore';
 import type {QueryFieldValue} from 'sentry/utils/discover/fields';
@@ -36,6 +36,7 @@ function mountModal(
     <ColumnEditModal
       CloseButton={makeCloseButton(() => {})}
       Header={c => <div>{c.children}</div>}
+      Title={ModalTitle}
       Footer={stubEl()}
       Body={stubEl()}
       organization={initialData.organization}
@@ -746,6 +747,7 @@ describe('Discover -> ColumnEditModal', () => {
         <ColumnEditModal
           CloseButton={makeCloseButton(() => {})}
           Header={c => <div>{c.children}</div>}
+          Title={ModalTitle}
           Footer={stubEl()}
           Body={stubEl()}
           organization={initialData.organization}

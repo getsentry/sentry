@@ -7,7 +7,6 @@ import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
@@ -38,6 +37,7 @@ export function useOpenDashboardRevisions(dashboard: DashboardDetails) {
 
 function DashboardRevisionsModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -85,7 +85,7 @@ function DashboardRevisionsModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Edit History')}</Heading>
+        <Title>{t('Edit History')}</Title>
       </Header>
       <Body>
         {isPending ? (

@@ -1,6 +1,8 @@
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
+import {ModalTitle} from '@sentry/scraps/modal';
+
 import type {Widget} from 'sentry/views/dashboards/types';
 import {DisplayType} from 'sentry/views/dashboards/types';
 
@@ -18,6 +20,7 @@ function renderModal({
   return render(
     <DashboardWidgetQuerySelectorModal
       Header={stubEl}
+      Title={ModalTitle}
       Footer={stubEl}
       Body={stubEl}
       CloseButton={stubEl}

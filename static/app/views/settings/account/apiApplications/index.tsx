@@ -6,7 +6,6 @@ import {Button} from '@sentry/scraps/button';
 import {useModal} from '@sentry/scraps/modal';
 import {type ModalRenderProps} from '@sentry/scraps/modal';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';
@@ -68,10 +67,11 @@ export default function ApiApplications() {
   };
 
   const handleCreateApplication = () => {
-    openModal(({Body, Header, Footer, closeModal}) => (
+    openModal(({Body, Header, Title, Footer, closeModal}) => (
       <CreateApplicationModal
         Body={Body}
         Header={Header}
+        Title={Title}
         Footer={Footer}
         closeModal={closeModal}
         onSubmit={(isPublic: boolean) => {
@@ -142,12 +142,14 @@ interface CreateApplicationModalProps {
   Body: ModalRenderProps['Body'];
   Footer: ModalRenderProps['Footer'];
   Header: ModalRenderProps['Header'];
+  Title: ModalRenderProps['Title'];
   closeModal: ModalRenderProps['closeModal'];
   onSubmit: (isPublic: boolean) => void;
 }
 
 function CreateApplicationModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -163,7 +165,7 @@ function CreateApplicationModal({
       }}
     >
       <Header closeButton>
-        <Heading as="h4">{t('Create New Application')}</Heading>
+        <Title>{t('Create New Application')}</Title>
       </Header>
       <Body>
         <p>

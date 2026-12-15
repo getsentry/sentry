@@ -3,6 +3,7 @@ import {
   makeClosableHeader,
   ModalBody,
   ModalFooter,
+  ModalTitle,
 } from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
@@ -40,6 +41,7 @@ export function CommandPaletteDemo() {
         Body={ModalBody}
         Footer={ModalFooter}
         Header={makeClosableHeader(() => {})}
+        Title={ModalTitle}
         CloseButton={makeCloseButton(() => {})}
         closeModal={() => {}}
       />

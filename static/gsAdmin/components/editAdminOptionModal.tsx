@@ -2,7 +2,6 @@ import {Fragment, useMemo} from 'react';
 
 import {Alert} from '@sentry/scraps/alert';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {BooleanField} from 'sentry/components/forms/fields/booleanField';
 import {RangeField} from 'sentry/components/forms/fields/rangeField';
@@ -18,6 +17,7 @@ interface EditAdminOptionModalProps extends ModalRenderProps {
 export function EditAdminOptionModal({
   Body,
   Header,
+  Title,
   option,
   allOptions,
 }: EditAdminOptionModalProps) {
@@ -33,7 +33,7 @@ export function EditAdminOptionModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">Edit Option {option.groupingInfo ? 'Group' : null}</Heading>
+        <Title>Edit Option {option.groupingInfo ? 'Group' : null}</Title>
       </Header>
       <Body>
         <Alert.Container>

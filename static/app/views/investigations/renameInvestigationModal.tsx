@@ -4,7 +4,6 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
@@ -63,6 +62,7 @@ interface RenameInvestigationModalProps extends ModalRenderProps {
 
 function RenameInvestigationModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -102,7 +102,7 @@ function RenameInvestigationModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">{t('Rename investigation')}</Heading>
+        <Title>{t('Rename investigation')}</Title>
       </Header>
 
       <Body>

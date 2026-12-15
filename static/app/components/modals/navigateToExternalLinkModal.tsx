@@ -3,20 +3,25 @@ import styled from '@emotion/styled';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
 
 type Props = ModalRenderProps & {linkText: string};
 
-export function NavigateToExternalLinkModal({Body, closeModal, Header, linkText}: Props) {
+export function NavigateToExternalLinkModal({
+  Body,
+  closeModal,
+  Header,
+  Title,
+  linkText,
+}: Props) {
   const handleClose = () => closeModal();
 
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Heads up')}</Heading>
+        <Title>{t('Heads up')}</Title>
       </Header>
       <Body>
         <p data-test-id="external-link-warning">

@@ -6,7 +6,6 @@ import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
 import type {ModalOptions, ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 export type ConfirmMessageRenderProps = {
@@ -236,6 +235,7 @@ type ModalProps = ModalRenderProps &
 
 function ConfirmModal({
   Header,
+  Title,
   Body,
   Footer,
   priority,
@@ -313,9 +313,7 @@ function ConfirmModal({
   return (
     <Fragment>
       {header && (
-        <Header>
-          {typeof header === 'string' ? <Heading as="h4">{header}</Heading> : header}
-        </Header>
+        <Header>{typeof header === 'string' ? <Title>{header}</Title> : header}</Header>
       )}
       <Body>
         {isError && (

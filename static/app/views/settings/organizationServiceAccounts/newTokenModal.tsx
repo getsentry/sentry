@@ -4,7 +4,7 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {TextCopyInput} from 'sentry/components/textCopyInput';
 import {t} from 'sentry/locale';
@@ -17,6 +17,7 @@ import type {NewServiceAccountToken} from './types';
  */
 export function NewTokenModal({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -25,7 +26,7 @@ export function NewTokenModal({
   return (
     <Fragment>
       <Header>
-        <Heading as="h4">{t('Token created')}</Heading>
+        <Title>{t('Token created')}</Title>
       </Header>
       <Body>
         <Stack gap="xl">

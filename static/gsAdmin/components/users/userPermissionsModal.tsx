@@ -25,6 +25,7 @@ const userPermissionsSchema = z.object({
 export function UserPermissionsModal({
   Body,
   Header,
+  Title,
   Footer,
   user,
   onSubmit,
@@ -145,7 +146,7 @@ export function UserPermissionsModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">Edit Permissions</Heading>
+        <Title>Edit Permissions</Title>
       </Header>
       <Body>
         <Stack gap="lg">

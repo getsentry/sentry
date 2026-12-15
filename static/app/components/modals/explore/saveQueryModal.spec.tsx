@@ -2,6 +2,7 @@ import {initializeOrg} from 'sentry-test/initializeOrg';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {ModalTitle} from '@sentry/scraps/modal';
 
 import {TraceItemDataset} from 'sentry/types/traceItem';
 
@@ -21,6 +22,7 @@ describe('SaveQueryModal', () => {
     render(
       <SaveQueryModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -43,6 +45,7 @@ describe('SaveQueryModal', () => {
     render(
       <SaveQueryModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -72,6 +75,7 @@ describe('SaveQueryModal', () => {
     render(
       <SaveQueryModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -93,6 +97,7 @@ describe('SaveQueryModal', () => {
     render(
       <SaveQueryModal
         Header={stubEl}
+        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}

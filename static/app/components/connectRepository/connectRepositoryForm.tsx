@@ -50,6 +50,7 @@ export type ConnectFormProps = ModalRenderProps & {project: Project};
 
 export function ConnectRepositoryForm({
   Header,
+  Title,
   Body,
   Footer,
   closeModal,
@@ -180,6 +181,7 @@ export function ConnectRepositoryForm({
           return (
             <ConnectionModalFrame
               Header={Header}
+              Title={Title}
               Body={Body}
               Footer={Footer}
               closeModal={closeModal}

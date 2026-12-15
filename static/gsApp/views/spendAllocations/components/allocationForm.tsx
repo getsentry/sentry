@@ -8,7 +8,7 @@ import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Table} from '@sentry/scraps/table';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -50,6 +50,7 @@ type AllocationFormProps = {
 export function AllocationForm({
   Footer,
   Header,
+  Title,
   closeModal,
   fetchSpendAllocations,
   initializedData,
@@ -223,7 +224,7 @@ export function AllocationForm({
     <div data-test-id="spend-allocation-form">
       <Header>
         <Flex justify="between">
-          <Heading as="h4">
+          <Title>
             {tct('Allocate [category] by [displayType]', {
               category: getPlanCategoryName({
                 plan: subscription.planDetails,
@@ -232,7 +233,7 @@ export function AllocationForm({
               }),
               displayType: showPrice ? t('Spend') : t('Volume'),
             })}
-          </Heading>
+          </Title>
           <Tooltip
             title={
               <div>

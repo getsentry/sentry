@@ -2,6 +2,8 @@ import type {PropsWithChildren} from 'react';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
+import {ModalTitle} from '@sentry/scraps/modal';
+
 import {EmailVerificationModal} from './emailVerificationModal';
 
 describe('Email Verification Modal', () => {
@@ -12,6 +14,7 @@ describe('Email Verification Modal', () => {
       <EmailVerificationModal
         Body={((p: PropsWithChildren) => p.children) as any}
         Header={((p: PropsWithChildren) => p.children) as any}
+        Title={ModalTitle}
       />
     );
     const message = screen.getByText(
@@ -36,6 +39,7 @@ describe('Email Verification Modal', () => {
       <EmailVerificationModal
         Body={((p: any) => p.children) as any}
         Header={((p: any) => p.children) as any}
+        Title={ModalTitle}
         actionMessage={actionMessage}
       />
     );

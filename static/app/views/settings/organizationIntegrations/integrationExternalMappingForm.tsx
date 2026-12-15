@@ -11,7 +11,6 @@ import {
 } from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t, tct} from 'sentry/locale';
@@ -223,6 +222,7 @@ function ModalMappingForm({
   Body,
   Footer,
   Header,
+  Title,
   closeModal,
   defaultOptions,
   getBaseFormEndpoint,
@@ -294,9 +294,9 @@ function ModalMappingForm({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h4">
+        <Title>
           {tct('Configure External [type] Mapping', {type: capitalize(type)})}
-        </Heading>
+        </Title>
       </Header>
       <Body>
         <Stack gap="xl">

@@ -188,7 +188,7 @@ export function LaunchpadAdminPage() {
       .filter(Boolean);
 
     openAdminConfirmModal({
-      header: <Heading as="h4">Rerun Analyses</Heading>,
+      header: 'Rerun Analyses',
       modalSpecificContent: (
         <Stack gap="md">
           <Text as="p" bold>
