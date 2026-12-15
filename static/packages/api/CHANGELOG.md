@@ -1,3 +1,9 @@
+## 3.38.0
+
+### Bug Fixes 🐛
+
+- (inbox) Split up 'PR ready' inbox event type into user and team event types by @malwilley in [#134585](https://github.com/getsentry/sentry/pull/134585)
+
 ## 3.37.0
 
 ### New Features ✨

@@ -20,11 +20,8 @@ from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.types.activity import ActivityType
 
-WORKER_FLAGS = [
-    "organizations:resumable-issue-merge",
-    "organizations:resumable-issue-unmerge",
-]
-FLAGS = [*WORKER_FLAGS, "organizations:issue-merge-conflict-checks"]
+WORKER_FLAG = "organizations:resumable-issue-operations"
+FLAGS = [WORKER_FLAG, "organizations:issue-merge-conflict-checks"]
 
 
 class MergeConflictChecksTest(APITestCase, SnubaTestCase):
@@ -76,7 +73,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
 
     def test_enabling_conflict_checks_includes_operations_created_while_off(self) -> None:
         url = f"{self.url}?id={self.hashes[0]}"
-        with self.feature(WORKER_FLAGS), patch.object(run_unmerge_operation, "delay") as run:
+        with self.feature(WORKER_FLAG), patch.object(run_unmerge_operation, "delay") as run:
             response = self.client.put(url)
             assert response.status_code == 202
             run.assert_called_once()
@@ -85,7 +82,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             assert self.client.put(url).status_code == 409
             run.assert_not_called()
 
-        with self.feature(WORKER_FLAGS), patch.object(run_unmerge_operation, "delay") as run:
+        with self.feature(WORKER_FLAG), patch.object(run_unmerge_operation, "delay") as run:
             assert self.client.put(url).status_code == 202
             run.assert_called_once()
 
@@ -258,7 +255,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             assert row["latestEvent"]["id"] == event.event_id
             assert row["pendingOperation"] == {"id": str(op.id), "kind": "unmerge"}
 
-        with self.feature(WORKER_FLAGS), self.tasks():
+        with self.feature(WORKER_FLAG), self.tasks():
             run_unmerge_operation(self.project.id, op.id)
             op.refresh_from_db()
             selected.refresh_from_db()

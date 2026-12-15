@@ -1,3 +1,4 @@
+import random
 import threading
 import time
 from collections import Counter
@@ -6,7 +7,7 @@ from dataclasses import replace
 from datetime import datetime
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from arroyo.backends.kafka import KafkaPayload
 from arroyo.processing.strategies.batching import ValuesBatch
@@ -18,6 +19,8 @@ from sentry.outage_detector.classify import SkipReason
 from sentry.outage_detector.collect import (
     MAX_PENDING_AGES,
     MAX_PENDING_KEYS,
+    NO_RESP_LOG_RATE,
+    UNLISTED_SDK_LOG_RATE,
     BatchCounts,
     CollectConfig,
     CountFlusher,
@@ -124,6 +127,18 @@ def test_collect_config() -> None:
             {},
         ),
         (
+            _span({"http.response.status_code": True, "sentry.status_code": "502"}),
+            {(STRIPE_KEY, "1:12:5xx:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span({"http.response.status_code": False, "sentry.status_code": True}),
+            {(STRIPE_KEY, "1:12:no_resp:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
             _span({"sentry.client_sample_rate": 0.1}),
             {(STRIPE_KEY, "1:12:ok:10")},
             {BACKEND_VOLUME},
@@ -218,6 +233,137 @@ def test_count_span_samples_call_age(rate: float, ages: list[tuple[str, Outcome,
     span = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(_span()))
     count_span(counts, replace(CONFIG, age_sample_rate=rate), span, NOW)
     assert counts.ages == ages
+
+
+UNLISTED_SDK_LOG = "outage_detector.collect.sample.unlisted_sdk"
+NO_RESP_LOG = "outage_detector.collect.sample.no_resp"
+UNLISTED_SDK_SPAN = _span({"sentry.sdk.name": "sentry.native.unreal"})
+NO_RESP_SPAN = _span({"http.response.status_code": None})
+
+
+def _sample_logs(
+    caplog: pytest.LogCaptureFixture,
+    *spans: dict[str, object],
+    random_value: float = 0.0,
+    now: float = NOW,
+) -> list[dict[str, object]]:
+    """Count the spans with a fixed random draw, and return what each sample log holds."""
+    caplog.clear()
+    with (
+        caplog.at_level("INFO", logger=collect.logger.name),
+        mock.patch.object(random, "random", return_value=random_value),
+    ):
+        for span in spans:
+            decoded = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(span))
+            count_span(BatchCounts(), CONFIG, decoded, now)
+    return [vars(r) for r in caplog.records if r.message in (UNLISTED_SDK_LOG, NO_RESP_LOG)]
+
+
+@pytest.mark.parametrize(
+    "attributes,expected",
+    [
+        (
+            {"sentry.sdk.name": "sentry.native.unreal"},
+            {"reason": "unlisted_sdk_no_platform", "sdk_name": "sentry.native.unreal"},
+        ),
+        (
+            {"sentry.sdk.name": "x" * 200},
+            {"reason": "unlisted_sdk_no_platform", "sdk_name": "x" * 64},
+        ),
+        ({"sentry.sdk.name": None}, {"reason": "no_sdk_or_platform", "sdk_name": None}),
+    ],
+)
+def test_count_span_logs_a_sample_of_unlisted_sdks(
+    caplog: pytest.LogCaptureFixture,
+    attributes: dict[str, object],
+    expected: dict[str, object],
+) -> None:
+    (log,) = _sample_logs(caplog, _span(attributes))
+    assert log["message"] == UNLISTED_SDK_LOG
+    expected = {**expected, "platform": None, "organization_id": 1, "project_id": 12}
+    assert {name: log[name] for name in expected} == expected
+
+
+@pytest.mark.parametrize(
+    "attributes,expected",
+    [
+        (
+            {"http.response.status_code": None},
+            {"http_response_status_code": None, "sentry_status_code": None},
+        ),
+        (
+            {"http.response.status_code": 0},
+            {"http_response_status_code": "0", "sentry_status_code": None},
+        ),
+        (
+            {"http.response.status_code": None, "sentry.status_code": "timeout" * 20},
+            {"http_response_status_code": None, "sentry_status_code": ("'" + "timeout" * 20)[:64]},
+        ),
+    ],
+)
+def test_count_span_logs_a_sample_of_no_resp_calls(
+    caplog: pytest.LogCaptureFixture,
+    attributes: dict[str, object],
+    expected: dict[str, object],
+) -> None:
+    url = "https://s3.eu-central-1.amazonaws.com/bucket/key"
+    (log,) = _sample_logs(
+        caplog,
+        _span(
+            {
+                **attributes,
+                "url.full": url,
+                "sentry.platform": "python",
+                "sentry.origin": "auto.http.httpx",
+            }
+        ),
+    )
+    assert log["message"] == NO_RESP_LOG
+    expected = {
+        **expected,
+        "sdk_name": "sentry.python.django",
+        "platform": "python",
+        "origin": "auto.http.httpx",
+        "client_class": "backend",
+        "dependency": "aws/s3/eu-central-1",
+        "span_status": "ok",
+        "duration_ms": 1000,
+        "organization_id": 1,
+        "project_id": 12,
+        "trace_id": "b" * 32,
+        "span_id": "a" * 16,
+    }
+    assert {name: log[name] for name in expected} == expected
+
+
+def test_count_span_logs_nothing_when_not_sampled(caplog: pytest.LogCaptureFixture) -> None:
+    assert _sample_logs(caplog, UNLISTED_SDK_SPAN, random_value=UNLISTED_SDK_LOG_RATE) == []
+    assert _sample_logs(caplog, NO_RESP_SPAN, random_value=NO_RESP_LOG_RATE) == []
+    # Other spans never log, whatever the draw.
+    other = [_span(), _span({"url.full": "https://example.com/"}), _span({"url.full": None})]
+    assert _sample_logs(caplog, *other) == []
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        {
+            "sentry.sdk.name": "sentry.native.unreal",
+            "url.full": "https://secret.example.com/secret",
+        },
+        {
+            "http.response.status_code": None,
+            "url.full": "https://secret.s3.eu-central-1.amazonaws.com/secret?token=secret",
+        },
+    ],
+)
+def test_sample_logs_leave_out_the_url_and_span_name(
+    caplog: pytest.LogCaptureFixture, attributes: dict[str, object]
+) -> None:
+    span = _span({**attributes, "sentry.description": "GET secret"})
+    (log,) = _sample_logs(caplog, {**span, "name": "GET secret"})
+    assert "secret" not in repr(log)
+    assert "amazonaws" not in repr(log)
 
 
 def test_merge_drops_whole_batches_when_full() -> None:
@@ -586,6 +732,25 @@ def test_process_batch_falls_back_when_our_attributes_are_invalid(
     assert client.get(f"outage-detector:30:backend:_volume:{bucket}") == (
         "1" if collect_on else None
     )
+
+
+@pytest.mark.parametrize("status_code", [True, False])
+def test_process_batch_counts_spans_with_a_bool_status_code(
+    status_code: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    end = _recent_end()
+    buffer, _ = _run_batch(
+        _span({"http.response.status_code": status_code}, end=end),
+        _span({"http.response.status_code": status_code, "sentry.status_code": 503}, end=end),
+    )
+    assert len(buffer.spans) == 2
+    assert "outage_detector.collect.decode_fallback" not in caplog.messages
+
+    bucket = int(end) // 30 * 30
+    stored = redis.redis_clusters.get("default").hgetall(
+        f"outage-detector:30:backend:stripe:{bucket}"
+    )
+    assert stored == {"1:12:no_resp:1": "1", "1:12:5xx:1": "1"}
 
 
 def test_process_batch_skips_killswitched_spans() -> None:
