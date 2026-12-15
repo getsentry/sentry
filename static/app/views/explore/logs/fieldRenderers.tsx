@@ -428,7 +428,7 @@ function TraceIDRenderer(props: LogFieldRendererProps) {
 /**
  * Links (opens) the span in the trace waterfall
  */
-export function SpanIDRenderer(props: LogFieldRendererProps) {
+function SpanIDRenderer(props: LogFieldRendererProps) {
   const spanId = props.item.value;
   const traceId = adjustLogTraceID(
     (props.extra.attributes?.[OurLogKnownFieldKey.TRACE_ID] as string) ?? ''
@@ -690,18 +690,9 @@ function TimeStampRenderer(props: LogFieldRendererProps) {
   return <TimestampRenderer {...props} />;
 }
 
-/**
- * Renderers are called as plain functions, so one that uses hooks has to return an
- * element. Otherwise its hooks belong to the calling component, where the React
- * Compiler reuses the previous result even after their state has changed.
- */
-function renderCodePath(props: LogFieldRendererProps) {
-  return <CodePathRenderer {...props} />;
-}
-
-export const LogAttributesRendererMap: Record<
+const logAttributeRenderers: Record<
   OurLogFieldKey,
-  (props: LogFieldRendererProps) => React.ReactNode
+  React.ComponentType<LogFieldRendererProps>
 > = {
   [OurLogKnownFieldKey.TIMESTAMP]: TimeStampRenderer,
   [OurLogKnownFieldKey.INTERNAL_ONLY_INGESTED_AT]: InternalIngestedAtRenderer,
@@ -709,13 +700,28 @@ export const LogAttributesRendererMap: Record<
   [OurLogKnownFieldKey.MESSAGE]: LogBodyRenderer,
   [OurLogKnownFieldKey.TRACE_ID]: TraceIDRenderer,
   [OurLogKnownFieldKey.SPAN_ID]: SpanIDRenderer,
-  [OurLogKnownFieldKey.CODE_FILE_PATH]: renderCodePath,
+  [OurLogKnownFieldKey.CODE_FILE_PATH]: CodePathRenderer,
   [OurLogKnownFieldKey.RELEASE]: ReleaseRenderer,
   [OurLogKnownFieldKey.TEMPLATE]: LogTemplateRenderer,
   [OurLogKnownFieldKey.PROJECT]: ProjectRenderer,
   [OurLogKnownFieldKey.PAYLOAD_SIZE]: BasicDiscoverRenderer,
   [OurLogKnownFieldKey.REPLAY_ID]: ReplayIDRenderer,
 };
+
+/**
+ * Callers use these as plain functions while they render, so each one returns an element
+ * instead of exposing its component. If a component were called directly, its hooks would
+ * belong to the caller, and the React Compiler could skip the call after their state changed.
+ */
+export const LogAttributesRendererMap: Record<
+  OurLogFieldKey,
+  (props: LogFieldRendererProps) => React.ReactElement
+> = Object.fromEntries(
+  Object.entries(logAttributeRenderers).map(([fieldKey, Renderer]) => [
+    fieldKey,
+    (props: LogFieldRendererProps) => <Renderer {...props} />,
+  ])
+);
 
 const fullFieldToExistingField: Record<OurLogFieldKey, string> = {
   [OurLogKnownFieldKey.TRACE_ID]: 'trace',

@@ -16,11 +16,12 @@ import * as qs from 'sentry/utils/url/qs';
 import type {AttributesFieldRendererProps} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
 
 import type {RendererExtra} from './fieldRenderers';
-import {LogAttributesRendererMap, SpanIDRenderer} from './fieldRenderers';
+import {LogAttributesRendererMap} from './fieldRenderers';
 import {OurLogKnownFieldKey, type LogRowItem} from './types';
 
 const TimestampRenderer = LogAttributesRendererMap[OurLogKnownFieldKey.TIMESTAMP];
 const TraceIDRenderer = LogAttributesRendererMap[OurLogKnownFieldKey.TRACE_ID];
+const SpanIDRenderer = LogAttributesRendererMap[OurLogKnownFieldKey.SPAN_ID];
 
 type LogFieldRendererProps = AttributesFieldRendererProps<RendererExtra>;
 
