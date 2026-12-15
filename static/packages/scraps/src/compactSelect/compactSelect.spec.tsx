@@ -778,6 +778,33 @@ describe('CompactSelect', () => {
         }
       });
 
+      it('keeps search focused and shows the full list when options load after opening', async () => {
+        const options = [
+          {value: 'a', label: 'Apple'},
+          {value: 'b', label: 'Banana'},
+        ];
+        const props = {
+          search: true,
+          virtualizeThreshold: 1,
+          value: undefined,
+          onChange: jest.fn(),
+        };
+        const {rerender} = render(
+          <CompactSelect {...props} options={options.slice(0, 1)} />,
+          {wrapper: ThemeWrapper}
+        );
+
+        await userEvent.click(screen.getByRole('button'));
+        const search = screen.getByRole('searchbox');
+        await waitFor(() => expect(search).toHaveFocus());
+
+        rerender(<CompactSelect {...props} options={options} />);
+
+        expect(search).toHaveFocus();
+        expect(screen.getByRole('option', {name: 'Apple'})).toBeInTheDocument();
+        expect(screen.getByRole('option', {name: 'Banana'})).toBeInTheDocument();
+      });
+
       it('renders only the options near the viewport inside their section', async () => {
         render(
           <CompactSelect

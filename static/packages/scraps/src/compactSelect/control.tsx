@@ -1,4 +1,12 @@
-import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import * as React from 'react';
 import {createPortal} from 'react-dom';
 import isPropValid from '@emotion/is-prop-valid';
@@ -210,12 +218,12 @@ export function Control<Value extends SelectKey>({
   loading = false,
   mode = 'list',
   children,
-  menuRef,
+  onMeasureMenuWidth,
   ...wrapperProps
 }: ControlProps & {
   isOptionDisabled?: (option: SelectOptionWithKey<Value>) => boolean;
   items?: Array<SelectOptionOrSectionWithKey<Value>>;
-  menuRef?: React.Ref<HTMLDivElement>;
+  onMeasureMenuWidth?: (width: number) => void;
   value?: Value | Value[] | undefined;
 }) {
   const {t} = useTranslation();
@@ -424,6 +432,13 @@ export function Control<Value extends SelectKey>({
    * constant width while the user types into the search box.
    */
   const [menuFullWidth, setMenuFullWidth] = useState<number>();
+  const menuRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (overlayIsOpen && onMeasureMenuWidth && menuRef.current) {
+      onMeasureMenuWidth(menuFullWidth ?? menuRef.current.offsetWidth + 1);
+    }
+  }, [overlayIsOpen, onMeasureMenuWidth, menuFullWidth]);
+
   const [tooltipContainer, setTooltipContainer] = useState<HTMLDivElement | null>(null);
   // When search box is focused, read the menu's width and lock it at that value to
   // prevent visual jumps during search
