@@ -9,6 +9,7 @@ export function MemberFixture(params: Partial<Member> = {}): Member {
     name: 'Sentry 1 Name',
     orgRole: 'member',
     teamRoles: [],
+    role: 'member',
     roleName: 'Member',
     pending: false,
     expired: false,
@@ -17,6 +18,7 @@ export function MemberFixture(params: Partial<Member> = {}): Member {
     isOnlyOwner: false,
     orgRoleList: [],
     projects: [],
+    roles: [],
     teamRoleList: [],
     teams: [],
     flags: {

@@ -167,7 +167,15 @@ export interface Member {
   orgRoleList: OrgRole[];
   pending: boolean | undefined;
   projects: string[];
+  /**
+   * @deprecated use orgRole
+   */
+  role: OrgRole['id'];
   roleName: string;
+  /**
+   * @deprecated use orgRoleList
+   */
+  roles: OrgRole[];
   teamRoleList: TeamRole[];
 
   // TODO: Move to global store

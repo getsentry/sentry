@@ -56,6 +56,7 @@ describe('InviteRequestRow', () => {
     inviterName: UserFixture().name,
     inviteStatus: 'requested_to_be_invited',
     orgRole: 'member',
+    role: 'member',
     teams: ['myteam'],
   });
 
@@ -63,6 +64,7 @@ describe('InviteRequestRow', () => {
     user: null,
     inviteStatus: 'requested_to_join',
     orgRole: 'member',
+    role: 'member',
     teams: ['myteam'],
   });
 
@@ -184,6 +186,7 @@ describe('InviteRequestRow', () => {
       inviterName: UserFixture().name,
       inviteStatus: 'requested_to_be_invited',
       orgRole: 'admin',
+      role: 'admin',
       teams: ['myteam'],
     });
 
@@ -231,6 +234,7 @@ describe('InviteRequestRow', () => {
       inviterName: UserFixture().name,
       inviteStatus: 'requested_to_be_invited',
       orgRole: 'owner',
+      role: 'owner',
       teams: ['myteam'],
     });
 

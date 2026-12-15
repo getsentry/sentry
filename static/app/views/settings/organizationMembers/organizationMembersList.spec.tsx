@@ -385,6 +385,7 @@ describe('OrganizationMembersList', () => {
       inviteStatus: 'requested_to_be_invited',
       inviterName: UserFixture().name,
       orgRole: 'member',
+      role: 'member',
       teams: [],
     });
     const joinRequest = MemberFixture({
@@ -393,6 +394,7 @@ describe('OrganizationMembersList', () => {
       email: 'test@gmail.com',
       inviteStatus: 'requested_to_join',
       orgRole: 'member',
+      role: 'member',
       teams: [],
     });
 

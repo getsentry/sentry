@@ -76,7 +76,12 @@ export default Storybook.story('IdBadge', story => {
       orgRoleList: [],
       pending: false,
       projects: [],
+      role: '',
       roleName: 'Member',
+      /**
+       * @deprecated use orgRoleList
+       */
+      roles: [],
       teamRoleList: [],
       teamRoles: [],
       teams: [],
