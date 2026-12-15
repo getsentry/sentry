@@ -733,7 +733,7 @@ describe('searchSyntax/parser', () => {
 
     it('does not run validateRegexPattern on a pattern that is too long', () => {
       const validateRegexPattern = jest.fn(() => 'missing closing )');
-      const filter = parseRegexFilter(`message://${'a'.repeat(65)}//`, {
+      const filter = parseRegexFilter(`message://${'a'.repeat(257)}//`, {
         validateRegexPattern,
       });
 

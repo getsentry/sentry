@@ -1,7 +1,7 @@
 import {loadRegexPatternValidator} from './regexPatternValidator';
 
 describe('loadRegexPatternValidator', () => {
-  it('returns null when RE2 can compile the pattern', async () => {
+  it('returns null when RE2 can parse the pattern', async () => {
     const invalidReason = await loadRegexPatternValidator();
 
     expect(['^a.*b', '\\pL+', 'GET (api) v2', '[0-9]{1,2}'].map(invalidReason)).toEqual([
@@ -12,7 +12,7 @@ describe('loadRegexPatternValidator', () => {
     ]);
   });
 
-  it('returns the RE2 reason for patterns it cannot compile, including ones native JS accepts', async () => {
+  it('returns the RE2 reason for patterns it cannot parse, including ones native JS accepts', async () => {
     const invalidReason = await loadRegexPatternValidator();
 
     expect(
