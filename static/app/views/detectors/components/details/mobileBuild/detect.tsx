@@ -1,10 +1,10 @@
 import {Fragment} from 'react';
 
+import {Chip} from '@sentry/scraps/chip';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
-import {FilterWrapper} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import {Container} from 'sentry/components/workflowEngine/ui/container';
 import {t} from 'sentry/locale';
 import {
@@ -128,7 +128,7 @@ export function MobileBuildDetectorDetailsDetect({
                   <DescriptionList.Term>{filter.key}</DescriptionList.Term>
                   <DescriptionList.Details>
                     <Flex>
-                      <FilterWrapper>{filter.value}</FilterWrapper>
+                      <Chip size="sm" value={filter.value} />
                     </Flex>
                   </DescriptionList.Details>
                 </Fragment>

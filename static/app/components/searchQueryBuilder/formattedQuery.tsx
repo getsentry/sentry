@@ -201,25 +201,6 @@ function QueryWrapper(props: FlexProps) {
   return <Flex {...props} align="center" wrap="wrap" gap="xs md" />;
 }
 
-export function FilterWrapper(props: FlexProps) {
-  return (
-    <Flex
-      {...props}
-      align="center"
-      gap="xs"
-      background="primary"
-      padding="2xs xs"
-      borderColor="secondary"
-      radius="md"
-      minHeight="24px"
-      height="24px"
-      maxWidth="100%"
-      whiteSpace="nowrap"
-      overflow="hidden"
-    />
-  );
-}
-
 function Paren({children}: {children: React.ReactNode}) {
   return (
     <Text variant="muted">
