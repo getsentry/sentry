@@ -1452,6 +1452,34 @@ describe('SearchQueryBuilder', () => {
       });
     });
 
+    it('removes a middle value when its chip edit is cleared and confirmed', async () => {
+      const mockOnChange = jest.fn();
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          onChange={mockOnChange}
+          initialQuery="browser.name:[Firefox,custom,Chrome]"
+        />
+      );
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Edit value for filter: browser.name'})
+      );
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'Edit value: custom'})
+      );
+
+      await userEvent.clear(screen.getByRole('combobox', {name: 'Edit filter value'}));
+      await userEvent.keyboard('{Enter}');
+
+      await waitFor(() => {
+        expect(mockOnChange).toHaveBeenCalledWith(
+          'browser.name:[Firefox,Chrome]',
+          expect.anything()
+        );
+      });
+    });
+
     it('splits a pasted comma-separated value into chips before committing', async () => {
       render(
         <SearchQueryBuilder {...defaultProps} initialQuery="browser.name:Firefox" />
