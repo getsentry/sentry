@@ -5,6 +5,8 @@ import {
 } from 'sentry/components/events/autofix/types';
 import type {PullRequestFileChangeType} from 'sentry/types/integrations';
 
+import type {RepositoryPullRequestFile} from './types';
+
 interface RawPullRequestFile {
   changeType: PullRequestFileChangeType | null;
   patch: string | null;
@@ -21,6 +23,12 @@ const LINE_TYPE_BY_PREFIX: Record<string, DiffLineType> = {
   ' ': DiffLineType.CONTEXT,
   '+': DiffLineType.ADDED,
   '-': DiffLineType.REMOVED,
+};
+
+const CHANGE_TYPE_BY_STATUS: Record<string, PullRequestFileChangeType> = {
+  added: 'ADDED',
+  removed: 'DELETED',
+  renamed: 'RENAMED',
 };
 
 function toDiffFileType(changeType: PullRequestFileChangeType | null): DiffFileType {
@@ -104,4 +112,16 @@ export function parseFilePatch({
     removed: deletions ?? countLines(DiffLineType.REMOVED),
     hunks,
   };
+}
+
+export function parseRepositoryFilePatch({
+  path,
+  patch,
+  status,
+}: RepositoryPullRequestFile): FilePatch {
+  return parseFilePatch({
+    path,
+    patch,
+    changeType: CHANGE_TYPE_BY_STATUS[status] ?? 'MODIFIED',
+  });
 }

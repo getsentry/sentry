@@ -9,14 +9,17 @@ import {Text} from '@sentry/scraps/text';
 import type {FilePatch} from 'sentry/components/events/autofix/types';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tn} from 'sentry/locale';
-import type {PullRequestFileChangeType} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
 import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 import {FileDiffViewer} from 'sentry/views/seerExplorer/components/fileDiffViewer';
-import {parseFilePatch} from 'sentry/views/seerWorkflows/overview/filePatch';
+import {parseRepositoryFilePatch} from 'sentry/views/seerWorkflows/overview/filePatch';
+import type {
+  RepositoryPullRequestFile,
+  RepositoryPullRequestFilesResponse,
+} from 'sentry/views/seerWorkflows/overview/types';
 
 import {getPullRequestTitle} from './pullRequestTitle';
 
@@ -25,24 +28,6 @@ const INITIAL_FILE_COUNT = 10;
 
 /** Files open by default until together they show this many lines. */
 const MAX_EXPANDED_LINES = 400;
-
-interface RepositoryPullRequestFile {
-  patch: string | null;
-  path: string;
-  previousPath: string | null;
-  status: string;
-}
-
-interface RepositoryPullRequestFilesResponse {
-  files: RepositoryPullRequestFile[];
-  headSha: string | null;
-}
-
-const CHANGE_TYPE_BY_STATUS: Record<string, PullRequestFileChangeType> = {
-  added: 'ADDED',
-  removed: 'DELETED',
-  renamed: 'RENAMED',
-};
 
 interface PullRequestFile {
   defaultExpanded: boolean;
@@ -53,11 +38,7 @@ interface PullRequestFile {
 function toPullRequestFiles(files: RepositoryPullRequestFile[]): PullRequestFile[] {
   let remainingLines = MAX_EXPANDED_LINES;
   return files.map(file => {
-    const patch = parseFilePatch({
-      path: file.path,
-      patch: file.patch,
-      changeType: CHANGE_TYPE_BY_STATUS[file.status] ?? 'MODIFIED',
-    });
+    const patch = parseRepositoryFilePatch(file);
     const lineCount = patch.hunks.reduce((count, hunk) => count + hunk.lines.length, 0);
     const defaultExpanded = lineCount <= remainingLines;
     if (defaultExpanded) {
