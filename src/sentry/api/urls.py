@@ -872,6 +872,7 @@ from .endpoints.organization_artifactbundle_assemble import (
 from .endpoints.organization_attribute_mappings import OrganizationAttributeMappingsEndpoint
 from .endpoints.organization_auth_provider_details import OrganizationAuthProviderDetailsEndpoint
 from .endpoints.organization_auth_providers import OrganizationAuthProvidersEndpoint
+from .endpoints.organization_composer_references import OrganizationComposerReferencesEndpoint
 from .endpoints.organization_events import OrganizationEventsEndpoint
 from .endpoints.organization_events_dropped import OrganizationEventsDroppedEndpoint
 from .endpoints.organization_events_facets import OrganizationEventsFacetsEndpoint
@@ -2262,6 +2263,12 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/group-search-views/starred/order/$",
         OrganizationGroupSearchViewStarredOrderEndpoint.as_view(),
         name="sentry-api-0-organization-group-search-view-starred-order",
+    ),
+    # Composer references
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/composer-references/$",
+        OrganizationComposerReferencesEndpoint.as_view(),
+        name="sentry-api-0-organization-composer-references",
     ),
     # Pinned and saved search
     re_path(
