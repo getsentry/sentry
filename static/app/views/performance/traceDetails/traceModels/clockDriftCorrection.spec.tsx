@@ -727,6 +727,56 @@ describe('clock drift correction', () => {
       expect(childIds()).toEqual(['sibling', 'server-1']);
     });
 
+    it('orders a collapsed summary by corrected times when multiple pageloads prevent a swap', () => {
+      const tree = build(
+        makeEAPTrace([
+          makeSegment('parent', [
+            makeEAPSpan({
+              event_id: 'pageload-1',
+              op: 'pageload',
+              is_transaction: true,
+              start_timestamp: T + 1,
+              end_timestamp: T + 2,
+            }),
+            makeEAPSpan({
+              event_id: 'pageload-2',
+              op: 'pageload',
+              is_transaction: true,
+              start_timestamp: T + 2,
+              end_timestamp: T + 3,
+            }),
+            makeRequest({
+              id: '1',
+              clientStart: 0,
+              clientDuration: 1000,
+              serverStartGap: 5000,
+              serverDuration: 500,
+            }),
+          ]),
+        ])
+      ).build();
+
+      const parent = findSpan(tree, 'segment-parent');
+      const server = findSpan(tree, 'server-1');
+      const firstPageload = findSpan(tree, 'pageload-1');
+      const lastPageload = findSpan(tree, 'pageload-2');
+
+      // Checking whether to swap either pageload reads the parent's summary before correction.
+      // The nested server then moves from 5s to 0.5s, ahead of both pageloads.
+      expect(firstPageload.parent).toBe(parent);
+      expect(lastPageload.parent).toBe(parent);
+      expect(server.space[0]).toBeCloseTo((T + 0.5) * 1e3);
+      expect(tree.list.map(node => node.id)).toEqual([
+        'root',
+        'segment-parent',
+        'server-1',
+        'pageload-1',
+        'pageload-2',
+      ]);
+      expect(TraceTree.IsLastVisibleChild(server)).toBe(false);
+      expect(TraceTree.IsLastVisibleChild(lastPageload)).toBe(true);
+    });
+
     it('corrects a server rendered pageload the same way when toggled later', () => {
       // The server handler renders the page whose pageload continues its trace. The pageload is
       // swapped above the server handler, so it is not a client server pair anymore.

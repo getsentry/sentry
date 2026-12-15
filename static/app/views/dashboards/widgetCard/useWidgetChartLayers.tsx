@@ -133,6 +133,7 @@ export function useWidgetChartLayers({
     showConfidence: enabled && supportsConfidence && isConfidenceLayerOn,
     droppedData,
     annotationCounts: annotations.annotationCounts,
+    isAnnotationsLoading: annotations.isLoading,
     pinnedAnnotations: annotations.pinnedAnnotations,
     onAnnotationClick: annotations.isEnabled ? onAnnotationClick : undefined,
     layerControl,
