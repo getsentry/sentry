@@ -6,7 +6,7 @@ import {Alert} from '@sentry/scraps/alert';
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {useSeerSupportedProviderIds} from 'sentry/components/events/autofix/utils';
@@ -210,7 +210,7 @@ function ConnectScmModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Text size="lg">{t('Connect source control')}</Text>
+        <Heading as="h4">{t('Connect source control')}</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -319,7 +319,7 @@ function ReposStep({
   return (
     <Fragment>
       <Header closeButton>
-        <Text size="lg">{t('Connect source control')}</Text>
+        <Heading as="h4">{t('Connect source control')}</Heading>
       </Header>
       <Body>
         <Stack gap="lg">

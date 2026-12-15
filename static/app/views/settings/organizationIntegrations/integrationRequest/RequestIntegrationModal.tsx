@@ -77,9 +77,7 @@ export function RequestIntegrationModal({
   return (
     <form.AppForm form={form}>
       <Header>
-        <Heading as="h4" size="xl">
-          {t('Request %s Installation', name)}
-        </Heading>
+        <Heading as="h4">{t('Request %s Installation', name)}</Heading>
         <CloseButton />
       </Header>
       <Body>

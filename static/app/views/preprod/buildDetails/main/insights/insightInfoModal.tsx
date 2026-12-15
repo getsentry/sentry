@@ -12,9 +12,7 @@ export function InsightInfoModal({Header, Body, title, children}: Props) {
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h3" size="xl">
-          {title}
-        </Heading>
+        <Heading as="h4">{title}</Heading>
       </Header>
       <Body>{children}</Body>
     </Fragment>

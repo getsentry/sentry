@@ -234,7 +234,6 @@ function TraceViewImplInner({traceSlug}: {traceSlug: string}) {
               traceSlug={traceSlug}
               traceEventView={traceEventView}
               organization={organization}
-              hideIfNoData={false}
             />
           </Fragment>
         ) : currentTab === TraceLayoutTabKeys.PROFILES ? (

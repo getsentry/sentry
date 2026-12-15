@@ -5,12 +5,14 @@ import type {SVGIconProps} from '@sentry/icons/svgIcon';
 
 import {t} from 'sentry/locale';
 
-import type {
-  InboxEventType,
-  InboxFilters,
-  InboxRecipient,
-  InboxSubjectType,
+import {
+  DEFAULT_INBOX_RECIPIENT,
+  INBOX_EVENT_TYPES,
+  INBOX_SUBJECT_TYPES,
+  type InboxEventType,
+  type InboxSubjectType,
 } from './types';
+import type {InboxFilters} from './useInboxFilters';
 
 interface InboxSubjectConfig {
   icon: ComponentType<SVGIconProps>;
@@ -22,39 +24,23 @@ export const INBOX_SUBJECT_CONFIG: Record<InboxSubjectType, InboxSubjectConfig> 
   notebook: {icon: IconSeer, label: t('Investigation')},
 };
 
-export const INBOX_EVENT_GROUP_LABELS = {
-  assignedOrAdded: t('Assigned or added'),
-  mentioned: t('Mentioned'),
-  completed: t('Completed'),
-  prReady: t('PR ready'),
-};
-
-interface InboxEventTypeConfig {
-  filterGroup: keyof typeof INBOX_EVENT_GROUP_LABELS;
-  subjectType: InboxSubjectType;
-}
-
-export const INBOX_EVENT_TYPE_CONFIG: Record<InboxEventType, InboxEventTypeConfig> = {
-  'issue.user_assigned': {subjectType: 'issue', filterGroup: 'assignedOrAdded'},
-  'issue.team_assigned': {subjectType: 'issue', filterGroup: 'assignedOrAdded'},
-  'issue.user_mentioned': {subjectType: 'issue', filterGroup: 'mentioned'},
-  'issue.team_mentioned': {subjectType: 'issue', filterGroup: 'mentioned'},
-  'issue.pr_ready_for_review': {subjectType: 'issue', filterGroup: 'prReady'},
-  'notebook.completed': {subjectType: 'notebook', filterGroup: 'completed'},
-  'notebook.user_mentioned': {subjectType: 'notebook', filterGroup: 'mentioned'},
-  'notebook.team_mentioned': {subjectType: 'notebook', filterGroup: 'mentioned'},
-  'notebook.participant_added': {subjectType: 'notebook', filterGroup: 'assignedOrAdded'},
-};
-
-export const INBOX_RECIPIENT_LABELS: Record<InboxRecipient, string> = {
-  team: t('Team'),
-  user: t('User'),
-};
+export const INBOX_EVENT_GROUP = {
+  'issue.user_assigned': 'assignedOrAdded',
+  'issue.team_assigned': 'assignedOrAdded',
+  'issue.user_mentioned': 'mentioned',
+  'issue.team_mentioned': 'mentioned',
+  'issue.pr_ready_for_review': 'prReady',
+  'notebook.completed': 'completed',
+  'notebook.user_mentioned': 'mentioned',
+  'notebook.team_mentioned': 'mentioned',
+  'notebook.participant_added': 'assignedOrAdded',
+} as const satisfies Record<InboxEventType, string>;
 
 export function hasInboxFilters(filters: InboxFilters) {
   return (
-    filters.subjectType.length > 0 ||
-    filters.eventType.length > 0 ||
-    filters.recipient.length > 0
+    filters.subjectType.length !== INBOX_SUBJECT_TYPES.length ||
+    filters.eventType.length !== INBOX_EVENT_TYPES.length ||
+    filters.recipient !== DEFAULT_INBOX_RECIPIENT ||
+    filters.status === 'unread'
   );
 }

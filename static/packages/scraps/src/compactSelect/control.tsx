@@ -1,5 +1,6 @@
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import * as React from 'react';
+import {createPortal} from 'react-dom';
 import isPropValid from '@emotion/is-prop-valid';
 import {useTheme, css} from '@emotion/react';
 import styled from '@emotion/styled';
@@ -21,6 +22,8 @@ import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation';
 import type {UseOverlayProps} from '@sentry/scraps/useOverlay';
 import {useOverlay} from '@sentry/scraps/useOverlay';
+
+import {ThemeScopePortalContents} from '../theme/themeScope';
 
 import type {SingleListProps} from './list';
 import type {
@@ -156,6 +159,12 @@ export interface ControlProps
    */
   trigger?: (props: TriggerProps, isOpen: boolean) => React.ReactNode;
   triggerId?: string;
+  /**
+   * Whether to render the menu inside a React portal on `document.body` (false by
+   * default). Enable it when an ancestor clips the menu or stacks above it, such as
+   * a scrolling container or an element with its own `z-index`.
+   */
+  usePortal?: boolean;
 }
 
 /**
@@ -188,6 +197,7 @@ export function Control<Value extends SelectKey>({
   menuBody,
   menuFooter,
   onOpenChange,
+  usePortal = false,
   items = [],
   isOptionDisabled,
   value,
@@ -505,6 +515,102 @@ export function Control<Value extends SelectKey>({
     overlayTriggerProps
   );
 
+  const menu = (
+    <StyledPositionWrapper
+      visible={overlayIsOpen}
+      zIndex={theme.zIndex?.dropdown}
+      {...overlayProps}
+      onFocusCapture={() => {
+        pendingAutoFocus.current = false;
+      }}
+    >
+      {overlayIsOpen && (
+        <FocusScope contain>
+          <TooltipContext value={{container: tooltipContainer}}>
+            <StyledOverlay
+              ref={menuRef}
+              width={menuWidth ?? menuFullWidth}
+              height={menuHeight}
+              minWidth={menuMinWidth ?? overlayProps.style?.minWidth}
+              maxWidth={
+                overlayProps.style?.maxWidth
+                  ? `calc(${withUnits(overlayProps.style.maxWidth)} * 0.9)`
+                  : undefined
+              }
+              maxHeight={overlayProps.style?.maxHeight}
+              maxHeightProp={maxMenuHeight}
+              data-menu-has-header={hasHeader}
+              data-menu-has-search={searchEnabled}
+              data-menu-has-footer={!!menuFooter}
+            >
+              {hasHeader && (
+                <Header
+                  borderBottomColor={searchEnabled ? 'none' : 'secondary'}
+                  padding={searchEnabled ? 'xs lg 0 lg' : 'xs lg'}
+                >
+                  {/* The clear button's height, so the header doesn't resize
+                    when it appears or disappears */}
+                  <Flex align="center" justify="between" gap="xl" minHeight="24px">
+                    {menuTitle && <Title>{menuTitle}</Title>}
+                    <Flex align="center" gap="xs" marginLeft="auto">
+                      {loading && <StyledSpinner size={12} />}
+                      {typeof menuHeaderTrailingItems === 'function'
+                        ? menuHeaderTrailingItems({closeOverlay: overlayState.close})
+                        : menuHeaderTrailingItems}
+                      {showClearButton && (
+                        <ClearButton
+                          onClick={() => onClear?.({overlayState})}
+                          size="zero"
+                          variant="transparent"
+                          aria-hidden={!hasSelection}
+                          disabled={!hasSelection}
+                        >
+                          {t('Clear')}
+                        </ClearButton>
+                      )}
+                    </Flex>
+                  </Flex>
+                </Header>
+              )}
+              {searchEnabled && (
+                <Container borderBottomColor="secondary">
+                  <Search
+                    ref={searchRef}
+                    placeholder={normalizedSearch?.placeholder ?? 'Search…'}
+                    value={searchInputValue}
+                    onFocus={onSearchFocus}
+                    onBlur={onSearchBlur}
+                    onChange={e => updateSearch(e.target.value)}
+                    {...searchKeyboardProps}
+                  />
+                </Container>
+              )}
+              {typeof menuBody === 'function'
+                ? menuBody({closeOverlay: overlayState.close})
+                : menuBody}
+              {!hideOptions && <Stack minHeight="0">{children}</Stack>}
+              {menuFooter && (
+                <Footer>
+                  {/* Block wrapper so footer content spans the full width, as
+                    Footer is a row flex container that shrinks its children */}
+                  <Container width="100%">
+                    {typeof menuFooter === 'function'
+                      ? menuFooter({
+                          closeOverlay: overlayState.close,
+                          resetSearch: () => updateSearch(''),
+                        })
+                      : menuFooter}
+                  </Container>
+                </Footer>
+              )}
+            </StyledOverlay>
+          </TooltipContext>
+          <Container display="contents" ref={setTooltipContainer} />
+        </FocusScope>
+      )}
+    </StyledPositionWrapper>
+  );
+
   return (
     <ControlContext value={contextValue}>
       {/* A flex wrapper hugs the trigger. As a block, it would put the inline
@@ -517,99 +623,12 @@ export function Control<Value extends SelectKey>({
         ) : (
           <OverlayTrigger.Button {...mergedTriggerProps} />
         )}
-        <StyledPositionWrapper
-          visible={overlayIsOpen}
-          zIndex={theme.zIndex?.dropdown}
-          {...overlayProps}
-          onFocusCapture={() => {
-            pendingAutoFocus.current = false;
-          }}
-        >
-          {overlayIsOpen && (
-            <FocusScope contain>
-              <TooltipContext value={{container: tooltipContainer}}>
-                <StyledOverlay
-                  ref={menuRef}
-                  width={menuWidth ?? menuFullWidth}
-                  height={menuHeight}
-                  minWidth={menuMinWidth ?? overlayProps.style?.minWidth}
-                  maxWidth={
-                    overlayProps.style?.maxWidth
-                      ? `calc(${withUnits(overlayProps.style.maxWidth)} * 0.9)`
-                      : undefined
-                  }
-                  maxHeight={overlayProps.style?.maxHeight}
-                  maxHeightProp={maxMenuHeight}
-                  data-menu-has-header={hasHeader}
-                  data-menu-has-search={searchEnabled}
-                  data-menu-has-footer={!!menuFooter}
-                >
-                  {hasHeader && (
-                    <Header
-                      borderBottomColor={searchEnabled ? 'none' : 'secondary'}
-                      padding={searchEnabled ? 'xs lg 0 lg' : 'xs lg'}
-                    >
-                      {/* The clear button's height, so the header doesn't resize
-                        when it appears or disappears */}
-                      <Flex align="center" justify="between" gap="xl" minHeight="24px">
-                        {menuTitle && <Title>{menuTitle}</Title>}
-                        <Flex align="center" gap="xs" marginLeft="auto">
-                          {loading && <StyledSpinner size={12} />}
-                          {typeof menuHeaderTrailingItems === 'function'
-                            ? menuHeaderTrailingItems({closeOverlay: overlayState.close})
-                            : menuHeaderTrailingItems}
-                          {showClearButton && (
-                            <ClearButton
-                              onClick={() => onClear?.({overlayState})}
-                              size="zero"
-                              variant="transparent"
-                              aria-hidden={!hasSelection}
-                              disabled={!hasSelection}
-                            >
-                              {t('Clear')}
-                            </ClearButton>
-                          )}
-                        </Flex>
-                      </Flex>
-                    </Header>
-                  )}
-                  {searchEnabled && (
-                    <Container borderBottomColor="secondary">
-                      <Search
-                        ref={searchRef}
-                        placeholder={normalizedSearch?.placeholder ?? 'Search…'}
-                        value={searchInputValue}
-                        onFocus={onSearchFocus}
-                        onBlur={onSearchBlur}
-                        onChange={e => updateSearch(e.target.value)}
-                        {...searchKeyboardProps}
-                      />
-                    </Container>
-                  )}
-                  {typeof menuBody === 'function'
-                    ? menuBody({closeOverlay: overlayState.close})
-                    : menuBody}
-                  {!hideOptions && <Stack minHeight="0">{children}</Stack>}
-                  {menuFooter && (
-                    <Footer>
-                      {/* Block wrapper so footer content spans the full width, as
-                        Footer is a row flex container that shrinks its children */}
-                      <Container width="100%">
-                        {typeof menuFooter === 'function'
-                          ? menuFooter({
-                              closeOverlay: overlayState.close,
-                              resetSearch: () => updateSearch(''),
-                            })
-                          : menuFooter}
-                      </Container>
-                    </Footer>
-                  )}
-                </StyledOverlay>
-              </TooltipContext>
-              <Container display="contents" ref={setTooltipContainer} />
-            </FocusScope>
-          )}
-        </StyledPositionWrapper>
+        {usePortal
+          ? createPortal(
+              <ThemeScopePortalContents>{menu}</ThemeScopePortalContents>,
+              document.body
+            )
+          : menu}
       </Container>
     </ControlContext>
   );

@@ -1,7 +1,6 @@
 import {IconCopyId} from '@sentry/icons/copyId';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconOpen} from '@sentry/icons/open';
-import omit from 'lodash/omit';
 import moment from 'moment-timezone';
 
 import {ProjectsBadge} from 'sentry/components/core/badge/projectsBadge';
@@ -11,6 +10,7 @@ import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {generateLinkToEventInTraceView} from 'sentry/utils/discover/urls';
 import {getShortEventId} from 'sentry/utils/events';
+import {omit} from 'sentry/utils/object/omit';
 import {generateProfilingRouteWithQuery} from 'sentry/utils/profiling/routes';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';

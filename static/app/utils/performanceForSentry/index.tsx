@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useRef,
 } from 'react';
+export {Profiler} from 'react';
 import type {Client, Span} from '@sentry/core';
 import {spanToJSON, timestampInSeconds} from '@sentry/core';
 import * as Sentry from '@sentry/react';
@@ -31,7 +32,6 @@ function replacePerformanceMeasure(name: string, startMark: string, endMark: str
 }
 
 // This re-export makes it possible to stub out the Profiler globally if required
-export {Profiler};
 
 /**
  * It depends on where it is called but the way we fetch transactions can be empty despite an ongoing transaction existing.

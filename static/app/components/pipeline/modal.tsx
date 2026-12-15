@@ -1,14 +1,14 @@
 import {Fragment, useEffect, useEffectEvent} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconRefresh} from '@sentry/icons/refresh';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ProgressRing} from 'sentry/components/progressRing';
@@ -102,7 +102,7 @@ export function PipelineModal<
   );
 
   const loading = pipeline.isInitializing || pipeline.isAdvancing;
-  const titleText = <Text size="lg">{title ?? pipeline.definition.actionTitle}</Text>;
+  const titleText = <Heading as="h4">{title ?? pipeline.definition.actionTitle}</Heading>;
 
   return (
     <Fragment>

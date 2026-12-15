@@ -4,7 +4,6 @@ import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {mergeProps} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
-import orderBy from 'lodash/orderBy';
 
 import {OrganizationAvatar, ProjectAvatar} from '@sentry/scraps/avatar';
 import {CompactSelect, MenuComponents} from '@sentry/scraps/compactSelect';
@@ -387,11 +386,13 @@ function SettingsOrganizationSelector() {
               </MenuComponents.CTALinkButton>
             ) : undefined
           }
-          options={orderBy(organizations, ['name']).map(org => ({
-            value: org.slug,
-            textValue: org.name,
-            ...getOrganizationItemProps(org),
-          }))}
+          options={organizations
+            .toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+            .map(org => ({
+              value: org.slug,
+              textValue: org.name,
+              ...getOrganizationItemProps(org),
+            }))}
           onChange={selection => {
             const org = organizations.find(o => o.slug === selection.value);
             if (!org || org.slug === organization.slug) {
