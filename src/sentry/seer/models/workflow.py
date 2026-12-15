@@ -17,7 +17,6 @@ from sentry.db.models import (
 )
 from sentry.db.models.base import DefaultFieldsModel
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
-from sentry.workflow_engine.generated_schema_types import SeerInvestigationActionData
 
 
 class SeerWorkflowStrategy(models.TextChoices):
@@ -215,7 +214,6 @@ class WorkflowRunSnapshot(BaseModel):
     project_ids: tuple[int, ...]
     output_policy: dict[str, Any]
     inputs: dict[str, Any]
-    action_settings: SeerInvestigationActionData = SeerInvestigationActionData()
 
     class Config:
         allow_mutation = False

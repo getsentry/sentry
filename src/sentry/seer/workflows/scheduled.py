@@ -12,13 +12,21 @@ import logging
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any, ClassVar, Literal, assert_never
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+from django.contrib.auth.models import AnonymousUser
+from django.db import router, transaction
 from django.db.models import QuerySet
+from django.utils import timezone
 from pydantic import BaseModel, root_validator, validator
 
-from sentry import features
+from sentry import features, search
+from sentry.api.client import client
+from sentry.api.event_search import SearchFilter
+from sentry.api.helpers.group_index.index import parse_and_convert_issue_search_query
+from sentry.auth.access import ServiceAccountAccess, from_service_account_auth
 from sentry.cadence.api import (
     Schedule,
     ScheduledTriggerType,
@@ -32,16 +40,21 @@ from sentry.cadence.api import (
     set_schedule,
 )
 from sentry.constants import ObjectStatus
+from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.seer.models.workflow import (
     SeerSkill,
     SeerWorkflowConfig,
     SeerWorkflowConfigExtras,
     SeerWorkflowConfigProject,
+    SeerWorkflowExecutionExtras,
     SeerWorkflowFilters,
     SeerWorkflowRun,
+    SeerWorkflowRunExecution,
+    SeerWorkflowRunExtras,
     SeerWorkflowRunSource,
     SeerWorkflowStrategy,
+    WorkflowRunError,
 )
 from sentry.seer.workflows.base import (
     AllProjects,
@@ -55,11 +68,15 @@ from sentry.seer.workflows.base import (
     lock_config,
     validate_project_ids,
 )
-from sentry.seer.workflows.dispatch import dispatch_investigation
+from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
+from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
+from sentry.service_accounts.auth import resolve_service_account
 from sentry.silo.base import SiloMode
+from sentry.snuba.referrer import Referrer
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.utils import metrics
+from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 from sentry.workflow_engine.models import (
     Action,
     DataConditionGroup,
@@ -247,7 +264,7 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         if not admitted.created:
             return ScheduledRunOutcome("duplicate", run=admitted.lifecycle.get_run())
         admitted.lifecycle.start()
-        dispatch_investigation(admitted.lifecycle)
+        self.dispatch(config, admitted.lifecycle)
         return ScheduledRunOutcome("accepted", run=admitted.lifecycle.get_run())
 
     def admit_manual_run(self, config: LockedConfig, user_id: int | None) -> ScheduledRunOutcome:
@@ -264,8 +281,173 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
                 "rejected", reason=admitted.rejection, run=admitted.lifecycle.get_run()
             )
         admitted.lifecycle.start()
-        dispatch_investigation(admitted.lifecycle)
+        self.dispatch(config, admitted.lifecycle)
         return ScheduledRunOutcome("accepted", run=admitted.lifecycle.get_run())
+
+    def dispatch(self, config: LockedConfig, run: SeerWorkflowRunLifecycle) -> None:
+        """Read the prompt under the config lock and start the workflow after commit."""
+        # The workflow registry imports ScheduleDefinition.
+        from sentry.seer.workflows.workflow import SeerWorkflow
+
+        settings = SeerWorkflow.action_settings_bulk([config]).get(config.id)
+        prompt = settings.get("prompt") if settings else None
+        (execution,) = run.create_executions([SeerWorkflowExecutionExtras()])
+        execution = run.start_execution(execution.id)
+        transaction.on_commit(
+            partial(_start_investigation, run, execution, uuid4(), prompt),
+            using=router.db_for_write(SeerWorkflowRunExecution),
+        )
+
+
+def _start_investigation(
+    run: SeerWorkflowRunLifecycle,
+    execution: SeerWorkflowRunExecution,
+    request_id: UUID,
+    prompt: str | None,
+) -> None:
+    """Ask Seer to start the workflow and link its notebook as the execution's output.
+
+    The finished workflow run finds the execution through that link. The execution fails if
+    the request is refused or the run has no notebook.
+    """
+    log_extra: dict[str, Any] = {
+        "organization_id": run.organization_id,
+        "run_id": run.run_id,
+        "execution_id": execution.id,
+        "request_id": str(request_id),
+    }
+    try:
+        # The workflow runs as the automation's service account, which also owns the workflow run.
+        workflow_run = run.get_run()
+        config = workflow_run.workflow_config
+        service_account = (
+            resolve_service_account(config.service_account_id, run.organization_id)
+            if config is not None and config.service_account_id is not None
+            else None
+        )
+        if service_account is None:
+            logger.warning("scheduled_automation.investigation.no_service_account", extra=log_extra)
+            run.complete_execution(
+                execution.id,
+                error=WorkflowRunError(
+                    code="service_account_unavailable",
+                    message="The automation has no service account.",
+                ),
+            )
+            return
+
+        principal, credential = service_account
+        snapshot = SeerWorkflowRunExtras.parse_obj(workflow_run.extras).snapshot
+        access = from_service_account_auth(credential, run.organization_id)
+        if not isinstance(
+            access, ServiceAccountAccess
+        ) or not access.accessible_project_ids.issuperset(snapshot.project_ids):
+            run.complete_execution(
+                execution.id,
+                error=WorkflowRunError(
+                    code="project_access_denied",
+                    message="The service account cannot access all projects in this run.",
+                ),
+            )
+            return
+
+        if prompt is not None:
+            workflow = "automation_prompt"
+            inputs: dict[str, Any] = {"prompt": prompt}
+        else:
+            # Skills and legacy automations still run Autofix on the top issue.
+            workflow = "autofix"
+            projects = list(
+                Project.objects.filter(
+                    organization_id=run.organization_id,
+                    status=ObjectStatus.ACTIVE,
+                    id__in=snapshot.project_ids,
+                ).order_by("id")
+            )
+            issue = top_issue_by_volume(run.organization_id, projects)
+            if issue is None:
+                logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
+                run.complete_execution(
+                    execution.id,
+                    error=WorkflowRunError(
+                        code="no_issue",
+                        message="Cancelled - No unresolved issue had events in the last 6 hours.",
+                    ),
+                )
+                return
+            inputs = issue
+
+        # A cron run has no viewer context, and the request to Seer needs one to be signed.
+        viewer_context = ViewerContext(
+            organization_id=run.organization_id,
+            actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=principal.service_account_id),
+        )
+        with viewer_context_scope(viewer_context):
+            # TODO: make this request in an outbox handler after notebook/output commit, using a util rather than api client
+            response = client.post(
+                path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
+                data={"workflow": workflow, "requestId": str(request_id), "input": inputs},
+                user=principal,
+                auth=credential,
+            )
+        log_extra["workflow_run_id"] = response.data.get("id")
+        notebook_id = response.data.get("notebookId")
+        if notebook_id is None:
+            logger.warning("scheduled_automation.investigation.no_notebook", extra=log_extra)
+            run.complete_execution(
+                execution.id,
+                error=WorkflowRunError(
+                    code="output_unavailable", message="Failed to link notebook output"
+                ),
+            )
+            return
+        SeerWorkflowOutputLink.objects.get_or_create(
+            execution_id=execution.id, notebook_id=int(notebook_id)
+        )
+        logger.info(
+            "scheduled_automation.investigation.started",
+            extra={**log_extra, "notebook_id": notebook_id},
+        )
+    except Exception:
+        logger.exception("scheduled_automation.investigation.failed", extra=log_extra)
+        run.complete_execution(
+            execution.id,
+            error=WorkflowRunError(
+                code="dispatch_failed", message="Could not start the investigation workflow."
+            ),
+        )
+
+
+def top_issue_by_volume(organization_id: int, projects: list[Project]) -> dict[str, Any] | None:
+    """The unresolved issue with the most events in the last 6 hours in `projects`."""
+    if not projects:
+        return None
+    organization = Organization.objects.get_from_cache(id=organization_id)
+    search_filters = parse_and_convert_issue_search_query(
+        "is:unresolved", organization, projects, [], AnonymousUser()
+    )
+    now = timezone.now()
+    groups = list(
+        search.backend.query(
+            projects=projects,
+            date_from=now - timedelta(hours=6),
+            date_to=now,
+            search_filters=[f for f in search_filters if isinstance(f, SearchFilter)],
+            sort_by="freq",
+            limit=1,
+            referrer=Referrer.SEER_SCHEDULED_AUTOMATION_TOP_ISSUE,
+        )
+    )
+    if not groups:
+        return None
+    (group,) = groups
+    return {
+        "group_id": group.id,
+        "short_id": group.qualified_short_id,
+        "title": group.title,
+        "culprit": group.culprit or None,
+        "project_id": group.project_id,
+    }
 
 
 def trigger_key_for(scheduled_for: datetime) -> str:
