@@ -25,6 +25,14 @@ import {useOrganization} from 'sentry/utils/useOrganization';
  */
 const WASM_SOURCE_MAP_FORMAT = 'wasmsourcemap';
 
+/**
+ * Keeps only the source maps: a server that doesn't know the format yet
+ * ignores the filter and returns every debug file. Defined once, so React
+ * Query can skip it when the data hasn't changed.
+ */
+const selectWasmSourceMaps = ({json}: ApiResponse<DebugFile[]>) =>
+  json.filter(file => file.symbolType === WASM_SOURCE_MAP_FORMAT);
+
 const COLUMNS: TableColumnConfig[] = [
   {key: 'debugId', width: 'minmax(220px, 1fr)'},
   {key: 'file', width: 'max-content'},
@@ -47,10 +55,7 @@ export function useWasmSourceMaps(project: Project) {
         staleTime: 0,
       }
     ),
-    // A server that doesn't know the format yet ignores the filter and returns
-    // every debug file, so only keep the source maps.
-    select: ({json}: ApiResponse<DebugFile[]>) =>
-      json.filter(file => file.symbolType === WASM_SOURCE_MAP_FORMAT),
+    select: selectWasmSourceMaps,
   });
 }
 
