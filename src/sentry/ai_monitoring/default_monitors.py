@@ -43,6 +43,10 @@ from sentry.workflow_engine.types import DetectorPriorityLevel, DetectorType
 logger = logging.getLogger(__name__)
 
 
+class AgentMonitorCreationError(Exception):
+    pass
+
+
 @dataclass(frozen=True)
 class AgentMonitorConfig:
     """What an agent monitor measures and how it detects a problem."""
@@ -159,7 +163,8 @@ def ensure_default_agent_detectors(
 
     A monitor exists when the project already has a span monitor with the same
     query and aggregate, including one a user created. Returns the created detectors.
-    A monitor that fails to create is logged and skipped.
+    If any monitor fails, the others are still created and AgentMonitorCreationError is
+    raised at the end, so the caller can retry.
     """
     enabled = features.has("organizations:anomaly-detection-alerts", project.organization)
     owner_team = project.teams.first()
@@ -182,6 +187,7 @@ def ensure_default_agent_detectors(
         )
 
     created: list[Detector] = []
+    failed: list[str] = []
     with scope, lock.blocking_acquire(initial_delay=0.1, timeout=10):
         existing = _existing_span_queries(project)
         for monitor in monitors:
@@ -194,6 +200,7 @@ def ensure_default_agent_detectors(
                     "ai_monitoring.default_agent_detector.failed",
                     extra={"project_id": project.id, "aggregate": monitor.aggregate},
                 )
+                failed.append(monitor.name)
                 continue
             created.append(detector)
             logger.info(
@@ -205,4 +212,6 @@ def ensure_default_agent_detectors(
                     "enabled": enabled,
                 },
             )
+    if failed:
+        raise AgentMonitorCreationError(f"Failed to create agent monitors: {failed}")
     return created
