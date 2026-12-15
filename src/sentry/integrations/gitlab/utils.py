@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
-from urllib.parse import quote, unquote, urlencode, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 from sentry.shared_integrations.response.base import BaseApiResponse
 
@@ -39,36 +39,23 @@ class GitLabApiClientPath:
     file_raw = "/projects/{project}/repository/files/{path}/raw"
     group = "/groups/{group}"
     group_projects = "/groups/{group}/projects"
-    hooks = "/hooks"
     issue = "/projects/{project}/issues/{issue}"
     issues = "/projects/{project}/issues"
     issue_notes = "/projects/{project_id}/issues/{issue_id}/notes"
     issue_note = "/projects/{project_id}/issues/{issue_id}/notes/{note_id}"
     merge_request_notes = "/projects/{project_id}/merge_requests/{pr_key}/notes"
     merge_request_note = "/projects/{project_id}/merge_requests/{pr_key}/notes/{note_id}"
-    pr_diffs = "/projects/{project}/merge_requests/{pr_key}/diffs"
     project = "/projects/{project}"
     project_issues = "/projects/{project}/issues"
     project_hooks = "/projects/{project}/hooks"
     project_hook = "/projects/{project}/hooks/{hook_id}"
     projects = "/projects"
-    statuses = "/projects/{project}/statuses/{sha}"
-    commit_statuses = "/projects/{project}/repository/commits/{sha}/statuses"
-    archive = "/projects/{project}/repository/archive{format}"
     user = "/user"
     users = "/users"
 
     @staticmethod
     def build_api_url(base_url: str, path: str) -> str:
         return f"{base_url.rstrip('/')}{API_VERSION}{path}"
-
-    @classmethod
-    def build_pr_diffs(cls, project: str, pr_key: str, unidiff: bool = False) -> str:
-        params = {}
-        if unidiff:
-            params["unidiff"] = "true"
-
-        return f"{cls.pr_diffs.format(project=project, pr_key=pr_key)}?{urlencode(params)}"
 
 
 def get_rate_limit_info_from_response(

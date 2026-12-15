@@ -746,11 +746,3 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
                 "org_integration_id": self.org_integration_id,
             },
         )
-
-    def get_pr_diffs(self, repo: Repository, pr: PullRequest) -> SequenceApiResponse:
-        project_id = repo.config["project_id"]
-        path = GitLabApiClientPath.build_pr_diffs(
-            project=safe_quote(project_id), pr_key=pr.key, unidiff=True
-        )
-        response: SequenceApiResponse = self.get_sequence(path)
-        return response
