@@ -277,6 +277,8 @@ def register_temporary_features(manager: FeatureManager) -> None:
     manager.add("organizations:profiling-function-trends", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Produce function regression occurrences to Kafka in Sentry instead of vroom.
     manager.add("organizations:profiling-sentry-regression-occurrences", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
+    # Also read raw profiles and chunks through vroomrs and compare them with vroom's response.
+    manager.add("organizations:profiling-raw-reads-vroomrs-shadow", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Prefer finalized release dates for issue regression and next-release resolution.
     manager.add("organizations:release-resolution-finalized-order", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Enable reading replay details using EAP query

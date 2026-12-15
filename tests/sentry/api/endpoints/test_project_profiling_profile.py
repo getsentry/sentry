@@ -2,6 +2,7 @@ from io import BytesIO
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+from django.http import HttpResponse
 from django.urls import reverse
 
 from sentry.models.profilechunkattachment import ProfileChunkAttachment
@@ -165,3 +166,86 @@ class ProjectProfilingChunkAttachmentTest(APITestCase):
         with self.feature(self.features):
             response = self.client.get(self.get_url(), HTTP_AUTHORIZATION=f"Bearer {token.token}")
         assert response.status_code == 403, response.content
+
+
+SHADOW_FEATURE = "organizations:profiling-raw-reads-vroomrs-shadow"
+
+
+class ProjectProfilingRawProfileShadowTest(APITestCase):
+    endpoint = "sentry-api-0-project-profiling-raw-profile"
+
+    def setUp(self) -> None:
+        self.login_as(user=self.user)
+        self.profile_id = uuid4().hex
+
+    @patch("sentry.api.endpoints.project_profiling_profile.shadow_compare_raw_profile")
+    @patch("sentry.api.endpoints.project_profiling_profile.proxy_profiling_service")
+    def test_shadow_disabled(self, mock_proxy: MagicMock, mock_shadow: MagicMock) -> None:
+        mock_proxy.return_value = HttpResponse(b"{}", status=200)
+
+        with self.feature(PROFILING_FEATURES):
+            response = self.get_response(self.organization.slug, self.project.slug, self.profile_id)
+
+        assert response.status_code == 200
+        mock_shadow.assert_not_called()
+
+    @patch("sentry.api.endpoints.project_profiling_profile.shadow_compare_raw_profile")
+    @patch("sentry.api.endpoints.project_profiling_profile.proxy_profiling_service")
+    def test_shadow_enabled_returns_vroom_response(
+        self, mock_proxy: MagicMock, mock_shadow: MagicMock
+    ) -> None:
+        mock_proxy.return_value = HttpResponse(b'{"from": "vroom"}', status=200)
+
+        with self.feature({**PROFILING_FEATURES, SHADOW_FEATURE: True}):
+            response = self.get_response(self.organization.slug, self.project.slug, self.profile_id)
+
+        assert response.status_code == 200
+        assert response.content == b'{"from": "vroom"}'
+        mock_shadow.assert_called_once_with(
+            mock_proxy.return_value, self.organization.id, self.project.id, self.profile_id
+        )
+
+
+class ProjectProfilingRawChunkShadowTest(APITestCase):
+    endpoint = "sentry-api-0-project-profiling-raw-chunk"
+    features = {"organizations:continuous-profiling": True}
+
+    def setUp(self) -> None:
+        self.login_as(user=self.user)
+        self.profiler_id = uuid4().hex
+        self.chunk_id = uuid4().hex
+
+    @patch("sentry.api.endpoints.project_profiling_profile.shadow_compare_raw_chunk")
+    @patch("sentry.api.endpoints.project_profiling_profile.proxy_profiling_service")
+    def test_shadow_disabled(self, mock_proxy: MagicMock, mock_shadow: MagicMock) -> None:
+        mock_proxy.return_value = HttpResponse(b"{}", status=200)
+
+        with self.feature(self.features):
+            response = self.get_response(
+                self.organization.slug, self.project.slug, self.profiler_id, self.chunk_id
+            )
+
+        assert response.status_code == 200
+        mock_shadow.assert_not_called()
+
+    @patch("sentry.api.endpoints.project_profiling_profile.shadow_compare_raw_chunk")
+    @patch("sentry.api.endpoints.project_profiling_profile.proxy_profiling_service")
+    def test_shadow_enabled_returns_vroom_response(
+        self, mock_proxy: MagicMock, mock_shadow: MagicMock
+    ) -> None:
+        mock_proxy.return_value = HttpResponse(b'{"from": "vroom"}', status=200)
+
+        with self.feature({**self.features, SHADOW_FEATURE: True}):
+            response = self.get_response(
+                self.organization.slug, self.project.slug, self.profiler_id, self.chunk_id
+            )
+
+        assert response.status_code == 200
+        assert response.content == b'{"from": "vroom"}'
+        mock_shadow.assert_called_once_with(
+            mock_proxy.return_value,
+            self.organization.id,
+            self.project.id,
+            self.profiler_id,
+            self.chunk_id,
+        )

@@ -31,6 +31,7 @@ from sentry.models.profilechunkattachment import ProfileChunkAttachment
 from sentry.models.project import Project
 from sentry.models.release import Release
 from sentry.objectstore import UsecaseId, get_session, parse_accept_encoding
+from sentry.profiles.raw_read_shadow import shadow_compare_raw_chunk, shadow_compare_raw_profile
 from sentry.profiles.utils import get_from_profiling_service, proxy_profiling_service
 
 PROFILE_ID_PATH_PARAM = OpenApiParameter(
@@ -139,7 +140,10 @@ class ProjectProfilingRawProfileEndpoint(ProjectProfilingBaseEndpoint):
             "method": "GET",
             "path": f"/organizations/{project.organization_id}/projects/{project.id}/raw_profiles/{profile_id}",
         }
-        return proxy_profiling_service(**kwargs)
+        response = proxy_profiling_service(**kwargs)
+        if features.has("organizations:profiling-raw-reads-vroomrs-shadow", project.organization):
+            shadow_compare_raw_profile(response, project.organization_id, project.id, profile_id)
+        return response
 
 
 @cell_silo_endpoint
@@ -155,7 +159,12 @@ class ProjectProfilingRawChunkEndpoint(ProjectProfilingBaseEndpoint):
             "method": "GET",
             "path": f"/organizations/{project.organization_id}/projects/{project.id}/raw_chunks/{profiler_id}/{chunk_id}",
         }
-        return proxy_profiling_service(**kwargs)
+        response = proxy_profiling_service(**kwargs)
+        if features.has("organizations:profiling-raw-reads-vroomrs-shadow", project.organization):
+            shadow_compare_raw_chunk(
+                response, project.organization_id, project.id, profiler_id, chunk_id
+            )
+        return response
 
 
 @cell_silo_endpoint
