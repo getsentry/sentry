@@ -179,17 +179,16 @@ export function OverviewCardAction({
             {t('Open Autofix')}
           </LinkButton>
         ) : (
-          <Tooltip title={readOnlyReason ?? config.description} skipWrapper>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<config.Icon />}
-              onClick={trigger}
-              disabled={isCreatePrGatePending || defined(readOnlyReason)}
-            >
-              {config.label}
-            </Button>
-          </Tooltip>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<config.Icon />}
+            onClick={trigger}
+            disabled={isCreatePrGatePending || defined(readOnlyReason)}
+            tooltipProps={{title: readOnlyReason ?? config.description}}
+          >
+            {config.label}
+          </Button>
         ))}
       <DropdownMenu
         items={menuItems}

@@ -187,8 +187,15 @@ describe('OverviewCardAction', () => {
       organization,
     });
 
-    await waitFor(() =>
-      expect(screen.getByRole('button', {name: 'Draft PR'})).toBeDisabled()
+    await userEvent.hover(screen.getByRole('button', {name: 'Draft PR'}));
+    expect(
+      await screen.findByText(
+        "Seer can't open a PR because Sentry can only read this repository."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Draft PR'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
     );
     expect(screen.queryByRole('button', {name: /permissions/i})).not.toBeInTheDocument();
   });
@@ -204,9 +211,15 @@ describe('OverviewCardAction', () => {
       organization,
     });
 
-    expect(screen.getByRole('button', {name: 'Draft PR'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Draft PR'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
     await waitFor(() =>
-      expect(screen.getByRole('button', {name: 'Draft PR'})).toBeEnabled()
+      expect(screen.getByRole('button', {name: 'Draft PR'})).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
     );
   });
 
