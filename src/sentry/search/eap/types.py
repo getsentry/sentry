@@ -133,3 +133,4 @@ class AdditionalQueries:
     log: list[str] | None = None
     metric: list[str] | None = None
     occurrences: list[str] | None = None
+    enrichment: list[str] | None = None

@@ -542,8 +542,8 @@ CSP_SCRIPT_SRC = [
     "'strict-dynamic'",  # Trust scripts loaded by nonce'd scripts
 ]
 CSP_FONT_SRC = [
-    "'self'",
     "data:",
+    "*",  # required for replays
 ]
 CSP_CONNECT_SRC = [
     "'self'",
@@ -1052,7 +1052,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.symbolication",
     "sentry.tasks.unmerge",
     "sentry.tasks.user_report",
-    "sentry.tasks.web_vitals_issue_detection",
     "sentry.tasks.weekly_escalating_forecast",
     "sentry.tempest.tasks",
     "sentry.uptime.autodetect.tasks",
@@ -1325,10 +1324,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "preprod-detect-expired-artifacts": {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
-    },
-    "web-vitals-issue-detection": {
-        "task": "issues:sentry.tasks.web_vitals_issue_detection.run_web_vitals_issue_detection",
-        "schedule": crontab("0", "0", "*", "1,15", "*"),
     },
     "heal-stale-derived-data": {
         "task": "issues:sentry.issues.derived.tasks.heal_stale_derived_data",
@@ -2042,6 +2037,7 @@ SENTRY_SCOPES = {
     "seer:write",
     "service_account:read",
     "service_account:write",
+    "telemetry:read",
     "user_preference:read",
     "user_preference:write",
     "bundle:read_only",
@@ -2067,6 +2063,7 @@ SENTRY_READONLY_SCOPES = {
     "saved_query:read",
     "seer:read",
     "service_account:read",
+    "telemetry:read",
     "user_preference:read",
     "bundle:read_only",
 }
@@ -2118,6 +2115,7 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     "service_account:read": {"service_account:read"},
     # Explicit by design: holding write does not grant read.
     "service_account:write": {"service_account:write"},
+    "telemetry:read": {"telemetry:read"},
     "user_preference:read": {"user_preference:read"},
     "user_preference:write": {"user_preference:write"},
     "bundle:read_only": {"bundle:read_only"},
@@ -2145,6 +2143,7 @@ GRANULAR_SCOPES = frozenset(
     [
         "dashboard:read",
         "dashboard:write",
+        "telemetry:read",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
         "membership:write",
@@ -2165,6 +2164,8 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            # Errors, spans, logs, trace metrics, profiles and issue occurrences.
+            "telemetry:read",
         ]
     ),
     "member:read": frozenset(
@@ -2228,6 +2229,7 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
             "saved_query:read",
             "seer:read",
             "team:read",
+            "telemetry:read",
             "user_preference:read",
         ]
     ),
@@ -2322,6 +2324,12 @@ SENTRY_SCOPE_SETS = (
         ("service_account:read", "Read access to service accounts."),
     ),
     (
+        (
+            "telemetry:read",
+            "Read access to errors, spans, logs, trace metrics, profiles, and issue occurrences.",
+        ),
+    ),
+    (
         ("inbox:write", "Mark, restore, and remove items in your personal inbox."),
         ("inbox:read", "View items and activity in your personal inbox."),
     ),
@@ -2391,6 +2399,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "replay:read",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
     },
     {
@@ -2438,6 +2447,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
         "is_retired": True,
     },
@@ -2479,6 +2489,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2529,6 +2540,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2623,6 +2635,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "replay:read",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
     },
     {
@@ -2670,6 +2683,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
         "is_retired": True,
     },
@@ -2711,6 +2725,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2761,6 +2776,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2872,9 +2888,13 @@ STATUS_PAGE_API_HOST = "statuspage.io"
 SENTRY_SELF_HOSTED = SENTRY_MODE == SentryMode.SELF_HOSTED
 
 SENTRY_SELF_HOSTED_ERRORS_ONLY = False
+
+# Return 410 from deprecated endpoints and drop deprecated fields during their brownout windows.
+SENTRY_API_DEPRECATION_BROWNOUTS = True
+
 # only referenced in getsentry to provide the stable beacon version
 # updated with scripts/bump-version.sh
-SELF_HOSTED_STABLE_VERSION = "26.11.0"
+SELF_HOSTED_STABLE_VERSION = "26.12.0"
 
 # Whether we should look at X-Forwarded-For header or not
 # when checking REMOTE_ADDR ip addresses
@@ -3690,6 +3710,11 @@ SEER_AUTOFIX_FORCE_USE_REPOS: list[dict[str, object]] = []
 
 # For encrypting the access token for the GHE integration
 SEER_GHE_ENCRYPT_KEY: str | None = os.getenv("SEER_GHE_ENCRYPT_KEY")
+
+# AWS for Seer: the IAM role this cell's workload assumes, which customer roles trust.
+# Each cell has its own role, so the deployment sets this per cell. Empty means AWS for
+# Seer is not configured in this cell.
+AWS_SEER_PRINCIPAL_ARN: str = os.getenv("AWS_SEER_PRINCIPAL_ARN", "")
 
 # This is the URL to the profiling service
 SENTRY_VROOM = os.getenv("VROOM", "http://127.0.0.1:8085")

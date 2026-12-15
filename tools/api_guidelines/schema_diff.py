@@ -15,9 +15,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
-from tools.api_guidelines.findings import ApiEnforcementFindingRow, write_rows
+from tools.api_guidelines.api_enforcement_tool import ApiEnforcementTool
+from tools.api_guidelines.findings import (
+    ApiEnforcementFindingRow,
+    ApiEnforcementToolName,
+    write_rows,
+)
 from tools.api_guidelines.rules import RULES, ApiRule
 from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import PublishStatus
@@ -210,6 +215,26 @@ def _under_any(path: str, others: list[str]) -> bool:
     return False
 
 
+@dataclass(frozen=True)
+class SchemaDiffApiEnforcementTool(ApiEnforcementTool):
+    """The response fields a PR removes from the public spec without deprecating them first
+    `base` the spec at the merge base
+    `head` the spec at the PR's head
+    """
+
+    name: ClassVar[ApiEnforcementToolName] = ApiEnforcementToolName.SCHEMA_DIFF
+    rules: ClassVar[frozenset[ApiRule]] = frozenset({ApiRule.S039})
+
+    base: Path
+    head: Path
+
+    def pr_findings(self) -> list[ApiEnforcementFindingRow]:
+        """Returns one row per removed field, from removed_fields. A spec that can't be read
+        raises
+        """
+        return removed_fields(json.loads(self.base.read_text()), json.loads(self.head.read_text()))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Diffs the base spec against the head spec and writes the removed fields for the comment step
     `argv` the base spec, the head spec, the file to write the rows to, and --kind-file
@@ -234,7 +259,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("::error::No merge-base spec to compare with, so no response fields were checked")
         return 1
 
-    rows = removed_fields(json.loads(args.base.read_text()), json.loads(args.head.read_text()))
+    rows = SchemaDiffApiEnforcementTool(base=args.base, head=args.head).pr_findings()
     for row in rows:
         print(f"{row['rule']} {row['scope']} {row['key']}")
     print(f"{len(rows)} response fields removed without a deprecation")

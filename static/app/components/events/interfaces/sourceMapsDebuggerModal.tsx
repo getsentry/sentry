@@ -20,6 +20,7 @@ import {Flex, Stack, Container} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Tabs} from '@sentry/scraps/tabs';
+import {Heading} from '@sentry/scraps/text';
 
 import {ContentSliderDiff} from 'sentry/components/contentSliderDiff';
 import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
@@ -566,7 +567,7 @@ export function SourceMapsDebuggerModal({
   return (
     <Fragment>
       <Header closeButton>
-        <h4>{t('Make Your Stack Traces Readable')}</h4>
+        <Heading as="h4">{t('Make Your Stack Traces Readable')}</Heading>
       </Header>
       <Body>
         <p>

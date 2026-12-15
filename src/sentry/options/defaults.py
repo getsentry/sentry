@@ -723,6 +723,13 @@ register(
 )
 
 register(
+    "gitlab.webhook-reconcile.rate-limit.max-deferrals",
+    default=30,
+    type=Int,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+register(
     "gitlab.webhook-reconcile.forced-fanout-jitter-max-seconds",
     default=601,
     type=Int,
@@ -2583,11 +2590,6 @@ register(
     default=3,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-register(
-    "performance.issues.web_vitals.count_threshold",
-    default=10,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
 
 # Adjusting some time buffers in the trace endpoint
 register(
@@ -3360,43 +3362,6 @@ register(
 )
 
 register(
-    "on_demand.max_alert_specs",
-    default=50,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-register(
-    "on_demand.max_widget_specs",
-    default=100,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Some organizations can have more widget specs on a case-by-case basis. Widgets using this limit
-# are listed in 'extended_widget_spec_orgs' option.
-register("on_demand.extended_max_widget_specs", default=750, flags=FLAG_AUTOMATOR_MODIFIABLE)
-register("on_demand.extended_widget_spec_orgs", default=[], flags=FLAG_AUTOMATOR_MODIFIABLE)
-# Some organizations can have more alert specs on a case-by-case basis. Widgets using this limit
-# are listed in 'extended_alert_spec_orgs' option.
-register("on_demand.extended_max_alert_specs", default=750, flags=FLAG_AUTOMATOR_MODIFIABLE)
-register("on_demand.extended_alert_spec_orgs", default=[], flags=FLAG_AUTOMATOR_MODIFIABLE)
-register(
-    "on_demand.max_widget_cardinality.count",
-    default=10000,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "on_demand.max_widget_cardinality.on_query_count",
-    default=50,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Overrides modified date and always updates the row. Can be removed if not needed later.
-register(
-    "on_demand.update_on_demand_modified",
-    default=False,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-
-register(
     "metric_alerts.extended_max_subscriptions",
     default=1250,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
@@ -3534,32 +3499,6 @@ register(
 )
 
 
-# Enables on-demand metric extraction for Dashboard Widgets.
-register(
-    "on_demand_metrics.check_widgets.enable",
-    default=False,
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Rollout % for easing out rollout based on the dashboard widget query id
-register(
-    "on_demand_metrics.check_widgets.rollout",
-    default=0.0,
-    type=Float,
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Number of DashboardWidgetQuery to be checked at once.
-register(
-    "on_demand_metrics.check_widgets.query.batch_size",
-    type=Int,
-    default=50,
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Number of chunks to split queries across.
-register(
-    "on_demand_metrics.check_widgets.query.total_batches",
-    default=100,
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
 # Relocation: whether or not the self-serve API for the feature is enabled. When set on a region
 # silo, this flag controls whether or not that region's API will serve relocation requests to
 # non-superuser clients. When set on the control silo, it can be used to regulate whether or not
@@ -4722,22 +4661,6 @@ register(
     type=Float,
     default=0.0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Killswitch for web vital issue detection
-register(
-    "issue-detection.web-vitals-detection.enabled",
-    type=Bool,
-    default=False,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Allow list for projects with web vital issue detection enabled
-register(
-    "issue-detection.web-vitals-detection.projects-allowlist",
-    type=Sequence,
-    default=[],
-    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # Sets the sample rate for profiles collected via the JoinProfiler arroyo strategy
