@@ -52,6 +52,7 @@ export enum EventTypes {
   TRACE_ITEM_SPAN = 'trace_item_span',
   TRACE_ITEM_LOG = 'trace_item_log',
   TRACE_ITEM_METRIC = 'trace_item_metric',
+  TRACE_ITEM_ENRICHMENT = 'trace_item_enrichment',
 }
 
 export enum AlertRuleSensitivity {

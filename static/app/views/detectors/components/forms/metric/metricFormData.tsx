@@ -171,6 +171,7 @@ export const getBackendDataset = (dataset: DetectorDataset): Dataset => {
     case DetectorDataset.SPANS:
     case DetectorDataset.LOGS:
     case DetectorDataset.METRICS:
+    case DetectorDataset.CLASSIFIERS:
       return Dataset.EVENTS_ANALYTICS_PLATFORM;
     default:
       unreachable(dataset);
@@ -193,6 +194,7 @@ function createDataSource(data: MetricDetectorFormData): NewDataSource {
       case DetectorDataset.SPANS:
       case DetectorDataset.LOGS:
       case DetectorDataset.METRICS:
+      case DetectorDataset.CLASSIFIERS:
         return SnubaQueryType.PERFORMANCE;
       case DetectorDataset.RELEASES:
         return SnubaQueryType.CRASH_RATE; // Maps to crash rate for metrics dataset

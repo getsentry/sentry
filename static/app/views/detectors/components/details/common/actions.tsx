@@ -101,6 +101,8 @@ export function DuplicateDetectorAction({detector}: {detector: Detector}) {
 
   if (
     !organization.features.includes('monitor-duplication') ||
+    // Only classifiers create monitors on their results
+    (detector.type === 'metric_issue' && detector.config.classifierId !== undefined) ||
     !detectorTypeIsAvailableForCreation(detector.type, organization)
   ) {
     return null;

@@ -1,3 +1,4 @@
+import {DetectorClassifiersConfig} from './classifiers';
 import {DetectorErrorsConfig} from './errors';
 import {DetectorLogsConfig} from './logs';
 import {DetectorMetricsConfig} from './metrics';
@@ -13,6 +14,7 @@ const DATASET_CONFIG_MAP = {
   [DetectorDataset.SPANS]: DetectorSpansConfig,
   [DetectorDataset.LOGS]: DetectorLogsConfig,
   [DetectorDataset.METRICS]: DetectorMetricsConfig,
+  [DetectorDataset.CLASSIFIERS]: DetectorClassifiersConfig,
 } as const satisfies Record<DetectorDataset, any>;
 
 export function getDatasetConfig<T extends DetectorDataset>(

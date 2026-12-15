@@ -29,6 +29,9 @@ export const getDetectorDataset = (
       if (eventTypes.includes(EventTypes.TRACE_ITEM_METRIC)) {
         return DetectorDataset.METRICS;
       }
+      if (eventTypes.includes(EventTypes.TRACE_ITEM_ENRICHMENT)) {
+        return DetectorDataset.CLASSIFIERS;
+      }
       return DetectorDataset.SPANS;
     }
     case Dataset.METRICS:
