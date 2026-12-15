@@ -577,6 +577,30 @@ def test_a_retry_doesnt_record_a_window_twice(client: Client) -> None:
     assert baseline(client, "stripe").windows == 4
 
 
+def test_a_retry_can_still_open_an_outage_after_a_failed_save(client: Client) -> None:
+    warm_baseline(client, "stripe")
+    # A fourth usable window in the same slot as the outage start, so opening drops it.
+    records = [WindowRecord("stripe", 200, 2, usable=True)]
+    record_windows(client, WINDOW, "backend", W0 - WINDOW, records, SETTINGS)
+    write_window(client, "stripe", W0, healthy=140, failing=60)
+    start_at(client, W0)
+    settings = ClassSettings(baseline_min_windows=4)
+    before = baseline(client, "stripe")
+
+    with (
+        mock.patch.object(detector_module, "save_states", side_effect=TimeoutError),
+        pytest.raises(TimeoutError),
+    ):
+        detector(client, settings=settings).score_ready_windows(W0 + WINDOW + 10)
+    assert baseline(client, "stripe") == before
+
+    detector(client, settings=settings).score_ready_windows(W0 + WINDOW + 10)
+
+    assert cursor(client) == W0
+    assert states(client) == {"stripe": Status.SUSPECTED}
+    assert baseline(client, "stripe").windows == 3
+
+
 def test_a_second_leaf_blip_doesnt_confirm_its_parent(client: Client) -> None:
     for dependency in ("aws/s3/us-east-1", "aws/s3", "aws/*/us-east-1", "aws/*/us-west-2"):
         warm_baseline(client, dependency)
