@@ -60,10 +60,11 @@ MAX_CONDITIONS_PER_FILTER = 10
 MAX_CONDITION_VALUE_CHARS_PER_FILTER = 4000
 
 
-# Ingestion feature an organization needs before a filter can target a data type.
+# Feature an organization needs before a filter can target a data type.
 _REQUIRED_FEATURE_BY_DATA_TYPE: Mapping[DataType, str] = {
     DataType.LOG: "organizations:ourlogs-ingestion",
     DataType.METRIC: "organizations:tracemetrics-ingestion",
+    DataType.REPLAY: "organizations:inbound-filters-replay-data-type",
 }
 
 # Feature an organization needs before a filter can use a condition type, and the name the
