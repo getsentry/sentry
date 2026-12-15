@@ -668,7 +668,7 @@ export function CustomerDetails() {
             name: 'Recreate Billing Platform Models',
             help: 'Delete this org’s billing platform models and recreate them from the legacy subscription state.',
             confirmModalOpts: {
-              priority: 'danger',
+              variant: 'danger',
               confirmText: 'Recreate Billing Platform Models',
             },
             onAction: params =>
@@ -860,7 +860,7 @@ export function CustomerDetails() {
             name: 'Close Account',
             help: 'Close the account, and remove all data.',
             confirmModalOpts: {
-              priority: 'danger',
+              variant: 'danger',
               confirmText: 'Close Account',
               modalSpecificContent: <CloseAccountInfo />,
             },
@@ -882,7 +882,7 @@ export function CustomerDetails() {
             name: 'Cancel Subscription',
             help: 'Downgrade the subscription to free.',
             confirmModalOpts: {
-              priority: 'danger',
+              variant: 'danger',
               confirmText: 'Cancel Subscription',
               renderModalSpecificContent: deps => (
                 <CancelSubscriptionAction subscription={subscription} {...deps} />

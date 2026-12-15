@@ -67,10 +67,10 @@ type AdminConfirmOptions = {
   header?: React.ReactNode;
   modalSpecificContent?: React.ReactNode;
   onConfirm?: (params: AdminConfirmParams) => void;
-  priority?: ButtonProps['variant'];
   renderModalSpecificContent?: (props: AdminConfirmRenderProps) => React.ReactNode;
   showAuditFields?: boolean;
   showTicketURL?: boolean;
+  variant?: ButtonProps['variant'];
 };
 
 function AdminConfirmModal({
@@ -82,10 +82,10 @@ function AdminConfirmModal({
   header,
   modalSpecificContent,
   onConfirm,
-  priority = 'primary',
   renderModalSpecificContent,
   showAuditFields = true,
   showTicketURL = true,
+  variant = 'primary',
 }: ModalRenderProps & AdminConfirmOptions) {
   // Registered by content that decides whether to call onConfirm.
   const [actionConfirm, setActionConfirm] = useState<AdminConfirmCallback | null>(null);
@@ -164,7 +164,7 @@ function AdminConfirmModal({
       </Body>
       <Footer>
         <Button onClick={closeModal}>Cancel</Button>
-        <form.SubmitButton variant={priority}>{confirmText}</form.SubmitButton>
+        <form.SubmitButton variant={variant}>{confirmText}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );
