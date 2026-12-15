@@ -31,11 +31,18 @@ from parsimonious.exceptions import ParseError
 from parsimonious.nodes import Node
 
 from sentry.ai_monitoring.constants import AI_CONVERSATIONS_FIELDS
-from sentry.api.event_search import AggregateFilter, event_search_grammar
+from sentry.api.event_search import AggregateFilter, SearchFilter, event_search_grammar
 from sentry.exceptions import InvalidSearchQuery
 from sentry.search.eap.resolver import SearchResolver
 from sentry.search.eap.types import FieldsACL, SearchResolverConfig
 from sentry.search.utils import InvalidQuery, parse_duration
+from sentry.telemetry_classifiers.constants import RESULT_ATTRIBUTE_PREFIX
+from sentry.telemetry_classifiers.definitions import (
+    has_valid_definition,
+    resolve_classifier_definition,
+)
+from sentry.telemetry_classifiers.models import TelemetryClassifier
+from sentry.telemetry_classifiers.types import Dataset
 
 # Resolver config for compiled conversation queries. elapsed_if backs the time span alias.
 CONVERSATION_RESOLVER_CONFIG = SearchResolverConfig(
@@ -150,6 +157,63 @@ def _compile_condition(condition: Node, resolver: SearchResolver) -> str:
                 # Replace UI alias with stored span field.
                 positive = positive.replace(keys[0].text, field[0], 1)
     return f"count_if(`{positive}`,span.duration):{'=0' if excluded else '>0'}"
+
+
+def _compile_classifier_filter(condition: str, resolver: SearchResolver) -> str:
+    """Compare a classifier's probability to its threshold.
+
+    For example, `sentry.enrichment.agent_refused:true` becomes
+    `(project.id:1 has:tags[sentry.enrichment.agent_refused,number]
+    tags[sentry.enrichment.agent_refused,number]:>=0.8)`.
+    """
+    term = resolver.parse_search_query(condition)[0]
+    if not isinstance(term, SearchFilter) or term.value.value not in ("true", "false"):
+        raise InvalidSearchQuery(f"Classifier filters must be true or false: {condition}")
+    key = term.key.name
+    matched = term.value.value == "true"
+    if term.operator == "!=":
+        matched = not matched
+    operator = ">=" if matched else "<"
+    # Snuba reads a missing number as 0. Without `has`, a result that doesn't have this
+    # attribute would be read as 0 < 0.8, which is true, and would match by mistake.
+    filters = [
+        f"(project.id:{classifier.project_id} has:tags[{key},number] tags[{key},number]:{operator}"
+        f"{resolve_classifier_definition(classifier).binary_threshold})"
+        for classifier in TelemetryClassifier.objects.filter(
+            project__in=resolver.params.projects,
+            dataset=Dataset.CONVERSATION,
+            result_attribute=key.removeprefix(RESULT_ATTRIBUTE_PREFIX),
+        )
+        if has_valid_definition(classifier)
+    ]
+    if not filters:
+        raise InvalidSearchQuery(f"No classifier in the selected projects writes to {key}.")
+    return " OR ".join(filters)
+
+
+def split_classifier_filters(query: str, resolver: SearchResolver) -> tuple[str, list[str]]:
+    """Move classifier filters out of a query, to run them as cross-trace filters."""
+    try:
+        # Classifier filters are always combined with the rest of the query using AND. We look
+        # for OR so we can return an error, because it would silently behave like AND.
+        nodes = list(_nodes(event_search_grammar.parse(query), {"filter", "or_operator"}))
+    except (ParseError, RecursionError):
+        return query, []  # compile_conversation_query reports malformed queries.
+
+    filters = []
+    can_combine = True
+    for node in reversed(nodes):
+        keys = list(_nodes(node, {"aggregate_key", "search_key", "text_key"}))
+        if any(key.text.startswith(RESULT_ATTRIBUTE_PREFIX) for key in keys):
+            filters.append(_compile_classifier_filter(node.text, resolver))
+            # Always true, so the operators around the filter stay valid.
+            query = f"{query[: node.start]}count():>0{query[node.end :]}"
+        elif not keys or keys[0].expr_name == "aggregate_key" or _is_aggregate_alias(keys[0].text):
+            can_combine = False
+    if filters and not can_combine:
+        # Cross-trace filters drop the other traces before OR and totals are evaluated.
+        raise InvalidSearchQuery("Classifier filters can't be combined with OR or totals.")
+    return query, filters
 
 
 def compile_conversation_query(query: str, resolver: SearchResolver) -> str:
