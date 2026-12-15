@@ -125,6 +125,84 @@ describe('Chip', () => {
     });
   });
 
+  describe('render prop', () => {
+    it('lets a section render its own element with the section props', async () => {
+      const onEdit = jest.fn();
+      render(
+        <Chip.Root focus="manual">
+          <Chip.Value
+            ellipsis
+            render={({children, ...sectionProps}) => (
+              <div data-test-id="cell" {...sectionProps}>
+                <button type="button" onClick={onEdit}>
+                  {children}
+                </button>
+              </div>
+            )}
+          >
+            Chrome
+          </Chip.Value>
+        </Chip.Root>,
+        {wrapper: ThemeWrapper}
+      );
+
+      const cell = screen.getByTestId('cell');
+      expect(cell).toHaveAttribute('data-chip-interactive', '');
+      expect(cell).toHaveAttribute('data-chip-ellipsis', '');
+
+      await userEvent.click(screen.getByRole('button', {name: 'Chrome'}));
+      expect(onEdit).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the dismiss render its own element with the close icon', () => {
+      render(
+        <Chip.Root focus="manual">
+          <Chip.Value>Chrome</Chip.Value>
+          <Chip.Dismiss
+            render={({children, ...dismissProps}) => (
+              <div data-test-id="dismiss-cell" {...dismissProps}>
+                <button type="button" aria-label="Delete Chrome">
+                  {children}
+                </button>
+              </div>
+            )}
+          />
+        </Chip.Root>,
+        {wrapper: ThemeWrapper}
+      );
+
+      expect(screen.getByTestId('dismiss-cell')).toHaveAttribute('data-chip-dismiss', '');
+      expect(screen.getByRole('button', {name: 'Delete Chrome'})).toBeInTheDocument();
+    });
+
+    it('ignores render when the chip is readonly', () => {
+      const renderSection = jest.fn(() => <div />);
+      render(
+        <Chip.Root readonly>
+          <Chip.Value render={renderSection}>Chrome</Chip.Value>
+        </Chip.Root>,
+        {wrapper: ThemeWrapper}
+      );
+
+      expect(renderSection).not.toHaveBeenCalled();
+      expect(screen.getByText('Chrome')).toBeInTheDocument();
+    });
+  });
+
+  describe('root', () => {
+    it('forwards its ref', () => {
+      const ref = jest.fn();
+      render(
+        <Chip.Root ref={ref} aria-label="browser is Chrome">
+          <Chip.Value>Chrome</Chip.Value>
+        </Chip.Root>,
+        {wrapper: ThemeWrapper}
+      );
+
+      expect(ref).toHaveBeenCalledWith(screen.getByLabelText('browser is Chrome'));
+    });
+  });
+
   describe('roving focus', () => {
     function InteractiveChip() {
       return (

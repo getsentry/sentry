@@ -1,1 +1,6 @@
-export {Chip, type ChipProps} from './chip';
+export {
+  Chip,
+  type ChipDismissRenderProps,
+  type ChipProps,
+  type ChipSectionRenderProps,
+} from './chip';

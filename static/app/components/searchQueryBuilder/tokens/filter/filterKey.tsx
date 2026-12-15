@@ -5,7 +5,6 @@ import {mergeProps} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Node} from '@react-types/shared';
 
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {useSearchQueryBuilderConfig} from 'sentry/components/searchQueryBuilder/context';
 import {
   Token,
@@ -75,7 +74,6 @@ export function FilterKey({item, state, token, onActiveChange}: FilterKeyProps) 
         disabled={disabled}
         {...filterButtonProps}
       >
-        <InteractionStateLayer />
         {/* Filter keys have no expected format, so we attempt to split by whitespace, dash, colon, and underscores. */}
         {middleEllipsis(getKeyLabel(token.key), 40, /[\s-_:]/)}
       </KeyButton>
@@ -84,30 +82,11 @@ export function FilterKey({item, state, token, onActiveChange}: FilterKeyProps) 
 }
 
 const KeyButton = styled(UnstyledButton)`
-  padding: 0 ${p => p.theme.space['2xs']} 0 ${p => p.theme.space.xs};
-  color: ${p => p.theme.tokens.content.primary};
-  border-left: 1px solid transparent;
-  border-right: 1px solid transparent;
+  color: inherit;
   width: 100%;
   max-width: 400px;
-
-  :focus {
-    background-color: ${p => p.theme.tokens.background.transparent.accent.muted};
-    border-left: 1px solid ${p => p.theme.tokens.border.secondary};
-    border-right: 1px solid ${p => p.theme.tokens.border.secondary};
-  }
 `;
 
 const KeyEditing = styled('div')`
-  padding: 0 ${p => p.theme.space['2xs']};
-  color: ${p => p.theme.tokens.content.accent};
-  border-left: 1px solid transparent;
-  border-right: 1px solid transparent;
   max-width: 100%;
-
-  :focus-within {
-    background-color: ${p => p.theme.colors.gray100};
-    border-right: 1px solid ${p => p.theme.tokens.border.secondary};
-    border-left: 1px solid ${p => p.theme.tokens.border.secondary};
-  }
 `;
