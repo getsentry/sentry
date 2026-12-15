@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.core.cache import cache
 from django.db import OperationalError

@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from typing import Any, NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 from rest_framework.response import Response
 from urllib3.exceptions import HTTPError
 

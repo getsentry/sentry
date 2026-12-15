@@ -1,7 +1,7 @@
 import {Fragment, useMemo, useRef} from 'react';
 import styled from '@emotion/styled';
 import {useQueryClient} from '@tanstack/react-query';
-import {AnimatePresence, motion, type MotionNodeAnimationOptions} from 'framer-motion';
+import {AnimatePresence, motion, type MotionNodeAnimationOptions} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Checkbox} from '@sentry/scraps/checkbox';
@@ -10,6 +10,7 @@ import {Table} from '@sentry/scraps/table';
 
 import {bulkDelete, mergeGroups} from 'sentry/actionCreators/group';
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
+import {parseSearch, Token} from 'sentry/components/searchSyntax/parser';
 import {
   STREAM_GROUP_HEADER_LABELS,
   StreamGroupHeaderCell,
@@ -20,9 +21,10 @@ import {t, tct, tn} from 'sentry/locale';
 import {GroupStore} from 'sentry/stores/groupStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {PageFilters} from 'sentry/types/core';
-import type {Group} from 'sentry/types/group';
+import {IssueCategory, type Group} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {uniq} from 'sentry/utils/array/uniq';
+import {BULK_DELETE_CATEGORIES} from 'sentry/utils/issueTypeConfig';
 import {useApi} from 'sentry/utils/useApi';
 import {useIsStuck} from 'sentry/utils/useIsStuck';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -39,6 +41,20 @@ import {ActionSet} from './actionSet';
 import {BULK_LIMIT, BULK_LIMIT_STR} from './constants';
 import {TrendHeader} from './headers';
 import {ConfirmAction, invalidateIssueQueries, performBulkUpdate} from './utils';
+
+function getBulkDeleteQuery(query: string): string {
+  // Adding a category filter would otherwise include feedback hidden by default.
+  const hasTypeFilter = parseSearch(query)?.some(
+    token =>
+      token.type === Token.FILTER &&
+      (token.key.text === 'issue.category' || token.key.text === 'issue.type')
+  );
+  const categories = hasTypeFilter
+    ? BULK_DELETE_CATEGORIES
+    : BULK_DELETE_CATEGORIES.filter(category => category !== IssueCategory.FEEDBACK);
+
+  return `${query} issue.category:[${categories.join(',')}]`.trim();
+}
 
 type IssueListActionsProps = {
   allResultsVisible: boolean;
@@ -247,17 +263,13 @@ export function IssueListActions({
     deselectAll();
   }
 
-  // TODO: Remove issue.category:error filter when merging/deleting performance issues is supported
-  // This silently avoids performance issues for bulk actions
-  const queryExcludingPerformanceIssues = `${query ?? ''} issue.category:error`;
-
   function handleDelete() {
     actionSelectedGroups(async itemIds => {
       try {
         await bulkDelete(api, {
           orgId: organization.slug,
           itemIds,
-          query: queryExcludingPerformanceIssues,
+          query: allInQuerySelected ? getBulkDeleteQuery(query) : query,
           sort,
           project: selection.projects,
           environment: selection.environments,
@@ -291,7 +303,7 @@ export function IssueListActions({
         await mergeGroups(api, {
           orgId: organization.slug,
           itemIds,
-          query: queryExcludingPerformanceIssues,
+          query: `${query} issue.category:error`.trim(),
           sort,
           project: selection.projects,
           environment: selection.environments,

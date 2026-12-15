@@ -6,8 +6,6 @@ import {QueryClient, useQueryClient} from '@tanstack/react-query';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import isEqualWith from 'lodash/isEqualWith';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 import {parseAsBoolean, parseAsInteger, useQueryState} from 'nuqs';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -21,10 +19,6 @@ import {
 import {openWidgetViewerModal} from 'sentry/actionCreators/modal';
 import type {Client} from 'sentry/api';
 import * as Layout from 'sentry/components/layouts/thirds';
-import {
-  isWidgetViewerPath,
-  WidgetViewerQueryField,
-} from 'sentry/components/modals/widgetViewerModal/utils';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {USING_CUSTOMER_DOMAIN} from 'sentry/constants';
@@ -34,6 +28,8 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {scheduleMicroTask} from 'sentry/utils/scheduleMicroTask';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -58,6 +54,11 @@ import {
   isDashboardQueryPriority,
   SavedDashboardQueryPriorityProvider,
 } from './hooks/useDashboardQueryPriority';
+import {
+  isWidgetViewerPath,
+  WidgetViewerQueryField,
+} from './modals/widgetViewerModal/utils';
+import {enforceLayoutMinHeight} from './utils/enforceLayoutMinHeight';
 import {WidgetQueryQueueProvider} from './utils/widgetQueryQueue';
 import {WidgetBuilderV2} from './widgetBuilder/components/newWidgetBuilder';
 import {
@@ -81,6 +82,7 @@ import {
   assignTempId,
   calculateColumnDepths,
   getDashboardLayout,
+  getDefaultWidgetHeight,
 } from './layoutUtils';
 import type {
   DashboardDetails,
@@ -505,9 +507,9 @@ class DashboardDetail extends Component<Props, State> {
       hasDashboardChanged = !isEqual(
         {
           ...modifiedDashboard,
-          widgets: modifiedDashboard?.widgets.map(widget => omit(widget, 'layout')),
+          widgets: modifiedDashboard?.widgets.map(widget => omit(widget, ['layout'])),
         },
-        {...dashboard, widgets: dashboard.widgets.map(widget => omit(widget, 'layout'))}
+        {...dashboard, widgets: dashboard.widgets.map(widget => omit(widget, ['layout']))}
       );
     }
 
@@ -722,20 +724,27 @@ class DashboardDetail extends Component<Props, State> {
     const currentDashboard = this.state.modifiedDashboard ?? this.props.dashboard;
 
     // Get the "base" widget and merge the changes to persist information like tempIds and layout
-    const baseWidget = defined(index) ? currentDashboard.widgets[index] : {};
+    const baseWidget = defined(index) ? currentDashboard.widgets[index] : undefined;
+    const displayTypeHeightChanged =
+      defined(baseWidget) &&
+      getDefaultWidgetHeight(baseWidget.displayType) !==
+        getDefaultWidgetHeight(widget.displayType);
     const mergedWidget = assignTempId({...baseWidget, ...widget});
+    const nextWidgets = defined(index)
+      ? [
+          ...currentDashboard.widgets.slice(0, index),
+          mergedWidget,
+          ...currentDashboard.widgets.slice(index + 1),
+        ]
+      : [...currentDashboard.widgets, mergedWidget];
 
     // Always ensure added widgets in the save flow have a layout
     // This sets the layout for the request, as well as the optimistic
     // update on save
     const newWidgets = assignDefaultLayout(
-      defined(index)
-        ? [
-            ...currentDashboard.widgets.slice(0, index),
-            mergedWidget,
-            ...currentDashboard.widgets.slice(index + 1),
-          ]
-        : [...currentDashboard.widgets, mergedWidget],
+      displayTypeHeightChanged
+        ? enforceLayoutMinHeight(nextWidgets, w => w === mergedWidget)
+        : nextWidgets,
       calculateColumnDepths(getDashboardLayout(currentDashboard.widgets))
     );
 
@@ -1027,7 +1036,7 @@ class DashboardDetail extends Component<Props, State> {
         const dashboard = cloneDashboard(state.modifiedDashboard ?? this.props.dashboard);
         const updatedDashboard = {
           ...dashboard,
-          widgets,
+          widgets: enforceLayoutMinHeight(widgets),
           ...(title === undefined ? {} : {title}),
         };
         return {
@@ -1099,6 +1108,7 @@ class DashboardDetail extends Component<Props, State> {
             {/* Mirrors ExploreBodySearch, the sticky controls pattern shared by Logs,
                             Traces, and Replays. */}
             <Layout.Body
+              background="primary"
               borderBottomColor="primary"
               flexGrow={0}
               padding="0"

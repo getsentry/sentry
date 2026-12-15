@@ -9,7 +9,6 @@ import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 
 export enum LandingDisplayField {
   ALL = 'all',
-  FRONTEND_PAGELOAD = 'frontend_pageload',
   FRONTEND_OTHER = 'frontend_other',
   BACKEND = 'backend',
   MOBILE = 'mobile',

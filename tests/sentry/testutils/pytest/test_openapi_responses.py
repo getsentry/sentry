@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.http import HttpResponse
 from django.urls import resolve

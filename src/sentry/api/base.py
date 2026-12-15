@@ -217,7 +217,7 @@ def apply_cors_headers(
     response["Access-Control-Allow-Headers"] = (
         "X-Sentry-Auth, X-Requested-With, Origin, Accept, "
         "Content-Type, Authentication, Authorization, Content-Encoding, "
-        "sentry-trace, baggage, X-CSRFToken"
+        "sentry-trace, baggage, X-CSRFToken, Idempotency-Key"
     )
     response["Access-Control-Expose-Headers"] = (
         "X-Sentry-Error, X-Sentry-Direct-Hit, X-Hits, X-Max-Hits, Endpoint, Retry-After, Link"
@@ -311,9 +311,9 @@ class Endpoint(APIView):
     idempotent_methods: frozenset[HTTP_METHOD_NAME] | None = None
     # Methods that don't write to the org, so read scopes such as `bundle:read_only` scopes may
     # reach them. Add a non-safe method, as in `READ_ONLY_METHODS | {"POST"}`, only when it just
-    # writes some metadata under the hood, such as when a user last opened something, who viewed a
-    # replay, or a Seer run that returns an unsaved draft. tests/sentry/auth/test_scope_bundles.py
-    # checks every other method.
+    # writes some metadata or data derived from what the caller can already read, such as when a
+    # user last opened something, who viewed a replay, a Seer run that returns an unsaved draft, or
+    # a data export. tests/sentry/auth/test_scope_bundles.py checks every other method.
     read_only_methods: frozenset[HTTP_METHOD_NAME] = READ_ONLY_METHODS
     # How each method's request names the projects whose data it returns or changes,
     # for clients that limit a caller to some projects. Published as

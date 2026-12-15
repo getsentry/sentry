@@ -1,9 +1,8 @@
-import pick from 'lodash/pick';
-
 import type {EnhancedCrumb} from 'sentry/components/events/breadcrumbs/utils';
 import {t} from 'sentry/locale';
 import {stripAnsi} from 'sentry/utils/ansiEscapeCodes';
 import {defined} from 'sentry/utils/defined';
+import {pick} from 'sentry/utils/object/pick';
 
 import type {BreadcrumbWithMeta} from './types';
 

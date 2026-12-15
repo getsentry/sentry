@@ -5,7 +5,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 
@@ -173,21 +173,23 @@ function CorrectionForm({
             />
           )}
         </form.AppField>
-        <form.AppField name="note">
-          {field => (
-            <field.TextArea
-              size="xs"
-              autosize
-              rows={2}
-              maxLength={1000}
-              value={field.state.value}
-              onChange={field.handleChange}
-              required
-              placeholder={t('What did the assessment get wrong?')}
-              aria-label={t('What did the assessment get wrong?')}
-            />
-          )}
-        </form.AppField>
+        <Container width="100%">
+          <form.AppField name="note">
+            {field => (
+              <field.TextArea
+                size="xs"
+                autosize
+                rows={2}
+                maxLength={1000}
+                value={field.state.value}
+                onChange={field.handleChange}
+                required
+                placeholder={t('What did the assessment get wrong?')}
+                aria-label={t('What did the assessment get wrong?')}
+              />
+            )}
+          </form.AppField>
+        </Container>
         <Flex gap="sm" justify="end" width="100%">
           <Button size="xs" onClick={onCancel}>
             {t('Cancel')}

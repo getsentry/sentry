@@ -261,11 +261,50 @@ class OrganizationRepositoriesListTest(APITestCase):
         projects_by_repo = {row["id"]: row["projects"] for row in response.data}
         assert projects_by_repo == {
             str(repo.id): [
-                {"id": str(manual.id), "slug": "z-manual", "source": "manual"},
-                {"id": str(guessed.id), "slug": "a-guessed", "source": "auto_name_match"},
+                {"id": str(manual.id), "slug": "z-manual", "source": "manual", "sourceRoots": []},
+                {
+                    "id": str(guessed.id),
+                    "slug": "a-guessed",
+                    "source": "auto_name_match",
+                    "sourceRoots": [],
+                },
             ],
             str(unlinked.id): [],
         }
+
+    def test_expand_projects_source_roots(self) -> None:
+        _, org_integration = self.create_provider_integration_for(
+            self.org, self.user, provider="github", name="Example", external_id="source-roots"
+        )
+        repo = Repository.objects.create(name="getsentry/monorepo", organization_id=self.org.id)
+        web = self.create_project(organization=self.org, slug="web")
+        for stack_root, source_root in [("app/", "packages/web/"), ("src/", "packages/web/")]:
+            self.create_code_mapping(
+                project=web,
+                repo=repo,
+                organization_integration=org_integration,
+                stack_root=stack_root,
+                source_root=source_root,
+            )
+        self.create_code_mapping(
+            project=web,
+            repo=repo,
+            organization_integration=org_integration,
+            stack_root="lib/",
+            source_root="packages/shared/",
+        )
+
+        response = self.client.get(f"{self.url}?expand=projects", format="json")
+
+        assert response.status_code == 200, response.content
+        assert response.data[0]["projects"] == [
+            {
+                "id": str(web.id),
+                "slug": "web",
+                "source": "manual",
+                "sourceRoots": ["packages/shared/", "packages/web/"],
+            }
+        ]
 
     def test_expand_projects_leaves_out_projects_without_access(self) -> None:
         self.org.flags.allow_joinleave = False

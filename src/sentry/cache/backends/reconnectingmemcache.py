@@ -25,17 +25,18 @@ _thread_clients = _ThreadClients()
 
 def _is_unusable(sock: socket.socket) -> bool:
     timeout = sock.gettimeout()
-    sock.settimeout(0)
     try:
-        # memcached only sends replies, so an idle socket has nothing to read
-        # unless the server closed it.
-        sock.recv(1, socket.MSG_PEEK)
+        sock.settimeout(0)
+        try:
+            # memcached only sends replies, so an idle socket has nothing to read
+            # unless the server closed it.
+            sock.recv(1, socket.MSG_PEEK)
+        finally:
+            sock.settimeout(timeout)
     except BlockingIOError:
         return False
     except OSError:
         return True
-    finally:
-        sock.settimeout(timeout)
     return True
 
 

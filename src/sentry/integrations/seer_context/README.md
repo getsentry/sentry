@@ -32,11 +32,10 @@ an integration.
 5. Register the feature flag `organizations:integrations-<app.key>` in
    `sentry/features/temporary.py`. The monitoring provider gives Seer a connection only
    while it is enabled.
-6. Add `app.key` to `REFRESHABLE_ORG_MONITORING_PROVIDERS` in `sentry/integrations/types.py`.
+6. Add `app.key` to `OAUTH_GRANT_ORG_MONITORING_PROVIDERS` in `sentry/integrations/types.py`.
    It feeds `ACCESS_TOKEN_PROVIDERS` and the `force_refresh` allowlist in
-   `sentry/integrations/services/integration/impl.py`, and the provider list in
-   `refresh_monitoring_provider_integration_token` in `sentry/seer/agent/monitoring_providers.py`.
-   Without it, `get_access_token` returns `None` and Seer gets no connection or refresh.
+   `sentry/integrations/services/integration/impl.py`. Without it, `get_access_token` returns
+   `None` and Seer gets no connection or refresh.
 7. Add a `ProviderSpec` to `tests/sentry/integrations/seer_context/test_base.py` and append it
    to `SPECS`, which parametrizes `TestTokenRequests` and `TestFetchOrganization`. Add a
    concrete subclass of each case class there (`TokenRefreshCases`, `ProviderCases`,

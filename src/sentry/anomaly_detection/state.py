@@ -55,6 +55,7 @@ from datetime import UTC, datetime, timedelta
 
 from django.conf import settings
 from sentry_redis_tools.clients import RedisCluster, StrictRedis
+from sentry_sdk import traces
 
 from sentry.anomaly_detection.contracts import Minute, as_minute
 from sentry.utils import redis
@@ -87,6 +88,7 @@ def _key(organization_id: int) -> str:
     return org_key(organization_id, "state", "v1")
 
 
+@traces.trace
 def get_state(organization_id: int) -> AnomalyDetectionState | None:
     value = client().get(_key(organization_id))
 
@@ -101,6 +103,7 @@ def get_state(organization_id: int) -> AnomalyDetectionState | None:
     )
 
 
+@traces.trace
 def set_state(organization_id: int, *, next_minute: Minute, checkpoint: bytes) -> None:
     """
     Replace the organization's state and restart its TTL.

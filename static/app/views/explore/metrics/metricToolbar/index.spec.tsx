@@ -670,6 +670,116 @@ describe('Filter', () => {
     );
   });
 
+  it('flags filter keys only other metrics report when validation accepts them', async () => {
+    queryParams = new ReadableQueryParams({
+      extrapolate: true,
+      mode: Mode.SAMPLES,
+      query:
+        'mode:aggregate tags[stale.count,number]:>1 stale.list[*]:a tags[old.list[*],array]:b kept.list[*]:c environment:prod has:other.key trace:abc project.slug:backend sentry.sdk.name:x',
+      cursor: '',
+      fields: ['id', 'timestamp'],
+      sortBys: [{field: 'timestamp', kind: 'desc'}],
+      aggregateCursor: '',
+      aggregateFields: [
+        new VisualizeFunction('sum(value,test_metric,distribution,none)'),
+      ],
+      aggregateSortBys: [
+        {field: 'sum(value,test_metric,distribution,none)', kind: 'desc'},
+      ],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-items/attributes/',
+      body: [
+        {key: 'environment', name: 'environment', attributeType: 'string'},
+        {key: 'mode', name: 'mode', attributeType: 'string'},
+        {key: 'other.key', name: 'other.key', attributeType: 'string'},
+        {key: 'stale.count', name: 'stale.count', attributeType: 'number'},
+        {key: 'stale.list', name: 'stale.list', attributeType: 'array'},
+        {key: 'tags[old.list,array]', name: 'old.list', attributeType: 'array'},
+        {key: 'kept.list', name: 'kept.list', attributeType: 'array'},
+      ],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-items/attributes/',
+      body: [
+        {key: 'environment', name: 'environment', attributeType: 'string'},
+        {key: 'kept.list', name: 'kept.list', attributeType: 'array'},
+      ],
+      match: [(_url, options) => Boolean(options.query?.query)],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/validate/',
+      body: {
+        ...makeValidationBody([]),
+        query: {
+          error: null,
+          fields: [
+            {attrType: 'string', error: null, name: 'mode', valid: true},
+            {attrType: 'string', error: null, name: 'environment', valid: true},
+            {attrType: 'string', error: null, name: 'trace', valid: true},
+            {attrType: 'string', error: null, name: 'project.slug', valid: true},
+          ],
+          valid: true,
+        },
+      },
+    });
+
+    render(<Filter traceMetric={{name: 'test_metric', type: 'distribution'}} />, {
+      organization: OrganizationFixture({
+        features: ['tracemetrics-enabled', 'trace-item-array-query-support'],
+      }),
+      additionalWrapper: ({children}: {children: ReactNode}) => (
+        <Wrapper queryParams={queryParams}>{children}</Wrapper>
+      ),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
+        'data-invalid-filter-keys',
+        'mode,tags[stale.count,number],stale.list,tags[old.list,array]'
+      );
+    });
+  });
+
+  it('does not flag filter keys when the search is not scoped to a metric', async () => {
+    queryParams = new ReadableQueryParams({
+      extrapolate: true,
+      mode: Mode.SAMPLES,
+      query: 'mode:aggregate',
+      cursor: '',
+      fields: ['id', 'timestamp'],
+      sortBys: [{field: 'timestamp', kind: 'desc'}],
+      aggregateCursor: '',
+      aggregateFields: [new VisualizeEquation('equation|A + B')],
+      aggregateSortBys: [],
+    });
+
+    render(
+      <Filter
+        traceMetric={{name: 'test_metric', type: 'distribution'}}
+        skipTraceMetricFilter
+        disableValidation
+      />,
+      {
+        organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
+        additionalWrapper: ({children}: {children: ReactNode}) => (
+          <Wrapper queryParams={queryParams}>{children}</Wrapper>
+        ),
+      }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
+        'data-disabled',
+        'false'
+      );
+    });
+    expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
+      'data-invalid-filter-keys',
+      ''
+    );
+  });
+
   it('surfaces array attributes when the array flag is enabled', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/trace-items/attributes/',

@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import cast
 
-import orjson
+import meteorjson as orjson
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response

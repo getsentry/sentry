@@ -74,5 +74,5 @@ function DateRangeQueryLimitFooterContent({
 }
 
 const DescriptionContainer = styled('div')`
-  font-size: 12px;
+  font-size: ${p => p.theme.font.size.sm};
 `;

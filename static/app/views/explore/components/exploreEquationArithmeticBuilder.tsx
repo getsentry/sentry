@@ -4,8 +4,8 @@ import {
 } from 'sentry/components/arithmeticBuilder';
 import type {Expression} from 'sentry/components/arithmeticBuilder/expression';
 import type {TagCollection} from 'sentry/types/group';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import {useExploreEquationBuilderConfig} from 'sentry/views/explore/hooks/useExploreEquationBuilderConfig';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 
 interface ExploreEquationArithmeticBuilderProps {
   booleanTags: TagCollection;

@@ -1,5 +1,3 @@
-import trimStart from 'lodash/trimStart';
-
 import type {EventsStatsOptions} from 'sentry/actionCreators/events';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -70,7 +68,7 @@ function getSeriesQueryFields(
   fields.topEvents = limit ?? TOP_N;
   fields.field = [...widgetQuery.columns, ...widgetQuery.aggregates];
 
-  const orderby = trimStart(widgetQuery.orderby, '-');
+  const orderby = widgetQuery.orderby.replace(/^-+/, '');
   if (
     widgetQuery.orderby &&
     !isEquationAlias(orderby) &&

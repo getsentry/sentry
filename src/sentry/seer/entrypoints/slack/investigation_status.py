@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 from sentry.api.event_search import (
     ParenExpression,

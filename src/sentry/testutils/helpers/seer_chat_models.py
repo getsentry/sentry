@@ -28,3 +28,23 @@ CHAT_MODEL_OPTIONS: dict[str, object] = {
     ],
     "seer.chat.default-selection": DEFAULT_CHAT_MODEL_SELECTION,
 }
+
+# Opus 6 took over the retired opus-5.5 and accepts fewer efforts.
+OPUS_6_REPLACES_OPUS_5_5 = {
+    "seer.chat.models": [
+        {
+            "alias": "opus-6",
+            "label": "Opus 6",
+            "efforts": ["medium", "high"],
+            "default_effort": "high",
+            "replaces": ["opus-5.5"],
+        },
+        {
+            "alias": "haiku-5.5",
+            "label": "Haiku 5.5",
+            "efforts": ["low", "medium"],
+            "default_effort": "low",
+        },
+    ],
+    "seer.chat.default-selection": {"model": "haiku-5.5", "reasoning_effort": "low"},
+}

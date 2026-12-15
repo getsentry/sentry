@@ -147,7 +147,7 @@ const ProjectList = styled('div')`
   align-items: center;
   flex-direction: row-reverse;
   justify-content: flex-end;
-  padding-right: 8px;
+  padding-right: ${p => p.theme.space.md};
 `;
 
 const AvatarStyle = css`
@@ -217,8 +217,8 @@ const WrappingText = styled('div')`
 const SpanDescriptionHighlight = styled(MultiHighlight)`
   font-weight: ${p => p.theme.font.weight.sans.medium};
   background-color: ${p => p.theme.colors.gray200};
-  margin-right: 2px;
-  margin-left: 2px;
+  margin-right: ${p => p.theme.space['2xs']};
+  margin-left: ${p => p.theme.space['2xs']};
 `;
 
 export const TraceBreakdownContainer = styled('div')<{hoveredIndex?: number}>`

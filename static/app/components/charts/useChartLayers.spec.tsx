@@ -171,9 +171,11 @@ describe('useChartLayers', () => {
 
     function renderAnnotationsHook({
       countRows,
+      dataset = DiscoverDatasets.SPANS,
       organization: hookOrganization = annotationsOrganization,
     }: {
       countRows: Array<Partial<typeof countRow>>;
+      dataset?: DiscoverDatasets;
       organization?: Organization;
     }) {
       releasesRequest = MockApiClient.addMockResponse({
@@ -191,12 +193,7 @@ describe('useChartLayers', () => {
 
       return renderHookWithProviders(
         () =>
-          useChartLayers({
-            dataset: DiscoverDatasets.SPANS,
-            interval: '1h',
-            plottables: [],
-            source: 'explore',
-          }),
+          useChartLayers({dataset, interval: '1h', plottables: [], source: 'explore'}),
         {organization: hookOrganization}
       );
     }
@@ -218,6 +215,21 @@ describe('useChartLayers', () => {
       expect(releasesRequest).not.toHaveBeenCalled();
       expect(annotationsRequest).not.toHaveBeenCalled();
       expect(result.current.layerControl).toBeUndefined();
+    });
+
+    it('draws errors-scoped annotations on errors charts', async () => {
+      const {result} = renderAnnotationsHook({
+        countRows: [countRow],
+        dataset: DiscoverDatasets.ERRORS,
+      });
+
+      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      expect(statsRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({scope: ['errors', 'global']}),
+        })
+      );
     });
 
     it('counts only releases when no annotation type flag is on', async () => {
@@ -270,6 +282,15 @@ describe('useChartLayers', () => {
       });
     });
 
+    it('marks annotations as loading until the stats arrive', async () => {
+      const {result} = renderAnnotationsHook({countRows: [countRow]});
+
+      expect(result.current.isAnnotationsLoading).toBe(true);
+
+      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      expect(result.current.isAnnotationsLoading).toBe(false);
+    });
+
     it('draws no annotations band when the range has none', async () => {
       const {result} = renderAnnotationsHook({countRows: []});
 
@@ -277,38 +298,28 @@ describe('useChartLayers', () => {
       expect(result.current.pinnedAnnotations).toBeUndefined();
     });
 
-    it('offers confidence but no annotations on logs charts', async () => {
-      const logsOrganization = OrganizationFixture({
-        ...annotationsOrganization,
-        features: [
-          ...annotationsOrganization.features,
-          'data-browsing-time-series-confidence',
-        ],
-      });
+    it.each([
+      [DiscoverDatasets.OURLOGS, 'logs'],
+      [DiscoverDatasets.TRACEMETRICS, 'tracemetrics'],
+    ])('counts annotations in the %s chart scope', async (dataset, scope) => {
       statsRequest = MockApiClient.addMockResponse({
         url: `/organizations/${annotationsOrganization.slug}/timeseries-annotations/stats/`,
-        body: [{...countRow, pinned: [change]}],
+        body: [countRow],
       });
 
       const {result} = renderHookWithProviders(
         () =>
-          useChartLayers({
-            dataset: DiscoverDatasets.OURLOGS,
-            interval: '1h',
-            plottables: [],
-            source: 'explore',
-          }),
-        {organization: logsOrganization}
+          useChartLayers({dataset, interval: '1h', plottables: [], source: 'explore'}),
+        {organization: annotationsOrganization}
       );
 
-      await waitFor(() =>
-        expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
-          'confidence',
-        ])
+      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      expect(statsRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({scope: [scope, 'global']}),
+        })
       );
-      expect(result.current.annotationCounts).toBeUndefined();
-      expect(result.current.pinnedAnnotations).toBeUndefined();
-      expect(statsRequest).not.toHaveBeenCalled();
     });
   });
 
@@ -409,5 +420,62 @@ describe('useChartLayers', () => {
       );
       expect(result.current.showConfidence).toBe(true);
     });
+  });
+});
+
+describe('useChartLayers anomalies', () => {
+  const anomaliesOrganization = OrganizationFixture({features: []});
+
+  beforeEach(() => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+  });
+
+  function renderAnomaliesHook(disabledReason?: string) {
+    return renderHookWithProviders(
+      () =>
+        useChartLayers({
+          anomalies: {disabledReason},
+          dataset: DiscoverDatasets.SPANS,
+          interval: '1h',
+          plottables: [],
+          source: 'explore',
+        }),
+      {organization: anomaliesOrganization}
+    );
+  }
+
+  it('offers an Anomalies layer that is off until selected', () => {
+    const {result} = renderAnomaliesHook();
+
+    expect(result.current.layerControl?.layers).toEqual([
+      {
+        value: 'anomalies',
+        label: 'Anomalies',
+        selected: false,
+        disabled: false,
+        tooltip: undefined,
+      },
+    ]);
+    expect(result.current.showAnomalies).toBe(false);
+
+    act(() => result.current.layerControl!.onChange('anomalies', true));
+
+    expect(result.current.showAnomalies).toBe(true);
+    expect(result.current.layerControl?.layers[0]?.selected).toBe(true);
+  });
+
+  it('disables the Anomalies layer with the reason detection cannot run', () => {
+    const {result} = renderAnomaliesHook('Remove the group by to detect anomalies');
+
+    act(() => result.current.layerControl!.onChange('anomalies', true));
+
+    expect(result.current.layerControl?.layers[0]).toEqual(
+      expect.objectContaining({
+        disabled: true,
+        selected: false,
+        tooltip: 'Remove the group by to detect anomalies',
+      })
+    );
+    expect(result.current.showAnomalies).toBe(false);
   });
 });

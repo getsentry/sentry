@@ -9,7 +9,6 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
 import {HoverOverlayGroupProvider} from '@sentry/scraps/useHoverOverlay';
 
-import {GlobalCommandPaletteActions} from 'sentry/components/commandPalette/ui/commandPaletteGlobalActions';
 import {CommandPaletteSlot} from 'sentry/components/commandPalette/ui/commandPaletteSlot';
 import {CommandPaletteHotkeys} from 'sentry/components/commandPalette/ui/commandPaletteStateContext';
 import {t} from 'sentry/locale';
@@ -18,6 +17,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useCaptureReturnPath} from 'sentry/utils/useReturnPath';
 import {removeStorageValue} from 'sentry/utils/useSessionStorage';
 
+import {GlobalCommandPaletteActions} from './commandPaletteGlobalActions';
 import {
   SETTINGS_PATH_PREFIX,
   getSettingsLastProjectKey,
