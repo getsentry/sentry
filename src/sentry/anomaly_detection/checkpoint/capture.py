@@ -1,13 +1,12 @@
 """Captured detector inputs: what the minute worker read over a past window, for offline replay.
 
-`capture` reruns the worker's input steps for an organization over [start, end) without
-publishing decisions or storing state: a cold start that collects the warmup before `start`,
-then one run per minute, as `schedule._run_organization` advances when it keeps up. Each run
-collects through the worker's own functions, so a capture holds the slices, zeros and gaps the
-worker would read once ingestion settled, under the options current at capture time. The worker
-reads each minute `_INGEST_DELAY` after it closes, so gaps from late ingestion don't show up in a
-capture. The evaluator advances alongside with a recording trace lookup, so the capture also
-holds every footprint it asked for.
+`capture` reruns the worker's input steps over [start, end) without publishing decisions or
+storing state: a cold start with the warmup before `start`, then one run per minute, like
+`schedule._run_organization` when it keeps up. The evaluator advances alongside with a recording
+trace lookup, so the capture also holds every footprint it asked for.
+
+A capture reads once ingestion settled, under the options current at capture time. The worker
+reads each minute `_INGEST_DELAY` after it closes, so gaps from late ingestion don't show up.
 
 `encode` and `decode` store a capture as versioned, compressed msgpack.
 """
@@ -101,14 +100,13 @@ class _RecordingLookup:
 
     def footprint(self, episode: Episode, observation_end: Minute, /) -> FootprintResult:
         result = self._lookup.footprint(episode, observation_end)
-        deferred = result is FOOTPRINT_DEFERRED
         self._answers.append(
             CapturedFootprint(
                 # The evaluator keeps updating the episode after it asks.
                 episode=episode.replace(),
                 observation_end=observation_end,
                 footprint=None if result is FOOTPRINT_DEFERRED else result,
-                deferred=deferred,
+                deferred=result is FOOTPRINT_DEFERRED,
             )
         )
         return result
@@ -127,8 +125,7 @@ def collect_shapes(
 def capture(
     organization: Organization, projects: Sequence[Project], start: Minute, end: Minute
 ) -> Capture:
-    """Collect what the worker would read, once ingestion settled, to evaluate every minute
-    in [start, end).
+    """Collect what the worker reads to evaluate every minute in [start, end).
 
     Queries Snuba like the worker does, but publishes nothing and stores no state.
     """
