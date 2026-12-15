@@ -101,10 +101,16 @@ class EnsureDefaultAgentDetectorsTest(TestCase):
         assert ensure_default_agent_detectors(self.project) == []
 
     def test_creates_other_monitors_then_raises_on_failure(self, mock_send: mock.MagicMock) -> None:
-        mock_send.side_effect = [None, Exception("Seer unavailable"), None]
+        error = Exception("Seer unavailable")
+        mock_send.side_effect = [None, error, None]
 
-        with pytest.raises(AgentMonitorCreationError):
+        with (
+            mock.patch("sentry_sdk.capture_exception") as mock_capture,
+            pytest.raises(AgentMonitorCreationError),
+        ):
             ensure_default_agent_detectors(self.project)
+
+        mock_capture.assert_called_once_with(error)
 
         failed = DEFAULT_AGENT_MONITORS[1]
         assert failed.name not in _monitor_names(self.project)

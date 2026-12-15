@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 
+import sentry_sdk
 from django.db import router, transaction
 
 from sentry import features
@@ -170,8 +171,9 @@ def ensure_default_agent_detectors(
     A monitor exists when the project already has a span monitor with the same
     query and aggregate, including one a user created. Monitors are created disabled
     when the org lacks anomaly detection or they would exceed its monitor limit.
-    Returns the created detectors. If any monitor fails, the others are still created
-    and AgentMonitorCreationError is raised at the end, so the caller can retry.
+    Returns the created detectors. A monitor that fails is reported to Sentry, the others
+    are still created, and AgentMonitorCreationError is raised at the end so the caller
+    can retry.
     """
     organization = project.organization
     log_extra = {"project_id": project.id, "organization_id": organization.id}
@@ -219,11 +221,16 @@ def ensure_default_agent_detectors(
             )
             try:
                 detector = _create_agent_detector(project, monitor, owner_team_id, enabled)
-            except Exception:
+            except Exception as e:
                 logger.exception(
                     "ai_monitoring.default_agent_detector.failed",
                     extra={**log_extra, "monitor": monitor.name},
                 )
+                with sentry_sdk.new_scope() as sentry_scope:
+                    sentry_scope.set_tag("monitor", monitor.name)
+                    sentry_scope.set_tag("project_id", project.id)
+                    sentry_scope.set_tag("organization_id", organization.id)
+                    sentry_sdk.capture_exception(e)
                 failed.append(monitor.name)
                 continue
             created.append(detector)
