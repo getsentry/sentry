@@ -57,6 +57,11 @@ interface ChartVisualizationProps {
   tooltipLimit?: number;
 }
 
+type ChartAnnotations = Pick<
+  ChartVisualizationProps,
+  'annotationCounts' | 'pinnedAnnotations' | 'isAnnotationsLoading'
+>;
+
 function createChartInfoPlottables(
   chartInfo: ChartInfo,
   theme: Theme,
@@ -133,10 +138,11 @@ export function ChartVisualization({
   // mounts mid-load must not seed it, or it would draw without the band.
   const previousPlottables = usePrevious(isLoading ? [] : plottables, isLoading);
   const previousDroppedData = usePrevious(isLoading ? undefined : droppedData, isLoading);
-  const annotations: Pick<
-    ChartVisualizationProps,
-    'annotationCounts' | 'pinnedAnnotations' | 'isAnnotationsLoading'
-  > = {annotationCounts, pinnedAnnotations, isAnnotationsLoading};
+  const annotations: ChartAnnotations = {
+    annotationCounts,
+    pinnedAnnotations,
+    isAnnotationsLoading,
+  };
   const previousAnnotations = usePrevious(isLoading ? {} : annotations, isLoading);
   const renderTooltipSeriesDetails = useIncompleteBucketTooltipDetails(
     chartInfo.series,
