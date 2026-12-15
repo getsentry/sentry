@@ -42,14 +42,8 @@ class GitLabApiClientPath:
     hooks = "/hooks"
     issue = "/projects/{project}/issues/{issue}"
     issues = "/projects/{project}/issues"
-    issue_awards = "/projects/{project_id}/issues/{issue_id}/award_emoji"
-    issue_award = "/projects/{project_id}/issues/{issue_id}/award_emoji/{award_id}"
     issue_notes = "/projects/{project_id}/issues/{issue_id}/notes"
     issue_note = "/projects/{project_id}/issues/{issue_id}/notes/{note_id}"
-    issue_note_awards = "/projects/{project_id}/issues/{issue_id}/notes/{note_id}/award_emoji"
-    issue_note_award = (
-        "/projects/{project_id}/issues/{issue_id}/notes/{note_id}/award_emoji/{award_id}"
-    )
     merge_requests = "/projects/{project_id}/merge_requests"
     merge_request = "/projects/{project_id}/merge_requests/{pr_key}"
     merge_request_commits = "/projects/{project_id}/merge_requests/{pr_key}/commits"

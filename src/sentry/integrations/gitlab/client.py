@@ -376,44 +376,6 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
         )
         return response
 
-    def get_issue_awards(self, project_id: str | int, issue_id: str) -> SequenceApiResponse:
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.issue_awards.format(
-                project_id=safe_quote(project_id), issue_id=issue_id
-            )
-        )
-        return response
-
-    def create_issue_award(
-        self, project_id: str | int, issue_id: str, emoji: str
-    ) -> MappingApiResponse:
-        response: MappingApiResponse = self.post_mapping(
-            GitLabApiClientPath.issue_awards.format(
-                project_id=safe_quote(project_id), issue_id=issue_id
-            ),
-            params={"name": emoji},
-        )
-        return response
-
-    def delete_issue_award(
-        self, project_id: str | int, issue_id: str, award_id: str
-    ) -> dict[str, object]:
-        response: dict[str, object] = self.delete_mapping(
-            GitLabApiClientPath.issue_award.format(
-                project_id=safe_quote(project_id), issue_id=issue_id, award_id=award_id
-            )
-        )
-        return response
-
-    def get_issue_notes(self, project_id: str | int, issue_id: str) -> SequenceApiResponse:
-        """https://docs.gitlab.com/api/notes/#list-all-issue-notes"""
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.issue_notes.format(
-                project_id=safe_quote(project_id), issue_id=issue_id
-            )
-        )
-        return response
-
     def create_comment(self, repo: str, issue_id: str, data: dict[str, Any]) -> MappingApiResponse:
         """Create an issue note/comment
 
@@ -437,45 +399,6 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
                 project_id=safe_quote(repo), issue_id=issue_id, note_id=comment_id
             ),
             data=data,
-        )
-        return response
-
-    def delete_issue_note(self, repo: str, issue_id: str, comment_id: str) -> dict[str, object]:
-        """https://docs.gitlab.com/api/notes/#delete-an-issue-note"""
-
-        response: dict[str, object] = self.delete_mapping(
-            GitLabApiClientPath.issue_note.format(
-                project_id=safe_quote(repo), issue_id=issue_id, note_id=comment_id
-            )
-        )
-        return response
-
-    def get_issue_note_awards(self, repo: str, issue_id: str, note_id: str) -> SequenceApiResponse:
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.issue_note_awards.format(
-                project_id=safe_quote(repo), issue_id=issue_id, note_id=note_id
-            )
-        )
-        return response
-
-    def create_issue_note_award(
-        self, repo: str, issue_id: str, note_id: str, emoji: str
-    ) -> MappingApiResponse:
-        response: MappingApiResponse = self.post_mapping(
-            GitLabApiClientPath.issue_note_awards.format(
-                project_id=safe_quote(repo), issue_id=issue_id, note_id=note_id
-            ),
-            params={"name": emoji},
-        )
-        return response
-
-    def delete_issue_note_award(
-        self, repo: str, issue_id: str, note_id: str, award_id: str
-    ) -> dict[str, object]:
-        response: dict[str, object] = self.delete_mapping(
-            GitLabApiClientPath.issue_note_award.format(
-                project_id=safe_quote(repo), issue_id=issue_id, note_id=note_id, award_id=award_id
-            )
         )
         return response
 
