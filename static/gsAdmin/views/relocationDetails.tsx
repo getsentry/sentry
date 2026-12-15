@@ -6,6 +6,7 @@ import {OrganizationAvatar} from '@sentry/scraps/avatar';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -14,7 +15,6 @@ import {UserBadge} from 'sentry/components/idBadge/userBadge';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {Truncate} from 'sentry/components/truncate';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -109,7 +109,7 @@ const orderedRelocationArtifacts = [
 ];
 
 const getArtifactRow = (row: RelocationArtifact) => [
-  <SimpleTable.RowCell key="file">
+  <Table.RowCell key="file">
     <strong>
       <Link
         to={`/_admin/relocations/${row.regionName}/${row.relocation.uuid}/${row.path}/`}
@@ -117,15 +117,15 @@ const getArtifactRow = (row: RelocationArtifact) => [
         {row.path}
       </Link>
     </strong>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="size" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="size" justify="center">
     {row.sizeInKbs} KB
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="description">{row.description}</SimpleTable.RowCell>,
+  </Table.RowCell>,
+  <Table.RowCell key="description">{row.description}</Table.RowCell>,
 ];
 
 const getOrgRow = (row: Organization) => [
-  <SimpleTable.RowCell key="customer">
+  <Table.RowCell key="customer">
     <CustomerName>
       <OrganizationAvatar size={36} organization={row} />
       <div>
@@ -135,15 +135,15 @@ const getOrgRow = (row: Organization) => [
         <Text size="xs"> — {row.slug}</Text>
       </div>
     </CustomerName>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="joined" direction="column" align="end" gap="xs">
+  </Table.RowCell>,
+  <Table.RowCell key="joined" direction="column" align="end" gap="xs">
     {moment(row.dateCreated).format('MMMM YYYY')}
     <Text size="xs">{moment(row.dateCreated).fromNow()}</Text>
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 const getUserRow = (row: any) => [
-  <SimpleTable.RowCell key="user" overflow="visible">
+  <Table.RowCell key="user" overflow="visible">
     <Link to={`/_admin/users/${row.id}/`}>
       <UserBadge
         hideEmail
@@ -151,17 +151,17 @@ const getUserRow = (row: any) => [
         displayName={<Truncate maxLength={40} value={row.name} />}
       />
     </Link>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="email" direction="column" gap="xs">
+  </Table.RowCell>,
+  <Table.RowCell key="email" direction="column" gap="xs">
     <Text>{row.username}</Text>
     {row.username !== row.email && <Text>{row.email}</Text>}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="status" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="status" justify="center">
     {row.isActive ? 'Active' : 'Disabled'}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="joined" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="joined" justify="end">
     {moment(row.dateJoined).fromNow()}
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function RelocationDetails() {

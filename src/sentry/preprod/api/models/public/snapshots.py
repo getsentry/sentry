@@ -4,6 +4,7 @@ from typing import Annotated, Literal, TypedDict
 
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.formats import GitRef, IsoDateTime, Url
+from sentry.preprod.api.models.public.size_analysis import SizeStatusName
 
 
 class VcsInfoResponseDict(TypedDict, total=False):
@@ -65,7 +66,10 @@ class SnapshotApproverResponseDict(TypedDict, total=False):
         ApiDescription("Username of the approver, or GitHub login for approvals from GitHub"),
     ]
     avatar_url: Annotated[
-        Url | None, ApiDescription("Avatar URL of the approver. Only set for approvals from GitHub")
+        Url | None,
+        ApiDescription(
+            "Avatar URL of the approver. Not set when the approver has no uploaded avatar or gravatar"
+        ),
     ]
     approved_at: Annotated[
         IsoDateTime | None, ApiDescription("When the approval was given (ISO 8601)")
@@ -152,6 +156,12 @@ class SnapshotDetailsResponseDict(TypedDict, total=False):
         str | None,
         ApiDescription(
             "Approval status of the latest comparison: approved, auto_approved or requires_approval"
+        ),
+    ]
+    status: Annotated[
+        SizeStatusName | None,
+        ApiDescription(
+            "This build's snapshot result. Null when snapshot status checks are off or the commit info is missing"
         ),
     ]
     comparison_error_message: Annotated[

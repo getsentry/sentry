@@ -17,6 +17,7 @@ import {
   DISTRIBUTION_SENTRY_APP_PERMISSION,
   SENTRY_APP_PERMISSIONS,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
+  USER_PREFERENCE_SENTRY_APP_PERMISSION,
 } from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import type {Permissions} from 'sentry/types/integrations';
@@ -56,14 +57,17 @@ const INITIAL_PERMISSIONS: Permissions = {
   Alerts: 'no-access',
   Distribution: 'no-access',
   ServiceAccount: 'no-access',
+  UserPreference: 'no-access',
 };
 
 // Personal tokens can't be used for Distribution. The point of
 // Distribution is to embed the token into an app. We don't want people
 // using personal tokens for that.
-const DISPLAYED_PERMISSIONS = SENTRY_APP_PERMISSIONS.filter(
-  o => o !== DISTRIBUTION_SENTRY_APP_PERMISSION
-);
+const DISPLAYED_PERMISSIONS = [
+  ...SENTRY_APP_PERMISSIONS.filter(o => o !== DISTRIBUTION_SENTRY_APP_PERMISSION),
+  USER_PREFERENCE_SENTRY_APP_PERMISSION,
+  SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
+];
 
 function getPermissionsPreview(scopes: string[]): string {
   return scopes.join(', ');
@@ -80,9 +84,6 @@ export default function ApiNewToken() {
   // the organization currently in context.
   const hasGranularPermissions =
     organization?.features.includes('granular-permission-scopes-ui') ?? false;
-  const displayedPermissions = organization?.features.includes('service-accounts')
-    ? [...DISPLAYED_PERMISSIONS, SERVICE_ACCOUNT_SENTRY_APP_PERMISSION]
-    : DISPLAYED_PERMISSIONS;
 
   const handleGoBack = useCallback(
     () => navigate(normalizeUrl(API_INDEX_ROUTE)),
@@ -182,7 +183,7 @@ export default function ApiNewToken() {
                   onChange={nextPermissions => {
                     setPermissions({...nextPermissions});
                   }}
-                  displayedPermissions={displayedPermissions}
+                  displayedPermissions={DISPLAYED_PERMISSIONS}
                 />
               )}
               <DisplayField.Row

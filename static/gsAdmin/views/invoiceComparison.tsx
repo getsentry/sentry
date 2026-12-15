@@ -377,9 +377,9 @@ export function InvoiceComparison() {
     pinnedWindow,
   ]);
 
-  // The endpoint returns rows pre-sorted by |delta_pct| desc; this component
-  // does not re-sort. See AdminInvoiceComparisonEndpoint and its test_sort_*
-  // tests for the contract.
+  // The endpoint returns rows pre-sorted (mismatches first, then |delta_pct|
+  // desc); this component does not re-sort. See AdminInvoiceComparisonEndpoint
+  // and its test_*sort* tests for the contract.
   const rows = data?.rows ?? [];
 
   const setRowsPage = (page: number) => {
@@ -438,8 +438,8 @@ export function InvoiceComparison() {
         the window; in production milestone-1 those are equivalent to both-sided since{' '}
         <code>InvoicerService</code> only generates platform invoices for orgs with a{' '}
         <code>Contract</code> (which already have a legacy counterpart). The table
-        compares the migrated orgs, sorted by absolute % delta (relative to legacy),
-        largest first.
+        compares the migrated orgs. Mismatches come first, then rows are sorted by
+        absolute % delta (relative to legacy), largest first.
       </p>
 
       <Panel>
@@ -568,7 +568,8 @@ export function InvoiceComparison() {
 
           <Panel>
             <PanelHeader>
-              Rows (sorted by |delta|, biggest first) — queried {data.summary.queried_at}
+              Rows (mismatches first, then by |delta|, biggest first) — queried{' '}
+              {data.summary.queried_at}
             </PanelHeader>
             <PanelBody>
               <Paginator
@@ -580,7 +581,7 @@ export function InvoiceComparison() {
               />
               {!!data.summary.hidden_small_mismatch_count &&
                 data.summary.min_listed_mismatch_cents !== undefined && (
-                  <Flex padding="md lg" borderBottom="primary">
+                  <Flex padding="md lg" borderBottomColor="primary">
                     <Text size="sm" variant="muted">
                       Hiding {data.summary.hidden_small_mismatch_count.toLocaleString()}{' '}
                       {data.summary.hidden_small_mismatch_count === 1
@@ -680,7 +681,7 @@ function Paginator({
   // so the table doesn't look like it's missing its header.
   if (totalPages <= 1) {
     return (
-      <Flex justify="between" align="center" padding="md lg" borderBottom="primary">
+      <Flex justify="between" align="center" padding="md lg" borderBottomColor="primary">
         <Text size="sm" variant="muted">
           {total === 0 ? 'No rows' : `${total} row${total === 1 ? '' : 's'}`}
         </Text>
@@ -690,7 +691,7 @@ function Paginator({
   const start = (page - 1) * pageSize + 1;
   const end = Math.min(page * pageSize, total);
   return (
-    <Flex justify="between" align="center" padding="md lg" borderBottom="primary">
+    <Flex justify="between" align="center" padding="md lg" borderBottomColor="primary">
       <Text size="sm" variant="muted">
         {start.toLocaleString()}–{end.toLocaleString()} of {total.toLocaleString()} · page{' '}
         {page} of {totalPages}
@@ -717,7 +718,7 @@ const FieldLabel = styled('label')`
 `;
 
 const TruncatedNote = styled(Text)`
-  margin-left: 8px;
+  margin-left: ${p => p.theme.space.md};
 `;
 
 const Table = styled('table')`
@@ -725,13 +726,13 @@ const Table = styled('table')`
   border-collapse: collapse;
   th,
   td {
-    padding: 8px 12px;
+    padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
     border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
     text-align: left;
   }
   th {
     font-weight: 600;
-    background: ${p => p.theme.tokens.background.secondary};
+    background: ${p => p.theme.tokens.background.primary};
   }
 `;
 

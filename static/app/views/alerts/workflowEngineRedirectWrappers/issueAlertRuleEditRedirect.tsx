@@ -1,6 +1,12 @@
 import {
+  AutomationEditRedirect,
   AutomationsListRedirect,
-  withAutomationEditRedirect,
 } from 'sentry/views/alerts/workflowEngineRedirects';
 
-export default withAutomationEditRedirect(AutomationsListRedirect);
+export default function IssueAlertRuleEditRedirect() {
+  return (
+    <AutomationEditRedirect>
+      <AutomationsListRedirect />
+    </AutomationEditRedirect>
+  );
+}

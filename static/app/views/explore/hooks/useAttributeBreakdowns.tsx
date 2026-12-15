@@ -6,10 +6,10 @@ import {pageFiltersToQueryParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {CHARTS_PER_PAGE} from 'sentry/views/explore/components/attributeBreakdowns/constants';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
 
 type AttributeDistributionData = Record<string, Array<{label: string; value: number}>>;
 

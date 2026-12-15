@@ -35,9 +35,9 @@ from sentry.seer.autofix.pr_iteration.feedback import Feedback, serialize_feedba
 from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
     GithubPrCommentFeedbackSource,
 )
-from sentry.seer.autofix.single_run import CODING_AGENT_HANDOFF_KEY
+from sentry.seer.autofix.single_run import CODING_AGENT_HANDOFF_KEY, SINGLE_RUN_ENABLE_CODING_KEY
 from sentry.seer.autofix.steps import AutofixStep
-from sentry.seer.autofix.utils import AutofixStoppingPoint
+from sentry.seer.autofix.utils import AGENTIC_TRIAGE_COHORT_OPTION, AutofixStoppingPoint
 from sentry.seer.credits import SeerOperation
 from sentry.seer.models import SeerPermissionError
 from sentry.testutils.cases import TestCase
@@ -64,10 +64,6 @@ class TestTriggerAutofixFeature(TestCase):
             patch(
                 "sentry.seer.autofix.feature.dispatch.SeerAgentClient", autospec=True
             ) as MockClient,
-            patch(
-                "sentry.seer.autofix.feature.dispatch.get_proxy_headers",
-                return_value={"X-Viewer-Context": "signed-viewer-context"},
-            ) as mock_get_proxy_headers,
             patch("sentry.seer.autofix.feature.dispatch.quotas") as mock_quotas,
         ):
             mock_quotas.backend.check_seer_quota.return_value = True
@@ -105,7 +101,6 @@ class TestTriggerAutofixFeature(TestCase):
         assert client_kwargs["organization"] == self.group.organization
         assert client_kwargs["project"] == self.group.project
         assert client_kwargs["group"] == self.group
-        assert client_kwargs["enable_bash_mode"] is True
 
         # A rerun uses the existing mirror rather than creating another one.
         run_kwargs = client.continue_feature_run.call_args.kwargs
@@ -144,8 +139,6 @@ class TestTriggerAutofixFeature(TestCase):
             "call_on_failure": True,
         }
         assert run_kwargs["referrer"] == AutofixReferrer.AGENTIC_TRIAGE.value
-        assert run_kwargs["proxy_headers"] == {"X-Viewer-Context": "signed-viewer-context"}
-        mock_get_proxy_headers.assert_called_once_with()
 
         client.start_feature_run.assert_not_called()
         mock_quotas.backend.check_seer_quota.assert_not_called()
@@ -256,6 +249,30 @@ class TestTriggerAutofixFeature(TestCase):
             "referrer": AutofixReferrer.AGENTIC_TRIAGE.value,
             "stopping_point": AutofixStoppingPoint.OPEN_PR.value,
         }
+        assert start_kwargs["enable_turn_queue"] is False
+
+    @with_feature("organizations:seer-explorer-turn-queue")
+    def test_new_run_enables_turn_queue_with_flag(self) -> None:
+        fake_run = self.create_seer_run(organization=self.organization, type="feature_run")
+
+        with (
+            patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient") as mock_client_cls,
+            patch("sentry.seer.autofix.feature.dispatch.quotas") as mock_quotas,
+        ):
+            mock_quotas.backend.check_seer_quota.return_value = True
+            mock_client_cls.return_value.start_feature_run.return_value = fake_run
+
+            trigger_autofix_feature(
+                self.group,
+                AutofixFeatureArgs(
+                    referrer=AutofixReferrer.AGENTIC_TRIAGE,
+                    step=AutofixStep.ROOT_CAUSE,
+                    step_args=RCAStepArgs(),
+                ),
+            )
+
+        start_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
+        assert start_kwargs["enable_turn_queue"] is True
 
     def test_raises_when_out_of_budget(self) -> None:
         with (
@@ -303,6 +320,30 @@ class TestTriggerAutofixFeature(TestCase):
         assert start_kwargs["billing_feature"] == SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE
         mock_quotas.backend.check_seer_quota.assert_not_called()
         mock_quotas.backend.record_seer_run.assert_not_called()
+
+    @with_feature("organizations:seer-agentic-triage-cohort-gating")
+    def test_cohort_gating_free_cohort_skips_quota_check(self) -> None:
+        self.organization.update_option(AGENTIC_TRIAGE_COHORT_OPTION, "free")
+        fake_run = self.create_seer_run(organization=self.organization, type="feature_run")
+
+        with (
+            patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient") as MockClient,
+            patch("sentry.seer.autofix.feature.dispatch.quotas") as mock_quotas,
+        ):
+            MockClient.return_value.start_feature_run.return_value = fake_run
+
+            run = trigger_autofix_feature(
+                self.group,
+                AutofixFeatureArgs(
+                    referrer=AutofixReferrer.AGENTIC_TRIAGE,
+                    step=AutofixStep.ROOT_CAUSE,
+                    step_args=RCAStepArgs(),
+                    allow_free_cohort=True,
+                ),
+            )
+
+        assert run is fake_run
+        mock_quotas.backend.check_seer_quota.assert_not_called()
 
     def test_non_free_cohort_org_checks_quota_and_records_usage(self) -> None:
         fake_run = self.create_seer_run(organization=self.organization, type="feature_run")
@@ -566,7 +607,6 @@ class TestTriggerAutofixFeature(TestCase):
 
         client_kwargs = mock_client_cls.call_args.kwargs
         assert client_kwargs["user"] == user
-        assert client_kwargs["enable_bash_mode"] is True
         assert client_kwargs["enable_coding"] is False
 
     def test_code_changes_enables_coding(self) -> None:
@@ -594,7 +634,6 @@ class TestTriggerAutofixFeature(TestCase):
             "agent_run_options"
         ]
         assert agent_run_options["enable_coding"] is True
-        assert agent_run_options["enable_pr_context_tools"] is False
 
     def test_pr_iteration_enables_coding_and_sends_its_step_args(self) -> None:
         fake_run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
@@ -629,7 +668,6 @@ class TestTriggerAutofixFeature(TestCase):
         assert mock_client_cls.call_args.kwargs["enable_coding"] is True
         continue_kwargs = mock_client_cls.return_value.continue_feature_run.call_args.kwargs
         assert continue_kwargs["agent_run_options"]["enable_coding"] is True
-        assert continue_kwargs["agent_run_options"]["enable_pr_context_tools"] is True
         assert continue_kwargs["payload"]["step_args"] == {
             "iteration_index": 2,
             "iteration_id": 41,
@@ -703,6 +741,27 @@ class TestSingleRunStart(TestCase):
         assert payload["group_id"] == self.group.id
         assert "step" not in payload
 
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch(
+        "sentry.seer_credit.backend.check_seer_credits",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=True),
+    )
+    def test_single_run_checks_credits_for_the_whole_run(
+        self, mock_check_seer_credits: MagicMock
+    ) -> None:
+        self._start(single_run=True)
+        self._start(single_run=True, stopping_point=AutofixStoppingPoint.ROOT_CAUSE)
+        self.organization.update_option("sentry:enable_seer_coding", False)
+        self._start(single_run=True)
+        self.organization.update_option("sentry:enable_seer_coding", True)
+        self._set_handoff()
+        self._start(single_run=True, stopping_point=AutofixStoppingPoint.OPEN_PR)
+
+        estimates = [
+            c.args[0].predicted_credit_usage for c in mock_check_seer_credits.call_args_list
+        ]
+        assert estimates == [165, 75, 75, 75]
+
     def test_unflagged_org_starts_steps(self) -> None:
         mock_client_cls = self._start()
 
@@ -735,16 +794,18 @@ class TestSingleRunStart(TestCase):
                 assert start_kwargs["payload"]["coding_agent_handoff"] is True
                 assert start_kwargs["extras"][CODING_AGENT_HANDOFF_KEY] is True
 
-    def test_handoff_project_manual_run_does_not_hand_off(self) -> None:
-        # A manual run names no stopping point, so Seer writes the fix as it does without handoff.
+    def test_handoff_project_manual_run_opens_pr_without_handing_off(self) -> None:
         self._set_handoff()
+        self.project.update_option("sentry:seer_automated_run_stopping_point", "open_pr")
+        self.project.update_option("sentry:autofix_automation_tuning", "medium")
         self.organization.update_option("sentry:enable_seer_coding", True)
 
         mock_client_cls = self._start(single_run=True)
 
         start_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
         assert start_kwargs["agent_run_options"]["enable_coding"] is True
-        assert start_kwargs["extras"]["stopping_point"] == AutofixStoppingPoint.CODE_CHANGES.value
+        assert start_kwargs["agent_run_options"]["enable_write_pull_request"] is True
+        assert start_kwargs["extras"]["stopping_point"] == AutofixStoppingPoint.OPEN_PR.value
         assert start_kwargs["payload"]["coding_agent_handoff"] is False
         assert CODING_AGENT_HANDOFF_KEY not in start_kwargs["extras"]
 
@@ -797,6 +858,18 @@ class TestSingleRunStart(TestCase):
                 start_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
                 assert start_kwargs["agent_run_options"]["enable_coding"] is expected
 
+    def test_records_whether_the_run_codes(self) -> None:
+        self.organization.update_option("sentry:enable_seer_coding", True)
+        for stopping_point, expected in (
+            (AutofixStoppingPoint.ROOT_CAUSE, False),
+            (AutofixStoppingPoint.CODE_CHANGES, True),
+        ):
+            with self.subTest(stopping_point=stopping_point):
+                mock_client_cls = self._start(single_run=True, stopping_point=stopping_point)
+
+                start_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
+                assert start_kwargs["extras"][SINGLE_RUN_ENABLE_CODING_KEY] is expected
+
     def test_only_open_pr_with_coding_gets_the_pr_tool(self) -> None:
         cases = [
             (AutofixStoppingPoint.OPEN_PR, True, True),
@@ -804,6 +877,7 @@ class TestSingleRunStart(TestCase):
             (AutofixStoppingPoint.CODE_CHANGES, True, False),
             (AutofixStoppingPoint.ROOT_CAUSE, True, False),
         ]
+        self.project.update_option("sentry:seer_open_prs", True)
         for stopping_point, org_coding, expected in cases:
             with self.subTest(stopping_point=stopping_point, coding=org_coding):
                 self.organization.update_option("sentry:enable_seer_coding", org_coding)
@@ -815,19 +889,47 @@ class TestSingleRunStart(TestCase):
                 assert options.get("enable_write_pull_request", False) is expected
                 assert (start_kwargs["payload"]["pr_internal_settings"] is not None) is expected
 
-    def test_single_run_without_stopping_point_ignores_project_open_pr(self) -> None:
-        self.project.update_option("sentry:seer_automated_run_stopping_point", "open_pr")
+    def test_manual_single_run_follows_project_open_prs(self) -> None:
+        cases = [
+            ("open_pr", "medium", True, "open_pr"),
+            ("open_pr", "off", False, "code_changes"),
+            ("code_changes", "medium", False, "code_changes"),
+            ("root_cause", "medium", False, "code_changes"),
+        ]
         self.organization.update_option("sentry:enable_seer_coding", True)
+        for stored, tuning, expect_pr, expected_stopping_point in cases:
+            with self.subTest(stored=stored, tuning=tuning):
+                self.project.update_option("sentry:seer_automated_run_stopping_point", stored)
+                self.project.update_option("sentry:autofix_automation_tuning", tuning)
 
-        mock_client_cls = self._start(single_run=True)
+                mock_client_cls = self._start(single_run=True)
 
-        start_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
-        assert start_kwargs["agent_run_options"]["enable_coding"] is True
-        assert "enable_write_pull_request" not in start_kwargs["agent_run_options"]
-        assert start_kwargs["payload"]["pr_internal_settings"] is None
+                start_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
+                options = start_kwargs["agent_run_options"]
+                assert options["enable_coding"] is True
+                assert options.get("enable_write_pull_request", False) is expect_pr
+                assert (start_kwargs["payload"]["pr_internal_settings"] is not None) is expect_pr
+                assert start_kwargs["extras"]["stopping_point"] == expected_stopping_point
+
+    def test_open_prs_off_keeps_any_single_run_from_opening_a_pr(self) -> None:
+        self.organization.update_option("sentry:enable_seer_coding", True)
+        self.project.update_option("sentry:seer_automated_run_stopping_point", "open_pr")
+        self.project.update_option("sentry:autofix_automation_tuning", "medium")
+        self.project.update_option("sentry:seer_open_prs", False)
+
+        for stopping_point in (None, AutofixStoppingPoint.OPEN_PR):
+            with self.subTest(stopping_point=stopping_point):
+                mock_client_cls = self._start(single_run=True, stopping_point=stopping_point)
+
+                start_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
+                assert start_kwargs["agent_run_options"]["enable_coding"] is True
+                assert "enable_write_pull_request" not in start_kwargs["agent_run_options"]
+                assert start_kwargs["payload"]["pr_internal_settings"] is None
+                assert start_kwargs["extras"]["stopping_point"] == "code_changes"
 
     def test_single_run_pr_internal_settings_match_the_pipeline_push(self) -> None:
         self.organization.update_option("sentry:enable_seer_coding", True)
+        self.project.update_option("sentry:seer_open_prs", True)
         with self.feature("organizations:autofix-pr-iteration-review-request"):
             mock_client_cls = self._start(
                 single_run=True, stopping_point=AutofixStoppingPoint.OPEN_PR
@@ -928,6 +1030,28 @@ class TestContinueSingleRun(TestCase):
 
         assert kwargs["payload"]["coding_agent_handoff"] is False
 
+    def test_reply_that_codes_records_coding_on(self) -> None:
+        self.agent_run.update(
+            extras={"stopping_point": "root_cause", SINGLE_RUN_ENABLE_CODING_KEY: False}
+        )
+
+        self._reply()
+
+        self.agent_run.refresh_from_db()
+        assert self.agent_run.extras == {
+            "stopping_point": "root_cause",
+            SINGLE_RUN_ENABLE_CODING_KEY: True,
+        }
+
+    def test_reply_without_coding_keeps_coding_on(self) -> None:
+        self.agent_run.update(extras={SINGLE_RUN_ENABLE_CODING_KEY: True})
+        self.organization.update_option("sentry:enable_seer_coding", False)
+
+        self._reply()
+
+        self.agent_run.refresh_from_db()
+        assert self.agent_run.extras[SINGLE_RUN_ENABLE_CODING_KEY] is True
+
     def test_respects_org_coding_opt_out(self) -> None:
         self.organization.update_option("sentry:enable_seer_coding", False)
 
@@ -1000,6 +1124,7 @@ class TestContinueSingleRunFromPrFeedback(TestCase):
             continue_single_run_from_pr_feedback(
                 self.agent_run,
                 self.group,
+                reply="rename it",
                 feedback=self.feedback,
                 iteration_index=2,
                 iteration_id=7,
@@ -1020,7 +1145,6 @@ class TestContinueSingleRunFromPrFeedback(TestCase):
         assert payload["pr_feedback"]["iteration_id"] == 7
         assert payload["pr_feedback"]["feedback"] == serialize_feedback(self.feedback)
         assert payload["pr_internal_settings"]["commit_author"] == self.author
-        assert kwargs["agent_run_options"]["enable_pr_context_tools"] is True
         assert kwargs["agent_run_options"]["enable_write_pull_request"] is True
         assert mock_client_cls.call_args.kwargs["user"] is None
 

@@ -518,13 +518,13 @@ export function getFrameDetails(frame: ReplayFrame): Details {
 }
 
 export function defaultTitle(frame: ReplayFrame | RawBreadcrumbFrame) {
-  // Override title for User Feedback frames
+  // Override title for Feedback frames
   if (
     'message' in frame &&
     typeof frame.message === 'string' &&
     frame.category === 'feedback'
   ) {
-    return t('User Feedback');
+    return t('Feedback');
   }
   if ('category' in frame && frame.category) {
     const [type, action] = frame.category.split('.');

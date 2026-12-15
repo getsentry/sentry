@@ -104,6 +104,9 @@ function isSingleRunStopArtifact(value: unknown): value is Artifact<SingleRunSto
 }
 
 export function getSingleRunStop(section: AutofixSection): SingleRunStop | null {
+  if (section.status !== 'completed') {
+    return null;
+  }
   return section.artifacts.findLast(isSingleRunStopArtifact)?.data ?? null;
 }
 
@@ -225,6 +228,7 @@ export interface ExplorerAutofixState {
   /** The saved SeerBillingFeature. Null means the run has no attribution. */
   billing_feature?: number | null;
   coding_agents?: Record<string, ExplorerCodingAgentState>;
+  credit_denial_reason?: SeerCreditDenialReason | null;
   failure_reason?: ExplorerFailureReason | null;
   feature_id?: string | null;
   pending_user_input?: {
@@ -450,6 +454,10 @@ export interface AutofixSection {
   status: 'processing' | 'completed' | 'error';
   step: string;
   /**
+   * Why billing refused credit, on the section a credit stop ended.
+   */
+  creditDenialReason?: SeerCreditDenialReason | null;
+  /**
    * Why the run stopped, on the section it stopped in.
    */
   failureReason?: ExplorerFailureReason | null;
@@ -493,6 +501,7 @@ function buildSection(
   if (currentStep && runState?.status === 'error') {
     section.status = 'error';
     section.failureReason = runState.failure_reason;
+    section.creditDenialReason = runState.credit_denial_reason;
   } else if (
     (!currentStep && runState?.status !== 'processing') ||
     isLastBlockOfSection(blocks[blocks.length - 1]) ||
@@ -604,6 +613,7 @@ function getSingleRunSections(
   for (const section of sections) {
     if (section.status === 'error') {
       section.failureReason = runState.failure_reason;
+      section.creditDenialReason = runState.credit_denial_reason;
     }
   }
   return sections;
@@ -741,6 +751,21 @@ export function getOutOfCreditsStep(section: AutofixSection): AutofixExplorerSte
   }
   const marker = section.blocks.findLast(block => defined(block.message.metadata?.step));
   return marker && isPrIterationBlock(marker) ? 'pr_iteration' : 'code_changes';
+}
+
+/**
+ * Whether a single run that stopped for credits in this section is retried
+ * from its card, with a new run. Only a stop in the run's first request is.
+ * Seer adds a user block for every message it takes, so a second one means a
+ * reply or PR feedback is what stopped. The chat resends that message, where
+ * a new run would start over without it.
+ */
+export function hasSingleRunOutOfCreditsRetry(
+  section: AutofixSection,
+  runState: ExplorerAutofixState | null
+): boolean {
+  const messages = runState?.blocks.filter(block => block.message.role === 'user') ?? [];
+  return isOutOfCreditsSection(section) && messages.length < 2;
 }
 
 export function isPrIterationPaused(runState: ExplorerAutofixState | null): boolean {

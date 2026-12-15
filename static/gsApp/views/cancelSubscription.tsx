@@ -290,7 +290,7 @@ function CancelSubscriptionForm() {
               )}
             </Stack>
 
-            <Flex gap="md" justify="end" padding="2xl xl" borderTop="primary">
+            <Flex gap="md" justify="end" padding="2xl xl" borderTopColor="primary">
               <Button
                 onClick={() => {
                   navigate(normalizeUrl(`/settings/${organization.slug}/billing/`));
@@ -309,7 +309,7 @@ function CancelSubscriptionForm() {
   );
 }
 
-function CancelSubscriptionPage() {
+export default function CancelSubscriptionPage() {
   const title = t('Cancel Subscription');
   return (
     <SubscriptionPageContainer data-test-id="cancel-subscription">
@@ -319,5 +319,3 @@ function CancelSubscriptionPage() {
     </SubscriptionPageContainer>
   );
 }
-
-export default CancelSubscriptionPage;

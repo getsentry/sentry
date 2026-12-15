@@ -104,6 +104,7 @@ Configures the team role of the member. The two roles are:
             "The deprecated slug-only form of `teamRoles`, still read when `teamRoles` is absent."
         ),
         "sendInvite": "Read only when adding a member; an update ignores it.",
+        "referrer": "Only used to attribute new invitations; updates ignore it.",
         "reinvite": (
             "Resends a pending invitation for Sentry's members page, and cannot be combined "
             "with a role change."
@@ -114,6 +115,7 @@ Configures the team role of the member. The two roles are:
     }
 )
 class UpdateOrgMemberRolesSerializer(OrganizationMemberRequestSerializer):
+    referrer = serializers.CharField(read_only=True)
     # Redeclared for the update's own wording, and without the invite's default role: a partial
     # update applies no defaults.
     orgRole = serializers.ChoiceField(
@@ -139,6 +141,7 @@ class OrganizationMemberDetailsEndpoint(OrganizationMemberEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "PUT": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
     owner = ApiOwner.FOUNDATIONS
     permission_classes = (RelaxedMemberPermission,)
@@ -331,8 +334,6 @@ class OrganizationMemberDetailsEndpoint(OrganizationMemberEndpoint):
 
         assigned_org_role = result.get("orgRole") or result.get("role")
 
-        # Set the team-role before org-role. If the org-role has elevated permissions
-        # on the teams, the team-roles can be overwritten later
         team_roles: tuple[TeamAssignment, ...] | None = None
         teams = None
         if team_assignments is not None:
@@ -354,32 +355,6 @@ class OrganizationMemberDetailsEndpoint(OrganizationMemberEndpoint):
                     },
                     status=400,
                 )
-
-        if team_roles is not None:
-            diff = save_team_assignments(member, None, team_roles)
-        elif "teams" in result:
-            diff = save_team_assignments(member, teams)
-        else:
-            diff = TeamAssignmentDiff([], [])
-
-        for change in diff.added:
-            self.create_audit_entry(
-                request=request,
-                organization=organization,
-                target_object=change.omt_id,
-                target_user_id=member.user_id,
-                event=audit_log.get_event_id("MEMBER_JOIN_TEAM"),
-                data={"email": member.get_email(), "team_slug": change.team.slug},
-            )
-        for change in diff.removed:
-            self.create_audit_entry(
-                request=request,
-                organization=organization,
-                target_object=change.omt_id,
-                target_user_id=member.user_id,
-                event=audit_log.get_event_id("MEMBER_LEAVE_TEAM"),
-                data={"email": member.get_email(), "team_slug": change.team.slug},
-            )
 
         is_update_org_role = assigned_org_role and assigned_org_role != member.role
 
@@ -414,6 +389,35 @@ class OrganizationMemberDetailsEndpoint(OrganizationMemberEndpoint):
                 )
                 return Response({"detail": message}, status=400)
 
+        # Set the team-role before org-role. If the org-role has elevated permissions
+        # on the teams, the team-roles can be overwritten later
+        if team_roles is not None:
+            diff = save_team_assignments(member, None, team_roles)
+        elif "teams" in result:
+            diff = save_team_assignments(member, teams)
+        else:
+            diff = TeamAssignmentDiff([], [])
+
+        for change in diff.added:
+            self.create_audit_entry(
+                request=request,
+                organization=organization,
+                target_object=change.omt_id,
+                target_user_id=member.user_id,
+                event=audit_log.get_event_id("MEMBER_JOIN_TEAM"),
+                data={"email": member.get_email(), "team_slug": change.team.slug},
+            )
+        for change in diff.removed:
+            self.create_audit_entry(
+                request=request,
+                organization=organization,
+                target_object=change.omt_id,
+                target_user_id=member.user_id,
+                event=audit_log.get_event_id("MEMBER_LEAVE_TEAM"),
+                data={"email": member.get_email(), "team_slug": change.team.slug},
+            )
+
+        if is_update_org_role:
             previous_role = member.role
             self._change_org_role(member, assigned_org_role)
 
@@ -459,6 +463,7 @@ class OrganizationMemberDetailsEndpoint(OrganizationMemberEndpoint):
                 organizationmember=member, role__in=lesser_team_roles
             ):
                 omt.role = None
+                omts.append(omt)
             OrganizationMemberTeam.objects.bulk_update(omts, fields=["role"])
             omt_update_count = len(omts)
             # Control reads the owner role, so changes to or from owner replicate right away.

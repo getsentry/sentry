@@ -1,6 +1,7 @@
 import {Fragment, useEffect, useMemo, useState} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {useDebouncedValue} from '@tanstack/react-pacer';
+import {parseAsString, useQueryStates} from 'nuqs';
 import {PlatformIcon} from 'platformicons';
 import {z} from 'zod';
 
@@ -20,7 +21,6 @@ import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {OrganizationSummary} from 'sentry/types/organization';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useCompactSelectOptionsCache} from 'sentry/views/insights/common/utils/useCompactSelectOptionsCache';
 
 import {useCreateProjectFromWizard} from './utils/useCreateProjectFromWizard';
@@ -33,6 +33,8 @@ import type {OrganizationSummaryWithLocality} from './types';
 import {WaitingForWizardToConnect} from './waitingForWizardToConnect';
 
 const CREATE_PROJECT_VALUE = 'create-new-project';
+
+const wizardParsers = {project_platform: parseAsString, org_slug: parseAsString};
 
 type WizardFormValues = {
   newProjectName: string;
@@ -91,10 +93,8 @@ export function WizardProjectSelection({
   hash: string;
   organizations: OrganizationSummaryWithLocality[];
 }) {
-  const {query} = useLocation();
-  const platformParam =
-    typeof query.project_platform === 'string' ? query.project_platform : null;
-  const orgSlugParam = typeof query.org_slug === 'string' ? query.org_slug : null;
+  const [{project_platform: platformParam, org_slug: orgSlugParam}] =
+    useQueryStates(wizardParsers);
   const [search, setSearch] = useState('');
 
   const [debouncedSearch] = useDebouncedValue(search, {wait: 300});
@@ -495,7 +495,7 @@ export function WizardProjectSelection({
               </Grid>
             </Fragment>
           ))}
-        <Flex justify="end" borderTop="secondary" paddingTop="xl">
+        <Flex justify="end" borderTopColor="secondary" paddingTop="xl">
           <form.SubmitButton>{t('Continue')}</form.SubmitButton>
         </Flex>
       </Stack>

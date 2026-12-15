@@ -3,7 +3,7 @@ import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {IssueListContainer} from 'sentry/views/issueList';
-import IssueListOverview from 'sentry/views/issueList/overview';
+import {IssueListOverview} from 'sentry/views/issueList/overview';
 
 const QUERY = 'is:unresolved has:issue.seer_last_run';
 const label = t('Recently Run');

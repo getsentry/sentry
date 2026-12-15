@@ -39,13 +39,13 @@ import {
   isTransactionBased,
 } from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {generateLinkToEventInTraceView} from 'sentry/utils/discover/urls';
 import {toRoundedPercent} from 'sentry/utils/number/toRoundedPercent';
 import {SQLishFormatter} from 'sentry/utils/sqlish';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {traceItemDetailsApiOptions} from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   MissingFrame,
   StackTraceMiniFrame,
@@ -158,7 +158,8 @@ function LargeHTTPPayloadSpanEvidence({
         makeRow(t('Large HTTP Payload Span'), getSpanEvidenceValue(offendingSpans[0]!)),
         makeRow(
           t('Payload Size'),
-          getSpanFieldBytes(offendingSpans[0], 'http.response_content_length') ??
+          getSpanFieldBytes(offendingSpans[0], 'http.response.body.size') ??
+            getSpanFieldBytes(offendingSpans[0], 'http.response_content_length') ??
             getSpanFieldBytes(offendingSpans[0], 'Encoded Body Size')
         ),
       ].filter(Boolean)}
@@ -600,7 +601,7 @@ function SlowDBQueryEvidence({
           <MissingFrame source="span" />
         )}
       </Stack>
-      <Flex gap="md" padding="md lg" borderTop="secondary">
+      <Flex gap="md" padding="md lg" borderTopColor="secondary">
         <SpanSummaryLink
           op={span.op}
           category={span.category}
@@ -679,7 +680,8 @@ function UncompressedAssetSpanEvidence({
         makeRow(t('Slow Resource Span'), getSpanEvidenceValue(offendingSpans[0]!)),
         makeRow(
           t('Asset Size'),
-          getSpanFieldBytes(offendingSpans[0], 'http.response_content_length') ??
+          getSpanFieldBytes(offendingSpans[0], 'http.response.body.size') ??
+            getSpanFieldBytes(offendingSpans[0], 'http.response_content_length') ??
             getSpanFieldBytes(offendingSpans[0], 'Encoded Body Size')
         ),
         makeRow(

@@ -1,4 +1,3 @@
-import range from 'lodash/range';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
@@ -35,7 +34,7 @@ describe('TeamMisery', () => {
       project_threshold_config: ['duration', 300],
     };
     const noChangeItems = 10;
-    const noChange = range(0, noChangeItems).map(x => ({
+    const noChange = Array.from({length: noChangeItems}, (_, x) => ({
       transaction: `/apple/${x}`,
       'user_misery()': 0.1,
       ...extraData,

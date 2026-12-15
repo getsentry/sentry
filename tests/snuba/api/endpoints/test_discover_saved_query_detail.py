@@ -631,10 +631,9 @@ class OrganizationDiscoverQueryVisitTest(APITestCase, SnubaTestCase):
         assert query.last_visited > last_visited
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_visit_query_as_service_account(self) -> None:
         service_account = self.create_service_account(
-            organization=self.org, project_ids=self.project_ids
+            organization=self.org, scope_list=["saved_query:read"], project_ids=self.project_ids
         )
         viewer_context = encode_viewer_context(
             ViewerContext(

@@ -111,8 +111,7 @@ export const DISTRIBUTION_SENTRY_APP_PERMISSION: PermissionObj = {
   },
 };
 
-// Only offered on personal tokens, for organizations with
-// `organizations:service-accounts`. The backend doesn't make
+// Only offered on personal tokens. The backend doesn't make
 // `service_account:write` imply read, so Read & Write requests both.
 export const SERVICE_ACCOUNT_SENTRY_APP_PERMISSION: PermissionObj = {
   resource: 'ServiceAccount',
@@ -125,6 +124,34 @@ export const SERVICE_ACCOUNT_SENTRY_APP_PERMISSION: PermissionObj = {
       label: 'Read & Write',
       scopes: ['service_account:read', 'service_account:write'],
     },
+  },
+};
+
+// Only offered on personal tokens: it covers state Sentry keeps about the
+// token's user, which integrations and service accounts don't have. The
+// backend doesn't make `user_preference:write` imply read, so Read & Write
+// requests both.
+export const USER_PREFERENCE_SENTRY_APP_PERMISSION: PermissionObj = {
+  resource: 'UserPreference',
+  label: 'User Preferences',
+  help: "Your recent searches, and the dashboards, saved queries, issue views, and transactions you've starred",
+  choices: {
+    'no-access': {label: 'No Access', scopes: []},
+    read: {label: 'Read', scopes: ['user_preference:read']},
+    write: {
+      label: 'Read & Write',
+      scopes: ['user_preference:read', 'user_preference:write'],
+    },
+  },
+};
+
+export const SEER_SENTRY_APP_PERMISSION: PermissionObj = {
+  resource: 'Seer',
+  help: 'Seer-generated work, such as running Autofix analysis',
+  choices: {
+    'no-access': {label: 'No Access', scopes: []},
+    read: {label: 'Read', scopes: ['seer:read']},
+    write: {label: 'Read & Write', scopes: ['seer:read', 'seer:write']},
   },
 };
 
@@ -308,9 +335,11 @@ export const GRANULAR_SENTRY_APP_PERMISSIONS: GranularPermissionObj[] = [
     ],
   },
   {
-    resource: 'user_preferences',
+    resource: 'user_preference',
     label: t('User Preferences'),
-    help: t('Your personal settings and preferences'),
+    help: t(
+      "Your recent searches, and the dashboards, saved queries, issue views, and transactions you've starred"
+    ),
     levels: [GranularPermissionLevel.READ, GranularPermissionLevel.WRITE],
   },
   // CI and integrations
@@ -442,8 +471,6 @@ export const DEFAULT_DEBOUNCE_DURATION = 300;
 
 // sentry.io project ID for seer-agents.
 export const SEER_AGENTS_PROJECT_ID = 6178942;
-
-export const SLOW_TOOLTIP_DELAY = 1000;
 
 export const MAX_PICKABLE_DAYS = 90;
 
@@ -592,9 +619,9 @@ export const DATA_CATEGORY_INFO = {
     name: DataCategoryExact.USER_REPORT_V2,
     plural: DataCategory.USER_REPORT_V2,
     singular: 'feedback',
-    displayName: 'user feedback',
-    titleName: t('User Feedback'),
-    productName: t('User Feedback'),
+    displayName: 'feedback',
+    titleName: t('Feedback'),
+    productName: t('Feedback'),
     uid: 14,
     isBilledCategory: false,
     docsUrl: 'https://docs.sentry.io/product/user-feedback/',

@@ -17,6 +17,11 @@ its own files. pytest args pass through unchanged.
   durations file, each shard gets whole selected files, balanced by the
   per-file test counts in `selected-tests.counts.json`, and a file too big for
   one shard gets several shards, which split it by test.
+- Full runs filtered with `-m`/`-k`: every shard collects everything and keeps
+  its hash share, unless PYTEST_SELECTED_FILTERED_PLAN=1. Then they get the
+  full-run plan too: every file is still assigned to a shard, and pytest
+  applies the filter to the files it collects. A shard whose files have no
+  selected tests passes.
 """
 
 from __future__ import annotations
@@ -164,16 +169,22 @@ def file_weights(files: list[str]) -> dict[str, float]:
     return estimate_file_seconds(files, DURATIONS_FILE)
 
 
+def is_filtered(args: list[str]) -> bool:
+    """Whether `-m`/`-k` filter the tests after collection."""
+    every_arg = [*args, *shlex.split(os.environ.get("PYTEST_ADDOPTS", ""))]
+    return any(arg.startswith(("-m", "-k")) and not arg.startswith("--") for arg in every_arg)
+
+
 def per_file_plan_applies(args: list[str], files: list[str]) -> bool:
     """Whether planning by file gives each shard the tests pytest would run.
 
     `-m`/`-k` filter after the plan, so most shards could end up with no
-    selected tests (e.g. `-m snuba_ci` in Snuba's CI). The sentry plugin
-    matches the planned paths relative to the rootdir, which
-    pytest_shard_plugin checks is the working directory.
+    selected tests (e.g. `-m snuba_ci` in Snuba's CI). Callers that accept
+    that set PYTEST_SELECTED_FILTERED_PLAN=1. The sentry plugin matches the
+    planned paths relative to the rootdir, which pytest_shard_plugin checks
+    is the working directory.
     """
-    every_arg = [*args, *shlex.split(os.environ.get("PYTEST_ADDOPTS", ""))]
-    if any(arg.startswith(("-m", "-k")) and not arg.startswith("--") for arg in every_arg):
+    if is_filtered(args) and os.environ.get("PYTEST_SELECTED_FILTERED_PLAN") != "1":
         return False
     return not any(os.path.isabs(f) or f.startswith(os.pardir + os.sep) for f in files)
 
@@ -195,8 +206,9 @@ def run_full_shard(args: list[str], total: int, group: int) -> int:
         # As before per-file sharding: every shard collects everything and the
         # sentry plugin keeps its hash share of the items.
         print(
-            "pytest-selected: -m/-k or paths outside the working directory, so "
-            "every shard collects everything and keeps its hash share",
+            "pytest-selected: -m/-k without PYTEST_SELECTED_FILTERED_PLAN=1, or "
+            "paths outside the working directory, so every shard collects "
+            "everything and keeps its hash share",
             file=sys.stderr,
         )
         return int(pytest.main(args))
@@ -205,15 +217,21 @@ def run_full_shard(args: list[str], total: int, group: int) -> int:
         return int(pytest.main(args))
     artifacts = Path(".artifacts")
     artifacts.mkdir(exist_ok=True)
-    return run_planned_shard(
-        args, plan, group, len(files), artifacts / f"full-tests.shard-{group}.txt"
-    )
+    shard_file = artifacts / f"full-tests.shard-{group}.txt"
+    # A filter can select none of this shard's files.
+    return run_planned_shard(args, plan, group, len(files), shard_file, is_filtered(args))
 
 
 def run_planned_shard(
-    args: list[str], plan: list[Shard], group: int, file_count: int, shard_file: Path
+    args: list[str],
+    plan: list[Shard],
+    group: int,
+    file_count: int,
+    shard_file: Path,
+    empty_ok: bool,
 ) -> int:
-    """Run this shard of a plan_full_shards plan."""
+    """Run this shard of a plan_full_shards plan. With empty_ok, a shard that
+    collects no tests passes."""
     shard = plan[group]
     print(
         f"pytest-selected: shard {group + 1}/{len(plan)} runs {len(shard.files)} of "
@@ -237,7 +255,10 @@ def run_planned_shard(
         filter(None, [os.environ.get("PYTEST_PLUGINS"), "pytest_shard_plugin"])
     )
     start_assert_rewrite_prewarm(shard_file)
-    return int(pytest.main(args))
+    exit_code = pytest.main(args)
+    if empty_ok and exit_code == pytest.ExitCode.NO_TESTS_COLLECTED:
+        return 0
+    return int(exit_code)
 
 
 def main(args: list[str]) -> int:
@@ -257,11 +278,8 @@ def main(args: list[str]) -> int:
         plan = plan_full_shards(file_weights(selected), total, SELECTED_PIECES_PER_SHARD)
         if plan is not None:
             shard_file = Path(selected_file).with_suffix(f".shard-{group}.txt")
-            exit_code = run_planned_shard(args, plan, group, len(selected), shard_file)
             # Durations are estimates, so a shard can end up with no tests.
-            if exit_code == pytest.ExitCode.NO_TESTS_COLLECTED:
-                return 0
-            return exit_code
+            return run_planned_shard(args, plan, group, len(selected), shard_file, True)
 
     counts_file = Path(selected_file).with_suffix(".counts.json")
     counts = json.loads(counts_file.read_text()) if counts_file.is_file() else {}

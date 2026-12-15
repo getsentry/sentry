@@ -5,7 +5,6 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any, ClassVar, Self, TypedDict
 
-from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from jsonschema import ValidationError
@@ -13,13 +12,14 @@ from jsonschema import ValidationError
 from sentry.backup.scopes import RelocationScope
 from sentry.constants import ObjectStatus
 from sentry.db.models import DefaultFieldsModel, FlexibleForeignKey, cell_silo_model
-from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
+from sentry.db.models.creator_reference import CreatorReferenceModel, single_creator_constraint
 from sentry.db.models.manager.base import BaseManager
 from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.db.models.utils import is_model_attr_cached
 from sentry.issues import grouptype
 from sentry.issues.grouptype import GroupType
 from sentry.models.owner_base import OwnerModel
+from sentry.models.project import Project
 from sentry.utils.cache import cache
 from sentry.utils.registry import NoRegistrationExistsError
 from sentry.workflow_engine.endpoints.utils.detector_filters import get_detector_type_filters
@@ -31,7 +31,6 @@ from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 from .json_config import JSONConfigBase
 
 if TYPE_CHECKING:
-    from sentry.models.project import Project
     from sentry.workflow_engine.handlers.detector import BaseDetectorHandler
     from sentry.workflow_engine.models.data_condition_group import DataConditionGroupSnapshot
 
@@ -214,7 +213,7 @@ class DetectorManager(BaseManager["Detector"]):
 
 
 @cell_silo_model
-class Detector(DefaultFieldsModel, OwnerModel, JSONConfigBase):
+class Detector(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfigBase):
     __relocation_scope__ = RelocationScope.Organization
 
     objects: ClassVar[DetectorManager] = DetectorManager()
@@ -252,11 +251,11 @@ class Detector(DefaultFieldsModel, OwnerModel, JSONConfigBase):
     # A DetectorType value selecting an implementation in detector_settings_registry.
     type = models.CharField(max_length=200)
 
-    # The user that created the detector
-    created_by_id = HybridCloudForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete="SET_NULL")
-
     class Meta(OwnerModel.Meta):
-        constraints = OwnerModel.Meta.constraints
+        constraints = [
+            *OwnerModel.Meta.constraints,
+            single_creator_constraint("workflow_engine_detector_single_creator"),
+        ]
         indexes = [
             models.Index(
                 models.F("config__organization_id"),
@@ -271,6 +270,15 @@ class Detector(DefaultFieldsModel, OwnerModel, JSONConfigBase):
     }
 
     CACHE_TTL = 60 * 10
+
+    def get_organization_id(self) -> int | None:
+        """Projectless detectors store their owning organization ID in config."""
+        if self.project_id is None:
+            return self.config.get("organization_id")
+
+        if is_model_attr_cached(self, "project"):
+            return self.linked_project.organization_id
+        return Project.objects.get_from_cache(id=self.project_id).organization_id
 
     @property
     def linked_project(self) -> Project:

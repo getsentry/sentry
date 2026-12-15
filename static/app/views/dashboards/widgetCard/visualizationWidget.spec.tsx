@@ -220,6 +220,78 @@ describe('VisualizationWidget breakdown series labels', () => {
   });
 });
 
+describe('VisualizationWidget breakdown sort indicator', () => {
+  const multiAggregateWidget = {
+    ...spansBreakdownWidget,
+    queries: [
+      {
+        ...spansBreakdownWidget.queries[0]!,
+        fields: ['transaction', 'count()', 'sum(span.duration)'],
+        aggregates: ['count()', 'sum(span.duration)'],
+        orderby: '-count()',
+      },
+    ],
+  };
+
+  it('shows what every series is sorted by', () => {
+    jest
+      .mocked(WidgetCardDataLoader)
+      .mockImplementation(({children}: any) =>
+        children({
+          timeseriesResults: [
+            makeResult('count()', [{key: 'transaction', value: 'my_transaction'}], 10),
+            makeResult(
+              'sum(span.duration)',
+              [{key: 'transaction', value: 'my_transaction'}],
+              300
+            ),
+          ],
+          tableResults: [
+            {
+              title: '',
+              data: [
+                {transaction: 'my_transaction', 'count()': 42, 'sum(span.duration)': 300},
+              ],
+              meta: {
+                fields: {
+                  transaction: 'string',
+                  'count()': 'integer',
+                  'sum(span.duration)': 'duration',
+                },
+                units: {'sum(span.duration)': 'millisecond'},
+              },
+            },
+          ],
+          loading: false,
+        })
+      );
+
+    render(<VisualizationWidget widget={multiAggregateWidget} selection={selection} />, {
+      organization: OrganizationFixture({features: []}),
+    });
+
+    expect(screen.getByText(/Sorted by count\(\)/)).toBeInTheDocument();
+    expect(screen.getByRole('img', {name: 'High to low'})).toBeInTheDocument();
+    // No extra column: count() appears once, in the count() series value
+    expect(screen.getAllByText('42')).toHaveLength(1);
+  });
+
+  it('does not show the sort when it is the only aggregate', () => {
+    render(
+      <VisualizationWidget
+        widget={{
+          ...spansBreakdownWidget,
+          queries: [{...spansBreakdownWidget.queries[0]!, orderby: '-count()'}],
+        }}
+        selection={selection}
+      />,
+      {organization: OrganizationFixture({features: []})}
+    );
+
+    expect(screen.queryByRole('img', {name: 'High to low'})).not.toBeInTheDocument();
+  });
+});
+
 describe('VisualizationWidget memoization', () => {
   function EditableWidget() {
     const [widget, setWidget] = useState(spansBreakdownWidget);
@@ -412,6 +484,75 @@ describe('VisualizationWidget dropped-data heatmap', () => {
     expect(
       jest.mocked(TimeSeriesWidgetVisualization).mock.calls.at(-1)![0].droppedData
     ).toBe(band);
+  });
+
+  it('passes showConfidence to the chart', () => {
+    render(
+      <VisualizationWidget
+        widget={spansBreakdownWidget}
+        selection={selection}
+        showConfidence
+      />
+    );
+
+    expect(
+      jest.mocked(TimeSeriesWidgetVisualization).mock.calls.at(-1)![0].showConfidence
+    ).toBe(true);
+  });
+
+  it('shows the filter note', () => {
+    render(
+      <VisualizationWidget
+        widget={spansBreakdownWidget}
+        selection={selection}
+        droppedData={band}
+        droppedDataFilterNote={{dataset: DiscoverDatasets.SPANS, hasUserQuery: true}}
+      />
+    );
+
+    expect(screen.getByText('Dropped spans ignore filters')).toBeInTheDocument();
+  });
+
+  it('shows the filter note next to the low confidence marker', () => {
+    const [result] = timeseriesResults;
+    jest
+      .mocked(WidgetCardDataLoader)
+      .mockImplementation(({children}: any) =>
+        children({
+          timeseriesResults: [
+            {
+              ...result,
+              timeSeries: {
+                ...result!.timeSeries,
+                values: [
+                  {timestamp: 1_000_000, value: 10, sampleRate: 0.01, confidence: 'low'},
+                ],
+              },
+            },
+          ],
+          tableResults,
+          loading: false,
+        })
+      );
+
+    render(
+      <VisualizationWidget
+        widget={spansBreakdownWidget}
+        selection={selection}
+        isFullScreen
+        showConfidenceWarning
+        droppedData={band}
+        droppedDataFilterNote={{dataset: DiscoverDatasets.SPANS, hasUserQuery: true}}
+      />,
+      {
+        organization: OrganizationFixture({
+          features: ['data-browsing-time-series-confidence'],
+        }),
+      }
+    );
+
+    expect(screen.getByText('Low confidence data')).toBeInTheDocument();
+    expect(screen.getByText('Dropped spans ignore filters')).toBeInTheDocument();
   });
 
   it('shows a placeholder while the band loads', () => {

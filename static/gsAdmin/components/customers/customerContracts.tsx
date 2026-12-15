@@ -2,10 +2,10 @@ import moment from 'moment-timezone';
 
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 import {displayPriceWithCents} from 'getsentry/utils/billing';
 
@@ -226,20 +226,18 @@ function Package({row}: {row: ContractRow}) {
 }
 
 const getRow = (row: ContractRow) => [
-  <SimpleTable.RowCell key="contract">{row.contract.metadata?.id}</SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="period">
+  <Table.RowCell key="contract">{row.contract.metadata?.id}</Table.RowCell>,
+  <Table.RowCell key="period">
     {formatDate(row.contract.pricingConfig?.ondemandPeriodStartDate)} ›{' '}
     {formatDate(row.contract.pricingConfig?.ondemandPeriodEndDate)}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="billing">
-    {describeBilling(row.contract)}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="package">
+  </Table.RowCell>,
+  <Table.RowCell key="billing">{describeBilling(row.contract)}</Table.RowCell>,
+  <Table.RowCell key="package">
     <Package row={row} />
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="overrides">
+  </Table.RowCell>,
+  <Table.RowCell key="overrides">
     <Overrides row={row} />
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function CustomerContracts({orgId}: {orgId: string}) {

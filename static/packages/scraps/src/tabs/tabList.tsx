@@ -316,6 +316,7 @@ function BaseTabList({
   const state = useTabListState(ariaProps);
   const {tabListProps} = useTabList({orientation, ...ariaProps}, state, tabListRef);
   useEffect(() => {
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Sync the parent when the tracked tab state changes.
     setTabListState(state);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.disabledKeys, state.selectedItem, state.selectedKey, props.children]);

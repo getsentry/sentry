@@ -188,7 +188,7 @@ function UsageBreakdownInfo({
   );
 }
 
-function DataCategoryUsageBreakdownInfo({
+export function DataCategoryUsageBreakdownInfo({
   subscription,
   category,
   metricHistory,
@@ -269,7 +269,7 @@ function DataCategoryUsageBreakdownInfo({
   );
 }
 
-function ReservedBudgetUsageBreakdownInfo({
+export function ReservedBudgetUsageBreakdownInfo({
   subscription,
   reservedBudget,
   activeProductTrial,
@@ -284,7 +284,7 @@ function ReservedBudgetUsageBreakdownInfo({
 
   const platformReservedField = onTrialOrSponsored
     ? tct('[planName] plan', {planName: plan.name})
-    : tct('[productName] monthly credits', {
+    : tct('[productName] monthly credit', {
         productName: toTitleCase(reservedBudget.productName, {allowInnerUpperCase: true}),
       });
   const formattedPlatformReserved = displayPriceWithCents({
@@ -330,5 +330,3 @@ function ReservedBudgetUsageBreakdownInfo({
     />
   );
 }
-
-export {DataCategoryUsageBreakdownInfo, ReservedBudgetUsageBreakdownInfo};

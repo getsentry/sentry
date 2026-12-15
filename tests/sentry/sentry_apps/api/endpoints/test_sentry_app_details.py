@@ -1,6 +1,8 @@
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
+from django.test import override_settings
+from django.urls import reverse
 from rest_framework.response import Response
 
 from sentry import audit_log, deletions
@@ -24,6 +26,7 @@ from sentry.testutils.helpers.analytics import assert_last_analytics_event
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 from sentry.workflow_engine.models.action import Action
 
 
@@ -239,6 +242,34 @@ class UpdateSentryAppDetailsTest(SentryAppDetailsTest):
             assert not ServiceHook.objects.filter(
                 application_id=self.unpublished_app.application_id
             ).exists()
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    def test_service_account_cannot_update_app(self) -> None:
+        service_account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["org:read", "org:write", "org:integrations"],
+            all_projects=True,
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+        original_webhook_url = self.internal_integration.webhook_url
+
+        response = self.client.put(
+            reverse(self.endpoint, args=[self.internal_integration.slug]),
+            data={"webhookUrl": "https://example.com/new"},
+            format="json",
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+
+        assert response.status_code == 403, response.content
+        assert response.data["detail"]["code"] == "user-required"
+        self.internal_integration.refresh_from_db()
+        assert self.internal_integration.webhook_url == original_webhook_url
 
     @override_options({"staff.ga-rollout": True})
     def test_update_internal_app(self) -> None:
@@ -1191,7 +1222,7 @@ class DeleteSentryAppDetailsTest(SentryAppDetailsTest):
             self.internal_integration.slug,
             status_code=204,
         )
-        with self.tasks():
+        with self.tasks(), outbox_runner():
             run_scheduled_deletions_control()
 
         action.refresh_from_db()
@@ -1199,3 +1230,31 @@ class DeleteSentryAppDetailsTest(SentryAppDetailsTest):
 
         webhook_action.refresh_from_db()
         assert webhook_action.status == ObjectStatus.DISABLED
+
+
+@control_silo_test
+class SentryAppDetailsGranularScopesTest(SentryAppDetailsTest):
+    def request_with_token(self, method: str, scope: str) -> Response:
+        self.client.logout()
+        token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+        url = reverse(self.endpoint, args=[self.unpublished_app.slug])
+        return getattr(self.client, method)(url, HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+    def test_sentry_app_read_token_reads_unpublished_app(self) -> None:
+        response = self.request_with_token("get", "sentry_app:read")
+        assert response.status_code == 200, response.content
+        assert response.data["uuid"] == self.unpublished_app.uuid
+
+    def test_sentry_app_admin_token_deletes_unpublished_app(self) -> None:
+        response = self.request_with_token("delete", "sentry_app:admin")
+        assert response.status_code == 204, response.content
+        assert AuditLogEntry.objects.filter(
+            event=audit_log.get_event_id("SENTRY_APP_REMOVE")
+        ).exists()
+
+    def test_sentry_app_write_token_cannot_delete(self) -> None:
+        response = self.request_with_token("delete", "sentry_app:write")
+        assert response.status_code == 403
+        assert not AuditLogEntry.objects.filter(
+            event=audit_log.get_event_id("SENTRY_APP_REMOVE")
+        ).exists()

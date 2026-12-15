@@ -39,7 +39,9 @@ from sentry.utils.http import absolute_uri
 
 logger = logging.getLogger(__name__)
 
-# Match OAUTH_SCOPES in getsentry/toolkit's packages/cli/src/lib/oauth.ts.
+# OAUTH_SCOPES in getsentry/toolkit's packages/cli/src/lib/oauth.ts, plus `org:ci` and
+# `org:tokens` so the agent can run `sentry token create` for source map uploads. The CLI
+# would otherwise re-authorize to add them, which an agent's non-interactive shell can't do.
 HANDOFF_SCOPES = (
     "project:read",
     "project:write",
@@ -54,18 +56,18 @@ HANDOFF_SCOPES = (
     "team:admin",
     "alerts:read",
     "alerts:write",
+    "org:ci",
+    "org:tokens",
 )
 
 
 class AgentHandoffRequest(TypedDict):
     flow: str
     context: HandoffContext
-    disable_ip_pinning: bool
 
 
 class AgentHandoffRequestSerializer(CamelSnakeSerializer[AgentHandoffRequest]):
     flow = serializers.ChoiceField(choices=list(HandoffFlow), default=HandoffFlow.GUIDED_NEXT_STEPS)
-    disable_ip_pinning = serializers.BooleanField(default=False)
 
     # DRF reserves Serializer.context for rendering metadata.
     def get_fields(self) -> dict[str, serializers.Field[Any, Any, Any, Any]]:
@@ -107,7 +109,7 @@ def format_handoff_prompt(*, guide_url: str, code: str, context: HandoffContext)
     # instructions whichever client produced the prompt.
     if isinstance(context, AddFeatureContext):
         return (
-            f"Read and follow {guide_url} verbatim to set up {context.product}. "
+            f"Read and follow {guide_url} verbatim to set up {context.product.label}. "
             f"Your handoff code is `{code}`."
         )
     return f"Read and follow {guide_url} verbatim. Your handoff code is `{code}`."
@@ -180,8 +182,7 @@ class OrganizationAgentHandoffEndpoint(ControlSiloOrganizationEndpoint):
             organization_id=organization.id,
             application_id=application.id,
             scope_list=HANDOFF_SCOPES,
-            ip_address=request.META["REMOTE_ADDR"],
-            disable_ip_pinning=serializer.validated_data["disable_ip_pinning"],
+            ip_address=request.META.get("REMOTE_ADDR"),
         )
         guide_url = absolute_uri(reverse("sentry-agent-handoff"))
         data: AgentHandoffResponse = {
@@ -203,7 +204,6 @@ class OrganizationAgentHandoffEndpoint(ControlSiloOrganizationEndpoint):
                 user_id=user.id,
                 organization_id=organization.id,
                 flow=flow.value,
-                ip_pinning=not values["disable_ip_pinning"],
             )
         )
         return Response(data, status=201)

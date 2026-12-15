@@ -9,6 +9,7 @@ import {RepositoryStatus} from 'sentry/types/integrations';
 import {useUser} from 'sentry/utils/useUser';
 
 import {
+  buildActivityFeedItems,
   collapseSeerActivityPairs,
   type ActivityFeedItem,
 } from './activityLineItem/activityFeedItem';
@@ -17,6 +18,7 @@ import {
   isInvestigationLinkedActivity,
 } from './activityLineItem/investigationLinked';
 import {ActivityLineNote, isActivityNote} from './activityLineItem/note';
+import {ActivityFeed} from './activityFeed';
 import {ActivityLine} from './activityLineItem';
 import {Timeline} from './timeline';
 
@@ -292,6 +294,10 @@ const sourceActivities = [
     ...activity(GroupActivityType.SET_RESOLVED_IN_RELEASE, {version: 'frontend@1.0.0'}),
     source: 'sentry-cli',
   },
+  {...activity(GroupActivityType.SET_IGNORED), source: 'slack'},
+  {...activity(GroupActivityType.SET_RESOLVED), source: 'seer:slack'},
+  {...activity(GroupActivityType.SET_RESOLVED), source: 'discord'},
+  {...activity(GroupActivityType.SET_UNRESOLVED), source: 'msteams'},
 ];
 
 const seerPullRequest = {
@@ -409,6 +415,48 @@ const investigationLinkActivities = [
   },
 ];
 
+const investigationStartActivities = [
+  {
+    ...activity(GroupActivityType.INVESTIGATION_STARTED, {
+      investigation: {...investigation, runStatus: 'pending'},
+    }),
+    id: 'investigation-started-by-user',
+    source: 'web',
+  },
+  {
+    ...activity(GroupActivityType.INVESTIGATION_STARTED, {
+      investigation: {...investigation, runStatus: 'processing', runPhase: 'broad_scan'},
+    }),
+    id: 'investigation-started-from-slack',
+    source: 'slack',
+  },
+  {
+    ...seerActivity(GroupActivityType.INVESTIGATION_STARTED, {
+      investigation: {
+        ...investigation,
+        summary: 'Short-lived deploy spikes triggered four of the last five alerts.',
+        suggestedActions: [
+          {
+            id: '313',
+            title: 'Widen the retry monitor interval',
+            primary: true,
+            kind: 'update_monitor',
+            rationale: 'The worker recovers on its own after a deploy.',
+            impact: 'Fewer alerts during deploys.',
+          },
+        ],
+      },
+    }),
+    id: 'investigation-started-by-automation',
+    source: 'system',
+  },
+  {
+    ...seerActivity(GroupActivityType.INVESTIGATION_STARTED, {investigation: null}),
+    id: 'investigation-started-deleted',
+    source: 'system',
+  },
+];
+
 export default Storybook.story('Issue Activity', story => {
   story('Resolution', () => <ResolutionExamples />);
   story('Archived', () => <ActivityExamples items={archivedActivities} />);
@@ -422,6 +470,15 @@ export default Storybook.story('Issue Activity', story => {
   story('Collapsed Seer', () => <ActivityFeedExamples items={collapsedSeerActivities} />);
   story('Investigation links', () => (
     <ActivityExamples items={investigationLinkActivities} />
+  ));
+  story('Investigation starts', () => (
+    <ActivityFeed
+      group={group}
+      items={buildActivityFeedItems({activities: investigationStartActivities})}
+      inputVariant="full"
+      onCommentDelete={async () => {}}
+      onCommentUpdate={async () => {}}
+    />
   ));
 });
 

@@ -19,7 +19,7 @@ interface TranscriptSearchProps {
   hasReachedPageLimit: boolean;
   isLoadingMore: boolean;
   loadMore: () => void;
-  onSelectMatch: (spanId: string, element: HTMLElement) => void;
+  onSelectMatch: (spanId: string, range: Range) => void;
   rootRef: RefObject<HTMLElement | null>;
 }
 
@@ -65,7 +65,7 @@ export function TranscriptSearch({
       top="0"
       padding="sm"
       background="primary"
-      borderBottom="primary"
+      borderBottomColor="primary"
       style={{zIndex: theme.zIndex.initial}}
     >
       <Global

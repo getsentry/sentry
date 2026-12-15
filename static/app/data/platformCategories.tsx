@@ -106,6 +106,7 @@ export const backend: PlatformKey[] = [
   'node-cloudflare-workers',
   'perl',
   'php',
+  'php-bref',
   'php-laravel',
   'php-monolog',
   'php-symfony',
@@ -135,6 +136,7 @@ export const backend: PlatformKey[] = [
   'ruby-rails',
   'ruby-rack',
   'rust',
+  'rust-laravel',
 ];
 
 // Mirrors `SERVERLESS` in src/sentry/utils/platform_categories.py
@@ -147,6 +149,7 @@ export const serverless: PlatformKey[] = [
   'node-gcpfunctions',
   'node-cloudflare-pages',
   'node-cloudflare-workers',
+  'php-bref',
   'python-awslambda',
   'python-azurefunctions',
   'python-gcpfunctions',
@@ -356,6 +359,7 @@ export const withLoggingOnboarding = new Set<PlatformKey>([
   'node-nestjs',
   'node-pi-durable',
   'php',
+  'php-bref',
   'php-laravel',
   'php-symfony',
   'python',
@@ -461,6 +465,7 @@ export const withMetricsOnboarding = new Set<PlatformKey>([
   'node-nestjs',
   'node-pi-durable',
   'php',
+  'php-bref',
   'php-laravel',
   'php-symfony',
   'python',
@@ -625,6 +630,7 @@ export const releaseHealth: PlatformKey[] = [
   'electron',
   'javascript-electron',
   'php',
+  'php-bref',
   'php-laravel',
   'php-symfony',
   'dotnet',

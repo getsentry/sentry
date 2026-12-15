@@ -1,10 +1,9 @@
 import type {ReactNode} from 'react';
 import styled from '@emotion/styled';
 
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {formatNumberWithDynamicDecimalPoints} from 'sentry/utils/number/formatNumberWithDynamicDecimalPoints';
 import type {BuildDetailsApiResponse} from 'sentry/views/preprod/types/buildDetailsTypes';
@@ -39,7 +38,7 @@ export function PreprodBuildsDistributionTable({
     const isInstallable = build.distribution_info?.is_installable ?? false;
     const isRowDisabled = !isInstallable;
     const downloadCount = build.distribution_info?.download_count ?? 0;
-    const RowComponent = isRowDisabled ? DisabledRow : SimpleTable.Row;
+    const RowComponent = isRowDisabled ? DisabledRow : Table.Row;
 
     return (
       <RowComponent key={build.id} variant={isRowDisabled ? 'faded' : 'default'}>
@@ -53,9 +52,9 @@ export function PreprodBuildsDistributionTable({
           showInstallabilityIndicator
           showProjectColumn={showProjectColumn}
         />
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           <Text>{formatNumberWithDynamicDecimalPoints(downloadCount, 0)}</Text>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
         <PreprodBuildsCreatedRowCell build={build} />
       </RowComponent>
     );
@@ -65,11 +64,11 @@ export function PreprodBuildsDistributionTable({
     <BuildsTableGrid
       columns={buildsTableColumns(distributionTableColumns, showProjectColumn)}
       header={
-        <SimpleTable.HeaderRow>
+        <Table.HeaderRow>
           <PreprodBuildsHeaderCells showProjectColumn={showProjectColumn} />
-          <SimpleTable.HeaderCell>{t('Download Count')}</SimpleTable.HeaderCell>
+          <Table.HeaderCell>{t('Download Count')}</Table.HeaderCell>
           <PreprodBuildsCreatedHeaderCell />
-        </SimpleTable.HeaderRow>
+        </Table.HeaderRow>
       }
     >
       {content ?? rows}
@@ -85,7 +84,7 @@ const distributionTableColumns: TableColumnConfig[] = [
   {key: 'created', width: 'minmax(80px, 120px)'},
 ];
 
-const DisabledRow = styled(SimpleTable.Row)`
+const DisabledRow = styled(Table.Row)`
   [role='cell'] {
     color: ${p => p.theme.tokens.content.secondary};
     cursor: not-allowed;

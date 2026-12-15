@@ -13,6 +13,7 @@ from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.models.group import Group
 from sentry.seer.agent.types import FeatureRunStatus
 from sentry.seer.models.run import SeerAgentRun
+from sentry.seer.smart_assignment.trigger import trigger_smart_assignment_for_impact
 
 logger = logging.getLogger(__name__)
 
@@ -69,15 +70,20 @@ def deliver_impact_assessment(
         logger.info("impact.delivery.duplicate", extra=log_extra)
         return
 
+    action = ImpactAssessmentAction(
+        score=assessment.score,
+        description=assessment.description,
+        citations=assessment.citations,
+        source_event_id=source_event_id,
+        run_uuid=str(run_uuid),
+        prompt_version=prompt_version,
+    )
     publish_action(
-        ImpactAssessmentAction(
-            score=assessment.score,
-            description=assessment.description,
-            citations=assessment.citations,
-            source_event_id=source_event_id,
-        ),
+        action=action,
         source=ActionSource.SEER_EXPLORER,
         group_id=group.id,
         project=group.project,
         idempotency_key=idempotency_key,
     )
+
+    trigger_smart_assignment_for_impact(group=group, action=action)

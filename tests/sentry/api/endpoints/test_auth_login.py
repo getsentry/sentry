@@ -509,17 +509,17 @@ class AuthRegisterEndpointTest(APITestCase):
 
     def test_duplicate_created_during_registration_returns_validation_error(self) -> None:
         with (
-            patch.object(RegistrationValidator, "validate_email", return_value="new@example.com"),
-            patch.object(User, "save", side_effect=IntegrityError),
-            patch("sentry.api.endpoints.auth_register.User.objects.filter") as user_filter,
+            patch.object(User, "save", side_effect=IntegrityError) as save_user,
+            patch.object(User.objects, "filter") as user_filter,
         ):
-            user_filter.return_value.exists.return_value = True
+            user_filter.return_value.exists.side_effect = [False, True]
             response = self.register(
                 email="new@example.com",
                 name="New User",
                 password="a-secure-password",
             )
 
+        save_user.assert_called_once()
         assert response.status_code == 400
         assert response.data["email"] == [
             "An account is already registered with that email address."

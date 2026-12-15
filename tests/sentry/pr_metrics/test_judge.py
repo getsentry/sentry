@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import Mock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from urllib3.exceptions import HTTPError
 

@@ -1,6 +1,8 @@
 import {defineRule, type ESTree} from '@oxlint/plugins';
 
-function propertyName(property: ESTree.ObjectProperty): string | undefined {
+function propertyName(
+  property: ESTree.ObjectProperty | ESTree.ObjectMethodProperty
+): string | undefined {
   if (property.computed) {
     return undefined;
   }
@@ -24,15 +26,13 @@ export const preferNuqs = defineRule({
     return {
       CallExpression(node) {
         const {callee} = node;
-        if (
-          !(
-            (callee.type === 'Identifier' && callee.name === 'navigate') ||
-            (callee.type === 'MemberExpression' &&
-              !callee.computed &&
-              callee.property.type === 'Identifier' &&
-              callee.property.name === 'navigate')
-          )
-        ) {
+        if (!(
+          (callee.type === 'Identifier' && callee.name === 'navigate') ||
+          (callee.type === 'MemberExpression' &&
+            !callee.computed &&
+            callee.property.type === 'Identifier' &&
+            callee.property.name === 'navigate')
+        )) {
           return;
         }
 

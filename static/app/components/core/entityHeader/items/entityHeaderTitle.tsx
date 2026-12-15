@@ -1,3 +1,5 @@
+import {useState} from 'react';
+import styled from '@emotion/styled';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
@@ -151,6 +153,73 @@ function LeadingGraphicSlot({graphic}: {graphic: EntityHeaderLeadingGraphic}) {
   );
 }
 
+const HEADING_STYLES = {
+  as: 'h2',
+  size: 'lg',
+  density: 'comfortable',
+  ellipsis: true,
+} as const;
+
+interface TitleValueProps {
+  accessibleName: string;
+  value: string;
+}
+
+function TextTitle({accessibleName, value}: TitleValueProps) {
+  const [isOverflowing, setIsOverflowing] = useState(false);
+
+  return (
+    <Tooltip
+      title={value}
+      showOnlyOnOverflow
+      onOverflowChange={setIsOverflowing}
+      skipWrapper
+    >
+      <TitleHeading
+        {...HEADING_STYLES}
+        aria-label={accessibleName}
+        // A truncated title becomes a tab stop so a keyboard user can open the
+        // tooltip with its full value.
+        tabIndex={isOverflowing ? 0 : undefined}
+      >
+        {value}
+      </TitleHeading>
+    </Tooltip>
+  );
+}
+
+function LinkTitle({
+  accessibleName,
+  destination,
+  value,
+}: TitleValueProps & {destination: LinkDestination}) {
+  return (
+    // The anchor sits outside the element that clips, because the focus ring
+    // is a box-shadow painted beyond its own box and `ellipsis` clips
+    // everything inside the heading. `Container` floors the anchor's width so
+    // it still shrinks as a flex item.
+    <Container minWidth={0}>
+      {containerProps => (
+        // Named like the heading, so a links list reads "Replay user,
+        // anonymous@example.com" rather than a bare address. The anchor is the
+        // only tab stop; the overflow check reaches the truncated heading
+        // inside it.
+        <Tooltip title={value} showOnlyOnOverflow skipWrapper>
+          <EntityHeaderDestinationLink
+            destination={destination}
+            aria-label={accessibleName}
+            {...containerProps}
+          >
+            <Heading {...HEADING_STYLES} variant="accent" aria-label={accessibleName}>
+              {value}
+            </Heading>
+          </EntityHeaderDestinationLink>
+        </Tooltip>
+      )}
+    </Container>
+  );
+}
+
 export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: boolean}) {
   // Named from both, so heading navigation lands on "Replay user,
   // anonymous@example.com" rather than on an email address with no frame. The
@@ -183,42 +252,17 @@ export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: b
     .map((tag, index) => ({tag, index}))
     .filter(entry => entry.tag !== null);
 
-  const heading = (
-    <Heading
-      as="h2"
-      size="lg"
-      density="comfortable"
-      ellipsis
-      variant={props.type === 'link' ? 'accent' : undefined}
-      aria-label={accessibleName}
-    >
-      {props.value}
-    </Heading>
-  );
-
   return (
     <Flex align="center" gap="sm" minWidth={0} minHeight={ROW_HEIGHT}>
       {props.leadingGraphic && <LeadingGraphicSlot graphic={props.leadingGraphic} />}
       {props.type === 'link' ? (
-        // The anchor sits outside the element that clips, because the focus
-        // ring is a box-shadow painted beyond its own box and `ellipsis`
-        // clips everything inside the heading. `Container` floors the
-        // anchor's width so it still shrinks as a flex item.
-        <Container minWidth={0}>
-          {containerProps => (
-            // Named like the heading, so a links list reads "Replay user,
-            // anonymous@example.com" rather than a bare address.
-            <EntityHeaderDestinationLink
-              destination={toLinkDestination(props)}
-              aria-label={accessibleName}
-              {...containerProps}
-            >
-              {heading}
-            </EntityHeaderDestinationLink>
-          )}
-        </Container>
+        <LinkTitle
+          accessibleName={accessibleName}
+          destination={toLinkDestination(props)}
+          value={props.value}
+        />
       ) : (
-        heading
+        <TextTitle accessibleName={accessibleName} value={props.value} />
       )}
       {visibleTags.length > 0 && (
         <Flex align="center" gap="xs" flexShrink={0}>
@@ -230,3 +274,13 @@ export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: b
     </Flex>
   );
 }
+
+// The ring sits on the heading itself, since `ellipsis` clips anything drawn
+// by its children.
+const TitleHeading = styled(Heading)`
+  outline: none;
+
+  &:focus-visible {
+    ${p => p.theme.focusRing()}
+  }
+`;

@@ -27,6 +27,7 @@ from sentry.api.bases.organization import (
     OrganizationEndpoint,
     OrganizationPermission,
     OrganizationReleasesBaseEndpoint,
+    OrganizationTelemetryPermission,
 )
 from sentry.api.endpoints.organization_recent_searches import OrganizationRecentSearchPermission
 from sentry.api.endpoints.prompts_activity import PromptsActivityPermission
@@ -595,6 +596,24 @@ class RejectsDeprecatedScopesTest(TestCase):
         assert self.allowed_scopes(OrganizationPermission) == {"org:read", "org:write", "org:admin"}
 
 
+class OrganizationTelemetryPermissionTest(TestCase):
+    def has_perm(self, scope_list: list[str]) -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(user=self.user, auth=token, method="GET")
+        )
+        permission = OrganizationTelemetryPermission()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.organization
+        )
+
+    def test_accepts_telemetry_read_or_org_read(self) -> None:
+        assert self.has_perm(["telemetry:read"])
+        assert self.has_perm(["org:read"])
+        assert not self.has_perm(["event:read"])
+
+
 # Every permission class that stops accepting deprecated scopes in orgs with granular scopes.
 OPTED_IN_PERMISSIONS: list[type[OrganizationPermission]] = [
     OrganizationDashboardsPermission,
@@ -605,17 +624,18 @@ OPTED_IN_PERMISSIONS: list[type[OrganizationPermission]] = [
     GroupSearchViewPermission,
     OrganizationRecentSearchPermission,
     PromptsActivityPermission,
-    organization_dashboards_starred.MemberPermission,
-    discover_saved_query_starred.MemberPermission,
-    explore_saved_query_starred.MemberPermission,
-    saved_query_starred_order.MemberPermission,
-    starred_segments.MemberPermission,
-    organization_group_search_view_details_starred.MemberPermission,
-    organization_group_search_view_starred_order.MemberPermission,
+    organization_dashboards_starred.StarredDashboardPermission,
+    discover_saved_query_starred.StarredDiscoverSavedQueryPermission,
+    explore_saved_query_starred.StarredExploreSavedQueryPermission,
+    saved_query_starred_order.StarredExploreSavedQueryOrderPermission,
+    starred_segments.StarredServiceSpanPermission,
+    organization_group_search_view_details_starred.StarredGroupSearchViewPermission,
+    organization_group_search_view_starred_order.StarredGroupSearchViewOrderPermission,
+    organization_dashboard_details.OrganizationDashboardFavoritePermission,
     organization_dashboard_details.OrganizationDashboardVisitPermission,
     discover_saved_query_detail.DiscoverSavedQueryVisitPermission,
     explore_saved_query_detail.ExploreSavedQueryVisitPermission,
-    organization_group_search_views_starred.MemberPermission,
+    organization_group_search_views_starred.StarredGroupSearchViewsPermission,
 ]
 
 
@@ -647,6 +667,22 @@ def test_granular_roles_keep_access(permission_cls: type[OrganizationPermission]
         for method, scopes in permission_cls.scope_map.items()
         for role in settings.SENTRY_GRANULAR_ROLES
         if not set(role["scopes"]) & (set(scopes) - settings.DEPRECATED_SCOPES)
+    }
+    assert without_access == set()
+
+
+@pytest.mark.parametrize("permission_cls", OPTED_IN_PERMISSIONS)
+def test_roles_keep_access_without_deprecated_scopes(
+    permission_cls: type[OrganizationPermission],
+) -> None:
+    """A method that accepts no deprecated scopes is reached through granular scopes alone,
+    even in orgs without granular scopes, so every role must grant one of them."""
+    without_access = {
+        (method, role["id"])
+        for method, scopes in permission_cls.scope_map.items()
+        if not set(scopes) & settings.DEPRECATED_SCOPES
+        for role in settings.SENTRY_ROLES
+        if not set(role["scopes"]) & set(scopes)
     }
     assert without_access == set()
 
@@ -697,6 +733,53 @@ def test_membership_permissions_accept_one_membership_scope() -> None:
         )
     }
     assert wrong == set()
+
+
+def test_telemetry_read_only_replaces_org_read() -> None:
+    """org:read translates to telemetry:read, so telemetry:read must not open anything that
+    org:read doesn't already open. The one exception is project telemetry, which lets org:read
+    tokens read project profiles that they can already read through the org profiling
+    endpoints."""
+    broadened = {
+        (permission_cls.__qualname__, method)
+        for permission_cls in _all_permission_classes()
+        for method, scopes in permission_cls.scope_map.items()
+        if "telemetry:read" in scopes and "org:read" not in scopes
+    }
+    assert broadened == {("ProjectTelemetryPermission", "GET")}
+
+
+INTEGRATION_SCOPES = frozenset({"integration:read", "integration:write", "integration:admin"})
+
+
+def test_integration_scopes_only_replace_org_integrations() -> None:
+    """org:integrations translates to every integration scope and org:read to integration:read,
+    so an integration scope must not open anything that those don't already open."""
+    broadened = {
+        (permission_cls.__qualname__, method, scope)
+        for permission_cls in _all_permission_classes()
+        for method, scopes in permission_cls.scope_map.items()
+        for scope in INTEGRATION_SCOPES & set(scopes)
+        if "org:integrations" not in scopes
+        or (scope == "integration:read" and "org:read" not in scopes)
+    }
+    assert broadened == set()
+
+
+def test_sentry_app_read_only_replaces_org_read() -> None:
+    """org:read translates to sentry_app:read, so sentry_app:read must not open anything that
+    org:read doesn't already open."""
+    broadened = {
+        (permission_cls.__qualname__, method)
+        for permission_cls in _all_permission_classes()
+        for scope_map in (
+            permission_cls.scope_map,
+            getattr(permission_cls, "unpublished_scope_map", {}),
+        )
+        for method, scopes in scope_map.items()
+        if "sentry_app:read" in scopes and "org:read" not in scopes
+    }
+    assert broadened == set()
 
 
 class BaseOrganizationEndpointTest(TestCase):

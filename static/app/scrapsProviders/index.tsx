@@ -1,3 +1,6 @@
+import * as Sentry from '@sentry/react';
+
+import {DiagnosticsContextProvider} from '@sentry/scraps/diagnostics';
 import {ToastProvider} from '@sentry/scraps/toast';
 import {TranslationContextProvider} from '@sentry/scraps/translation';
 
@@ -12,16 +15,18 @@ const sentryTranslation = {t, tct};
 
 export function ScrapsProviders({children}: {children: React.ReactNode}) {
   return (
-    <SentryFormErrorProvider>
-      <TranslationContextProvider value={sentryTranslation}>
-        <SentryPaginationProvider>
-          <SentryLinkBehaviorProvider>
-            <SentryOverlayProvider>
-              <ToastProvider>{children}</ToastProvider>
-            </SentryOverlayProvider>
-          </SentryLinkBehaviorProvider>
-        </SentryPaginationProvider>
-      </TranslationContextProvider>
-    </SentryFormErrorProvider>
+    <DiagnosticsContextProvider value={Sentry}>
+      <SentryFormErrorProvider>
+        <TranslationContextProvider value={sentryTranslation}>
+          <SentryPaginationProvider>
+            <SentryLinkBehaviorProvider>
+              <SentryOverlayProvider>
+                <ToastProvider>{children}</ToastProvider>
+              </SentryOverlayProvider>
+            </SentryLinkBehaviorProvider>
+          </SentryPaginationProvider>
+        </TranslationContextProvider>
+      </SentryFormErrorProvider>
+    </DiagnosticsContextProvider>
   );
 }

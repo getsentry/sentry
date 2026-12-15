@@ -14,7 +14,7 @@ import {
   type SourceSuggestion,
 } from './types';
 
-function getRuleLabel(type: RuleType) {
+export function getRuleLabel(type: RuleType) {
   switch (type) {
     case RuleType.ANYTHING:
       return t('Anything');
@@ -47,7 +47,7 @@ function getRuleLabel(type: RuleType) {
   }
 }
 
-function getMethodLabel(type: MethodType) {
+export function getMethodLabel(type: MethodType) {
   switch (type) {
     case MethodType.MASK:
       return {label: t('Mask'), description: t('Replace with ****')};
@@ -86,16 +86,16 @@ export function getDatasetLabelLong(dataset: AllowedDataScrubbingDatasets) {
   return labelMap[dataset];
 }
 
-const binarySuggestions: SourceSuggestion[] = [
+export const binarySuggestions: SourceSuggestion[] = [
   {type: SourceSuggestionType.BINARY, value: '&&'},
   {type: SourceSuggestionType.BINARY, value: '||'},
 ];
 
-const unarySuggestions: SourceSuggestion[] = [
+export const unarySuggestions: SourceSuggestion[] = [
   {type: SourceSuggestionType.UNARY, value: '!'},
 ];
 
-const valueSuggestions: SourceSuggestion[] = [
+export const valueSuggestions: SourceSuggestion[] = [
   {
     type: SourceSuggestionType.VALUE,
     value: '**',
@@ -182,14 +182,6 @@ const valueSuggestions: SourceSuggestion[] = [
     description: t('the pathname of a debug module in a native crash report'),
   },
 ];
-
-export {
-  binarySuggestions,
-  getMethodLabel,
-  getRuleLabel,
-  unarySuggestions,
-  valueSuggestions,
-};
 
 export function getRuleDescription(rule: Rule) {
   const {method, type} = rule;

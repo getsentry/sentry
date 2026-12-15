@@ -1,18 +1,12 @@
-import type {ReactNode} from 'react';
+import type {ComponentProps, ReactNode} from 'react';
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import type {UseInfiniteQueryResult} from '@tanstack/react-query';
 
-import {
-  emptyCellStyle,
-  fullWidthCellStyle,
-  statusCellStyle,
-  Table as TableShell,
-  useTableElement,
-} from '@sentry/scraps/table';
+import {Flex, type FlexProps} from '@sentry/scraps/layout';
+import {Table, TABLE_HEADER_ROW_HEIGHT, useTableElement} from '@sentry/scraps/table';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 
 function Body<TData = unknown, TSelect = unknown>({
@@ -40,14 +34,13 @@ function Body<TData = unknown, TSelect = unknown>({
         const item = selectedData[virtualItem.index];
 
         return item === undefined ? null : (
-          <VirtualRow
-            divider
+          <Table.Row
             key={virtualItem.index}
             data-index={virtualItem.index}
             ref={virtualizer.measureElement}
           >
             {children(item)}
-          </VirtualRow>
+          </Table.Row>
         );
       })}
     </VirtualBody>
@@ -57,69 +50,82 @@ function Body<TData = unknown, TSelect = unknown>({
 function LoadingRow({queryResult}: {queryResult: UseInfiniteQueryResult}) {
   return queryResult.isFetchingNextPage ? (
     <LoadingBody>
-      <LoadingIndicator mini />
+      <Table.Row>
+        <Table.RowCell column="1 / -1" justify="center" padding="md">
+          <LoadingIndicator mini />
+        </Table.RowCell>
+      </Table.Row>
     </LoadingBody>
   ) : null;
 }
 
-const Table = styled(TableShell)`
+function InfiniteTableRoot(
+  props: Pick<ComponentProps<typeof Table>, 'children' | 'columns' | 'style'>
+) {
+  return <StyledTable {...props} customSections scrollable />;
+}
+
+function HeaderCellRemaining(props: FlexProps<'td'>) {
+  return (
+    <Flex
+      as="td"
+      role="cell"
+      align="center"
+      column="2 / -1"
+      gap="md"
+      padding="0 xl"
+      {...props}
+    />
+  );
+}
+
+function HeaderBanner({children}: {children: ReactNode}) {
+  return (
+    <HeaderBannerBody>
+      <Table.FullWidthRow>{children}</Table.FullWidthRow>
+    </HeaderBannerBody>
+  );
+}
+
+function Status({children}: {children: ReactNode}) {
+  return (
+    <Table.Body>
+      <Table.Empty>{children}</Table.Empty>
+    </Table.Body>
+  );
+}
+
+const StyledTable = styled(Table)`
   align-content: start;
-  background: ${p => p.theme.tokens.background.primary};
-  border: 1px solid ${p => p.theme.tokens.border.primary};
-  border-radius: ${p => p.theme.radius.md};
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  width: 100%;
 `;
 
-const HeaderCellRemaining = styled(TableShell.Cell)`
-  align-items: center;
-  display: flex;
-  gap: ${p => p.theme.space.md};
-  grid-column: 2 / -1;
-  padding: 0 ${p => p.theme.space.xl};
-`;
-
-const VirtualBody = styled(TableShell.Body)`
+const VirtualBody = styled(Table.Body)`
   align-content: start;
 `;
 
-const VirtualRow = styled(TableShell.Row)`
-  align-items: center;
+const HeaderBannerBody = styled(Table.Body)`
+  position: sticky;
+  top: ${TABLE_HEADER_ROW_HEIGHT.default}px;
+  z-index: ${p => p.theme.zIndex.initial};
 `;
 
-const HeaderBanner = styled(TableShell.Status)`
-  ${fullWidthCellStyle}
-`;
-
-const Status = styled(TableShell.StatusBody)`
-  ${statusCellStyle}
-`;
-
-const Empty = styled(TableShell.StatusBody)`
-  ${emptyCellStyle}
-`;
-
-const LoadingBody = styled(TableShell.StatusBody)`
+const LoadingBody = styled(Table.Body)`
   background: ${p => p.theme.tokens.background.primary};
   border-top: 1px solid ${p => p.theme.tokens.border.primary};
-  bottom: 0;
-  padding: ${p => p.theme.space.md};
-  position: sticky;
 `;
 
 export const InfiniteTable = {
-  Table,
-  Head: TableShell.Head,
-  Header: SimpleTable.HeaderRow,
+  Table: InfiniteTableRoot,
+  Head: Table.Head,
+  Header: Table.HeaderRow,
   HeaderBanner,
-  HeaderCell: SimpleTable.HeaderCell,
+  HeaderCell: Table.HeaderCell,
   HeaderCellRemaining,
   Body,
-  Empty,
   LoadingRow,
   Row: Fragment,
-  RowCell: SimpleTable.RowCell,
+  RowCell: Table.RowCell,
   Status,
 };

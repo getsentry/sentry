@@ -10,7 +10,7 @@ from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import audit_log, features
+from sentry import audit_log
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -69,8 +69,8 @@ class ReplayDeletionJobDetailResponse(TypedDict):
 
 class ReplayDeletionJobPermission(ProjectPermission):
     scope_map = {
-        "GET": ["project:write", "project:admin"],
-        "POST": ["project:write", "project:admin"],
+        "GET": ["project:write", "project:admin", "replay:write"],
+        "POST": ["project:write", "project:admin", "replay:write"],
     }
 
 
@@ -207,10 +207,7 @@ class ProjectReplayDeletionJobsIndexEndpoint(ProjectEndpoint):
             status=DeletionJobStatus.PENDING,
         )
 
-        # We don't check Seer features because an org may have previously had them on, then turned them off.
-        has_seer_data = features.has("organizations:replay-ai-summaries", project.organization)
-
-        run_bulk_replay_delete_job.delay(job.id, has_seer_data=has_seer_data)
+        run_bulk_replay_delete_job.delay(job.id, has_seer_data=True)
 
         self.create_audit_entry(
             request,

@@ -41,7 +41,7 @@ type Props = ModalRenderProps &
     subscription: Subscription;
   };
 
-function UpsellModal(props: Props) {
+export function UpsellModal(props: Props) {
   const {organization, subscription} = props;
   const hasBillingAccess = organization.access?.includes('org:billing');
 
@@ -167,8 +167,6 @@ export const modalCss = css`
     overflow: hidden;
   }
 `;
-
-export default UpsellModal;
 
 type ActionButtonsProps = {
   hasPriceChange: boolean;

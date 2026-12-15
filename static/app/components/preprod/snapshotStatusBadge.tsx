@@ -11,17 +11,22 @@ import {
   isForceApprovableSnapshotState,
   isSnapshotApproved,
 } from 'sentry/views/preprod/types/buildDetailsTypes';
+import type {SnapshotApprover} from 'sentry/views/preprod/types/snapshotTypes';
+
+import {SnapshotApprovedTag} from './snapshotApprovedTag';
 
 interface SnapshotStatusBadgeProps {
   approvalStatus: SnapshotApprovalStatus | null | undefined;
   comparisonState: SnapshotComparisonState | null | undefined;
   errorMessage: string | null | undefined;
+  approvers?: SnapshotApprover[];
 }
 
 export function SnapshotStatusBadge({
   comparisonState,
   approvalStatus,
   errorMessage,
+  approvers,
 }: SnapshotStatusBadgeProps) {
   if (!comparisonState) {
     return <Tag variant="info">{t('Base')}</Tag>;
@@ -31,15 +36,15 @@ export function SnapshotStatusBadge({
     isSnapshotApproved(approvalStatus)
   ) {
     return (
-      <Tooltip
-        title={
+      <SnapshotApprovedTag
+        label={t('Approved')}
+        approvers={approvers}
+        tooltip={
           comparisonState === 'failed'
             ? t('Approved despite failed comparison')
             : t('Approved without base snapshots')
         }
-      >
-        <Tag variant="success">{t('Approved')}</Tag>
-      </Tooltip>
+      />
     );
   }
   if (comparisonState === 'waiting_for_base') {

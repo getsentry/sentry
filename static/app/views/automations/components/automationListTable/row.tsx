@@ -1,9 +1,9 @@
 import styled from '@emotion/styled';
 
 import {Flex} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {ActionCell} from 'sentry/components/workflowEngine/gridCell/actionCell';
 import {AutomationTitleCell} from 'sentry/components/workflowEngine/gridCell/automationTitleCell';
 import {TimeAgoCell} from 'sentry/components/workflowEngine/gridCell/timeAgoCell';
@@ -35,7 +35,7 @@ export function AutomationListRow({
       variant={enabled ? 'default' : 'faded'}
       data-test-id="automation-list-row"
     >
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         <Flex gap="md" align="center">
           {canEdit && (
             <Flex align="center" flexShrink={0} width="20px" height="20px">
@@ -47,19 +47,19 @@ export function AutomationListRow({
           )}
           <AutomationTitleCell automation={automation} />
         </Flex>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <TimeAgoCell date={lastTriggered} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <ActionCell actions={actions} disabled={!enabled} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <ProjectsCell automation={automation} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <AutomationListConnectedDetectors detectorIds={detectorIds} />
-      </SimpleTable.RowCell>
+      </Table.RowCell>
     </AutomationSimpleTableRow>
   );
 }
@@ -67,26 +67,26 @@ export function AutomationListRow({
 export function AutomationListRowSkeleton() {
   return (
     <AutomationSimpleTableRow>
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         <Placeholder height="20px" />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Placeholder height="20px" />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Placeholder height="20px" />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Placeholder height="20px" />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Placeholder height="20px" />
-      </SimpleTable.RowCell>
+      </Table.RowCell>
     </AutomationSimpleTableRow>
   );
 }
 
-const AutomationSimpleTableRow = styled(SimpleTable.Row)`
+const AutomationSimpleTableRow = styled(Table.Row)`
   min-height: 54px;
 
   &:hover {

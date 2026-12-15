@@ -4,7 +4,7 @@ import logging
 import re
 import uuid
 from collections import defaultdict, namedtuple
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime, timedelta
 from enum import Enum
 from functools import reduce
@@ -50,7 +50,6 @@ from sentry.issues.priority import (
     PriorityChangeReason,
     get_priority_for_ongoing_group,
 )
-from sentry.models.commit import Commit
 from sentry.models.grouphistory import record_group_history, record_group_history_from_activity_type
 from sentry.models.organization import Organization
 from sentry.search.eap.occurrences.query_utils import build_event_id_in_filter
@@ -269,6 +268,26 @@ class EventOrdering(Enum):
 
 def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, str]]:
     """Return the project and latest event IDs for a collection of groups."""
+    return {
+        group_id: (project_id, row["event_id"])
+        for group_id, project_id, row in _latest_event_rows(groups)
+    }
+
+
+def bulk_get_latest_event_samples(groups: Sequence[Group]) -> dict[int, dict[str, str]]:
+    """Return the latest event ID and its UTC day for each group with events."""
+    event_day = Function(
+        "formatDateTime", [Function("max", [Column("timestamp")]), "%F", "UTC"], "event_day"
+    )
+    return {
+        group_id: {"event_id": row["event_id"].replace("-", ""), "event_day": row["event_day"]}
+        for group_id, _, row in _latest_event_rows(groups, [event_day])
+    }
+
+
+def _latest_event_rows(
+    groups: Sequence[Group], extra_columns: Sequence[Function] = ()
+) -> Iterator[tuple[int, int, Mapping[str, Any]]]:
     # Imported here because sentry.utils.snuba imports Group.
     from sentry.utils.snuba import bulk_snuba_queries
 
@@ -307,6 +326,7 @@ def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, s
                         ],
                         "event_id",
                     ),
+                    *extra_columns,
                 ],
                 groupby=[Column("group_id")],
                 where=[
@@ -324,9 +344,8 @@ def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, s
         request_contexts.append((request, project_ids_by_group))
 
     if not request_contexts:
-        return {}
+        return
 
-    latest_event_ids = {}
     results = bulk_snuba_queries(
         [request for request, _ in request_contexts],
         referrer=Referrer.GROUP_GET_LATEST_BULK.value,
@@ -334,9 +353,7 @@ def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, s
     for (_request, project_ids_by_group), result in zip(request_contexts, results, strict=True):
         for row in result["data"]:
             group_id = int(row["group_id"])
-            latest_event_ids[group_id] = (project_ids_by_group[group_id], row["event_id"])
-
-    return latest_event_ids
+            yield group_id, project_ids_by_group[group_id], row
 
 
 def get_oldest_or_latest_event(
@@ -531,6 +548,12 @@ def _select_event_with_existing_replay(
 
 class GroupManager(BaseManager["Group"]):
     use_for_related_fields = True
+
+    def post_delete(self, instance: Group, **kwargs: Any) -> None:
+        # Deletion tasks depend on Group, so import after model initialization.
+        from sentry.seer.supergroups.deletion import schedule_seer_embedding_deletion
+
+        schedule_seer_embedding_deletion(instance, using=kwargs["using"])
 
     def get_queryset(self) -> BaseQuerySet[Group, Group]:
         return super().get_queryset().with_post_update_signal(True)
@@ -855,20 +878,27 @@ class Group(Model):
     __relocation_scope__ = RelocationScope.Excluded
 
     project = FlexibleForeignKey("sentry.Project")
-    logger = models.CharField(max_length=64, blank=True, default=str(DEFAULT_LOGGER_NAME))
+    logger = models.CharField(
+        max_length=64,
+        blank=True,
+        default=str(DEFAULT_LOGGER_NAME),
+        db_default=str(DEFAULT_LOGGER_NAME),
+    )
     level = BoundedPositiveIntegerField(
         choices=[(key, str(val)) for key, val in sorted(LOG_LEVELS.items())],
         default=logging.ERROR,
+        db_default=logging.ERROR,
         blank=True,
     )
     message = models.TextField()
     culprit = models.CharField(
         max_length=MAX_CULPRIT_LENGTH, blank=True, null=True, db_column="view"
     )
-    num_comments = BoundedPositiveIntegerField(default=0, null=True)
+    num_comments = BoundedPositiveIntegerField(default=0, db_default=0, null=True)
     platform = models.CharField(max_length=64, null=True)
     status = BoundedPositiveIntegerField(
         default=GroupStatus.UNRESOLVED,
+        db_default=GroupStatus.UNRESOLVED,
         choices=(
             (GroupStatus.UNRESOLVED, _("Unresolved")),
             (GroupStatus.RESOLVED, _("Resolved")),
@@ -886,7 +916,7 @@ class Group(Model):
             (GroupSubStatus.FOREVER, _("Forever")),
         ),
     )
-    times_seen = BoundedPositiveIntegerField(default=1)
+    times_seen = BoundedPositiveIntegerField(default=1, db_default=1)
     last_seen = models.DateTimeField(default=timezone.now, db_index=True)
     first_seen = models.DateTimeField(default=timezone.now, db_index=True)
     first_release = FlexibleForeignKey("sentry.Release", null=True, on_delete=models.PROTECT)
@@ -972,7 +1002,7 @@ class Group(Model):
         organization = self.organization
 
         if self.issue_category == GroupCategory.FEEDBACK:
-            path = f"/organizations/{organization.slug}/feedback/"
+            path = f"/organizations/{organization.slug}/issues/feedback/"
             params = {
                 **(params or {}),
                 "feedbackSlug": f"{self.project.slug}:{self.id}",
@@ -1153,18 +1183,6 @@ class Group(Model):
             end=end,
         )
 
-    def get_oldest_event_for_environments(
-        self, environments: Sequence[str] = ()
-    ) -> GroupEvent | None:
-        """
-        Legacy special case of `self.get_oldest_event` for environments and no date range.
-        Kept for compatability, but it's advised to use `self.get_oldest_event` directly.
-        """
-        conditions = (
-            [Condition(Column("environment"), Op.IN, environments)] if len(environments) > 0 else []
-        )
-        return self.get_oldest_event(conditions=conditions)
-
     def get_recommended_event(
         self,
         conditions: Sequence[Condition] | None = None,
@@ -1209,30 +1227,6 @@ class Group(Model):
                 Condition(Column("environment"), Op.IN, [e.name for e in environments])
             )
         return self.get_recommended_event(conditions=all_conditions)
-
-    def get_suspect_commit(self) -> Commit | None:
-        from sentry.models.groupowner import GroupOwner, GroupOwnerType
-
-        suspect_commit_owner = (
-            GroupOwner.objects.filter(
-                group_id=self.id,
-                project_id=self.project_id,
-                type=GroupOwnerType.SUSPECT_COMMIT.value,
-                context__isnull=False,
-            )
-            .order_by("-date_added")
-            .first()
-        )
-
-        if not suspect_commit_owner:
-            return None
-
-        commit_id = suspect_commit_owner.context.get("commitId")
-        if not commit_id:
-            return None
-
-        commit = Commit.objects.filter(id=commit_id)
-        return commit.first()
 
     def get_first_release(self, environment_names: list[str] | None = None) -> str | None:
         from sentry.models.release import Release

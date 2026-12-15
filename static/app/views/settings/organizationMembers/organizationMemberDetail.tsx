@@ -368,7 +368,7 @@ function OrganizationMemberDetailContent({member}: {member: Member}) {
   );
 }
 
-function OrganizationMemberDetail() {
+export default function OrganizationMemberDetail() {
   const params = useParams<{memberId: string}>();
   const organization = useOrganization();
 
@@ -393,8 +393,6 @@ function OrganizationMemberDetail() {
 
   return <OrganizationMemberDetailContent member={member} key={member.id} />;
 }
-
-export default OrganizationMemberDetail;
 
 const DetailLabel = styled('div')`
   font-weight: ${p => p.theme.font.weight.sans.medium};

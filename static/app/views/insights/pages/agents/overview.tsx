@@ -19,7 +19,7 @@ function AgentsOverviewPage() {
   );
 }
 
-function PageWithProviders() {
+export default function PageWithProviders() {
   const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.SPANS]});
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
 
@@ -29,5 +29,3 @@ function PageWithProviders() {
     </DomainOverviewPageProviders>
   );
 }
-
-export default PageWithProviders;

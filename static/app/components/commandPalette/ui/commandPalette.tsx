@@ -16,7 +16,7 @@ import {IconSeer} from '@sentry/icons/seer';
 import {IconDefaultsProvider} from '@sentry/icons/useIconDefaults';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {useIsFetching} from '@tanstack/react-query';
-import {animate, AnimatePresence, motion} from 'framer-motion';
+import {animate, AnimatePresence, motion} from 'motion/react';
 
 import errorIllustration from 'sentry-images/spot/computer-missing.svg';
 
@@ -1176,7 +1176,7 @@ function makeMenuItemFromAction(
 function CommandPaletteHints() {
   return (
     <Stack padding="0 2xs">
-      <Stack.Separator border="secondary" />
+      <Stack.Separator borderColor="secondary" />
       <Flex align="center" justify="between" padding="xs 0 2xs 0">
         <Flex align="center" gap="lg">
           <Flex align="center" gap="xs">

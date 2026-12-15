@@ -6,6 +6,7 @@ import {loadStripe} from '@stripe/stripe-js';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import moment from 'moment-timezone';
+import {parseAsString, useQueryState} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -20,23 +21,24 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategory} from 'sentry/types/core';
+import type {Organization} from 'sentry/types/organization';
 import {showIntercom} from 'sentry/utils/intercom';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
 import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {withSubscription} from 'getsentry/components/withSubscription';
+import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {
   ANNUAL,
   BillingConfigTier,
   PAYG_BUSINESS_DEFAULT,
   PAYG_TEAM_DEFAULT,
 } from 'getsentry/constants';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {OnDemandBudgetMode, PlanName} from 'getsentry/types';
 import type {
   BillingConfig,
-  CheckoutAddOns,
   EventBucket,
   Invoice,
   OnDemandBudgets,
@@ -85,7 +87,7 @@ export type State = {
   previewData?: PreviewData;
 };
 
-function AMCheckout(props: Props) {
+function AMCheckoutContent(props: Props) {
   const api = useApi();
   const organization = useOrganization();
   const {location, navigate, subscription} = props;
@@ -103,12 +105,8 @@ function AMCheckout(props: Props) {
   const [invoice, setInvoice] = useState<Invoice | undefined>(undefined);
   const [previewData, setPreviewData] = useState<PreviewData | undefined>(undefined);
 
-  const referrer = useMemo(() => {
-    if (Array.isArray(location?.query?.referrer)) {
-      return location?.query?.referrer[0];
-    }
-    return location?.query?.referrer ?? undefined;
-  }, [location]);
+  const [referrerParam] = useQueryState('referrer', parseAsString);
+  const referrer = referrerParam ?? undefined;
 
   const checkoutSteps = useMemo(() => {
     // Do not include Payment Method and Billing Details sections for subscriptions billed through partners
@@ -261,7 +259,7 @@ function AMCheckout(props: Props) {
 
   const getValidData = useCallback(
     (plan: Plan, data: Omit<CheckoutFormData, 'plan'>): CheckoutFormData => {
-      const {onDemandMaxSpend, onDemandBudget, addOns} = data;
+      const {onDemandMaxSpend, onDemandBudget} = data;
 
       // Verify next plan data volumes before updating form data
       // finds the approximate bucket if event level does not exist
@@ -303,7 +301,6 @@ function AMCheckout(props: Props) {
         onDemandMaxSpend: newOnDemandMaxSpend,
         onDemandBudget: newOnDemandBudget,
         reserved: nextReserved,
-        addOns,
       };
     },
     [organization, subscription]
@@ -368,18 +365,6 @@ function AMCheckout(props: Props) {
         reserved: {...config.defaultReserved, ...reservedOverlapping},
         ...(onDemandMaxSpend > 0 && {onDemandMaxSpend}),
         onDemandBudget: parseOnDemandBudgetsFromSubscription(subscription),
-        addOns: Object.values(subscription.addOns ?? {})
-          .filter(
-            // only populate add-ons that are launched
-            addOn => addOn.isAvailable
-          )
-          .reduce<CheckoutAddOns>((acc, addOn) => {
-            acc[addOn.apiName] = {
-              // don't prepopulate add-ons from trial state
-              enabled: addOn.enabled && !subscription.onTrialPlan,
-            };
-            return acc;
-          }, {}),
       };
 
       if (isNewPayingCustomer(subscription, organization)) {
@@ -611,12 +596,18 @@ function AMCheckout(props: Props) {
       : getPlan(formData.plan);
 
     return (
-      <Grid columns="1fr" rows="max-content 1fr" minHeight="100vh" background="primary">
+      <Grid columns="1fr" rows="max-content 1fr" minHeight="100vh" background="secondary">
         <SentryDocumentTitle
           title={t('Checkout Completed')}
           orgSlug={organization.slug}
         />
-        <Flex width="100%" justify="center" borderBottom="primary">
+        <Flex
+          as="header"
+          width="100%"
+          justify="center"
+          background="primary"
+          borderBottomColor="primary"
+        >
           <Flex width="100%" justify="start" padding="2xl" maxWidth="1440px">
             <LogoSentry />
           </Flex>
@@ -668,9 +659,8 @@ function AMCheckout(props: Props) {
         maxWidth={{zero: '100%', '2xl': '26rem'}}
         position={{zero: 'static', '2xl': 'sticky'}}
         top={{zero: 'auto', '2xl': '6.25rem'}}
-        borderTop={{zero: 'primary', '2xl': 'none'}}
+        borderTopColor={{zero: 'primary', '2xl': 'none'}}
         padding={{zero: '0 2xl', '2xl': '0 2xl 3xl 3xl'}}
-        background={{zero: 'secondary', '2xl': 'primary'}}
       >
         <Stack gap="xl" padding={{zero: '2xl 0', '2xl': '0'}}>
           <Cart
@@ -745,7 +735,7 @@ function AMCheckout(props: Props) {
   );
 
   return (
-    <Stack width="100%" background="primary" justify="center" align="center">
+    <Stack width="100%" background="secondary" justify="center" align="center">
       <SentryDocumentTitle title={t('Change Subscription')} orgSlug={organization.slug} />
       {isOnSponsoredPartnerPlan && (
         <Alert.Container>
@@ -827,4 +817,14 @@ const CheckoutStepsContainer = styled('div')`
   }
 `;
 
-export default withSubscription(AMCheckout);
+type AMCheckoutProps = Omit<Props, 'subscription'> & {organization?: Organization};
+
+export function AMCheckout({organization, ...props}: AMCheckoutProps) {
+  const subscription = useSubscription({organization});
+
+  if (!subscription) {
+    return <SubscriptionLoadingFallback organization={organization} />;
+  }
+
+  return <AMCheckoutContent {...props} subscription={subscription} />;
+}

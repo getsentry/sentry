@@ -1,5 +1,6 @@
 import {Fragment} from 'react';
-import {useTheme} from '@emotion/react';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {t} from 'sentry/locale';
@@ -27,7 +28,7 @@ export function ProjectChart({firstEvent, stats, transactionStats, project}: Pro
   const navigate = useNavigate();
   const organization = useOrganization();
 
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   if (transactionStats) {
     const transactionSeries = transactionStats.map(([timestamp, value]) => ({

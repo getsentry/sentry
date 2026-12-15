@@ -767,9 +767,7 @@ const ArithmeticError = styled(Tooltip)`
   display: flex;
 `;
 
-const QueryField = withTheme(_QueryField);
-
-export {QueryField};
+export const QueryField = withTheme(_QueryField);
 
 function appendFieldIfUnknown(
   fieldOptions: FieldOptions,

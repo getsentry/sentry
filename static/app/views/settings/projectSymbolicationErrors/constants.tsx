@@ -38,15 +38,15 @@ interface GuideStep {
   command?: (context: GuideContext) => string;
 }
 
-function target({orgSlug, projectSlug}: GuideContext) {
-  return `--org ${orgSlug} --project ${projectSlug}`;
+function targetEnv({orgSlug, projectSlug}: GuideContext) {
+  return `SENTRY_ORG=${orgSlug} SENTRY_PROJECT=${projectSlug}`;
 }
 
 const uploadDebugFiles = (context: GuideContext) =>
-  `sentry-cli debug-files upload ${target(context)} <path-to-debug-files>`;
+  `${targetEnv(context)} sentry debug-files upload <path-to-debug-files>`;
 
 const uploadSourceMaps = (context: GuideContext) =>
-  `sentry-cli sourcemaps inject <build-directory>\nsentry-cli sourcemaps upload ${target(context)} <build-directory>`;
+  `sentry sourcemap inject <build-directory>\n${targetEnv(context)} sentry sourcemap upload <build-directory>`;
 
 export const GUIDES: Record<GuideKey, GuideStep[]> = {
   'missing-debug-file': [
@@ -65,7 +65,7 @@ export const GUIDES: Record<GuideKey, GuideStep[]> = {
   'wrong-debug-file': [
     {
       text: t('Check the debug file on your machine.'),
-      command: () => 'sentry-cli debug-files check <path-to-debug-file>',
+      command: () => 'sentry debug-files check <path-to-debug-file>',
     },
     {
       text: t(
@@ -78,7 +78,7 @@ export const GUIDES: Record<GuideKey, GuideStep[]> = {
     {
       text: t('Upload the mapping file of each affected build.'),
       command: context =>
-        `sentry-cli upload-proguard ${target(context)} <path-to-mapping.txt>`,
+        `${targetEnv(context)} sentry proguard upload <path-to-mapping.txt>`,
     },
     {
       text: t(

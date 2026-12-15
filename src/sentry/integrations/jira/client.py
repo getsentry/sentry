@@ -4,10 +4,10 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from requests import PreparedRequest
+from requests import PreparedRequest, Response
 
-from sentry import options
 from sentry.integrations.client import ApiClient
+from sentry.integrations.jira.forge.rollout import in_forge_rollout
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.integrations.types import IntegrationProviderSlug
@@ -42,8 +42,8 @@ def _usable_forge_token(integration: RpcIntegration | Integration) -> dict[str, 
     if not forge:
         return None
     # Forge-only integrations can't use the Connect JWT, so they aren't gated.
-    if "shared_secret" in integration.metadata and integration.id not in options.get(
-        "jira.forge.integration-ids"
+    if "shared_secret" in integration.metadata and not in_forge_rollout(
+        integration.id, "jira.forge.integration-ids", "jira.forge.outbound-rollout-rate"
     ):
         return None
     expires_at = datetime.datetime.fromtimestamp(forge["system_token_expires_at"], datetime.UTC)
@@ -106,6 +106,24 @@ class JiraCloudClient(ApiClient):
             integration_id=integration.id,
             verify_ssl=verify_ssl,
             logging_context=logging_context,
+        )
+
+    def track_response_data(
+        self,
+        code: str | int,
+        error: Exception | None = None,
+        resp: Response | None = None,
+        extra: Mapping[str, str | int] | None = None,
+    ) -> None:
+        # Moving integrations to the Forge token needs its failures told apart from the
+        # Connect JWT's, since both reach the same handlers. The base class's
+        # `integrations.http_response` counts the same responses without this tag. A
+        # Forge-only integration with no usable token never sends a request, so it isn't
+        # counted here; `jira.forge.token_expired` covers that.
+        auth = "forge" if self.forge_token is not None else "connect"
+        super().track_response_data(code, error, resp, {**(extra or {}), "auth": auth})
+        metrics.incr(
+            "jira.client.http_response", sample_rate=1.0, tags={"auth": auth, "status": code}
         )
 
     def finalize_request(self, prepared_request: PreparedRequest) -> PreparedRequest:

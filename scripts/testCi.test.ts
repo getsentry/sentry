@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import {execFile, spawnSync} from 'node:child_process';
+import {execFile, spawn, spawnSync} from 'node:child_process';
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -15,8 +16,11 @@ import {
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
+
+import {getLocalWorkerLimit, limitHeap, limitWorkers} from './jestLimits.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const exec = promisify(execFile);
@@ -32,7 +36,11 @@ function fixture(t: {after: (cleanup: () => void) => void}) {
     mkdirSync(path.dirname(path.join(directory, file)), {recursive: true});
     copyFileSync(path.join(root, file), path.join(directory, file));
   };
-  write('package.json', '{"private":true,"type":"module"}');
+  // Without this, pnpm's global version runs instead of the repo's.
+  const {packageManager} = JSON.parse(
+    readFileSync(path.join(root, 'package.json'), 'utf8')
+  );
+  write('package.json', JSON.stringify({private: true, type: 'module', packageManager}));
   for (const dependency of [
     '@swc-contrib/mut-cjs-exports',
     '@swc/jest',
@@ -47,6 +55,7 @@ function fixture(t: {after: (cleanup: () => void) => void}) {
     CI: '',
     CI_NODE_TOTAL: '',
     CI_NODE_INDEX: '',
+    GITHUB_ACTIONS: 'true',
     NODE_TEST_CONTEXT: undefined,
   };
   return {directory, write, copy, env};
@@ -413,3 +422,175 @@ test('parallel workspace reports retain repository paths and combine without ove
     {'/static/app/example.spec.ts': 123, '/static/gsApp/example.spec.ts': 123}
   );
 });
+
+const gigabyte = 1024 ** 3;
+
+test('local runs limit workers by memory, cores, and the last requested value', async () => {
+  const machine = {cores: 14, memory: 36 * gigabyte};
+  const roomy = {cores: 10, memory: 64 * gigabyte};
+  const cases = [
+    {args: [], expected: 4},
+    {args: ['a.spec.tsx'], expected: 4},
+    {args: ['--maxWorkers=75%', '--maxWorkers=2'], expected: 2},
+    {args: ['--coverageReporters=text', '-w', '50', 'a.spec.tsx'], expected: 4},
+    {args: ['-uw', '1'], expected: 1},
+    {args: ['--maxWorkers=nope'], expected: 4},
+    {args: ['--no-maxWorkers'], expected: 4},
+    {args: ['--maxWorkers=4', '--no-maxWorkers'], expected: 4},
+    {args: ['--maxWorkers=5%'], expected: 1},
+    {args: ['--runInBand', 'false'], expected: 4},
+    {args: ['--', '-i'], expected: 4},
+    {args: [], ...roomy, expected: 7},
+    {args: ['--watch'], ...roomy, expected: 5},
+    {args: ['--watch', '--watch=false'], ...roomy, expected: 7},
+    {args: ['--watch', '--maxWorkers=6'], ...roomy, expected: 6},
+  ];
+
+  assert.equal(getLocalWorkerLimit({cores: 2, memory: 128 * gigabyte}), 1);
+  assert.equal(getLocalWorkerLimit({cores: 14, memory: 4 * gigabyte}), 1);
+  for (const {args, expected, ...overrides} of cases) {
+    assert.deepEqual(await limitWorkers(args, {...machine, ...overrides, local: true}), [
+      `--maxWorkers=${expected}`,
+      ...args,
+    ]);
+  }
+  for (const args of [['--runInBand'], ['-iu'], ['-it', 'name'], ['--bogus']]) {
+    assert.deepEqual(
+      await limitWorkers(args, {...machine, fallback: '75%', local: true}),
+      args
+    );
+  }
+});
+
+test('GitHub Actions keeps its worker and heap settings', async () => {
+  const options = {cores: 4, memory: 16 * gigabyte, local: false};
+
+  assert.deepEqual(await limitWorkers([], options), []);
+  assert.deepEqual(await limitWorkers([], {...options, fallback: '75%'}), [
+    '--maxWorkers=75%',
+  ]);
+  assert.deepEqual(await limitWorkers(['-w', '50%'], {...options, fallback: '75%'}), [
+    '-w',
+    '50%',
+  ]);
+  assert.equal(
+    limitHeap('--max-old-space-size=5120', false),
+    '--max-old-space-size=5120'
+  );
+});
+
+test('local runs override the heap limit in NODE_OPTIONS', () => {
+  assert.equal(limitHeap('', true), '--max-old-space-size=2048');
+  assert.equal(
+    limitHeap('--max-old-space-size=5120 --inspect-brk', true),
+    '--max-old-space-size=5120 --inspect-brk --max-old-space-size=2048'
+  );
+});
+
+const runnerScript = path.join(root, 'scripts/testCi.js');
+
+for (const {name, command, signal, signalRunner, exitsWithRunner} of [
+  {
+    name: 'the runner',
+    command: ['node', runnerScript],
+    signal: 'SIGHUP',
+    signalRunner: true,
+  },
+  {
+    name: 'the runner in a terminal',
+    // The shell keeps the terminal open. Closing it would stop the scripts.
+    command: [
+      'python3',
+      '-c',
+      'import pty, sys; pty.spawn(["sh", "-c", "node \\"$0\\"; sleep 10", sys.argv[1]])',
+      runnerScript,
+    ],
+    signal: 'SIGINT',
+    signalRunner: true,
+  },
+  {
+    name: 'the outer pnpm',
+    command: ['pnpm', 'run', 'test-ci'],
+    signal: 'SIGTERM',
+    signalRunner: false,
+    // pnpm stops tracking a script once its shell exits, so only test.mjs's own check catches it.
+    exitsWithRunner: true,
+  },
+]) {
+  test(`stopping ${name} leaves no workspace scripts running`, async t => {
+    const {directory, write, env} = fixture(t);
+    const log = path.join(directory, 'pids');
+    const packageJson = JSON.parse(
+      readFileSync(path.join(directory, 'package.json'), 'utf8')
+    );
+    write(
+      'package.json',
+      JSON.stringify({...packageJson, scripts: {'test-ci': `node "${runnerScript}"`}})
+    );
+    write(
+      'pnpm-workspace.yaml',
+      'packages:\n  - packages/*\nverifyDepsBeforeRun: false\n'
+    );
+    // Some pnpm launchers, including the one in CI, don't forward signals to pnpm.
+    const {stdout: pnpmPath} = await exec('pnpm', ['exec', 'printenv', 'npm_execpath'], {
+      cwd: directory,
+      env,
+    });
+    env.PATH = `${path.dirname(pnpmPath)}:${env.PATH}`;
+    // Ignoring SIGTERM means only a SIGKILL from the runner stops the script.
+    const script = `process.on('SIGTERM', () => {}); require('node:fs').appendFileSync('../../pids', process.pid + ' ' + process.env.SENTRY_TEST_CI_PID + '\\n');${exitsWithRunner ? ' setInterval(() => { try { process.kill(Number(process.env.SENTRY_TEST_CI_PID), 0); } catch { process.exit(); } }, 100);' : ''} setTimeout(() => {}, 20000);`;
+    for (const workspace of ['first', 'second']) {
+      write(
+        `packages/${workspace}/package.json`,
+        JSON.stringify({
+          name: workspace,
+          private: true,
+          scripts: {test: `node -e "${script}" --`},
+        })
+      );
+    }
+    const child = spawn(command[0]!, command.slice(1), {
+      cwd: directory,
+      detached: true,
+      env,
+      stdio: 'ignore',
+    });
+    const readLog = () =>
+      existsSync(log)
+        ? readFileSync(log, 'utf8')
+            .trim()
+            .split('\n')
+            .filter(Boolean)
+            .map(line => line.split(' ').map(Number))
+        : [];
+    const countRunning = () =>
+      readLog().filter(([pid]) => {
+        try {
+          return process.kill(pid!, 0);
+        } catch {
+          return false;
+        }
+      }).length;
+    t.after(() => child.kill('SIGKILL'));
+    for (let attempt = 0; attempt < 200 && !readLog().length; attempt++) {
+      await delay(50);
+    }
+    assert.equal(countRunning(), 1);
+    // pnpm starts a script before it can relay signals to it or watch it.
+    await delay(500);
+
+    process.kill(signalRunner ? readLog()[0]![1]! : child.pid!, signal);
+    await delay(2000);
+    for (let attempt = 0; attempt < 40 && countRunning(); attempt++) {
+      await delay(200);
+    }
+
+    const pids = readLog().map(([pid]) => pid);
+    const {stdout} = spawnSync(
+      'ps',
+      ['-o', 'pid,ppid,pgid,stat,args', '-p', pids.join()],
+      {encoding: 'utf8'}
+    );
+    assert.equal(countRunning(), 0, `Still running:\n${stdout}`);
+  });
+}

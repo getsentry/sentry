@@ -182,6 +182,7 @@ describe('NextStepCard', () => {
 
   afterEach(() => {
     focusManager.setFocused(undefined);
+    ConfigStore.set('customerDomain', null);
   });
 
   it('renders the primary request', () => {
@@ -1627,6 +1628,35 @@ describe('NextStepCard', () => {
     }
   );
 
+  it('links a connected provider to its integration settings on customer domains', () => {
+    ConfigStore.set('customerDomain', {
+      subdomain: 'org-slug',
+      organizationUrl: 'https://org-slug.sentry.io',
+      sentryUrl: 'https://sentry.io',
+    });
+
+    render(
+      <NextStepCard
+        investigationId="investigation-1"
+        orchestration={completedRun}
+        actionRequests={[
+          connectedRequest({
+            status: 'dispatched',
+            reason: null,
+            rerun: null,
+            retryable: false,
+          }),
+        ]}
+      />
+    );
+
+    expect(
+      within(getCard()).getByRole('button', {
+        name: 'View integration (opens in a new tab)',
+      })
+    ).toHaveAttribute('href', '/settings/integrations/datadog/');
+  });
+
   it('drops a connected provider from an older report once the re-run starts', () => {
     render(
       <NextStepCard
@@ -1752,7 +1782,9 @@ describe('NextStepCard', () => {
       />
     );
 
-    await userEvent.click(within(getCard()).getByRole('button', {name: 'Try again'}));
+    await userEvent.click(
+      within(getCard()).getByRole('button', {name: 'Retry follow-up'})
+    );
 
     expect(retry).toHaveBeenCalledWith(
       retryFollowUpUrl,
@@ -1782,14 +1814,16 @@ describe('NextStepCard', () => {
       />
     );
 
-    await userEvent.click(within(getCard()).getByRole('button', {name: 'Try again'}));
+    await userEvent.click(
+      within(getCard()).getByRole('button', {name: 'Retry follow-up'})
+    );
 
     expect(
       await screen.findByText("This can't be sent to Seer again.")
     ).toBeInTheDocument();
   });
 
-  it('sends a retry once when Try again is clicked twice', async () => {
+  it('sends a retry once when Retry follow-up is clicked twice', async () => {
     let respond!: () => void;
     const retry = MockApiClient.addMockResponse({
       url: retryFollowUpUrl,
@@ -1821,7 +1855,7 @@ describe('NextStepCard', () => {
       />
     );
 
-    const button = within(getCard()).getByRole('button', {name: 'Try again'});
+    const button = within(getCard()).getByRole('button', {name: 'Retry follow-up'});
     await userEvent.click(button);
     await waitFor(() => expect(button).toBeDisabled());
     await userEvent.click(button);
@@ -1848,7 +1882,7 @@ describe('NextStepCard', () => {
     );
 
     expect(
-      within(getCard()).queryByRole('button', {name: 'Try again'})
+      within(getCard()).queryByRole('button', {name: 'Retry follow-up'})
     ).not.toBeInTheDocument();
   });
 
@@ -1872,7 +1906,7 @@ describe('NextStepCard', () => {
     );
 
     expect(
-      within(getCard()).queryByRole('button', {name: 'Try again'})
+      within(getCard()).queryByRole('button', {name: 'Retry follow-up'})
     ).not.toBeInTheDocument();
   });
 
@@ -1893,7 +1927,7 @@ describe('NextStepCard', () => {
     );
 
     expect(
-      within(getCard()).queryByRole('button', {name: 'Try again'})
+      within(getCard()).queryByRole('button', {name: 'Retry follow-up'})
     ).not.toBeInTheDocument();
   });
 

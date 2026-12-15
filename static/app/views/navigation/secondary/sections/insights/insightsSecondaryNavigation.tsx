@@ -61,12 +61,16 @@ function InsightsSecondaryNavigationImpl() {
     hasInsightsToDashboards,
   });
 
-  return (
-    <Fragment>
-      <SecondaryNavigation.Header>
-        <SecondaryNavigation.HeaderTitle>{t('Insights')}</SecondaryNavigation.HeaderTitle>
-      </SecondaryNavigation.Header>
-      <SecondaryNavigation.Body>
+  const header = (
+    <SecondaryNavigation.Header>
+      <SecondaryNavigation.HeaderTitle>{t('Insights')}</SecondaryNavigation.HeaderTitle>
+    </SecondaryNavigation.Header>
+  );
+  const tabs = [
+    {
+      id: 'insights-main',
+      label: t('Domains'),
+      content: (
         <SecondaryNavigation.Section id="insights-main">
           <SecondaryNavigation.List>
             <SecondaryNavigation.ListItem>
@@ -95,7 +99,12 @@ function InsightsSecondaryNavigationImpl() {
             </SecondaryNavigation.ListItem>
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        <SecondaryNavigation.Separator />
+      ),
+    },
+    {
+      id: 'insights-ai',
+      label: t('AI'),
+      content: (
         <SecondaryNavigation.Section id="insights-ai" title={t('AI')}>
           <SecondaryNavigation.List>
             <SecondaryNavigation.ListItem>
@@ -116,7 +125,12 @@ function InsightsSecondaryNavigationImpl() {
             </SecondaryNavigation.ListItem>
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        <SecondaryNavigation.Separator />
+      ),
+    },
+    {
+      id: 'insights-monitors',
+      label: t('Monitors'),
+      content: (
         <SecondaryNavigation.Section id="insights-monitors">
           <SecondaryNavigation.List>
             <SecondaryNavigation.ListItem>
@@ -179,16 +193,24 @@ function InsightsSecondaryNavigationImpl() {
             </Feature>
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        {!hasInsightsToDashboards && (
-          <Fragment>
-            <SecondaryNavigation.Separator />
-            <ProjectsNavigationItems
-              allProjectsAnalyticsItemName="insights_projects_all"
-              starredAnalyticsItemName="insights_project_starred"
-            />
-          </Fragment>
-        )}
-      </SecondaryNavigation.Body>
+      ),
+    },
+    !hasInsightsToDashboards && {
+      id: 'insights-projects',
+      label: t('Projects'),
+      content: (
+        <ProjectsNavigationItems
+          allProjectsAnalyticsItemName="insights_projects_all"
+          starredAnalyticsItemName="insights_project_starred"
+        />
+      ),
+    },
+  ];
+
+  return (
+    <Fragment>
+      {header}
+      <SecondaryNavigation.Body tabs={tabs} />
     </Fragment>
   );
 }

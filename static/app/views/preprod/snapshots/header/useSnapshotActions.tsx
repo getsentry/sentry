@@ -106,7 +106,7 @@ export function useSnapshotActions({
     },
     onSuccess: (_resp, {successMessage}) => {
       toast.success(successMessage);
-      queryClient.invalidateQueries({queryKey: snapshotApiOptions.queryKey});
+      return queryClient.invalidateQueries({queryKey: snapshotApiOptions.queryKey});
     },
     onError: error => handleRequestError(error, t('Failed to approve snapshot')),
   });

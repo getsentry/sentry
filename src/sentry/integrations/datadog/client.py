@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import orjson
+import meteorjson as orjson
 from requests import HTTPError, RequestException
 
 from sentry.exceptions import RestrictedIPAddress

@@ -61,6 +61,17 @@ describe('MilestoneToast', () => {
     expect(screen.queryByRole('button', {name: 'Draft PR'})).not.toBeInTheDocument();
   });
 
+  it('does not offer Create Plan for a single run', () => {
+    render(
+      <MilestoneToast run={run({isSingleRun: true})} toMilestone="autofix_root_cause" />,
+      {organization}
+    );
+
+    expect(screen.getByText('SEER-1: Root Cause Found')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Open Seer'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Create Plan'})).not.toBeInTheDocument();
+  });
+
   it('hides the next-action button while the run is processing', () => {
     render(
       <MilestoneToast
@@ -98,6 +109,32 @@ describe('MilestoneToast', () => {
         })
       )
     );
+  });
+
+  it('disables Draft PR when Sentry can only read the repo', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/repos/',
+      body: {repos: [{has_write_access: false, integration_id: 42}]},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/integrations/42/',
+      body: GitHubIntegrationFixture({
+        externalId: '654321',
+        provider: {...GitHubIntegrationFixture().provider, key: 'bitbucket'},
+      }),
+    });
+
+    render(<MilestoneToast run={run()} toMilestone="autofix_code_changes" />, {
+      organization,
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', {name: 'Draft PR'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+    );
+    expect(screen.queryByRole('button', {name: /permissions/i})).not.toBeInTheDocument();
   });
 
   it('routes Draft PR to grant permissions when write access is missing', async () => {

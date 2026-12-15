@@ -179,6 +179,13 @@ def normalize_model_id(model_id: str) -> str:
     )
 
 
+def dashed_model_name(model_id: str) -> str:
+    """Spell the version in a model id with dashes, the way providers do where
+    OpenRouter uses dots: ``claude-opus-4.5`` becomes ``claude-opus-4-5``.
+    """
+    return re.sub(r"(?<=\d)\.(?=\d)", "-", model_id)
+
+
 def prefix_glob_model_name(model_id: str) -> str:
     """
     Create a glob version of a model name by adding a wildcard prefix.
@@ -209,8 +216,7 @@ def canonical_model_name(model_id: str) -> str:
     (``us.anthropic.``), a snapshot date or version, and spells versions with
     dashes the way providers do where OpenRouter uses dots (``4.5``).
     """
-    name = normalize_model_id(_unqualified_model_name(model_id))
-    return re.sub(r"(?<=\d)\.(?=\d)", "-", name)
+    return dashed_model_name(normalize_model_id(_unqualified_model_name(model_id)))
 
 
 def _unqualified_model_name(model_id: str) -> str:

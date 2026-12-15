@@ -19,6 +19,7 @@ from sentry.integrations.utils.atlassian_connect import (
 )
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
+from sentry.testutils.silo import cell_silo_test
 from sentry.utils import jwt
 from sentry.utils.http import absolute_uri
 from tests.sentry.utils.test_jwt import FUTURE_EXPIRATION
@@ -231,6 +232,36 @@ class AtlassianConnectTest(TestCase):
         )
         integration = parse_integration_from_request(request=request, provider=self.provider)
         assert integration == self.integration
+
+
+# Cell callers (the issue webhooks) reach the JWT lookup over RPC.
+@cell_silo_test
+class GetIntegrationFromJwtCellTest(TestCase):
+    def test_finds_integration_rekeyed_to_cloud_id(self) -> None:
+        path = "/extensions/jira/issue-updated/"
+        integration = self.create_integration(
+            organization=self.organization,
+            provider="jira",
+            external_id="cloud-id",
+            metadata={"shared_secret": "shared-super-secret"},
+        )
+        self.create_jira_connect_client_key(
+            integration=integration, client_key="testserver.jira:123"
+        )
+        # The JWT still names the site by its Connect clientKey.
+        token = jwt.encode(
+            {
+                "iss": "testserver.jira:123",
+                "exp": FUTURE_EXPIRATION,
+                "qsh": get_query_hash(uri=path, method="POST", query_params={}),
+            },
+            "shared-super-secret",
+        )
+
+        found = get_integration_from_jwt(
+            token=token, path=path, provider="jira", query_params={}, method="POST"
+        )
+        assert found.id == integration.id
 
 
 class AuthenticateAsymmetricJwtTest(TestCase):

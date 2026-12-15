@@ -383,6 +383,8 @@ class AccessLogAttributesTest(TestCase):
 
 class AttributionSpanTest(TestCase):
     def record(self, request: Request) -> tuple[Any, list[tuple[str, Any]]]:
+        # Keep DRF from re-running authentication, which would clear `request.auth`.
+        mark_authenticated_by(request, None)
         with mock.patch("sentry.api.client_kind.traces.start_span") as start_span:
             set_client_kind_attributes(request)
         span = start_span.return_value.__enter__.return_value
@@ -410,6 +412,7 @@ class AttributionSpanTest(TestCase):
             ("client_kind", "script"),
             ("actor_type", "unknown"),
             (ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL, "curl/8.7.1"),
+            ("permission_scopes", []),
         ]
 
     def test_records_the_route_for_an_internal_api_client_dispatch(self) -> None:
@@ -447,7 +450,22 @@ class AttributionSpanTest(TestCase):
             ATTRIBUTE_NAMES.HTTP_ROUTE,
             "client_kind",
             "actor_type",
+            "permission_scopes",
         ]
+
+    def test_carries_the_stored_token_scopes(self) -> None:
+        token = AuthenticatedToken(
+            kind="api_token", user_id=1, scopes=["org:read", "event:read", "dashboard:read"]
+        )
+        _, attributes = self.record(make_request(auth=token))
+        # Sorted and untranslated: `org:read` is not expanded to its granular scopes.
+        assert ("permission_scopes", ["dashboard:read", "event:read", "org:read"]) in attributes
+
+    def test_session_requests_omit_token_scopes(self) -> None:
+        request = make_request(user=session_user())
+        request.access = SimpleNamespace(scopes=frozenset({"org:read"}))
+        _, attributes = self.record(request)
+        assert "permission_scopes" not in [key for key, _ in attributes]
 
 
 class CallerScopesMetricTest(TestCase):

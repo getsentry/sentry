@@ -5,6 +5,7 @@ import re
 from collections.abc import Mapping
 from typing import Any, cast
 
+from django.core.files.uploadedfile import UploadedFile
 from django.db import IntegrityError, router
 from django.db.models import Q
 from django.db.models.query import QuerySet
@@ -163,6 +164,9 @@ class ReleaseFilesMixin(BaseEndpointMixin):
             return Response({"detail": "Missing uploaded file"}, status=400)
 
         fileobj = request.data["file"]
+
+        if not isinstance(fileobj, UploadedFile):
+            return Response({"detail": "Missing uploaded file"}, status=400)
 
         full_name = request.data.get("name", fileobj.name)
         if not full_name or full_name == "file":
