@@ -1199,6 +1199,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "uptime:sentry.uptime.tasks.subscription_checker",
         "schedule": crontab("*/10", "*", "*", "*", "*"),
     },
+    "uptime-sync-stale-subscription-regions": {
+        "task": "uptime:sentry.uptime.tasks.sync_stale_subscription_regions",
+        "schedule": crontab("30", "*/1", "*", "*", "*"),
+    },
     "uptime-broken-monitor-checker": {
         "task": "uptime:sentry.uptime.tasks.broken_monitor_checker",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
