@@ -249,6 +249,33 @@ describe('clock drift correction', () => {
       ).toEqual([0, 0]);
     });
 
+    it('counts touching endpoints and zero-width ranges as overlapping', () => {
+      expect(
+        getClockDriftShifts([
+          [10, 20],
+          [20, 20],
+          [20, 30],
+        ])
+      ).toEqual([20, 20, 20]);
+    });
+
+    it('keeps the first equally close majority when consensus is tied', () => {
+      expect(
+        getClockDriftShifts([
+          [-20, -10],
+          [10, 20],
+          [-20, 20],
+        ])
+      ).toEqual([-10, null, -10]);
+      expect(
+        getClockDriftShifts([
+          [10, 20],
+          [-20, -10],
+          [-20, 20],
+        ])
+      ).toEqual([10, null, 10]);
+    });
+
     it('skips requests that cannot be aligned', () => {
       expect(getClockDriftShifts([[100, 200], null])).toEqual([100, null]);
     });
