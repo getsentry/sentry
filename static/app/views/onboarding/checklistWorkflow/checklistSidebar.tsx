@@ -7,7 +7,6 @@ import {IconSentry} from '@sentry/icons/sentry';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
@@ -40,14 +39,25 @@ export function ChecklistSidebar() {
     projectPick && projectPick.kind !== 'create' ? projectPick.project : null;
 
   return (
-    <Container
+    // On wide screens the sidebar stays in view while the step scrolls. Its
+    // footer holds the ways out of setup, so it is pinned and only the content
+    // above it scrolls.
+    <Stack
       as="aside"
       aria-label={t('Your setup')}
       background="secondary"
       borderLeftColor="primary"
-      padding={{xs: 'xl', md: '3xl'}}
+      position={{xs: 'static', md: 'sticky'}}
+      top="0"
+      alignSelf="start"
+      height={{xs: 'auto', md: '100vh'}}
     >
-      <Stack justify="between" gap="3xl" height="100%">
+      <Container
+        flexGrow={1}
+        minHeight="0"
+        overflowY={{xs: 'visible', md: 'auto'}}
+        padding={{xs: 'xl', md: '3xl'}}
+      >
         <Stack gap="3xl">
           <Flex justify="between" align="center" gap="md">
             <Flex align="center" gap="sm">
@@ -70,22 +80,21 @@ export function ChecklistSidebar() {
             </Text>
           </Stack>
         </Stack>
-        <Stack gap="lg">
-          <Separator orientation="horizontal" />
-          <Flex align="center" gap="lg" wrap="wrap">
-            <Text variant="muted">{t('Know your way around?')}</Text>
-            {project ? (
-              <Link to={`/settings/${organization.slug}/projects/${project.slug}/keys/`}>
-                {t('Just need a DSN')}
-              </Link>
-            ) : null}
-            <Link to={`/organizations/${organization.slug}/issues/`}>
-              {t('Skip setup')}
+      </Container>
+      <Container borderTopColor="primary" padding={{xs: 'xl', md: 'xl 3xl'}}>
+        <Flex align="center" gap="lg" wrap="wrap">
+          <Text variant="muted">{t('Know your way around?')}</Text>
+          {project ? (
+            <Link to={`/settings/${organization.slug}/projects/${project.slug}/keys/`}>
+              {t('Just need a DSN')}
             </Link>
-          </Flex>
-        </Stack>
-      </Stack>
-    </Container>
+          ) : null}
+          <Link to={`/organizations/${organization.slug}/issues/`}>
+            {t('Skip setup')}
+          </Link>
+        </Flex>
+      </Container>
+    </Stack>
   );
 }
 

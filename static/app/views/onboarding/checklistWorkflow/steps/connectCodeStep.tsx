@@ -1,4 +1,5 @@
 import {Fragment, useRef, useState, type ReactNode} from 'react';
+import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconSearch} from '@sentry/icons/search';
 
@@ -26,6 +27,8 @@ import type {IntegrationRepos} from 'sentry/views/onboarding/checklistWorkflow/u
 // height and only renders the rows in view.
 const REPO_LIST_MAX_HEIGHT = 400;
 const ESTIMATED_REPO_ROW_HEIGHT = 40;
+// Matches the `xs` space between rows.
+const REPO_LIST_INSET = 4;
 // A search box is noise for a list that fits without scrolling.
 const SEARCH_MIN_REPO_COUNT = 8;
 
@@ -85,8 +88,8 @@ export function ConnectCodeStep() {
  */
 function ArrowButton({
   busy,
-  detail,
   icon,
+  isLarge,
   isSelected,
   label,
   onClick,
@@ -94,12 +97,13 @@ function ArrowButton({
   label: string;
   onClick: () => void;
   busy?: boolean;
-  detail?: ReactNode;
   icon?: ReactNode;
+  isLarge?: boolean;
   isSelected?: boolean;
 }) {
+  const ButtonComponent = isLarge ? LargeButton : Button;
   return (
-    <Button
+    <ButtonComponent
       size="md"
       variant={isSelected ? 'primary' : 'secondary'}
       icon={icon}
@@ -107,18 +111,31 @@ function ArrowButton({
       aria-pressed={isSelected}
       onClick={onClick}
     >
-      <Flex flexGrow={1} justify="between" align="center" gap="md">
-        <Text bold={false} align="left" ellipsis>
+      <Flex
+        flexGrow={1}
+        justify="between"
+        align="center"
+        gap="md"
+        padding={isLarge ? 'md 0' : undefined}
+      >
+        <Text bold={false} size={isLarge ? 'lg' : 'md'} align="left" ellipsis>
           {label}
         </Text>
-        <Flex align="center" gap="md">
-          {detail}
-          <IconArrow direction="right" size="sm" />
-        </Flex>
+        <IconArrow direction="right" size={isLarge ? 'md' : 'sm'} />
       </Flex>
-    </Button>
+    </ButtonComponent>
   );
 }
+
+// Button sizes stop at `md`, a fixed 36px, which is too small for the main
+// actions on the page. Freeing the height lets padding inside set it.
+const LargeButton = styled(Button)`
+  height: auto;
+`;
+
+const LargeOverlayTriggerButton = styled(OverlayTrigger.Button)`
+  height: auto;
+`;
 
 function ConnectedAccount({entry}: {entry: IntegrationRepos}) {
   const [query, setQuery] = useState('');
@@ -193,6 +210,9 @@ function RepoList({
       getScrollElement: () => scrollRef.current,
       estimateSize: () => ESTIMATED_REPO_ROW_HEIGHT,
       getItemKey: index => repos[index]!.identifier,
+      // A row touching the top of the scroll box gets its border clipped. Rows
+      // already carry their spacing below, so only the top needs an inset.
+      paddingStart: REPO_LIST_INSET,
     });
 
   return (
@@ -252,12 +272,13 @@ function ProviderButtons() {
     });
 
   return (
-    <Stack gap="xs">
+    <Stack gap="md">
       {primaryProviders.map(provider => (
         <ArrowButton
           key={provider.key}
           label={provider.name}
-          icon={getIntegrationIcon(provider.key, 'sm')}
+          icon={getIntegrationIcon(provider.key)}
+          isLarge
           busy={state.status === 'installing' && state.providerKey === provider.key}
           onClick={() => install(provider)}
         />
@@ -271,9 +292,13 @@ function ProviderButtons() {
             onAction: () => install(provider),
           }))}
           trigger={triggerProps => (
-            <OverlayTrigger.Button {...triggerProps} size="md">
-              <Text bold={false}>{t('More providers')}</Text>
-            </OverlayTrigger.Button>
+            <LargeOverlayTriggerButton {...triggerProps} size="md">
+              <Flex padding="md 0">
+                <Text bold={false} size="lg">
+                  {t('More providers')}
+                </Text>
+              </Flex>
+            </LargeOverlayTriggerButton>
           )}
         />
       ) : null}
