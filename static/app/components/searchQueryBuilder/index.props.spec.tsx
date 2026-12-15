@@ -6,8 +6,9 @@
  */
 
 import {Fragment} from 'react';
-import {mutationOptions} from '@tanstack/react-query';
+import {mutationOptions, QueryClientProvider} from '@tanstack/react-query';
 
+import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {
   act,
   render,
@@ -2012,6 +2013,39 @@ describe('SearchQueryBuilder', () => {
       {key: 'async_tag_one', name: 'Async Tag One', kind: FieldKind.TAG},
       {key: 'async_tag_two', name: 'Async Tag Two', kind: FieldKind.TAG},
     ];
+
+    it('fetches keys only for the trailing input and the focused gap', async () => {
+      const queryClient = makeTestQueryClient();
+      const getTagKeys = jest.fn().mockResolvedValue([]);
+      render(
+        <QueryClientProvider client={queryClient}>
+          <SearchQueryBuilder
+            {...defaultProps}
+            getTagKeys={getTagKeys}
+            initialQuery="foo is:unresolved brow assigned:me"
+          />
+        </QueryClientProvider>
+      );
+
+      expect(getTagKeys).toHaveBeenCalledWith('');
+      expect(getTagKeys).not.toHaveBeenCalledWith('foo');
+      expect(getTagKeys).not.toHaveBeenCalledWith('brow');
+
+      await userEvent.click(screen.getByDisplayValue('brow'));
+
+      expect(getTagKeys).toHaveBeenCalledWith('brow');
+      expect(getTagKeys).not.toHaveBeenCalledWith('foo');
+      expect(
+        await screen.findByRole('option', {name: 'browser.name'})
+      ).toBeInTheDocument();
+
+      await userEvent.click(document.body);
+      getTagKeys.mockClear();
+      await act(() => queryClient.refetchQueries({type: 'active'}));
+
+      expect(getTagKeys).toHaveBeenCalledWith('');
+      expect(getTagKeys).not.toHaveBeenCalledWith('brow');
+    });
 
     it('displays async keys in the filter key dropdown', async () => {
       const mockGetTagKeys = jest.fn().mockResolvedValue(asyncTags);

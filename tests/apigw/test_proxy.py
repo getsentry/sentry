@@ -4,7 +4,7 @@ from unittest import mock
 import punkreq
 import pytest
 from emmett55 import current
-from emmett_core.http.response import HTTPResponse
+from emmett_core.http.response import HTTPBytesResponse, HTTPResponse
 from emmett_core.protocols.rsgi.wrappers import Response
 
 from apigw.proxy import (
@@ -14,6 +14,7 @@ from apigw.proxy import (
     build_proxied_url,
 )
 from apigw.topology import build_cells_targets
+from apigw.utils import abort_with_json
 from apigw.web import app as apigw_app
 from sentry.testutils.cell import override_cells
 from sentry.types.cell import Cell
@@ -55,6 +56,18 @@ def test_proxied_url() -> None:
         assert current.response.status == 400
     finally:
         del current.response
+
+
+def test_abort_with_json_sends_a_bytes_body() -> None:
+    try:
+        current.response = cast("Callable[[Any], Response]", Response)(None)
+        with pytest.raises(HTTPBytesResponse) as excinfo:
+            abort_with_json(404, {"error": "apigateway", "detail": "Not found"})
+    finally:
+        del current.response
+
+    assert excinfo.value.status_code == 404
+    assert excinfo.value.body == b'{"error":"apigateway","detail":"Not found"}'
 
 
 def test_proxied_headers_filtering() -> None:
