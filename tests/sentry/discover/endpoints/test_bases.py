@@ -113,7 +113,15 @@ class DiscoverSavedQueryProjectScopeTest(APITestCase):
     def test_all_projects_service_account_with_org_read_in_open_org(self) -> None:
         self.act_as_service_account(["org:read"], all_projects=True)
 
+        assert self.listed_names() == {"linked", "unlinked", "projectless"}
         assert self.detail_status("get", self.unlinked_query) == 200
+        assert self.detail_status("get", self.projectless_query) == 200
+
+    def test_all_projects_service_account_with_org_read_in_closed_org(self) -> None:
+        self.close_membership()
+        self.act_as_service_account(["org:read"], all_projects=True)
+
+        assert self.listed_names() == {"linked", "unlinked", "projectless"}
         assert self.detail_status("get", self.projectless_query) == 200
 
     def test_member_in_open_org(self) -> None:

@@ -38,12 +38,10 @@ class DiscoverSavedQueryPermission(OrganizationPermission):
 
             # 2. Saved Query covers all projects or all my projects
 
-            # A service account limited to some projects can't reach a query over all of them.
-            if (
-                isinstance(request.access, ServiceAccountAccess)
-                and not request.access.has_all_projects
-            ):
-                return False
+            # Open membership is for people, and a service account has no projects to
+            # call "mine", so only one that reaches every project can reach these.
+            if isinstance(request.access, ServiceAccountAccess):
+                return request.access.has_all_projects
 
             # allow when Open Membership
             if obj.organization.flags.allow_joinleave:
@@ -83,12 +81,13 @@ def filter_to_accessible_discover_queries(
     """
     access = request.access
 
-    # Open Membership and Managers/Owners can see every saved query in the org, except a
-    # service account limited to some projects, which sees only queries over those.
-    limited_service_account = (
-        isinstance(access, ServiceAccountAccess) and not access.has_all_projects
-    )
-    if not limited_service_account and (access.has_global_access or access.has_scope("org:write")):
+    # A service account sees every saved query only when it reaches every project, as in
+    # `has_object_permission`. Otherwise it sees only queries over its linked projects.
+    if isinstance(access, ServiceAccountAccess):
+        if access.has_all_projects:
+            return queryset
+    # Open Membership and Managers/Owners can see every saved query in the org.
+    elif access.has_global_access or access.has_scope("org:write"):
         return queryset
 
     accessible_project_ids = access.accessible_project_ids
