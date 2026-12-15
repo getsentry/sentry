@@ -75,20 +75,22 @@ export function ChecklistStep({
           <Flex align="center" gap="sm">
             <IconSentry />
             <Text bold>{t('Setup Sentry')}</Text>
+          </Flex>
+          <Flex align="center" gap="lg">
+            {canGoBack ? (
+              // Zero size keeps the row as tall as the text, so the title does
+              // not move when Back appears.
+              <Button
+                size="zero"
+                variant="transparent"
+                icon={<IconArrow direction="left" />}
+                onClick={goBack}
+              >
+                {t('Back')}
+              </Button>
+            ) : null}
             <Text variant="muted">{t('Step %s of %s', stageNumber, stageCount)}</Text>
           </Flex>
-          {canGoBack ? (
-            // Zero size keeps the row as tall as the text, so the title does
-            // not move when Back appears.
-            <Button
-              size="zero"
-              variant="transparent"
-              icon={<IconArrow direction="left" />}
-              onClick={goBack}
-            >
-              {t('Back')}
-            </Button>
-          ) : null}
         </Flex>
         <Heading as="h1" size="3xl">
           {title}

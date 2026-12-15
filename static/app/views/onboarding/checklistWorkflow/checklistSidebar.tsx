@@ -55,18 +55,19 @@ export function ChecklistSidebar() {
         overflowY={{xs: 'visible', md: 'auto'}}
         padding={{xs: 'xl', md: '3xl'}}
       >
-        <Stack gap="3xl">
+        <Stack gap="3xl" maxWidth="423px">
           <Flex align="center" gap="sm">
             <OrganizationAvatar organization={organization} size={24} />
             <Text bold size="lg">
               {organization.name}
             </Text>
           </Flex>
-          <SetupStages />
+          {/* Extra space sets the stages apart from the details below them. */}
+          <Container paddingBottom="xl">
+            <SetupStages />
+          </Container>
           <ConnectedSummary />
-          {/* The border sets Sentry's promises about code apart from the
-              setup details above. */}
-          <Stack gap="2xl" borderColor="primary" radius="xl" padding="xl">
+          <Stack gap="2xl">
             <ScmRepositoryAccessInfo />
           </Stack>
         </Stack>
@@ -102,7 +103,7 @@ function SetupStages() {
             role="listitem"
             aria-current={isCurrent ? 'step' : undefined}
             columns="auto 1fr"
-            gap="2xs md"
+            gap="xs md"
             align="center"
           >
             <Flex justify="center">
