@@ -14,6 +14,7 @@ import {
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getDateFromTimestampAssumeUtc} from 'sentry/utils/dates';
 import {useIsSeerExplorerSidebarEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
+import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSessionStorage} from 'sentry/utils/useSessionStorage';
@@ -45,6 +46,28 @@ import {
   useSeerExplorerDeepLink,
   useSyncSeerExplorerRunIdToUrl,
 } from './utils';
+
+// Set while the sidebar is open only because a page auto-opened it and the user
+// hasn't touched it since. Such a panel closes again once the user moves to a
+// page that doesn't auto-open it. Kept in sessionStorage next to the open state,
+// so a reload doesn't turn an untouched auto-opened panel into a kept one.
+const UNTOUCHED_AUTO_OPEN_KEY = 'seer-explorer-sidebar-untouched-auto-open';
+
+function isUntouchedAutoOpen() {
+  return sessionStorageWrapper.getItem(UNTOUCHED_AUTO_OPEN_KEY) === 'true';
+}
+
+function setUntouchedAutoOpen(untouched: boolean) {
+  try {
+    if (untouched) {
+      sessionStorageWrapper.setItem(UNTOUCHED_AUTO_OPEN_KEY, 'true');
+    } else {
+      sessionStorageWrapper.removeItem(UNTOUCHED_AUTO_OPEN_KEY);
+    }
+  } catch {
+    // Best effort: without storage the panel just stays open on other pages.
+  }
+}
 
 export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const {runId, chatStates} = useSeerExplorerChatState();
@@ -109,15 +132,11 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const {pipWindow, closePipWindow} = usePictureInPicture();
   const isPoppedOut = pipWindow !== null;
 
-  // True while the sidebar is open only because a page auto-opened it and the
-  // user hasn't touched it since. Such a panel closes again once the user moves
-  // to a page that doesn't auto-open it.
-  const isUntouchedAutoOpenRef = useRef(false);
   const autoOpenPageCountRef = useRef(0);
 
   const openSidebar = useCallback(
     ({autoFocus = true, referrer}: {autoFocus?: boolean; referrer?: string} = {}) => {
-      isUntouchedAutoOpenRef.current = false;
+      setUntouchedAutoOpen(false);
       setIsSidebarOpen(true);
       setSidebarAutoFocus(autoFocus);
       setSeerExplorerAutoOpenDismissed(false);
@@ -198,7 +217,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
   const openSeerExplorer = useCallback(
     (drawerOptions?: OpenSeerExplorerDrawerOptions) => {
-      isUntouchedAutoOpenRef.current = false;
+      setUntouchedAutoOpen(false);
       // Join the conversation on screen; with Explorer closed, the last run may be
       // unrelated, so start a new chat. Shared chat state reaches the popped-out window.
       if (drawerOptions?.chatPrompt) {
@@ -255,7 +274,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       // The page's own effects run before the provider's referrer ref catches up
       // with a client-side navigation, so the page passes its route explicitly.
       openSidebar({autoFocus: false, referrer});
-      isUntouchedAutoOpenRef.current = true;
+      setUntouchedAutoOpen(true);
     },
     [isSidebarMode, pipWindow, openSidebar]
   );
@@ -268,7 +287,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   }, []);
 
   const markSidebarInteracted = useCallback(() => {
-    isUntouchedAutoOpenRef.current = false;
+    setUntouchedAutoOpen(false);
   }, []);
 
   const openChatPrompt = useCallback(
@@ -293,7 +312,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   );
 
   const hideSidebar = useCallback(() => {
-    isUntouchedAutoOpenRef.current = false;
+    setUntouchedAutoOpen(false);
     setIsSidebarOpen(false);
     // Tie the forwarded query to a single open lifecycle so a remount on
     // reopen (toggle / re-dock) doesn't auto-submit it again.
@@ -312,7 +331,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       return;
     }
     lastRouteStringRef.current = routeString;
-    if (isUntouchedAutoOpenRef.current && autoOpenPageCountRef.current === 0) {
+    if (isUntouchedAutoOpen() && autoOpenPageCountRef.current === 0) {
       hideSidebar();
     }
   }, [routeString, hideSidebar]);

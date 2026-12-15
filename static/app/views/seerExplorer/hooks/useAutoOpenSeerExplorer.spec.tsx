@@ -223,6 +223,30 @@ describe('useAutoOpenSeerExplorer', () => {
       expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
     });
 
+    it('closes an untouched auto-opened panel after a reload', async () => {
+      // The panel auto-opened on this page before the reload.
+      sessionStorage.setItem('seer-explorer-sidebar-open', 'true');
+      sessionStorage.setItem('seer-explorer-sidebar-untouched-auto-open', 'true');
+      const {router} = renderRoutes();
+      expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+
+      act(() => router.navigate(`/organizations/${organization.slug}/issues/`));
+
+      expect(
+        await screen.findByRole('button', {name: 'seer closed'})
+      ).toBeInTheDocument();
+    });
+
+    it('keeps a panel the user opened before a reload', async () => {
+      sessionStorage.setItem('seer-explorer-sidebar-open', 'true');
+      const {router} = renderRoutes();
+      expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+
+      act(() => router.navigate(`/organizations/${organization.slug}/issues/`));
+
+      expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+    });
+
     it('keeps a panel the user opened themselves', async () => {
       localStorage.setItem('seer-explorer-sidebar-auto-open-dismissed', 'true');
       const {router} = renderRoutes();
