@@ -2025,6 +2025,9 @@ SENTRY_SCOPES = {
     "dashboard:write",
     "inbox:read",
     "inbox:write",
+    "integration:read",
+    "integration:write",
+    "integration:admin",
     "membership:read",
     "membership:write",
     "membership:invite",
@@ -2058,6 +2061,7 @@ SENTRY_READONLY_SCOPES = {
     "attachment:read",
     "dashboard:read",
     "inbox:read",
+    "integration:read",
     "membership:read",
     "replay:read",
     "saved_query:read",
@@ -2098,6 +2102,10 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     "dashboard:write": {"dashboard:write"},
     "inbox:read": {"inbox:read"},
     "inbox:write": {"inbox:write"},
+    "integration:read": {"integration:read"},
+    # Explicit by design: write does not grant read, and admin does not grant either.
+    "integration:write": {"integration:write"},
+    "integration:admin": {"integration:admin"},
     "membership:read": {"membership:read"},
     "membership:write": {"membership:write"},
     "membership:invite": {"membership:invite"},
@@ -2143,6 +2151,9 @@ GRANULAR_SCOPES = frozenset(
     [
         "dashboard:read",
         "dashboard:write",
+        "integration:read",
+        "integration:write",
+        "integration:admin",
         "telemetry:read",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
@@ -2166,6 +2177,20 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "saved_query:write",
             # Errors, spans, logs, trace metrics, profiles and issue occurrences.
             "telemetry:read",
+            # Installed integrations.
+            "integration:read",
+        ]
+    ),
+    "org:integrations": frozenset(
+        [
+            # Removed once repositories, code mappings and Sentry App installations, which
+            # also accept org:integrations, have granular scopes.
+            "org:integrations",
+            # Installed integrations. Each method that accepts an integration scope also
+            # accepts org:integrations.
+            "integration:read",
+            "integration:write",
+            "integration:admin",
         ]
     ),
     "member:read": frozenset(
@@ -2225,6 +2250,7 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
             "dashboard:read",
             "event:read",
             "inbox:read",
+            "integration:read",
             "replay:read",
             "saved_query:read",
             "seer:read",
@@ -2297,6 +2323,11 @@ SENTRY_SCOPE_SETS = (
     (
         ("dashboard:write", "Write access to dashboards."),
         ("dashboard:read", "Read access to dashboards."),
+    ),
+    (
+        ("integration:admin", "Admin access to installed integrations, such as uninstalling them."),
+        ("integration:write", "Write access to installed integrations, such as installing them."),
+        ("integration:read", "Read access to installed integrations."),
     ),
     (
         ("membership:admin", "Admin access to organization and team membership."),
@@ -2381,6 +2412,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "project:releases",
             "project:read",
             "org:read",
+            "integration:read",
             "service_account:read",
             "member:invite",
             "member:read",
@@ -2431,6 +2463,9 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "team:write",
             "team:admin",
             "org:integrations",
+            "integration:read",
+            "integration:write",
+            "integration:admin",
             "alerts:read",
             "alerts:write",
             "dashboard:read",
@@ -2473,6 +2508,9 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "org:read",
             "org:write",
             "org:integrations",
+            "integration:read",
+            "integration:write",
+            "integration:admin",
             "alerts:read",
             "alerts:write",
             "dashboard:read",
@@ -2510,6 +2548,9 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "org:write",
             "org:admin",
             "org:integrations",
+            "integration:read",
+            "integration:write",
+            "integration:admin",
             "member:invite",
             "member:read",
             "member:write",
@@ -2617,6 +2658,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "project:releases",
             "project:read",
             "org:read",
+            "integration:read",
             "service_account:read",
             "member:invite",
             "member:read",
@@ -2667,6 +2709,9 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "team:write",
             "team:admin",
             "org:integrations",
+            "integration:read",
+            "integration:write",
+            "integration:admin",
             "alerts:read",
             "alerts:write",
             "dashboard:read",
@@ -2709,6 +2754,9 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "org:read",
             "org:write",
             "org:integrations",
+            "integration:read",
+            "integration:write",
+            "integration:admin",
             "alerts:read",
             "alerts:write",
             "dashboard:read",
@@ -2746,6 +2794,9 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "org:write",
             "org:admin",
             "org:integrations",
+            "integration:read",
+            "integration:write",
+            "integration:admin",
             "member:invite",
             "member:read",
             "member:write",

@@ -112,6 +112,16 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "installed_integrations",
+        "Installed integrations",
+        ("integration:read", "integration:write", "integration:admin"),
+        access_descriptions={
+            "read": "View installed integrations, such as GitHub, Jira, and Slack, and their settings.",
+            "write": "Install integrations and update their settings.",
+            "admin": "Uninstall integrations.",
+        },
+    ),
+    OAuthPermissionResource(
         "members",
         "Organization members",
         ("member:read", "member:write", "member:admin", "member:invite"),
@@ -307,6 +317,8 @@ _PERMISSION_ACTIONS = {
     "user_preference:write": ("write",),
     "membership:write": ("write",),
     "membership:admin": ("admin",),
+    "integration:write": ("write",),
+    "integration:admin": ("admin",),
     "org:integrations": ("read", "write", "admin"),
     "project:releases": ("read", "write", "admin"),
 }

@@ -246,6 +246,20 @@ class OrganizationReleasePermission(OrganizationPermission):
 
 
 class OrganizationIntegrationsPermission(OrganizationPermission):
+    """For installed integrations, such as GitHub, Jira and Slack."""
+
+    scope_map = {
+        "GET": ["org:read", "org:write", "org:admin", "org:integrations", "integration:read"],
+        "POST": ["org:write", "org:admin", "org:integrations", "integration:write"],
+        "PUT": ["org:write", "org:admin", "org:integrations", "integration:write"],
+        "DELETE": ["org:admin", "org:integrations", "integration:admin"],
+    }
+
+
+class OrganizationRepositoryPermission(OrganizationPermission):
+    """For repository and code mapping endpoints. They keep org:integrations until they get
+    their own granular scopes, so the integration scopes don't reach them."""
+
     scope_map = {
         "GET": ["org:read", "org:write", "org:admin", "org:integrations"],
         "POST": ["org:write", "org:admin", "org:integrations"],
