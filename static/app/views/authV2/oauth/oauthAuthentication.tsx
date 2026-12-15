@@ -1,4 +1,4 @@
-import {useCallback, useState} from 'react';
+import {useCallback, useState, type ReactNode} from 'react';
 import {css} from '@emotion/react';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -36,11 +36,13 @@ interface OAuthAuthenticationProps {
   authConfig: AuthConfig;
   onAuthenticated: (result: AuthenticatedResult, config: AuthConfig) => void;
   returnTo: string;
+  footer?: ReactNode;
   isPreparingConsent?: boolean;
 }
 
 export function OAuthAuthentication({
   authConfig,
+  footer,
   isPreparingConsent = false,
   onAuthenticated,
   returnTo,
@@ -125,7 +127,7 @@ export function OAuthAuthentication({
           )}
         </AccountAuthentication.Context>
       </AccountAuthentication>
-      {pendingMfa ? null : (
+      {pendingMfa || isPreparingConsent ? null : (
         <Container paddingTop="lg">
           {requiresSso ? (
             <Text as="p" align="center" size="sm" variant="muted">
@@ -137,6 +139,8 @@ export function OAuthAuthentication({
                 }
               )}
             </Text>
+          ) : footer ? (
+            footer
           ) : signupHref ? (
             <Text as="p" align="center" size="sm">
               {tct('New to Sentry? [register:Create an account]', {

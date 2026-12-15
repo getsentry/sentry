@@ -21,7 +21,7 @@ import {IconSeer} from '@sentry/icons/seer';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconSiren} from '@sentry/icons/siren';
 import {useQuery} from '@tanstack/react-query';
-import {motion, type MotionProps} from 'framer-motion';
+import {motion, type MotionProps} from 'motion/react';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Stack, Flex} from '@sentry/scraps/layout';

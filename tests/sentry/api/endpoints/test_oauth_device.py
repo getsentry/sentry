@@ -1,16 +1,18 @@
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from sentry.analytics.events.oauth_consent import OAuthConsentEvent
 from sentry.auth.authenticators.totp import TotpInterface
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apidevicecode import DeviceCodeStatus
 from sentry.models.apitoken import ApiToken
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.analytics import assert_last_analytics_event
 from sentry.testutils.helpers.impersonation import simulate_impersonation
 from sentry.testutils.silo import control_silo_test
 
@@ -49,6 +51,20 @@ class OAuthDeviceGetTest(APITestCase):
         assert "no-store" in response["Cache-Control"]
         self.device.refresh_from_db()
         assert self.device.status == DeviceCodeStatus.PENDING
+
+    @patch("sentry.analytics.record")
+    def test_records_viewed_consent(self, mock_record: MagicMock) -> None:
+        self.login_as(self.user)
+        self.get_success_response(user_code=self.device.user_code)
+        assert_last_analytics_event(
+            mock_record,
+            OAuthConsentEvent(
+                user_id=self.user.id,
+                application_id=self.application.id,
+                response_type="device_code",
+                outcome="viewed",
+            ),
+        )
 
     def test_organization_choices(self) -> None:
         self.login_as(self.user)
@@ -208,6 +224,34 @@ class OAuthDevicePostTest(APITestCase):
         assert polled.status_code == 400
         assert polled.json()["error"] == "access_denied"
         assert not ApiAuthorization.objects.filter(application=self.application).exists()
+
+    @patch("sentry.analytics.record")
+    def test_records_approved_consent(self, mock_record: MagicMock) -> None:
+        self.prepare()
+        self.get_success_response(userCode=self.device.user_code, op="approve")
+        assert_last_analytics_event(
+            mock_record,
+            OAuthConsentEvent(
+                user_id=self.user.id,
+                application_id=self.application.id,
+                response_type="device_code",
+                outcome="approved",
+            ),
+        )
+
+    @patch("sentry.analytics.record")
+    def test_records_denied_consent(self, mock_record: MagicMock) -> None:
+        self.prepare()
+        self.get_success_response(userCode=self.device.user_code, op="deny")
+        assert_last_analytics_event(
+            mock_record,
+            OAuthConsentEvent(
+                user_id=self.user.id,
+                application_id=self.application.id,
+                response_type="device_code",
+                outcome="denied",
+            ),
+        )
 
     def test_requires_prepared_consent(self) -> None:
         self.get_error_response(userCode=self.device.user_code, op="approve", status_code=400)

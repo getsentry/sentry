@@ -24,7 +24,12 @@ import type {OrganizationStatsProps} from 'sentry/views/organizationStats/types'
 import type {RouteAnalyticsContext} from 'sentry/views/routeAnalyticsContextProvider';
 import type {NavigationSection} from 'sentry/views/settings/types';
 
-import type {AuthConfig, SignupResult} from './auth';
+import type {
+  AuthConfig,
+  SignupAttribution,
+  SignupResult,
+  SignupSecondaryAction,
+} from './auth';
 import type {Integration, IntegrationProvider} from './integrations';
 import type {Member, Organization, OrgRole} from './organization';
 import type {DetailedProject, Project} from './project';
@@ -157,7 +162,9 @@ export type MembershipSettingsProps = {
 type SignupFormProps = {
   authConfig: AuthConfig;
   onComplete: (result: SignupResult) => void;
-  secondaryAction: React.ReactNode;
+  secondaryAction: SignupSecondaryAction;
+  attribution?: SignupAttribution;
+  returnTo?: string;
 };
 
 type DashboardLimitProviderProps = {
@@ -269,6 +276,7 @@ export type FeatureDisabledOverrides = {
  * Interface chrome overrides.
  */
 type InterfaceChromeOverrides = {
+  'cmdk:admin-actions': GenericComponentOverride;
   'cmdk:global-settings-actions': GenericComponentOverride;
   'sidebar:billing-status': GenericOrganizationComponentOverride;
   'sidebar:item-label': SidebarItemLabelOverride;

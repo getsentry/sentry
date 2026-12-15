@@ -2,8 +2,8 @@ import type React from 'react';
 import styled from '@emotion/styled';
 // eslint-disable-next-line no-restricted-imports
 import color from 'color';
-import {motion} from 'framer-motion';
 import moment from 'moment-timezone';
+import {motion} from 'motion/react';
 
 import Barcode from 'sentry-images/checkout/barcode.png';
 import SentryLogo from 'sentry-images/checkout/sentry-receipt-logo.png';

@@ -136,6 +136,18 @@ WEB_VITAL_SCORE_METRICS: dict[str, TraceMetric] = {
     for vital in WEB_VITALS
 }
 
+
+def find_virtual_trace_metric_name(attribute: str, metric_name: str) -> str | None:
+    """
+    The name the metric selectors give an attribute they offer as a metric of
+    its own, e.g. `browser.web_vital.lcp.score`.
+    """
+    for vital, metric in WEB_VITAL_SCORE_METRICS.items():
+        if metric_name == metric.metric_name and attribute.startswith(f"tags[score.ratio.{vital},"):
+            return f"{metric_name}.score"
+    return None
+
+
 TOTAL_SCORE_COUNTS_CACHE_KEY = "trace_metrics_total_score_counts"
 
 

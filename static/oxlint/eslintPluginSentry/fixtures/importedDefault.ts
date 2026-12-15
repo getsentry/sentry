@@ -14,4 +14,5 @@ function defaulted(value = 10) {
   return value;
 }
 
+// oxlint-disable-next-line eslint-js/no-restricted-syntax -- Exercise default resolution through a local export specifier.
 export {defaulted as default};

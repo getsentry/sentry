@@ -256,8 +256,7 @@
   },
   "components/events/groupingInfo/groupingComponent.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/no-raw-values": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 1}
+    "@sentry/scraps/no-raw-values": {"count": 1}
   },
   "components/events/groupingInfo/groupingInfo.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -292,9 +291,6 @@
   "components/events/interfaces/debugMeta/debugImageDetails/candidates.tsx": {
     "@sentry/scraps/prefer-container-responsive-props": {"count": 2}
   },
-  "components/events/interfaces/performance/anrRootCause.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
   "components/events/interfaces/performance/spanEvidenceKeyValueList.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -323,9 +319,6 @@
   },
   "components/events/suspectCommits.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 1}
-  },
-  "components/events/viewHierarchy/detailsPanel.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/events/viewHierarchy/index.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 6},
@@ -392,10 +385,6 @@
     "@sentry/scraps/no-raw-values": {"count": 1}
   },
   "components/feedback/summaryCategories/feedbackSummary.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/forms/controls/multipleCheckbox.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/forms/controls/radioGroup.tsx": {
@@ -534,14 +523,6 @@
   "components/messagingIntegrations/addIntegrationRow.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
-  "components/modals/dashboardWidgetQuerySelectorModal.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 2},
-    "@sentry/scraps/prefer-primitives": {"count": 4}
-  },
-  "components/modals/dataWidgetViewerModal.tsx": {
-    "@sentry/prefer-nuqs": {"count": 4},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
   "components/modals/demoEndModal.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/no-raw-values": {"count": 5},
@@ -563,10 +544,6 @@
   "components/modals/featureTourModal.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "components/modals/importDashboardFromFileModal.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
   "components/modals/insightChartModal.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
@@ -584,9 +561,6 @@
   "components/modals/sentryAppDetailsModal.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 3},
     "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "components/modals/widgetBuilder/addToDashboardModal.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 1}
   },
   "components/notAvailable.tsx": {"@sentry/scraps/no-legacy-colors": {"count": 1}},
   "components/onboarding/agenticProgress/useAgenticSetupRun.spec.tsx": {
@@ -631,7 +605,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/pageFilters/pageFilterBar.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 8},
+    "@sentry/scraps/no-dom-coupling": {"count": 7},
     "@sentry/scraps/prefer-container-responsive-props": {"count": 1}
   },
   "components/pageOverlay.tsx": {
@@ -666,10 +640,6 @@
   "components/platformList.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/platformPicker.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "components/profiling/arrayLinks.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
@@ -747,10 +717,6 @@
   "components/projects/missingProjectMembership.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
-  "components/questionTooltip.stories.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/questionTooltip.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
   "components/replays/breadcrumbs/breadcrumbIssueLink.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
@@ -1000,9 +966,6 @@
   "components/searchQueryBuilder/tokens/filter/valueListBox.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "components/searchQueryBuilder/tokens/filter/valueSuggestions/date.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
   "components/searchQueryBuilder/tokens/filterKeyListBox/index.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/no-raw-values": {"count": 1},
@@ -1088,8 +1051,7 @@
   },
   "components/stackTrace/mechanism.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/no-legacy-colors": {"count": 2},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
+    "@sentry/scraps/no-legacy-colors": {"count": 2}
   },
   "components/stackTrace/native/frame/nativeFrameHeader.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 1}
@@ -1345,13 +1307,6 @@
   "views/admin/adminMail.tsx": {"@sentry/scraps/prefer-primitives": {"count": 2}},
   "views/admin/adminPackages.tsx": {"@sentry/scraps/prefer-primitives": {"count": 2}},
   "views/admin/adminWarnings.tsx": {"@sentry/scraps/prefer-primitives": {"count": 3}},
-  "views/admin/installWizard/index.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 4},
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "views/alerts/rules/crons/details.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/app/globalAlerts.spec.tsx": {"@sentry/require-fake-timer-cleanup": {"count": 1}},
   "views/app/index.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "views/auth/layout.tsx": {
@@ -1365,7 +1320,6 @@
   "views/authV2/authLogin/components/sms2faMethod.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
-  "views/authV2/authPageLayout.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "views/authV2/passwordReset/index.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
@@ -1424,10 +1378,18 @@
   "views/dashboards/globalFilter/filterSelector.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
-  "views/dashboards/globalFilter/numericFilterSelectorTrigger.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
+  "views/dashboards/manage/importDashboardFromFileModal.tsx": {
+    "@sentry/scraps/no-raw-values": {"count": 1},
+    "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/dashboards/manage/index.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
+  "views/dashboards/modals/addToDashboardModal.tsx": {
+    "@sentry/scraps/no-raw-values": {"count": 1}
+  },
+  "views/dashboards/modals/dataWidgetViewerModal.tsx": {
+    "@sentry/prefer-nuqs": {"count": 4},
+    "@sentry/scraps/prefer-primitives": {"count": 2}
+  },
   "views/dashboards/releasesSelectControl.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 2}
   },
@@ -1459,9 +1421,6 @@
   },
   "views/dashboards/widgetBuilder/components/datasetSelector.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "views/dashboards/widgetBuilder/components/filtersBar.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
   "views/dashboards/widgetBuilder/components/newWidgetBuilder.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
@@ -1507,14 +1466,8 @@
   "views/dashboards/widgetCard/tooltipIconTrigger.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "views/dashboards/widgetCard/warningsList.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/dashboards/widgetCard/widgetCardContextMenu.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "views/dashboards/widgetLibrary/widgetCard.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 6}
   },
   "views/dashboards/widgets/bigNumberWidget/bigNumberWidgetVisualization.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
@@ -1684,15 +1637,6 @@
   },
   "views/detectors/hooks/useDetectorStatsPeriods.spec.tsx": {
     "@sentry/prefer-fake-timers": {"count": 5}
-  },
-  "views/detectors/hooks/useIncidentMarkers.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 3}
-  },
-  "views/detectors/hooks/useMetricDetectorAnomalyThresholds.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 1}
-  },
-  "views/detectors/hooks/useMetricDetectorThresholdSeries.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 2}
   },
   "views/detectors/utils/thresholdBands.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 4}
@@ -2134,9 +2078,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "views/insights/common/components/tableCells/spanDescriptionCell.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/insights/common/components/textAlign.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
@@ -2144,10 +2085,6 @@
     "@sentry/scraps/no-legacy-colors": {"count": 3}
   },
   "views/insights/crons/components/checkInCell.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "views/insights/crons/components/detailsSidebar.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/insights/crons/components/detailsTimeline.tsx": {
@@ -2227,14 +2164,8 @@
     "@sentry/scraps/no-dom-coupling": {"count": 7},
     "@sentry/scraps/no-raw-values": {"count": 1}
   },
-  "views/investigations/detail/investigationPageContent.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 1}
-  },
   "views/investigations/detail/outline.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2}
-  },
-  "views/investigations/detail/runTimer.spec.tsx": {
-    "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
   "views/investigations/hypotheses/hypothesisCard.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 4}
@@ -2360,10 +2291,6 @@
   "views/issueDetails/sidebar/metricDetectorTriggeredSection.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "views/issueDetails/sidebar/participantList.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2},
-    "@sentry/scraps/prefer-primitives": {"count": 3}
-  },
   "views/issueDetails/sidebar/resources.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
@@ -2431,9 +2358,6 @@
   "views/onboarding/components/onboardingSkipButton.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
-  "views/onboarding/components/onboardingSkipModal.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
   "views/onboarding/components/setupIntroduction.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
@@ -2491,15 +2415,12 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/performance/landing/widgets/components/performanceWidget.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 3}
+    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/performance/landing/widgets/components/selectableList.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/no-legacy-colors": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 3}
-  },
-  "views/performance/landing/widgets/components/widgetChartRow.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/performance/landing/widgets/components/widgetContainer.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
@@ -2508,7 +2429,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/performance/landing/widgets/widgets/singleFieldAreaWidget.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
+    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/performance/onboarding.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
@@ -2531,9 +2452,6 @@
   "views/performance/traceDetails/traceContextVitals.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 5}
   },
-  "views/performance/traceDetails/traceDrawer/details/autogroup/index.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/performance/traceDetails/traceDrawer/details/durationComparison.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 4}
   },
@@ -2549,9 +2467,6 @@
   "views/performance/traceDetails/traceDrawer/details/profiling/profilePreview.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 3}
-  },
-  "views/performance/traceDetails/traceDrawer/details/span/components/profileDetails.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/performance/traceDetails/traceDrawer/details/span/components/spanSummaryLink.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -2585,7 +2500,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 4}
   },
   "views/performance/traceDetails/traceMetrics.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
+    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/performance/traceDetails/traceModels/traceTreeNode/errorNode.spec.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 2}
@@ -2618,10 +2533,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/performance/traceDetails/traceSearch/traceSearchInput.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "views/performance/traceDetails/traceShortcutsModal.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
@@ -2784,16 +2695,7 @@
     "@sentry/scraps/no-raw-values": {"count": 1}
   },
   "views/projectDetail/styles.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
-  "views/projectInstall/createProject.spec.tsx": {
-    "@sentry/require-fake-timer-cleanup": {"count": 1}
-  },
-  "views/projectInstall/createProject.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/projectInstall/messagingIntegrationAlertRule.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "views/projectInstall/newProject.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/projectInstall/otherPlatformsInfo.tsx": {

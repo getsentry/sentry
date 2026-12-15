@@ -85,7 +85,7 @@ function StackTracePreviewBody({
   );
 }
 
-function StackTracePreview({children, ...props}: StackTracePreviewProps) {
+export function StackTracePreview({children, ...props}: StackTracePreviewProps) {
   const {shouldShowLoadingState, onRequestBegin, onRequestEnd, reset} =
     useDelayedLoadingState();
 
@@ -107,8 +107,6 @@ function StackTracePreview({children, ...props}: StackTracePreviewProps) {
     </span>
   );
 }
-
-export {StackTracePreview};
 
 function NoStackTraceMessage({children}: {children: React.ReactNode}) {
   return (

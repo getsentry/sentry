@@ -1,6 +1,14 @@
+from sentry import audit_log
+from sentry.constants import ObjectStatus
+from sentry.incidents.grouptype import MetricIssue
+from sentry.models.auditlogentry import AuditLogEntry
+from sentry.models.project import Project
+from sentry.silo.base import SiloMode
 from sentry.telemetry_classifiers.models import TelemetryClassifier
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.silo import cell_silo_test
+from sentry.testutils.outbox import outbox_runner
+from sentry.testutils.silo import assume_test_silo_mode, cell_silo_test
+from sentry.workflow_engine.models import Detector
 
 
 @cell_silo_test
@@ -299,6 +307,49 @@ class OrganizationTelemetryClassifierDetailsDeleteTest(APITestCase):
             self.get_success_response(self.organization.slug, self.classifier.id, status_code=204)
 
         assert not TelemetryClassifier.objects.filter(id=self.classifier.id).exists()
+
+    def _create_monitor(self, classifier_id: int, project: Project | None = None) -> Detector:
+        return self.create_detector(
+            project=project or self.project,
+            type=MetricIssue.slug,
+            config={"detection_type": "static", "classifier_id": classifier_id},
+        )
+
+    def test_deletes_monitors(self) -> None:
+        monitor = self._create_monitor(self.classifier.id)
+        others = [
+            self._create_monitor(self.create_telemetry_classifier(project=self.project).id),
+            self._create_monitor(self.classifier.id, project=self.create_project()),
+        ]
+
+        with self.feature(self.features), outbox_runner():
+            self.get_success_response(self.organization.slug, self.classifier.id, status_code=204)
+
+        monitor.refresh_from_db()
+        assert monitor.status == ObjectStatus.PENDING_DELETION
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            assert AuditLogEntry.objects.filter(
+                event=audit_log.get_event_id("DETECTOR_REMOVE"), target_object=monitor.id
+            ).exists()
+        for other in others:
+            other.refresh_from_db()
+            assert other.status == ObjectStatus.ACTIVE
+
+    def test_requires_access_to_monitors(self) -> None:
+        monitor = self._create_monitor(self.classifier.id)
+        self.organization.update_option("sentry:alerts_member_write", False)
+        member = self.create_user()
+        self.create_member(
+            organization=self.organization, user=member, role="member", teams=[self.team]
+        )
+        self.login_as(member)
+
+        with self.feature(self.features):
+            self.get_error_response(self.organization.slug, self.classifier.id, status_code=403)
+
+        assert TelemetryClassifier.objects.filter(id=self.classifier.id).exists()
+        monitor.refresh_from_db()
+        assert monitor.status == ObjectStatus.ACTIVE
 
     def test_classifier_on_inaccessible_project(self) -> None:
         self.organization.flags.allow_joinleave = False
