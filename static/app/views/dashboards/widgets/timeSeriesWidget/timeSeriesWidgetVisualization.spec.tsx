@@ -56,6 +56,39 @@ const annotationCounts: AnnotationCount[] = [
   {category: 'release', count: 1, start: sampleThroughputTimeSeries.values[2]!.timestamp},
 ];
 
+function renderTooltipAt(timestamp: number) {
+  const {series, tooltip} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+  const params = (series ?? []).flatMap((item, seriesIndex) => {
+    const point = (Array.isArray(item.data) ? item.data : []).find(
+      (datum: any) => datum?.value?.[0] === timestamp
+    );
+    return point
+      ? [
+          {
+            seriesIndex,
+            seriesName: item.name,
+            seriesType: item.type,
+            data: point,
+            value: point.value,
+            marker: '',
+          } as CallbackDataParams,
+        ]
+      : [];
+  });
+  const formatter = tooltip?.formatter as (
+    params: CallbackDataParams[],
+    asyncTicket: string
+  ) => string;
+
+  let html = '';
+  act(() => {
+    html = formatter(params, '');
+  });
+  const container = document.createElement('div');
+  container.innerHTML = html;
+  return container;
+}
+
 describe('TimeSeriesWidgetVisualization', () => {
   it('lists release lines in the legend', async () => {
     render(
@@ -232,6 +265,70 @@ describe('TimeSeriesWidgetVisualization', () => {
     );
   });
 
+  describe('anomalies', () => {
+    const throughput = new Line(sampleThroughputTimeSeries);
+    const duration = new Line(sampleDurationTimeSeries);
+    const anomalous = sampleDurationTimeSeries.values[1]!;
+    const buckets = sampleDurationTimeSeries.values.map(({timestamp, value}) => ({
+      timestamp,
+      isAnomaly: timestamp === anomalous.timestamp,
+      yhatUpper: (value ?? 0) / 2,
+    }));
+
+    function plottedUpperBound() {
+      const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+      return series?.find(
+        ({id}) => typeof id === 'string' && id.endsWith('-anomalies-upper')
+      ) as LineSeriesOption | undefined;
+    }
+
+    it('draws anomalies on the axis of the series they name', () => {
+      render(
+        <TimeSeriesWidgetVisualization
+          plottables={[throughput, duration]}
+          anomalyOverlay={{buckets, seriesName: duration.name}}
+        />
+      );
+
+      expect(plottedUpperBound()?.name).toBe(duration.name);
+      expect(plottedUpperBound()?.yAxisIndex).toBe(1);
+    });
+
+    it('draws no anomalies if no series has their name', () => {
+      render(
+        <TimeSeriesWidgetVisualization
+          plottables={[throughput, duration]}
+          anomalyOverlay={{buckets, seriesName: 'missing'}}
+        />
+      );
+
+      expect(plottedUpperBound()).toBeUndefined();
+    });
+
+    it('details the anomaly under the tooltip rows', () => {
+      render(
+        <TimeSeriesWidgetVisualization
+          plottables={[throughput, duration]}
+          anomalyOverlay={{buckets, seriesName: duration.name}}
+        />
+      );
+
+      expect(renderTooltipAt(anomalous.timestamp)).toHaveTextContent('threshold');
+    });
+
+    it('leaves out the anomalies of a series hidden from the legend', () => {
+      render(
+        <TimeSeriesWidgetVisualization
+          plottables={[throughput, duration]}
+          anomalyOverlay={{buckets, seriesName: duration.name}}
+          legendSelection={{[duration.name]: false}}
+        />
+      );
+
+      expect(renderTooltipAt(anomalous.timestamp)).not.toHaveTextContent('threshold');
+    });
+  });
+
   describe('confidence', () => {
     const lowConfidencePlottables = [
       new Line(
@@ -307,39 +404,6 @@ describe('TimeSeriesWidgetVisualization', () => {
 
       expect(lowConfidenceAreas()).toBeDefined();
     });
-
-    function renderTooltipAt(timestamp: number) {
-      const {series, tooltip} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
-      const params = (series ?? []).flatMap((item, seriesIndex) => {
-        const point = (Array.isArray(item.data) ? item.data : []).find(
-          (datum: any) => datum?.value?.[0] === timestamp
-        );
-        return point
-          ? [
-              {
-                seriesIndex,
-                seriesName: item.name,
-                seriesType: item.type,
-                data: point,
-                value: point.value,
-                marker: '',
-              } as CallbackDataParams,
-            ]
-          : [];
-      });
-      const formatter = tooltip?.formatter as (
-        params: CallbackDataParams[],
-        asyncTicket: string
-      ) => string;
-
-      let html = '';
-      act(() => {
-        html = formatter(params, '');
-      });
-      const container = document.createElement('div');
-      container.innerHTML = html;
-      return container;
-    }
 
     it('shows a header and value icon for a low-confidence bucket', () => {
       render(

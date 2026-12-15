@@ -427,6 +427,15 @@ function Chart({
     },
     window: showAnomalies ? anomalyWindow.window : null,
   });
+  // Detection runs on the chart's first series
+  const overlaidSeriesName = plottables[0]?.name;
+  const anomalyOverlay = useMemo(
+    () =>
+      anomaliesResult.anomalies && overlaidSeriesName
+        ? {buckets: anomaliesResult.anomalies, seriesName: overlaidSeriesName}
+        : undefined,
+    [anomaliesResult.anomalies, overlaidSeriesName]
+  );
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
 
   const Title = (
@@ -636,7 +645,7 @@ function Chart({
               chartInfo={chartInfo}
               chartRef={chartRef}
               plottables={plottables}
-              anomalies={anomaliesResult.anomalies}
+              anomalyOverlay={anomalyOverlay}
               tooltipLimit={MAX_TOOLTIP_SERIES}
               droppedData={droppedData.band}
               isDroppedDataLoading={droppedData.isLoading}

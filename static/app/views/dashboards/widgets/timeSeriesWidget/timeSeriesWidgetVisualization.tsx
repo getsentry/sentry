@@ -73,13 +73,13 @@ import type {LoadableChartWidgetProps} from 'sentry/views/insights/common/compon
 import {formatTooltipValue} from './formatters/formatTooltipValue';
 import {formatXAxisTimestamp} from './formatters/formatXAxisTimestamp';
 import {formatYAxisValue} from './formatters/formatYAxisValue';
-import type {Anomalies} from './plottables/anomalies';
 import {
   ContinuousTimeSeries,
   isLowConfidenceDataPoint,
 } from './plottables/continuousTimeSeries';
 import {HatchAreas} from './plottables/hatchAreas';
 import type {Plottable, PlottableTimeSeriesValueType} from './plottables/plottable';
+import {AnomalyOverlay, type AnomalyOverlayProps} from './anomalyOverlay';
 import {renderAnomalyDelta, renderAnomalyTooltipDetails} from './anomalyTooltip';
 import {assignPlottablesToYAxes} from './assignPlottablesToYAxes';
 import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
@@ -103,10 +103,11 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   annotationCounts?: AnnotationCount[];
 
   /**
-   * Seer anomaly detection results. Includes both the predicted band and anomalies.
-   * The band is drawn as a shaded area, and anomalies are drawn as rectangular regions
+   * Seer anomaly detection results, drawn over the series named `seriesName`.
+   * The overlay has unique bounds for it's associated series, so only one
+   * can be displayed for a given chart.
    */
-  anomalies?: Anomalies;
+  anomalyOverlay?: AnomalyOverlayProps;
 
   /**
    * Sets the range of the Y axis.
@@ -374,6 +375,28 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     [paletteSize, theme.chart]
   );
 
+  // The series the anomalies were detected on. If none matches, no anomalies are drawn
+  const {anomalyOverlay: anomalyOverlayProps} = props;
+  const overlaidSeries = useMemo(
+    () =>
+      props.plottables.find(
+        (plottable): plottable is ContinuousTimeSeries =>
+          plottable instanceof ContinuousTimeSeries &&
+          plottable.name === anomalyOverlayProps?.seriesName
+      ),
+    [props.plottables, anomalyOverlayProps?.seriesName]
+  );
+  const anomalyOverlay = useMemo(
+    () =>
+      anomalyOverlayProps && overlaidSeries
+        ? new AnomalyOverlay(
+            anomalyOverlayProps.buckets,
+            overlaidSeries.timeSeries.meta.interval
+          )
+        : null,
+    [anomalyOverlayProps, overlaidSeries]
+  );
+
   const plottablesByName = Object.fromEntries(
     props.plottables.map(plottable => [plottable.name, plottable])
   );
@@ -414,7 +437,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           return false;
         }
 
-        // Plottables the chart creates itself, like anomalies, have no rows
+        // Plottables the chart creates itself, like low confidence areas, have no rows
         const correspondingPlottable = defined(param.seriesIndex)
           ? seriesIndexToPlottableRangeMap.get(param.seriesIndex)
           : undefined;
@@ -498,13 +521,13 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
         const formattedValue = formatValueOfType(value, fieldType);
 
-        // Anomalies are detected on the chart's first series
+        // Only the series the anomalies were detected on shows the delta
         const pointTimestamp = getTimestampOfEChartsData(valueFormatterParams);
         const anomalyDelta =
-          props.anomalies &&
-          correspondingPlottable === props.plottables[0] &&
+          anomalyOverlay &&
+          correspondingPlottable === overlaidSeries &&
           pointTimestamp !== undefined
-            ? renderAnomalyDelta(value, props.anomalies.getThresholdAt(pointTimestamp), {
+            ? renderAnomalyDelta(value, anomalyOverlay.getThresholdAt(pointTimestamp), {
                 formatValue: delta => formatValueOfType(delta, fieldType),
                 renderToString,
               })
@@ -545,22 +568,23 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
               </Flex>
             )
           : '',
-      renderSeriesDetails: props.anomalies
-        ? (seriesNames, timestamp) =>
-            renderAnomalyTooltipDetails(
-              props.anomalies?.getAnomalyAt(timestamp) ?? null,
-              props.anomalies?.getThresholdAt(timestamp) ?? null,
-              {
-                formatValue: anomalyValue =>
-                  formatValueOfType(
-                    anomalyValue,
-                    props.anomalies?.dataType ?? FALLBACK_TYPE
-                  ),
-                renderToString,
-                utc: utc ?? false,
-              }
-            ) + (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? '')
-        : props.renderTooltipSeriesDetails,
+      renderSeriesDetails:
+        anomalyOverlay && overlaidSeries
+          ? (seriesNames, timestamp) =>
+              (isAnomalyOverlayVisible
+                ? renderAnomalyTooltipDetails(
+                    anomalyOverlay.getAnomalyAt(timestamp),
+                    anomalyOverlay.getThresholdAt(timestamp),
+                    {
+                      // The bounds are values of the series, so they share its type
+                      formatValue: anomalyValue =>
+                        formatValueOfType(anomalyValue, overlaidSeries.dataType),
+                      renderToString,
+                      utc: utc ?? false,
+                    }
+                  )
+                : '') + (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? '')
+          : props.renderTooltipSeriesDetails,
       limit: props.tooltipLimit,
       truncate: false,
       utc: utc ?? false,
@@ -783,6 +807,11 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
   const thresholdMaxOffset = 10;
 
+  // Anomalies are hidden with their series
+  const isAnomalyOverlayVisible =
+    overlaidSeries !== undefined &&
+    (!showLegend || legendSelection[overlaidSeries.name] !== false);
+
   const lowConfidenceAreas = props.showConfidence
     ? new HatchAreas(
         mergeTimeRanges(
@@ -809,7 +838,6 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   // legend and the Y axis assignment, which only read `props.plottables`
   const plottables: Plottable[] = [
     ...props.plottables,
-    ...(props.anomalies && !props.anomalies.isEmpty ? [props.anomalies] : []),
     ...(lowConfidenceAreas && !lowConfidenceAreas.isEmpty ? [lowConfidenceAreas] : []),
   ];
 
@@ -901,8 +929,19 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     {}
   );
 
+  const anomalyOverlaySeries =
+    anomalyOverlay && overlaidSeries && !anomalyOverlay.isEmpty
+      ? anomalyOverlay.toSeries({
+          name: overlaidSeries.name,
+          theme,
+          yAxisIndex: getYAxisPosition(overlaidSeries) === 'left' ? 0 : 1,
+          bounds: dataBounds,
+        })
+      : [];
+
   const allSeries = [
     ...seriesFromPlottables,
+    ...anomalyOverlaySeries,
     releaseSeries,
     annotationMarkerSeries,
   ].filter(defined);

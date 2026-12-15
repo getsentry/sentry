@@ -1,4 +1,4 @@
-import type {Bucket} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/anomalies';
+import type {Bucket} from 'sentry/views/dashboards/widgets/timeSeriesWidget/anomalyOverlay';
 
 export function AnomalyDetectionBucketFixture(params: Partial<Bucket> = {}): Bucket {
   return {

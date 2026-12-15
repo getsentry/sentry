@@ -130,11 +130,10 @@ describe('useAnomalies', () => {
     });
 
     await waitFor(() => expect(result.current.anomalies).toBeDefined());
-    // Seer's buckets become a plottable, with the anomalous one as an area
-    expect(result.current.anomalies?.anomalyRanges).toEqual([
-      {start: NOW - 3 * HOUR_MS, end: NOW - 2 * HOUR_MS},
+    // Seer's results become buckets, in milliseconds
+    expect(result.current.anomalies).toEqual([
+      {timestamp: NOW - 3 * HOUR_MS, isAnomaly: true, yhatUpper: 2},
     ]);
-    expect(result.current.anomalies?.getThresholdAt(NOW - 3 * HOUR_MS)).toBe(2);
     expect(historyRequest.mock.calls[0][1].query).toMatchObject({
       yAxis: 'count()',
       query: 'span.op:db',

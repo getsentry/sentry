@@ -1,5 +1,5 @@
 import type {Theme} from '@emotion/react';
-import type {CustomSeriesRenderItem, LineSeriesOption, SeriesOption} from 'echarts';
+import type {CustomSeriesOption, CustomSeriesRenderItem, LineSeriesOption} from 'echarts';
 
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
@@ -11,15 +11,9 @@ import {
 } from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 
-import type {
-  Plottable,
-  PlottableConfidence,
-  PlottableTimeSeriesValueType,
-} from './plottable';
-
 /**
- * Translated from the data returned by Seer.A bucket has only a start
- * timestamp, not a width: every bucket is `config.interval` milliseconds long.
+ * Translated from the data returned by Seer. A bucket has only a start
+ * timestamp, not a width: every bucket is as wide as its series' interval.
  *
  * A bucket is anomalous if Seer thinks the value is outside the expected range for
  * that time interval.
@@ -40,7 +34,8 @@ export interface Bucket {
 }
 
 /**
- * Consecutive AnomalyBuckets which have isAnomaly set to true, turned into one time range to be plotted
+ * Consecutive AnomalyBuckets which have isAnomaly set to true, turned
+ * into one time range to be plotted
  */
 export interface Anomaly {
   /**
@@ -50,49 +45,56 @@ export interface Anomaly {
   range: TimeRange;
 }
 
-type AnomaliesConfig = {
+/**
+ * The `anomalyOverlay` prop of `TimeSeriesWidgetVisualization`: the buckets
+ * Seer returned for one series of the chart, and the name of that series
+ */
+export interface AnomalyOverlayProps {
+  buckets: readonly Bucket[];
   /**
-   * Type of the Y axis to draw against. The bounds are values of the plotted
-   * series, so this should be the type of that series
+   * `name` of the plottable the anomalies were detected on
    */
-  dataType: PlottableTimeSeriesValueType;
-  /**
-   * Bucket width, in milliseconds
-   */
-  interval: number;
-  name: string;
-};
+  seriesName: string;
+}
 
 type AnomaliesPlottingOptions = {
+  /**
+   * Name of the series the anomalies belong to. The anomaly series share it,
+   * so the legend shows and hides them with that series
+   */
+  name: string;
   theme: Theme;
+  /**
+   * Y axis of the series the anomalies belong to
+   */
+  yAxisIndex: number;
   /**
    * Anomaly areas are clipped to these bounds
    */
   bounds?: TimeRange;
 };
 
-export class Anomalies implements Plottable {
+/**
+ * Seer's expected range and anomalies, overlaid on one series of a chart.
+ * `TimeSeriesWidgetVisualization` builds this from its `anomalyOverlay` prop,
+ * draws it with that series, and reads it for the tooltip
+ */
+export class AnomalyOverlay {
   buckets: readonly Bucket[];
-  config: Readonly<AnomaliesConfig>;
   anomalyRanges: TimeRange[];
+  private interval: number;
   private indexByTimestamp: Map<number, number>;
 
-  // Required by `Plottable`. Anomaly detection runs on the plotted data, so
-  // nothing here is extrapolated beyond what that data already is
-  confidence: PlottableConfidence = 'full';
-  dataUnit = null;
-  needsColor = false;
-
-  constructor(buckets: readonly Bucket[], config: AnomaliesConfig) {
+  /**
+   * @param interval Bucket width, in milliseconds
+   */
+  constructor(buckets: readonly Bucket[], interval: number) {
     this.buckets = buckets.toSorted((a, b) => a.timestamp - b.timestamp);
-    this.config = config;
+    this.interval = interval;
     this.anomalyRanges = mergeTimeRanges(
       this.buckets
         .filter(bucket => bucket.isAnomaly)
-        .map(bucket => ({
-          start: bucket.timestamp,
-          end: bucket.timestamp + config.interval,
-        }))
+        .map(bucket => ({start: bucket.timestamp, end: bucket.timestamp + interval}))
     );
     this.indexByTimestamp = new Map(
       this.buckets.map((bucket, index) => [bucket.timestamp, index])
@@ -121,49 +123,47 @@ export class Anomalies implements Plottable {
     return {range, isOngoing: range.end > (this.end ?? -Infinity)};
   }
 
-  get name(): string {
-    return this.config.name;
-  }
-
-  get dataType(): PlottableTimeSeriesValueType {
-    return this.config.dataType;
-  }
-
-  get label(): string {
-    return this.config.name;
-  }
-
   get isEmpty(): boolean {
     return this.buckets.length === 0;
-  }
-
-  get start(): number | null {
-    return this.buckets.at(0)?.timestamp ?? null;
   }
 
   get end(): number | null {
     return this.buckets.at(-1)?.timestamp ?? null;
   }
 
-  toSeries({theme, bounds}: AnomaliesPlottingOptions): SeriesOption[] {
+  toSeries({
+    name,
+    theme,
+    yAxisIndex,
+    bounds,
+  }: AnomaliesPlottingOptions): Array<LineSeriesOption | CustomSeriesOption> {
     const color = theme.tokens.graphics.danger.vibrant;
     const upperData = this.buckets.map((bucket): [number, number | null] => [
       bucket.timestamp,
       bucket.yhatUpper ?? null,
     ]);
 
-    // The lines are decoration only, so they're silent: the tooltip reads
-    // them via `getThresholdAt` and `getAnomalyAt`
+    // Every anomaly series takes the name of its series, so the legend shows
+    // and hides them together
+    const seriesBase = {
+      name,
+      yAxisIndex,
+      animation: false,
+      legendHoverLink: false,
+      tooltip: {show: false},
+    };
+
+    // The lines are decoration only, so they're silent
     const lineSeriesBase: LineSeriesOption = {
+      ...seriesBase,
       type: 'line',
       symbol: 'none',
       silent: true,
-      animation: false,
     };
 
     // Each value is drawn at its bucket's start, so an area runs from half a
     // bucket before its first point to half a bucket after its last
-    const halfBucket = this.config.interval / 2;
+    const halfBucket = this.interval / 2;
     const centeredRanges = this.anomalyRanges.map(({start, end}) => ({
       start: start - halfBucket,
       end: end - halfBucket,
@@ -195,8 +195,7 @@ export class Anomalies implements Plottable {
     return [
       {
         ...lineSeriesBase,
-        id: `${this.name}-above`,
-        name: `${this.name}-above`,
+        id: `${name}-anomalies-above`,
         data: upperData,
         lineStyle: {opacity: 0},
         areaStyle: {color, opacity: ANOMALY_THRESHOLD_AREA_OPACITY, origin: 'end'},
@@ -204,15 +203,14 @@ export class Anomalies implements Plottable {
       },
       {
         ...lineSeriesBase,
-        id: `${this.name}-upper`,
-        name: `${this.name}-upper`,
+        id: `${name}-anomalies-upper`,
         data: upperData,
         color,
         lineStyle: {color, type: 'dashed', width: 1},
       },
       {
-        id: `${this.name}-areas`,
-        name: `${this.name}-areas`,
+        ...seriesBase,
+        id: `${name}-anomalies-areas`,
         type: 'custom',
         data: anomalyRanges.map(({start, end}) => [start, end]),
         // Mapping only `x` keeps the timestamps out of the Y axis extent
@@ -221,7 +219,6 @@ export class Anomalies implements Plottable {
         clip: true,
         z: 1,
         cursor: 'default',
-        animation: false,
       },
     ];
   }

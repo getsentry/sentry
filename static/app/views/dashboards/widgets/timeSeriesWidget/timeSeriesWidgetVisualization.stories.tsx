@@ -34,7 +34,6 @@ import {sampleDurationTimeSeries} from './fixtures/sampleDurationTimeSeries';
 import {sampleScoreTimeSeries} from './fixtures/sampleScoreTimeSeries';
 import {sampleThroughputTimeSeries} from './fixtures/sampleThroughputTimeSeries';
 import {spanSamplesWithDurations} from './fixtures/spanSamplesWithDurations';
-import {Anomalies} from './plottables/anomalies';
 import {Area} from './plottables/area';
 import {Bars} from './plottables/bars';
 import {Line} from './plottables/line';
@@ -1008,47 +1007,46 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
         value: (item.value ?? 0) * (spikes.get(index) ?? 1),
       })),
     };
-    const anomalies = new Anomalies(
-      values.map((item, index) => ({
+    const line = new Line(timeSeries);
+    // Every series here has the same name, so they share the anomalies
+    const anomalyOverlay = {
+      buckets: values.map((item, index) => ({
         timestamp: item.timestamp,
         isAnomaly: spikes.has(index),
         yhatUpper: (item.value ?? 0) * 1.25,
       })),
-      {
-        name: 'anomalies',
-        dataType: 'rate',
-        interval: sampleThroughputTimeSeries.meta.interval,
-      }
-    );
+      seriesName: line.name,
+    };
 
     return (
       <Fragment>
         <p>
-          Seer anomaly detection results are passed with the <code>anomalies</code> prop,
-          not as a plottable. <Storybook.JSXNode name="Anomalies" /> draws Seer's expected
-          bound as a dashed line and shades the area outside it. Currently, only upper
-          bounds are supported. <Storybook.JSXNode name="Anomalies" /> also marks
-          anomalies with a darker rectangular region. Hover an anomaly to see its details
-          in the tooltip.
+          Seer anomaly detection results are passed with the <code>anomalyOverlay</code>{' '}
+          prop, not as a plottable, along with the name of the series they were detected
+          on. The chart draws Seer's expected bound as a dashed line on that series' axis,
+          and shades the area outside it. Hiding the series in the legend hides its
+          anomalies too. Currently, only upper bounds are supported. Anomalies are also
+          marked with a darker rectangular region. Hover an anomaly to see its details in
+          the tooltip.
         </p>
 
         <Storybook.SideBySide>
           <MediumWidget>
             <TimeSeriesWidgetVisualization
-              plottables={[new Line(timeSeries)]}
-              anomalies={anomalies}
+              plottables={[line]}
+              anomalyOverlay={anomalyOverlay}
             />
           </MediumWidget>
           <MediumWidget>
             <TimeSeriesWidgetVisualization
               plottables={[new Bars(timeSeries)]}
-              anomalies={anomalies}
+              anomalyOverlay={anomalyOverlay}
             />
           </MediumWidget>
           <MediumWidget>
             <TimeSeriesWidgetVisualization
               plottables={[new Area(timeSeries)]}
-              anomalies={anomalies}
+              anomalyOverlay={anomalyOverlay}
             />
           </MediumWidget>
         </Storybook.SideBySide>

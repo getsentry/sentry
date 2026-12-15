@@ -19,8 +19,8 @@ import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {markDelayedData} from 'sentry/utils/timeSeries/markDelayedData';
 import {usePrevious} from 'sentry/utils/usePrevious';
 import {plottablesCanBeVisualized} from 'sentry/views/dashboards/widgets/plottablesCanBeVisualized';
+import type {AnomalyOverlayProps} from 'sentry/views/dashboards/widgets/timeSeriesWidget/anomalyOverlay';
 import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesLabel';
-import type {Anomalies} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/anomalies';
 import {Area} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/area';
 import {Bars} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/bars';
 import {Line} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/line';
@@ -38,7 +38,7 @@ import type {ChartInfo} from './types';
 interface ChartVisualizationProps {
   chartInfo: ChartInfo;
   annotationCounts?: AnnotationCount[];
-  anomalies?: Anomalies;
+  anomalyOverlay?: AnomalyOverlayProps;
   chartRef?: Ref<ReactEchartsRef>;
   chartXRangeSelection?: Partial<ChartXRangeSelectionProps>;
   droppedData?: DroppedDataProps;
@@ -118,7 +118,7 @@ export function useChartInfosPlottables(chartInfos: ChartInfo[]) {
 }
 
 export function ChartVisualization({
-  anomalies,
+  anomalyOverlay,
   annotationCounts,
   chartXRangeSelection,
   chartInfo,
@@ -192,7 +192,7 @@ export function ChartVisualization({
       <TimeSeriesWidgetVisualization
         ref={chartRef}
         plottables={activePlottables}
-        anomalies={isLoading ? undefined : anomalies}
+        anomalyOverlay={isLoading ? undefined : anomalyOverlay}
         chartXRangeSelection={chartXRangeSelection}
         droppedData={activeDroppedData}
         annotationCounts={activeAnnotations.annotationCounts}
