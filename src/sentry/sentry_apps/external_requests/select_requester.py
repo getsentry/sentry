@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Annotated, Any, TypedDict
-from urllib.parse import urlencode, urlparse, urlunparse
+from urllib.parse import urlparse
 from uuid import uuid4
 
 from django.utils.functional import cached_property
@@ -10,6 +10,7 @@ from requests import RequestException
 from sentry.http import safe_urlread
 from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.sentry_apps.external_requests.utils import (
+    build_sentry_app_url,
     integrator_error_message,
     send_and_save_sentry_app_request,
     validate,
@@ -172,9 +173,7 @@ class SelectRequester:
                 status_code=500,
             )
 
-        urlparts: list[str] = [url_part for url_part in urlparse(self.sentry_app.webhook_url)]
-        expected_netloc = urlparts[1]
-        urlparts[2] = self.uri
+        expected_netloc = urlparse(self.sentry_app.webhook_url).netloc
 
         query = {"installationId": self.install.uuid}
 
@@ -187,8 +186,7 @@ class SelectRequester:
         if self.dependent_data:
             query["dependentData"] = self.dependent_data
 
-        urlparts[4] = urlencode(query)
-        url = str(urlunparse(urlparts))
+        url = build_sentry_app_url(self.sentry_app.webhook_url, self.uri, query)
         validate_outbound_url(url, expected_netloc, self.uri)
         return url
 

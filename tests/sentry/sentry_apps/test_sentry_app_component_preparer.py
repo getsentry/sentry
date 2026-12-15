@@ -124,6 +124,16 @@ class TestPreparerStacktraceLink(TestCase):
             == f"https://example.com/redirection?installationId={self.install.uuid}&projectSlug={self.project.slug}"
         )
 
+    def test_prepares_components_url_with_uri_query_params(self) -> None:
+        self.component.schema = {"uri": "/redirection?secret=abc&installationId=spoofed"}
+
+        self.preparer.run()
+
+        assert (
+            self.component.schema["url"]
+            == f"https://example.com/redirection?secret=abc&installationId={self.install.uuid}&projectSlug={self.project.slug}"
+        )
+
 
 @control_silo_test
 class TestPreparerAlertRuleAction(TestCase):

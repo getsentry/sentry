@@ -91,6 +91,29 @@ class TestSelectRequester(TestCase):
             mock_record=mock_record, outcome=EventLifecycleOutcome.SUCCESS, outcome_count=2
         )
 
+
+    @responses.activate
+    def test_uri_query_params_are_preserved(self) -> None:
+        options = [{"label": "An Issue", "value": "123"}]
+        responses.add(
+            method=responses.GET,
+            url=(
+                "https://example.com/get-issues?secret=abc"
+                f"&installationId={self.install.uuid}&projectSlug={self.project.slug}"
+            ),
+            json=options,
+            status=200,
+            content_type="application/json",
+        )
+
+        result = SelectRequester(
+            install=self.install,
+            project_slug=self.project.slug,
+            uri="/get-issues?secret=abc&installationId=spoofed",
+        ).run()
+
+        assert result == {"choices": [["123", "An Issue"]]}
+
     @responses.activate
     def test_sends_custom_headers_and_masks_them_in_buffer(self) -> None:
         with assume_test_silo_mode_of(SentryApp):
