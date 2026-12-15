@@ -1992,6 +1992,37 @@ describe('SearchQueryBuilder', () => {
   });
 
   describe('filter key suggestions', () => {
+    it('can search for and select a key beyond the visible sections with the keyboard', async () => {
+      const keys = Array.from({length: 101}, (_, index) => 'field.' + index);
+      const filterKeys = Object.fromEntries(
+        keys.map(key => [key, {key, name: key, kind: FieldKind.TAG}])
+      );
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          filterKeys={filterKeys}
+          filterKeySections={[
+            {label: 'First', value: 'first', children: keys.slice(0, 50)},
+            {label: 'Second', value: 'second', children: keys.slice(50)},
+          ]}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      expect(
+        await screen.findByText('Use search to find more options…')
+      ).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'field.99'})).toBeInTheDocument();
+      expect(screen.queryByRole('option', {name: 'field.100'})).not.toBeInTheDocument();
+
+      await userEvent.keyboard('field.');
+      await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(8));
+      await userEvent.keyboard('100');
+      expect(await screen.findByRole('option', {name: 'field.100'})).toBeInTheDocument();
+      await userEvent.keyboard('{ArrowDown}{Enter}');
+      expect(await screen.findByRole('row', {name: /field\.100:/})).toBeInTheDocument();
+    });
+
     it('highlights typed substrings in filter key suggestions', async () => {
       render(<SearchQueryBuilder {...defaultProps} initialQuery="" />);
       await userEvent.click(getLastInput());

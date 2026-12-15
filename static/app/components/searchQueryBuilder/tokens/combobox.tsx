@@ -200,14 +200,14 @@ function menuIsOpen({
   return openState && totalOptions > hiddenOptions.size;
 }
 
-function useHiddenItems({
+function useComboboxItems<T extends SelectOptionOrSectionWithKey<string>>({
   items,
   filterValue,
   maxOptions,
   shouldFilterResults,
 }: {
   filterValue: string;
-  items: Array<SelectOptionOrSectionWithKey<string>>;
+  items: T[];
   maxOptions?: number;
   shouldFilterResults?: boolean;
 }) {
@@ -221,12 +221,33 @@ function useHiddenItems({
     return hidden;
   }, [filterValue, items, maxOptions, shouldFilterResults]);
 
+  // React Stately builds a node for every item passed to the combobox.
+  // Keep hidden keys for the size-limit hint and the full list for selection.
+  const collectionItems = useMemo(() => {
+    if (!hiddenOptions.size) {
+      return items;
+    }
+
+    const visible: T[] = [];
+    for (const item of items) {
+      if ('options' in item) {
+        const options = item.options.filter(option => !hiddenOptions.has(option.key));
+        if (options.length) {
+          visible.push({...item, options});
+        }
+      } else if (!hiddenOptions.has(item.key)) {
+        visible.push(item);
+      }
+    }
+    return visible;
+  }, [items, hiddenOptions]);
+
   const disabledKeys = useMemo(
-    () => [...getDisabledOptions(items), ...hiddenOptions],
-    [hiddenOptions, items]
+    () => getDisabledOptions(collectionItems),
+    [collectionItems]
   );
 
-  return {hiddenOptions, disabledKeys};
+  return {collectionItems, hiddenOptions, disabledKeys};
 }
 
 function OverlayContent<T extends SelectOptionOrSectionWithKey<string>>({
@@ -374,7 +395,7 @@ export function SearchQueryBuilderCombobox<
   const askSeerButtonRef = useRef<HTMLButtonElement>(null);
   const preventOverflowOptions = useMemo(() => ({boundary: document.body}), []);
 
-  const {hiddenOptions, disabledKeys} = useHiddenItems({
+  const {collectionItems, hiddenOptions, disabledKeys} = useComboboxItems({
     items,
     filterValue,
     maxOptions,
@@ -396,7 +417,7 @@ export function SearchQueryBuilderCombobox<
   );
 
   const comboBoxProps: Partial<AriaComboBoxProps<T>> = {
-    items,
+    items: collectionItems,
     autoFocus,
     inputValue: filterValue,
     value: null,
