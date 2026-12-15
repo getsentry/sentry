@@ -393,9 +393,10 @@ def get_url_from_span(span: Span) -> str:
 
     data = span.get("data") or {}
 
-    # The most modern version is to provide URL information in the span
-    # data
-    url_data = data.get("url")
+    # Prefer the older "url" to "url.full" because if both are present, "url" is the one sent by the
+    # SDK, whereas "url.full" is reconstructed by Relay. Newer SDKs send "url.full" directly and
+    # "url" is left unset.
+    url_data = data.get(ATTRIBUTE_NAMES.URL) or data.get(ATTRIBUTE_NAMES.URL_FULL)
 
     if type(url_data) is dict:
         # Some transactions mysteriously provide the URL as a dict that looks
@@ -410,7 +411,7 @@ def get_url_from_span(span: Span) -> str:
         # format going forward. Otherwise, if `http.query` is absent, `url`
         # contains the query.
         url = url_data
-        query_data = data.get("http.query")
+        query_data = data.get(ATTRIBUTE_NAMES.URL_QUERY) or data.get(ATTRIBUTE_NAMES.HTTP_QUERY)
         if type(query_data) is str and len(query_data) > 0:
             # Only append the query string if the URL doesn't already contain one
             if "?" not in url:
