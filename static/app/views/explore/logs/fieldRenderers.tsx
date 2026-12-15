@@ -690,6 +690,15 @@ function TimeStampRenderer(props: LogFieldRendererProps) {
   return <TimestampRenderer {...props} />;
 }
 
+/**
+ * Renderers are called as plain functions, so one that uses hooks has to return an
+ * element. Otherwise its hooks belong to the calling component, where the React
+ * Compiler reuses the previous result even after their state has changed.
+ */
+function renderCodePath(props: LogFieldRendererProps) {
+  return <CodePathRenderer {...props} />;
+}
+
 export const LogAttributesRendererMap: Record<
   OurLogFieldKey,
   (props: LogFieldRendererProps) => React.ReactNode
@@ -700,7 +709,7 @@ export const LogAttributesRendererMap: Record<
   [OurLogKnownFieldKey.MESSAGE]: LogBodyRenderer,
   [OurLogKnownFieldKey.TRACE_ID]: TraceIDRenderer,
   [OurLogKnownFieldKey.SPAN_ID]: SpanIDRenderer,
-  [OurLogKnownFieldKey.CODE_FILE_PATH]: CodePathRenderer,
+  [OurLogKnownFieldKey.CODE_FILE_PATH]: renderCodePath,
   [OurLogKnownFieldKey.RELEASE]: ReleaseRenderer,
   [OurLogKnownFieldKey.TEMPLATE]: LogTemplateRenderer,
   [OurLogKnownFieldKey.PROJECT]: ProjectRenderer,
