@@ -36,7 +36,7 @@ from sentry.models.organizationmember import OrganizationMember
 from sentry.models.project import Project
 from sentry.net.http import connection_from_url
 from sentry.organizations.services.organization.model import RpcOrganization
-from sentry.seer.agent.client_models import SeerRunState
+from sentry.seer.agent.client_models import AgentDiff, SeerRunState
 from sentry.seer.agent.model_selection import ModelSelection
 from sentry.seer.autofix.utils import bulk_read_preferences_from_sentry_db
 from sentry.seer.models import SeerApiError, SeerUnavailableError
@@ -175,6 +175,11 @@ class AgentReposRequest(TypedDict):
     organization_id: int
 
 
+class AgentDiffRequest(TypedDict):
+    run_id: int
+    organization_id: int
+
+
 def make_agent_state_request(
     body: AgentStateRequest,
     connection_pool: HTTPConnectionPool | None = None,
@@ -210,6 +215,19 @@ def make_agent_repos_request(
         connection_pool or agent_connection_pool,
         "/v1/automation/explorer/repos",
         body=orjson.dumps(body, option=orjson.OPT_NON_STR_KEYS),
+        viewer_context=viewer_context,
+    )
+
+
+def make_agent_diff_request(
+    body: AgentDiffRequest,
+    connection_pool: HTTPConnectionPool | None = None,
+    viewer_context: SeerViewerContext | None = None,
+) -> BaseHTTPResponse:
+    return make_signed_seer_api_request(
+        connection_pool or agent_connection_pool,
+        "/v1/automation/explorer/diff",
+        body=orjson.dumps(body),
         viewer_context=viewer_context,
     )
 
@@ -519,6 +537,18 @@ def fetch_run_status(
         raise ValueError(f"No session found for run_id {run_id}")
 
     return SeerRunState(**session)
+
+
+def fetch_unpushed_diff(
+    run_id: int, organization_id: int, viewer_context: SeerViewerContext | None = None
+) -> AgentDiff:
+    response = make_agent_diff_request(
+        AgentDiffRequest(run_id=run_id, organization_id=organization_id),
+        viewer_context=viewer_context,
+    )
+    if response.status >= 400:
+        raise SeerApiError("Seer request failed", response.status)
+    return AgentDiff(**response.json())
 
 
 def fetch_run_statuses(

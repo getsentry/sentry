@@ -661,6 +661,25 @@ class SeerSlackRendererAgentTest(TestCase):
         assert isinstance(blocks[0], MarkdownBlock)
         assert "Found a spike in 500 errors from the auth service." in blocks[0].text
 
+    def test_render_agent_response_shows_unpushed_diffs(self) -> None:
+        diff = "diff --git a/app.tsx b/app.tsx\n--- a/app.tsx\n+++ b/app.tsx\n@@ -0,0 +1 @@\n+<New />\n"
+        data = self._create_agent_response(summary="Fixed it.").copy(
+            update={"unpushed_diffs": [diff, *[diff + "+line\n" * 2000] * 5]}
+        )
+        blocks = SeerSlackRenderer._render_agent_response(data, link_decorator(data))["blocks"]
+
+        heading, first, second, *_, footer = [block.to_dict() for block in blocks[1:]]
+        assert heading["text"]["text"] == "*Unpushed changes*"
+        assert first["elements"] == [
+            {
+                "type": "rich_text_preformatted",
+                "language": "diff",
+                "elements": [{"type": "text", "text": diff.rstrip()}],
+            }
+        ]
+        assert len(second["elements"][0]["elements"][0]["text"]) == 3000
+        assert footer["text"]["text"] == "_1 more file changed_"
+
     def test_render_agent_response_with_missing_scope_footer(self) -> None:
         data = SeerAgentResponse(
             run_id=MOCK_RUN_ID,

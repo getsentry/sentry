@@ -18,6 +18,7 @@ from slack_sdk.models.blocks import (
     RichTextBlock,
     RichTextElementParts,
     RichTextListElement,
+    RichTextPreformattedElement,
     RichTextQuoteElement,
     RichTextSectionElement,
     SectionBlock,
@@ -58,6 +59,14 @@ if TYPE_CHECKING:
     from sentry.models.group import Group
 
 
+class DiffElement(RichTextPreformattedElement):
+    language = "diff"
+
+    @property
+    def attributes(self) -> set[str]:  # type: ignore[override]
+        return super().attributes | {"language"}
+
+
 class AutofixStageConfig(TypedDict):
     heading: str
     label: str
@@ -69,6 +78,7 @@ SEER_AUTO_RELOAD_MODAL_FRAGMENT = "open-seer-auto-reload-modal"
 
 MAX_STEPS = 10
 MAX_CHANGES = 5
+MAX_DIFF_LENGTH = 3000
 MAX_PRS = 3
 
 HANDOFF_TARGET_LABELS: dict[CodingAgentProviderType, str] = {
@@ -529,6 +539,7 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         from sentry.seer.endpoints.utils import get_seer_run
 
         blocks: list[Block] = [MarkdownBlock(text=data.summary)]
+        blocks.extend(cls._render_unpushed_diffs(data.unpushed_diffs))
         if data.repo_pr_states:
             pr_status = "\n".join(cls._render_agent_pr_state(pr) for pr in data.repo_pr_states)
             blocks.append(ContextBlock(elements=[MarkdownTextObject(text=pr_status)]))
@@ -562,6 +573,20 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             )
 
         return SlackRenderable(blocks=blocks, text="Seer Agent has finished")
+
+    @classmethod
+    def _render_unpushed_diffs(cls, diffs: list[str]) -> list[Block]:
+        if not diffs:
+            return []
+        blocks: list[Block] = [cls._render_section("*Unpushed changes*")]
+        for diff in diffs[:MAX_CHANGES]:
+            text = RichTextElementParts.Text(text=truncatechars(diff.rstrip("\n"), MAX_DIFF_LENGTH))
+            blocks.append(RichTextBlock(elements=[DiffElement(elements=[text])]))
+        hidden = len(diffs) - MAX_CHANGES
+        if hidden > 0:
+            files = "file" if hidden == 1 else "files"
+            blocks.append(cls._render_section(f"_{hidden} more {files} changed_"))
+        return blocks
 
     @staticmethod
     def _render_agent_pr_state(pr: RepoPRState) -> str:

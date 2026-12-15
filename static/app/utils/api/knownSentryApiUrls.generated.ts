@@ -396,6 +396,7 @@ export type KnownSentryApiUrls =
   | '/organizations/$organizationIdOrSlug/seer/credit-check/'
   | '/organizations/$organizationIdOrSlug/seer/explorer-chat/'
   | '/organizations/$organizationIdOrSlug/seer/explorer-chat/$runId/'
+  | '/organizations/$organizationIdOrSlug/seer/explorer-chat/$runId/diff/'
   | '/organizations/$organizationIdOrSlug/seer/explorer-update/$runId/'
   | '/organizations/$organizationIdOrSlug/seer/monitoring-connections/'
   | '/organizations/$organizationIdOrSlug/seer/monitoring-identities/$identityId/token/'

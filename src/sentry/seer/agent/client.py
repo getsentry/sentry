@@ -27,7 +27,7 @@ from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.notebooks.access import has_notebooks_access
-from sentry.seer.agent.client_models import SeerRunState
+from sentry.seer.agent.client_models import AgentDiff, SeerRunState
 from sentry.seer.agent.client_utils import (
     AgentChatRequest,
     AgentReposRequest,
@@ -39,6 +39,7 @@ from sentry.seer.agent.client_utils import (
     collect_user_org_context,
     enqueue_seer_run,
     fetch_run_status,
+    fetch_unpushed_diff,
     make_agent_chat_request,
     make_agent_repos_request,
     make_agent_update_request,
@@ -993,6 +994,9 @@ class SeerAgentClient:
         if run_state_id is None:
             return None
         return self.get_run(run_state_id)
+
+    def get_unpushed_diff(self, run_id: int) -> AgentDiff:
+        return fetch_unpushed_diff(run_id, self.organization.id, viewer_context=self.viewer_context)
 
     def get_repos(self, run_id: int) -> BaseHTTPResponse:
         body = AgentReposRequest(

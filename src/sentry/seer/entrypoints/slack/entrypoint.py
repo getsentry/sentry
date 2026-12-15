@@ -25,10 +25,12 @@ from sentry.notifications.platform.templates.seer import (
 from sentry.notifications.utils.actions import BlockKitMessageAction
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.seer.agent.client_models import (
+    AgentTurn,
     PendingUserInput,
     RepoPRState,
     SeerRunState,
 )
+from sentry.seer.agent.client_utils import fetch_unpushed_diff
 from sentry.seer.autofix.single_run import single_run_stopping_point
 from sentry.seer.autofix.utils import AutofixStoppingPoint, CodingAgentProviderType
 from sentry.seer.credits import OUT_OF_CREDITS, SeerCreditDenialReason, get_run_denial_reason
@@ -63,6 +65,8 @@ from sentry.utils.cache import cache
 from sentry.utils.locking import UnableToAcquireLock
 
 logger = logging.getLogger(__name__)
+
+SANDBOX_WRITE_CALLS = {"bash", "edit_file", "write_file"}
 
 AUTOFIX_RUN_FAILED_MESSAGE = (
     "Seer ran into a problem and couldn't finish working on this issue. "
@@ -851,6 +855,20 @@ def _get_repo_pr_states(state: SeerRunState) -> list[RepoPRState]:
     return [state.repo_pr_states[repo] for repo in sorted(state.repo_pr_states)]
 
 
+def _get_unpushed_diffs(*, turn: AgentTurn, run_id: int, organization_id: int) -> list[str]:
+    if not any(call.name in SANDBOX_WRITE_CALLS for call in turn.get_code_mode_calls()):
+        return []
+    try:
+        diff = fetch_unpushed_diff(run_id, organization_id)
+    except Exception:
+        logger.exception(
+            "seer.entrypoint.slack.agent_update.unpushed_diff_failed",
+            extra={"organization_id": organization_id, "run_id": run_id},
+        )
+        return []
+    return [file_patch.diff for file_patch in diff.file_patches]
+
+
 def _is_pr_out_of_credits(pr: RepoPRState) -> bool:
     return pr.pr_creation_status == "error" and pr.pr_creation_error_code == OUT_OF_CREDITS
 
@@ -936,6 +954,7 @@ def _next_agent_reply(
             "I sent you a message."
         )
         repo_pr_states: list[RepoPRState] = []
+        unpushed_diffs: list[str] = []
     elif state.failure_reason == OUT_OF_CREDITS:
         # Replace Seer's plain-text notice with the out-of-credits notification.
         key = _out_of_credits_key(state)
@@ -955,12 +974,16 @@ def _next_agent_reply(
             return None
         summary = turn.answer.message.content or ""
         repo_pr_states = _get_repo_pr_states(state)
+        unpushed_diffs = _get_unpushed_diffs(
+            turn=turn, run_id=state.run_id, organization_id=organization_id
+        )
 
     return key, SeerAgentResponse(
         run_id=state.run_id,
         organization_id=organization_id,
         summary=summary,
         repo_pr_states=repo_pr_states,
+        unpushed_diffs=unpushed_diffs,
         missing_scope_settings_url=_get_missing_scope_settings_url(
             integration_id=integration_id,
             organization_id=organization_id,

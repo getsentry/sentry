@@ -309,6 +309,7 @@ class SeerAgentResponse(NotificationData):
     summary: str
     missing_scope_settings_url: str | None = None
     repo_pr_states: list[RepoPRState] = Field(default_factory=list)
+    unpushed_diffs: list[str] = Field(default_factory=list)
     source: NotificationSource = NotificationSource.SEER_AGENT_RESPONSE
 
 

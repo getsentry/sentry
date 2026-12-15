@@ -53,11 +53,15 @@ from sentry.notifications.platform.types import (
 )
 from sentry.notifications.utils.actions import BlockKitMessageAction
 from sentry.seer.agent.client_models import (
+    AgentDiff,
+    AgentFilePatch,
+    FilePatch,
     MemoryBlock,
     Message,
     PendingUserInput,
     RepoPRState,
     SeerRunState,
+    ToolResult,
 )
 from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
 from sentry.seer.autofix.utils import AutofixStoppingPoint, CodingAgentProviderType
@@ -102,7 +106,11 @@ from sentry.seer.entrypoints.slack.messaging import (
 )
 from sentry.seer.entrypoints.slack.types import SlackThreadDetails
 from sentry.seer.entrypoints.types import SeerEntrypointKey
-from sentry.seer.models import SeerAutomationHandoffConfiguration, SeerProjectPreference
+from sentry.seer.models import (
+    SeerApiError,
+    SeerAutomationHandoffConfiguration,
+    SeerProjectPreference,
+)
 from sentry.seer.models.run import SeerRunType
 from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.shared_integrations.exceptions import (
@@ -1215,6 +1223,28 @@ def _agent_state(
     )
 
 
+def _sandbox_state(summary: str) -> SeerRunState:
+    state = _agent_state(summary)
+    call = {"id": 1, "kind": "lib", "name": "bash", "params": {}}
+    state.blocks.insert(
+        1,
+        MemoryBlock(
+            id="b1a",
+            message=Message(role="tool_use"),
+            timestamp="2024-01-01T00:00:00Z",
+            tool_results=[
+                ToolResult(
+                    tool_call_id="c1",
+                    tool_call_function="execute",
+                    content="",
+                    structuredContent={"calls": [call]},
+                )
+            ],
+        ),
+    )
+    return state
+
+
 class SlackAgentEntrypointTest(TestCase):
     def setUp(self) -> None:
         self.slack_user_id = "UXXXXXXXXX2"
@@ -1674,6 +1704,45 @@ class SlackAgentEntrypointTest(TestCase):
         assert answer.summary == "I tried to open a PR."
         assert answer.repo_pr_states == [pr]
         assert isinstance(notice, SeerAgentOutOfCredits)
+
+    @patch("sentry.seer.entrypoints.slack.entrypoint.fetch_unpushed_diff")
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    def test_on_agent_update_shows_unpushed_diffs(
+        self, mock_send: MagicMock, mock_fetch: MagicMock
+    ) -> None:
+        mock_fetch.return_value = AgentDiff(
+            file_patches=[
+                AgentFilePatch(
+                    repo_name="acme/web",
+                    patch=FilePatch(path="app.py", type="M", added=1, removed=2),
+                    diff="the diff",
+                )
+            ]
+        )
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+        SlackAgentEntrypoint.on_agent_update(
+            cache_payload=cache_payload, run_id=12345, state=_sandbox_state("I fixed it.")
+        )
+
+        mock_fetch.assert_called_once_with(12345, self.organization.id)
+        assert mock_send.call_args.kwargs["data"].unpushed_diffs == ["the diff"]
+
+    @patch(
+        "sentry.seer.entrypoints.slack.entrypoint.fetch_unpushed_diff",
+        side_effect=SeerApiError("Seer request failed", 500),
+    )
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    def test_on_agent_update_replies_when_reading_the_changes_fails(
+        self, mock_send: MagicMock, mock_fetch: MagicMock
+    ) -> None:
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+        SlackAgentEntrypoint.on_agent_update(
+            cache_payload=cache_payload, run_id=12345, state=_sandbox_state("I fixed it.")
+        )
+
+        data = mock_send.call_args.kwargs["data"]
+        assert data.summary == "I fixed it."
+        assert data.unpushed_diffs == []
 
     @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
     def test_on_agent_update_prs_out_of_credits_share_one_notice(

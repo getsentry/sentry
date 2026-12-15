@@ -117,6 +117,14 @@ class AgentFilePatch(BaseModel):
         extra = "ignore"
 
 
+class AgentDiff(BaseModel):
+    file_patches: list[AgentFilePatch] = Field(default_factory=list)
+    expired: bool = False
+
+    class Config:
+        extra = "ignore"
+
+
 class RepoPRState(BaseModel):
     """PR state for a single repository."""
 
