@@ -21,6 +21,7 @@ from django.db import router, transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 from pydantic import BaseModel, root_validator, validator
+from rest_framework.exceptions import PermissionDenied
 
 from sentry import features, search
 from sentry.api.client import client
@@ -40,8 +41,12 @@ from sentry.cadence.api import (
     set_schedule,
 )
 from sentry.constants import ObjectStatus
+from sentry.investigations.services.actor_access import resolve_investigation_service_account
+from sentry.investigations.services.workflow_client import start_workflow_run
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.notebooks.models import Notebook
+from sentry.notebooks.services.notebooks import create_manual_notebook
 from sentry.seer.models.workflow import (
     SeerSkill,
     SeerWorkflowConfig,
@@ -77,7 +82,6 @@ from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.utils import metrics
 from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
-from sentry.workflow_engine.generated_schema_types import SeerInvestigationActionData
 from sentry.workflow_engine.models import (
     Action,
     DataConditionGroup,
@@ -292,23 +296,91 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         settings = SeerWorkflow.action_settings_bulk([config]).get(config.id)
         (execution,) = run.create_executions([SeerWorkflowExecutionExtras()])
         execution = run.start_execution(execution.id)
-        transaction.on_commit(
-            partial(_start_investigation, run, execution, uuid4(), settings),
-            using=router.db_for_write(SeerWorkflowRunExecution),
-        )
+        match settings or None:
+            case {"prompt": str(prompt)}:
+                start = partial(_start_prompt, run, execution, uuid4(), prompt)
+            case {"skill": SeerSkill.AGENTIC_TRIAGE} | None:
+                start = partial(_start_autofix_workflow, run, execution, uuid4())
+            case _:
+                run.complete_execution(
+                    execution.id,
+                    error=WorkflowRunError(
+                        code="dispatch_failed", message="Unsupported scheduled automation action."
+                    ),
+                )
+                return
+        transaction.on_commit(start, using=router.db_for_write(SeerWorkflowRunExecution))
 
 
-def _start_investigation(
+def _start_prompt(
     run: SeerWorkflowRunLifecycle,
     execution: SeerWorkflowRunExecution,
     request_id: UUID,
-    settings: SeerInvestigationActionData | None,
+    prompt: str,
 ) -> None:
-    """Ask Seer to start the workflow and link its notebook as the execution's output.
+    try:
+        workflow_run = run.get_run()
+        config = workflow_run.workflow_config
+        snapshot = SeerWorkflowRunExtras.parse_obj(workflow_run.extras).snapshot
+        if config is None or config.service_account_id is None:
+            raise PermissionDenied
+        # An empty notebook scope means all projects, never an empty selection.
+        if not snapshot.filters.all_projects and not snapshot.project_ids:
+            raise PermissionDenied
+        project_ids = [] if snapshot.filters.all_projects else list(snapshot.project_ids)
+        viewer = resolve_investigation_service_account(
+            organization=workflow_run.organization,
+            account_id=config.service_account_id,
+            project_ids=project_ids,
+        )
+        with transaction.atomic(using=router.db_for_write(Notebook)):
+            notebook = create_manual_notebook(
+                organization=workflow_run.organization,
+                creator={
+                    "created_by_id": None,
+                    "created_by_service_account_id": config.service_account_id,
+                    "created_by_org_auth_token_id": None,
+                },
+                title=config.backing_workflow.name
+                if config.backing_workflow
+                else "Scheduled investigation",
+                project_ids=project_ids,
+                filters={},
+            )
+            SeerWorkflowOutputLink.objects.create(execution=execution, notebook=notebook)
 
-    The finished workflow run finds the execution through that link. The execution fails if
-    the request is refused or the run has no notebook.
-    """
+        with viewer_context_scope(viewer):
+            response = start_workflow_run(
+                {
+                    "workflow": "automation_prompt",
+                    "requestId": str(request_id),
+                    "input": {"prompt": prompt},
+                },
+                notebook_id=notebook.id,
+            )
+        if response.status_code != 200:
+            raise RuntimeError("Seer could not start the automation prompt.")
+    except PermissionDenied:
+        run.complete_execution(
+            execution.id,
+            error=WorkflowRunError(
+                code="project_access_denied",
+                message="The service account cannot investigate the selected projects.",
+            ),
+        )
+    except Exception:
+        logger.exception("scheduled_automation.prompt.failed", extra={"execution_id": execution.id})
+        run.complete_execution(
+            execution.id,
+            error=WorkflowRunError(
+                code="dispatch_failed", message="Could not start the automation prompt."
+            ),
+        )
+
+
+def _start_autofix_workflow(
+    run: SeerWorkflowRunLifecycle, execution: SeerWorkflowRunExecution, request_id: UUID
+) -> None:
     log_extra: dict[str, Any] = {
         "organization_id": run.organization_id,
         "run_id": run.run_id,
@@ -319,13 +391,14 @@ def _start_investigation(
         # The workflow runs as the automation's service account, which also owns the workflow run.
         workflow_run = run.get_run()
         config = workflow_run.workflow_config
+        snapshot = SeerWorkflowRunExtras.parse_obj(workflow_run.extras).snapshot
         service_account = (
             resolve_service_account(config.service_account_id, run.organization_id)
             if config is not None and config.service_account_id is not None
             else None
         )
         if service_account is None:
-            logger.warning("scheduled_automation.investigation.no_service_account", extra=log_extra)
+            logger.warning("scheduled_automation.autofix.no_service_account", extra=log_extra)
             run.complete_execution(
                 execution.id,
                 error=WorkflowRunError(
@@ -336,7 +409,6 @@ def _start_investigation(
             return
 
         principal, credential = service_account
-        snapshot = SeerWorkflowRunExtras.parse_obj(workflow_run.extras).snapshot
         access = from_service_account_auth(credential, run.organization_id)
         if not isinstance(
             access, ServiceAccountAccess
@@ -350,32 +422,24 @@ def _start_investigation(
             )
             return
 
-        match settings or None:
-            case {"prompt": prompt}:
-                workflow = "automation_prompt"
-                inputs: dict[str, Any] | None = {"prompt": prompt}
-            case {"skill": SeerSkill.AGENTIC_TRIAGE} | None:
-                workflow = "autofix"
-                projects = list(
-                    Project.objects.filter(
-                        organization_id=run.organization_id,
-                        status=ObjectStatus.ACTIVE,
-                        id__in=snapshot.project_ids,
-                    ).order_by("id")
-                )
-                inputs = top_issue_by_volume(run.organization_id, projects)
-                if inputs is None:
-                    logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
-                    run.complete_execution(
-                        execution.id,
-                        error=WorkflowRunError(
-                            code="no_issue",
-                            message="Cancelled - No unresolved issue had events in the last 6 hours.",
-                        ),
-                    )
-                    return
-            case _:
-                raise ValueError("Unsupported scheduled automation action")
+        projects = list(
+            Project.objects.filter(
+                organization_id=run.organization_id,
+                status=ObjectStatus.ACTIVE,
+                id__in=snapshot.project_ids,
+            ).order_by("id")
+        )
+        inputs = top_issue_by_volume(run.organization_id, projects)
+        if inputs is None:
+            logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
+            run.complete_execution(
+                execution.id,
+                error=WorkflowRunError(
+                    code="no_issue",
+                    message="Cancelled - No unresolved issue had events in the last 6 hours.",
+                ),
+            )
+            return
 
         # A cron run has no viewer context, and the request to Seer needs one to be signed.
         viewer_context = ViewerContext(
@@ -386,14 +450,14 @@ def _start_investigation(
             # TODO: make this request in an outbox handler after notebook/output commit, using a util rather than api client
             response = client.post(
                 path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
-                data={"workflow": workflow, "requestId": str(request_id), "input": inputs},
+                data={"workflow": "autofix", "requestId": str(request_id), "input": inputs},
                 user=principal,
                 auth=credential,
             )
         log_extra["workflow_run_id"] = response.data.get("id")
         notebook_id = response.data.get("notebookId")
         if notebook_id is None:
-            logger.warning("scheduled_automation.investigation.no_notebook", extra=log_extra)
+            logger.warning("scheduled_automation.autofix.no_notebook", extra=log_extra)
             run.complete_execution(
                 execution.id,
                 error=WorkflowRunError(
@@ -405,11 +469,11 @@ def _start_investigation(
             execution_id=execution.id, notebook_id=int(notebook_id)
         )
         logger.info(
-            "scheduled_automation.investigation.started",
+            "scheduled_automation.autofix.started",
             extra={**log_extra, "notebook_id": notebook_id},
         )
     except Exception:
-        logger.exception("scheduled_automation.investigation.failed", extra=log_extra)
+        logger.exception("scheduled_automation.autofix.failed", extra=log_extra)
         run.complete_execution(
             execution.id,
             error=WorkflowRunError(

@@ -1,7 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
-from uuid import uuid4
 
 from django.db import connections, router
 from django.test import override_settings
@@ -35,6 +34,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import (
+    AllProjects,
     AutomationDefinition,
     ConfigUpdate,
     SeerServiceAccountGrant,
@@ -1728,23 +1728,21 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         with self.workflow.update_config() as update:
             update.set_enabled(True)
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
+    @with_feature("organizations:investigations")
+    @patch("sentry.seer.workflows.scheduled.start_workflow_run")
     def test_manual_run_uses_the_saved_prompt(self, post: MagicMock) -> None:
         prompt = "Summarize the latest release."
         with self.workflow.update_config() as update:
             update.set_action_settings({"prompt": prompt})
+            update.set_scope(AllProjects())
         with outbox_runner():
             account = self.create_service_account(
-                organization=self.organization, project_ids=[self.project.id]
+                organization=self.organization,
+                all_projects=True,
+                scope_list=["org:read", "seer:write"],
             )
         self.config.update(service_account_id=account.id)
-        notebook = self.create_notebook(organization=self.organization)
-        # Mock seer response
-        post.return_value.data = {
-            "id": str(uuid4()),
-            "notebook": True,
-            "notebookId": str(notebook.id),
-        }
+        post.return_value = Response({"notebook": True})
 
         with self.captureOnCommitCallbacks(execute=True):
             response = self.get_success_response(
@@ -1757,12 +1755,15 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         # The run stays running until the workflow's terminal checkpoint completes it.
         assert run.status == SeerWorkflowRunStatus.RUNNING
         assert run.extras["snapshot"]["inputs"] == {"source": "manual", "user_id": self.user.id}
-        # The workflow starts as the automation's service account, not the caller.
         post.assert_called_once()
-        assert post.call_args.kwargs["data"]["workflow"] == "automation_prompt"
-        assert post.call_args.kwargs["data"]["input"] == {"prompt": prompt}
-        assert post.call_args.kwargs["user"].service_account_id == account.id
-        assert post.call_args.kwargs["auth"].entity_id == account.id
+        data = post.call_args.args[0]
+        assert data["workflow"] == "automation_prompt"
+        assert data["input"] == {"prompt": prompt}
+        notebook = run.executions.get().output_links.get().notebook
+        assert notebook is not None
+        assert post.call_args.kwargs["notebook_id"] == notebook.id
+        assert notebook.created_by_service_account_id == account.id
+        assert not notebook.projects.exists()
 
     def test_disabled_config_returns_400(self) -> None:
         with self.workflow.update_config() as update:

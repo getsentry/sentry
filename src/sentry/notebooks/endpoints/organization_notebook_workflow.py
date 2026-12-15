@@ -72,7 +72,8 @@ class WorkflowDestination(StrictCamelSnakeValidator[None]):
     project_ids = serializers.ListField(
         child=serializers.IntegerField(min_value=1),
         default=list,
-        help_text="Projects represented by the workflow evidence. An empty list means all projects.",
+        allow_null=True,
+        help_text="Null inherits the destination's projects. An empty list means all projects.",
     )
 
 
@@ -96,7 +97,11 @@ def _authorized_destination(
         if destination is None:
             raise ResourceDoesNotExist
     require_notebook_writer(request, destination)
-    require_project_access(request, values["project_ids"])
+    if values["project_ids"] is None:
+        if destination is None:
+            raise serializers.ValidationError("Inheriting project scope requires a notebook.")
+    else:
+        require_project_access(request, values["project_ids"])
     return destination
 
 
@@ -225,6 +230,11 @@ class OrganizationNotebookWorkflowEndpoint(OrganizationNotebooksBaseEndpoint):
                 "notebookId", OpenApiTypes.INT, description="Existing destination for a preflight."
             ),
             OpenApiParameter(
+                "inheritProjectScope",
+                OpenApiTypes.INT,
+                description="Use the destination's projects.",
+            ),
+            OpenApiParameter(
                 "projectId",
                 OpenApiTypes.INT,
                 many=True,
@@ -248,17 +258,24 @@ class OrganizationNotebookWorkflowEndpoint(OrganizationNotebooksBaseEndpoint):
         """Retrieve the caller's block widgets and the current notebook content revision."""
         if request.query_params.get("preflight") == "1":
             params = request.query_params
+            inherit = params.get("inheritProjectScope") == "1"
+            if inherit and "projectId" in params:
+                raise serializers.ValidationError("Cannot override inherited projects.")
             values = _validate_payload(
                 WorkflowDestination,
                 {
-                    "projectIds": params.getlist("projectId"),
+                    "projectIds": None if inherit else params.getlist("projectId"),
                     **({"notebookId": params["notebookId"]} if "notebookId" in params else {}),
                 },
             )
             destination = _authorized_destination(request, organization, values)
             try:
-                evidence = _validate_project_ids(organization.id, values["project_ids"])
-                if destination is not None:
+                evidence = (
+                    None
+                    if inherit
+                    else _validate_project_ids(organization.id, values["project_ids"])
+                )
+                if destination is not None and evidence is not None:
                     validate_evidence_scope(
                         list(destination.projects.values_list("id", flat=True)), evidence
                     )

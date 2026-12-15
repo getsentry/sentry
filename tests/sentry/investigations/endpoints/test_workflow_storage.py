@@ -976,6 +976,26 @@ class WorkflowStorageTest(APITestCase):
         assert report["phase"] == "workflow"
         assert not report["awaitingHypotheses"]
 
+    def test_workflow_inherits_existing_notebook_and_rejects_redirected_retry(self) -> None:
+        notebook = self.create_notebook(organization=self.organization, created_by=self.user)
+        self.create_notebook_project(notebook, self.project)
+        self.payload["destination"] = {"notebookId": str(notebook.id), "projectIds": None}
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        notebook.refresh_from_db()
+        assert notebook.workflow_evidence_project_ids() == [self.project.id]
+        assert WorkflowRun.objects.get(uuid=self.run_id).checkpoint["notebook_id"] == notebook.id
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 200
+        )
+        other = self.create_notebook(organization=self.organization)
+        self.payload["destination"]["notebookId"] = str(other.id)
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 409
+        )
+
     def test_service_account_owns_its_run_and_notebook(self) -> None:
         account = self.create_service_account(
             organization=self.organization, scope_list=["org:read"], all_projects=True

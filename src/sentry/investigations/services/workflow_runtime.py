@@ -409,7 +409,11 @@ def create_run(
                 run.checkpoint = {**checkpoint, "notebook_id": notebook.id}
                 run.save(update_fields=["checkpoint"])
             save_nodes(run, nodes)
-        elif any(
+        elif (
+            destination
+            and destination.get("notebookId") is not None
+            and str(destination["notebookId"]) != str(run.checkpoint.get("notebook_id"))
+        ) or any(
             run.checkpoint[key] != checkpoint[key]
             for key in ("workflow_id", "input", "max_attempts", "execution_identity")
         ):
