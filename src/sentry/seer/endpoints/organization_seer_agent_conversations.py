@@ -102,7 +102,11 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
             idempotency_key = request.headers.get("Idempotency-Key")
             if not idempotency_key:
                 return Response({"detail": "The Idempotency-Key header is required."}, status=400)
-            body = access_rules.authorize_create(self, data) if conversation_id is None else data
+            body = (
+                access_rules.validate_create_request(self, data)
+                if conversation_id is None
+                else data
+            )
 
         query = request.GET.dict()
 

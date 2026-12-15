@@ -22,7 +22,7 @@ class BaseAgentAccessRules:
         if not allowed:
             raise PermissionDenied(detail)
 
-    def authorize_create(
+    def validate_create_request(
         self, endpoint: OrganizationEndpoint, body: dict[str, Any]
     ) -> dict[str, Any]:
         # Rollout flags gate new conversations so existing runs can finish.
@@ -45,10 +45,10 @@ class ChatAccessRules(BaseAgentAccessRules):
 class AssistedQueryAccessRules(BaseAgentAccessRules):
     create_feature = "organizations:use-harness-v2-for-assisted-query"
 
-    def authorize_create(
+    def validate_create_request(
         self, endpoint: OrganizationEndpoint, body: dict[str, Any]
     ) -> dict[str, Any]:
-        body = super().authorize_create(endpoint, body)
+        body = super().validate_create_request(endpoint, body)
         parameters = body.get("parameters")
         if not isinstance(parameters, dict):
             raise ValidationError("Expected Assisted Query parameters.")
