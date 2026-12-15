@@ -73,16 +73,21 @@ class GetActivityThreadTextTest(TestCase):
         )
 
     def test_resolved_in_pull_request(self, mock_uuid: mock.MagicMock) -> None:
+        repo = self.create_repo(
+            name="acme/repo", provider="integrations:github", url="https://github.com/acme/repo"
+        )
+        pull_request = self.create_pull_request(
+            repository_id=repo.id, organization_id=self.organization.id, key="1"
+        )
         assert (
-            self.text(
-                ActivityType.SET_RESOLVED_IN_PULL_REQUEST,
-                {"pull_request": {"externalUrl": "https://github.com/acme/repo/pull/1"}},
-            )
+            self.text(ActivityType.SET_RESOLVED_IN_PULL_REQUEST, {"pull_request": pull_request.id})
             == "admin@localhost made a <https://github.com/acme/repo/pull/1| pull request> that "
             f"will resolve {self.issue}"
         )
+
+    def test_resolved_in_missing_pull_request(self, mock_uuid: mock.MagicMock) -> None:
         assert (
-            self.text(ActivityType.SET_RESOLVED_IN_PULL_REQUEST)
+            self.text(ActivityType.SET_RESOLVED_IN_PULL_REQUEST, {"pull_request": 0})
             == f"admin@localhost made a pull request that will resolve {self.issue}"
         )
 
@@ -149,3 +154,17 @@ class GetActivityThreadTextTest(TestCase):
             group=self.group, project=self.project, type=ActivityType.SET_RESOLVED.value, data={}
         )
         assert get_activity_thread_text(activity) == f"Sentry marked {self.issue} as resolved"
+
+    def test_escapes_user_text(self, mock_uuid: mock.MagicMock) -> None:
+        user = self.create_user(name="<!channel> <https://example.com|Click> & co")
+        activity = Activity(
+            group=self.group,
+            project=self.project,
+            type=ActivityType.ASSIGNED.value,
+            user_id=user.id,
+            data={"assignee": user.id},
+        )
+        assert get_activity_thread_text(activity) == (
+            "&lt;!channel&gt; &lt;https://example.com|Click&gt; &amp; co assigned "
+            f"{self.issue} to themselves"
+        )

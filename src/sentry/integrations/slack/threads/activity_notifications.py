@@ -6,7 +6,10 @@ from typing import Any
 import meteorjson as orjson
 from sentry_relay.processing import parse_release
 
+from sentry.integrations.slack.utils.escape import escape_slack_text
 from sentry.models.activity import Activity
+from sentry.models.pullrequest import PullRequest
+from sentry.models.repository import Repository
 from sentry.notifications.platform.templates.activity.base import get_assignee_str
 from sentry.types.activity import ActivityType
 from sentry.users.services.user.service import user_service
@@ -212,19 +215,33 @@ def _describe_external_issue(activity: Activity) -> tuple[str, Mapping[str, Any]
     else:
         base_template = "{author} linked " + base_template
 
-    return base_template, {"provider": provider, "ticket": ticket_number, "link": link}
+    return base_template, {
+        "provider": escape_slack_text(provider),
+        "ticket": escape_slack_text(ticket_number),
+        "link": link,
+    }
 
 
 def _describe_assigned(activity: Activity) -> tuple[str, Mapping[str, Any]]:
     assert activity.group is not None
     return (
         "{author} assigned {an issue} to {assignee}",
-        {"assignee": get_assignee_str(activity, activity.group.organization)},
+        {"assignee": escape_slack_text(get_assignee_str(activity, activity.group.organization))},
     )
 
 
+def _get_pull_request_url(activity: Activity) -> str | None:
+    try:
+        pull_request = PullRequest.objects.get(
+            id=activity.data.get("pull_request"), organization_id=activity.project.organization_id
+        )
+        return pull_request.get_external_url()
+    except (PullRequest.DoesNotExist, Repository.DoesNotExist):
+        return None
+
+
 def _describe_resolved_in_pull_request(activity: Activity) -> tuple[str, Mapping[str, Any]]:
-    pull_request_url = activity.data.get("pull_request", {}).get("externalUrl", "")
+    pull_request_url = _get_pull_request_url(activity)
     if pull_request_url:
         return (
             "{author} made a <{pull_request_url}| pull request> that will resolve {an issue}",
@@ -234,7 +251,9 @@ def _describe_resolved_in_pull_request(activity: Activity) -> tuple[str, Mapping
 
 
 def _parse_version(activity: Activity) -> str:
-    return parse_release(activity.data.get("version", ""), json_loads=orjson.loads)["description"]
+    return escape_slack_text(
+        parse_release(activity.data.get("version", ""), json_loads=orjson.loads)["description"]
+    )
 
 
 def _describe_resolved_in_release(activity: Activity) -> tuple[str, Mapping[str, Any]]:
@@ -314,5 +333,9 @@ def get_activity_thread_text(activity: Activity) -> str | None:
         )
         issue = f"<{url}|{group.qualified_short_id}>"
     return template.format(
-        **{"author": (user.name or user.email) if user else "Sentry", "an issue": issue, **params}
+        **{
+            "author": escape_slack_text(user.name or user.email) if user else "Sentry",
+            "an issue": issue,
+            **params,
+        }
     )
