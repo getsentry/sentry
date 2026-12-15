@@ -137,7 +137,7 @@ jobs:
 
       - name: Prepare release
         if: steps.preflight.outputs.version != ''
-        uses: getsentry/craft@b2a6fa4904f37b46f34b82330e0f3bf02a40f681 # 3.13.0
+        uses: getsentry/craft@55be80b84ffba8188a7bd3aea165c5805d3e1c81 # 3.19.0
         env:
           GITHUB_TOKEN: ${{ steps.token.outputs.token }}
         with:
