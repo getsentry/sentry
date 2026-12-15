@@ -395,25 +395,23 @@ export function InviteMissingMembersModal({
         />
       </Body>
       <Footer>
-        <Flex justify="end" align="center" gap="md" flex="1">
-          <Button
-            size="sm"
-            onClick={() => {
-              closeModal();
-            }}
-          >
-            {t('Cancel')}
-          </Button>
-          <form.SubmitButton
-            size="sm"
-            aria-label={t('Send Invites')}
-            analyticsEventName="Github Invite Modal: Invite"
-            analyticsEventKey="github_invite_modal.invite"
-            analyticsParams={{invited_all: selectedAll, invited_count: selectedCount}}
-          >
-            {inviteButtonLabel()}
-          </form.SubmitButton>
-        </Flex>
+        <Button
+          size="sm"
+          onClick={() => {
+            closeModal();
+          }}
+        >
+          {t('Cancel')}
+        </Button>
+        <form.SubmitButton
+          size="sm"
+          aria-label={t('Send Invites')}
+          analyticsEventName="Github Invite Modal: Invite"
+          analyticsEventKey="github_invite_modal.invite"
+          analyticsParams={{invited_all: selectedAll, invited_count: selectedCount}}
+        >
+          {inviteButtonLabel()}
+        </form.SubmitButton>
       </Footer>
     </Fragment>
   );
