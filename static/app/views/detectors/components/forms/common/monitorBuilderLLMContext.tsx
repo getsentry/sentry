@@ -1,7 +1,3 @@
-import {useContext} from 'react';
-
-import {FormContext} from 'sentry/components/forms/formContext';
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
 import type {DetectorBaseValues} from 'sentry/views/detectors/components/forms/detectorForm';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
@@ -65,33 +61,4 @@ export function getMonitorBuilderValues({
     ...(environment === undefined ? {} : {environment}),
     ...(query === undefined ? {} : {query}),
   };
-}
-
-/**
- * {@link MonitorBuilderNode} for forms still using the legacy `FormModel`.
- * Must render beneath the form's `FormContext`.
- *
- * Remove once all detector forms have migrated to the new form system.
- */
-export function MonitorBuilderNodeDeprecated({detector}: {detector: Detector}) {
-  const {form} = useContext(FormContext);
-
-  const candidates = {
-    name: useFormField<string>('name'),
-    owner: useFormField<string>('owner'),
-    projectId: useFormField<string>('projectId'),
-    environment: useFormField<string>('environment'),
-    description: useFormField<string>('description'),
-    query: useFormField<string>('query'),
-    workflowIds: useFormField<string[]>('workflowIds'),
-  };
-
-  // `FormModel.getValue` returns '' for a field the form does not define — see
-  // the XXX in components/forms/model.tsx — so an unfiltered list would report
-  // an empty `query` on a cron edit, which has no query at all.
-  const unsavedValues = Object.fromEntries(
-    Object.entries(candidates).filter(([field]) => form?.fields.has(field))
-  );
-
-  return <MonitorBuilderNode detector={detector} unsavedValues={unsavedValues} />;
 }
