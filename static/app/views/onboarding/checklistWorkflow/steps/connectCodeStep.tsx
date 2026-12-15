@@ -209,7 +209,7 @@ function RepoList({
       count: repos.length,
       getScrollElement: () => scrollRef.current,
       estimateSize: () => ESTIMATED_REPO_ROW_HEIGHT,
-      getItemKey: index => repos[index]!.identifier,
+      getItemKey: index => repos[index]?.identifier ?? index,
       // A row touching the top of the scroll box gets its border clipped. Rows
       // already carry their spacing below, so only the top needs an inset.
       paddingStart: REPO_LIST_INSET,
@@ -225,7 +225,10 @@ function RepoList({
     >
       <Stack role="list" style={{paddingTop, paddingBottom}}>
         {virtualItems.map(virtualItem => {
-          const repo = repos[virtualItem.index]!;
+          const repo = repos[virtualItem.index];
+          if (!repo) {
+            return null;
+          }
           return (
             <Stack
               key={virtualItem.key}
