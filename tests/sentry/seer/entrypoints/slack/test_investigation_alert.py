@@ -3,6 +3,8 @@ from unittest.mock import patch
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.workflow_runtime import update_checkpoint
 from sentry.notifications.models.notificationthread import NotificationThread
+from sentry.seer.entrypoints.slack.investigation import announce_investigation
+from sentry.seer.entrypoints.slack.investigation_alert import send_alert_replies
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import cell_silo_test
@@ -217,3 +219,61 @@ class InvestigationAlertTest(TestCase):
         thread.refresh_from_db()
         assert "participants_sent" not in thread.provider_data
         assert thread.provider_data["next_steps_sent"] is True
+
+
+@cell_silo_test
+@with_feature("organizations:investigations-first-class-slack")
+class InvestigationAlertNextStepTest(TestCase):
+    def setUp(self) -> None:
+        self.investigation = self.create_notebook(organization=self.organization, title="404s")
+        self.workflow_run = self.create_workflow_run(organization=self.organization, user=self.user)
+        integration = self.create_integration(
+            organization=self.organization,
+            external_id="TXXXXXXXXX",
+            provider="slack_staging",
+            metadata={"access_token": "xoxb-xxxxxxxxx-xxxxxxxxxx-xxxxxxxxxxxx"},
+        )
+        self.post = self.enterContext(
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS})
+        )
+        announce_investigation(
+            investigation=self.investigation,
+            headline="404s",
+            summary="Checkout returns 404s",
+            workflow_run_id=str(self.workflow_run.uuid),
+            integration_id=integration.id,
+            channel_id=CHANNEL_ID,
+        )
+
+    def send_next_step(self, suggestion: dict[str, object]) -> str:
+        self.create_workflow_node_run(
+            self.workflow_run,
+            "notebook/next_steps",
+            {
+                "output": {
+                    "suggestions": [suggestion],
+                    "alertText": "Connect Datadog to identify the caller of the 404s",
+                }
+            },
+        )
+        send_alert_replies(investigation=self.investigation, run=self.workflow_run)
+        _, reply = self.post.call_args_list
+        return reply.kwargs["text"]
+
+    def test_connect_telemetry_step_links_to_the_provider_integration(self) -> None:
+        text = self.send_next_step(
+            {
+                "title": "Connect Datadog",
+                "action": {"kind": "connect_telemetry", "provider": "datadog"},
+            }
+        )
+
+        url = self.organization.absolute_url(
+            f"/settings/{self.organization.slug}/integrations/datadog/"
+        )
+        assert text == f"*Next steps:* <{url}|Connect Datadog to identify the caller of the 404s>"
+
+    def test_text_step_is_not_linked(self) -> None:
+        text = self.send_next_step({"title": "Connect Datadog"})
+
+        assert text == "*Next steps:* Connect Datadog to identify the caller of the 404s"
