@@ -1,5 +1,5 @@
 import type {CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams} from 'echarts';
-import {BucketFixture} from 'sentry-fixture/bucket';
+import {AnomalyDetectionBucketFixture} from 'sentry-fixture/anomalyDetectionBucket';
 import {ThemeFixture} from 'sentry-fixture/theme';
 
 import {Anomalies, type Bucket} from './anomalies';
@@ -9,7 +9,11 @@ const HOUR_MS = 60 * 60_000;
 const config = {name: 'anomalies', dataType: 'number' as const, interval: HOUR_MS};
 
 function bucket(hour: number, isAnomaly = false): Bucket {
-  return BucketFixture({timestamp: hour * HOUR_MS, isAnomaly, yhatUpper: hour + 10});
+  return AnomalyDetectionBucketFixture({
+    timestamp: hour * HOUR_MS,
+    isAnomaly,
+    yhatUpper: hour + 10,
+  });
 }
 
 describe('Anomalies', () => {
@@ -92,7 +96,7 @@ describe('Anomalies', () => {
   it('draws the upper bound as Seer returns it, without smoothing', () => {
     const FIVE_MINUTES = 5 * 60_000;
     const buckets = Array.from({length: 13}, (_, index) =>
-      BucketFixture({
+      AnomalyDetectionBucketFixture({
         timestamp: index * FIVE_MINUTES,
         yhatUpper: index % 2 === 0 ? 10 : 20,
       })
