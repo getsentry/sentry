@@ -50,6 +50,11 @@ const ongoingOpenPeriod = GroupOpenPeriodFixture({
   ],
 });
 
+const latestEvaluationChartData = {
+  ...eventsChartData,
+  latestEvaluation: {timestampMs: 1650571290000, value: 9},
+};
+
 const eventsChartDataWithOpenPeriod = {
   ...eventsChartData,
   openPeriods: [ongoingOpenPeriod],
@@ -244,6 +249,29 @@ describe('makeMetricDetectorCharts', () => {
 
     expect(standardChart.getOption(percentChangeChartData).series).not.toEqual(
       expect.arrayContaining([percentChangeThreshold])
+    );
+  });
+
+  it('draws the latest evaluation as the last point in the higher resolution chart and not in the standard chart', () => {
+    const standardChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
+
+    const higherResolutionChart = findChart(
+      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
+    );
+
+    const seriesEndingAtLatestEvaluation = expect.objectContaining({
+      data: [
+        [1650571260000, 3],
+        [1650571290000, 9],
+      ],
+    });
+
+    expect(higherResolutionChart.getOption(latestEvaluationChartData).series).toEqual(
+      expect.arrayContaining([seriesEndingAtLatestEvaluation])
+    );
+
+    expect(standardChart.getOption(latestEvaluationChartData).series).not.toEqual(
+      expect.arrayContaining([seriesEndingAtLatestEvaluation])
     );
   });
 

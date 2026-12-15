@@ -40,9 +40,15 @@ import type {MetricDetectorChartData} from './metricDetectorChartOptions';
 
 const OPEN_PERIOD_MARKER_Y_AXIS_INDEX = 1;
 
+interface LatestEvaluation {
+  timestampMs: number;
+  value: number;
+}
+
 interface HigherResolutionMetricDetectorChartData extends MetricDetectorChartData {
   anomalyThresholds?: AnomalyThresholdDataPoint[];
   comparisonTimeseriesData?: Series[];
+  latestEvaluation?: LatestEvaluation;
 }
 
 export interface HigherResolutionMetricDetectorChartOption {
@@ -137,6 +143,29 @@ function getTimestampMs(point: SeriesDataUnit | undefined): number | undefined {
   return point === undefined ? undefined : new Date(point.name).getTime();
 }
 
+function appendLatestEvaluation(
+  seriesList: Series[],
+  latestEvaluation: LatestEvaluation | undefined
+): Series[] {
+  const lastTimestampMs = getTimestampMs(seriesList[0]?.data.at(-1));
+
+  if (
+    !latestEvaluation ||
+    lastTimestampMs === undefined ||
+    latestEvaluation.timestampMs <= lastTimestampMs
+  ) {
+    return seriesList;
+  }
+
+  return seriesList.map(series => ({
+    ...series,
+    data: [
+      ...series.data,
+      {name: latestEvaluation.timestampMs, value: latestEvaluation.value},
+    ],
+  }));
+}
+
 function getNewestOpenPeriodMarkerStartMs(
   openPeriods: GroupOpenPeriod[]
 ): number | undefined {
@@ -171,6 +200,7 @@ export function getHigherResolutionMetricDetectorChartOption(
     openPeriods = [],
     comparisonTimeseriesData = [],
     anomalyThresholds = [],
+    latestEvaluation,
   }: HigherResolutionMetricDetectorChartData,
   theme: Theme
 ): HigherResolutionMetricDetectorChartOption {
@@ -189,13 +219,18 @@ export function getHigherResolutionMetricDetectorChartOption(
     snubaQuery.timeWindow
   );
 
-  const series: AreaChartSeries[] = timeseriesDataAtBucketEnd.map(s => s);
+  const timeseriesDataWithLatestEvaluation = appendLatestEvaluation(
+    timeseriesDataAtBucketEnd,
+    latestEvaluation
+  );
+
+  const series: AreaChartSeries[] = timeseriesDataWithLatestEvaluation.map(s => s);
   const colors = theme.chart.getColorPalette(0);
   // Ensure series data appears below incident/mark lines
   series[0]!.z = 1;
   series[0]!.color = colors[0];
 
-  const dataArr = timeseriesDataAtBucketEnd[0]!.data;
+  const dataArr = timeseriesDataWithLatestEvaluation[0]!.data;
 
   let maxSeriesValue = Number.NEGATIVE_INFINITY;
   let minSeriesValue = Number.POSITIVE_INFINITY;

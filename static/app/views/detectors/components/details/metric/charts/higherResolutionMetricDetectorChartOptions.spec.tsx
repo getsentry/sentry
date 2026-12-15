@@ -198,6 +198,41 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
     ]);
   });
 
+  it('draws the latest evaluation as the last point when it is later than the data', () => {
+    const latestEvaluationMs = firstBucketStartMs + intervalMs * 2 + 30_000;
+
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {
+        detector,
+        timeseriesData,
+        latestEvaluation: {timestampMs: latestEvaluationMs, value: 25},
+      },
+      theme
+    );
+
+    expect(chartOption.series[0]!.data).toEqual([
+      {name: firstBucketStartMs + intervalMs, value: 3},
+      {name: firstBucketStartMs + intervalMs * 2, value: 5},
+      {name: latestEvaluationMs, value: 25},
+    ]);
+  });
+
+  it('leaves out a latest evaluation that is not later than the last data point', () => {
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {
+        detector,
+        timeseriesData,
+        latestEvaluation: {timestampMs: firstBucketStartMs + intervalMs * 2, value: 25},
+      },
+      theme
+    );
+
+    expect(chartOption.series[0]!.data).toEqual([
+      {name: firstBucketStartMs + intervalMs, value: 3},
+      {name: firstBucketStartMs + intervalMs * 2, value: 5},
+    ]);
+  });
+
   it('draws threshold lines and bands for static detectors', () => {
     const chartOption = getHigherResolutionMetricDetectorChartOption(
       {detector, timeseriesData},
@@ -226,6 +261,22 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
     );
 
     expect(chartOption.yAxis.max).toBe(20);
+  });
+
+  it('makes room on the y-axis for a latest evaluation above the highest threshold', () => {
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {
+        detector,
+        timeseriesData,
+        latestEvaluation: {
+          timestampMs: firstBucketStartMs + intervalMs * 2 + 30_000,
+          value: 25,
+        },
+      },
+      theme
+    );
+
+    expect(chartOption.yAxis.max).toBeUndefined();
   });
 
   it('draws percent change thresholds against the comparison series at bucket end', () => {
@@ -399,6 +450,47 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
     });
   });
 
+  it('extends the x-axis to an open period that opens just after the latest evaluation', () => {
+    const openedMs = Date.parse('2024-01-01T00:02:30Z');
+
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {
+        detector,
+        timeseriesData,
+        openPeriods: [openPeriodOpenedAfterLastDataPoint],
+        latestEvaluation: {timestampMs: openedMs - 500, value: 25},
+      },
+      theme
+    );
+
+    expect(chartOption.xAxis).toEqual({...INCIDENT_MARKER_X_AXIS_CONFIG, max: openedMs});
+
+    expect(chartOption.series[0]!.data.at(-1)).toEqual({name: openedMs - 500, value: 25});
+  });
+
+  it('ends the x-axis at a latest evaluation that is later than the newest open period', () => {
+    const openedMs = Date.parse('2024-01-01T00:02:30Z');
+
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {
+        detector,
+        timeseriesData,
+        openPeriods: [openPeriodOpenedAfterLastDataPoint],
+        latestEvaluation: {timestampMs: openedMs + 500, value: 25},
+      },
+      theme
+    );
+
+    expect(chartOption.xAxis).toEqual(INCIDENT_MARKER_X_AXIS_CONFIG);
+
+    expect(chartOption.additionalSeries).toContainEqual(
+      expect.objectContaining({
+        id: INCIDENT_MARKER_SERIES_ID,
+        data: [expect.objectContaining({start: openedMs, end: openedMs + 500})],
+      })
+    );
+  });
+
   it('leaves the x-axis alone when an open period closes after the last data point', () => {
     const openPeriodClosedAfterLastDataPoint = GroupOpenPeriodFixture({
       start: '2024-01-01T00:01:00Z',
@@ -420,6 +512,33 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
     );
 
     expect(chartOption.xAxis).toEqual(INCIDENT_MARKER_X_AXIS_CONFIG);
+  });
+
+  it('ends ongoing open periods at the latest evaluation', () => {
+    const latestEvaluationMs = firstBucketStartMs + intervalMs * 2 + 30_000;
+
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {
+        detector,
+        timeseriesData,
+        openPeriods: [ongoingOpenPeriod],
+        latestEvaluation: {timestampMs: latestEvaluationMs, value: 25},
+      },
+      theme
+    );
+
+    expect(chartOption.additionalSeries).toContainEqual(
+      expect.objectContaining({
+        id: INCIDENT_MARKER_SERIES_ID,
+        data: [
+          expect.objectContaining({
+            type: 'open-period-start',
+            isOngoing: true,
+            end: latestEvaluationMs,
+          }),
+        ],
+      })
+    );
   });
 
   it('leaves out open periods that ended before the first data point', () => {
