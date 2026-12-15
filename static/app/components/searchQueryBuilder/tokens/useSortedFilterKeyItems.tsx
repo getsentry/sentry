@@ -7,7 +7,7 @@ import {useSearchQueryBuilderConfig} from 'sentry/components/searchQueryBuilder/
 import type {FieldDefinitionGetter} from 'sentry/components/searchQueryBuilder/types';
 import {stripArrayMembershipOperator} from 'sentry/components/searchSyntax/utils';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
-import type {Tag} from 'sentry/types/group';
+import type {Tag, TagCollection} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
 import {FieldKey, FieldKind} from 'sentry/utils/fields';
 import {useFuzzySearch} from 'sentry/utils/fuzzySearch';
@@ -31,6 +31,10 @@ type FilterKeySearchItem = {
   key?: string;
   value?: string;
 };
+
+const EMPTY_KEY_VALUES: ReadonlySet<string> = new Set();
+const EMPTY_FILTER_KEYS: TagCollection = {};
+const MAX_FILTER_VALUE_SUGGESTIONS = 3;
 
 const FUZZY_SEARCH_OPTIONS: IFuseOptions<FilterKeySearchItem> = {
   keys: [
@@ -111,9 +115,7 @@ function getFilterSearchValues(
   }, []);
 }
 
-// Returns a section of suggested filter values.
-// This will suggest a maximum of 3 options and will display them
-// at the top only if the score is better than any of the keys.
+// Show suggested filter values first only when the top match is a value.
 function getValueSuggestionsFromSearchResult(
   results: Array<FuseResult<FilterKeySearchItem>>
 ) {
@@ -123,8 +125,8 @@ function getValueSuggestionsFromSearchResult(
     .sort((a, b) =>
       a.item.item.key === FieldKey.HAS && b.item.item.key !== FieldKey.HAS ? 1 : -1
     )
-    .map(result => createFilterValueItem(result.item.item.key, result.item.value ?? ''))
-    .slice(0, 3);
+    .slice(0, MAX_FILTER_VALUE_SUGGESTIONS)
+    .map(result => createFilterValueItem(result.item.item.key, result.item.value ?? ''));
 
   const suggestedFiltersSection: KeySectionItem = {
     key: 'suggested-filters',
@@ -143,17 +145,53 @@ function getValueSuggestionsFromSearchResult(
   };
 }
 
+// Preserve fuzzy search order within each group.
+function rankFilterKeyMatches({
+  results,
+  allKeysLookup,
+  prioritizedKeys,
+  asyncOnlyKeys,
+}: {
+  allKeysLookup: TagCollection;
+  asyncOnlyKeys: ReadonlySet<string>;
+  prioritizedKeys: ReadonlySet<string>;
+  results: Array<FuseResult<FilterKeySearchItem>>;
+}): FilterKeySearchItem[] {
+  const prioritized: FilterKeySearchItem[] = [];
+  const staticMatches: FilterKeySearchItem[] = [];
+  const asyncMatches: FilterKeySearchItem[] = [];
+  for (const {item} of results) {
+    const key = item.item.key;
+    if (item.type === 'value' || (item.type === 'key' && !allKeysLookup[key])) {
+      continue;
+    }
+    if (prioritizedKeys.has(key)) {
+      prioritized.push(item);
+    } else if (asyncOnlyKeys.has(key)) {
+      asyncMatches.push(item);
+    } else {
+      staticMatches.push(item);
+    }
+  }
+
+  return [...prioritized, ...staticMatches, ...asyncMatches];
+}
+
 export function useSortedFilterKeyItems({
+  enabled = true,
   inputValue,
   filterValue,
   includeSuggestions,
+  maxOptions,
 }: {
   filterValue: string;
   includeSuggestions: boolean;
   inputValue: string;
-}): {isLoading: boolean; items: SearchKeyItem[]} {
+  maxOptions: number;
+  enabled?: boolean;
+}): {isLoading: boolean; items: SearchKeyItem[]; hiddenTags?: Tag[]} {
   const {
-    filterKeys,
+    filterKeys: staticKeys,
     getFieldDefinition,
     filterKeySections,
     disallowFreeText,
@@ -166,11 +204,11 @@ export function useSortedFilterKeyItems({
   } = useSearchQueryBuilderConfig();
 
   // Async key fetching with debounce when getTagKeys is provided
-  const shouldFetchAsync = !!getTagKeys;
+  const shouldFetchAsync = enabled && !!getTagKeys;
   const [debouncedFilterValue] = useDebouncedValue(filterValue, {
     wait: DEFAULT_DEBOUNCE_DURATION,
   });
-  const {data: asyncKeys, isLoading: isQueryLoading} = useQuery({
+  const {data: fetchedKeys, isLoading: isQueryLoading} = useQuery({
     queryKey: [
       'search-query-builder-tag-keys',
       filterKeyRegistryQueryKey,
@@ -181,15 +219,20 @@ export function useSortedFilterKeyItems({
       return getTagKeys!(typeof searchQuery === 'string' ? searchQuery : '');
     },
     enabled: shouldFetchAsync,
+    subscribed: shouldFetchAsync,
   });
 
   const isLoading = shouldFetchAsync && isQueryLoading;
+  const filterKeys = enabled ? staticKeys : EMPTY_FILTER_KEYS;
+  const asyncKeys = shouldFetchAsync ? fetchedKeys : undefined;
 
-  // Set of Tag.key values from static filterKeys, used consistently for deduplication.
-  const staticKeyValues = useMemo(
-    () => new Set(Object.values(filterKeys).map(k => k.key)),
-    [filterKeys]
-  );
+  // Only async results need to be deduplicated against static keys.
+  const staticKeyValues = useMemo(() => {
+    if (!shouldFetchAsync) {
+      return EMPTY_KEY_VALUES;
+    }
+    return new Set(Object.values(filterKeys).map(k => k.key));
+  }, [filterKeys, shouldFetchAsync]);
 
   const flatKeys = useMemo(() => {
     const keys = Object.values(filterKeys);
@@ -209,7 +252,7 @@ export function useSortedFilterKeyItems({
   // Used to partition results so async-only keys always render below static keys.
   const asyncOnlyKeys = useMemo(() => {
     if (!asyncKeys?.length) {
-      return new Set<string>();
+      return EMPTY_KEY_VALUES;
     }
     return new Set(asyncKeys.filter(k => !staticKeyValues.has(k.key)).map(k => k.key));
   }, [asyncKeys, staticKeyValues]);
@@ -230,7 +273,11 @@ export function useSortedFilterKeyItems({
     return merged;
   }, [filterKeys, asyncKeys, staticKeyValues]);
 
-  const searchableItems = useMemo<FilterKeySearchItem[]>(() => {
+  const searchableItems = useMemo<FilterKeySearchItem[] | null>(() => {
+    if (!enabled) {
+      return null;
+    }
+
     const searchKeyItems: FilterKeySearchItem[] = flatKeys.map(key => {
       const fieldDef = getFieldDefinition(key.key);
 
@@ -254,11 +301,21 @@ export function useSortedFilterKeyItems({
     }
 
     return [...searchKeyItems, ...logicFilterItems];
-  }, [disallowLogicalOperators, flatKeys, getFieldDefinition, includeSuggestions]);
+  }, [
+    disallowLogicalOperators,
+    enabled,
+    flatKeys,
+    getFieldDefinition,
+    includeSuggestions,
+  ]);
 
   const search = useFuzzySearch(searchableItems, FUZZY_SEARCH_OPTIONS);
 
-  const items = useMemo(() => {
+  const results = useMemo(() => {
+    if (!enabled) {
+      return {items: []};
+    }
+
     if (!filterValue || !search) {
       if (!filterKeySections.length) {
         const allItems = flatKeys.map(key =>
@@ -270,62 +327,53 @@ export function useSortedFilterKeyItems({
         const asyncItems = allItems
           .filter(item => asyncOnlyKeys.has(item.value))
           .sort((a, b) => a.textValue.localeCompare(b.textValue));
-        return [...staticItems, ...asyncItems];
+        return {items: [...staticItems, ...asyncItems]};
       }
 
       const filterSectionKeys = [
         ...new Set(filterKeySections.flatMap(section => section.children)),
       ].slice(0, 50);
 
-      return filterSectionKeys
-        .map(key => allKeysLookup[key])
-        .filter(defined)
-        .map(key => createItem(key, getFieldDefinition(key.key)));
+      return {
+        items: filterSectionKeys
+          .map(key => allKeysLookup[key])
+          .filter(defined)
+          .map(key => createItem(key, getFieldDefinition(key.key))),
+      };
     }
 
     const searched = search.search(stripArrayMembershipOperator(filterValue));
 
-    const allKeyItems = searched
-      .map(({item: filterSearchKeyItem}) => filterSearchKeyItem)
-      .filter(
-        filterSearchKeyItem =>
-          (filterSearchKeyItem.type === 'key' &&
-            allKeysLookup[filterSearchKeyItem.item.key]) ||
-          filterSearchKeyItem.type === 'logic'
-      )
-      .map(filterSearchKeyItem => {
-        if (
-          filterSearchKeyItem.type === 'logic' &&
-          (filterSearchKeyItem.key === 'AND' ||
-            filterSearchKeyItem.key === 'OR' ||
-            filterSearchKeyItem.key === '(' ||
-            filterSearchKeyItem.key === ')')
-        ) {
-          return createLogicFilterItem({value: filterSearchKeyItem.key});
-        }
+    // A prioritized match can come from anywhere in the results, even below the cutoff.
+    const matches = rankFilterKeyMatches({
+      results: searched,
+      allKeysLookup,
+      prioritizedKeys,
+      asyncOnlyKeys,
+    });
+    // A manually typed key can still refer to a tag below the menu limit.
+    const hiddenTags = matches
+      .slice(maxOptions)
+      .map(match => allKeysLookup[match.item.key] ?? match.item);
+    const keyItems = matches.slice(0, maxOptions).map(filterSearchKeyItem => {
+      if (
+        filterSearchKeyItem.type === 'logic' &&
+        (filterSearchKeyItem.key === 'AND' ||
+          filterSearchKeyItem.key === 'OR' ||
+          filterSearchKeyItem.key === '(' ||
+          filterSearchKeyItem.key === ')')
+      ) {
+        return createLogicFilterItem({value: filterSearchKeyItem.key});
+      }
 
-        const {key} = filterSearchKeyItem.item;
-        return createItem(
-          allKeysLookup[key]!,
-          getFieldDefinition(key),
-          undefined,
-          filterValue
-        );
-      });
-
-    // Partition into tiers so that prioritized keys always appear above every
-    // other match, and async-only keys always appear below static keys.
-    // Fuzzy score order is preserved within each tier.
-    const prioritizedKeyItems = allKeyItems.filter(item =>
-      prioritizedKeys.has(item.value)
-    );
-    const staticKeyItems = allKeyItems.filter(
-      item => !prioritizedKeys.has(item.value) && !asyncOnlyKeys.has(item.value)
-    );
-    const asyncKeyItems = allKeyItems.filter(
-      item => !prioritizedKeys.has(item.value) && asyncOnlyKeys.has(item.value)
-    );
-    const keyItems = [...prioritizedKeyItems, ...staticKeyItems, ...asyncKeyItems];
+      const {key} = filterSearchKeyItem.item;
+      return createItem(
+        allKeysLookup[key]!,
+        getFieldDefinition(key),
+        undefined,
+        filterValue
+      );
+    });
 
     if (includeSuggestions) {
       const rawSearchSection: KeySectionItem = {
@@ -407,21 +455,29 @@ export function useSortedFilterKeyItems({
       const {shouldShowAtTop, suggestedFiltersSection} =
         getValueSuggestionsFromSearchResult(searched);
 
-      return [
-        ...(shouldShowMatchKeySuggestions ? [matchKeySuggestionsSection] : []),
-        ...(shouldShowAtTop && suggestedFiltersSection ? [suggestedFiltersSection] : []),
-        ...(shouldReplaceRawSearch ? [rawSearchReplacements] : []),
-        ...(shouldIncludeRawSearch ? [rawSearchSection] : []),
-        keyItemsSection,
-        ...(!shouldShowAtTop && suggestedFiltersSection ? [suggestedFiltersSection] : []),
-      ];
+      return {
+        hiddenTags,
+        items: [
+          ...(shouldShowMatchKeySuggestions ? [matchKeySuggestionsSection] : []),
+          ...(shouldShowAtTop && suggestedFiltersSection
+            ? [suggestedFiltersSection]
+            : []),
+          ...(shouldReplaceRawSearch ? [rawSearchReplacements] : []),
+          ...(shouldIncludeRawSearch ? [rawSearchSection] : []),
+          keyItemsSection,
+          ...(!shouldShowAtTop && suggestedFiltersSection
+            ? [suggestedFiltersSection]
+            : []),
+        ],
+      };
     }
 
-    return keyItems;
+    return {items: keyItems, hiddenTags};
   }, [
     allKeysLookup,
     asyncOnlyKeys,
     disallowFreeText,
+    enabled,
     filterKeySections,
     filterValue,
     flatKeys,
@@ -429,10 +485,11 @@ export function useSortedFilterKeyItems({
     includeSuggestions,
     inputValue,
     matchKeySuggestions,
+    maxOptions,
     prioritizedKeys,
     replaceRawSearchKeys,
     search,
   ]);
 
-  return {items, isLoading};
+  return {...results, isLoading};
 }
