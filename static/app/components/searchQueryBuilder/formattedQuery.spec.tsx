@@ -361,9 +361,7 @@ describe('FormattedQuery', () => {
       });
 
     try {
-      render(
-        <FormattedQuery {...defaultProps} query="browser.name:[foo/bar,baz/qux]" />
-      );
+      render(<FormattedQuery {...defaultProps} query="browser.name:[foo/bar,baz/qux]" />);
 
       const values = screen.getAllByText('\u2026');
       expect(values).toHaveLength(2);
@@ -376,4 +374,3 @@ describe('FormattedQuery', () => {
     }
   });
 });
-
