@@ -17,7 +17,11 @@ function run(actions: ChecklistAction[], state = INITIAL_CHECKLIST_STATE) {
 const completed = run([
   {type: 'select-repo', repo: web},
   {type: 'select-platform', platform: 'javascript-react'},
-  {type: 'submit-products', products: [ProductSolution.ERROR_MONITORING]},
+  {
+    type: 'submit-products',
+    products: [ProductSolution.ERROR_MONITORING],
+    dataCollection: {userInfo: false},
+  },
 ]);
 
 describe('checklistReducer', () => {
@@ -28,6 +32,7 @@ describe('checklistReducer', () => {
         repo: web,
         platform: 'javascript-react',
         products: [ProductSolution.ERROR_MONITORING],
+        dataCollection: {userInfo: false},
       },
     });
   });
@@ -36,7 +41,7 @@ describe('checklistReducer', () => {
     const state = run([{type: 'select-repo', repo: null}]);
     expect(state).toEqual({
       step: 'framework',
-      selections: {repo: null, platform: null, products: null},
+      selections: {repo: null, platform: null, products: null, dataCollection: null},
     });
     expect(run([{type: 'back'}], state).step).toBe('connect-code');
   });
@@ -65,15 +70,17 @@ describe('checklistReducer', () => {
       repo: api,
       platform: null,
       products: null,
+      dataCollection: null,
     });
     expect(run([{type: 'select-repo', repo: null}], completed).selections).toEqual({
       repo: null,
       platform: null,
       products: null,
+      dataCollection: null,
     });
     expect(
       run([{type: 'select-platform', platform: 'python'}], completed).selections
-    ).toEqual({repo: web, platform: 'python', products: null});
+    ).toEqual({repo: web, platform: 'python', products: null, dataCollection: null});
   });
 
   it('does not go back past the first step', () => {

@@ -238,6 +238,12 @@ describe('OnboardingChecklistWorkflow', () => {
     await userEvent.click(
       within(productsStep).getByRole('checkbox', {name: /^Session Replay/})
     );
+    // A JavaScript SDK, so it offers its `dataCollection` option.
+    const userInfo = within(productsStep).getByRole('checkbox', {
+      name: /^Send user info/,
+    });
+    expect(userInfo).toBeChecked();
+    await userEvent.click(userInfo);
     await userEvent.click(within(productsStep).getByRole('button', {name: 'Submit'}));
     expect(taskStates(currentStage())).toEqual(['Done', 'Done', 'In progress']);
     // The chosen features replace "Choose features", without the unticked one.
@@ -247,6 +253,7 @@ describe('OnboardingChecklistWorkflow', () => {
 
     // Install, for the project and products picked along the way.
     const installStep = currentStep('Set up Sentry');
+    expect(within(installStep).getByText(/"userInfo": false/)).toBeInTheDocument();
     expect(
       within(installStep).getByText(
         'Would use backend and set its platform to javascript-react.'
@@ -470,13 +477,18 @@ describe('OnboardingChecklistWorkflow', () => {
     ).toBeInTheDocument();
     await userEvent.type(
       within(frameworkStep).getByRole('searchbox', {name: 'Filter frameworks'}),
-      'React'
+      'Django'
     );
     expect(
-      within(allFrameworks).queryByRole('button', {name: 'Django'})
+      within(allFrameworks).queryByRole('button', {name: 'React'})
     ).not.toBeInTheDocument();
-    await userEvent.click(within(allFrameworks).getByRole('button', {name: 'React'}));
-    expect(currentStep('Choose features')).toBeInTheDocument();
+    await userEvent.click(within(allFrameworks).getByRole('button', {name: 'Django'}));
+    // The Python SDK has no `dataCollection` option.
+    expect(
+      within(currentStep('Choose features')).queryByRole('checkbox', {
+        name: /^Send user info/,
+      })
+    ).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Back'}));
     await userEvent.click(screen.getByRole('button', {name: 'Back'}));

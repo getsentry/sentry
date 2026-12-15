@@ -1,11 +1,13 @@
-import {useState} from 'react';
+import {useId, useState} from 'react';
 
 import {Button} from '@sentry/scraps/button';
+import {Checkbox} from '@sentry/scraps/checkbox';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
 
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
+import {isJavaScriptPlatform} from 'sentry/components/onboarding/gettingStartedDoc/utils';
 import {t} from 'sentry/locale';
 import {useChecklistSelections} from 'sentry/views/onboarding/checklistWorkflow/checklistContext';
 import {useChecklistData} from 'sentry/views/onboarding/checklistWorkflow/checklistDataContext';
@@ -23,6 +25,12 @@ export function ProductsStep() {
   const [checked, setChecked] = useState<ChecklistProduct[]>(
     () => selections.products ?? availableProducts
   );
+  // The SDK sends user info unless told not to, so the box starts ticked.
+  const [userInfo, setUserInfo] = useState(
+    () => selections.dataCollection?.userInfo ?? true
+  );
+  const hasDataCollection = isJavaScriptPlatform(selections.platform);
+  const userInfoHelpId = useId();
 
   if (availableProducts.length === 0) {
     return (
@@ -47,7 +55,8 @@ export function ProductsStep() {
                 product =>
                   product === ProductSolution.ERROR_MONITORING ||
                   checked.includes(product)
-              )
+              ),
+              hasDataCollection ? {userInfo} : null
             )
           }
         >
@@ -97,6 +106,23 @@ export function ProductsStep() {
           );
         })}
       </Grid>
+      {hasDataCollection ? (
+        <Flex as="label" gap="md" align="start">
+          <Checkbox
+            checked={userInfo}
+            onChange={event => setUserInfo(event.target.checked)}
+            aria-describedby={userInfoHelpId}
+          />
+          <Stack gap="xs">
+            <Text bold>{t('Send user info')}</Text>
+            <Text id={userInfoHelpId} variant="muted">
+              {t(
+                'IP address, user ID and similar, so you can see who each issue affects.'
+              )}
+            </Text>
+          </Stack>
+        </Flex>
+      ) : null}
     </ChecklistStep>
   );
 }

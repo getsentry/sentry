@@ -1,3 +1,5 @@
+import {Fragment} from 'react';
+
 import {Text} from '@sentry/scraps/text';
 
 import {
@@ -60,6 +62,13 @@ export function InstallStep() {
 
       <Text bold>{t('Products')}</Text>
       <Dump value={selections.products ?? []} />
+
+      {selections.dataCollection ? (
+        <Fragment>
+          <Text bold>{t('Data collection')}</Text>
+          <Dump value={selections.dataCollection} />
+        </Fragment>
+      ) : null}
 
       <Text bold>{t('Agent prompt')}</Text>
       <Text monospace>

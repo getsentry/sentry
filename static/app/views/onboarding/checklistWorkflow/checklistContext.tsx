@@ -34,7 +34,18 @@ const STAGE_OF_STEP: Record<ChecklistStepId, ChecklistStageId> = {
  * code. The current step tells the two apart. The provider is the repo's
  * integration's, so it is not stored apart.
  */
+/**
+ * The SDK's `dataCollection` option. Only JavaScript SDKs have it.
+ */
+export interface ChecklistDataCollection {
+  userInfo: boolean;
+}
+
 interface ChecklistSelections {
+  /**
+   * Null until the features are submitted, and for SDKs without the option.
+   */
+  dataCollection: ChecklistDataCollection | null;
   platform: PlatformKey | null;
   products: ChecklistProduct[] | null;
   repo: RepoSelection | null;
@@ -48,12 +59,16 @@ export interface ChecklistState {
 export type ChecklistAction =
   | {repo: RepoSelection | null; type: 'select-repo'}
   | {platform: PlatformKey; type: 'select-platform'}
-  | {products: ChecklistProduct[]; type: 'submit-products'}
+  | {
+      dataCollection: ChecklistDataCollection | null;
+      products: ChecklistProduct[];
+      type: 'submit-products';
+    }
   | {type: 'back'};
 
 export const INITIAL_CHECKLIST_STATE: ChecklistState = {
   step: 'connect-code',
-  selections: {repo: null, platform: null, products: null},
+  selections: {repo: null, platform: null, products: null, dataCollection: null},
 };
 
 function isSameRepo(a: RepoSelection | null, b: RepoSelection | null) {
@@ -82,7 +97,13 @@ export function checklistReducer(
         step: 'framework',
         selections: isSameRepo(action.repo, selections.repo)
           ? selections
-          : {...selections, repo: action.repo, platform: null, products: null},
+          : {
+              ...selections,
+              repo: action.repo,
+              platform: null,
+              products: null,
+              dataCollection: null,
+            },
       };
     case 'select-platform':
       return {
@@ -90,10 +111,22 @@ export function checklistReducer(
         selections:
           action.platform === selections.platform
             ? selections
-            : {...selections, platform: action.platform, products: null},
+            : {
+                ...selections,
+                platform: action.platform,
+                products: null,
+                dataCollection: null,
+              },
       };
     case 'submit-products':
-      return {step: 'install', selections: {...selections, products: action.products}};
+      return {
+        step: 'install',
+        selections: {
+          ...selections,
+          products: action.products,
+          dataCollection: action.dataCollection,
+        },
+      };
     case 'back':
       return {...state, step: previousStep(state.step)};
     default:
@@ -116,7 +149,10 @@ interface ChecklistSelectionsContextValue {
   selectPlatform: (platform: PlatformKey) => void;
   selectRepo: (repo: RepoSelection | null) => void;
   selections: ChecklistSelections;
-  submitProducts: (products: ChecklistProduct[]) => void;
+  submitProducts: (
+    products: ChecklistProduct[],
+    dataCollection: ChecklistDataCollection | null
+  ) => void;
 }
 
 const ChecklistStepContext = createContext<ChecklistStepContextValue | null>(null);
@@ -152,7 +188,8 @@ export function ChecklistProvider({
     selections: state.selections,
     selectRepo: repo => dispatch({type: 'select-repo', repo}),
     selectPlatform: platform => dispatch({type: 'select-platform', platform}),
-    submitProducts: products => dispatch({type: 'submit-products', products}),
+    submitProducts: (products, dataCollection) =>
+      dispatch({type: 'submit-products', products, dataCollection}),
   };
 
   return (
