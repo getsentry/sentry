@@ -288,6 +288,17 @@ _METRICS_DEFAULT_TARGET_PER_SECOND = 0.05
 _METRICS_TARGET_PER_SECOND = {
     "viewer_context.observation": 0.4,
     "sentry.billing.service.method.called": 0.1,
+    # The highest-volume forwarded statsd names, emitted on thousands of pods each.
+    "sentry.options.store.get": 0.01,
+    "sentry.getsentry.function_cache.get": 0.01,
+    "sentry.flagpole.option_retrieval_and_parsing": 0.01,
+    "sentry.killswitches.run": 0.01,
+    "sentry.billing.platform.retention.route": 0.01,
+    "sentry.models.environment.get_or_create": 0.01,
+    "sentry.models.release.get_or_create": 0.01,
+    "sentry.models.releaseenvironment.get_or_create": 0.01,
+    "sentry.models.releaseprojectenvironment.get_or_create": 0.01,
+    "sentry.nodestore": 0.01,
     "processing_errors.sourcemap_configuration.event_with_errors": 5.0,
     "processing_errors.low_value_span_configuration.event_with_errors": 5.0,
     "auth.deprecated_scope_translation.applied": 5.0,
