@@ -1,9 +1,16 @@
+import {MetricDetectorFixture} from 'sentry-fixture/detectors';
 import {MemberFixture} from 'sentry-fixture/member';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {OrganizationStore} from 'sentry/stores/organizationStore';
@@ -62,6 +69,43 @@ describe('NewMetricDetectorForm', () => {
       body: [project],
     });
     MockApiClient.addMockResponse({url: '/organizations/org-slug/user-teams/', body: []});
+  });
+
+  it('validates the high threshold only for detection types that use it', async () => {
+    const url = `/organizations/${organization.slug}/projects/${project.id}/detectors/`;
+    const createDetector = MockApiClient.addMockResponse({
+      url,
+      method: 'POST',
+      body: MetricDetectorFixture(),
+    });
+
+    render(
+      <DetectorFormProvider detectorType="metric_issue">
+        <NewMetricDetectorForm />
+      </DetectorFormProvider>,
+      {organization}
+    );
+
+    const createButton = await screen.findByRole('button', {name: 'Create Monitor'});
+    await userEvent.click(createButton);
+
+    const highThreshold = screen.getByRole('spinbutton', {name: 'High threshold'});
+    expect(await screen.findByText('Enter a high threshold')).toBeInTheDocument();
+    expect(highThreshold).toHaveFocus();
+    expect(createDetector).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('radio', {name: 'Dynamic'}));
+    await userEvent.click(createButton);
+
+    await waitFor(() =>
+      expect(createDetector).toHaveBeenCalledWith(
+        url,
+        expect.objectContaining({
+          data: expect.objectContaining({config: {detectionType: 'dynamic'}}),
+        })
+      )
+    );
+    expect(await screen.findByText('Monitor created')).toBeInTheDocument();
   });
 
   it.isKnownFlake(

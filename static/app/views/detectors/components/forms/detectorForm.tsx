@@ -36,6 +36,7 @@ export interface DetectorBaseValues {
   owner: string;
   projectId: string;
   workflowIds: string[];
+  environment?: string;
   query?: string;
 }
 
@@ -162,7 +163,8 @@ export function useNewDetectorForm<T extends DetectorBaseValues>({
   const organization = useOrganization();
   const navigate = useNavigate();
   const {projects} = useProjects();
-  const [{project: urlProjectIds}] = useQueryStates(pageFilterParsers);
+  const [{project: urlProjectIds, environment: urlEnvironments}] =
+    useQueryStates(pageFilterParsers);
   const {initialValues: draft, onChange} = useDetectorDraft(draftSchema);
   const {mutateAsync: createDetector} = useCreateDetector();
 
@@ -190,6 +192,12 @@ export function useNewDetectorForm<T extends DetectorBaseValues>({
     ),
     projectId,
   };
+  if ('environment' in defaultValues) {
+    initialValues.environment =
+      draft?.environment ??
+      (defaultValues.projectId ? defaultValues.environment : urlEnvironments[0]) ??
+      '';
+  }
 
   function trackInvalid() {
     trackAnalytics('monitor.created', {
