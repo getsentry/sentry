@@ -69,10 +69,6 @@ _REQUIRED_FEATURE_BY_DATA_TYPE: Mapping[DataType, str] = {
 # Feature an organization needs before a filter can use a condition type, and the name the
 # error message gives the condition.
 _REQUIRED_FEATURE_BY_CONDITION_TYPE: Mapping[ConditionType, tuple[str, str]] = {
-    ConditionType.ENVIRONMENT: (
-        "organizations:inbound-filters-environment-condition",
-        "environment",
-    ),
     ConditionType.BROWSER_NAME: ("organizations:inbound-filters-browser-condition", "browser"),
     ConditionType.BROWSER_VERSION: ("organizations:inbound-filters-browser-condition", "browser"),
 }
