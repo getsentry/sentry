@@ -1,4 +1,4 @@
-import {useEffect} from 'react';
+import {useEffect, useEffectEvent} from 'react';
 import {useLocation, useNavigate} from 'react-router';
 import {useQuery} from '@tanstack/react-query';
 
@@ -42,6 +42,10 @@ export default function SeerRepoDetails() {
     enabled: !!repoId && hasCodeReviewAccess,
   });
 
+  const returnToList = useEffectEvent(() => {
+    navigate({pathname: `/settings/${organization.slug}/seer/repos/`, search});
+  });
+
   useEffect(() => {
     if (!repoId) {
       return;
@@ -83,9 +87,7 @@ export default function SeerRepoDetails() {
         ariaLabel: t('Repository Details'),
         drawerKey: 'repo-details-drawer',
         resizable: true,
-        onClose: () => {
-          navigate({pathname: `/settings/${organization.slug}/seer/repos/`, search});
-        },
+        onClose: () => returnToList(),
         shouldCloseOnLocationChange: nextLocation =>
           !nextLocation.pathname.endsWith(`/seer/repos/${repoId}/`),
       }
@@ -95,10 +97,8 @@ export default function SeerRepoDetails() {
     hasCodeReviewAccess,
     isPending,
     isSupportedProvider,
-    navigate,
     openDrawer,
     organization,
-    search,
     refetch,
     repoId,
     repoWithSettings,

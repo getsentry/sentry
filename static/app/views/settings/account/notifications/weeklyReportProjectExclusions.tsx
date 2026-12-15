@@ -1,5 +1,4 @@
 import {Fragment, useEffect, useState} from 'react';
-import {useLocation, useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import {skipToken, useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
@@ -26,7 +25,6 @@ import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import * as qs from 'sentry/utils/url/qs';
 
 import type {NotificationOptionsObject} from './constants';
 import {OrganizationSelectHeader} from './organizationSelectHeader';
@@ -69,10 +67,11 @@ export function WeeklyReportProjectExclusions({
   handleEditNotificationOption,
   handleRemoveNotificationOption,
 }: WeeklyReportProjectExclusionsProps) {
-  const location = useLocation();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [organizationIdParam] = useQueryState('organizationId', parseAsString);
+  const [organizationIdParam, setOrganizationId] = useQueryState(
+    'organizationId',
+    parseAsString
+  );
   const [currentPage, setCurrentPage] = useState(0);
 
   const customerDomain = ConfigStore.get('customerDomain');
@@ -169,10 +168,7 @@ export function WeeklyReportProjectExclusions({
   };
 
   const handleOrgChange = (organizationId: string) => {
-    navigate(
-      {...location, search: qs.stringifySearch({organizationId})},
-      {replace: true}
-    );
+    void setOrganizationId(organizationId);
   };
 
   const userDefault = notificationOptions.find(

@@ -32,7 +32,7 @@ describe('WeeklyReportProjectExclusions', () => {
     jest.clearAllMocks();
   });
 
-  it('replaces the selected organization on the account notification route', async () => {
+  it('replaces only the organization ID and keeps the current hash', async () => {
     const other = OrganizationFixture({id: '4', slug: 'other-org', name: 'Other Org'});
     for (const org of [organization, other]) {
       MockApiClient.addMockResponse({
@@ -52,17 +52,21 @@ describe('WeeklyReportProjectExclusions', () => {
       />,
       {
         initialRouterConfig: {
-          location: {pathname: `${pathname}?organizationId=${organization.id}#projects`},
+          location: {
+            pathname: `${pathname}?organizationId=${organization.id}&referrer=email#projects`,
+          },
         },
       }
     );
 
     await selectEvent.select(await screen.findByText(organization.name), other.name);
 
-    expect(router.location).toMatchObject({
-      pathname,
-      query: {organizationId: other.id},
-      hash: '#projects',
+    await waitFor(() => {
+      expect(router.location).toMatchObject({
+        pathname,
+        query: {organizationId: other.id, referrer: 'email'},
+        hash: '#projects',
+      });
     });
     expect(router.historyAction).toBe('REPLACE');
   });

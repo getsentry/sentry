@@ -162,9 +162,6 @@ function NoticeModal({
         referrer: 'modal-billing-failure',
       });
     }
-    if (link === window.location.pathname) {
-      return;
-    }
     navigate(link);
   };
 
