@@ -418,7 +418,7 @@ class OAuthAuthorizePostTest(APITestCase):
             transactionId=self.prepare(**query),
             op="approve",
             selectedOrganizationId=str(organization.id) if organization else None,
-            selectedServiceAccountId=str(service_account.id),
+            selectedServiceAccountId=str(service_account.public_user_id),
         )
         callback = urlsplit(approved.data["redirectUrl"])
         return parse_qs(
@@ -448,7 +448,7 @@ class OAuthAuthorizePostTest(APITestCase):
             format="multipart",
         )
         assert exchanged.status_code == 200
-        assert exchanged.json()["service_account_id"] == str(service_account.id)
+        assert exchanged.json()["service_account_id"] == str(service_account.public_user_id)
         token = ServiceAccountToken.objects.get(application=self.application)
         assert token.created_by_id == self.user.id
         assert token.organization_id == organization.id

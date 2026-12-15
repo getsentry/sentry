@@ -76,6 +76,7 @@ from sentry.seer.workflows.definitions import get_definition, is_scheduled
 from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.service_accounts.auth import is_service_account_auth
+from sentry.service_accounts.identity import public_user_id
 from sentry.service_accounts.models import (
     GRANTABLE_SCOPES,
     ServiceAccountProjectReplica,
@@ -1216,7 +1217,7 @@ def serialize_workflow_configs(
     accessible = set(accessible_project_ids)
     service_accounts = get_config_service_accounts(configs, accessible_project_ids=accessible) | {
         account.id: SeerServiceAccountResponse(
-            serviceAccountId=str(account.id),
+            serviceAccountId=public_user_id(account),
             scopes=sorted(account.scope_list),
             projectIds=[
                 project_id for project_id in account.project_ids if project_id in accessible
@@ -1407,7 +1408,7 @@ def get_config_service_accounts(
         project_ids[account_id].append(project_id)
     return {
         replica.service_account_id: {
-            "serviceAccountId": str(replica.service_account_id),
+            "serviceAccountId": public_user_id(replica),
             "scopes": sorted(replica.scope_list),
             "projectIds": sorted(project_ids[replica.service_account_id]),
             "allProjects": replica.all_projects,

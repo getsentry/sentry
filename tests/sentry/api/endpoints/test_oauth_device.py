@@ -335,7 +335,7 @@ class OAuthDevicePostTest(APITestCase):
                 "userCode": self.device.user_code,
                 "op": "approve",
                 "selectedOrganizationId": str(organization_id or self.organization.id),
-                "selectedServiceAccountId": str(service_account.id),
+                "selectedServiceAccountId": str(service_account.public_user_id),
             },
             format="json",
         )

@@ -82,7 +82,7 @@ class OrganizationServiceAccountIndexTest(APITestCase):
 
         assert response.data == [
             {
-                "id": str(first.id),
+                "id": str(first.public_user_id),
                 "name": "seer-autofix",
                 "scopes": ["org:read", "project:read"],
                 "projectIds": [str(project.id) for project in sorted(projects, key=lambda p: p.id)],
@@ -97,14 +97,14 @@ class OrganizationServiceAccountIndexTest(APITestCase):
         second = self.create_service_account(organization=self.organization, name="second")
 
         response = self.get_success_response(self.organization.slug, qs_params={"per_page": 1})
-        assert [row["id"] for row in response.data] == [str(first.id)]
+        assert [row["id"] for row in response.data] == [str(first.public_user_id)]
         assert 'rel="next"; results="true"' in response["Link"]
 
         next_cursor = self.get_cursor_headers(response)[1]
         response = self.get_success_response(
             self.organization.slug, qs_params={"per_page": 1, "cursor": next_cursor}
         )
-        assert [row["id"] for row in response.data] == [str(second.id)]
+        assert [row["id"] for row in response.data] == [str(second.public_user_id)]
 
     def test_member_can_list(self) -> None:
         self.create_service_account(organization=self.organization)
@@ -142,7 +142,7 @@ class OrganizationServiceAccountIndexTest(APITestCase):
             status_code=201,
         )
 
-        service_account = ServiceAccount.objects.get(id=response.data["id"])
+        service_account = ServiceAccount.objects.get(public_user_id=response.data["id"])
         assert service_account.organization_id == self.organization.id
         assert service_account.name == "nightly-triage"
         assert service_account.scope_list == ["event:read", "project:read"]
@@ -151,7 +151,7 @@ class OrganizationServiceAccountIndexTest(APITestCase):
         assert service_account.owner_kind == ServiceAccountOwnerKind.ORGANIZATION
         assert project_ids_for(service_account) == [project.id]
         assert response.data == {
-            "id": str(service_account.id),
+            "id": str(service_account.public_user_id),
             "name": "nightly-triage",
             "scopes": ["event:read", "project:read"],
             "projectIds": [str(project.id)],
@@ -183,7 +183,7 @@ class OrganizationServiceAccountIndexTest(APITestCase):
             status_code=201,
         )
 
-        assert response.data["id"] != str(deleted.id)
+        assert response.data["id"] != str(deleted.public_user_id)
         assert (
             ServiceAccount.objects.filter(
                 organization_id=self.organization.id, name="nightly-triage"
@@ -324,7 +324,7 @@ class OrganizationServiceAccountIndexTest(APITestCase):
             status_code=201,
         )
 
-        service_account = ServiceAccount.objects.get(id=response.data["id"])
+        service_account = ServiceAccount.objects.get(public_user_id=response.data["id"])
         assert service_account.all_projects
         assert project_ids_for(service_account) == []
         assert response.data["allProjects"] is True
@@ -392,7 +392,9 @@ class OrganizationServiceAccountIndexTest(APITestCase):
                 status_code=201,
             )
         assert response.data["projectIds"] == [str(project.id)]
-        assert project_ids_for(ServiceAccount.objects.get(id=response.data["id"])) == [project.id]
+        assert project_ids_for(ServiceAccount.objects.get(public_user_id=response.data["id"])) == [
+            project.id
+        ]
 
     def test_create_rejects_inactive_projects(self) -> None:
         inactive = [
@@ -449,7 +451,9 @@ class OrganizationServiceAccountIndexTest(APITestCase):
             lookup.assert_called_once_with(
                 mock.ANY, organization_id=self.organization.id, project_ids=[project.id]
             )
-        assert project_ids_for(ServiceAccount.objects.get(id=response.data["id"])) == [project.id]
+        assert project_ids_for(ServiceAccount.objects.get(public_user_id=response.data["id"])) == [
+            project.id
+        ]
 
     def test_project_validation_filters_membership_before_rpc(self) -> None:
         member = self.create_user()
@@ -521,7 +525,10 @@ class OrganizationAuthorizableServiceAccountsTest(APITestCase):
 
         response = self.get_success_response(self.organization.slug)
 
-        assert [row["id"] for row in response.data] == [str(first.id), str(second.id)]
+        assert [row["id"] for row in response.data] == [
+            str(first.public_user_id),
+            str(second.public_user_id),
+        ]
 
     def test_member_is_refused(self) -> None:
         self.create_service_account(organization=self.organization)
@@ -549,10 +556,12 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
         )
 
     def test_get(self) -> None:
-        response = self.get_success_response(self.organization.slug, self.service_account.id)
+        response = self.get_success_response(
+            self.organization.slug, self.service_account.public_user_id
+        )
 
         assert response.data == {
-            "id": str(self.service_account.id),
+            "id": str(self.service_account.public_user_id),
             "name": "seer-autofix",
             "scopes": ["org:read", "project:read"],
             "projectIds": [str(self.projects[0].id)],
@@ -568,13 +577,13 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
             owner_kind=ServiceAccountOwnerKind.SEER_WORKFLOW_CONFIG,
         )
 
-        response = self.get_success_response(self.organization.slug, service_account.id)
+        response = self.get_success_response(self.organization.slug, service_account.public_user_id)
 
         assert response.data["ownerKind"] == "seer_workflow_config"
 
     def test_get_missing(self) -> None:
         self.get_error_response(
-            self.organization.slug, self.service_account.id + 1, status_code=404
+            self.organization.slug, self.service_account.public_user_id + 1, status_code=404
         )
 
     def test_other_org_returns_404(self) -> None:
@@ -582,11 +591,13 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
             other_organization = self.create_organization()
         other = self.create_service_account(organization=other_organization, name="other")
 
-        self.get_error_response(self.organization.slug, other.id, status_code=404)
+        self.get_error_response(self.organization.slug, other.public_user_id, status_code=404)
         self.get_error_response(
-            self.organization.slug, other.id, method="put", name="mine", status_code=404
+            self.organization.slug, other.public_user_id, method="put", name="mine", status_code=404
         )
-        self.get_error_response(self.organization.slug, other.id, method="delete", status_code=404)
+        self.get_error_response(
+            self.organization.slug, other.public_user_id, method="delete", status_code=404
+        )
 
         other.refresh_from_db()
         assert other.name == "other"
@@ -594,7 +605,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
     def test_update(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="put",
             name="seer-autofix-v2",
             scopes=["event:read"],
@@ -620,7 +631,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
         with assert_no_organization_resource_hydration():
             response = self.get_success_response(
                 self.organization.id,
-                self.service_account.id,
+                self.service_account.public_user_id,
                 method="put",
                 projectIds=[self.projects[1].id],
             )
@@ -641,7 +652,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
             )
             response = self.get_success_response(
                 self.organization.slug,
-                service_account.id,
+                service_account.public_user_id,
                 method="put",
                 projectIds=project_ids,
             )
@@ -652,7 +663,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
     def test_update_to_all_projects_clears_projects(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="put",
             allProjects=True,
         )
@@ -673,7 +684,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
 
         response = self.get_success_response(
             self.organization.slug,
-            service_account.id,
+            service_account.public_user_id,
             method="put",
             allProjects=False,
             projectIds=[self.projects[1].id],
@@ -696,7 +707,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
         ):
             response = self.get_error_response(
                 self.organization.slug,
-                service_account.id,
+                service_account.public_user_id,
                 method="put",
                 status_code=400,
                 **data,
@@ -724,14 +735,14 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
             )
 
         # Widening an account with listed projects.
-        response = put(self.service_account.id, {"allProjects": True})
+        response = put(self.service_account.public_user_id, {"allProjects": True})
         assert response.status_code == 403
         assert response.data["detail"] == ALL_PROJECTS_ROLE_ERROR
         # Editing an account that keeps all projects.
-        response = put(service_account.id, {"name": "renamed"})
+        response = put(service_account.public_user_id, {"name": "renamed"})
         assert response.status_code == 403
         # Narrowing it is allowed.
-        response = put(service_account.id, {"allProjects": False})
+        response = put(service_account.public_user_id, {"allProjects": False})
         assert response.status_code == 200
 
         self.service_account.refresh_from_db()
@@ -765,7 +776,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
 
         response = self.get_error_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="put",
             scopes=["org:read", "project:read", "event:read"],
             status_code=403,
@@ -777,7 +788,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
         # Removing scopes and renaming don't widen the account.
         self.get_success_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="put",
             name="renamed",
             scopes=["org:read"],
@@ -797,7 +808,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
 
         self.get_success_response(
             self.organization.slug,
-            service_account.id,
+            service_account.public_user_id,
             method="put",
             scopes=["org:read", "event:read"],
         )
@@ -810,7 +821,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
 
         response = self.get_success_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="put",
             projectIds=[visible_id],
         )
@@ -818,7 +829,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
         assert project_ids_for(self.service_account) == [hidden_id, visible_id]
 
         self.get_success_response(
-            self.organization.slug, self.service_account.id, method="put", projectIds=[]
+            self.organization.slug, self.service_account.public_user_id, method="put", projectIds=[]
         )
         assert project_ids_for(self.service_account) == [hidden_id]
 
@@ -830,7 +841,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
 
         response = self.get_error_response(
             self.organization.slug,
-            service_account.id,
+            service_account.public_user_id,
             method="put",
             allProjects=False,
             projectIds=[visible_id],
@@ -852,7 +863,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
         ]
         response = self.get_error_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="put",
             name="renamed",
             projectIds=[self.projects[1].id, *(project.id for project in inactive)],
@@ -866,7 +877,10 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
 
     def test_update_keeps_own_name(self) -> None:
         self.get_success_response(
-            self.organization.slug, self.service_account.id, method="put", name="seer-autofix"
+            self.organization.slug,
+            self.service_account.public_user_id,
+            method="put",
+            name="seer-autofix",
         )
 
     def test_update_duplicate_name(self) -> None:
@@ -874,7 +888,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
 
         response = self.get_error_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="put",
             name="nightly-triage",
             status_code=400,
@@ -888,7 +902,9 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
 
     def test_update_rejects_scopes_caller_lacks(self) -> None:
         token = self.create_user_auth_token(user=self.user, scope_list=["service_account:write"])
-        url = reverse(self.endpoint, args=[self.organization.slug, self.service_account.id])
+        url = reverse(
+            self.endpoint, args=[self.organization.slug, self.service_account.public_user_id]
+        )
 
         response = self.client.put(
             url,
@@ -926,7 +942,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
         ):
             self.get_error_response(
                 self.organization.slug,
-                service_account_id,
+                self.service_account.public_user_id,
                 method="put",
                 name="renamed",
                 status_code=404,
@@ -946,7 +962,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
 
         self.get_error_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="put",
             name="mine",
             status_code=403,
@@ -956,7 +972,7 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
         with outbox_runner():
             self.get_success_response(
                 self.organization.slug,
-                self.service_account.id,
+                self.service_account.public_user_id,
                 method="put",
                 scopes=["org:read"],
                 projectIds=[self.projects[1].id],
@@ -975,7 +991,10 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
     def test_update_to_all_projects_replicates_to_cell(self) -> None:
         with outbox_runner():
             self.get_success_response(
-                self.organization.slug, self.service_account.id, method="put", allProjects=True
+                self.organization.slug,
+                self.service_account.public_user_id,
+                method="put",
+                allProjects=True,
             )
 
         with assume_test_silo_mode(SiloMode.CELL):
@@ -987,7 +1006,10 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
         service_account_id = self.service_account.id
 
         self.get_success_response(
-            self.organization.slug, service_account_id, method="delete", status_code=204
+            self.organization.slug,
+            self.service_account.public_user_id,
+            method="delete",
+            status_code=204,
         )
 
         # The row stays, turned off, so references to the account stay set.
@@ -1030,7 +1052,10 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
 
         with outbox_runner():
             self.get_success_response(
-                self.organization.slug, self.service_account.id, method="delete", status_code=204
+                self.organization.slug,
+                self.service_account.public_user_id,
+                method="delete",
+                status_code=204,
             )
 
         active.refresh_from_db()
@@ -1079,7 +1104,10 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
             ),
         ):
             self.get_success_response(
-                self.organization.slug, self.service_account.id, method="delete", status_code=204
+                self.organization.slug,
+                self.service_account.public_user_id,
+                method="delete",
+                status_code=204,
             )
 
         token.refresh_from_db()
@@ -1096,7 +1124,10 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
         self.service_account.update(all_projects=True)
 
         self.get_success_response(
-            self.organization.slug, self.service_account.id, method="delete", status_code=204
+            self.organization.slug,
+            self.service_account.public_user_id,
+            method="delete",
+            status_code=204,
         )
 
         self.service_account.refresh_from_db()
@@ -1105,19 +1136,27 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
 
     def test_deleted_account_returns_404(self) -> None:
         self.get_success_response(
-            self.organization.slug, self.service_account.id, method="delete", status_code=204
+            self.organization.slug,
+            self.service_account.public_user_id,
+            method="delete",
+            status_code=204,
         )
 
-        self.get_error_response(self.organization.slug, self.service_account.id, status_code=404)
+        self.get_error_response(
+            self.organization.slug, self.service_account.public_user_id, status_code=404
+        )
         self.get_error_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="put",
             name="renamed",
             status_code=404,
         )
         self.get_error_response(
-            self.organization.slug, self.service_account.id, method="delete", status_code=404
+            self.organization.slug,
+            self.service_account.public_user_id,
+            method="delete",
+            status_code=404,
         )
 
         assert (
@@ -1150,7 +1189,10 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
             ),
         ):
             self.get_error_response(
-                self.organization.slug, service_account_id, method="delete", status_code=404
+                self.organization.slug,
+                self.service_account.public_user_id,
+                method="delete",
+                status_code=404,
             )
 
         assert not AuditLogEntry.objects.filter(
@@ -1163,7 +1205,10 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
         self.login_as(member)
 
         self.get_error_response(
-            self.organization.slug, self.service_account.id, method="delete", status_code=403
+            self.organization.slug,
+            self.service_account.public_user_id,
+            method="delete",
+            status_code=403,
         )
 
         assert ServiceAccount.objects.filter(id=self.service_account.id).exists()
@@ -1173,7 +1218,10 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
 
         with outbox_runner():
             self.get_success_response(
-                self.organization.slug, service_account_id, method="delete", status_code=204
+                self.organization.slug,
+                self.service_account.public_user_id,
+                method="delete",
+                status_code=204,
             )
 
         with self.tasks(), assume_test_silo_mode(SiloMode.CELL):
@@ -1192,7 +1240,10 @@ class OrganizationServiceAccountDetailsTest(APITestCase):
 
         with outbox_runner():
             self.get_success_response(
-                self.organization.slug, self.service_account.id, method="delete", status_code=204
+                self.organization.slug,
+                self.service_account.public_user_id,
+                method="delete",
+                status_code=204,
             )
 
         with self.tasks(), assume_test_silo_mode(SiloMode.CELL):
