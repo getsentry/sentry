@@ -48,6 +48,7 @@ END = 1700000000.0
 NOW = END + 1
 STRIPE_KEY = "outage-detector:30:backend:stripe:1699999980"
 BACKEND_VOLUME = "outage-detector:30:backend:_volume:1699999980"
+S3_KEY = "outage-detector:30:backend:aws/s3/us-east-1:1699999980"
 
 
 def _span(
@@ -193,6 +194,42 @@ def test_collect_config() -> None:
         (_span({"sentry.sdk.name": None}), set(), set(), {"no_sdk_or_platform": 1}),
         (_span(end=NOW - 15 * 60 - 1), set(), set(), {"too_old": 1}),
         (_span(end=NOW + 61), set(), set(), {"future": 1}),
+        (
+            _span(
+                {
+                    "url.full": "https://s3.us-east-1.amazonaws.com/bucket/key",
+                    "http.response.status_code": None,
+                    "sentry.origin": "auto.http.boto3",
+                }
+            ),
+            set(),
+            set(),
+            {"boto3_parent": 1},
+        ),
+        (
+            _span(
+                {
+                    "url.full": "https://s3.us-east-1.amazonaws.com/bucket/key",
+                    "http.response.status_code": 404,
+                    "sentry.origin": "auto.http.stdlib.httplib",
+                }
+            ),
+            {(S3_KEY, "1:12:4xx:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span(
+                {
+                    "url.full": "https://s3.us-east-1.amazonaws.com/bucket/key",
+                    "http.response.status_code": 200,
+                    "sentry.origin": "auto.http.stdlib.httplib",
+                }
+            ),
+            {(S3_KEY, "1:12:ok:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
     ],
 )
 def test_count_span(
