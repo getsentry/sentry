@@ -5,7 +5,7 @@ from django.test import override_settings
 from urllib3 import HTTPResponse
 from urllib3.exceptions import TimeoutError
 
-from sentry.seer.agent import conversation_permissions
+from sentry.seer.agent import agent_registry
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 
@@ -80,10 +80,10 @@ class OrganizationSeerAgentDetailsEndpointTest(OrganizationSeerAgentConversation
 class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConversationsTestBase):
     endpoint = "sentry-api-0-organization-seer-agent-conversations"
 
-    @patch.dict(conversation_permissions._AGENT_PERMISSIONS)
+    @patch.dict(agent_registry._AGENT_PERMISSIONS)
     @patch(REQUEST_PATH)
     def test_registration_defaults_to_base_access(self, mock_request: MagicMock) -> None:
-        conversation_permissions.register_agent("example")
+        agent_registry.register_agent("example")
         self.organization.flags.allow_joinleave = False
         self.organization.save()
         mock_request.return_value = seer_response({}, status=201)

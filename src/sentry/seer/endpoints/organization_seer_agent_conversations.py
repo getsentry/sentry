@@ -19,7 +19,7 @@ from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPerm
 from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
-from sentry.seer.agent.conversation_permissions import authorize_agent
+from sentry.seer.agent.agent_registry import authorize_agent
 from sentry.seer.endpoints.utils import refuse_service_account_token
 from sentry.seer.signed_seer_api import (
     SeerViewerContext,

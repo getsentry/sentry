@@ -80,30 +80,3 @@ class AssistedQueryPermission(BaseAgentPermission):
         projects = endpoint.get_projects(self.request, self.organization, project_ids=set(ids))
         parameters["projectIds"] = sorted(project.id for project in projects)
         return {**body, "parameters": parameters}
-
-
-_AGENT_PERMISSIONS: dict[str, type[BaseAgentPermission]] = {}
-
-
-def register_agent(name: str, permission: type[BaseAgentPermission] = BaseAgentPermission) -> None:
-    if name in _AGENT_PERMISSIONS:
-        raise ValueError(f"Agent {name!r} is already registered")
-    _AGENT_PERMISSIONS[name] = permission
-
-
-register_agent("chat", ChatPermission)
-register_agent("assisted_query", AssistedQueryPermission)
-
-
-def authorize_agent(
-    request: Request, organization: Organization, agent: str
-) -> BaseAgentPermission:
-    """Only explicitly registered agents are available through the Sentry proxy."""
-    permission_class = _AGENT_PERMISSIONS.get(agent)
-    if permission_class is None or not features.has(
-        "organizations:enable-harness-v2", organization, actor=request.user
-    ):
-        raise NotFound
-    permission = permission_class(request, organization)
-    permission.check_access()
-    return permission
