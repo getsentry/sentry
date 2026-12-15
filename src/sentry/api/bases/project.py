@@ -187,10 +187,11 @@ class ProjectTraceItemPermission(TraceItemTypePermission, ProjectPermission):
     def has_object_permission(self, request: Request, view: APIView, project: Project) -> bool:  # type: ignore[override]  # XXX: inheritance-for-convenience
         if not super().has_object_permission(request, view, project):
             return False
-        scopes = self.held_scopes(
-            request, lambda scope: request.access.has_project_scope(project, scope)
+        return self.reads_item_types(
+            request,
+            project.organization,
+            lambda scope: request.access.has_project_scope(project, scope),
         )
-        return self.has_required_scopes(scopes, self.required_scopes(request))
 
 
 class ProjectSettingPermission(ProjectPermission):

@@ -1,3 +1,4 @@
+from collections.abc import Generator
 from unittest.mock import patch
 
 import pytest
@@ -21,6 +22,7 @@ from sentry.models.project import Project
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.requests import drf_request_from_request
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.users.models.user import User
@@ -59,6 +61,14 @@ class ProjectPermissionBase(TestCase):
 
 
 class ProjectTraceItemPermissionTest(TestCase):
+    @pytest.fixture(autouse=True)
+    def granular_scopes(self) -> Generator[None]:
+        with (
+            with_feature("organizations:granular-permission-scopes"),
+            override_options({"auth.deprecated-scope-translation.enabled": True}),
+        ):
+            yield
+
     def has_perm(self, scope_list: list[str], item_type: str) -> bool:
         with assume_test_silo_mode(SiloMode.CONTROL):
             token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
@@ -101,6 +111,30 @@ class ProjectTraceItemPermissionTest(TestCase):
                 assert permission.has_object_permission(request, APIView(), project) is expected, (
                     item_type
                 )
+
+
+class ProjectTraceItemPermissionWithoutGranularScopesTest(TestCase):
+    def has_perm(self, scope_list: list[str], item_type: str) -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(
+                user=self.user, auth=token, method="GET", GET={"item_type": item_type}
+            )
+        )
+        permission = ProjectTraceItemPermission()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.project
+        )
+
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_only_project_scopes_read_trace_items(self) -> None:
+        # Without the granular scopes flag, the same as before the item type scopes existed.
+        assert not self.has_perm(["telemetry:read"], "spans")
+        assert not self.has_perm(["replay:read"], "replays")
+        assert not self.has_perm(["attachment:read"], "attachments")
+        for item_type in ("spans", "replays", "attachments"):
+            assert self.has_perm(["project:read"], item_type), item_type
 
 
 class ProjectEndpointViewerContextTest(TestCase):

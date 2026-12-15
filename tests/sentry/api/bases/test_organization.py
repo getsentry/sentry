@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
 from datetime import datetime, timedelta
 from functools import cached_property
 from typing import cast
@@ -622,6 +622,14 @@ TRACE_ITEM_SCOPES = set(TRACE_ITEM_TYPE_READ_SCOPES.values())
 
 
 class OrganizationTraceItemPermissionTest(TestCase):
+    @pytest.fixture(autouse=True)
+    def granular_scopes(self) -> Generator[None]:
+        with (
+            with_feature("organizations:granular-permission-scopes"),
+            override_options({"auth.deprecated-scope-translation.enabled": True}),
+        ):
+            yield
+
     def has_perm(self, scope_list: list[str], params: dict[str, str] | str) -> bool:
         """`params` is a dict of query parameters, or a query string for repeated ones."""
         with assume_test_silo_mode(SiloMode.CONTROL):
@@ -716,6 +724,48 @@ class OrganizationTraceItemPermissionTest(TestCase):
                     permission.has_object_permission(request, APIView(), self.organization)
                     is expected
                 ), scopes
+
+
+class OrganizationTraceItemPermissionWithoutGranularScopesTest(TestCase):
+    """Without both the granular scopes flag and the deprecated scope translation, only the
+    org scopes read trace items, the same as before the item type scopes existed."""
+
+    def has_perm(self, scope_list: list[str], params: dict[str, str]) -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(user=self.user, auth=token, method="GET", GET=params)
+        )
+        permission = OrganizationTraceItemPermission()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.organization
+        )
+
+    def assert_only_org_scopes_read_trace_items(self) -> None:
+        for scope in TRACE_ITEM_SCOPES:
+            assert not self.has_perm([scope], {"dataset": "spans"}), scope
+        assert self.has_perm(["org:read"], {"dataset": "spans"})
+        # The endpoint's serializer, not the permission, rejects a missing item type.
+        assert self.has_perm(["org:read"], {})
+
+        request = drf_request_from_request(
+            self.make_request(user=self.user, method="GET", GET={"dataset": "spans"})
+        )
+        with mock.patch.object(
+            OrganizationMember, "get_scopes", return_value=frozenset({"telemetry:read"})
+        ):
+            assert not OrganizationTraceItemPermission().has_object_permission(
+                request, APIView(), self.organization
+            )
+
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_without_granular_scopes_flag(self) -> None:
+        self.assert_only_org_scopes_read_trace_items()
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": False})
+    def test_without_translation(self) -> None:
+        self.assert_only_org_scopes_read_trace_items()
 
 
 def test_every_trace_item_type_has_a_read_scope() -> None:
