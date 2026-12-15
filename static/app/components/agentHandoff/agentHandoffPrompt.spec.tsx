@@ -80,6 +80,39 @@ describe('AgentHandoffPrompt', () => {
     );
   });
 
+  it('puts the code in the guide URL for the experiment group', async () => {
+    const experimentOrganization = OrganizationFixture({
+      features: ['agent-handoff-code-in-guide-url-experiment'],
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${experimentOrganization.slug}/agent-handoff/prompts/`,
+      method: 'POST',
+      body: {code, handoffId, expiresAt: new Date(Date.now() + 300_000).toISOString()},
+    });
+    const onCopySuccess = jest.fn();
+
+    render(
+      <AgentHandoffPrompt
+        context={context}
+        feedbackSource={feedbackSource}
+        flow={AgentHandoffFlow.ONBOARDING}
+        onCopySuccess={onCopySuccess}
+      />,
+      {organization: experimentOrganization}
+    );
+
+    expect(screen.getByText(/Read and follow/)).toHaveTextContent(
+      'Read and follow https://sentry-jest-tests.example.com/agent-handoff.md?code=sntryh_**** verbatim.'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Copy prompt'}));
+
+    await waitFor(() => expect(onCopySuccess).toHaveBeenCalledWith(handoffId));
+    const item = write.mock.calls[0]![0][0] as {data: Record<string, Promise<Blob>>};
+    await expect(item.data['text/plain']!.then(blob => blob.text())).resolves.toBe(
+      'Read and follow https://sentry-jest-tests.example.com/agent-handoff.md?code=sntryh_example verbatim.'
+    );
+  });
+
   it('selects the masked prompt on pointer down', async () => {
     const onSelect = jest.fn();
     render(

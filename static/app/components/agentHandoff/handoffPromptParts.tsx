@@ -11,7 +11,7 @@ import {darkTheme} from '@sentry/scraps/theme';
 
 import {t} from 'sentry/locale';
 
-import {getHandoffGuideUrl, getHandoffPrompt} from './handoffPrompt';
+import {getHandoffGuideUrl, getHandoffPrompt, useCodeInGuideUrl} from './handoffPrompt';
 import {AgentHandoffFlow, type AgentHandoffContext} from './types';
 import {useHandoffPromptInteractions} from './useHandoffPromptInteractions';
 
@@ -69,6 +69,7 @@ export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
 }: HandoffPromptBoxProps<Flow>) {
   const [isPromptSelected, setIsPromptSelected] = useState(false);
   const guideUrl = getHandoffGuideUrl();
+  const codeInUrl = useCodeInGuideUrl({reportExposure: true});
 
   const {
     promptProps: {onCopy, onPointerDown, ref: promptRef, tabIndex},
@@ -104,6 +105,7 @@ export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
               onPointerDown={handlePointerDown}
             >
               {getHandoffPrompt(flow, context, {
+                codeInUrl,
                 url: (
                   // Stop the prompt from selecting itself so the click opens the link.
                   <ExternalLink
