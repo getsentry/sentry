@@ -772,13 +772,7 @@ export const feedbackNpmPlatforms: readonly PlatformKey[] = [
   ...replayFrontendPlatforms,
 ];
 
-// Feedback platforms that show widget instructions (both NPM & loader)
-export const feedbackWidgetPlatforms: readonly PlatformKey[] = [
-  ...feedbackNpmPlatforms,
-  ...replayBackendPlatforms,
-];
-
-// Feedback platforms that only show crash API instructions
+// Feedback platforms that show the SDK API instead of the browser widget
 export const feedbackCrashApiPlatforms: readonly PlatformKey[] = [
   'android',
   'apple',
@@ -797,11 +791,23 @@ export const feedbackCrashApiPlatforms: readonly PlatformKey[] = [
   'java-log4j2',
   'java-logback',
   'kotlin',
+  'node',
+  'node-express',
+  'node-nestjs',
   'node-koa',
   'node-hapi',
   'node-hono',
   'unity',
   'unreal',
+];
+
+export const feedbackBackendWidgetPlatforms = replayBackendPlatforms.filter(
+  platform => !feedbackCrashApiPlatforms.includes(platform)
+);
+
+export const feedbackWidgetPlatforms: readonly PlatformKey[] = [
+  ...feedbackNpmPlatforms,
+  ...feedbackBackendWidgetPlatforms,
 ];
 
 // Feedback platforms that default to the web API
