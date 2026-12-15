@@ -22,6 +22,7 @@ import {
   useChartVisualizationPlottables,
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
+import {LowConfidenceBadge} from 'sentry/views/explore/components/chart/lowConfidenceBadge';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
 import {ConfidenceFooter} from 'sentry/views/explore/metrics/confidenceFooter';
@@ -275,6 +276,7 @@ function Graph({
     layerControl,
     onAnnotationClick,
     showConfidence,
+    showLowConfidenceBadge,
   } = useChartLayers({
     dataset: DiscoverDatasets.TRACEMETRICS,
     interval,
@@ -296,11 +298,16 @@ function Graph({
       <Widget
         Title={<Widget.WidgetTitle title={chartTitle} />}
         TitleBadges={
-          samplingWarning ? (
-            <SamplingWarning
-              yAxis={samplingWarning.yAxis}
-              reason={samplingWarning.reason}
-            />
+          samplingWarning || showLowConfidenceBadge ? (
+            <Fragment>
+              {samplingWarning ? (
+                <SamplingWarning
+                  yAxis={samplingWarning.yAxis}
+                  reason={samplingWarning.reason}
+                />
+              ) : null}
+              {showLowConfidenceBadge ? <LowConfidenceBadge /> : null}
+            </Fragment>
           ) : null
         }
         Actions={

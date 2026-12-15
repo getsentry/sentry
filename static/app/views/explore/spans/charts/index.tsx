@@ -44,6 +44,7 @@ import {
   useChartInfosPlottables,
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
+import {LowConfidenceBadge} from 'sentry/views/explore/components/chart/lowConfidenceBadge';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import type {ChartInfo} from 'sentry/views/explore/components/chart/types';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -391,6 +392,7 @@ function Chart({
     onAnnotationClick,
     showAnomalies,
     showConfidence,
+    showLowConfidenceBadge,
   } = useChartLayers({
     anomalies: hasAnomalyDetection
       ? {disabledReason: anomalyWindow.disabledReason}
@@ -499,13 +501,15 @@ function Chart({
         )}
       />
     ) : null;
-  const TitleBadges = samplingWarnings.length ? (
-    <Fragment>
-      {samplingWarnings.map(({yAxis, reason}, i) => (
-        <SamplingWarning key={`${yAxis}-${i}`} yAxis={yAxis} reason={reason} />
-      ))}
-    </Fragment>
-  ) : null;
+  const TitleBadges =
+    samplingWarnings.length || showLowConfidenceBadge ? (
+      <Fragment>
+        {samplingWarnings.map(({yAxis, reason}, i) => (
+          <SamplingWarning key={`${yAxis}-${i}`} yAxis={yAxis} reason={reason} />
+        ))}
+        {showLowConfidenceBadge ? <LowConfidenceBadge /> : null}
+      </Fragment>
+    ) : null;
 
   const Actions = visualize.visible ? (
     <Fragment>

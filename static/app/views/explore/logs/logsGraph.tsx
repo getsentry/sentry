@@ -46,6 +46,7 @@ import {
   useChartVisualizationPlottables,
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
+import {LowConfidenceBadge} from 'sentry/views/explore/components/chart/lowConfidenceBadge';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import type {ChartInfo} from 'sentry/views/explore/components/chart/types';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -252,6 +253,7 @@ function Graph({
     layerControl,
     onAnnotationClick,
     showConfidence,
+    showLowConfidenceBadge,
   } = useChartLayers({
     dataset: DiscoverDatasets.OURLOGS,
     interval: chartInterval,
@@ -282,9 +284,15 @@ function Graph({
     chartInfo.series,
     chartInfo.dataScanned
   );
-  const TitleBadges = samplingWarningReason ? (
-    <SamplingWarning yAxis={aggregate} reason={samplingWarningReason} />
-  ) : null;
+  const TitleBadges =
+    samplingWarningReason || showLowConfidenceBadge ? (
+      <Fragment>
+        {samplingWarningReason ? (
+          <SamplingWarning yAxis={aggregate} reason={samplingWarningReason} />
+        ) : null}
+        {showLowConfidenceBadge ? <LowConfidenceBadge /> : null}
+      </Fragment>
+    ) : null;
 
   const chartIcon =
     visualize.chartType === ChartType.LINE
