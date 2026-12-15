@@ -4,6 +4,7 @@ import {IconCircleFill} from '@sentry/icons/circleFill';
 import {PlatformIcon} from 'platformicons';
 
 import {OrganizationAvatar} from '@sentry/scraps/avatar';
+import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
@@ -20,6 +21,7 @@ import {
   type ChecklistStageId,
 } from './checklistContext';
 import {useChecklistData} from './checklistDataContext';
+import {openOrganizationAvatarModal} from './organizationAvatarModal';
 
 /**
  * The overview beside every step: where the user is in the setup, how Sentry
@@ -50,7 +52,19 @@ export function ChecklistSidebar() {
       >
         <Stack gap="3xl" maxWidth="423px">
           <Flex align="center" gap="sm">
-            <OrganizationAvatar organization={organization} size={24} />
+            {organization.access.includes('org:write') ? (
+              <Button
+                variant="transparent"
+                size="zero"
+                aria-label={t('Edit organization avatar')}
+                tooltipProps={{title: t('Edit organization avatar')}}
+                onClick={openOrganizationAvatarModal}
+              >
+                <OrganizationAvatar organization={organization} size={24} />
+              </Button>
+            ) : (
+              <OrganizationAvatar organization={organization} size={24} />
+            )}
             <Text bold size="lg">
               {organization.name}
             </Text>

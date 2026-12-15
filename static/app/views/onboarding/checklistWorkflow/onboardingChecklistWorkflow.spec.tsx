@@ -5,7 +5,13 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
 import {RepositoryFixture} from 'sentry-fixture/repository';
 
-import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  renderGlobalModal,
+  screen,
+  userEvent,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {mockElementSize} from 'sentry/utils/fixtures/virtualization';
@@ -260,6 +266,44 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(screen.queryByRole('button', {name: 'Azure DevOps'})).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'More providers'}));
     expect(screen.getByRole('menuitemradio', {name: 'Azure DevOps'})).toBeInTheDocument();
+  });
+
+  it('edits the organization avatar from the sidebar', async () => {
+    ProjectsStore.loadInitialData([ProjectFixture()]);
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/integrations/',
+      body: [],
+    });
+
+    render(<OnboardingChecklistWorkflow />);
+    renderGlobalModal();
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Edit organization avatar'})
+    );
+    const modal = await screen.findByRole('dialog');
+    expect(
+      within(modal).getByRole('heading', {name: 'Organization avatar'})
+    ).toBeInTheDocument();
+    expect(within(modal).getByRole('radio', {name: 'Upload an image'})).toBeEnabled();
+    expect(within(modal).getByRole('button', {name: 'Save Avatar'})).toBeInTheDocument();
+  });
+
+  it('shows the organization avatar without an edit button to members without org:write', async () => {
+    ProjectsStore.loadInitialData([ProjectFixture()]);
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/integrations/',
+      body: [],
+    });
+
+    render(<OnboardingChecklistWorkflow />, {
+      organization: OrganizationFixture({access: ['org:read']}),
+    });
+
+    expect(await screen.findByText('Connect a provider')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Edit organization avatar'})
+    ).not.toBeInTheDocument();
   });
 
   it('folds every provider into one menu when code is connected', async () => {
