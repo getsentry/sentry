@@ -13,7 +13,7 @@ export function useClassifier(classifierId: string) {
   return useQuery(classifierDetailsApiOptions(organization.slug, classifierId));
 }
 
-type UpdateClassifierPayload = Partial<Pick<TelemetryClassifier, 'status'>>;
+type UpdateClassifierPayload = Partial<Pick<TelemetryClassifier, 'name' | 'status'>>;
 
 export function useUpdateClassifier(classifierId: string) {
   const organization = useOrganization();
@@ -27,6 +27,19 @@ export function useUpdateClassifier(classifierId: string) {
         method: 'PUT',
         data,
       }),
+    onMutate: ({name}) => {
+      const previous = queryClient.getQueryData(options.queryKey);
+      if (previous && name) {
+        queryClient.setQueryData(options.queryKey, {
+          ...previous,
+          json: {...previous.json, name},
+        });
+      }
+      return previous;
+    },
+    onError: (_error, _data, previous) => {
+      queryClient.setQueryData(options.queryKey, previous);
+    },
     onSuccess: classifier => {
       queryClient.setQueryData(options.queryKey, prev =>
         prev ? {...prev, json: classifier} : prev
