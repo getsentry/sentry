@@ -1,4 +1,6 @@
 import logging
+from collections.abc import Callable
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -6,11 +8,18 @@ import pytest
 from sentry.locks import locks
 from sentry.outage_detector import detector as detector_module
 from sentry.outage_detector.client_classes import BACKEND, MOBILE, ClientClass
-from sentry.outage_detector.detector import ClassDetector, last_scored_key, run_detector
+from sentry.outage_detector.detector import (
+    MAX_LEAD_UPS_PER_RUN,
+    ORGS_PER_LOG_LINE,
+    ClassDetector,
+    last_scored_key,
+    run_detector,
+)
 from sentry.outage_detector.history import (
     Baseline,
     WindowRecord,
     baseline_key,
+    compact_baselines,
     count_stash_healthy,
     read_baselines,
     record_windows,
@@ -23,7 +32,7 @@ from sentry.outage_detector.keys import (
     volume_key,
 )
 from sentry.outage_detector.outcomes import Outcome
-from sentry.outage_detector.score import score_window
+from sentry.outage_detector.score import binomial_tail_score, score_window
 from sentry.outage_detector.settings import ClassSettings
 from sentry.outage_detector.state import OutageState, Status, load_states, save_states, state_key
 from sentry.outage_detector.store import Client
@@ -48,10 +57,18 @@ def client(request: pytest.FixtureRequest) -> Client:
     return redis.redis_clusters.get(request.param)
 
 
+def never() -> float:
+    return 1.0
+
+
 def detector(
-    client: Client, client_class: ClientClass = BACKEND, settings: ClassSettings = SETTINGS
+    client: Client,
+    client_class: ClientClass = BACKEND,
+    settings: ClassSettings = SETTINGS,
+    sample: Callable[[], float] = never,
 ) -> ClassDetector:
-    return ClassDetector(client, client_class, settings, WINDOW, FAILURES)
+    """A detector whose random log sample is empty unless the test passes its own draws."""
+    return ClassDetector(client, client_class, settings, WINDOW, FAILURES, sample)
 
 
 def warm_baseline(client: Client, dependency: str, client_class: str = "backend") -> None:
@@ -129,6 +146,15 @@ def test_strong_outage_fast_confirms_and_logs(
     ]
     assert transitions[0].__dict__["failing"] == 60
     assert transitions[0].__dict__["outcomes"] == {"ok": 1700, "5xx": 300}
+    assert transitions[0].__dict__["vote_kinds"] == {"spans": 200}
+    assert transitions[1].__dict__["progress"] == {
+        "confirmed_seconds": 0,
+        "fast_confirm_streak": 2,
+        "paused_seconds": 0,
+        "healthy_seconds": 0,
+        "suspect_at": W0,
+        "scored_at": W0 + WINDOW,
+    }
     # The outage didn't feed the baseline or the recent active orgs.
     assert baseline(client, "stripe").windows == 3
     assert baseline(client, "stripe").recent_active == (200, 200, 200_000)
@@ -196,6 +222,7 @@ def test_timed_out_windows_score_spans_only_and_arent_recorded(client: Client) -
         compacted_at=W0 + 3 * WINDOW + 180,
         recent_active=(200, 200, 200_000),
         last_window=W0 - 25 * 3600,
+        share_sq=20_040_000_000,
         seen=W0 - 25 * 3600,
     )
 
@@ -287,6 +314,9 @@ def test_two_failing_leaves_fire_their_service(
     assert {stored_states(client)[leaf].parent for leaf in leaves} == {"aws/s3"}
     moved = [r for r in caplog.records if r.message == "outage_detector.moved_under_parent"]
     assert sorted(r.__dict__["dependency"] for r in moved) == list(leaves)
+    # A parent's log counts each org once, across its leaves.
+    transitions = [r.__dict__ for r in caplog.records if r.message == "outage_detector.transition"]
+    assert {t["vote_kinds"]["spans"] for t in transitions if t["dependency"] == "aws/s3"} == {200}
 
 
 def test_abnormal_windows_dont_feed_the_baseline(client: Client) -> None:
@@ -774,6 +804,29 @@ def test_counts_how_each_org_votes(client: Client) -> None:
     assert amounts("error_events") == {"errors_failing": 3, "errors_quiet": 4, "no_rate": 5}
 
 
+def test_samples_the_call_rates_of_orgs_with_one_span_or_none(client: Client) -> None:
+    write_window(client, "stripe", W0, healthy=10, failing=0)
+    key = bucket_key(WINDOW, "backend", "stripe", W0)
+    client.hincrby(key, count_field(11, 1, Outcome.OK, 100), 1)
+    client.hincrby(key, count_field(12, 1, Outcome.ERROR_EVENT, 1), 3)
+    client.hincrby(key, count_field(13, 1, Outcome.ERROR_EVENT, 1), 3)
+    rates = org_rates_key(WINDOW, "backend", "stripe", W0)
+    # Org 1 has 10 spans, and org 13 has no rate.
+    for org_id, rate in ((1, 50), (11, 10), (12, 0.5)):
+        client.hset(rates, str(org_id), f"{W0 - WINDOW}:{rate}")
+    start_at(client, W0)
+
+    with mock.patch("sentry.outage_detector.detector.metrics.distribution") as distribution:
+        detector(client, sample=lambda: 0.0).score_ready_windows(W0 + WINDOW + 10)
+
+    sampled = [
+        (c.kwargs["tags"]["kind"], c.args[1])
+        for c in distribution.call_args_list
+        if c.args[0] == "outage_detector.detector.sparse_org_call_rate"
+    ]
+    assert sorted(sampled) == [("no_rate", 0.5), ("one_span", 10.0)]
+
+
 def test_an_unlisted_dependency_with_an_open_outage_is_logged_as_expired(
     client: Client, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -848,6 +901,182 @@ def test_cold_dependencies_cant_open_but_open_states_still_close(client: Client)
         detector(client, settings=ClassSettings()).score_ready_windows(tick)
 
     assert states(client) == {"stripe": Status.RESOLVED}
+
+
+def test_logs_abnormal_windows_with_both_baselines(
+    client: Client, caplog: pytest.LogCaptureFixture
+) -> None:
+    warm_baseline(client, "stripe")
+    warm_baseline(client, "openai")
+    # The last day failed more than the week did.
+    records = [WindowRecord("stripe", 200, 10, usable=True)]
+    record_windows(client, WINDOW, "backend", W0 - 3600, records, SETTINGS)
+    write_window(client, "stripe", W0, healthy=191, failing=9)
+    write_window(client, "openai", W0, healthy=200, failing=0)
+    start_at(client, W0)
+
+    with caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"):
+        detector(client).score_ready_windows(W0 + WINDOW + 10)
+
+    logs = [r.__dict__ for r in caplog.records if r.message == "outage_detector.window"]
+    assert [(log["dependency"], log["sampled"]) for log in logs] == [("stripe", False)]
+    log = logs[0]
+    assert (log["state"], log["failing"], log["active"]) == ("abnormal", 9, 200)
+    assert (log["readiness"], log["volume_share"]) == ("ready", None)
+    assert log["vote_kinds"] == {"spans": 200}
+    assert (log["progress"]["fast_confirm_streak"], log["progress"]["scored_at"]) == (0, W0)
+    assert log["score"] >= 3
+    assert log["baseline"] == pytest.approx(2_014 / 200_600)
+    # It's normal against the last day, and that doesn't change the state.
+    assert (log["baseline_24h"], log["score_24h"]) == (0.05, 0.0)
+    assert states(client) == {"stripe": Status.ABNORMAL}
+    transitions = [r.__dict__ for r in caplog.records if r.message == "outage_detector.transition"]
+    assert [(t["to"], t["baseline_24h"]) for t in transitions] == [("abnormal", 0.05)]
+
+
+def test_logs_scores_against_the_same_hours_and_the_dispersion(
+    client: Client, caplog: pytest.LogCaptureFixture
+) -> None:
+    # W0 is at 22:13 UTC. The 21:13 and 23:13 windows count, and the 19:13 one doesn't.
+    for hours_ago, failing in ((25, 2), (25, 2), (23, 2), (27, 100)):
+        records = [WindowRecord("stripe", 200, failing, usable=True)]
+        record_windows(client, WINDOW, "backend", W0 - hours_ago * 3600, records, SETTINGS)
+    compact_baselines(client, [baseline_key(WINDOW, "backend", "stripe")], W0, max_days=7)
+    write_window(client, "stripe", W0, healthy=191, failing=9)
+    start_at(client, W0)
+
+    with caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"):
+        detector(client, sample=lambda: 0.0).score_ready_windows(W0 + WINDOW + 10)
+
+    [log] = [r.__dict__ for r in caplog.records if r.message == "outage_detector.window"]
+    assert log["baseline"] == 106 / 800
+    assert log["score"] == 0
+    assert log["baseline_hour"] == 0.01
+    assert log["score_hour"] == round(binomial_tail_score(9, 200, 0.01), 2)
+    assert log["active_vs_hour"] == 1.0
+    p = 106 / 800
+    shares_sq = (3 * 0.01**2 + 0.5**2) / 4
+    assert log["dispersion"] == pytest.approx((shares_sq - p * p) / (p * (1 - p) / 200))
+
+
+def test_logs_a_sample_of_the_other_windows(
+    client: Client, caplog: pytest.LogCaptureFixture
+) -> None:
+    warm_baseline(client, "stripe")
+    warm_baseline(client, "openai")
+    write_window(client, "stripe", W0, healthy=200, failing=0)
+    write_window(client, "openai", W0, healthy=200, failing=0)
+    start_at(client, W0)
+    # Dependencies get scored in name order. openai falls in the 1% sample and stripe doesn't.
+    draws = iter([0.005, 0.5])
+
+    with caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"):
+        detector(client, sample=lambda: next(draws)).score_ready_windows(W0 + WINDOW + 10)
+
+    logs = [r.__dict__ for r in caplog.records if r.message == "outage_detector.window"]
+    assert [(log["dependency"], log["sampled"]) for log in logs] == [("openai", True)]
+    assert (logs[0]["state"], logs[0]["failing"], logs[0]["active"]) == ("healthy", 0, 200)
+
+
+def org_logs(caplog: pytest.LogCaptureFixture) -> list[dict[str, Any]]:
+    return [r.__dict__ for r in caplog.records if r.message == "outage_detector.window_orgs"]
+
+
+def test_logs_each_org_of_a_logged_window(client: Client, caplog: pytest.LogCaptureFixture) -> None:
+    write_window(client, "stripe", W0, healthy=1, failing=1, failure=Outcome.ERROR_EVENT)
+    # Errors and no spans. A timed-out window is scored without this org, and still logs it.
+    key = bucket_key(WINDOW, "backend", "stripe", W0)
+    client.hincrby(key, count_field(3, 1, Outcome.ERROR_EVENT, 1), 3)
+    client.hset(org_rates_key(WINDOW, "backend", "stripe", W0), "3", f"{W0 - WINDOW}:4.0004")
+    set_recent_volume(client, W0, 100_000)
+    start_at(client, W0)
+
+    with caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"):
+        detector(client, sample=lambda: 0.0).score_ready_windows(W0 + WINDOW + 180)
+
+    [log] = org_logs(caplog)
+    assert (log["dependency"], log["client_class"], log["window_seconds"]) == (
+        "stripe",
+        "backend",
+        WINDOW,
+    )
+    assert (log["bucket"], log["readiness"], log["lead_up"]) == (W0, "timed_out", False)
+    assert (log["part"], log["parts"]) == (0, 1)
+    assert sorted(log["orgs"]) == [
+        [1, 10, 0, 10, 0, 0, 0, None],
+        [2, 5, 5, 5, 5, 0, 0, None],
+        [3, 0, 3, 0, 3, 0, 0, 4.0],
+    ]
+
+
+def test_splits_a_windows_orgs_across_log_lines(
+    client: Client, caplog: pytest.LogCaptureFixture
+) -> None:
+    write_window(client, "stripe", W0, healthy=ORGS_PER_LOG_LINE + 1, failing=0)
+    start_at(client, W0)
+
+    with caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"):
+        detector(client, sample=lambda: 0.0).score_ready_windows(W0 + WINDOW + 10)
+
+    logs = org_logs(caplog)
+    assert [(log["part"], log["parts"]) for log in logs] == [(0, 2), (1, 2)]
+    orgs = [row[0] for log in logs for row in log["orgs"]]
+    assert sorted(orgs) == list(range(1, ORGS_PER_LOG_LINE + 2))
+    assert len(logs[0]["orgs"]) == ORGS_PER_LOG_LINE
+
+
+def test_logs_the_orgs_of_the_windows_before_an_outage(
+    client: Client, caplog: pytest.LogCaptureFixture
+) -> None:
+    warm_baseline(client, "stripe")
+    # A healthy window, an abnormal one, then the outage.
+    for i, failing in enumerate((0, 9, 60, 60)):
+        write_window(client, "stripe", W0 + i * WINDOW, healthy=200 - failing, failing=failing)
+    start_at(client, W0)
+
+    with caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"):
+        detector(client).score_ready_windows(NOW)
+
+    transitions = [r for r in caplog.records if r.message == "outage_detector.transition"]
+    assert [r.__dict__["to"] for r in transitions] == ["abnormal", "suspected", "confirmed"]
+    # Only the suspected window logs the ones before it.
+    logs = org_logs(caplog)
+    assert [(log["bucket"], log["lead_up"]) for log in logs] == [
+        (W0 + WINDOW, False),
+        (W0 + 2 * WINDOW, False),
+        (W0, True),
+        (W0 + WINDOW, True),
+        (W0 + 3 * WINDOW, False),
+    ]
+    assert logs[1]["readiness"] == "ready"
+    assert [1, 10, 0, 10, 0, 0, 0, 1.9] in logs[1]["orgs"]
+    assert logs[2]["readiness"] is None
+    assert [1, 10, 0, 10, 0, 0, 0, None] in logs[2]["orgs"]
+
+
+def test_logs_the_lead_up_of_the_highest_scores_when_many_outages_start(
+    client: Client, caplog: pytest.LogCaptureFixture
+) -> None:
+    vendors = ("adyen", "algolia", "anthropic", "auth0", "openai", "stripe")
+    for i, vendor in enumerate(vendors):
+        warm_baseline(client, vendor)
+        write_window(client, vendor, W0, healthy=200, failing=0)
+        failing = 60 + 10 * i
+        write_window(client, vendor, W0 + WINDOW, healthy=200 - failing, failing=failing)
+    start_at(client, W0)
+
+    with (
+        caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"),
+        mock.patch("sentry.outage_detector.detector.metrics.incr") as incr,
+    ):
+        detector(client).score_ready_windows(W0 + 2 * WINDOW + 10)
+
+    lead_ups = {log["dependency"] for log in org_logs(caplog) if log["lead_up"]}
+    assert lead_ups == set(vendors[-MAX_LEAD_UPS_PER_RUN:])
+    skipped = [
+        c for c in incr.call_args_list if c.args[0] == "outage_detector.detector.lead_up_skipped"
+    ]
+    assert [c.kwargs["amount"] for c in skipped] == [len(vendors) - MAX_LEAD_UPS_PER_RUN]
 
 
 def test_errors_without_spans_or_volume_history_cant_open(client: Client) -> None:
