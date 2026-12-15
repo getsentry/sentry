@@ -1530,12 +1530,7 @@ describe('SearchQueryBuilder', () => {
         screen.getByRole('button', {name: 'Edit value for filter: browser.name'})
       );
 
-      for (const name of [
-        'Edit value: Firefox',
-        'Remove value: Firefox',
-        'Edit value: Chrome',
-        'Remove value: Chrome',
-      ]) {
+      for (const name of ['Edit value: Firefox', 'Edit value: Chrome']) {
         expect(screen.getByRole('button', {name})).not.toHaveAttribute('tabindex');
       }
     });

@@ -1407,10 +1407,6 @@ export function SearchQueryBuilderValueCombobox({
             {value}
           </Chip.Value>
         </Tooltip>
-        <Chip.Dismiss
-          aria-label={t('Remove value: %s', value)}
-          onClick={() => removeValue(index)}
-        />
       </Chip.Root>
     </Container>
   ));
