@@ -39,6 +39,7 @@ import {
   type SeerExplorerRunId,
 } from 'sentry/views/seerExplorer/types';
 import {
+  isHarnessConversationId,
   makeSeerExplorerQueryKey,
   seerExplorerApiOptions,
   usePageReferrer,
@@ -490,7 +491,8 @@ export const useSeerExplorer = () => {
     staleTime: 0,
     retry: false,
     refetchOnWindowFocus: true,
-    enabled: !!runId && isSeerExplorerEnabled(organization),
+    enabled:
+      !!runId && !isHarnessConversationId(runId) && isSeerExplorerEnabled(organization),
   });
   const errorStatusCode = apiError instanceof RequestError ? apiError.status : undefined;
   const isCreatedChat = runId !== null && runId === createdChat?.runId;

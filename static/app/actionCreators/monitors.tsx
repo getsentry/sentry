@@ -5,7 +5,6 @@ import {toast} from '@sentry/scraps/toast';
 import type {Client} from 'sentry/api';
 import {t} from 'sentry/locale';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import type {RequestError} from 'sentry/utils/requestError/requestError';
 import type {Monitor, ProcessingErrorType} from 'sentry/views/insights/crons/types';
 
 function getMonitorUrl(orgId: string, projectId: string, monitorId: string) {
@@ -19,19 +18,6 @@ function getMonitorUrl(orgId: string, projectId: string, monitorId: string) {
       },
     }
   );
-}
-
-export async function deleteMonitor(api: Client, orgId: string, monitor: Monitor) {
-  toast.loading(t('Deleting Monitor...'));
-
-  try {
-    await api.requestPromise(getMonitorUrl(orgId, monitor.project.slug, monitor.slug), {
-      method: 'DELETE',
-    });
-    toast.dismiss();
-  } catch {
-    toast.error(t('Unable to remove monitor.'));
-  }
 }
 
 export async function deleteMonitorEnvironment(
@@ -53,49 +39,6 @@ export async function deleteMonitorEnvironment(
     toast.error(t('Unable to remove environment from monitor.'));
   }
   return false;
-}
-
-export async function updateMonitor(
-  api: Client,
-  orgId: string,
-  monitor: Monitor,
-  data: Partial<Monitor>
-): Promise<Monitor | null> {
-  toast.loading(t('Saving changes...'));
-
-  try {
-    const resp = await api.requestPromise(
-      getMonitorUrl(orgId, monitor.project.slug, monitor.slug),
-      {method: 'PUT', data}
-    );
-    toast.dismiss();
-
-    if (data.status !== undefined) {
-      const isEnabled = data.status === 'active';
-      toast.success(isEnabled ? t('Cron Monitor enabled') : t('Cron Monitor disabled'));
-    }
-
-    return resp;
-  } catch (err: any) {
-    const respError: RequestError = err;
-    const updateKeys = Object.keys(data);
-
-    // If we are updating a single value in the monitor we can read the
-    // validation error for that key, otherwise fallback to the default error
-    const validationError: unknown =
-      updateKeys.length === 1
-        ? (respError.responseJSON?.[updateKeys[0]!] as any)?.[0]
-        : undefined;
-
-    Sentry.captureException(err);
-    toast.error(
-      typeof validationError === 'string'
-        ? validationError
-        : t('Unable to update monitor.')
-    );
-  }
-
-  return null;
 }
 
 export async function setEnvironmentIsMuted(

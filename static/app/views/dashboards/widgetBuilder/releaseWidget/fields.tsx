@@ -1,5 +1,3 @@
-import invert from 'lodash/invert';
-
 import type {SelectValue} from '@sentry/scraps/select';
 
 import {SessionStatus} from 'sentry/types/organization';
@@ -87,7 +85,12 @@ export const FIELD_TO_METRICS_EXPRESSION: Record<string, string> = {
   'unhandled_rate(user)': SessionMetric.USER_UNHANDLED_RATE,
 };
 
-export const METRICS_EXPRESSION_TO_FIELD = invert(FIELD_TO_METRICS_EXPRESSION);
+export const METRICS_EXPRESSION_TO_FIELD = Object.fromEntries(
+  Object.entries(FIELD_TO_METRICS_EXPRESSION).map(([field, expression]) => [
+    expression,
+    field,
+  ])
+);
 
 export const DISABLED_SORT = [
   'count_errored(session)',

@@ -799,9 +799,9 @@ describe('SpansTabContent', () => {
   });
 
   describe('Ask Seer', () => {
-    it.each(['polling', 'synchronous', 'feature disabled', 'conflicting intervals'])(
-      'applies transformed duplicate axes through %s to the indexed request',
-      async transport => {
+    it.each(['supported', 'feature disabled', 'conflicting intervals'])(
+      'handles a transformed Code Mode suggestion (%s)',
+      async scenario => {
         const response = {
           responses: [
             {
@@ -814,34 +814,31 @@ describe('SpansTabContent', () => {
               mode: 'aggregates',
               visualization: [
                 {
+                  chart_type: 0,
                   y_axes: ['avg(span.duration)'],
                   interval: '1h',
                   transformations: ['fill(locf)', 'smooth(sma,5)'],
                 },
                 {
+                  chart_type: 0,
                   y_axes: ['avg(span.duration)'],
-                  interval: transport === 'conflicting intervals' ? '5m' : '1h',
-                  transformations: ['smooth(ema)'],
+                  interval: scenario === 'conflicting intervals' ? '5m' : '1h',
+                  transformations: ['smooth(ema,3)'],
                 },
               ],
             },
           ],
           unsupported_reason: null,
         };
-        MockApiClient.addMockResponse({
+        const runId = '6f259598-c947-4539-9d36-7f5196f23353';
+        const startRequest = MockApiClient.addMockResponse({
           url: '/organizations/org-slug/search-agent/start/',
           method: 'POST',
-          ...(transport === 'synchronous' ? {statusCode: 500} : {}),
-          body: {run_id: 1},
+          body: {run_id: 1, sentry_run_id: runId},
         });
         MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/search-agent/state/1/',
+          url: `/organizations/org-slug/search-agent/state/${runId}/`,
           body: {session: {status: 'completed', final_response: response}},
-        });
-        MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/search-agent/translate/',
-          method: 'POST',
-          body: response,
         });
         const request = MockApiClient.addMockResponse({
           url: '/organizations/org-slug/events-timeseries/',
@@ -855,7 +852,7 @@ describe('SpansTabContent', () => {
               features: [
                 ...organization.features,
                 'seer-assisted-query-codemode',
-                ...(transport === 'feature disabled'
+                ...(scenario === 'feature disabled'
                   ? []
                   : ['explore-interpolation-and-smoothing']),
               ],
@@ -875,17 +872,18 @@ describe('SpansTabContent', () => {
           screen.getByRole('combobox', {name: 'Ask Seer with Natural Language'}),
           'smooth duration{Enter}'
         );
-        if (transport === 'synchronous') {
-          await screen.findByText("Describe what you're looking for.");
-          await userEvent.type(
-            screen.getByRole('combobox', {name: 'Ask Seer with Natural Language'}),
-            'smooth duration{Enter}'
-          );
-        }
-        if (transport === 'feature disabled' || transport === 'conflicting intervals') {
+        expect(startRequest).toHaveBeenCalledWith(
+          '/organizations/org-slug/search-agent/start/',
+          expect.objectContaining({
+            data: expect.objectContaining({
+              options: expect.objectContaining({code_mode: true}),
+            }),
+          })
+        );
+        if (scenario === 'feature disabled' || scenario === 'conflicting intervals') {
           expect(
             await screen.findByText(
-              transport === 'feature disabled'
+              scenario === 'feature disabled'
                 ? 'Chart transformations are not available for this search.'
                 : 'This suggestion uses different chart intervals. Ask Seer to use one interval for all charts.'
             )
@@ -898,15 +896,18 @@ describe('SpansTabContent', () => {
               query: expect.objectContaining({yAxis: ['count(span.duration)']}),
             })
           );
+          expect(request.mock.lastCall?.[1]?.query).not.toHaveProperty([
+            'transformations[0]',
+          ]);
           return;
         }
         const option = await screen.findByRole('option', {
-          name: /avg\(span.duration\) with fill\(locf\), then smooth\(sma,5\).*avg\(span.duration\) with smooth\(ema\)/,
+          name: /avg\(span.duration\) with fill\(locf\), then smooth\(sma,5\).*avg\(span.duration\) with smooth\(ema,3\)/,
         });
         expect(option).toHaveTextContent(
           'avg(span.duration) with fill(locf), then smooth(sma,5)'
         );
-        await userEvent.click(option);
+        await userEvent.keyboard('{ArrowDown}{Enter}');
         await waitFor(() =>
           expect(request).toHaveBeenLastCalledWith(
             expect.anything(),
@@ -919,23 +920,103 @@ describe('SpansTabContent', () => {
                   'count(span.duration)',
                 ],
                 'transformations[0]': ['fill(locf)', 'smooth(sma,5)'],
-                'transformations[1]': ['smooth(ema)'],
+                'transformations[1]': ['smooth(ema,3)'],
               }),
             })
           )
         );
         expect(router.location.query.visualize).toEqual([
           JSON.stringify({
+            chartType: 0,
             yAxes: ['avg(span.duration)'],
             transformations: ['fill(locf)', 'smooth(sma,5)'],
           }),
           JSON.stringify({
+            chartType: 0,
             yAxes: ['avg(span.duration)'],
-            transformations: ['smooth(ema)'],
+            transformations: ['smooth(ema,3)'],
           }),
         ]);
       }
     );
+
+    it('applies a synchronous suggestion when the search agent fails to start', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/search-agent/start/',
+        method: 'POST',
+        statusCode: 500,
+      });
+      const translate = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/search-agent/translate/',
+        method: 'POST',
+        body: {
+          responses: [
+            {
+              query: 'span.op:db',
+              sort: '',
+              group_by: [],
+              stats_period: '24h',
+              start: null,
+              end: null,
+              mode: 'aggregates',
+              visualization: [{chart_type: 0, y_axes: ['avg(span.duration)']}],
+            },
+          ],
+          unsupported_reason: null,
+        },
+      });
+      const timeseries = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events-timeseries/',
+        body: {timeSeries: []},
+      });
+      render(<SpansTabContent datePageFilterProps={datePageFilterProps} />, {
+        organization: {
+          ...organization,
+          features: [...organization.features, 'seer-assisted-query-codemode'],
+        },
+        additionalWrapper: Wrapper,
+        initialRouterConfig: {
+          location: {pathname: '/organizations/org-slug/explore/traces/'},
+          route: '/organizations/:orgId/explore/traces/',
+        },
+      });
+
+      await userEvent.click(
+        screen.getByPlaceholderText('Search for spans, users, tags, and more')
+      );
+      await userEvent.click(await screen.findByText(/Ask AI to build your query/));
+      await userEvent.type(
+        screen.getByRole('combobox', {name: 'Ask Seer with Natural Language'}),
+        'average database span duration{Enter}'
+      );
+      await screen.findByText("Describe what you're looking for.");
+      await userEvent.type(
+        screen.getByRole('combobox', {name: 'Ask Seer with Natural Language'}),
+        'average database span duration{Enter}'
+      );
+
+      await userEvent.click(
+        await screen.findByRole('option', {name: /avg\(span.duration\)/})
+      );
+      expect(translate).toHaveBeenCalledWith(
+        '/organizations/org-slug/search-agent/translate/',
+        expect.objectContaining({
+          data: expect.objectContaining({
+            natural_language_query: 'average database span duration',
+          }),
+        })
+      );
+      await waitFor(() =>
+        expect(timeseries).toHaveBeenLastCalledWith(
+          '/organizations/org-slug/events-timeseries/',
+          expect.objectContaining({
+            query: expect.objectContaining({
+              yAxis: ['avg(span.duration)', 'count(span.duration)'],
+            }),
+          })
+        )
+      );
+    });
 
     describe('when the AI features are disabled', () => {
       afterEach(() => {

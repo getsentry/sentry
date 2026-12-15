@@ -1608,6 +1608,73 @@ describe('DetectorEdit', () => {
       });
     });
 
+    it('prefills the web vital metric when selecting the LCP template', async () => {
+      const metricsOrganization = OrganizationFixture({
+        features: [
+          'visibility-explore-view',
+          'tracemetrics-enabled',
+          'dashboards-web-vitals-trace-metrics',
+        ],
+      });
+
+      MockApiClient.addMockResponse({
+        url: `/organizations/${metricsOrganization.slug}/events/`,
+        body: {data: []},
+      });
+
+      const mockCreateDetector = MockApiClient.addMockResponse({
+        url: `/organizations/${metricsOrganization.slug}/projects/${project.id}/detectors/`,
+        method: 'POST',
+        body: MetricDetectorFixture({id: '999'}),
+      });
+
+      render(<DetectorNewSettings />, {
+        organization: metricsOrganization,
+        initialRouterConfig: {
+          ...initialRouterConfig,
+          location: {
+            ...initialRouterConfig.location,
+            query: {detectorType: 'metric_issue', project: project.id},
+          },
+        },
+      });
+
+      await screen.findByText('New Monitor');
+
+      await userEvent.click(screen.getByTestId('template-selector'));
+      await userEvent.click(
+        await screen.findByRole('option', {name: 'Largest Contentful Paint'})
+      );
+
+      expect(screen.getByTestId('template-selector')).toHaveTextContent(
+        'Largest Contentful Paint'
+      );
+
+      await userEvent.type(
+        screen.getByRole('spinbutton', {name: 'High threshold'}),
+        '2500'
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
+
+      await waitFor(() => {
+        expect(mockCreateDetector).toHaveBeenCalledWith(
+          `/organizations/${metricsOrganization.slug}/projects/${project.id}/detectors/`,
+          expect.objectContaining({
+            data: expect.objectContaining({
+              dataSources: [
+                expect.objectContaining({
+                  aggregate: 'p95(value,browser.web_vital.lcp,distribution,millisecond)',
+                  dataset: 'events_analytics_platform',
+                  eventTypes: ['trace_item_metric'],
+                }),
+              ],
+            }),
+          })
+        );
+      });
+    });
+
     it('can submit a metric detector on a web vital score metric', async () => {
       const metricsOrganization = OrganizationFixture({
         features: [

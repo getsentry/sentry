@@ -109,6 +109,7 @@ class UserNotificationSettingsOptionsPutTest(UserNotificationSettingsOptionsBase
             NotificationSettingEnum.QUOTA_SIZE_ANALYSIS,
             NotificationSettingEnum.INBOX,
             NotificationSettingEnum.INBOX_ASSIGNMENTS,
+            NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS,
             NotificationSettingEnum.INBOX_MENTIONS,
             NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
             NotificationSettingEnum.INBOX_COMPLETION_STATUS,

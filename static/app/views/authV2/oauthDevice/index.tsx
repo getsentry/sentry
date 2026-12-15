@@ -1,5 +1,5 @@
 import {useTheme} from '@emotion/react';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -12,7 +12,7 @@ import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestEr
 import {AccountBadge} from 'sentry/views/authV2/components/accountBadge';
 import {ApplicationSummary} from 'sentry/views/authV2/oauth/applicationSummary';
 import {ConsentActions} from 'sentry/views/authV2/oauth/consentActions';
-import {OAuthAuthentication} from 'sentry/views/authV2/oauth/oauthAuthentication';
+import {OAuthAccountFlow} from 'sentry/views/authV2/oauth/oauthAccountFlow';
 import {OAuthFlowTransition} from 'sentry/views/authV2/oauth/oauthFlowTransition';
 import {OAuthLayout} from 'sentry/views/authV2/oauth/oauthLayout';
 import {OrganizationConsentCard} from 'sentry/views/authV2/oauth/organizationConsentCard';
@@ -95,17 +95,14 @@ export default function OAuthDevice() {
             </Alert>
           )}
           {state.status === 'authentication' && (
-            <Stack gap="lg">
-              <Text as="p" size="sm" variant="muted" align="left">
-                {t('Sign in to authorize this application…')}
-              </Text>
-              <OAuthAuthentication
-                authConfig={state.authConfig}
-                isPreparingConsent={state.isPreparingConsent}
-                onAuthenticated={actions.onAuthenticated}
-                returnTo={state.returnTo}
-              />
-            </Stack>
+            <OAuthAccountFlow
+              application={state.context.application}
+              authConfig={state.authConfig}
+              isPreparingConsent={state.isPreparingConsent}
+              onAuthenticated={actions.onAuthenticated}
+              returnTo={state.returnTo}
+              signupReferrer="oauth-device"
+            />
           )}
           {state.status === 'consent' && (
             <form

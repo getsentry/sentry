@@ -1655,6 +1655,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
         mock_client_cls.assert_called_once()
         assert mock_client_cls.call_args.kwargs["enable_code_mode_tools"] == "only"
         assert mock_client_cls.call_args.kwargs["enable_investigation_tools"] is True
+        assert mock_client_cls.call_args.kwargs["enable_automation_tools"] is True
         mock_client.latest_run.assert_called_once_with(only_current_user=False)
         assert mock_client.start_run.call_args.kwargs["enable_turn_queue"] is True
 
@@ -1677,6 +1678,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
         mock_client_cls.assert_called_once()
         assert mock_client_cls.call_args.kwargs["enable_code_mode_tools"] == "off"
         assert mock_client_cls.call_args.kwargs["enable_investigation_tools"] is False
+        assert mock_client_cls.call_args.kwargs["enable_automation_tools"] is False
         assert (
             mock_client.start_run.call_args.kwargs["billing_feature"]
             == SEER_BILLING_FEATURE_SEER_AGENT_SLACK
@@ -1699,7 +1701,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
     def test_slack_create_pr_turns_on_pull_requests(self, mock_client_cls: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", True)
 
-        with self.feature("organizations:ask-seer-create-pr"):
+        with self.feature("organizations:scm-git-endpoint"):
             self._trigger_slack(mock_client_cls)
 
         kwargs = mock_client_cls.call_args.kwargs
@@ -1710,7 +1712,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
     def test_slack_create_pr_defaults_coding_on_when_option_unset(
         self, mock_client_cls: MagicMock
     ) -> None:
-        with self.feature("organizations:ask-seer-create-pr"):
+        with self.feature("organizations:scm-git-endpoint"):
             self._trigger_slack(mock_client_cls)
 
         kwargs = mock_client_cls.call_args.kwargs
@@ -1721,7 +1723,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
     def test_slack_create_pr_needs_the_coding_option(self, mock_client_cls: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", False)
 
-        with self.feature("organizations:ask-seer-create-pr"):
+        with self.feature("organizations:scm-git-endpoint"):
             self._trigger_slack(mock_client_cls)
 
         kwargs = mock_client_cls.call_args.kwargs

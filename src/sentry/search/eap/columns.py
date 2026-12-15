@@ -743,6 +743,16 @@ class TraceMetricAggregateDefinition(AggregateDefinition):
         if self.attribute_resolver is not None and not is_histogram:
             resolved_attribute = self.attribute_resolver(resolved_attribute)
 
+        if (
+            trace_metric is not None
+            and trace_metric.metric_type == "counter"
+            and self.internal_function == Function.FUNCTION_COUNT
+        ):
+            # A count of 'counter' rows is irrelevant, but here is a nice error for robots.
+            raise InvalidSearchQuery(
+                "count is not supported for counter metrics, use sum, per_second, or per_minute instead"
+            )
+
         # The unit in the metric_unit field belongs to the metric's value, so only
         # aggregates of `value` take it. Other attributes keep their own search type.
         resolved_search_type = search_type

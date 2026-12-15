@@ -199,7 +199,7 @@ class InboxEventType[SubjectT, DataT: InboxEventData](ABC):
                 ],
                 update_conflicts=True,
                 unique_fields=["user_id", "organization", "subject_type", "subject_id"],
-                update_fields=["status", "last_activity_at", "date_updated"],
+                update_fields=["status", "date_updated"],
             )
             events = []
             for item in items:
@@ -214,7 +214,16 @@ class InboxEventType[SubjectT, DataT: InboxEventData](ABC):
                     },
                 )
                 if created:
+                    item.is_archived = False
                     events.append(event)
+
+            if events:
+                # Newly inserted items already have this activity timestamp and archive state.
+                InboxItem.objects.filter(
+                    organization=organization, id__in=[event.inbox_item_id for event in events]
+                ).exclude(last_activity_at=activity_at, is_archived=False).update(
+                    last_activity_at=activity_at, is_archived=False
+                )
 
             transaction.on_commit(partial(_schedule_item_retention, items), using=using)
             transaction.on_commit(partial(_schedule_event_retention, items), using=using)

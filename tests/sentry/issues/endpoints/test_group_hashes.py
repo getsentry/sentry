@@ -21,7 +21,7 @@ from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer
 
 
 class GroupHashesTest(APITestCase, SnubaTestCase):
-    @with_feature("organizations:resumable-issue-unmerge")
+    @with_feature("organizations:resumable-issue-operations")
     def test_dispatches_resumable_unmerge(self) -> None:
         self.login_as(user=self.user)
         event = self.store_event(data={"message": "selected"}, project_id=self.project.id)
@@ -39,7 +39,7 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
 
     @with_feature(
         [
-            "organizations:resumable-issue-unmerge",
+            "organizations:resumable-issue-operations",
             "projects:similarity-indexing",
         ]
     )
@@ -256,7 +256,7 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         # opting out of full removes the clamp
         assert endpoint.get_per_page(req("/?full=false&per_page=100")) == 100
 
-    @with_feature("organizations:issue-merge-operation-tracking")
+    @with_feature("organizations:issue-merge-conflict-checks")
     def test_unmerge(self) -> None:
         self.login_as(user=self.user)
 
@@ -324,7 +324,7 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
                 tags={"platform": "javascript", "sdk": "sentry.javascript.nextjs"},
             )
 
-    @with_feature("organizations:resumable-issue-unmerge")
+    @with_feature("organizations:resumable-issue-operations")
     def test_tracks_unmerge_through_end_message(self) -> None:
         self.login_as(user=self.user)
         event = self.store_event(
@@ -352,12 +352,12 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         assert operation.group_hashes == [group_hash.hash]
         assert operation.source_group_id == event.group_id
         assert operation.destination_group_id == group_hash.group_id != event.group_id
-        assert operation.batch_cursor == {}
         assert operation.status == OperationStatus.WAITING_FOR_SNUBA
+        assert operation.batch_cursor["eventstream_state"]["hashes"] == [group_hash.hash]
         assert operation.historical_cutoff is not None
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(["organizations:service-accounts", "organizations:resumable-issue-unmerge"])
+    @with_feature("organizations:resumable-issue-operations")
     def test_unmerge_service_account(self) -> None:
         group = self.create_group(platform="javascript")
         GroupHash.objects.create(project=group.project, group=group, hash="a" * 32)

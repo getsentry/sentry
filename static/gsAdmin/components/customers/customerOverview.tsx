@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import type {UseMutationResult} from '@tanstack/react-query';
 import {useQuery} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 
@@ -8,6 +9,7 @@ import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {openModal} from '@sentry/scraps/modal';
 import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
@@ -17,10 +19,10 @@ import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getLocalities} from 'sentry/utils/cells';
 import {defined} from 'sentry/utils/defined';
+import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 import {upperFirst} from 'sentry/utils/string/upperFirst';
 
-import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 import {ChangeContractEndDateAction} from 'admin/components/changeContractEndDateAction';
 import {CustomerContact} from 'admin/components/customerContact';
 import {CustomerStatus} from 'admin/components/customerStatus';
@@ -48,7 +50,6 @@ import {
   formatBalance,
   formatReservedWithUnits,
   getActiveProductTrial,
-  getBilledCategory,
   getProductTrial,
   isTrial,
   normalizeMetricHistory,
@@ -63,9 +64,12 @@ import {formatCurrency} from 'getsentry/utils/formatCurrency';
 import {getCountryByCode} from 'getsentry/utils/ISO3166codes';
 import {titleCase} from 'getsentry/utils/titleCase';
 
-type CustomerUpdateAction = (data: Record<string, unknown>) => Promise<unknown>;
+type UpdateMutation = Pick<
+  UseMutationResult<unknown, RequestError, Record<string, unknown>>,
+  'mutate' | 'mutateAsync'
+>;
 
-type SubscriptionSummaryProps = {customer: Subscription; onAction: CustomerUpdateAction};
+type SubscriptionSummaryProps = {customer: Subscription; updateMutation: UpdateMutation};
 
 function SoftCapTypeDetail({
   categories,
@@ -101,7 +105,7 @@ function SoftCapTypeDetail({
   return <Fragment>{softCapTypes.length ? softCapTypes : <Text>None</Text>}</Fragment>;
 }
 
-function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
+function SubscriptionSummary({customer, updateMutation}: SubscriptionSummaryProps) {
   return (
     <Container>
       <DescriptionList gap="md">
@@ -115,13 +119,13 @@ function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
           )}
         </DetailLabel>
         {customer.billingPeriodStart && (
-          <DetailLabel title="Contract Period">
+          <DetailLabel title="Billing Period">
             {`${moment(customer.billingPeriodStart).format('ll')} › `}
             {(customer.billingInterval === 'annual' &&
               customer.type === BillingType.INVOICED && (
                 <ChangeContractEndDateAction
                   contractPeriodEnd={customer.billingPeriodEnd}
-                  onAction={onAction}
+                  onAction={updateMutation.mutateAsync}
                 />
               )) ||
               moment(customer.billingPeriodEnd).format('ll')}
@@ -468,8 +472,8 @@ function OnDemandSummary({customer}: OnDemandSummaryProps) {
 
 type Props = {
   customer: Subscription;
-  onAction: CustomerUpdateAction;
   organization: Organization;
+  updateMutation: UpdateMutation;
 };
 
 function isWithinAcceptedMargin(
@@ -577,20 +581,18 @@ function DynamicSampling({organization}: {organization: Organization}) {
 
 function TrialManagementActions({
   category,
-  apiName,
   customer,
-  onAction,
+  updateMutation,
   trialName,
   isAdminOnly = false,
 }: {
-  apiName: string;
   category: DataCategory;
   customer: Subscription;
-  onAction: (data: Record<string, unknown>) => void;
   trialName: string;
+  updateMutation: UpdateMutation;
   isAdminOnly?: boolean;
 }) {
-  const formattedApiName = upperFirst(apiName);
+  const formattedApiName = upperFirst(category);
   const formattedTrialName = toTitleCase(trialName, {allowInnerUpperCase: true});
   const activeProductTrial = getActiveProductTrial(
     customer.productTrials ?? [],
@@ -604,42 +606,28 @@ function TrialManagementActions({
   const hasUsedProductTrial =
     hasActiveProductTrial ||
     getProductTrial(customer.productTrials ?? [], category)?.isStarted;
-  const isEnterprisePlan = !!customer.planDetails?.isEnterprise;
-  // Every Seer product trial (whether triggered via a plan category or the
-  // Seer/Legacy Seer add-on) resolves to one of these billed categories, so a
-  // single category check covers both entry points.
-  const isSeerProductTrial = [
-    DataCategory.SEER_USER,
-    DataCategory.SEER_AUTOFIX,
-    DataCategory.SEER_SCANNER,
-  ].includes(category);
-  // Enterprise plans: only Seer product trials can be started from _admin.
-  // Allow Trial and Stop/Extend stay available for any in-flight non-Seer trial.
-  const blockEnterpriseNonSeerStart = isEnterprisePlan && !isSeerProductTrial;
-  const enterpriseNonSeerStartTooltip =
+  // Allow Trial and Stop/Extend stay available so an in-flight trial can still be managed.
+  const blockEnterpriseStart = !!customer.planDetails?.isEnterprise;
+  const enterpriseStartTooltip =
     'Starting a trial for this product is disabled for enterprise plans. Use gifts as needed to add reserved volume.';
 
   const handleExtendTrial = () => {
     if (!activeProductTrial) {
       return;
     }
-    openAdminConfirmModal({
-      header: <h4>Extend {formattedTrialName} Trial</h4>,
-      confirmText: 'Extend Trial',
-      renderModalSpecificContent: deps => (
-        <ExtendProductTrialAction
-          activeProductTrial={activeProductTrial}
-          apiName={apiName}
-          trialName={formattedTrialName}
-          {...deps}
-        />
-      ),
-      onConfirm: onAction,
-    });
+    openModal(deps => (
+      <ExtendProductTrialAction
+        {...deps}
+        activeProductTrial={activeProductTrial}
+        apiName={category}
+        trialName={formattedTrialName}
+        onConfirm={updateMutation.mutateAsync}
+      />
+    ));
   };
 
   return (
-    <DetailLabel key={apiName} title={formattedTrialName}>
+    <DetailLabel key={category} title={formattedTrialName}>
       <Stack gap="md" align="start">
         <Tag
           variant={
@@ -661,7 +649,9 @@ function TrialManagementActions({
         <Flex align="center" wrap="wrap" gap="md">
           <Button
             size="xs"
-            onClick={() => onAction({[`allowTrial${formattedApiName}`]: true})}
+            onClick={() =>
+              updateMutation.mutate({[`allowTrial${formattedApiName}`]: true})
+            }
             disabled={!hasUsedProductTrial || hasActiveProductTrial}
             tooltipProps={{
               title: hasActiveProductTrial
@@ -677,13 +667,15 @@ function TrialManagementActions({
           </Button>
           <Button
             size="xs"
-            onClick={() => onAction({[`startTrial${formattedApiName}`]: true})}
+            onClick={() =>
+              updateMutation.mutate({[`startTrial${formattedApiName}`]: true})
+            }
             disabled={
-              blockEnterpriseNonSeerStart || hasActiveProductTrial || hasUsedProductTrial
+              blockEnterpriseStart || hasActiveProductTrial || hasUsedProductTrial
             }
             tooltipProps={{
-              title: blockEnterpriseNonSeerStart
-                ? enterpriseNonSeerStartTooltip
+              title: blockEnterpriseStart
+                ? enterpriseStartTooltip
                 : hasActiveProductTrial
                   ? `A product trial is currently active for ${formattedTrialName}`
                   : hasUsedProductTrial
@@ -695,7 +687,9 @@ function TrialManagementActions({
           </Button>
           <Button
             size="xs"
-            onClick={() => onAction({[`stopTrial${formattedApiName}`]: true})}
+            onClick={() =>
+              updateMutation.mutate({[`stopTrial${formattedApiName}`]: true})
+            }
             disabled={!hasActiveProductTrial || lessThanOneDayLeft}
             tooltipProps={{
               title: lessThanOneDayLeft
@@ -725,13 +719,7 @@ function TrialManagementActions({
   );
 }
 
-export function CustomerOverview({customer, onAction, organization}: Props) {
-  const runAction = (data: Record<string, unknown>) => {
-    onAction(data).catch(() => {
-      // The mutation's onError callback surfaces the failure to the user.
-    });
-  };
-
+export function CustomerOverview({customer, updateMutation, organization}: Props) {
   let orgUrl = `/organizations/${organization.slug}/issues/`;
   const configFeatures = ConfigStore.get('features');
   if (configFeatures.has('system:multi-region')) {
@@ -770,16 +758,8 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
     }
   );
 
-  const productTrialAddOns = Object.values(customer.addOns || {}).filter(
-    // TODO(billing): Right now all our add-ons can use product trials, but in future we should distinguish this
-    // like we do for other product types
-    addOn => addOn.isAvailable
-  );
-
   const updateCustomerStatus = (action: string) => {
-    const data = {[action]: true};
-
-    runAction(data);
+    updateMutation.mutate({[action]: true});
   };
 
   return (
@@ -805,7 +785,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
         </DescriptionList>
 
         <DetailsHeading>Subscription</DetailsHeading>
-        <SubscriptionSummary customer={customer} onAction={onAction} />
+        <SubscriptionSummary customer={customer} updateMutation={updateMutation} />
         <ReservedData customer={customer} />
         <ReservedBudgetsData customer={customer} />
         <DetailsHeading>PCSS</DetailsHeading>
@@ -860,9 +840,6 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
           </DetailLabel>
           <DetailLabel title="Payment Source">
             {customer.paymentSource ? `··· ${customer.paymentSource.last4}` : 'n/a'}{' '}
-          </DetailLabel>
-          <DetailLabel title="Dynamic Sampling Mode">
-            {organization.samplingMode ?? 'n/a'}
           </DetailLabel>
           <DynamicSampling organization={organization} />
         </DescriptionList>
@@ -973,7 +950,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
             </ExternalLink>
           </DetailLabel>
         </DescriptionList>
-        {productTrialCategories.length + productTrialAddOns.length > 0 && (
+        {productTrialCategories.length > 0 && (
           <Fragment>
             <DetailsHeading>Product Trials</DetailsHeading>
             <DescriptionList gap="md" role="group" aria-label="Product Trials">
@@ -987,33 +964,12 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
                   <TrialManagementActions
                     key={categoryInfo.plural}
                     category={categoryInfo.plural}
-                    apiName={categoryInfo.plural}
                     customer={customer}
-                    onAction={runAction}
+                    updateMutation={updateMutation}
                     trialName={categoryName}
                     isAdminOnly={!!categoryInfo.adminOnlyProductTrialFeature}
                   />
                 );
-              })}
-              {productTrialAddOns.map(addOn => {
-                const category = getBilledCategory(customer, addOn.apiName);
-                if (category) {
-                  return (
-                    <TrialManagementActions
-                      key={addOn.apiName}
-                      category={category}
-                      apiName={addOn.apiName}
-                      customer={customer}
-                      onAction={runAction}
-                      trialName={
-                        addOn.apiName === AddOnCategory.LEGACY_SEER
-                          ? addOn.productName + ' (Legacy)'
-                          : addOn.productName
-                      }
-                    />
-                  );
-                }
-                return null;
               })}
             </DescriptionList>
           </Fragment>

@@ -7,7 +7,7 @@ import {InfoText} from '@sentry/scraps/info';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 export function BasicDemo() {
   const [isOpen, setIsOpen] = useState(false);
@@ -91,7 +91,9 @@ export function ModalDemo() {
       onClick={() =>
         openModal(({Header, Body}) => (
           <Fragment>
-            <Header closeButton>Project settings</Header>
+            <Header closeButton>
+              <Heading as="h4">Project settings</Heading>
+            </Header>
             <Body>
               <Stack gap="lg" align="start">
                 <Text>Open a bottom sheet from inside this modal.</Text>

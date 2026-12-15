@@ -330,7 +330,7 @@ function format(formatString: string, args: FormatArg[]): React.ReactNode {
  *
  * [0]: https://github.com/alexei/sprintf.js
  */
-function gettext(string: string, ...args: FormatArg[]): string {
+export function t(string: string, ...args: FormatArg[]): string {
   const val: string = i18n.gettext(string);
 
   if (args.length === 0) {
@@ -354,7 +354,7 @@ function gettext(string: string, ...args: FormatArg[]): string {
  *
  * [0]: https://github.com/alexei/sprintf.js
  */
-function ngettext(singular: string, plural: string, ...args: FormatArg[]): string {
+export function tn(singular: string, plural: string, ...args: FormatArg[]): string {
   return translatePlural(i18n, singular, plural, ...args);
 }
 
@@ -402,7 +402,7 @@ function translatePlural(
  * template strings.
  *
  * ```jsx
- * gettextComponentTemplate('Welcome. Click [link:here]', {
+ * tct('Welcome. Click [link:here]', {
  *   root: <p/>,
  *   link: <a href="#" />,
  * });
@@ -413,10 +413,7 @@ function translatePlural(
  *
  * You may recursively nest additional groups within the grouped string values.
  */
-function gettextComponentTemplate(
-  template: string,
-  components: ComponentMap
-): React.JSX.Element {
+export function tct(template: string, components: ComponentMap): React.JSX.Element {
   const parsedTemplate = parseComponentTemplate(i18n.gettext(template));
   return mark(renderTemplate(parsedTemplate, {...components}));
 }
@@ -426,18 +423,8 @@ function gettextComponentTemplate(
  * pre-extracted strings like attribute descriptions from @sentry/conventions/attributes/search.
  * This function is intentionally not included in the gettext extraction script.
  */
-function gettextDescription(string: string): string {
+export function td(string: string): string {
   const val: string = i18n.gettext(string);
   staticTranslations.add(val);
   return mark(val);
 }
-
-/**
- * Shorthand versions should primarily be used.
- */
-export {
-  gettext as t,
-  gettextComponentTemplate as tct,
-  ngettext as tn,
-  gettextDescription as td,
-};
