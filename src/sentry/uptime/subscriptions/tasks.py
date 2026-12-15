@@ -271,11 +271,15 @@ def sync_stale_subscription_regions(**kwargs: object) -> None:
         id__in=find_subscriptions_with_stale_regions(REGION_SYNC_MAX_SUBSCRIPTIONS),
         status=UptimeSubscription.Status.ACTIVE.value,
     ):
-        if not check_and_update_regions(
-            subscription, load_regions_for_uptime_subscription(subscription.id)
-        ):
+        # A delete or disable can land after the select above; its status must win.
+        claimed = UptimeSubscription.objects.filter(
+            id=subscription.id, status=UptimeSubscription.Status.ACTIVE.value
+        ).update(status=UptimeSubscription.Status.UPDATING.value, date_updated=timezone.now())
+        if not claimed:
             continue
-        subscription.update(status=UptimeSubscription.Status.UPDATING.value)
+        check_and_update_regions(
+            subscription, load_regions_for_uptime_subscription(subscription.id)
+        )
         update_remote_uptime_subscription.delay(subscription.id)
         count += 1
 
