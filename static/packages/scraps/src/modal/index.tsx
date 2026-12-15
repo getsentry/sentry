@@ -183,13 +183,14 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                 {/* Render tooltips inside the modal so users can click links and
                     select text in them. */}
                 <TooltipContext value={{container}}>
+                  {/* Let clicks on the transparent padding reach the backdrop. */}
                   <MotionContainer
                     role="dialog"
                     aria-modal
                     tabIndex={-1}
                     width="640px"
                     maxWidth="100%"
-                    pointerEvents="auto"
+                    pointerEvents="none"
                     padding={{zero: 'xl lg', '3xl': '3xl xl'}}
                     css={[
                       css`
@@ -214,6 +215,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                         <Container
                           role="document"
                           position="relative"
+                          pointerEvents="auto"
                           padding={{zero: '3xl 2xl', '3xl': '3xl'}}
                           {...p}
                         >
