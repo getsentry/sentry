@@ -250,30 +250,13 @@ export function Control<Value extends SelectKey>({
     }
   };
 
+  const flatOptions = items.flatMap(item => ('options' in item ? item.options : item));
+
   // Only Enter needs the count. Avoid scoring every option twice while typing.
   function getSelectableOptionCount() {
-    const {hidden: hiddenOptions} = getHiddenOptions(
-      items,
-      search,
-      Infinity,
-      searchFilter
-    );
-    const disabledOptions = new Set(getDisabledOptions(items, isOptionDisabled));
-
-    return items.reduce((count, item) => {
-      if ('options' in item) {
-        return (
-          count +
-          item.options.filter(
-            option => !hiddenOptions.has(option.key) && !disabledOptions.has(option.key)
-          ).length
-        );
-      }
-
-      return (
-        count + (!hiddenOptions.has(item.key) && !disabledOptions.has(item.key) ? 1 : 0)
-      );
-    }, 0);
+    const {hidden} = getHiddenOptions(items, search, Infinity, searchFilter);
+    const disabled = new Set(getDisabledOptions(items, isOptionDisabled));
+    return flatOptions.filter(({key}) => !hidden.has(key) && !disabled.has(key)).length;
   }
 
   const {keyboardProps: searchKeyboardProps} = useKeyboard({
@@ -456,14 +439,7 @@ export function Control<Value extends SelectKey>({
    */
   const triggerLabel: React.ReactNode = useMemo(() => {
     const values = Array.isArray(value) ? value : [value];
-    const options = items
-      .flatMap(item => {
-        if ('options' in item) {
-          return item.options;
-        }
-        return item;
-      })
-      .filter(item => values.includes(item.value));
+    const options = flatOptions.filter(item => values.includes(item.value));
 
     if (options.length === 0) {
       return <TriggerLabel>{t('None')}</TriggerLabel>;
@@ -477,7 +453,7 @@ export function Control<Value extends SelectKey>({
         )}
       </Fragment>
     );
-  }, [items, t, value]);
+  }, [flatOptions, t, value]);
 
   const {keyboardProps: triggerKeyboardProps} = useKeyboard({
     onKeyDown: e => {

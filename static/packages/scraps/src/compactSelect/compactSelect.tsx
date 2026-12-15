@@ -109,16 +109,15 @@ export function CompactSelect<Value extends SelectKey>({
   // virtualizes so scrolling different labels into view can't resize the menu.
   const virtualized = shouldVirtualize(options, virtualizeThreshold);
   const [measuredMenuWidth, setMeasuredMenuWidth] = useState<number>();
-  const needsMeasuring = virtualized && menuWidth == null && measuredMenuWidth == null;
+  const width = menuWidth ?? measuredMenuWidth;
+  const needsMeasuring = virtualized && width == null;
 
   const controlDisabled = disabled ?? options?.length === 0;
   const allItemsWithKey = useMemo(() => getItemsWithKeys(options), [options]);
 
-  const longestOptionItemsWithKey = useMemo(
-    () => (needsMeasuring ? getItemsWithKeys(getLongestOptionItems(options)) : []),
-    [needsMeasuring, options]
-  );
-  const itemsWithKey = needsMeasuring ? longestOptionItemsWithKey : allItemsWithKey;
+  const itemsWithKey = needsMeasuring
+    ? getItemsWithKeys(getLongestOptionItems(options))
+    : allItemsWithKey;
 
   const componentTitle = useMemo(
     () =>
@@ -154,7 +153,7 @@ export function CompactSelect<Value extends SelectKey>({
   return (
     <Control
       {...controlProps}
-      menuWidth={menuWidth ?? measuredMenuWidth}
+      menuWidth={width}
       // decrease height to 1px during measuring so that scrollbars are shown & measured
       menuHeight={needsMeasuring ? '1px' : undefined}
       triggerId={triggerId}
