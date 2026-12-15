@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import {Fragment, useCallback, useEffect, useLayoutEffect} from 'react';
+import {Fragment, useCallback, useEffect, useLayoutEffect, useMemo} from 'react';
 import {getInteractionModality} from '@react-aria/interactions';
 import type {Key, LayoutDelegate, Node} from '@react-types/shared';
 import {
@@ -242,7 +242,13 @@ export function useVirtualCollection<T>({
   size = 'md',
   widestKey,
 }: UseVirtualCollectionOptions<T>): VirtualCollection<T> {
-  const nodes = flattenSections(collection, hiddenKeys);
+  // TanStack rebuilds offsets when getItemKey changes. Keep it stable on scroll,
+  // but refresh unmeasured offsets when a custom estimate changes.
+  const layout = useMemo(
+    () => ({nodes: flattenSections(collection, hiddenKeys), estimateSize}),
+    [collection, hiddenKeys, estimateSize]
+  );
+  const {nodes} = layout;
   const focusedIndex =
     enabled && focusedKey !== null && focusedKey !== undefined
       ? nodes.findIndex(node => node.key === focusedKey)
@@ -251,7 +257,11 @@ export function useVirtualCollection<T>({
     enabled && widestKey !== null && widestKey !== undefined
       ? nodes.findIndex(node => node.key === widestKey)
       : -1;
-  const sectionIndexes = getSectionIndexes(nodes);
+  const sectionIndexes = useMemo(() => getSectionIndexes(nodes), [nodes]);
+  const getItemKey = useCallback(
+    (index: number) => layout.nodes[index]?.key ?? index,
+    [layout]
+  );
 
   // Keep the focused row mounted when it scrolls out of view. If it unmounted,
   // DOM focus would fall back to the body and keyboard navigation would stop.
@@ -269,11 +279,11 @@ export function useVirtualCollection<T>({
     count: nodes.length,
     enabled,
     getScrollElement: () => scrollRef.current,
-    getItemKey: index => nodes[index]?.key ?? index,
+    getItemKey,
     estimateSize: index => {
       const node = nodes[index];
-      return estimateSize && node
-        ? estimateSize(node, index)
+      return layout.estimateSize && node
+        ? layout.estimateSize(node, index)
         : estimateRowHeight(
             node,
             nodes[sectionIndexes[index] ?? -1],
@@ -281,11 +291,6 @@ export function useVirtualCollection<T>({
             sectionRowSpace
           );
     },
-    // Measured heights stay valid while the collection is rebuilt with the same
-    // rows, such as when one item changes. Discarding them would move every
-    // row back to its estimate and shift the rows in view. The estimates of
-    // unmeasured rows are still current: `getItemKey` is a new function on
-    // every render, so the virtualizer rebuilds its offsets.
     estimateKey: `${size}-${sectionRowSpace}`,
     paddingStart: listPadding,
     // The list's padding is the same at both ends, so a row scrolled into view
