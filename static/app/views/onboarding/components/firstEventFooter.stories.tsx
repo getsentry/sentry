@@ -53,17 +53,30 @@ export default Storybook.story('Onboarding — First Event Footer', story => {
       <FooterDemo firstEvent="2026-01-01T00:00:00Z" />
     </Fragment>
   ));
+
+  story('Project unavailable', () => (
+    <Fragment>
+      <p>
+        When the project can&apos;t be loaded, for example because it was deleted, Sentry
+        stops checking for the first event. The status says so, and{' '}
+        <strong>Reload</strong> replaces <strong>View Sample Error</strong>, which needs
+        the project too.
+      </p>
+      <FooterDemo firstEvent={null} isProjectUnavailable />
+    </Fragment>
+  ));
 });
 
 interface FooterDemoProps {
   firstEvent: Project['firstEvent'];
+  isProjectUnavailable?: boolean;
   /**
    * Fixes the footer width. Without it the demo is resizable.
    */
   width?: `${number}px`;
 }
 
-function FooterDemo({firstEvent, width}: FooterDemoProps) {
+function FooterDemo({firstEvent, isProjectUnavailable, width}: FooterDemoProps) {
   const organization = useOrganization();
   const {projects} = useProjects();
   const firstProject = projects[0];
@@ -91,6 +104,7 @@ function FooterDemo({firstEvent, width}: FooterDemoProps) {
           <FirstEventFooter
             organization={organization}
             project={{...firstProject, firstEvent}}
+            isProjectUnavailable={isProjectUnavailable}
             onClickSetupLater={() => {}}
             leading={
               <Button icon={<IconArrow direction="left" />} variant="transparent">

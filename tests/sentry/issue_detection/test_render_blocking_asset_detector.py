@@ -251,6 +251,21 @@ class RenderBlockingAssetDetectorTest(TestCase):
                 },
             )
 
+    def test_works_with_old_and_new_attribute_names(self) -> None:
+        old_names_event = _valid_render_blocking_asset_event("https://dogs.are.great/fetch.js")
+        new_names_event = _valid_render_blocking_asset_event("https://dogs.are.great/fetch.js")
+        new_names_event["spans"][0]["data"] = {
+            "http.response.size": 1200000,
+            "http.response.body.size": 1200000,
+            "http.response.body.decoded_size": 2000000,
+            "resource.render_blocking_status": "blocking",
+        }
+
+        old_names_problems = self.find_problems(old_names_event)
+        new_names_problems = self.find_problems(new_names_event)
+        assert len(old_names_problems) == len(new_names_problems) == 1
+        assert old_names_problems == new_names_problems
+
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(

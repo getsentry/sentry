@@ -9,6 +9,10 @@ class DependencyList(Protocol):
         """The dependency a lowercase host belongs to, or None if it isn't on this list."""
         ...
 
+    def names(self) -> frozenset[str]:
+        """Every dependency this list can match."""
+        ...
+
 
 class CuratedList:
     """Vendors we name. A listed domain also matches its subdomains."""
@@ -17,6 +21,10 @@ class CuratedList:
         self._domains = {
             domain: dependency for dependency, domains in dependencies.items() for domain in domains
         }
+        self._names = frozenset(dependencies)
+
+    def names(self) -> frozenset[str]:
+        return self._names
 
     def match(self, host: str) -> str | None:
         domain = host
@@ -55,6 +63,14 @@ class RegionPattern:
             return None
         region = m.groupdict().get("region")
         return f"{self.cloud}/{service}/{region if region in self.regions else 'other'}"
+
+    def names(self) -> frozenset[str]:
+        regions = {"other"} | (self.regions if "region" in self.pattern.groupindex else set())
+        return frozenset(
+            f"{self.cloud}/{service}/{region}"
+            for service in set(self.services.values())
+            for region in regions
+        )
 
 
 CURATED = CuratedList(
@@ -199,3 +215,7 @@ def match_dependency(host: str) -> str | None:
         if dependency is not None:
             return dependency
     return None
+
+
+def all_dependencies() -> frozenset[str]:
+    return frozenset().union(*(dependency_list.names() for dependency_list in DEPENDENCY_LISTS))

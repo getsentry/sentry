@@ -1,6 +1,6 @@
 import pytest
 
-from sentry.outage_detector.dependencies import match_dependency
+from sentry.outage_detector.dependencies import all_dependencies, match_dependency
 
 
 @pytest.mark.parametrize(
@@ -52,3 +52,10 @@ from sentry.outage_detector.dependencies import match_dependency
 )
 def test_match_dependency(host: str, dependency: str | None) -> None:
     assert match_dependency(host) == dependency
+
+
+def test_every_name_is_listed_and_every_match_is_a_name() -> None:
+    names = all_dependencies()
+    assert {"stripe", "aws/s3/us-east-1", "aws/s3/other", "gcp/storage/other"} <= names
+    for host in ["api.stripe.com", "bucket.s3.us-west-2.amazonaws.com", "storage.googleapis.com"]:
+        assert match_dependency(host) in names

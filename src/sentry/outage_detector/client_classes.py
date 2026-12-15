@@ -1,5 +1,8 @@
 from dataclasses import dataclass
 
+from sentry.outage_detector.checks import MinActiveOrgs, VolumeReady, WindowCheck
+from sentry.outage_detector.ready import FixedDelay, ReadyRule, VolumeGated
+
 
 @dataclass(frozen=True)
 class ClientClass:
@@ -10,6 +13,10 @@ class ClientClass:
     sdk_names: frozenset[str]
     # Only used for SDKs we don't list, like full-stack frameworks that run on both sides.
     platforms: frozenset[str]
+    ready_rule: ReadyRule
+    window_checks: tuple[WindowCheck, ...]
+    # Name of the Dict option that overrides this class's detector settings.
+    thresholds_option: str
 
 
 BACKEND = ClientClass(
@@ -23,6 +30,9 @@ BACKEND = ClientClass(
         + ["sentry.javascript.hono", "sentry.javascript.node-core", "sentry.javascript.elysia"]
     ),
     platforms=frozenset({"csharp", "elixir", "go", "java", "node", "php", "python", "ruby"}),
+    ready_rule=VolumeGated(),
+    window_checks=(VolumeReady(), MinActiveOrgs()),
+    thresholds_option="outage_detector.thresholds.backend",
 )
 MOBILE = ClientClass(
     name="mobile",
@@ -42,6 +52,10 @@ MOBILE = ClientClass(
         + ["sentry.javascript.angular.capacitor", "sentry.javascript.vue.capacitor"]
     ),
     platforms=frozenset({"cocoa"}),
+    # Client networks and ad blockers make volume swing, so these wait a fixed time.
+    ready_rule=FixedDelay(),
+    window_checks=(MinActiveOrgs(),),
+    thresholds_option="outage_detector.thresholds.mobile",
 )
 BROWSER = ClientClass(
     name="browser",
@@ -52,6 +66,9 @@ BROWSER = ClientClass(
         + ["sentry.dotnet.aspnetcore.blazor.webassembly"]
     ),
     platforms=frozenset({"javascript"}),
+    ready_rule=FixedDelay(),
+    window_checks=(MinActiveOrgs(),),
+    thresholds_option="outage_detector.thresholds.browser",
 )
 
 CLIENT_CLASSES: tuple[ClientClass, ...] = (BACKEND, MOBILE, BROWSER)

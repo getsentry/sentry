@@ -203,7 +203,9 @@ Submenus open on hover or with the right arrow key. Pass an object to `submenu` 
 Choose Left or Right to change the submenu direction. Move the pointer diagonally from Export toward a format near the bottom of its submenu. The submenu stays open while crossing neighboring items. Moving away or pausing over a neighboring item activates that item.
 
 export function SubmenuNavigationDemo() {
-  const [position, setPosition] = useState('right-start');
+  const [position, setPosition] = useState(
+    /** @type {'left-start' | 'right-start'} */ ('right-start')
+  );
   return (
     <Stack align="center" gap="xl">
       <SegmentedControl

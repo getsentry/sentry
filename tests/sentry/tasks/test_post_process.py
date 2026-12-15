@@ -54,6 +54,7 @@ from sentry.models.organization import Organization
 from sentry.models.projectownership import ProjectOwnership
 from sentry.models.projectteam import ProjectTeam
 from sentry.models.userreport import UserReport
+from sentry.seer.autofix.utils import AGENTIC_TRIAGE_COHORT_OPTION, AgenticTriageCohort
 from sentry.services import eventstore
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.services.eventstore.processing import event_processing_store
@@ -3807,6 +3808,61 @@ class PostProcessGroupErrorTest(
             )
         mock_generate_summary_only.assert_called_once_with(require_group(event).id)
         mock_generate_summary_and_run_automation.assert_not_called()
+
+    @patch("sentry.seer.autofix.utils.is_seer_seat_based_tier_enabled", return_value=False)
+    @patch("sentry.tasks.seer.autofix.generate_summary_and_run_automation.delay")
+    @patch("sentry.tasks.seer.autofix.generate_issue_summary_only.delay")
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    def test_cohort_gating_skips_token_billed_org_without_cohort(
+        self,
+        mock_generate_summary_only: MagicMock,
+        mock_generate_summary_and_run_automation: MagicMock,
+        mock_seat_based_tier: MagicMock,
+    ) -> None:
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+        with self.feature(
+            [
+                "organizations:token-billed-seer-enabled",
+                "organizations:seer-agentic-triage-cohort-gating",
+            ]
+        ):
+            self.call_post_process_group(
+                is_new=True, is_regression=False, is_new_group_environment=True, event=event
+            )
+        mock_generate_summary_only.assert_not_called()
+        mock_generate_summary_and_run_automation.assert_not_called()
+
+    @patch("sentry.seer.autofix.utils.is_seer_seat_based_tier_enabled", return_value=False)
+    @patch("sentry.tasks.seer.autofix.generate_issue_summary_only.delay")
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    def test_cohort_gating_runs_for_token_billed_org_with_cohort(
+        self, mock_generate_summary_only: MagicMock, mock_seat_based_tier: MagicMock
+    ) -> None:
+        self.organization.update_option(AGENTIC_TRIAGE_COHORT_OPTION, AgenticTriageCohort.SEAT)
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+        with self.feature(
+            [
+                "organizations:token-billed-seer-enabled",
+                "organizations:seer-agentic-triage-cohort-gating",
+            ]
+        ):
+            self.call_post_process_group(
+                is_new=True, is_regression=False, is_new_group_environment=True, event=event
+            )
+        mock_generate_summary_only.assert_called_once_with(require_group(event).id)
+
+    @patch("sentry.seer.autofix.utils.is_seer_seat_based_tier_enabled", return_value=True)
+    @patch("sentry.tasks.seer.autofix.generate_issue_summary_only.delay")
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    def test_cohort_gating_runs_for_seat_based_org_without_token_billing(
+        self, mock_generate_summary_only: MagicMock, mock_seat_based_tier: MagicMock
+    ) -> None:
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+        with self.feature("organizations:seer-agentic-triage-cohort-gating"):
+            self.call_post_process_group(
+                is_new=True, is_regression=False, is_new_group_environment=True, event=event
+            )
+        mock_generate_summary_only.assert_called_once_with(require_group(event).id)
 
     def setUp(self) -> None:
         super().setUp()

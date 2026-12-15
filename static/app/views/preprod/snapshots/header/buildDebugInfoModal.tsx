@@ -28,7 +28,7 @@ function BuildDebugInfoModal({Header, Body, data}: Props) {
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h3">{t('Build Metadata')}</Heading>
+        <Heading as="h4">{t('Build Metadata')}</Heading>
       </Header>
       <Body>
         <StructuredEventData

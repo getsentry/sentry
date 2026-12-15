@@ -30,6 +30,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 
+import {useOnboardingAgentSetupRun} from './agenticProgress/useOnboardingAgentSetupRun';
 import {FOOTER_HEIGHT} from './components/genericFooter';
 import {NewWelcomeUI} from './components/newWelcome';
 import {OnboardingSkipButton} from './components/onboardingSkipButton';
@@ -133,7 +134,11 @@ export function OnboardingWithoutContext() {
 
   const projectSlug = stepObj?.id === 'setup-docs' ? createdProjectSlug : undefined;
 
-  const {project: recentCreatedProject, isProjectActive} = useRecentCreatedProject({
+  const {
+    project: recentCreatedProject,
+    isProjectActive,
+    isProjectUnavailable: isRecentCreatedProjectUnavailable,
+  } = useRecentCreatedProject({
     orgSlug: organization.slug,
     projectSlug,
     // Wait until the first event is received as we have an UI element that depends on it
@@ -191,6 +196,21 @@ export function OnboardingWithoutContext() {
     },
     [organization.slug, navigate, stepObj]
   );
+
+  // Welcome becomes "You're All Set" once the agent run completes, and then
+  // there is nothing left to skip. Welcome starts the run. This read waits
+  // until the stored session is one the hook adopts (a run id without the
+  // legacy onboarding code), so it never starts a second run of its own.
+  const isAgentSetupWelcome =
+    stepObj?.id === OnboardingStepId.WELCOME &&
+    organization.features.includes('onboarding-agentic-setup');
+  const {isSetupComplete: isAgentSetupComplete} = useOnboardingAgentSetupRun({
+    enabled:
+      isAgentSetupWelcome &&
+      defined(onboardingContext.agenticProgressClientRunId) &&
+      !onboardingContext.agenticProgressOnboardingCode,
+  });
+  const showSkipButton = !(isAgentSetupWelcome && isAgentSetupComplete);
 
   const {handleGoBack} = useBackActions({
     stepIndex,
@@ -277,7 +297,7 @@ export function OnboardingWithoutContext() {
       >
         <LogoSentry showWordmark={false} height="24px" />
         <Flex align="center" justify="end">
-          <OnboardingSkipButton stepId={stepObj.id} />
+          {showSkipButton && <OnboardingSkipButton stepId={stepObj.id} />}
         </Flex>
       </Grid>
       <Stack
@@ -317,6 +337,7 @@ export function OnboardingWithoutContext() {
                   }
                 }}
                 recentCreatedProject={recentCreatedProject}
+                isRecentCreatedProjectUnavailable={isRecentCreatedProjectUnavailable}
                 genBackButton={genBackButton}
               />
             )}

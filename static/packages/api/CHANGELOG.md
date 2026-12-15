@@ -1,3 +1,33 @@
+## 3.38.0
+
+### Bug Fixes 🐛
+
+- (inbox) Split up 'PR ready' inbox event type into user and team event types by @malwilley in [#134585](https://github.com/getsentry/sentry/pull/134585)
+
+## 3.37.0
+
+### New Features ✨
+
+- (inbox) Add archiving for inbox items by @malwilley in [#134549](https://github.com/getsentry/sentry/pull/134549)
+
+## 3.36.0
+
+### New Features ✨
+
+- (dashboards) Default widget limits instead of requiring them by @DominikB2014 with @sentry-junior in [#134568](https://github.com/getsentry/sentry/pull/134568)
+
+## 3.35.0
+
+### New Features ✨
+
+- (api) Export every token scope from @sentry/api by @BYK with @sentry-junior in [#134632](https://github.com/getsentry/sentry/pull/134632)
+
+## 3.34.0
+
+### New Features ✨
+
+- (attribute-context) Make brief optional by @lzhao-sentry in [#134579](https://github.com/getsentry/sentry/pull/134579)
+
 ## 3.33.0
 
 ### Bug Fixes 🐛

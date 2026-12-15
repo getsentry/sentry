@@ -288,12 +288,17 @@ class BitbucketInstalledEndpointTest(APITestCase):
         responses.add(
             responses.GET,
             f"https://api.bitbucket.org/2.0/repositories/{accessible_repo.name}/hooks",
-            json={"values": [{"description": "sentry-bitbucket-repo-hook"}]},
+            json={"values": []},
         )
         responses.add(
             responses.POST,
             f"https://api.bitbucket.org/2.0/repositories/{accessible_repo.name}/hooks",
-            json={"uuid": "{hook-uuid}"},
+            json={
+                "uuid": "{hook-uuid}",
+                "url": f"http://testserver/extensions/bitbucket/organizations/{self.organization.id}/webhook/",
+                "events": ["repo:push", "pullrequest:fulfilled"],
+                "active": True,
+            },
             status=201,
         )
 

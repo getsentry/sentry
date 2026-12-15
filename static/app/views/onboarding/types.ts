@@ -7,6 +7,7 @@ export type StepProps = {
     query?: Record<string, string[]>
   ) => void;
   genBackButton?: () => React.ReactNode;
+  isRecentCreatedProjectUnavailable?: boolean;
   recentCreatedProject?: Project;
 };
 
