@@ -2,20 +2,25 @@ import {useCallback, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconChevron} from '@sentry/icons/chevron';
+import {IconRefresh} from '@sentry/icons/refresh';
 import type {FuseResultMatch} from 'fuse.js/basic';
 
 import {Tag} from '@sentry/scraps/badge';
-import {Flex} from '@sentry/scraps/layout';
+import {Button} from '@sentry/scraps/button';
+import {InfoTip} from '@sentry/scraps/info';
+import {Flex, Stack} from '@sentry/scraps/layout';
+import {Link} from '@sentry/scraps/link';
 import {StatusIndicator} from '@sentry/scraps/statusIndicator';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
-import {t, tn} from 'sentry/locale';
+import {t, tct, tn} from 'sentry/locale';
 import type {IntegrationProvider, IntegrationRepository} from 'sentry/types/integrations';
 import {useFuzzySearch} from 'sentry/utils/fuzzySearch';
 import {highlightFuseMatches} from 'sentry/utils/highlightFuseMatches';
 import {getIntegrationIcon} from 'sentry/utils/integrationUtil';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import type {
   IntegrationRepos,
   RepoSelection,
@@ -421,6 +426,11 @@ function InstallationRow({
 }
 
 function RepoCountTag({installation}: {installation: IntegrationRepos}) {
+  // The count is unknown when the list failed to load.
+  if (installation.isError) {
+    return <Tag variant="muted">{t('No access')}</Tag>;
+  }
+
   return (
     <Tag
       variant="muted"
@@ -507,16 +517,46 @@ function EmptyRow({
             <Text variant="muted">{t('Loading repositories')}</Text>
           </Flex>
         ) : installation.isError ? (
-          <Text variant="danger">
-            {installation.errorDetail ?? t('Failed to load repositories')}
-          </Text>
+          <LoadError installation={installation} />
         ) : repoMatches !== undefined && installation.repos.length > 0 ? (
           <Text variant="muted">{t('No repositories match your search')}</Text>
         ) : (
-          <Text variant="muted">{t('No repositories available.')}</Text>
+          <Text variant="muted">{t('This account has no repositories yet.')}</Text>
         )}
       </Table.RowCell>
     </Table.Row>
+  );
+}
+
+function LoadError({installation}: {installation: IntegrationRepos}) {
+  const organization = useOrganization();
+  const {integration} = installation;
+
+  // Not an error for the user: setup works without code, only less of it is
+  // done for them.
+  return (
+    <Stack align="center" gap="md" padding="md 0">
+      <Flex align="center" gap="xs">
+        <Text align="center">
+          {t(
+            'Sentry has lost access to this account, so it cannot use these repos to set up the SDK in the next step.'
+          )}
+        </Text>
+        {installation.errorDetail ? <InfoTip title={installation.errorDetail} /> : null}
+      </Flex>
+      <Text variant="muted" align="center">
+        {tct('Reconnect it in [link:its settings], or continue without code.', {
+          link: (
+            <Link
+              to={`/settings/${organization.slug}/integrations/${integration.provider.key}/${integration.id}/`}
+            />
+          ),
+        })}
+      </Text>
+      <Button size="xs" icon={<IconRefresh />} onClick={installation.refetch}>
+        {t('Try again')}
+      </Button>
+    </Stack>
   );
 }
 

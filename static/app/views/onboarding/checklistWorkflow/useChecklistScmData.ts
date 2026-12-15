@@ -35,6 +35,7 @@ export interface IntegrationRepos {
   integration: Integration;
   isError: boolean;
   isPending: boolean;
+  refetch: () => void;
   repos: IntegrationRepository[];
 }
 
@@ -93,6 +94,7 @@ export function useChecklistScmData(selection: RepoSelection | null) {
         isPending: result?.isPending ?? true,
         isError: result?.isError ?? false,
         errorDetail: getErrorDetail(result?.error),
+        refetch: () => result?.refetch(),
       };
     }
   );

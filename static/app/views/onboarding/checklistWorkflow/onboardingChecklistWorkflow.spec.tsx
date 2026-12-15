@@ -197,9 +197,9 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(screen.getByRole('menuitemradio', {name: 'Azure DevOps'})).toBeInTheDocument();
   });
 
-  it("shows the provider's reason when an account's repos fail to load", async () => {
+  it('explains that a code connection lost access, and offers the next steps', async () => {
     ProjectsStore.loadInitialData([ProjectFixture()]);
-    MockApiClient.addMockResponse({
+    const failedRepos = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/integrations/7/repos/',
       statusCode: 400,
       body: {detail: 'The host is not reachable.'},
@@ -209,8 +209,28 @@ describe('OnboardingChecklistWorkflow', () => {
 
     const account = await screen.findByRole('table', {name: 'GitHub'});
     expect(
-      await within(account).findByText('The host is not reachable.')
+      await within(account).findByText(
+        'Sentry has lost access to this account, so it cannot use these repos to set up the SDK in the next step.'
+      )
     ).toBeInTheDocument();
+    expect(within(account).getByText('No access')).toBeInTheDocument();
+    await userEvent.hover(within(account).getByLabelText('More information'));
+    expect(await screen.findByText('The host is not reachable.')).toBeInTheDocument();
+    expect(within(account).getByRole('link', {name: 'its settings'})).toHaveAttribute(
+      'href',
+      '/settings/org-slug/integrations/github/7/'
+    );
+
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/integrations/7/repos/',
+      body: {repos: exampleOrgRepos},
+    });
+    await userEvent.click(within(account).getByRole('button', {name: 'Try again'}));
+    expect(
+      await within(account).findByRole('button', {name: 'example-org/web'})
+    ).toBeInTheDocument();
+    expect(within(account).getByText('12 repositories')).toBeInTheDocument();
+    expect(failedRepos).toHaveBeenCalledTimes(1);
   });
 
   it('searches repos, and does not scan a repo that is not linked', async () => {
