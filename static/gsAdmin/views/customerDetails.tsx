@@ -383,15 +383,6 @@ export function CustomerDetails() {
     navigate({pathname: location.pathname, query: {...location.query, dataType}});
   };
 
-  const onForkCustomer = (params: Record<string, any>) => {
-    if (params.error) {
-      const detail: unknown = params.error.responseJSON?.detail;
-      toast.error(typeof detail === 'string' ? detail : DEFAULT_ERROR_MESSAGE);
-    } else {
-      toast.success('The relocation job has started!');
-    }
-  };
-
   const onChangeGoogleDomain = (params: Record<string, any>) => {
     if (params.newDomain) {
       const msg = JSON.stringify(params.newDomain);
@@ -879,14 +870,12 @@ export function CustomerDetails() {
             key: 'forkCustomer',
             name: 'Fork Customer',
             help: "Duplicate of this customer's metadata in a different region.",
-            confirmModalOpts: {
-              priority: 'danger',
-              confirmText: 'Fork Customer into Another Region',
-              renderModalSpecificContent: deps => (
-                <ForkCustomerAction organization={organization} {...deps} />
-              ),
-            },
-            onAction: params => onForkCustomer({...params, cancel: true}),
+            // ForkCustomerAction provides its own confirmation dialog.
+            skipConfirmModal: true,
+            onAction: () =>
+              openModal(deps => (
+                <ForkCustomerAction {...deps} organization={organization} />
+              )),
           },
           {
             key: 'cancelSubscription',
