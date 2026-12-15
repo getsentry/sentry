@@ -23,6 +23,13 @@ import {
 const organization = OrganizationFixture();
 const API_URL = `/organizations/${organization.slug}/pipeline/integration_pipeline/`;
 const makeStepProps = createMakeStepProps({totalSteps: 1});
+const serviceAccountCheckbox = {name: /authorize with a PlanetScale service account/};
+
+async function noAcknowledgement() {}
+
+async function acknowledgeServiceAccount() {
+  await userEvent.click(screen.getByRole('checkbox', serviceAccountCheckbox));
+}
 
 describe.each([
   {
@@ -32,6 +39,7 @@ describe.each([
     description: /which a Linear workspace admin must approve/,
     canceledMessage:
       'Linear authorization was canceled. Authorize your workspace to try again.',
+    acknowledge: noAcknowledgement,
   },
   {
     pipeline: supabaseIntegrationPipeline,
@@ -40,6 +48,7 @@ describe.each([
     description: /which a Supabase organization owner must authorize/,
     canceledMessage:
       'Supabase authorization was canceled. Authorize your organization to try again.',
+    acknowledge: noAcknowledgement,
   },
   {
     pipeline: planetScaleIntegrationPipeline,
@@ -48,10 +57,11 @@ describe.each([
     description: /Select one organization when PlanetScale asks/,
     canceledMessage:
       'PlanetScale authorization was canceled. Authorize your organization to try again.',
+    acknowledge: acknowledgeServiceAccount,
   },
 ])(
   '$name integration pipeline',
-  ({pipeline, name, oauthUrl, description, canceledMessage}) => {
+  ({pipeline, name, oauthUrl, description, canceledMessage, acknowledge}) => {
     const {provider} = pipeline;
     const LoginStep = pipeline.steps[0].component;
     const authorizeButton = {name: `Authorize ${name}`};
@@ -112,7 +122,9 @@ describe.each([
       renderGlobalModal({organization});
 
       act(() => openPipelineModal({type: 'integration', provider, onComplete}));
-      await userEvent.click(await screen.findByRole('button', authorizeButton));
+      const button = await screen.findByRole('button', authorizeButton);
+      await acknowledge();
+      await userEvent.click(button);
       expect(screen.getByText(description)).toBeInTheDocument();
       expect(window.open).toHaveBeenCalledWith(
         oauthUrl,
@@ -149,7 +161,9 @@ describe.each([
       renderGlobalModal({organization});
 
       act(() => openPipelineModal({type: 'integration', provider, onComplete}));
-      await userEvent.click(await screen.findByRole('button', authorizeButton));
+      const button = await screen.findByRole('button', authorizeButton);
+      await acknowledge();
+      await userEvent.click(button);
       sendCallback({code: 'expired-code'});
 
       expect(await screen.findByRole('alert')).toHaveTextContent(message);
@@ -165,6 +179,7 @@ describe.each([
     it('allows retrying canceled authorization without submitting an empty code', async () => {
       const advance = jest.fn();
       render(<LoginStep {...makeStepProps({stepData: {oauthUrl}, advance})} />);
+      await acknowledge();
       await userEvent.click(screen.getByRole('button', authorizeButton));
       sendCallback({error: 'access_denied'});
 
@@ -184,6 +199,7 @@ describe.each([
 
     it('prevents opening another popup while the callback is being submitted', async () => {
       render(<LoginStep {...makeStepProps({stepData: {oauthUrl}, isAdvancing: true})} />);
+      await acknowledge();
       const button = screen.getByRole('button', authorizeButton);
       expect(button).toHaveAttribute('aria-busy', 'true');
       await userEvent.click(button);
@@ -191,3 +207,38 @@ describe.each([
     });
   }
 );
+
+describe('PlanetScale service account acknowledgement', () => {
+  const LoginStep = planetScaleIntegrationPipeline.steps[0].component;
+  const oauthUrl = 'https://app.planetscale.com/oauth/authorize?client_id=sentry-app-id';
+  const authorizeButton = {name: 'Authorize PlanetScale'};
+
+  beforeEach(() => {
+    setupMockPopup();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('requires the acknowledgement before authorizing', async () => {
+    render(<LoginStep {...makeStepProps({stepData: {oauthUrl}})} />);
+    const checkbox = screen.getByRole('checkbox', serviceAccountCheckbox);
+    expect(checkbox).not.toBeChecked();
+    expect(checkbox).toBeRequired();
+    expect(screen.getByRole('button', authorizeButton)).toBeDisabled();
+
+    await userEvent.click(checkbox);
+    expect(screen.getByRole('button', authorizeButton)).toBeEnabled();
+
+    await userEvent.click(checkbox);
+    expect(screen.getByRole('button', authorizeButton)).toBeDisabled();
+    expect(window.open).not.toHaveBeenCalled();
+  });
+
+  it('keeps authorization disabled until the URL is ready, even when acknowledged', async () => {
+    render(<LoginStep {...makeStepProps({stepData: {}})} />);
+    await acknowledgeServiceAccount();
+    expect(screen.getByRole('button', authorizeButton)).toBeDisabled();
+  });
+});

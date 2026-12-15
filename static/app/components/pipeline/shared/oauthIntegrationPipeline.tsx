@@ -1,7 +1,9 @@
 import {useCallback, useState} from 'react';
 
 import {Alert} from '@sentry/scraps/alert';
-import {Stack} from '@sentry/scraps/layout';
+import {Checkbox} from '@sentry/scraps/checkbox';
+import {Flex, Stack} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 import type {
   PipelineDefinition,
@@ -19,6 +21,8 @@ interface OAuthIntegrationPipelineOptions<P extends string> {
   description: string;
   provider: P;
   serviceName: string;
+  /** A statement the user must check before authorizing. */
+  acknowledgement?: string;
 }
 
 /**
@@ -32,6 +36,7 @@ export function createOAuthIntegrationPipeline<const P extends string>({
   serviceName,
   description,
   canceledMessage,
+  acknowledgement,
 }: OAuthIntegrationPipelineOptions<P>) {
   function OAuthIntegrationLoginStep({
     stepData,
@@ -39,6 +44,7 @@ export function createOAuthIntegrationPipeline<const P extends string>({
     isAdvancing,
   }: PipelineStepProps<{oauthUrl?: string}, {code: string; state: string}>) {
     const [authorizationCanceled, setAuthorizationCanceled] = useState(false);
+    const [acknowledged, setAcknowledged] = useState(false);
     const handleOAuthCallback = useCallback(
       ({code, state, rest}: OAuthCallbackData) => {
         if (rest.error) {
@@ -63,7 +69,24 @@ export function createOAuthIntegrationPipeline<const P extends string>({
           isLoading={isAdvancing}
           serviceName={serviceName}
           onOAuthCallback={handleOAuthCallback}
-          description={description}
+          authorizeDisabled={acknowledgement !== undefined && !acknowledged}
+          description={
+            acknowledgement === undefined ? (
+              description
+            ) : (
+              <Stack gap="md">
+                <Text>{description}</Text>
+                <Flex as="label" align="start" gap="sm">
+                  <Checkbox
+                    checked={acknowledged}
+                    onChange={event => setAcknowledged(event.target.checked)}
+                    required
+                  />
+                  <Text>{acknowledgement}</Text>
+                </Flex>
+              </Stack>
+            )
+          }
         />
       </Stack>
     );
