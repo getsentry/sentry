@@ -160,10 +160,7 @@ class TestCapture(TestCase):
                 )
             ]
 
-        with (
-            patch.object(capture, "collect", side_effect=history),
-            patch.object(shapes, "collect", side_effect=history),
-        ):
+        with patch.object(shapes, "collect", side_effect=history):
             collected = capture.collect_shapes(self.organization, [self.project, other], day)
             assert load(self.organization.id, day) is None
             assert build_shapes(self.organization, [self.project, other], day) == collected

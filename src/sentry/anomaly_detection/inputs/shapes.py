@@ -274,12 +274,18 @@ def build_shapes(
         stored = load(organization.id, day)
         if stored is not None and stored.projects >= shapes.projects:
             return stored
-        for project in by_id.values():
-            part = compute(
-                build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ()
-            )
-            shapes.series.update(part.series)
-            for covered, medians in part.users.items():
-                shapes.users[covered].update(medians)
+        shape_projects(shapes, organization, by_id.values())
         store(organization.id, shapes)
     return shapes
+
+
+def shape_projects(
+    shapes: DailyShapes, organization: Organization, projects: Iterable[Project]
+) -> None:
+    """Shape each project's hourly history for `shapes.day` and merge it into `shapes`."""
+    day = shapes.day
+    for project in projects:
+        part = compute(build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ())
+        shapes.series.update(part.series)
+        for covered, medians in part.users.items():
+            shapes.users[covered].update(medians)
