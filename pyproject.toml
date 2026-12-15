@@ -9,7 +9,7 @@ name = "sentry"
 # Bumped by scripts/bump-version.sh, together with uv.lock and VERSION in
 # src/sentry/__init__.py. Vulnerability scanners and pip resolve plugins
 # against this version, so it must not be a placeholder.
-version = "26.12.0"
+version = "27.1.0.dev0"
 # without this uv derives requires-python from whichever interpreter runs it,
 # so `uv lock` under python 3.14 (e.g. dependabot) resolves for >=3.14 and fails
 # on wheel-only packages such as backports-zstd that have no cp314 wheels

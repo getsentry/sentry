@@ -7,7 +7,7 @@ from subprocess import check_output
 # Bumped by scripts/bump-version.sh, together with the package version in
 # pyproject.toml. Kept as a literal because an editable install's metadata
 # lags until the next `uv sync`.
-VERSION = "26.12.0"
+VERSION = "27.1.0.dev0"
 
 
 def _get_git_revision(path: str) -> str | None:
