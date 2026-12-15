@@ -1,42 +1,51 @@
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
-from sentry.anomaly_detection.contracts import Metric, SeriesKey, Signal
+from sentry.anomaly_detection.contracts import (
+    Hour,
+    Metric,
+    Minute,
+    SeriesKey,
+    Signal,
+    first_minute,
+    hour_of,
+    utc_minute,
+)
 from sentry.anomaly_detection.evaluation.baseline import Baseline, BaselineConfig
-from sentry.anomaly_detection.evaluation.series import Series
+from sentry.anomaly_detection.evaluation.series import HourSeries, MinuteSeries
 from sentry.anomaly_detection.inputs.shapes import DAY, HOUR, compute, day_of
 
-START = datetime(2024, 1, 8, 12, tzinfo=UTC)
+START = utc_minute(2024, 1, 8, 12)
 REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)
 LATENCY = SeriesKey(1, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "catalog-db")
 FAILURES = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.FAILURE_RATE, "/api/task")
 
 
-def minute(i: int) -> datetime:
+def minute(i: int) -> Minute:
     return START + timedelta(minutes=i)
 
 
-def points(start: int, end: int, value: float | None) -> Series:
+def points(start: int, end: int, value: float | None) -> MinuteSeries:
     return dict.fromkeys((minute(i) for i in range(start, end)), value)
 
 
-def history(value_at: Callable[[datetime], float | None]) -> Series:
+def history(value_at: Callable[[Hour], float | None]) -> HourSeries:
     """Hourly values over the 15 days before START's day."""
     first = day_of(START) - 15 * DAY
     return {first + index * HOUR: value_at(first + index * HOUR) for index in range(15 * 24)}
 
 
-def shaped(key: SeriesKey, hourly: Series, at: datetime = START) -> Baseline:
+def shaped(key: SeriesKey, hourly: HourSeries, at: Minute = START) -> Baseline:
     return Baseline(compute({key: hourly}, day_of(at), [key.project_id]).series)
 
 
 def test_history_scales_level_by_hour_and_prefers_same_day_type() -> None:
-    hourly: Series = {START - timedelta(days=i, hours=1): 100.0 for i in range(1, 15)}
+    hourly: HourSeries = {hour_of(START) - timedelta(days=i, hours=1): 100.0 for i in range(1, 15)}
     # Three weekdays and four weekend days, so ignoring day type would pick the weekend value.
-    hourly |= {START - timedelta(days=i): 20_000.0 for i in (1, 2, 8, 9)}
-    hourly |= {START - timedelta(days=i): 200.0 for i in (3, 4, 5)}
+    hourly |= {hour_of(START) - timedelta(days=i): 20_000.0 for i in (1, 2, 8, 9)}
+    hourly |= {hour_of(START) - timedelta(days=i): 200.0 for i in (3, 4, 5)}
     baseline = shaped(REQUESTS, hourly)
     ev = baseline.expected(REQUESTS, points(-60, 0, 10.0), START, set())
     assert ev is not None
@@ -62,23 +71,23 @@ def test_quiet_count_hour_does_not_expect_the_previous_hours_volume() -> None:
 
 
 def test_weekend_shape_uses_two_weekends_when_available() -> None:
-    saturday = START + timedelta(days=5)
-    hourly: Series = {}
+    saturday = hour_of(START) + timedelta(days=5)
+    hourly: HourSeries = {}
     for i in range(1, 15):
         day = saturday - timedelta(days=i)
         hourly[day] = 20.0 if day.weekday() >= 5 else 100.0
     # Shapes are relative to the scale (the weekday median, 100), and stored to within half a
     # 4.4% step.
-    assert shaped(REQUESTS, hourly, saturday).shape(REQUESTS, saturday) == pytest.approx(
-        0.2, rel=0.022
-    )
+    assert shaped(REQUESTS, hourly, first_minute(saturday)).shape(
+        REQUESTS, saturday
+    ) == pytest.approx(0.2, rel=0.022)
 
 
 def test_level_frozen_before_shapes_exist_keeps_its_units() -> None:
     unshaped = Baseline({})
     frozen = unshaped.expected(REQUESTS, points(-60, 0, 10.0), START, set())
     assert frozen is not None
-    level = frozen.expected / unshaped.shape(REQUESTS, START)
+    level = frozen.expected / unshaped.shape(REQUESTS, hour_of(START))
     # A later daily build stores a flat shape at 600 per hour.
     projected = shaped(REQUESTS, history(lambda _: 600.0)).anchored(
         REQUESTS, START, level, frozen.sigma, frozen.point_count
@@ -95,11 +104,13 @@ def test_excluded_minutes_are_replaced_from_before_the_window() -> None:
 
 
 def test_replacements_stop_where_stored_shapes_start() -> None:
-    t = day_of(START) + timedelta(minutes=30)
-    window: Series = {t - timedelta(minutes=i): 10.0 for i in range(1, 61)}
+    t = first_minute(day_of(START)) + timedelta(minutes=30)
+    window: MinuteSeries = {t - timedelta(minutes=i): 10.0 for i in range(1, 61)}
     # The only replacements precede the first hour the shapes cover.
     first_hour = day_of(t) - DAY
-    earlier: Series = {first_hour - timedelta(minutes=i): 10.0 for i in range(1, 61)}
+    earlier: MinuteSeries = {
+        first_minute(first_hour) - timedelta(minutes=i): 10.0 for i in range(1, 61)
+    }
     series = window | earlier
     assert Baseline({}).expected(REQUESTS, series, t, set(window)) is not None
     baseline = shaped(REQUESTS, history(lambda _: 600.0), t)

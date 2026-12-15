@@ -1,6 +1,6 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 
+import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Count} from 'sentry/components/count';
@@ -26,7 +26,11 @@ type Props = {
 };
 
 export function ConfidenceFooter(props: Props) {
-  return <Container>{confidenceMessage(props)}</Container>;
+  return (
+    <Text variant="muted" size="sm">
+      {confidenceMessage(props)}
+    </Text>
+  );
 }
 
 function confidenceMessage({
@@ -322,8 +326,3 @@ function _LowAccuracyFullTooltip({
     </Tooltip>
   );
 }
-
-const Container = styled('span')`
-  color: ${p => p.theme.tokens.content.secondary};
-  font-size: ${p => p.theme.font.size.sm};
-`;

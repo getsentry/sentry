@@ -4,7 +4,6 @@ import {mergeRefs} from '@react-aria/utils';
 import {Item} from '@react-stately/collections';
 import {useComboBoxState} from '@react-stately/combobox';
 import {IconClose} from '@sentry/icons/close';
-import {IconMegaphone} from '@sentry/icons/megaphone';
 import {IconSearch} from '@sentry/icons/search';
 import {IconSync} from '@sentry/icons/sync';
 import type {Primitive} from 'type-fest';
@@ -16,13 +15,13 @@ import {toast} from '@sentry/scraps/toast';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
+import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {AskSeerFeedback} from 'sentry/components/searchQueryBuilder/askSeer/askSeerFeedback';
 import {useSearchQueryBuilderAI} from 'sentry/components/searchQueryBuilder/context';
 import {useSearchTokenCombobox} from 'sentry/components/searchQueryBuilder/tokens/useSearchTokenCombobox';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {isEquation} from 'sentry/utils/discover/fields';
-import {useFeedbackForm} from 'sentry/utils/useFeedbackForm';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
@@ -138,8 +137,6 @@ export function BaseAskSeerComboBox<T extends QueryTokensProps>({
         responseUnsupportedReason || supportedResponses.find(item => item.reason)?.reason,
     };
   }, [responses, responseUnsupportedReason, getUnsupportedReason]);
-
-  const openForm = useFeedbackForm();
 
   const {
     displayAskSeerFeedback,
@@ -505,31 +502,23 @@ export function BaseAskSeerComboBox<T extends QueryTokensProps>({
                   <AskSeerFeedback />
                 ) : null}
               </Flex>
-              {openForm ? (
-                <Button
-                  size="zero"
-                  icon={<IconMegaphone />}
-                  onClick={() =>
-                    openForm({
-                      messagePlaceholder: t(
-                        'How can we make Seer search better for you?'
-                      ),
-                      tags: {
-                        'feedback.source': `ai_query.${analyticsArea}`,
-                        'feedback.owner': 'ml-ai',
-                        'feedback.natural_language_query': searchQuery.trim(),
-                        'feedback.raw_result': queries
-                          .map(query => stringifyQueryForFeedback(query))
-                          .join('\n\n'),
-                        'feedback.num_queries_returned': queries.length,
-                        ...additionalFeedbackTags,
-                      },
-                    })
-                  }
-                >
-                  {t('Give Feedback')}
-                </Button>
-              ) : null}
+              <FeedbackButton
+                variant="secondary"
+                size="zero"
+                feedbackOptions={{
+                  messagePlaceholder: t('How can we make Seer search better for you?'),
+                  tags: {
+                    'feedback.source': `ai_query.${analyticsArea}`,
+                    'feedback.owner': 'ml-ai',
+                    'feedback.natural_language_query': searchQuery.trim(),
+                    'feedback.raw_result': queries
+                      .map(query => stringifyQueryForFeedback(query))
+                      .join('\n\n'),
+                    'feedback.num_queries_returned': queries.length,
+                    ...additionalFeedbackTags,
+                  },
+                }}
+              />
             </Flex>
           ) : null}
         </AskSeerSearchPopover>

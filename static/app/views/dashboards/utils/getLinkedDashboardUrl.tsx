@@ -1,8 +1,8 @@
 import type {LocationDescriptor} from 'history';
-import pick from 'lodash/pick';
 
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import {FieldKind} from 'sentry/utils/fields';
+import {pick} from 'sentry/utils/object/pick';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import type {
@@ -63,15 +63,19 @@ export function getLinkedDashboardUrl({
     .addFilterValueList(field, [value])
     .toString();
 
-  // Add temporary filters for each dataset
-  datasetsToApplyFiltersTo.forEach(dataset => {
-    newTemporaryFilters.push({
-      dataset,
-      tag: {key: field, name: field, kind: FieldKind.TAG},
-      value: formattedValue,
-      isTemporary: true,
+  // The project page filter already scopes the linked dashboard to the clicked
+  // project, and a project tag filter would repeat it on every widget.
+  const filtersByProjectPageFilter = field === 'project' && Boolean(projectIdOverride);
+  if (!filtersByProjectPageFilter) {
+    datasetsToApplyFiltersTo.forEach(dataset => {
+      newTemporaryFilters.push({
+        dataset,
+        tag: {key: field, name: field, kind: FieldKind.TAG},
+        value: formattedValue,
+        isTemporary: true,
+      });
     });
-  });
+  }
 
   // Preserve project, environment, and time range query params
   const filterParams = locationQuery

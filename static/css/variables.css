@@ -81,7 +81,6 @@
   --legacy-input-border-radius: var(--legacy-border-radius-base);
   --legacy-input-color-placeholder: #999;
   --legacy-input-height-base: 34px; /* (line-height-computed + (padding-base-vertical * 2) + 2) */
-  --legacy-input-height-large: 46px; /* (ceil(font-size-large * line-height-large) + (padding-large-vertical * 2) + 2) */
   --legacy-form-group-margin-bottom: 15px;
   --legacy-legend-color: var(--legacy-gray-dark);
   --legacy-legend-border-color: #e5e5e5;

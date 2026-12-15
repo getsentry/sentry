@@ -1,9 +1,8 @@
 import styled from '@emotion/styled';
 
 import {DateTime} from '@sentry/scraps/dateTime';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {RelayActivity} from 'sentry/types/relay';
 
@@ -11,32 +10,32 @@ type Props = {activities: RelayActivity[]};
 
 export function ActivityList({activities}: Props) {
   return (
-    <SimpleTable
+    <Table
       columns={ACTIVITY_COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Version')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('First Used')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Last Used')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Version')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('First Used')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Last Used')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       {activities.map(({relayId, version, firstSeen, lastSeen}) => {
         return (
-          <SimpleTable.Row key={relayId}>
-            <SimpleTable.RowCell>
+          <Table.Row key={relayId}>
+            <Table.RowCell>
               <Version>{version}</Version>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <DateTime date={firstSeen} />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <DateTime date={lastSeen} />
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         );
       })}
-    </SimpleTable>
+    </Table>
   );
 }
 

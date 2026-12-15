@@ -1,6 +1,6 @@
+import type {DeadRageSelectorItem} from 'sentry/types/replay';
 import {constructSelector} from 'sentry/views/explore/replays/selectors/constructSelector';
 import {getAriaLabel} from 'sentry/views/explore/replays/selectors/getAriaLabel';
-import type {DeadRageSelectorItem} from 'sentry/views/explore/replays/types';
 
 export function hydratedSelectorData(data: any, clickType?: any): DeadRageSelectorItem[] {
   return data.map((d: any) => ({

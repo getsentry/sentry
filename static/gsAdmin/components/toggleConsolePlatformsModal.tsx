@@ -10,11 +10,10 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import type {TableColumnConfig} from '@sentry/scraps/table';
-import {Text} from '@sentry/scraps/text';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {
   CONSOLE_PLATFORM_METADATA,
   ConsolePlatform,
@@ -61,13 +60,13 @@ function InviteRow({invite, onRevoke}: InviteRowProps) {
   const {email, platforms, userId, memberId} = invite;
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell>
         <Link to={`/_admin/users/${userId}`}>
           <Text wordBreak="break-all">{email}</Text>
         </Link>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Flex gap="sm" wrap="wrap">
           {platforms.map(platform => {
             const displayName =
@@ -84,8 +83,8 @@ function InviteRow({invite, onRevoke}: InviteRowProps) {
             );
           })}
         </Flex>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
@@ -105,15 +104,15 @@ function InvitesTableContent({
   onRevoke,
 }: InvitesTableProps) {
   if (isPending) {
-    return <SimpleTable.Loading />;
+    return <Table.Loading />;
   }
 
   if (isError) {
-    return <SimpleTable.Error onRetry={onRefetch} />;
+    return <Table.Error onRetry={onRefetch} />;
   }
 
   if (invites.length === 0) {
-    return <SimpleTable.Empty>No invites found</SimpleTable.Empty>;
+    return <Table.Empty>No invites found</Table.Empty>;
   }
 
   return invites.map(invite => (
@@ -251,9 +250,7 @@ function ToggleConsolePlatformsModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Flex align="center" gap="xl">
-          <h4>Toggle Console Platforms</h4>
-        </Flex>
+        <Heading as="h4">Toggle Console Platforms</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -318,13 +315,13 @@ function ToggleConsolePlatformsModal({
               </form.AppField>
             </form.FieldGroup>
 
-            <SimpleTable
+            <Table
               columns={INVITE_COLUMNS}
               header={
-                <SimpleTable.HeaderRow>
-                  <SimpleTable.HeaderCell>User</SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell>Platforms</SimpleTable.HeaderCell>
-                </SimpleTable.HeaderRow>
+                <Table.HeaderRow>
+                  <Table.HeaderCell>User</Table.HeaderCell>
+                  <Table.HeaderCell>Platforms</Table.HeaderCell>
+                </Table.HeaderRow>
               }
             >
               <InvitesTableContent
@@ -334,7 +331,7 @@ function ToggleConsolePlatformsModal({
                 onRefetch={refetchInvites}
                 onRevoke={handleRevoke}
               />
-            </SimpleTable>
+            </Table>
           </Stack>
 
           <form.Subscribe
@@ -356,10 +353,8 @@ function ToggleConsolePlatformsModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Save</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Save</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

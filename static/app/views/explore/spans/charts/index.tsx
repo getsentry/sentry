@@ -21,6 +21,7 @@ import {DroppedDataLLMContext} from 'sentry/components/droppedData/droppedDataLL
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
 import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/determineSeriesSampleCount';
 import {getTimeSeriesForQuery} from 'sentry/utils/timeSeries/getTimeSeriesForQuery';
@@ -60,7 +61,6 @@ import {
 } from 'sentry/views/explore/queryParams/visualize';
 import {CHART_HEIGHT, DEV_CHART_HEIGHT} from 'sentry/views/explore/settings';
 import {useSpansDataset} from 'sentry/views/explore/spans/spansQueryParams';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import type {RawCounts} from 'sentry/views/explore/useRawCounts';
 import {
   combineConfidenceForSeries,
@@ -360,14 +360,20 @@ function Chart({
   );
 
   const plottables = useChartInfosPlottables(chartInfos);
-  const {droppedData, annotations, layerControl, onAnnotationClick, showConfidence} =
-    useChartLayers({
-      dataset,
-      interval: chartInterval,
-      plottables,
-      source: 'explore',
-      enabled: !isHeatMap,
-    });
+  const {
+    droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    layerControl,
+    onAnnotationClick,
+    showConfidence,
+  } = useChartLayers({
+    dataset,
+    interval: chartInterval,
+    plottables,
+    source: 'explore',
+    enabled: !isHeatMap,
+  });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
 
   const Title = (
@@ -560,7 +566,8 @@ function Chart({
               tooltipLimit={MAX_TOOLTIP_SERIES}
               droppedData={droppedData.band}
               isDroppedDataLoading={droppedData.isLoading}
-              annotations={annotations}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
               onAnnotationClick={onAnnotationClick}
               showConfidence={showConfidence}
               chartXRangeSelection={

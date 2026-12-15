@@ -1,5 +1,5 @@
 import {Fragment, useEffect, useState} from 'react';
-import {ThemeProvider, useTheme} from '@emotion/react';
+import {ThemeProvider} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import Cookies from 'js-cookie';
 import snakeCase from 'lodash/snakeCase';
@@ -11,6 +11,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {useInvertedTheme} from '@sentry/scraps/theme';
 
 import {batchedPromptsCheck, promptsUpdate} from 'sentry/actionCreators/prompts';
@@ -33,8 +34,8 @@ import type {EventType} from 'getsentry/components/addEventsCTA';
 import {ProductTrialAlert} from 'getsentry/components/productTrial/productTrialAlert';
 import {getProductForPath} from 'getsentry/components/productTrial/productTrialPaths';
 import {makeLinkToOwnersAndBillingMembers} from 'getsentry/components/profiling/alerts';
-import {withSubscription} from 'getsentry/components/withSubscription';
 import {BILLED_DATA_CATEGORY_INFO} from 'getsentry/constants';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {type BilledDataCategoryInfo, type Subscription} from 'getsentry/types';
 import {
   getProductTrial,
@@ -102,7 +103,9 @@ function SuspensionModal({
 
   return (
     <Fragment>
-      <Header>{'Action Required'}</Header>
+      <Header>
+        <Heading as="h4">{'Action Required'}</Heading>
+      </Header>
       <Body>
         <Alert.Container>
           <Alert variant="warning">{t('Your account has been suspended')}</Alert>
@@ -141,7 +144,6 @@ function NoticeModal({
   whichModal,
   billingPermissions,
 }: NoticeModalProps) {
-  const theme = useTheme();
   const navigate = useNavigate();
   const closeModalAndContinue = (link: string) => {
     closeModal();
@@ -204,7 +206,7 @@ function NoticeModal({
   return (
     <Fragment>
       <Header data-test-id={`modal-${whichModal}`}>
-        <h4>{t('Action Required')}</h4>
+        <Heading as="h4">{t('Action Required')}</Heading>
       </Header>
       <Body>
         <Alert.Container>
@@ -218,7 +220,6 @@ function NoticeModal({
         <Button
           variant="primary"
           onClick={() => closeModalAndContinue(link)}
-          style={{marginLeft: theme.space.xl}}
           data-test-id="modal-continue-button"
         >
           {primaryButtonMessage}
@@ -228,9 +229,22 @@ function NoticeModal({
   );
 }
 
-type Props = {organization: Organization; subscription: Subscription};
+type Props = {organization: Organization};
 
-function GSBanner({organization, subscription}: Props) {
+export function GSBanner({organization}: Props) {
+  const subscription = useSubscription({organization});
+
+  if (!subscription) {
+    return null;
+  }
+
+  return <GSBannerContent organization={organization} subscription={subscription} />;
+}
+
+function GSBannerContent({
+  organization,
+  subscription,
+}: Props & {subscription: Subscription}) {
   const api = useApi();
   const location = useLocation();
   // assume dismissed until we've checked the backend
@@ -490,10 +504,6 @@ function GSBanner({organization, subscription}: Props) {
       .filter(Boolean);
   }
 
-  if (!subscription) {
-    return null;
-  }
-
   /**
    * Alert priority:
    * 1. Past due alert
@@ -631,8 +641,6 @@ function GSBanner({organization, subscription}: Props) {
 
   return productTrialAlerts ?? null;
 }
-
-export default withSubscription(GSBanner, {noLoader: true});
 
 function InvertedAlert(props: Omit<AlertProps, 'system' | 'variant'>) {
   const invertedTheme = useInvertedTheme();

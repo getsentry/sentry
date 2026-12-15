@@ -128,7 +128,7 @@ const KeyButton = styled(UnstyledButton)`
   height: 100%;
   border-left: 1px solid transparent;
   border-right: 1px solid transparent;
-  border-radius: 3px 0 0 3px;
+  border-radius: ${p => p.theme.radius['2xs']} 0 0 ${p => p.theme.radius['2xs']};
 
   :focus {
     background-color: ${p => p.theme.colors.gray100};

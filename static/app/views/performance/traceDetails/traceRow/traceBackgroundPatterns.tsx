@@ -1,5 +1,4 @@
 import {Fragment, useMemo} from 'react';
-import clamp from 'lodash/clamp';
 
 import {
   getTraceIssueSeverityClassName,
@@ -97,10 +96,9 @@ export function TraceBackgroundPatterns(props: BackgroundPatternsProps) {
                 : occurrence.start * 1e3) + props.node.clockDriftOffsetMs;
             // Clamp the issue timestamp to the span's timestamp
             const left = props.manager.computeRelativeLeftPositionFromOrigin(
-              clamp(
-                timestamp,
-                props.node_space![0],
-                props.node_space![0] + props.node_space![1]
+              Math.max(
+                Math.min(timestamp, props.node_space![0] + props.node_space![1]),
+                props.node_space![0]
               ),
               props.node_space!
             );

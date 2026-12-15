@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-import orjson
+import meteorjson as orjson
 
 from sentry.models.organization import Organization
 from sentry.seer.models import SeerApiError

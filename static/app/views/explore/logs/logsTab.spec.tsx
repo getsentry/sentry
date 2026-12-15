@@ -248,14 +248,16 @@ describe('LogsTabContent', () => {
                 mode: 'samples',
                 visualization: [
                   {
+                    chart_type: 0,
                     y_axes: ['count(message)'],
                     interval: '1h',
                     transformations: ['fill(locf)', 'smooth(sma,5)'],
                   },
                   {
+                    chart_type: 0,
                     y_axes: ['count(message)'],
                     interval: '1h',
-                    transformations: ['smooth(ema)'],
+                    transformations: ['smooth(ema,3)'],
                   },
                 ],
               },
@@ -287,7 +289,7 @@ describe('LogsTabContent', () => {
       'smooth logs{Enter}'
     );
     const option = await screen.findByRole('option', {
-      name: /count\(message\) with fill\(locf\), then smooth\(sma,5\).*count\(message\) with smooth\(ema\)/,
+      name: /count\(message\) with fill\(locf\), then smooth\(sma,5\).*count\(message\) with smooth\(ema,3\)/,
     });
     expect(option).toHaveTextContent(
       'count(message) with fill(locf), then smooth(sma,5)'
@@ -301,7 +303,7 @@ describe('LogsTabContent', () => {
             interval: '1h',
             yAxis: ['count(message)', 'count(message)', 'count(message)'],
             'transformations[0]': ['fill(locf)', 'smooth(sma,5)'],
-            'transformations[1]': ['smooth(ema)'],
+            'transformations[1]': ['smooth(ema,3)'],
           }),
         })
       )
@@ -1043,6 +1045,79 @@ describe('LogsTabContent', () => {
       expect(eventsTimeSeriesMock).toHaveBeenCalledTimes(1);
       expect(droppedDataMock).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('refetches both tables when the refresh button is clicked in aggregate mode', async () => {
+    PageFiltersStore.updateDateTime({period: '1h', start: null, end: null, utc: null});
+    const logsTableMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      method: 'GET',
+      body: eventTableResponseBody,
+      match: [MockApiClient.matchQuery({referrer: 'api.explore.logs-table'})],
+    });
+    const aggregatesTableMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      method: 'GET',
+      body: {data: [], meta: {fields: {}, units: {}}},
+      match: [MockApiClient.matchQuery({referrer: 'api.explore.logs-table-aggregates'})],
+    });
+    const aggregateRouterConfig = {
+      ...initialRouterConfig,
+      location: {
+        ...initialRouterConfig.location,
+        query: {
+          ...initialRouterConfig.location.query,
+          mode: Mode.AGGREGATE,
+          [LOGS_AGGREGATE_FIELD_KEY]: [
+            JSON.stringify({groupBy: 'severity'}),
+            JSON.stringify({yAxes: ['count(message)']}),
+          ],
+        },
+      },
+    };
+    render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
+      initialRouterConfig: aggregateRouterConfig,
+      organization,
+      additionalWrapper: ProviderWrapper,
+    });
+    await waitFor(() => {
+      expect(logsTableMock).toHaveBeenCalled();
+      expect(aggregatesTableMock).toHaveBeenCalled();
+      expect(eventsTimeSeriesMock).toHaveBeenCalled();
+    });
+    logsTableMock.mockClear();
+    aggregatesTableMock.mockClear();
+    eventsTimeSeriesMock.mockClear();
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Refresh'}));
+
+    await waitFor(() => {
+      expect(logsTableMock).toHaveBeenCalledTimes(1);
+      expect(aggregatesTableMock).toHaveBeenCalledTimes(1);
+      expect(eventsTimeSeriesMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('enables the refresh button in aggregate mode when autorefresh is enabled', async () => {
+    PageFiltersStore.updateDateTime({period: '1h', start: null, end: null, utc: null});
+    const aggregateRouterConfig = {
+      ...initialRouterConfig,
+      location: {
+        ...initialRouterConfig.location,
+        query: {
+          ...initialRouterConfig.location.query,
+          mode: Mode.AGGREGATE,
+          [LOGS_AUTO_REFRESH_KEY]: 'enabled',
+        },
+      },
+    };
+    render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
+      initialRouterConfig: aggregateRouterConfig,
+      organization,
+      additionalWrapper: ProviderWrapper,
+    });
+
+    expect(await screen.findByRole('button', {name: 'Refresh'})).toBeEnabled();
   });
 
   it('warns that results may be incomplete when no logs are found and the sort is not timestamp descending', async () => {

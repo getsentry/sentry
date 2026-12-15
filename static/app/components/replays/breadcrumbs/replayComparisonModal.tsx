@@ -1,3 +1,4 @@
+import {useContext} from 'react';
 import styled from '@emotion/styled';
 import {IconInfo} from '@sentry/icons/info';
 import {IconSliders} from '@sentry/icons/sliders';
@@ -6,9 +7,8 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Tooltip} from '@sentry/scraps/tooltip';
+import {Tooltip, TooltipContext} from '@sentry/scraps/tooltip';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {Hovercard} from 'sentry/components/hovercard';
@@ -30,6 +30,7 @@ interface Props extends ModalRenderProps {
   replay: ReplayReader;
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function ReplayComparisonModal({
   Body,
   Header,
@@ -38,10 +39,8 @@ export default function ReplayComparisonModal({
   initialRightOffsetMs,
   replay,
 }: Props) {
-  // Callbacks set by GlobalModal on-render.
-  // The hovercards render outside the modal's focus trap.
-  const {focusTrap} = useModal();
-
+  const {container} = useContext(TooltipContext);
+  const portalContainer = container instanceof HTMLElement ? container : undefined;
   const isSameTimestamp = initialLeftOffsetMs === initialRightOffsetMs;
 
   return (
@@ -74,8 +73,7 @@ export default function ReplayComparisonModal({
             {isHydrateCrumb(frameOrEvent) ? (
               <AutoWideHovercard
                 body={<DiffTimestampPicker />}
-                onHover={() => focusTrap?.pause()}
-                onBlur={() => focusTrap?.unpause()}
+                portalContainer={portalContainer}
               >
                 <Button
                   aria-label={t('Adjust diff')}
@@ -99,10 +97,7 @@ export default function ReplayComparisonModal({
           <Container height="100%" position="relative">
             <ReplayDiffChooser />
             <Container position="absolute" top="0" right="0">
-              <LearnMoreButton
-                onHover={() => focusTrap?.pause()}
-                onBlur={() => focusTrap?.unpause()}
-              />
+              <LearnMoreButton portalContainer={portalContainer} />
             </Container>
           </Container>
         </Body>

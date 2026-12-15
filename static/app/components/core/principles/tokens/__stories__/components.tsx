@@ -349,7 +349,7 @@ export function BorderColors() {
             boxSizing: 'border-box',
             width: '24px',
             height: '24px',
-            borderRadius: '4px',
+            borderRadius: theme.radius.xs,
             marginLeft: '-8px',
             border: `2px solid ${value}`,
           }}

@@ -115,6 +115,8 @@ class SnubaQueryEventType(Model):
         TRACE_ITEM_SPAN = 3
         TRACE_ITEM_LOG = 4
         TRACE_ITEM_METRIC = 5
+        # Telemetry classifier results
+        TRACE_ITEM_ENRICHMENT = 6
 
     snuba_query = FlexibleForeignKey("sentry.SnubaQuery")
     type = models.SmallIntegerField()

@@ -29,6 +29,7 @@ from sentry_protos.snuba.v1.trace_item_attribute_pb2 import (
 )
 from sentry_protos.snuba.v1.trace_item_filter_pb2 import (
     AndFilter,
+    AnyAttributeFilter,
     ComparisonFilter,
     ExistsFilter,
     NotFilter,
@@ -37,6 +38,7 @@ from sentry_protos.snuba.v1.trace_item_filter_pb2 import (
 )
 from sentry_sdk import traces
 
+from sentry import features
 from sentry.api import event_search
 from sentry.discover import arithmetic
 from sentry.exceptions import InvalidFunctionArgumentQuery, InvalidSearchQuery
@@ -291,6 +293,7 @@ class SearchResolver:
                 event_search.default_config,
                 wildcard_free_text=True,
                 allow_regex=self._allows_regex(),
+                allow_cross_attribute=self._allows_cross_attribute(),
                 has_filter_value=None,
             ),
             params=self.params.filter_params,
@@ -300,6 +303,18 @@ class SearchResolver:
 
     def _allows_regex(self) -> bool:
         return self.definitions.trace_item_type == TraceItemType.TRACE_ITEM_TYPE_LOG
+
+    def _allows_cross_attribute(self) -> bool:
+        organization = self.params.organization
+        return (
+            self.definitions.trace_item_type == TraceItemType.TRACE_ITEM_TYPE_LOG
+            and organization is not None
+            and features.has(
+                "organizations:ourlogs-cross-attribute-searches",
+                organization,
+                actor=self.params.user,
+            )
+        )
 
     def collect_terms(self, parsed_terms: Sequence[event_search.QueryToken]) -> list[str]:
         """Helper function to collect all the search terms from a parsed query ignoring the actual query tree"""
@@ -537,6 +552,9 @@ class SearchResolver:
     def _resolve_term(
         self, term: event_search.SearchFilter
     ) -> tuple[TraceItemFilter, VirtualColumnDefinition | None]:
+        if term.key.name == event_search.CROSS_ATTRIBUTE_KEY:
+            return self._resolve_cross_attribute_term(term), None
+
         resolved_column, context_definitions = self.resolve_column(term.key.name)
         non_none_definitions = [defn for defn in context_definitions if defn is not None]
         if len(non_none_definitions) > 1:
@@ -891,21 +909,81 @@ class SearchResolver:
                 f"Cannot use regular expressions with {term.key.name}, it is not a string attribute"
             )
 
+        return self._negate_regex_match(
+            term,
+            TraceItemFilter(
+                comparison_filter=ComparisonFilter(
+                    key=key,
+                    op=ComparisonFilter.OP_REGEXP,
+                    value=self._resolve_regex_pattern(term),
+                )
+            ),
+        )
+
+    def _resolve_regex_pattern(self, term: event_search.SearchFilter) -> AttributeValue:
         # Snuba's `ignore_case` lowercases the pattern along with the value, rewriting `[A-Z]`
         # and inverting escapes like `\D`. RE2's inline flag leaves the pattern intact.
         prefix = "(?i)" if self.params.case_insensitive else ""
-        match = TraceItemFilter(
-            comparison_filter=ComparisonFilter(
-                key=key,
-                op=ComparisonFilter.OP_REGEXP,
-                value=AttributeValue(val_str=f"{prefix}{term.value.raw_value}"),
-            )
-        )
+        return AttributeValue(val_str=f"{prefix}{term.value.raw_value}")
 
+    def _negate_regex_match(
+        self, term: event_search.SearchFilter, match: TraceItemFilter
+    ) -> TraceItemFilter:
         if term.operator == "!=":
             # There is no OP_NOT_REGEXP, so negation is expressed by wrapping the match
             return TraceItemFilter(not_filter=NotFilter(filters=[match]))
         return match
+
+    def _resolve_cross_attribute_term(self, term: event_search.SearchFilter) -> TraceItemFilter:
+        if term.value.is_regex:
+            return self._negate_regex_match(
+                term,
+                TraceItemFilter(
+                    any_attribute_filter=AnyAttributeFilter(
+                        op=AnyAttributeFilter.OP_REGEXP,
+                        value=self._resolve_regex_pattern(term),
+                    )
+                ),
+            )
+
+        def any_attribute(
+            op: AnyAttributeFilter.Op.ValueType, value: AttributeValue
+        ) -> TraceItemFilter:
+            return TraceItemFilter(
+                any_attribute_filter=AnyAttributeFilter(
+                    op=op, value=value, ignore_case=self.params.case_insensitive
+                )
+            )
+
+        negated = term.operator in ("!=", "NOT IN")
+
+        if term.value.is_wildcard():
+            op = AnyAttributeFilter.OP_NOT_LIKE if negated else AnyAttributeFilter.OP_LIKE
+            filters = [
+                any_attribute(
+                    op,
+                    AttributeValue(
+                        val_str=event_search.translate_wildcard_as_clickhouse_pattern(str(value))
+                    ),
+                )
+                for value in to_list(term.value.raw_value)
+            ]
+            if len(filters) == 1:
+                return filters[0]
+            if negated:
+                return TraceItemFilter(and_filter=AndFilter(filters=filters))
+            return TraceItemFilter(or_filter=OrFilter(filters=filters))
+
+        value = term.value.value
+        if isinstance(value, list):
+            return any_attribute(
+                AnyAttributeFilter.OP_NOT_IN if negated else AnyAttributeFilter.OP_IN,
+                AttributeValue(val_str_array=StrArray(values=[str(item) for item in value])),
+            )
+        return any_attribute(
+            AnyAttributeFilter.OP_NOT_EQUALS if negated else AnyAttributeFilter.OP_EQUALS,
+            AttributeValue(val_str=str(value)),
+        )
 
     def _ignores_case(self, column: ResolvedAttribute) -> bool:
         return (

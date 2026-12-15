@@ -2413,6 +2413,9 @@ class SentryVisitor(ast.NodeVisitor):
                     (dec.lineno, dec.col_offset, S023_bad_path_msg.format(kw.arg, path))
                 )
                 continue
+            if kw.arg == "deprecate" and isinstance(v, ast.Call) and v.args:
+                # DeprecatedField(reason, date, replacement field) takes the reason first
+                v = v.args[0]
             reason = _joined_str(v)
             if reason is not None and not reason.strip():
                 self.errors.append((dec.lineno, dec.col_offset, S023_blank_reason_msg.format(path)))

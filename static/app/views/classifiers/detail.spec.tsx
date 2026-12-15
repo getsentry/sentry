@@ -168,7 +168,7 @@ describe('ClassifierDetail', () => {
     expect(screen.queryByText('gen_ai.agent.name')).not.toBeInTheDocument();
   });
 
-  it('shows the prebuilt classifier as the type', async () => {
+  it('shows the prebuilt type and description', async () => {
     mockClassifier({
       name: 'Frustration on checkout',
       prebuiltClassifierKey: 'user_frustration',
@@ -180,7 +180,7 @@ describe('ClassifierDetail', () => {
           key: 'user_frustration',
           name: 'User frustration',
           dataset: 'conversation',
-          description: '',
+          description: 'When users express frustration.',
           resultAttribute: 'user_frustration',
         },
       ],
@@ -189,15 +189,38 @@ describe('ClassifierDetail', () => {
     renderDetail();
 
     expect(await screen.findByText('User frustration')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('complementary')).getByText(
+        'When users express frustration.'
+      )
+    ).toBeInTheDocument();
     expect(screen.getByText('Type')).toBeInTheDocument();
   });
 
-  it('shows custom classifiers as custom', async () => {
-    mockClassifier({prebuiltClassifierKey: null});
+  it('shows the prompt for a custom classifier', async () => {
+    mockClassifier({
+      prebuiltClassifierKey: null,
+      naturalLanguagePrompt: 'Find repeated requests.',
+    });
 
     renderDetail();
 
     expect(await screen.findByText('Custom')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('complementary')).getByText('Find repeated requests.')
+    ).toBeInTheDocument();
+  });
+
+  it('uses the prompt when the description is blank', async () => {
+    mockClassifier({naturalLanguagePrompt: 'Look for duplicate orders.'});
+    MockApiClient.addMockResponse({
+      url: prebuiltUrl,
+      body: [{key: 'user_frustration', name: 'User frustration', description: '   '}],
+    });
+
+    renderDetail();
+
+    expect(await screen.findByText('Look for duplicate orders.')).toBeInTheDocument();
   });
 
   it('hides the filters when the classifier has no search query', async () => {

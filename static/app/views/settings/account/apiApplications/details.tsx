@@ -1,7 +1,6 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import {useQuery, useMutation, useQueryClient} from '@tanstack/react-query';
-import trimEnd from 'lodash/trimEnd';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -14,6 +13,7 @@ import {
   FormSearch,
 } from '@sentry/scraps/form';
 import {useModal} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {FieldGroup} from 'sentry/components/forms/fieldGroup';
@@ -54,7 +54,7 @@ const schema = z.object({
   allowedOrigins: z.string(),
 });
 
-function ApiApplicationsDetails() {
+export default function ApiApplicationsDetails() {
   const {openModal} = useModal();
 
   const api = useApi();
@@ -62,7 +62,7 @@ function ApiApplicationsDetails() {
   const queryClient = useQueryClient();
 
   const urlPrefix = ConfigStore.get('urlPrefix');
-  const oauthBaseUrl = `${trimEnd(urlPrefix, '/')}/oauth`;
+  const oauthBaseUrl = `${urlPrefix.replace(/\/+$/, '')}/oauth`;
 
   const {data: app, isPending, isError, refetch} = useQuery(appOptions(appId));
 
@@ -75,7 +75,9 @@ function ApiApplicationsDetails() {
     onSuccess: data => {
       openModal(({Body, Header}) => (
         <Fragment>
-          <Header>{t('Your new Client Secret')}</Header>
+          <Header>
+            <Heading as="h4">{t('Your new Client Secret')}</Heading>
+          </Header>
           <Body>
             <Alert.Container>
               <Alert variant="info">
@@ -355,5 +357,3 @@ const ClientSecret = styled('div')`
   align-items: center;
   margin-right: 0;
 `;
-
-export default ApiApplicationsDetails;

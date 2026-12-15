@@ -7,7 +7,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases.project import ProjectPermission
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import (
@@ -97,6 +97,7 @@ class ReplayViewedByPermission(ProjectPermission):
 class ProjectReplayViewedByEndpoint(ProjectReplayEndpoint):
     publish_status = {"GET": ApiPublishStatus.PUBLIC, "POST": ApiPublishStatus.PRIVATE}
     permission_classes = (ReplayViewedByPermission,)
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     @extend_schema(
         operation_id="listProjectReplayViewedBy",

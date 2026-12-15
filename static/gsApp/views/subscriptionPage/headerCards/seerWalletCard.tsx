@@ -110,7 +110,7 @@ export function SeerWalletCard({organization}: {organization: Organization}) {
                       cents: creditsToCents(autoTopUp.thresholdCredits),
                     }),
                   })
-                : t('Buy more credits when you run low')}
+                : t('Buy more credit when you run low')}
             </Text>
           </Stack>
           {autoTopUp.enabled ? (
@@ -138,7 +138,7 @@ function SeerWalletError() {
       sections={[
         <SeerTitle key="title" />,
         <Text key="error" variant="muted">
-          {t('Unable to load your Seer credits.')}
+          {t('Unable to load your Seer credit.')}
         </Text>,
       ]}
     />
@@ -183,7 +183,7 @@ function CreditBreakdown({wallet}: {wallet: SeerWalletBalance}) {
     <Stack gap="lg">
       <Stack gap="xs">
         <Text size="sm" align="left" bold>
-          {tct('[remaining] of included credits remaining', {
+          {tct('[remaining] of included credit remaining', {
             remaining: displayPriceWithCents({cents: creditsToCents(included.remaining)}),
           })}
         </Text>
@@ -198,7 +198,7 @@ function CreditBreakdown({wallet}: {wallet: SeerWalletBalance}) {
       </Stack>
       <Stack gap="xs">
         <Text size="sm" align="left" bold>
-          {tct('[remaining] of purchased credits remaining', {
+          {tct('[remaining] of purchased credit remaining', {
             remaining: displayPriceWithCents({
               cents: creditsToCents(purchased.remaining),
             }),

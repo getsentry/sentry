@@ -5,13 +5,13 @@ import type {
   SelectOptionWithKey,
 } from '@sentry/scraps/compactSelect';
 
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {
   getFieldDefinition,
   prettifyTagKey,
   type GetFieldDefinitionType,
 } from 'sentry/utils/fields';
 import {fzf} from 'sentry/utils/search/fzf';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 type SortFieldDefinitionType = GetFieldDefinitionType | TraceItemDataset;
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections import defaultdict
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any, TypedDict
 
@@ -162,9 +163,13 @@ def compute_configs(
         # it could be possible that refrequent invalidations cause the task to take excessive time
         # to complete.
         for organization in Organization.objects.filter(id=organization_id):
-            for project in Project.objects.filter(organization_id=organization_id):
+            projects = list(Project.objects.filter(organization_id=organization_id))
+            keys_by_project_id: dict[int, list[ProjectKey]] = defaultdict(list)
+            for key in ProjectKey.objects.filter(project__organization_id=organization_id):
+                keys_by_project_id[key.project_id].append(key)
+            for project in projects:
                 project.set_cached_field_value("organization", organization)
-                for key in ProjectKey.objects.filter(project_id=project.id):
+                for key in keys_by_project_id.get(project.id, []):
                     key.set_cached_field_value("project", project)
                     assert key.public_key is not None
                     # If we find the config in the cache it means it was active.  As such we want to

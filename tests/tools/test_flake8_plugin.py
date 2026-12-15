@@ -4010,7 +4010,7 @@ class S(serializers.Serializer):
 
 def test_S023_deprecate_needs_a_reason_too() -> None:
     src = """\
-@sentry_schema_serializer(deprecate={"name": "   "})
+@sentry_schema_serializer(deprecate={"name": DeprecatedField("   ", replacement="name")})
 class S(serializers.Serializer):
     name = serializers.CharField()
 """
@@ -4021,7 +4021,7 @@ class S(serializers.Serializer):
 
 def test_S023_deprecate_reports_a_ghost() -> None:
     src = """\
-@sentry_schema_serializer(deprecate={"gone": "Use slug."})
+@sentry_schema_serializer(deprecate={"gone": DeprecatedField("Use name.", replacement="name")})
 class S(serializers.Serializer):
     name = serializers.CharField()
 """

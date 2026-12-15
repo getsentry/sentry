@@ -4,7 +4,8 @@ import {ReplayRecordFixture} from 'sentry-fixture/replayRecord';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
+
 import {NuqsAdapter} from 'sentry/router/nuqsAdapter';
 import {hydrateSpans} from 'sentry/utils/replays/hydrateSpans';
 
@@ -13,9 +14,9 @@ import {NetworkTableCell} from './networkTableCell';
 function TableWrapper({children}: {children: ReactNode}) {
   return (
     <NuqsAdapter>
-      <SimpleTable>
-        <SimpleTable.Row>{children}</SimpleTable.Row>
-      </SimpleTable>
+      <Table>
+        <Table.Row>{children}</Table.Row>
+      </Table>
     </NuqsAdapter>
   );
 }

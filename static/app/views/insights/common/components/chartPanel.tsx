@@ -61,7 +61,7 @@ const ChartLabel = styled('div')`
   /* @TODO(jonasbadalic) This should be a title component and not a div */
   font-size: 1rem;
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const PanelBody = styled('div')`

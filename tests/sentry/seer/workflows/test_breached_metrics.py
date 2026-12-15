@@ -48,6 +48,7 @@ from sentry.seer.workflows.base import (
     SelectedProjects,
 )
 from sentry.seer.workflows.breached_metrics import MetricBreachInputs, get_config_monitors_bulk
+from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.slack import announce_workflow_run
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
@@ -569,7 +570,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             sample_rate=1.0,
         )
 
-    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    @with_feature("organizations:investigations")
     def test_inactive_service_account_fails_the_run(self) -> None:
         self.attach_service_account()
         assert self.config.service_account_id is not None
@@ -589,7 +590,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         assert not Notebook.objects.exists()
         assert not SeerWorkflowOutputLink.objects.exists()
 
-    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    @with_feature("organizations:investigations")
     @mock.patch("sentry.tasks.seer.investigation.dispatch_metric_workflow.delay")
     def test_breach_runs_an_investigation_to_completion(self, dispatch: mock.Mock) -> None:
         self.attach_service_account()
@@ -622,7 +623,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             return Response(status=201)
 
         with mock.patch(
-            "sentry.tasks.seer.investigation.forward_workflow_request",
+            "sentry.investigations.services.workflow_client.forward_workflow_request",
             side_effect=accept,
         ):
             dispatch_metric_workflow(*dispatch.call_args.args)
@@ -635,6 +636,12 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
                 side_effect=finish_investigation_executions,
             ),
             mock.patch.object(process_investigation_updates, "delay"),
+            mock.patch.object(
+                SeerWorkflowRunLifecycle,
+                "complete_execution",
+                autospec=True,
+                side_effect=SeerWorkflowRunLifecycle.complete_execution,
+            ) as complete_execution,
             self.captureOnCommitCallbacks(execute=True),
         ):
             update_checkpoint(
@@ -645,8 +652,10 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         execution.refresh_from_db()
         assert run.status == SeerWorkflowRunStatus.COMPLETE
         assert execution.status == SeerWorkflowExecutionStatus.COMPLETE
+        # Only one path completes a breached-metric execution.
+        complete_execution.assert_called_once()
 
-    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    @with_feature("organizations:investigations")
     def test_archiving_before_dispatch_finishes_the_automation(self) -> None:
         self.attach_service_account()
         notebook = self.create_active_investigation()
@@ -669,13 +678,15 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             self.captureOnCommitCallbacks(execute=True),
         ):
             archive_notebook_row(notebook=notebook, expected_version=notebook.version)
-        with mock.patch("sentry.tasks.seer.investigation.forward_workflow_request") as submit:
+        with mock.patch(
+            "sentry.investigations.services.workflow_client.forward_workflow_request"
+        ) as submit:
             dispatch_metric_workflow(*enqueue.call_args.args)
         submit.assert_not_called()
         execution = SeerWorkflowRunExecution.objects.get(run__workflow_config=self.config)
         assert execution.extras["error"]["code"] == "investigation_cancelled"
 
-    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    @with_feature("organizations:investigations")
     def test_queue_failure_finishes_the_automation(self) -> None:
         self.attach_service_account()
         with (
@@ -694,7 +705,6 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         [
             "organizations:investigations",
             "organizations:investigations-issue-links",
-            "organizations:service-accounts",
         ]
     )
     @mock.patch("sentry.tasks.seer.investigation.dispatch_metric_workflow.delay")
@@ -719,7 +729,6 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         [
             "organizations:investigations",
             "organizations:investigations-slack",
-            "organizations:service-accounts",
         ]
     )
     def test_breach_completes_at_once_when_the_linked_investigation_already_finished(
@@ -764,7 +773,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         run = SeerWorkflowRun.objects.get(workflow_config=self.config)
         assert run.status == SeerWorkflowRunStatus.COMPLETE
         execution = SeerWorkflowRunExecution.objects.get(run=run)
-        assert execution.extras == {"error": None}
+        assert execution.extras == {}
         assert SeerWorkflowOutputLink.objects.filter(
             execution=execution, notebook=notebook
         ).exists()
@@ -812,7 +821,9 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         self.organization.save()
         with outbox_runner():
             account = self.create_service_account(
-                organization=self.organization, project_ids=[self.project.id]
+                organization=self.organization,
+                project_ids=[self.project.id],
+                scope_list=["org:read", "seer:write"],
             )
         self.config.update(service_account_id=account.id)
 

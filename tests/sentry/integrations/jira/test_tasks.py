@@ -102,7 +102,7 @@ class FindStaleForgeTokensTest(TestCase):
             provider="jira", external_id=uuid4().hex, metadata=metadata, **kwargs
         )
 
-    @patch("sentry.integrations.jira.tasks.metrics")
+    @patch("sentry.integrations.atlassian_forge.installation.metrics")
     def test_counts_tokens_expired_over_a_day_ago(self, mock_metrics: MagicMock) -> None:
         now = int(time.time())
         stale = {"system_token_expires_at": now - 25 * 3600}
@@ -123,7 +123,7 @@ class FindStaleForgeTokensTest(TestCase):
             "jira.forge.stale_token", amount=1, sample_rate=1.0, tags={"kind": "connect"}
         )
 
-    @patch("sentry.integrations.jira.tasks.metrics")
+    @patch("sentry.integrations.atlassian_forge.installation.metrics")
     def test_reports_zero_when_nothing_is_stale(self, mock_metrics: MagicMock) -> None:
         self.jira({"forge": {"system_token_expires_at": int(time.time()) + 3600}})
 

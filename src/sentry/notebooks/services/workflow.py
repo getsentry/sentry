@@ -14,6 +14,7 @@ from rest_framework import serializers
 from sentry.api.exceptions import ConflictError
 from sentry.api.helpers.creator import CreatorReference
 from sentry.investigations.models import InvestigationOrchestrationRun
+from sentry.investigations.services.action_kinds.connect_telemetry import TelemetrySuggestionFilter
 from sentry.investigations.services.orchestration_events import complete_report_metadata
 from sentry.models.organization import Organization
 from sentry.notebooks.contracts import MAX_MARKDOWN_CHARS, ActionRequestItem
@@ -34,6 +35,7 @@ from sentry.notebooks.services.notebooks import (
     NotebookWriterConflict,
     _validate_project_ids,
     create_manual_notebook,
+    expand_notebook_projects,
     has_default_notebook_title,
     latest_workflow_binding,
     require_workflow_writer,
@@ -98,17 +100,16 @@ def open_workflow_notebook(
                 binding.update(preserve_title=False)
         if notebook.status != "active":
             raise ConflictError("Archived notebooks are read-only.")
-        # A monitor launch creates its draft before the workflow starts. Only that
-        # launch may replace the untouched placeholder, even if the open is retried.
-        if (
-            created
-            and generate_placeholder_title
-            and notebook.version == 1
-            and has_default_notebook_title(notebook)
-        ):
+        # Only the launch that created the draft may replace its untouched placeholder,
+        # even if the open is retried.
+        if created and generate_placeholder_title and has_default_notebook_title(notebook):
             binding.update(preserve_title=False)
         evidence = _validate_project_ids(organization.id, project_ids)
-        validate_evidence_scope(list(notebook.projects.values_list("id", flat=True)), evidence)
+        if not created:
+            notebook_project_ids = expand_notebook_projects(notebook, evidence)
+        else:
+            notebook_project_ids = set(notebook.projects.values_list("id", flat=True))
+        validate_evidence_scope(sorted(notebook_project_ids), evidence)
         if notebook.workflow_evidence_scope != WorkflowEvidenceScope.ORGANIZATION:
             scope = WorkflowEvidenceScope.ORGANIZATION
             if evidence:
@@ -327,6 +328,22 @@ def deliver_finalizer(
     section: str,
     result: dict[str, Any],
 ) -> None:
+    # Verification may read the control silo. Check before taking the notebook lock.
+    suggestions = []
+    if section == "nextSteps":
+        telemetry = TelemetrySuggestionFilter()
+        suggestions = [
+            item
+            for item in result["suggestions"]
+            if telemetry.should_show(binding.organization_id, item["action"])
+        ]
+        if (
+            suggestions
+            and any(item["primary"] for item in result["suggestions"])
+            and not any(item["primary"] for item in suggestions)
+        ):
+            suggestions[0] = {**suggestions[0], "primary": True}
+
     with transaction.atomic(using=router.db_for_write(Notebook)):
         # Notebook edits and orchestration events acquire the notebook lock first.
         notebook = Notebook.objects.select_for_update().get(pk=binding.notebook_id)
@@ -371,7 +388,7 @@ def deliver_finalizer(
         else:
             actions = [
                 cast(ActionRequestItem, {**item, "reportRevision": notebook.version})
-                for item in result["suggestions"]
+                for item in suggestions
             ]
             sync_snapshot_action_requests(notebook, actions, workflow_run=binding)
             notebook.update(version=notebook.version + 1)
