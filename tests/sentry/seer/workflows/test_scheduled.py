@@ -34,7 +34,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowRunStatus,
     SeerWorkflowStrategy,
 )
-from sentry.seer.workflows.scheduled import (
+from sentry.seer.workflows.scheduled.definition import (
     SCHEDULED_EXECUTION_FEATURE,
     SeerWorkflowTriggerHandler,
     record_scheduled_automation_run,
@@ -93,7 +93,7 @@ class SeerWorkflowTriggerHandlerTest(TestCase):
 
         assert SeerWorkflowTriggerHandler().find_missing([existing, deleted]) == [deleted]
 
-    @patch("sentry.seer.workflows.scheduled.record_scheduled_automation_run.apply_async")
+    @patch("sentry.seer.workflows.scheduled.definition.record_scheduled_automation_run.apply_async")
     def test_enqueues_a_task_per_firing(self, mock_apply_async: MagicMock) -> None:
         firings = [
             TriggerFiring(
@@ -157,8 +157,8 @@ class RecordScheduledAutomationRunTest(TestCase):
             target_ids=[config_id],
         )
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
+    @patch("sentry.seer.workflows.scheduled.definition.client.post")
+    @patch("sentry.seer.workflows.scheduled.definition.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_cron_run_starts_autofix_workflow(self, top_issue: MagicMock, post: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
         self.create_project(organization=self.organization)  # Outside the automation's scope.
@@ -215,7 +215,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @with_feature("organizations:investigations")
     @override_settings(SEER_API_SHARED_SECRET="scheduled-autofix-test-key")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
+    @patch("sentry.seer.workflows.scheduled.definition.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_cron_run_sends_a_signed_start_request_to_seer(self, _: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(
@@ -254,7 +254,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert execution.status == SeerWorkflowExecutionStatus.FAILED
         return execution
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.scheduled.definition.client.post")
     def test_autofix_workflow_does_not_start_without_service_account(self, post: MagicMock) -> None:
         with self.captureOnCommitCallbacks(execute=True):
             self.run_task()
@@ -263,8 +263,8 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert execution.extras["error"]["code"] == "service_account_unavailable"
         post.assert_not_called()
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
+    @patch("sentry.seer.workflows.scheduled.definition.client.post")
+    @patch("sentry.seer.workflows.scheduled.definition.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_autofix_workflow_failed_start(self, _: MagicMock, post: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(
@@ -280,8 +280,8 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert execution.extras["error"]["code"] == "dispatch_failed"
         assert not SeerWorkflowOutputLink.objects.filter(execution=execution).exists()
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
+    @patch("sentry.seer.workflows.scheduled.definition.client.post")
+    @patch("sentry.seer.workflows.scheduled.definition.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_autofix_workflow_fails_without_notebook_id(
         self, _: MagicMock, post: MagicMock
     ) -> None:
@@ -299,8 +299,8 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert execution.extras["error"]["code"] == "output_unavailable"
         assert not SeerWorkflowOutputLink.objects.filter(execution=execution).exists()
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=None)
+    @patch("sentry.seer.workflows.scheduled.definition.client.post")
+    @patch("sentry.seer.workflows.scheduled.definition.top_issue_by_volume", return_value=None)
     def test_autofix_workflow_does_not_start_without_an_issue(
         self, _: MagicMock, post: MagicMock
     ) -> None:
@@ -452,7 +452,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
 @with_feature("organizations:seer-automations")
 class ScheduledAutomationEndToEndTest(TestCase):
-    @patch("sentry.seer.workflows.scheduled.logger.info")
+    @patch("sentry.seer.workflows.scheduled.definition.logger.info")
     def test_cadence_tick_reaches_disabled_execution_without_creating_history(
         self, mock_log: MagicMock
     ) -> None:

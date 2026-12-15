@@ -1728,8 +1728,8 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         with self.workflow.update_config() as update:
             update.set_enabled(True)
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
+    @patch("sentry.seer.workflows.scheduled.definition.client.post")
+    @patch("sentry.seer.workflows.scheduled.definition.top_issue_by_volume")
     def test_starts_a_manual_run_as_the_caller(self, top_issue: MagicMock, post: MagicMock) -> None:
         issue = {
             "group_id": 1,
