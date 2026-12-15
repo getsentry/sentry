@@ -43,6 +43,7 @@ def test_authenticated_token_translates_deprecated_scopes() -> None:
         "org:read",
         "saved_query:read",
         "saved_query:write",
+        "sentry_app:read",
         "telemetry:read",
     ]
     assert token.get_stored_scopes() == ["org:read"]

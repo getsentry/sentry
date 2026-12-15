@@ -1,4 +1,5 @@
 import re
+from collections.abc import Mapping, Sequence
 
 from django.conf import settings
 
@@ -146,6 +147,44 @@ class ScopesTest(TestCase):
                     assert bool(integration_scopes & role["scopes"]) == bool(
                         other_scopes & role["scopes"]
                     ), (role["id"], method)
+
+    def test_sentry_app_scopes_granted_where_roles_had_access(self) -> None:
+        # A role holds the sentry_app scope of a method exactly when it already held another
+        # scope that the method accepts, so no role gains or loses access.
+        from sentry.sentry_apps.api.bases.sentryapps import (
+            SentryAppPermission,
+            SentryAppsPermission,
+            SentryAppStatsPermission,
+            SentryAppWebhookRequestsPermission,
+            SentryInternalAppTokenPermission,
+        )
+        from sentry.sentry_apps.api.endpoints.organization_sentry_apps import (
+            OrganizationSentryAppsPermission,
+        )
+        from sentry.sentry_apps.api.endpoints.sentry_app_rotate_secret import (
+            SentryAppRotateSecretPermission,
+        )
+
+        scope_maps: list[Mapping[str, Sequence[str]]] = [
+            SentryAppsPermission.scope_map,
+            SentryAppPermission.unpublished_scope_map,
+            SentryAppPermission.published_scope_map,
+            SentryInternalAppTokenPermission.scope_map,
+            SentryAppStatsPermission.scope_map,
+            SentryAppWebhookRequestsPermission.scope_map,
+            SentryAppRotateSecretPermission.scope_map,
+            OrganizationSentryAppsPermission.scope_map,
+        ]
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            for role in roles:
+                for scope_map in scope_maps:
+                    for method, scopes in scope_map.items():
+                        sentry_app_scopes = {s for s in scopes if s.startswith("sentry_app:")}
+                        other_scopes = set(scopes) - sentry_app_scopes
+                        assert sentry_app_scopes
+                        assert bool(sentry_app_scopes & role["scopes"]) == bool(
+                            other_scopes & role["scopes"]
+                        ), (role["id"], method)
 
     def test_attachment_read_granted_to_org_roles(self) -> None:
         # Organization.get_scopes withdraws it from roles below sentry:attachments_role.
