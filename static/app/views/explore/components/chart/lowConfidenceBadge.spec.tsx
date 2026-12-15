@@ -1,10 +1,12 @@
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
+import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+
 import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
 import {Line} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/line';
 import {Thresholds} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/thresholds';
 
-import {isMostlyLowConfidence} from './lowConfidenceBadge';
+import {isMostlyLowConfidence, LowConfidenceBadge} from './lowConfidenceBadge';
 
 const interval = 1_000;
 
@@ -63,5 +65,19 @@ describe('isMostlyLowConfidence', () => {
         ]),
       ])
     ).toBe(true);
+  });
+});
+
+describe('LowConfidenceBadge', () => {
+  it('explains the warning for the charted items on hover', async () => {
+    render(<LowConfidenceBadge itemType="logs" />);
+
+    await userEvent.hover(screen.getByText('Low confidence'));
+
+    expect(
+      await screen.findByText(
+        "This chart's data is not reliable. The data points were extrapolated from too few sampled logs."
+      )
+    ).toBeInTheDocument();
   });
 });

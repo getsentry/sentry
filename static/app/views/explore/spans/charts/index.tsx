@@ -507,7 +507,7 @@ function Chart({
         {samplingWarnings.map(({yAxis, reason}, i) => (
           <SamplingWarning key={`${yAxis}-${i}`} yAxis={yAxis} reason={reason} />
         ))}
-        {showLowConfidenceBadge ? <LowConfidenceBadge /> : null}
+        {showLowConfidenceBadge ? <LowConfidenceBadge itemType="spans" /> : null}
       </Fragment>
     ) : null;
 
@@ -704,7 +704,8 @@ function Chart({
                   gap={{zero: 'xs', xl: 'md'}}
                 >
                   {hasExtrapolationConfidenceFooter ? (
-                    !chartInfo.timeseriesResult?.isPending && (
+                    !chartInfo.timeseriesResult?.isPending &&
+                    !showLowConfidenceBadge && (
                       <ExtrapolationConfidenceFooter plottables={plottables} />
                     )
                   ) : (

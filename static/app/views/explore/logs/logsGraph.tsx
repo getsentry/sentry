@@ -290,7 +290,7 @@ function Graph({
         {samplingWarningReason ? (
           <SamplingWarning yAxis={aggregate} reason={samplingWarningReason} />
         ) : null}
-        {showLowConfidenceBadge ? <LowConfidenceBadge /> : null}
+        {showLowConfidenceBadge ? <LowConfidenceBadge itemType="logs" /> : null}
       </Fragment>
     ) : null;
 
@@ -395,7 +395,8 @@ function Graph({
                   gap={{zero: 'xs', xl: 'md'}}
                 >
                   {hasExtrapolationConfidenceFooter ? (
-                    !chartInfo.timeseriesResult.isPending && (
+                    !chartInfo.timeseriesResult.isPending &&
+                    !showLowConfidenceBadge && (
                       <ExtrapolationConfidenceFooter plottables={plottables} />
                     )
                   ) : (
