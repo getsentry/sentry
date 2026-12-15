@@ -7,7 +7,7 @@ import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
-import {smartRound} from 'sentry/views/detectors/hooks/useMetricDetectorAnomalyThresholds';
+import {smartRound} from 'sentry/views/detectors/utils/anomalyThresholdSeries';
 
 import type {Anomaly} from './plottables/anomalies';
 
