@@ -572,16 +572,33 @@ const ChipRootElement = styled('div')<{
     background: ${p => p.theme.tokens.background.secondary};
   }
 
+  /* A flagged chip keeps its state colors when focused or selected, with a stronger border. */
   ${p =>
     p.chipState === 'invalid'
       ? css`
-          border-color: ${p.theme.tokens.border.danger.moderate};
-          background: ${p.theme.tokens.background.transparent.danger.muted};
+          &,
+          &:focus,
+          &[aria-selected='true'] {
+            border-color: ${p.theme.tokens.border.danger.moderate};
+            background: ${p.theme.tokens.background.transparent.danger.muted};
+          }
+          &:focus,
+          &[aria-selected='true'] {
+            border-color: ${p.theme.tokens.border.danger.vibrant};
+          }
         `
       : p.chipState === 'warning'
         ? css`
-            border-color: ${p.theme.tokens.border.warning.moderate};
-            background: ${p.theme.tokens.background.transparent.warning.muted};
+            &,
+            &:focus,
+            &[aria-selected='true'] {
+              border-color: ${p.theme.tokens.border.warning.moderate};
+              background: ${p.theme.tokens.background.transparent.warning.muted};
+            }
+            &:focus,
+            &[aria-selected='true'] {
+              border-color: ${p.theme.tokens.border.warning.vibrant};
+            }
           `
         : ''}
 
