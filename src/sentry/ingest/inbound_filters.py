@@ -817,15 +817,8 @@ def get_supported_operators(condition_type: ConditionType) -> list[ConditionOper
     return [operator for operator in ConditionOperator if operator in operators]
 
 
-# The Relay item types, as Relay reports them in `$datatype`, that a filter of each data
-# type applies to. A filter on all data types applies to every item type known here, so
-# an item type that Relay adds later is not dropped until it is listed.
-#
-# Relay answers the `event.*` paths of an error filter for more than errors: for every
-# event type, and for some fields of replays, sessions and profiles. Sessions are listed:
-# an error filter drops them alongside errors. Replays have a data type of their own,
-# and transactions belong to the span filters. Profiles are not listed: an error filter
-# no longer drops them.
+# Relay's `$datatype` values per data type. No filter drops an item type that Relay
+# adds later until it is listed here.
 _RELAY_DATA_TYPES: Mapping[DataType, list[str]] = {
     DataType.ERROR: [
         "error",
