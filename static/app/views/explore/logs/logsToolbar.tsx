@@ -1,7 +1,6 @@
 import {useCallback, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
-import cloneDeep from 'lodash/cloneDeep';
 
 import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
 
@@ -277,7 +276,7 @@ function VisualizeDropdown({
 
   const onChangeArgument = useCallback(
     (index: number, value: string) => {
-      let args = cloneDeep(parsedFunction?.arguments);
+      let args = structuredClone(parsedFunction?.arguments);
       if (args) {
         args[index] = value;
       } else {

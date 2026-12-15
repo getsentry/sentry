@@ -9,7 +9,6 @@ from sentry.anomaly_detection.contracts import (
     SeriesRow,
     SeriesSlice,
     Signal,
-    episode_key,
     utc_minute,
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline
@@ -97,7 +96,7 @@ def test_sparse_burst_recovers_against_the_level_that_opened_it() -> None:
     _, actions = run_errors(values, 1000)
     [(opened, episode), (closed, closed_event)] = actions
     assert (opened, closed) == ("open", "close")
-    assert episode_key(closed_event) == episode_key(episode)
+    assert closed_event.key == episode.key
     assert closed_event.ended_at is not None and closed_event.ended_at < minute(600)
 
 
@@ -109,7 +108,7 @@ def test_sustained_sparse_rise_stays_open_against_the_level_its_window_opened_ag
     [(action, episode)] = actions
     assert action == "open"
     active = tracker.state.series_states[ERRORS].active_episode
-    assert active is not None and episode_key(active) == episode_key(episode)
+    assert active is not None and active.key == episode.key
 
 
 def test_open_count_episode_is_held_without_dispersion_from_its_own_excess() -> None:
@@ -124,7 +123,7 @@ def test_open_count_episode_is_held_without_dispersion_from_its_own_excess() -> 
     series_state = tracker.state.series_states[ERRORS]
     assert series_state.active_window_minutes is not None and series_state.active_window_minutes > 0
     active = series_state.active_episode
-    assert active is not None and episode_key(active) == episode_key(episode)
+    assert active is not None and active.key == episode.key
 
 
 def test_failed_rate_is_judged_on_sampled_trials_not_extrapolated_failures() -> None:
@@ -154,7 +153,7 @@ def test_failed_rate_rise_after_a_close_is_judged_against_the_minutes_since() ->
     _, actions = run_failed_rate(values, 700)
     [(opened, first), (closed, closed_episode), (reopened, second)] = actions
     assert (opened, closed, reopened) == ("open", "close", "open")
-    assert episode_key(closed_episode) == episode_key(first)
+    assert closed_episode.key == first.key
     assert second.start >= minute(380)
 
 

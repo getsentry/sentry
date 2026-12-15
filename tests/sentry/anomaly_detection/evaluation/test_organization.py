@@ -13,7 +13,6 @@ from sentry.anomaly_detection.contracts import (
     SeriesKey,
     SeriesRow,
     Signal,
-    episode_key,
     utc_minute,
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline
@@ -136,7 +135,7 @@ def test_frozen_baseline_survives_missing_support_and_closes_on_recovery_only() 
     series[LATENCY].update(points(125, 127, 20.0))
     series[samples_key(LATENCY)].update(points(125, 127, 100.0))
     [(closed, ended)] = step(det, 125, 127)
-    assert (closed, episode_key(ended)) == ("close", episode_key(episode))
+    assert (closed, ended.key) == ("close", episode.key)
     assert ended.ended_at == minute(126)
 
 
@@ -158,7 +157,7 @@ def test_excluded_latency_can_recover_but_cannot_reopen_between_quality_checks()
 
     # The hourly quality check sees mostly zeros but keeps the active episode.
     [(closed, ended)] = step(detector, 120, 130)
-    assert (closed, episode_key(ended)) == ("close", episode_key(episode))
+    assert (closed, ended.key) == ("close", episode.key)
     assert ended.ended_at == minute(129)
     assert LATENCY in detector.deviations.state.excluded_series
 
@@ -177,7 +176,7 @@ def test_bursts_pause_escalate_and_recover_as_one_episode() -> None:
     det = MeasurementStream(series, Baseline({}))
     (opened, episode), (escalated, escalation), (closed, ended) = step(det, 0, 100)
     assert (opened, escalated, closed) == ("open", "escalate", "close")
-    assert episode_key(episode) == episode_key(escalation) == episode_key(ended)
+    assert episode.key == escalation.key == ended.key
     assert episode.start == minute(60)
     assert ended.expected == 20.0
     assert ended.actual == 400.0
@@ -195,7 +194,7 @@ def test_post_recovery_recurrence_still_uses_pre_episode_level() -> None:
     }
     opened, closed, reopened = step(MeasurementStream(series, Baseline({})), 0, 155)
     assert (opened[0], closed[0], reopened[0]) == ("open", "close", "open")
-    assert episode_key(closed[1]) == episode_key(opened[1])
+    assert closed[1].key == opened[1].key
     assert reopened[1].start == minute(142)
     assert reopened[1].expected == 20.0
 
@@ -208,7 +207,7 @@ def test_chronic_rollover_is_not_recovery() -> None:
     det = MeasurementStream(series, Baseline({}), DeviationTrackerConfig(chronic_expiry_hours=1))
     [(opened, episode), (expired, rollover)] = step(det, 0, 130)
     assert (opened, expired) == ("open", "expire")
-    assert episode_key(rollover) == episode_key(episode)
+    assert rollover.key == episode.key
     assert rollover.ended_at == minute(120)
 
 
@@ -224,7 +223,7 @@ def test_sparse_failures_accumulate_evidence_and_recover() -> None:
     assert episode.detected_at is not None and episode.detected_at <= minute(170)
     assert stream.deviations.state.series_states[FAILURES].active_window_minutes == 60
     [(closed, ended)] = step(stream, 190, 340)
-    assert (closed, episode_key(ended)) == ("close", episode_key(episode))
+    assert (closed, ended.key) == ("close", episode.key)
     assert ended.ended_at is not None and ended.ended_at >= minute(190)
 
 
@@ -241,7 +240,7 @@ def test_minute_opened_failure_spike_can_recover_on_pooled_samples() -> None:
     assert detector.deviations.state.series_states[FAILURES].active_window_minutes is None
     assert step(detector, 63, 75) == []
     [(closed, ended)] = step(detector, 75, 180)
-    assert (closed, episode_key(ended)) == ("close", episode_key(episode))
+    assert (closed, ended.key) == ("close", episode.key)
 
 
 def test_pooled_recovery_does_not_replace_peak_with_unsupported_minute() -> None:
@@ -276,7 +275,7 @@ def test_sparse_failure_spike_does_not_learn_degraded_rate_as_recovery() -> None
     assert actions[0][0] == "open"
     assert all(action != "close" for action, _ in actions)
     active = detector.deviations.state.series_states[FAILURES].active_episode
-    assert active is not None and episode_key(active) == episode_key(actions[0][1])
+    assert active is not None and active.key == actions[0][1].key
 
 
 def test_window_spike_reports_pooled_rate_on_a_healthy_minute() -> None:
@@ -364,7 +363,7 @@ def test_raw_error_episode_can_close_after_requests_arrive() -> None:
     assert opened == "open"
     series[REQUESTS] = points(63, 100, 1000.0)
     [(closed, ended)] = step(detector, 63, 100)
-    assert (closed, episode_key(ended)) == ("close", episode_key(episode))
+    assert (closed, ended.key) == ("close", episode.key)
 
 
 def test_unusual_escalation_promotes_routine_episode() -> None:
@@ -381,13 +380,13 @@ def test_unusual_escalation_promotes_routine_episode() -> None:
         escalations=[(minute(5), 12.0)],
     )
     evaluator = OrgEvaluator(NoFootprints(), projects=(1,))
-    evaluator.state.admission.routine[episode_key(episode)] = episode
+    evaluator.state.admission.routine[episode.key] = episode
 
     with mock.patch.object(Novelty, "judge", return_value=mock.Mock(unusual=True)):
         actions, promotions = evaluator.admission.judge(minute(6), [("escalate", episode)])
 
     assert actions == [("open", episode)]
-    assert promotions == {episode_key(episode): Promotion(minute(6), 12.0, minute(5))}
+    assert promotions == {episode.key: Promotion(minute(6), 12.0, minute(5))}
     assert not evaluator.state.admission.routine
     # The episode keeps what its detector reported.
     assert (episode.open_ratio, episode.detected_at) == (4, minute(0))
@@ -396,12 +395,12 @@ def test_unusual_escalation_promotes_routine_episode() -> None:
 def test_admission_refresh_replaces_routine_and_harm_snapshots() -> None:
     errors = Episode(ERRORS, ChangeType.SPIKE, minute(0), 40, 10, 0.9)
     evaluator = OrgEvaluator(NoFootprints(), projects=(1,))
-    evaluator.state.admission.routine[episode_key(errors)] = errors
+    evaluator.state.admission.routine[errors.key] = errors
     evaluator.admission.note_harm([errors])
 
     ended = errors.replace(ended_at=minute(9))
     evaluator.admission.refresh(ended)
 
-    assert evaluator.state.admission.routine[episode_key(errors)] is ended
+    assert evaluator.state.admission.routine[errors.key] is ended
     ((harm,),) = evaluator.state.admission.harm.values()
     assert harm is ended

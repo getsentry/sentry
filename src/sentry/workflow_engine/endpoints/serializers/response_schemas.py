@@ -149,6 +149,7 @@ _DETECTOR_CONFIG_DESCRIPTIONS: dict[str, dict[str, str]] = {
     "metric_issue": {
         "comparison_delta": "For percent detection, how far back the compared window is, in seconds",
         "detection_type": "How the monitor detects issues: static thresholds, percent change or dynamic anomalies",
+        "classifier_id": "ID of the classifier whose results the monitor counts",
     },
     "uptime_domain_failure": {
         "mode": "How the monitor was created: 1 manually, 2 auto-detected and onboarding, 3 auto-detected and active",

@@ -66,6 +66,7 @@ const INITIAL_PERMISSIONS: Permissions = {
 const DISPLAYED_PERMISSIONS = [
   ...SENTRY_APP_PERMISSIONS.filter(o => o !== DISTRIBUTION_SENTRY_APP_PERMISSION),
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
+  SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
 ];
 
 function getPermissionsPreview(scopes: string[]): string {
@@ -83,9 +84,6 @@ export default function ApiNewToken() {
   // the organization currently in context.
   const hasGranularPermissions =
     organization?.features.includes('granular-permission-scopes-ui') ?? false;
-  const displayedPermissions = organization?.features.includes('service-accounts')
-    ? [...DISPLAYED_PERMISSIONS, SERVICE_ACCOUNT_SENTRY_APP_PERMISSION]
-    : DISPLAYED_PERMISSIONS;
 
   const handleGoBack = useCallback(
     () => navigate(normalizeUrl(API_INDEX_ROUTE)),
@@ -185,7 +183,7 @@ export default function ApiNewToken() {
                   onChange={nextPermissions => {
                     setPermissions({...nextPermissions});
                   }}
-                  displayedPermissions={displayedPermissions}
+                  displayedPermissions={DISPLAYED_PERMISSIONS}
                 />
               )}
               <DisplayField.Row

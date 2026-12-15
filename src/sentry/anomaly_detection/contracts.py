@@ -232,7 +232,7 @@ class Episode:
     """
 
     __slots__ = (
-        "key",
+        "series_key",
         "change_type",
         "start",
         "actual",
@@ -248,7 +248,7 @@ class Episode:
         "issue_ids",
     )
 
-    key: SeriesKey
+    series_key: SeriesKey
     change_type: ChangeType
     start: Minute
     actual: float
@@ -265,7 +265,7 @@ class Episode:
 
     def __init__(
         self,
-        key: SeriesKey,
+        series_key: SeriesKey,
         change_type: ChangeType,
         start: Minute,
         actual: float,
@@ -281,7 +281,7 @@ class Episode:
         issue_ids: tuple[int, ...] = (),
     ) -> None:
         fields = {
-            "key": key,
+            "series_key": series_key,
             "change_type": change_type,
             "start": start,
             "actual": actual,
@@ -299,6 +299,11 @@ class Episode:
         for name, value in fields.items():
             object.__setattr__(self, name, value)
 
+    @property
+    def key(self) -> EpisodeKey:
+        """This episode's identity; its series_key is shared by every episode on the series."""
+        return EpisodeKey(self.series_key, self.change_type, self.start)
+
     def replace(self, **changes: Any) -> "Episode":
         """A new snapshot with the given fields changed."""
         return Episode(**({name: getattr(self, name) for name in self.__slots__} | changes))
@@ -310,7 +315,7 @@ class Episode:
         raise AttributeError(f"Episode is immutable; cannot delete {name}")
 
     def __repr__(self) -> str:
-        return f"Episode({self.key}, {self.change_type}, start={self.start.isoformat()})"
+        return f"Episode({self.series_key}, {self.change_type}, start={self.start.isoformat()})"
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Episode):
@@ -319,10 +324,6 @@ class Episode:
 
     def __hash__(self) -> int:
         return hash(tuple(getattr(self, name) for name in self.__slots__))
-
-
-def episode_key(episode: Episode) -> EpisodeKey:
-    return EpisodeKey(episode.key, episode.change_type, episode.start)
 
 
 # A detector's report on an episode at a minute; every change to an episode comes with one.

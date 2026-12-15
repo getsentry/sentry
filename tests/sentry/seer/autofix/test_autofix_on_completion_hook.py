@@ -1,9 +1,12 @@
 from typing import Any, Literal, TypedDict
 from unittest.mock import MagicMock, patch
 
+from django.test import override_settings
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
 )
+from urllib3 import HTTPResponse
+from urllib3.exceptions import ConnectTimeoutError
 
 from sentry.analytics.events.pr_iteration_events import (
     AiAutofixPrIterationFeedbackBatchCompletedEvent,
@@ -20,7 +23,11 @@ from sentry.seer.agent.client_models import (
     RepoPRState,
     SeerRunState,
 )
-from sentry.seer.autofix.autofix_agent import _group_and_referrer_from_run, get_current_step
+from sentry.seer.autofix.autofix_agent import (
+    SeerRepoAccess,
+    _group_and_referrer_from_run,
+    get_current_step,
+)
 from sentry.seer.autofix.commit_author import SeerCommitAuthor
 from sentry.seer.autofix.constants import AutofixReferrer
 from sentry.seer.autofix.exceptions import SeerOutOfCreditsException
@@ -79,6 +86,7 @@ from sentry.seer.autofix.pr_iteration.pause import (
 )
 from sentry.seer.autofix.single_run import (
     CODING_AGENT_HANDOFF_KEY,
+    SINGLE_RUN_ENABLE_CODING_KEY,
     is_single_run,
     single_run_root_cause_payload,
 )
@@ -931,6 +939,94 @@ class TestAutofixOnCompletionHookPipeline(TestCase):
         pushed = AutofixOnCompletionHook._push_changes(self.group, 123, state)
         assert pushed is False
         mock_push_changes.assert_not_called()
+
+    def _open_pr_state(self) -> SeerRunState:
+        return run_state(
+            blocks=[
+                root_cause_memory_block(),
+                solution_memory_block(),
+                code_changes_memory_block(),
+            ],
+            metadata={
+                "group_id": self.group.id,
+                "stopping_point": AutofixStoppingPoint.OPEN_PR.value,
+            },
+        )
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_maybe_continue_pipeline_stops_at_code_changes_without_write_access(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [{"repo_name": "test-repo", "has_write_access": False}]
+        )
+        state = self._open_pr_state()
+
+        AutofixOnCompletionHook._maybe_continue_pipeline(self.organization, 123, state, self.group)
+
+        assert mock_repos.call_args.args[0] == {
+            "run_id": 123,
+            "organization_id": self.organization.id,
+        }
+        assert mock_repos.call_args.kwargs["timeout"] == 5
+        mock_push_changes.assert_not_called()
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_pushes_when_any_repo_is_writable(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [
+                {"repo_name": "test-repo", "has_write_access": False},
+                {"repo_name": "other-repo", "has_write_access": True},
+            ]
+        )
+
+        assert AutofixOnCompletionHook._push_changes(self.group, 123, self._open_pr_state())
+        mock_push_changes.assert_called_once()
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_pushes_when_repo_access_is_unknown(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [{"repo_name": "test-repo", "has_write_access": None}]
+        )
+
+        assert AutofixOnCompletionHook._push_changes(self.group, 123, self._open_pr_state())
+        mock_push_changes.assert_called_once()
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_pushes_when_seer_cannot_report_access(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = HTTPResponse(body=b"", status=500)
+
+        assert AutofixOnCompletionHook._push_changes(self.group, 123, self._open_pr_state())
+        mock_push_changes.assert_called_once()
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_pushes_when_access_check_times_out(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.side_effect = ConnectTimeoutError()
+
+        assert AutofixOnCompletionHook._push_changes(self.group, 123, self._open_pr_state())
+        mock_push_changes.assert_called_once()
+
+
+def seer_repos_response(repos: list[SeerRepoAccess]) -> HTTPResponse:
+    return HTTPResponse(body=json.dumps({"repos": repos}).encode(), status=200)
 
 
 HOOK_PATH = "sentry.seer.autofix.on_completion_hook"
@@ -3627,6 +3723,44 @@ class TestSingleRunCompletion(TestCase):
         mocks["ready"].assert_called_once()
         mocks["push"].assert_not_called()
 
+    def test_pr_sends_one_combined_entrypoint_update(self) -> None:
+        state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
+        state.repo_pr_states = _created_pr()
+
+        mocks = self._execute(state)
+
+        (call,) = mocks["updates"].call_args_list
+        kwargs = call.kwargs["kwargs"]
+        assert kwargs["event_type"] == SentryAppEventType.SEER_PR_CREATED
+        assert [s["event_type"] for s in kwargs["event_payload"]["earlier_stages"]] == [
+            "seer.root_cause_completed",
+            "seer.coding_completed",
+        ]
+        assert Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_RCA_COMPLETED.value
+        ).exists()
+        assert Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_CODING_COMPLETED.value
+        ).exists()
+        for c in mocks["broadcast"].call_args_list:
+            assert "earlier_stages" not in c.kwargs["payload"]
+
+    def test_failed_pr_sends_one_failure_with_earlier_stages(self) -> None:
+        state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
+        state.repo_pr_states = {
+            "test-repo": RepoPRState(repo_name="test-repo", pr_creation_status="error")
+        }
+
+        mocks = self._execute(state)
+
+        (call,) = mocks["updates"].call_args_list
+        kwargs = call.kwargs["kwargs"]
+        assert kwargs["event_type"] == SentryAppEventType.SEER_ERRORED
+        assert [s["event_type"] for s in kwargs["event_payload"]["earlier_stages"]] == [
+            "seer.root_cause_completed",
+            "seer.coding_completed",
+        ]
+
     def test_draft_pr_is_not_marked_ready(self) -> None:
         state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
         state.repo_pr_states = _created_pr()
@@ -3754,6 +3888,19 @@ class TestSingleRunCompletion(TestCase):
         assert self._events(again) == []
         again["updates"].assert_not_called()
 
+    def test_stop_after_root_cause_sends_one_stop_with_earlier_stages(self) -> None:
+        stop = {"reason": "R", "suggestion": "N"}
+        mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE, stop=stop)))
+
+        (call,) = mocks["updates"].call_args_list
+        kwargs = call.kwargs["kwargs"]
+        assert kwargs["event_type"] == SentryAppEventType.SEER_STOPPED
+        assert [s["event_type"] for s in kwargs["event_payload"]["earlier_stages"]] == [
+            "seer.root_cause_completed"
+        ]
+        for c in mocks["broadcast"].call_args_list:
+            assert "earlier_stages" not in c.kwargs["payload"]
+
     def test_stop_is_not_sent_once_the_run_has_code_changes(self) -> None:
         stop = {"reason": "R", "suggestion": "N"}
         state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True, stop=stop))
@@ -3762,6 +3909,48 @@ class TestSingleRunCompletion(TestCase):
 
         sent = [c.kwargs["kwargs"]["event_type"] for c in mocks["updates"].call_args_list]
         assert SentryAppEventType.SEER_STOPPED not in sent
+
+    def _record_coding(self, enabled: bool) -> None:
+        self.create_seer_agent_run(
+            run=self.seer_run,
+            source=SINGLE_RUN_FEATURE_ID,
+            project=self.project,
+            group=self.group,
+            extras={SINGLE_RUN_ENABLE_CODING_KEY: enabled},
+        )
+
+    def test_coding_off_run_with_edits_does_not_announce_coding(self) -> None:
+        self._record_coding(False)
+
+        mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True)))
+
+        assert self._events(mocks) == ["root_cause_completed"]
+        assert not Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_CODING_COMPLETED.value
+        ).exists()
+
+    def test_coding_off_run_with_edits_and_stop_announces_stopped(self) -> None:
+        self._record_coding(False)
+        stop = {"reason": "R", "suggestion": "N"}
+
+        mocks = self._execute(
+            self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True, stop=stop))
+        )
+
+        assert self._events(mocks) == ["root_cause_completed", "stopped"]
+
+    def test_run_without_coding_key_still_announces_coding(self) -> None:
+        self.create_seer_agent_run(
+            run=self.seer_run,
+            source=SINGLE_RUN_FEATURE_ID,
+            project=self.project,
+            group=self.group,
+            extras={},
+        )
+
+        mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True)))
+
+        assert self._events(mocks) == ["root_cause_completed", "coding_completed"]
 
     def test_errored_run_announces_nothing_but_the_failure(self) -> None:
         mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE), status="error"))

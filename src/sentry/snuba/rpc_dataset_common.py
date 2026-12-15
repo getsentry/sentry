@@ -325,6 +325,7 @@ class RPCBase:
         config: SearchResolverConfig,
         query_params: SnubaParams,
     ) -> list[TraceItemFilterWithType]:
+        from sentry.search.eap.enrichment_attributes.definitions import ENRICHMENT_DEFINITIONS
         from sentry.search.eap.occurrences.definitions import OCCURRENCE_DEFINITIONS
         from sentry.search.eap.ourlogs.definitions import OURLOG_DEFINITIONS
         from sentry.search.eap.spans.definitions import SPAN_DEFINITIONS
@@ -354,6 +355,11 @@ class RPCBase:
                 additional_queries.occurrences,
                 OCCURRENCE_DEFINITIONS,
                 TraceItemType.TRACE_ITEM_TYPE_OCCURRENCE,
+            ),
+            (
+                additional_queries.enrichment,
+                ENRICHMENT_DEFINITIONS,
+                TraceItemType.TRACE_ITEM_TYPE_ENRICHMENT_ATTRIBUTES,
             ),
         ]:
             if queries is not None:

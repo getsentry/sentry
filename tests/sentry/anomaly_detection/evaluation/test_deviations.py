@@ -9,7 +9,6 @@ from sentry.anomaly_detection.contracts import (
     SeriesKey,
     SeriesRow,
     Signal,
-    episode_key,
     utc_minute,
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline
@@ -107,7 +106,7 @@ def test_open_episode_reports_each_change_as_an_update() -> None:
 
     assert [(i, kind) for i, (kind, _) in actions] == [(2, "open"), (4, "update"), (18, "close")]
     opened, peaked, closed = (episode for _, (_, episode) in actions)
-    assert episode_key(opened) == episode_key(peaked) == episode_key(closed)
+    assert opened.key == peaked.key == closed.key
     assert opened.peak_ratio == pytest.approx(2.98, abs=0.01)
     assert peaked.peak_ratio == closed.peak_ratio == pytest.approx(4.96, abs=0.01)
     assert closed.ended_at == minute(18)
@@ -284,7 +283,7 @@ def test_episode_held_between_its_thresholds_expires_after_chronic_hours() -> No
 
     [(opened, episode), (expired, expired_episode)] = actions
     assert (opened, expired) == ("open", "expire")
-    assert episode_key(expired_episode) == episode_key(episode)
+    assert expired_episode.key == episode.key
     assert expired_episode.ended_at == episode.start + timedelta(hours=24)
 
 

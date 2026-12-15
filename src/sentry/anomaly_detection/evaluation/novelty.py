@@ -27,7 +27,6 @@ from sentry.anomaly_detection.contracts import (
     Minute,
     SeriesKey,
     Signal,
-    episode_key,
     first_minute,
     hour_of,
 )
@@ -182,7 +181,7 @@ class Novelty:
 
     def observed_duration(self, episode: Episode, now: Minute) -> int:
         end = min(episode.ended_at, now) if episode.ended_at is not None else now
-        return self._covered_minutes(episode.key, episode.start, end)
+        return self._covered_minutes(episode.series_key, episode.start, end)
 
     def judge(self, episode: Episode, size: float, t: Minute) -> Verdict:
         cfg = self.cfg
@@ -220,13 +219,13 @@ class Novelty:
 
     def refresh(self, episode: Episode) -> None:
         """Hold `episode` in place of an earlier snapshot of it in the history."""
-        history = self.state.history.get(episode.key)
+        history = self.state.history.get(episode.series_key)
         if history:
-            key = episode_key(episode)
-            history[:] = [episode if episode_key(record) == key else record for record in history]
+            key = episode.key
+            history[:] = [episode if record.key == key else record for record in history]
 
     def record(self, episode: Episode) -> None:
-        self.state.history.setdefault(episode.key, []).append(episode)
+        self.state.history.setdefault(episode.series_key, []).append(episode)
 
     def prune(self, t: Minute) -> None:
         """Drop episodes and observations outside the rolling history horizon."""
@@ -288,14 +287,14 @@ class Novelty:
         size: float,
         lasting_minutes: float | None = None,
     ) -> Verdict:
-        cfg, key = self.cfg, episode.key
+        cfg, key = self.cfg, episode.series_key
         kind = kind_of(key)
         horizon = t - timedelta(days=cfg.lookback_days)
-        own_key = episode_key(episode)
+        own_key = episode.key
         similar_count = sum(
             1
             for record in self.state.history.get(key, [])
-            if episode_key(record) != own_key and record.start >= horizon and similar(record)
+            if record.key != own_key and record.start >= horizon and similar(record)
         )
         observed_days = self._observed_days(key, t)
         pooled_rate = self._pooled_rate(kind, similar, default_rate, t, horizon, exclude=key)

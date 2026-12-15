@@ -16,9 +16,12 @@ env:
   DIFF_ARTIFACT: openapi-diff
   RPC_SCHEMA: .artifacts/rpc_method_schema.json
   BASELINE_DIR: .artifacts/openapi-baseline
-  # S039 rows, from api-breaking to api-breaking-comment
-  SCHEMA_DIFF_ARTIFACT: schema-diff-findings
-  SCHEMA_DIFF_FINDINGS: .artifacts/schema-diff-findings.json
+  # merge commit's workflow scripts
+  MERGE_SCRIPTS: .artifacts/merge-scripts
+  # S039 rows, from api-breaking to api-breaking-comment, named the way
+  # api-findings-comment.yml looks them up
+  SCHEMA_DIFF_ARTIFACT: api-findings-schema-diff
+  SCHEMA_DIFF_FINDINGS: .artifacts/api-findings-schema-diff.json
 
 permissions: {}
 
@@ -66,13 +69,24 @@ jobs:
         if: steps.changes.outputs.api_docs == 'true'
         run: make build-rpc-schema
 
+      # later jobs read the baseline with the merge commit's scripts, so write it with them too.
+      # the schemas still build from the PR head
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        if: steps.changes.outputs.api_docs == 'true'
+        with:
+          ref: ${{ github.sha }}
+          path: ${{ env.MERGE_SCRIPTS }}
+          sparse-checkout: .github/workflows/scripts
+          persist-credentials: false
+
       - name: Fetch the merge-base's schemas
         if: steps.changes.outputs.api_docs == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: .github/workflows/scripts/openapi-diff.sh baseline "$BASELINE_DIR"
+        run: |
+          "$MERGE_SCRIPTS/.github/workflows/scripts/openapi-diff.sh" baseline "$BASELINE_DIR"
 
       - name: Upload the schemas to compare
         if: steps.changes.outputs.api_docs == 'true'
@@ -182,46 +196,65 @@ jobs:
   # failed build shows as failed instead of leaving the last result up. A run
   # cancelled by a newer push writes nothing, since the newer run will
   api-breaking-comment:
-    name: Comment removed response fields (report-only)
     needs: [build, api-breaking]
-    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      pull-requests: write # used to comment the removed response fields
+      checks: read # used to tell a tool that found nothing apart from one still running
+    uses: $/.github/workflows/api-findings-comment.yml
+    with:
+      tool: schema-diff
+      # a build that fails before its paths filter runs leaves `api_docs`
+      # empty, which would otherwise read as nothing to diff
+      check-failed: ${{ needs.build.result == 'failure' || needs.api-breaking.result == 'failure' || needs.api-breaking.outputs.outcome == 'failure' }}
+
+  # Labels the PR when it changes what @sentry/api ships, so Craft puts it in
+  # the package's changelog (`includeLabels` in .craft.yml), and unlabels it
+  # when a later push undoes that. Fork and Dependabot PRs get a read-only
+  # token, so a maintainer labels those by hand.
+  api-changelog-label:
+    name: Label @sentry/api changes for the changelog
+    needs: build
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      (needs.build.outputs.api_docs == 'true' ||
+       contains(github.event.pull_request.labels.*.name, 'changelog: @sentry/api'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
-      pull-requests: write # used to comment the removed response fields
+      pull-requests: write # used to add and remove the label
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
           sparse-checkout: .github/workflows/scripts
           persist-credentials: false
 
-      # skipped when nothing was diffed and the missing file reads as no findings.
-      # The result too, since a failed upload still leaves the diff's outcome success
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        if: needs.api-breaking.result == 'success' && needs.api-breaking.outputs.outcome == 'success'
+        if: needs.build.outputs.api_docs == 'true'
         with:
-          name: ${{ env.SCHEMA_DIFF_ARTIFACT }}
-          path: .artifacts
+          name: ${{ env.DIFF_ARTIFACT }}
 
-      - name: Comment removed response fields
-        # report-only, so a GitHub API error doesn't turn the check red
-        continue-on-error: true
+      - name: Sync the changelog label
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          # a build that fails before its paths filter runs leaves `api_docs`
-          # empty, which would otherwise read as nothing to diff
-          CHECK_FAILED: ${{ needs.build.result == 'failure' || needs.api-breaking.result == 'failure' || needs.api-breaking.outputs.outcome == 'failure' }}
+          LABEL: 'changelog: @sentry/api'
+          SCHEMAS_BUILT: ${{ needs.build.outputs.api_docs }}
+          PR_SPEC: tests/apidocs/openapi-derefed.json
         with:
           script: |
-            const {syncNewApiFindingsComment} = await import(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/new-api-findings-comment.ts`
+            const {syncApiChangelogLabel} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/api-changelog-label.ts`
             );
-            await syncNewApiFindingsComment({
+            await syncApiChangelogLabel({
               github,
               context,
               core,
-              tool: 'schema-diff',
-              findingsPath: process.env.SCHEMA_DIFF_FINDINGS,
-              checkFailed: process.env.CHECK_FAILED === 'true',
+              label: process.env.LABEL,
+              schemasBuilt: process.env.SCHEMAS_BUILT === 'true',
+              baselineDir: process.env.BASELINE_DIR,
+              prSpecPath: process.env.PR_SPEC,
+              prRpcSchemaPath: process.env.RPC_SCHEMA,
             });

@@ -18,7 +18,6 @@ from sentry.anomaly_detection.contracts import (
     Minute,
     SeriesKey,
     Signal,
-    episode_key,
     hour_of,
 )
 from sentry.anomaly_detection.evaluation import count_windows, quality
@@ -251,12 +250,12 @@ class DeviationTracker:
 
     def has_anomalous_observation(self, episode: Episode, minute: Minute) -> bool:
         """Whether this tick's minute or window test flagged the active episode."""
-        state = self.state.series_states.get(episode.key)
+        state = self.state.series_states.get(episode.series_key)
         if (
             state is None
             or state.active_episode is None
-            or episode_key(state.active_episode) != episode_key(episode)
-            or episode.key in self.state.excluded_series
+            or state.active_episode.key != episode.key
+            or episode.series_key in self.state.excluded_series
             or not state.recent_minutes
         ):
             return False

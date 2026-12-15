@@ -18,6 +18,7 @@ import {mergeProps} from '@react-aria/utils';
 import {Item} from '@react-stately/collections';
 import {useComboBoxState} from '@react-stately/combobox';
 import {IconCheckmark} from '@sentry/icons/checkmark';
+import {IconRefresh} from '@sentry/icons/refresh';
 import {IconSearch} from '@sentry/icons/search';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 
@@ -46,6 +47,8 @@ import {
   FreeformOptionLabel,
   FreeformTypeDescription,
   getFreeformName,
+  INVALID_FREEFORM_METRIC_NAME_MESSAGE,
+  isValidFreeformMetricName,
 } from 'sentry/views/explore/components/freeform';
 import {useMetricOptions} from 'sentry/views/explore/hooks/useMetricOptions';
 import {NONE_UNIT} from 'sentry/views/explore/metrics/constants';
@@ -78,6 +81,7 @@ const METRIC_SELECTOR_DROPDOWN_MAX_HEIGHT = 400;
 const METRIC_SELECTOR_DROPDOWN_MIN_HEIGHT = 0;
 const FIELD_OPTION_VALUE = '__field__';
 const FREEFORM_OPTION_VALUE = '__freeform__';
+const FREEFORM_RECREATE_OPTION_VALUE = '__freeform_recreate__';
 const FREEFORM_METRIC_TYPE_OPTION_PREFIX = '__freeform_metric_type__:';
 const FREEFORM_METRIC_UNIT_OPTION_PREFIX = '__freeform_metric_unit__:';
 // Keeps the overlay on the side it opened on (see `freeformPlacement`).
@@ -526,6 +530,13 @@ export function MetricSelector({
         )
       : null;
 
+  // Typing the exact name of the selected freeform metric offers to recreate it
+  // with a new type and unit, reusing the same steps as adding one.
+  const canEditSelectedFreeform =
+    Boolean(allowFreeformMetric && hasNoRecentData && traceMetricType) &&
+    !selectedVirtualMetric &&
+    searchInputValue.trim() === traceMetric.name;
+
   const displayedOptions = useMemo((): MetricSelectorItem[] => {
     if (pendingFreeformName && pendingFreeformType) {
       const unitSearch = stepSearchValue.trim().toLowerCase();
@@ -557,9 +568,40 @@ export function MetricSelector({
         ),
       }));
     }
-    const options = isFetching ? previousOptions : metricOptions;
+    const searchOptions = isFetching ? previousOptions : metricOptions;
+    const options: MetricSelectorItem[] = canEditSelectedFreeform
+      ? [
+          {
+            kind: 'freeform',
+            metricName: traceMetric.name,
+            label: (
+              <FreeformOptionLabel icon={<IconRefresh size="xs" />}>
+                {tct('Recreate freeform metric [name]', {
+                  name: <FreeformName name={traceMetric.name} />,
+                })}
+              </FreeformOptionLabel>
+            ),
+            textValue: t('Recreate freeform metric %s', traceMetric.name),
+            value: FREEFORM_RECREATE_OPTION_VALUE,
+          },
+          ...searchOptions,
+        ]
+      : searchOptions;
     if (!freeformName) {
       return options;
+    }
+    if (!isValidFreeformMetricName(freeformName)) {
+      return [
+        {
+          kind: 'freeform',
+          metricName: freeformName,
+          isInvalid: true,
+          label: INVALID_FREEFORM_METRIC_NAME_MESSAGE,
+          textValue: INVALID_FREEFORM_METRIC_NAME_MESSAGE,
+          value: FREEFORM_OPTION_VALUE,
+        },
+        ...options,
+      ];
     }
     return [
       {
@@ -578,9 +620,11 @@ export function MetricSelector({
       ...options,
     ];
   }, [
+    canEditSelectedFreeform,
     freeformName,
     isFetching,
     stepSearchValue,
+    traceMetric.name,
     pendingFreeformName,
     pendingFreeformType,
     previousOptions,
@@ -642,11 +686,15 @@ export function MetricSelector({
   const disabledOptionKeys = useMemo(() => {
     return new Set(
       displayedOptions
-        .filter(option =>
-          option.kind === 'field'
-            ? Boolean(fieldOption?.disabledReason)
-            : Boolean(getOptionDisabledReason(option))
-        )
+        .filter(option => {
+          if (option.kind === 'field') {
+            return Boolean(fieldOption?.disabledReason);
+          }
+          if (option.kind === 'freeform' && option.isInvalid) {
+            return true;
+          }
+          return Boolean(getOptionDisabledReason(option));
+        })
         .map(option => option.value)
     );
   }, [displayedOptions, fieldOption?.disabledReason, getOptionDisabledReason]);
@@ -721,6 +769,9 @@ export function MetricSelector({
       const selectedOption = displayedOptionsMap.get(String(key));
       switch (selectedOption?.kind) {
         case 'freeform':
+          if (selectedOption.isInvalid) {
+            return;
+          }
           setPendingFreeformName(selectedOption.metricName);
           setStepSearchValue('');
           return;

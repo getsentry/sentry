@@ -10,7 +10,6 @@ from sentry.anomaly_detection.contracts import (
     Minute,
     SeriesKey,
     Signal,
-    episode_key,
     hour_of,
     utc_minute,
 )
@@ -117,7 +116,7 @@ def test_change_point_recovery_uses_the_same_seasonal_scale_as_open() -> None:
     hold_until = detector.state[ERROR_RATE].hold_until
     [(close, closed)] = [action for i in range(200, 240) for action in detector.step(minute(i))]
     assert close == "close"
-    assert episode_key(closed) == episode_key(episode)
+    assert closed.key == episode.key
     assert hold_until is not None and closed.ended_at is not None
     assert closed.ended_at < hold_until  # Recovered, not held at the new level.
 
@@ -153,7 +152,7 @@ def test_sustained_step_opens_then_closes_on_recovery() -> None:
 
     assert opened_action == "open"
     assert closed_action == "close"
-    assert episode_key(closed) == episode_key(opened)
+    assert closed.key == opened.key
     assert opened.change_type == ChangeType.CHANGE_POINT
     assert opened.start == T0 + 170 * MINUTE
     # Raised minutes after the onset are left out of the pre-change rate.
@@ -202,7 +201,7 @@ def test_tracking_is_scoped_by_project() -> None:
     assert detector.refresh(project_id=1) == 0
     assert detector.refresh(project_id=2) == 1
     opened = [
-        episode.key
+        episode.series_key
         for t in series[ERROR_RATE]
         for action, episode in detector.step(t, project_id=2)
         if action == "open"

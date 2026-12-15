@@ -95,6 +95,16 @@ class SnubaQueryValidatorTest(TestCase):
             assert validator.is_valid(), validator.errors
             assert validator.validated_data["time_window"] == time_window
 
+    def test_enrichment_event_type_requires_feature(self) -> None:
+        self.valid_data.update(
+            queryType=SnubaQuery.Type.PERFORMANCE.value,
+            dataset=Dataset.EventsAnalyticsPlatform.value,
+            eventTypes=["trace_item_enrichment"],
+        )
+        validator = SnubaQueryValidator(data=self.valid_data, context=self.context)
+        assert not validator.is_valid()
+        assert validator.errors["eventTypes"] == ["You do not have access to classifier alerts."]
+
     def test_unsupported_dataset_with_query_type_returns_validation_error(self) -> None:
         """Spans dataset is a valid Dataset enum but is not alert-supported.
 

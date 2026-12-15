@@ -1,6 +1,5 @@
 import {useCallback, useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import omit from 'lodash/omit';
 
 import {fetchFeatureFlagValues, fetchTagValues} from 'sentry/actionCreators/tags';
 import {makeFeatureFlagSearchKey} from 'sentry/components/events/featureFlags/utils';
@@ -52,6 +51,7 @@ import {
 } from 'sentry/utils/fields';
 import type {Measurements} from 'sentry/utils/measurements/measurements';
 import {getMeasurements} from 'sentry/utils/measurements/measurements';
+import {omit} from 'sentry/utils/object/omit';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useTags} from 'sentry/utils/useTags';

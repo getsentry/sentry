@@ -29,7 +29,6 @@ from sentry.anomaly_detection.contracts import (
     Service,
     Signal,
     Urgency,
-    episode_key,
     hour_of,
 )
 from sentry.anomaly_detection.correlation.correlator import (
@@ -198,10 +197,10 @@ class Admission:
         actions: list[EpisodeAction] = []
         promotions: dict[EpisodeKey, Promotion] = {}
         for action_kind, episode in proposed:
-            key = episode_key(episode)
+            key = episode.key
             if action_kind == "open":
                 verdict = self.novelty.judge(episode, size_of(episode.open_ratio), minute)
-                service_harm = state.harm.get(service_of(episode.key), ())
+                service_harm = state.harm.get(service_of(episode.series_key), ())
                 if not verdict.unusual and not _has_nearby_harm(episode, minute, service_harm):
                     state.routine[key] = episode
                     action_kind = "routine"
@@ -222,16 +221,16 @@ class Admission:
 
     def refresh(self, episode: Episode) -> None:
         """Hold `episode` in place of an earlier snapshot of it."""
-        key = episode_key(episode)
+        key = episode.key
         if key in self.state.routine:
             self.state.routine[key] = episode
-        if harm := self.state.harm.get(service_of(episode.key)):
-            harm[:] = [episode if episode_key(other) == key else other for other in harm]
+        if harm := self.state.harm.get(service_of(episode.series_key)):
+            harm[:] = [episode if other.key == key else other for other in harm]
 
     def note_harm(self, episodes: Iterable[Episode]) -> None:
         for episode in episodes:
             if _is_harm(episode):
-                self.state.harm.setdefault(service_of(episode.key), []).append(episode)
+                self.state.harm.setdefault(service_of(episode.series_key), []).append(episode)
 
     def promote(
         self,
@@ -246,13 +245,13 @@ class Admission:
         promotions: dict[EpisodeKey, Promotion] = {}
 
         def promote(episode: Episode) -> None:
-            promotions[episode_key(episode)] = self._promote(episode, minute, episode.open_ratio)
+            promotions[episode.key] = self._promote(episode, minute, episode.open_ratio)
             actions.append(("open", episode))
 
         new_harm = [episode for episode in (*new_episodes, *new_failures) if _is_harm(episode)]
         vouches: dict[Service, list[Episode]] = defaultdict(list)
         for episode in known_issues:
-            vouches[service_of(episode.key)].append(episode)
+            vouches[service_of(episode.series_key)].append(episode)
         for episode in list(self.state.routine.values()):
             if episode.ended_at is not None:
                 continue
@@ -262,11 +261,11 @@ class Admission:
                 promote(episode)
                 continue
             if (
-                episode.key.signal in _VOUCHABLE_SIGNALS
-                and not episode.key.dim_value
+                episode.series_key.signal in _VOUCHABLE_SIGNALS
+                and not episode.series_key.dim_value
                 and any(
                     abs(issue.start - episode.start) <= _VOUCH_WINDOW
-                    for issue in vouches.get(service_of(episode.key), ())
+                    for issue in vouches.get(service_of(episode.series_key), ())
                 )
             ):
                 promote(episode)
@@ -310,11 +309,11 @@ class Admission:
         *,
         unusual_since: Minute | None = None,
     ) -> Promotion:
-        self.forget([episode_key(episode)])
+        self.forget([episode.key])
         return Promotion(minute, ratio, unusual_since)
 
     def _lasted_unusually(self, episode: Episode, minute: Minute) -> bool:
-        key = episode_key(episode)
+        key = episode.key
         next_check_minutes = self.state.next_duration_check_minutes.get(
             key, _FIRST_DURATION_CHECK_MINUTES
         )
@@ -465,7 +464,7 @@ class OrgEvaluator:
             (key, shape) for key, shape in shapes.items() if key.project_id in self.projects
         )
         self._queue_issues(
-            [episode for episode in new_issues if episode.key.project_id in self.projects]
+            [episode for episode in new_issues if episode.series_key.project_id in self.projects]
         )
 
         first_publish_minute = _minute_ceiling(start)
@@ -528,9 +527,11 @@ class OrgEvaluator:
         self.admission.drop_projects(keep)
         state = self.state
         for queue in (state.pending_issues, state.known_issues):
-            queue[:] = [episode for episode in queue if episode.key.project_id in keep]
+            queue[:] = [episode for episode in queue if episode.series_key.project_id in keep]
         state.point_closes[:] = [
-            (ts, episode) for ts, episode in state.point_closes if episode.key.project_id in keep
+            (ts, episode)
+            for ts, episode in state.point_closes
+            if episode.series_key.project_id in keep
         ]
         owners = {key: decision.project_id for key, decision in state.published.items()}
         retired, demoted = self.correlator.drop_projects(keep, owners)
@@ -564,20 +565,18 @@ class OrgEvaluator:
         # A low-impact vouch and a later standalone crossing are different milestones
         # of the same episode; only repeated reports of the same milestone are duplicates.
         seen = {
-            (episode_key(episode), _is_standalone_issue(episode))
+            (episode.key, _is_standalone_issue(episode))
             for episode in (*state.known_issues, *state.pending_issues)
         }
         for episode in episodes:
-            key = (episode_key(episode), _is_standalone_issue(episode))
+            key = (episode.key, _is_standalone_issue(episode))
             if episode.change_type != ChangeType.NEW_FAILURE_MODE or key in seen:
                 continue
             if state.next_minute and _available_at(episode) < state.next_minute - CONTEXT_HORIZON:
                 continue
             seen.add(key)
             state.pending_issues.append(episode.replace(ended_at=None, escalations=[]))
-        state.pending_issues.sort(
-            key=lambda episode: (_available_at(episode), episode_key(episode))
-        )
+        state.pending_issues.sort(key=lambda episode: (_available_at(episode), episode.key))
 
     def _refresh(self, actions: Sequence[EpisodeAction]) -> None:
         """Bring every held snapshot of the actions' episodes up to date, before anything
@@ -716,13 +715,13 @@ class OrgEvaluator:
 def _has_nearby_harm(episode: Episode, minute: Minute, harms: Sequence[Episode]) -> bool:
     # Routine dependencies can be causal; routine endpoints are symptoms. Errors
     # don't vouch for other recurring errors.
-    if _is_harm(episode) or episode.key.signal not in _HARM_PROMOTABLE_SIGNALS:
+    if _is_harm(episode) or episode.series_key.signal not in _HARM_PROMOTABLE_SIGNALS:
         return False
     earliest_harm = episode.start - _HARM_WINDOW
     latest_harm = episode.ended_at or minute
     return any(
         _is_harm(harm)
-        and service_of(harm.key) == service_of(episode.key)
+        and service_of(harm.series_key) == service_of(episode.series_key)
         and earliest_harm <= harm.start <= latest_harm
         and (harm.ended_at is None or harm.ended_at >= earliest_harm)
         for harm in harms
@@ -732,15 +731,15 @@ def _has_nearby_harm(episode: Episode, minute: Minute, harms: Sequence[Episode])
 def _first_decision(action: AnomalyAction) -> AnomalyDecision:
     root = action.root
     assert root is not None  # Correlator.step attaches the final root to every action.
-    title = _PUBLIC_TITLES.get(root.key.signal, "Unexpected change detected")
-    if root.key.metric == Metric.FAILURE_RATE:
+    title = _PUBLIC_TITLES.get(root.series_key.signal, "Unexpected change detected")
+    if root.series_key.metric == Metric.FAILURE_RATE:
         title = "More requests failed"
     evidence = AnomalyEvidence(
-        signal=root.key.signal,
+        signal=root.series_key.signal,
         change_type=root.change_type,
         started_at=root.start.isoformat(),
-        metric=root.key.metric,
-        series=series_query(root.key),
+        metric=root.series_key.metric,
+        series=series_query(root.series_key),
     )
     if isfinite(root.actual):
         evidence["actual"] = root.actual
@@ -748,17 +747,17 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
         evidence["expected"] = root.expected
     if isfinite(root.confidence):
         evidence["confidence"] = root.confidence
-    if root.key.dim_value:
-        evidence["dimension_value"] = root.key.dim_value
+    if root.series_key.dim_value:
+        evidence["dimension_value"] = root.series_key.dim_value
     return AnomalyDecision(
         group_key=action.anomaly.id,
-        project_id=root.key.project_id,
+        project_id=root.series_key.project_id,
         timestamp=action.t,
         urgency=action.anomaly.urgency,
         is_resolved=False,
         title=title,
         evidence=evidence,
-        env=root.key.env,
+        env=root.series_key.env,
     )
 
 
@@ -790,4 +789,7 @@ def _is_standalone_issue(episode: Episode) -> bool:
 
 
 def _is_harm(episode: Episode) -> bool:
-    return episode.key.signal in ERROR_SIGNALS or episode.key.metric == Metric.FAILURE_RATE
+    return (
+        episode.series_key.signal in ERROR_SIGNALS
+        or episode.series_key.metric == Metric.FAILURE_RATE
+    )

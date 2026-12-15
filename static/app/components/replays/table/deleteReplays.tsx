@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 import {IconCalendar} from '@sentry/icons/calendar';
 import {IconDelete} from '@sentry/icons/delete';
 import {useQueryClient} from '@tanstack/react-query';
-import invariant from 'invariant';
 import {useQueryState} from 'nuqs';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
@@ -211,10 +210,11 @@ function ReplayPreviewTable({
         if (replay.is_archived) {
           return null;
         }
-        invariant(
-          replay.duration && replay.started_at,
-          'For TypeScript: replay.duration and replay.started_at are implied because replay.is_archived is false'
-        );
+        if (!(replay.duration && replay.started_at)) {
+          throw new Error(
+            'For TypeScript: replay.duration and replay.started_at are implied because replay.is_archived is false'
+          );
+        }
 
         return (
           <Table.Row key={id}>
