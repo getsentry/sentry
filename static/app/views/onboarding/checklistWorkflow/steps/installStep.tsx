@@ -19,12 +19,11 @@ import {
   Loading,
 } from 'sentry/views/onboarding/checklistWorkflow/checklistDebug';
 import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
+import {FRAMEWORKS} from 'sentry/views/onboarding/checklistWorkflow/frameworks';
 import {
   isDefaultPlatform,
   NEW_PROJECT_DEFAULTS,
 } from 'sentry/views/onboarding/checklistWorkflow/pickProject';
-
-import {FRAMEWORKS} from './frameworkStep';
 
 const MASKED_HANDOFF_CODE = 'sntryh_****';
 

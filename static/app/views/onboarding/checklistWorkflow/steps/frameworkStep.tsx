@@ -4,7 +4,6 @@ import {Button} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
-import {platforms} from 'sentry/data/platforms';
 import {t} from 'sentry/locale';
 import {useChecklistSelections} from 'sentry/views/onboarding/checklistWorkflow/checklistContext';
 import {useChecklistData} from 'sentry/views/onboarding/checklistWorkflow/checklistDataContext';
@@ -13,9 +12,6 @@ import type {SelectedRepoScan} from 'sentry/views/onboarding/checklistWorkflow/u
 
 import {DetectedFrameworksTable} from './detectedFrameworksTable';
 import {FrameworkPickerTable} from './frameworkPickerTable';
-
-// Deprecated platforms have no install docs to hand off to.
-export const FRAMEWORKS = platforms.filter(platform => !platform.deprecated);
 
 export function FrameworkStep() {
   const {scm} = useChecklistData();

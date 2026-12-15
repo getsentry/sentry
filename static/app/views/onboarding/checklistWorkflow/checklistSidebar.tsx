@@ -16,7 +16,6 @@ import {platforms} from 'sentry/data/platforms';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {FRAMEWORKS} from './steps/frameworkStep';
 import {
   CHECKLIST_STAGES,
   CHECKLIST_STEPS,
@@ -26,6 +25,7 @@ import {
   type ChecklistStepId,
 } from './checklistContext';
 import {useChecklistData} from './checklistDataContext';
+import {FRAMEWORKS} from './frameworks';
 import {getProductLabel} from './getPlatformProducts';
 import {openOrganizationAvatarModal} from './organizationAvatarModal';
 
