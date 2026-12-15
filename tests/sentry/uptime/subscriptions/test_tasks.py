@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import abc
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import datetime, timedelta
 from unittest import mock
 from unittest.mock import patch
@@ -38,6 +38,7 @@ from sentry.uptime.subscriptions.tasks import (
     repair_missing_configs,
     send_uptime_config_deletion,
     subscription_checker,
+    sync_stale_subscription_regions,
     update_remote_uptime_subscription,
     uptime_subscription_to_check_config,
 )
@@ -474,6 +475,84 @@ class SubscriptionCheckerTest(UptimeTestCase):
                 sub_new.refresh_from_db()
                 assert sub_new.status == status.value
                 assert sub_new.subscription_id is None
+
+
+class SyncStaleSubscriptionRegionsTest(ConfigPusherTestMixin):
+    def test_syncs_stale_regions(self) -> None:
+        cluster = settings.SENTRY_UPTIME_DETECTOR_CLUSTER
+        regions = [
+            UptimeRegionConfig(
+                slug="old", name="Old", config_redis_cluster=cluster, config_redis_key_prefix="o"
+            ),
+            UptimeRegionConfig(
+                slug="new-a",
+                name="New A",
+                config_redis_cluster=cluster,
+                config_redis_key_prefix="a",
+            ),
+            UptimeRegionConfig(
+                slug="new-b",
+                name="New B",
+                config_redis_cluster=cluster,
+                config_redis_key_prefix="b",
+            ),
+        ]
+        active = UptimeSubscriptionRegion.RegionMode.ACTIVE
+        shadow = UptimeSubscriptionRegion.RegionMode.SHADOW
+        with (
+            override_settings(UPTIME_REGIONS=regions),
+            override_options(
+                {
+                    "uptime.checker-regions-mode-override": {
+                        "old": UptimeSubscriptionRegion.RegionMode.INACTIVE.value,
+                        "new-b": shadow.value,
+                    }
+                }
+            ),
+        ):
+
+            def create(
+                status: UptimeSubscription.Status,
+                region_modes: Mapping[str, UptimeSubscriptionRegion.RegionMode],
+            ) -> UptimeSubscription:
+                sub = self.create_uptime_subscription(
+                    status=status, subscription_id=uuid4().hex, url=f"http://{uuid4().hex}.io"
+                )
+                for slug, mode in region_modes.items():
+                    self.create_uptime_subscription_region(sub, slug, mode)
+                return sub
+
+            synced_modes = {"new-a": active, "new-b": shadow}
+            stuck = create(UptimeSubscription.Status.ACTIVE, {"old": active})
+            wrong_mode = create(
+                UptimeSubscription.Status.ACTIVE, {"new-a": active, "new-b": active}
+            )
+            missing = create(UptimeSubscription.Status.ACTIVE, {"new-a": active})
+            synced = create(UptimeSubscription.Status.ACTIVE, synced_modes)
+            disabled = create(UptimeSubscription.Status.DISABLED, {"old": active})
+
+            with self.tasks():
+                sync_stale_subscription_regions()
+
+            def region_modes(sub: UptimeSubscription) -> dict[str, str]:
+                return dict(sub.regions.values_list("region_slug", "mode"))
+
+            for sub in (stuck, wrong_mode, missing):
+                with self.subTest(url=sub.url):
+                    sub.refresh_from_db()
+                    assert sub.status == UptimeSubscription.Status.ACTIVE.value
+                    assert region_modes(sub) == synced_modes
+                    self.assert_redis_config("new-a", sub, "upsert", active)
+                    self.assert_redis_config("new-b", sub, "upsert", shadow)
+            self.assert_redis_config("old", stuck, "delete", None)
+
+            synced.refresh_from_db()
+            assert region_modes(synced) == synced_modes
+            self.assert_redis_config("new-a", synced, None, None)
+
+            disabled.refresh_from_db()
+            assert disabled.status == UptimeSubscription.Status.DISABLED.value
+            assert region_modes(disabled) == {"old": active}
 
 
 class UpdateUptimeSubscriptionTaskTest(BaseUptimeSubscriptionTaskTest):
