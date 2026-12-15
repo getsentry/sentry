@@ -140,7 +140,7 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
         if default is None:
             well_known_key = projectoptions.lookup_well_known_key(key)
             if well_known_key is not None:
-                return well_known_key.get_default(project)
+                return well_known_key.get_default(epoch=result.get("sentry:option-epoch") or 1)
         return default
 
     def unset_value(self, project: Project, key: str) -> None:
@@ -157,7 +157,6 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
         else:
             project_id = project
 
-        is_value_changed = False
         using = self._db or router.db_for_write(self.model)
         with transaction.atomic(using=using):
             # select_for_update lock rows until the end of the transaction
@@ -167,17 +166,15 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
                 .get_or_create(project_id=project_id, key=key, defaults={"value": value})
             )
             if created:
-                is_value_changed = True
-            elif obj.value != value:
-                # update the value via ORM update() to avoid post save signals which
-                # might cause cache reload when it is not needed (e.g. post_save signal)
-                self.using(using).filter(id=obj.id).update(value=value)
-                is_value_changed = True
+                # post_save already registered the refresh for this insert.
+                return True
+            if obj.value == value:
+                return False
+            self.using(using).filter(id=obj.id).update(value=value)
 
-        if is_value_changed:
-            self.reload_cache(project_id, "projectoption.set_value", key, using=using)
-
-        return is_value_changed
+        # QuerySet.update() bypasses post_save.
+        self.reload_cache(project_id, "projectoption.set_value", key, using=using)
+        return True
 
     def get_all_values(self, project: Project | int) -> Mapping[str, Any]:
         if isinstance(project, models.Model):

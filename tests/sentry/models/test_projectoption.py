@@ -13,7 +13,8 @@ from sentry.utils.cache import cache
 
 class ProjectOptionManagerTest(TestCase):
     def test_set_value(self) -> None:
-        ProjectOption.objects.set_value(self.project, "foo", "bar")
+        assert ProjectOption.objects.set_value(self.project, "foo", "bar") is True
+        assert ProjectOption.objects.set_value(self.project, "foo", "bar") is False
         assert ProjectOption.objects.get(project=self.project, key="foo").value == "bar"
 
     def test_get_value(self) -> None:
@@ -102,6 +103,16 @@ class ProjectOptionTransactionTest(TransactionTestCase):
 
         assert cache.get(self.cache_key) == expected
         assert self.manager.get_all_values(self.project) == expected
+
+    def test_epoch_default_uses_already_loaded_options(self) -> None:
+        with transaction.atomic(using=self.using):
+            self.project.update_option("sentry:option-epoch", 14)
+            with self.assertNumQueries(1, using=self.using):
+                assert self.project.get_option("sentry:default_loader_version") == "9.x"
+
+            self.project.delete_option("sentry:option-epoch")
+            with self.assertNumQueries(1, using=self.using):
+                assert self.project.get_option("sentry:default_loader_version") == "4.x"
 
     def test_failed_refresh_does_not_interrupt_commit_callbacks(self) -> None:
         sibling_callback = Mock()

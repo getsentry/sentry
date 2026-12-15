@@ -195,9 +195,8 @@ def test_project_update_option(
     # anything.
     redis_cache.set_many({cast(str, default_projectkey.public_key): {"dummy": "dummy"}})
 
-    # Creation reloads from both post_save and set_value. Each reload schedules
-    # an invalidation callback when the simulated commit executes it.
-    with emulate_transactions(assert_num_callbacks=4):
+    # The post_save reload schedules one Relay invalidation on commit.
+    with emulate_transactions(assert_num_callbacks=2):
         default_project.update_option(
             "sentry:relay_pii_config", '{"applications": {"$string": ["@creditcard:mask"]}}'
         )
