@@ -70,7 +70,7 @@ export function ContainmentDemo() {
       padding="lg"
     >
       <Text bold>Content</Text>
-      <LegacyZIndex zIndex={9999} right="-64px" bottom="24px">
+      <LegacyZIndex zIndex={9999} right="16px" bottom="24px">
         <Tag variant="warning">z-index: 9999</Tag>
       </LegacyZIndex>
     </Surface>
@@ -94,10 +94,12 @@ export function ContainmentDemo() {
             height="140px"
             padding="lg"
           >
-            <Text bold>Panel</Text>
-            <Text size="sm" variant="muted">
-              Later in the DOM, no z-index
-            </Text>
+            <Stack gap="xs">
+              <Text bold>Panel</Text>
+              <Text size="sm" variant="muted">
+                Later in the DOM, no z-index
+              </Text>
+            </Stack>
           </Surface>
         </Layer>
       </Container>
@@ -121,22 +123,26 @@ export function ElevationDemo() {
   return (
     <Stack gap="lg">
       <Toggle label="Use elevation" checked={elevated} onChange={setElevated} />
-      <Container position="relative" width="440px" height="220px">
+      <Container position="relative" width="500px" height="220px">
         {cards.map((elevation, index) => (
           <Layer key={elevation} elevation={elevated ? elevation : undefined}>
             <Surface
               variant="overlay"
               position="absolute"
-              top={`${index * 40}px`}
-              left={`${index * 80}px`}
-              width="240px"
-              height="130px"
+              top={`${index * 48}px`}
+              left={`${index * 140}px`}
+              width="220px"
+              height="120px"
               padding="lg"
             >
-              <Text bold>{elevated ? `elevation="${elevation}"` : 'No elevation'}</Text>
-              <Text size="sm" variant="muted">
-                {`#${index + 1} in the DOM`}
-              </Text>
+              <Stack justify="between" height="100%">
+                <Text bold align="right">
+                  {elevated ? elevation : 'no elevation'}
+                </Text>
+                <Text size="sm" variant="muted">
+                  {`#${index + 1} in the DOM`}
+                </Text>
+              </Stack>
             </Surface>
           </Layer>
         ))}
@@ -219,6 +225,20 @@ export function StickyHeaderDemo() {
 
 Tooltips, dropdowns, hovercards, modals, drawers, and toasts do not belong in a Layer. They belong in the browser's top layer, through the Popover API or `<dialog>`, which paints above every Layer in the order elements open. Here the popover is declared inside the content's Layer, and the later Layer holds the largest possible `z-index`. The popover still paints above both.
 
+export function openBelow(
+  /** @type {React.MouseEvent<HTMLElement>} */ event,
+  /** @type {string} */ popoverId
+) {
+  const popover = document.getElementById(popoverId);
+  if (!popover) {
+    return;
+  }
+  const trigger = event.currentTarget.getBoundingClientRect();
+  popover.style.top = `${trigger.bottom + 8}px`;
+  popover.style.left = `${trigger.left + 96}px`;
+  popover.showPopover();
+}
+
 export function TopLayerDemo() {
   const popoverId = useId();
   return (
@@ -235,10 +255,7 @@ export function TopLayerDemo() {
         >
           <Stack gap="md" align="start">
             <Text bold>Content</Text>
-            <Button
-              size="sm"
-              onClick={() => document.getElementById(popoverId)?.showPopover()}
-            >
+            <Button size="sm" onClick={event => openBelow(event, popoverId)}>
               Open popover
             </Button>
           </Stack>
