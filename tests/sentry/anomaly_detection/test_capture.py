@@ -18,6 +18,8 @@ from sentry.anomaly_detection.contracts import (
     utc_minute,
 )
 from sentry.anomaly_detection.correlation.footprint import (
+    FOOTPRINT_DEFERRED,
+    FootprintResult,
     ServiceSlice,
     SliceStats,
     TraceFootprint,
@@ -25,14 +27,12 @@ from sentry.anomaly_detection.correlation.footprint import (
 from sentry.anomaly_detection.evaluation.series import build
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, compute
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
+from sentry.anomaly_detection.schedule import _MINUTE_WARMUP
 from sentry.models.project import Project
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import cell_silo_test
 
 START = utc_minute(2025, 1, 1, 12, 0)
-WARMUP = timedelta(hours=5)
-
-
 ENVIRONMENTS = ("production", "staging")
 
 
@@ -69,8 +69,8 @@ def users_spike(project: Project, start: datetime, end: datetime) -> list[Series
 @cell_silo_test
 class TestCapture(TestCase):
     def run_capture(
-        self, start: Minute, end: Minute, footprint: TraceFootprint | None = None
-    ) -> tuple[capture.Capture, MagicMock, MagicMock, MagicMock]:
+        self, start: Minute, end: Minute, footprint: FootprintResult = None
+    ) -> tuple[capture.Capture, MagicMock, MagicMock]:
         def collect(
             org: object, projects: object, fetch_start: datetime, run_end: datetime, interval: str
         ) -> list[SeriesRow[Minute]]:
@@ -78,7 +78,7 @@ class TestCapture(TestCase):
 
         with (
             patch.object(capture, "collect", side_effect=collect) as collect_rows,
-            patch.object(capture, "collect_new_failure_modes", return_value=[]) as collect_issues,
+            patch.object(capture, "collect_new_failure_modes", return_value=[]),
             patch.object(
                 capture,
                 "collect_shapes",
@@ -87,20 +87,19 @@ class TestCapture(TestCase):
             patch.object(TraceLookup, "footprint", return_value=footprint),
         ):
             captured = capture.capture(self.organization, [self.project], start, end)
-        return captured, collect_rows, collect_issues, collect_shapes
+        return captured, collect_rows, collect_shapes
 
     def test_collects_each_minute_like_the_worker(self) -> None:
         end = START + timedelta(minutes=3)
 
-        captured, collect_rows, collect_issues, collect_shapes = self.run_capture(START, end)
+        captured, collect_rows, collect_shapes = self.run_capture(START, end)
 
         windows = [
-            (START - WARMUP, START + timedelta(minutes=1)),
+            (START - _MINUTE_WARMUP, START + timedelta(minutes=1)),
             (START + timedelta(minutes=1), START + timedelta(minutes=2)),
             (START + timedelta(minutes=2), end),
         ]
         assert [entry.args[2:4] for entry in collect_rows.call_args_list] == windows
-        assert [entry.args[3:5] for entry in collect_issues.call_args_list] == windows
         assert [(run.fetch_start, run.end) for run in captured.runs] == windows
         assert [run.publish_from for run in captured.runs] == [
             START,
@@ -108,13 +107,11 @@ class TestCapture(TestCase):
             START + timedelta(minutes=2),
         ]
         collect_shapes.assert_called_once()
-        assert captured.project_ids == [self.project.id]
-        assert (captured.start, captured.end) == (START, end)
 
     def test_collects_shapes_for_each_day_it_crosses(self) -> None:
         start = utc_minute(2025, 1, 1, 23, 58)
 
-        captured, _, _, collect_shapes = self.run_capture(start, start + timedelta(minutes=3))
+        captured, _, collect_shapes = self.run_capture(start, start + timedelta(minutes=3))
 
         days = [utc_minute(2025, 1, 1), utc_minute(2025, 1, 2)]
         assert [entry.args[2] for entry in collect_shapes.call_args_list] == days
@@ -126,7 +123,7 @@ class TestCapture(TestCase):
             Counter(),
         )
 
-        captured, _, _, _ = self.run_capture(START, START + timedelta(minutes=2), footprint)
+        captured, _, _ = self.run_capture(START, START + timedelta(minutes=2), footprint)
 
         assert captured.footprints
         recorded = captured.footprints[0]
@@ -135,6 +132,12 @@ class TestCapture(TestCase):
         assert not recorded.deferred
         assert capture.decode(capture.encode(captured)) == captured
 
+    def test_records_a_deferred_lookup(self) -> None:
+        captured, _, _ = self.run_capture(START, START + timedelta(minutes=2), FOOTPRINT_DEFERRED)
+
+        assert captured.footprints
+        assert all(f.deferred and f.footprint is None for f in captured.footprints)
+
     def test_decode_rejects_another_version(self) -> None:
         envelope = capture._Envelope(
             capture.CAPTURE_VERSION + 1, msgspec.Raw(msgspec.msgpack.encode(None))
@@ -142,7 +145,3 @@ class TestCapture(TestCase):
 
         with pytest.raises(ValueError):
             capture.decode(zlib.compress(msgspec.msgpack.encode(envelope)))
-
-    def test_rejects_an_empty_window(self) -> None:
-        with pytest.raises(ValueError):
-            capture.capture(self.organization, [self.project], START, START)

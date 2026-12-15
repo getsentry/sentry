@@ -4,8 +4,10 @@
 publishing decisions or storing state: a cold start that collects the warmup before `start`,
 then one run per minute, as `schedule._run_organization` advances when it keeps up. Each run
 collects through the worker's own functions, so a capture holds the slices, zeros and gaps the
-worker would have seen. The evaluator advances alongside with a recording trace lookup, so the
-capture also holds every footprint it asked for.
+worker would read once ingestion settled, under the options current at capture time. The worker
+reads each minute `_INGEST_DELAY` after it closes, so gaps from late ingestion don't show up in a
+capture. The evaluator advances alongside with a recording trace lookup, so the capture also
+holds every footprint it asked for.
 
 `encode` and `decode` store a capture as versioned, compressed msgpack.
 """
@@ -114,7 +116,8 @@ class _RecordingLookup:
 def capture(
     organization: Organization, projects: Sequence[Project], start: Minute, end: Minute
 ) -> Capture:
-    """Collect what the worker would have read to evaluate every minute in [start, end).
+    """Collect what the worker would read, once ingestion settled, to evaluate every minute
+    in [start, end).
 
     Queries Snuba like the worker does, but publishes nothing and stores no state.
     """
