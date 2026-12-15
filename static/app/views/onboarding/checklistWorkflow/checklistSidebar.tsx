@@ -2,8 +2,8 @@ import {Fragment, type ReactNode} from 'react';
 import {IconCircle} from '@sentry/icons/circle';
 import {IconCircleCheckmark} from '@sentry/icons/circleCheckmark';
 import {IconCircleFill} from '@sentry/icons/circleFill';
-import {IconSentry} from '@sentry/icons/sentry';
 
+import {OrganizationAvatar} from '@sentry/scraps/avatar';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
@@ -55,14 +55,11 @@ export function ChecklistSidebar() {
         padding={{xs: 'xl', md: '3xl'}}
       >
         <Stack gap="3xl">
-          <Flex justify="between" align="center" gap="md">
-            <Flex align="center" gap="sm">
-              <IconSentry size="lg" />
-              <Text bold size="lg">
-                {t('Sentry')}
-              </Text>
-            </Flex>
-            <Text variant="muted">{organization.slug}</Text>
+          <Flex align="center" gap="sm">
+            <OrganizationAvatar organization={organization} size={24} />
+            <Text bold size="lg">
+              {organization.name}
+            </Text>
           </Flex>
           <SetupStages />
           <ConnectedSummary />

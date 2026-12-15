@@ -1,4 +1,5 @@
 import {GitHubIntegrationProviderFixture} from 'sentry-fixture/githubIntegrationProvider';
+import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
@@ -130,6 +131,12 @@ describe('OnboardingChecklistWorkflow', () => {
     const account = await screen.findByRole('table', {name: 'GitHub'});
     expect(await screen.findByText('12 visible to Sentry')).toBeInTheDocument();
     expect(within(account).getByText('example-org')).toBeInTheDocument();
+    expect(currentStep('Connect code')).toHaveTextContent('Setup SentryStep 1 of 3');
+    expect(
+      within(screen.getByRole('complementary', {name: 'Your setup'})).getByText(
+        OrganizationFixture().name
+      )
+    ).toBeInTheDocument();
     expect(within(account).getByText('12 repositories')).toBeInTheDocument();
     // Rows outside the scroll window are not rendered.
     expect(

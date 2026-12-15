@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
+import {IconSentry} from '@sentry/icons/sentry';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -71,7 +72,11 @@ export function ChecklistStep({
     <Stack as="section" aria-label={title} gap="2xl">
       <Stack gap="md">
         <Flex justify="between" align="center" gap="md">
-          <Text variant="muted">{t('Step %s of %s', stageNumber, stageCount)}</Text>
+          <Flex align="center" gap="sm">
+            <IconSentry />
+            <Text bold>{t('Setup Sentry')}</Text>
+            <Text variant="muted">{t('Step %s of %s', stageNumber, stageCount)}</Text>
+          </Flex>
           {canGoBack ? (
             // Zero size keeps the row as tall as the text, so the title does
             // not move when Back appears.
