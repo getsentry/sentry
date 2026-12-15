@@ -7,7 +7,8 @@ resources:
   js: https://github.com/getsentry/sentry/blob/master/static/packages/scraps/src/layer/layer.tsx
 ---
 
-import {useId, useState} from 'react';
+import {useState} from 'react';
+import {autoUpdate, flip, hide, offset, shift, useFloating} from '@floating-ui/react-dom';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
@@ -225,48 +226,66 @@ export function StickyHeaderDemo() {
 
 Tooltips, dropdowns, hovercards, modals, drawers, and toasts do not belong in a Layer. They belong in the browser's top layer, through the Popover API or `<dialog>`, which paints above every Layer in the order elements open. Here the popover is declared inside the content's Layer, and the later Layer holds the largest possible `z-index`. The popover still paints above both.
 
-export function openBelow(
-  /** @type {React.MouseEvent<HTMLElement>} */ event,
-  /** @type {string} */ popoverId
-) {
-  const popover = document.getElementById(popoverId);
-  if (!popover) {
-    return;
-  }
-  const trigger = event.currentTarget.getBoundingClientRect();
-  popover.style.top = `${trigger.bottom + 8}px`;
-  popover.style.left = `${trigger.left + 96}px`;
-  popover.showPopover();
-}
+The top layer positions against the viewport, so a popover has to follow its trigger whenever any scroll container or the page scrolls. Floating UI's `autoUpdate` does that, and its `hide` middleware hides the popover once the trigger scrolls out of view. Open the popover and scroll the content, then turn tracking off: the popover stays where it opened.
 
 export function TopLayerDemo() {
-  const popoverId = useId();
+  const [tracking, setTracking] = useState(true);
+  const {refs, floatingStyles, middlewareData, update} = useFloating({
+    placement: 'right-start',
+    strategy: 'fixed',
+    middleware: [offset(8), flip(), shift({padding: 8}), hide()],
+    whileElementsMounted: tracking ? autoUpdate : undefined,
+  });
   return (
-    <Container position="relative" width="440px" height="200px">
-      <Layer>
-        <Surface
-          variant="secondary"
-          position="absolute"
-          top="0"
-          left="0"
-          width="260px"
-          height="140px"
-          padding="lg"
-        >
-          <Stack gap="md" align="start">
-            <Text bold>Content</Text>
-            <Button size="sm" onClick={event => openBelow(event, popoverId)}>
-              Open popover
-            </Button>
-          </Stack>
+    <Stack gap="lg">
+      <Toggle
+        label="Track the trigger while scrolling"
+        checked={tracking}
+        onChange={setTracking}
+      />
+      <Container position="relative" width="440px" height="220px">
+        <Layer>
+          <Container
+            position="absolute"
+            top="0"
+            left="0"
+            width="300px"
+            height="220px"
+            overflowY="auto"
+            background="secondary"
+            radius="md"
+          >
+            <Stack gap="md" padding="lg" align="start">
+              <Text bold>Scrollable content</Text>
+              <Text size="sm" variant="muted">
+                Open the popover, then scroll here.
+              </Text>
+              <Container height="48px" />
+              <Button
+                size="sm"
+                ref={refs.setReference}
+                onClick={() => {
+                  refs.floating.current?.togglePopover();
+                  update();
+                }}
+              >
+                Open popover
+              </Button>
+              <Container height="320px" />
+            </Stack>
+          </Container>
           <div
-            id={popoverId}
+            ref={refs.setFloating}
             popover="auto"
             style={{
+              inset: 'auto',
+              margin: 0,
               border: 0,
               padding: 0,
               background: 'transparent',
               overflow: 'visible',
+              ...floatingStyles,
+              visibility: middlewareData.hide?.referenceHidden ? 'hidden' : 'visible',
             }}
           >
             <Layer elevation="medium">
@@ -280,25 +299,25 @@ export function TopLayerDemo() {
               </Surface>
             </Layer>
           </div>
-        </Surface>
-      </Layer>
-      <Layer>
-        <Surface
-          variant="overlay"
-          position="absolute"
-          top="48px"
-          left="200px"
-          width="220px"
-          height="140px"
-          padding="lg"
-        >
-          <Text bold>Later Layer</Text>
-          <LegacyZIndex zIndex={2147483647} left="16px" bottom="16px">
-            <Tag variant="danger">z-index: 2147483647</Tag>
-          </LegacyZIndex>
-        </Surface>
-      </Layer>
-    </Container>
+        </Layer>
+        <Layer>
+          <Surface
+            variant="overlay"
+            position="absolute"
+            top="32px"
+            left="240px"
+            width="200px"
+            height="170px"
+            padding="lg"
+          >
+            <Text bold>Later Layer</Text>
+            <LegacyZIndex zIndex={2147483647} left="16px" bottom="16px">
+              <Tag variant="danger">z-index: 2147483647</Tag>
+            </LegacyZIndex>
+          </Surface>
+        </Layer>
+      </Container>
+    </Stack>
   );
 }
 
