@@ -1,4 +1,5 @@
 import {useState, type ComponentType} from 'react';
+import styled from '@emotion/styled';
 import type {SVGIconProps} from '@sentry/icons/svgIcon';
 import {IconUser} from '@sentry/icons/user';
 
@@ -6,6 +7,7 @@ import {Button} from '@sentry/scraps/button';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
+import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {isJavaScriptPlatform} from 'sentry/components/onboarding/gettingStartedDoc/utils';
@@ -75,21 +77,33 @@ export function ProductsStep() {
           const isRequired = product === ProductSolution.ERROR_MONITORING;
           const {description, icon, label} = getProductInfo(product);
           return (
-            <ToggleCard
+            <Tooltip
               key={product}
-              variant="checkbox"
-              checked={isRequired || checked.includes(product)}
-              disabled={isRequired}
-              onChange={event =>
-                setChecked(current =>
-                  event.target.checked
-                    ? [...current, product]
-                    : current.filter(item => item !== product)
-                )
-              }
+              title={t('Errors are always included')}
+              disabled={!isRequired}
+              delay={500}
+              skipWrapper
             >
-              <FeatureCardContent icon={icon} label={label} description={description} />
-            </ToggleCard>
+              <ToggleCard
+                variant="checkbox"
+                checked={isRequired || checked.includes(product)}
+                disabled={isRequired}
+                onChange={event =>
+                  setChecked(current =>
+                    event.target.checked
+                      ? [...current, product]
+                      : current.filter(item => item !== product)
+                  )
+                }
+              >
+                <FeatureCardContent
+                  icon={icon}
+                  label={label}
+                  description={description}
+                  isLocked={isRequired}
+                />
+              </ToggleCard>
+            </Tooltip>
           );
         })}
         {hasDataCollection ? (
@@ -115,11 +129,16 @@ export function ProductsStep() {
 function FeatureCardContent({
   description,
   icon: Icon,
+  isLocked = false,
   label,
 }: {
   description: string;
   icon: ComponentType<SVGIconProps>;
   label: string;
+  /**
+   * Ticked and cannot be changed.
+   */
+  isLocked?: boolean;
 }) {
   return (
     <Stack gap="md">
@@ -130,7 +149,15 @@ function FeatureCardContent({
           </Flex>
           <Text bold>{label}</Text>
         </Flex>
-        <ToggleCard.Indicator />
+        {/* A disabled card that is ticked keeps the look of a ticked card, so
+            only its checkbox shows that it cannot be changed. */}
+        {isLocked ? (
+          <LockedIndicator>
+            <ToggleCard.Indicator />
+          </LockedIndicator>
+        ) : (
+          <ToggleCard.Indicator />
+        )}
       </Flex>
       <Text variant="muted" textWrap="pretty">
         {description}
@@ -138,3 +165,7 @@ function FeatureCardContent({
     </Stack>
   );
 }
+
+const LockedIndicator = styled(Flex)`
+  opacity: ${p => p.theme.tokens.interactive.disabled};
+`;
