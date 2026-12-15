@@ -731,7 +731,8 @@ function renderedDismissStyles(theme: Theme, size: ChipSize) {
     align-self: stretch;
     flex-shrink: 0;
     width: ${SIZES[size].dismiss};
-    padding: 0 ${theme.space.xs};
+    /* No padding, so the caller's control can fill the whole hit area. */
+    padding: 0;
     color: ${theme.tokens.interactive.chonky.embossed.neutral.content.secondary};
     cursor: pointer;
 
