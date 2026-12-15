@@ -354,13 +354,15 @@ def test_stale_old_version_does_not_expire_resolution(
     """
     A release created from ingested data for an outdated client (recent
     date_added, but a version far below the anchor's) must not count as "the
-    next release" (getsentry/sentry#133357). The resolution stays pending
+    next release" (getsentry/sentry#133357). Versions carry a package
+    prefix because semver-scheme detection keys off it
+    (``Release.is_semver_release``). The resolution stays pending
     until a genuinely newer release arrives.
     """
     now = timezone.now()
     project = default_group.project
     anchor = factories.create_release(
-        project=project, version="2.0.0", date_added=now - timedelta(days=3)
+        project=project, version="pkg@2.0.0", date_added=now - timedelta(days=3)
     )
     resolution = factories.create_group_resolution(
         group=default_group,
@@ -377,7 +379,7 @@ def test_stale_old_version_does_not_expire_resolution(
             data={"version": ""},
         )
     stale = factories.create_release(
-        project=project, version="1.0.0", date_added=now - timedelta(days=1)
+        project=project, version="pkg@1.0.0", date_added=now - timedelta(days=1)
     )
 
     with Feature({"organizations:release-resolution-finalized-order": finalized_order}):
@@ -388,9 +390,7 @@ def test_stale_old_version_does_not_expire_resolution(
     assert resolution.type == GroupResolution.Type.in_next_release
     assert resolution.status == GroupResolution.Status.pending
 
-    next_release = factories.create_release(
-        project=project, version="2.0.1", date_added=now
-    )
+    next_release = factories.create_release(project=project, version="pkg@2.0.1", date_added=now)
     with Feature({"organizations:release-resolution-finalized-order": finalized_order}):
         clear_expired_resolutions(next_release.id)
 

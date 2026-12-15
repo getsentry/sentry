@@ -50,10 +50,7 @@ def _is_stale_successor(candidate: Release, anchor: Release, project: Project) -
         return False
     try:
         return (
-            compare_version_relay(
-                _version_raw(candidate.version), _version_raw(anchor.version)
-            )
-            < 0
+            compare_version_relay(_version_raw(candidate.version), _version_raw(anchor.version)) < 0
         )
     except RelayError:
         return False
@@ -124,9 +121,7 @@ def clear_expired_resolutions(release_id: int) -> None:
     eligible_resolutions = [
         resolution
         for resolution in resolution_list
-        if not _is_stale_successor(
-            release, resolution.release, resolution.group.project
-        )
+        if not _is_stale_successor(release, resolution.release, resolution.group.project)
     ]
 
     if not eligible_resolutions:
