@@ -26,5 +26,14 @@
         <img src="{{ chart_url.chart }}" {% if chart_url.width %}width="{{ chart_url.width }}"{% endif %} />
       {% endfor %}
     </div>
+    {% if unused_charts %}
+      <h3>These charts are not currently used in production</h3>
+      <div class="charts">
+        {% for chart_url in unused_charts %}
+          <div>{{ chart_url.title }}</div>
+          <img src="{{ chart_url.chart }}" />
+        {% endfor %}
+      </div>
+    {% endif %}
   </body>
 </html>

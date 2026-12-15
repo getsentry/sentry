@@ -88,6 +88,12 @@ class UserOrgContext(TypedDict):
     all_org_projects: NotRequired[list[UserOrgContextProject]]
 
 
+class SlackThread(TypedDict):
+    integration_id: int
+    channel_id: str
+    thread_ts: str
+
+
 class AgentChatRequest(TypedDict):
     organization_id: int
     billing_feature: NotRequired[int]
@@ -100,6 +106,7 @@ class AgentChatRequest(TypedDict):
     external_idempotency_key: NotRequired[str]
     page_name: NotRequired[str | None]
     page_location: NotRequired[dict[str, Any] | None]
+    slack_thread: NotRequired[SlackThread | None]
     sent_at: NotRequired[list[str] | None]
     user_org_context: NotRequired[UserOrgContext | None]
     intelligence_level: NotRequired[str]
@@ -143,7 +150,9 @@ class AgentRunOptions(TypedDict):
     enable_write_pull_request: NotRequired[bool]
     enable_investigation_tools: NotRequired[bool]
     enable_inbox_tools: NotRequired[bool]
+    enable_automation_tools: NotRequired[bool]
     enable_scm_connect_prompt: NotRequired[bool]
+    code_mode_read_only: NotRequired[bool]
     enable_tool_summary: NotRequired[bool]
     embed_widgets: NotRequired[list[dict[str, Any]] | None]
     enable_streaming: NotRequired[bool]

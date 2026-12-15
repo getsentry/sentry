@@ -960,7 +960,7 @@ class DashboardRevisionResponse(TypedDict):
     source: Annotated[
         str,
         ApiDescription(
-            "Change that recorded the revision, which holds the dashboard as it was just before that change: edit (a dashboard edit), edit-with-agent (an edit the client marked as made by an AI agent) or pre-restore (a restore of another revision)"
+            "Change that recorded the revision, which holds the dashboard as it was just before that change: edit (a dashboard edit), edit-with-agent (an edit the client marked as made by an AI agent), edit-with-mcp (an edit the Sentry MCP server made for the user in createdBy), edit-with-api (an edit made with an API token or another client that isn't the Sentry UI, Seer or the Sentry MCP server) or pre-restore (a restore of another revision)"
         ),
     ]
 

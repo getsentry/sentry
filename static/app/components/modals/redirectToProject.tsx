@@ -4,7 +4,7 @@ import {createPath, useLocation} from 'react-router';
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import {generateMatchedPath, useMatchedRoute} from 'sentry/router/useMatchedRoute';
@@ -14,7 +14,7 @@ interface Props extends ModalRenderProps {
   slug: string;
 }
 
-function RedirectToProjectModal({slug, Header, Body}: Props) {
+export function RedirectToProjectModal({slug, Header, Body}: Props) {
   const {pattern, params} = useMatchedRoute();
   const {search, hash} = useLocation();
 
@@ -40,7 +40,9 @@ function RedirectToProjectModal({slug, Header, Body}: Props) {
 
   return (
     <Fragment>
-      <Header>{t('Redirecting to New Project...')}</Header>
+      <Header>
+        <Heading as="h4">{t('Redirecting to New Project...')}</Heading>
+      </Header>
 
       <Body>
         <Stack gap="lg">
@@ -63,5 +65,3 @@ function RedirectToProjectModal({slug, Header, Body}: Props) {
     </Fragment>
   );
 }
-
-export {RedirectToProjectModal};

@@ -25,6 +25,7 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.cases import IntegrationRepositoryTestCase, TestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode, cell_silo_test
+from sentry.utils import json
 
 
 class BitbucketRepositoryProviderTest(TestCase):
@@ -98,7 +99,7 @@ class BitbucketRepositoryProviderTest(TestCase):
     ) -> None:
         def create(request: PreparedRequest) -> tuple[int, dict[str, str], str]:
             Repository.objects.filter(id=self.repo.id).update(status=ObjectStatus.DISABLED)
-            return 201, {}, '{"uuid": "hook-uuid"}'
+            return 201, {}, json.dumps(self.hook("hook-uuid"))
 
         responses.add_callback(
             responses.POST,
@@ -129,6 +130,114 @@ class BitbucketRepositoryProviderTest(TestCase):
         self,
     ) -> None:
         self._on_create_repository_discards_hook_when_repository_disabled(delete_status=500)
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_create_repository_with_scm_discards_hook_when_repository_disabled(self) -> None:
+        self._on_create_repository_discards_hook_when_repository_disabled(delete_status=204)
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_create_repository_with_scm_discards_hook_when_cleanup_fails(self) -> None:
+        self._on_create_repository_discards_hook_when_repository_disabled(delete_status=500)
+
+    def hook(self, uuid: str) -> dict[str, object]:
+        return {
+            "uuid": uuid,
+            "url": f"http://testserver/extensions/bitbucket/organizations/{self.organization.id}/webhook/",
+            "events": ["pullrequest:fulfilled", "repo:push"],
+            "active": True,
+        }
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_create_repository_with_scm(self) -> None:
+        responses.add(
+            responses.POST,
+            self.hooks_url,
+            json=self.hook("{hook-uuid}"),
+            status=201,
+            match=[
+                matchers.json_params_matcher(
+                    {
+                        "description": "sentry-bitbucket-repo-hook",
+                        "url": f"http://testserver/extensions/bitbucket/organizations/{self.organization.id}/webhook/",
+                        "active": True,
+                        "secret": "",
+                        "events": ["repo:push", "pullrequest:fulfilled"],
+                    }
+                )
+            ],
+        )
+
+        self.provider.on_create_repository(
+            serialize_repository(self.repo), serialize_rpc_organization(self.organization)
+        )
+
+        self.repo.refresh_from_db()
+        assert self.repo.config == {"name": "sentryuser/newsdiffs", "webhook_id": "{hook-uuid}"}
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_create_repository_with_scm_unauthorized(self) -> None:
+        responses.add(responses.POST, self.hooks_url, status=401, json={})
+
+        with pytest.raises(InvalidIdentity):
+            self.provider.on_create_repository(
+                serialize_repository(self.repo), serialize_rpc_organization(self.organization)
+            )
+
+        self.repo.refresh_from_db()
+        assert "webhook_id" not in self.repo.config
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_create_repository_with_scm_error(self) -> None:
+        responses.add(responses.POST, self.hooks_url, status=403, json={})
+
+        with pytest.raises(IntegrationError):
+            self.provider.on_create_repository(
+                serialize_repository(self.repo), serialize_rpc_organization(self.organization)
+            )
+
+    def _on_delete_repository_with_scm(self, status: int) -> None:
+        self.repo.update(
+            config={**self.repo.config, "webhook_id": "{hook-uuid}"},
+            status=ObjectStatus.PENDING_DELETION,
+        )
+        responses.add(responses.DELETE, f"{self.hooks_url}/%7Bhook-uuid%7D", status=status)
+
+        self.provider.on_delete_repository(self.repo)
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_delete_repository_with_scm(self) -> None:
+        self._on_delete_repository_with_scm(204)
+        assert len(responses.calls) == 1
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_delete_repository_with_scm_missing_hook(self) -> None:
+        self._on_delete_repository_with_scm(404)
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_on_delete_repository_with_scm_error(self) -> None:
+        with pytest.raises(ApiError) as e:
+            self._on_delete_repository_with_scm(500)
+        assert e.value.code == 500
+
+    @responses.activate
+    def test_on_delete_repository_without_webhook(self) -> None:
+        self.repo.update(status=ObjectStatus.PENDING_DELETION)
+
+        self.provider.on_delete_repository(self.repo)
+
+        assert len(responses.calls) == 0
+
+    @cached_property
+    def hooks_url(self) -> str:
+        return f"{self.base_url}/2.0/repositories/sentryuser/newsdiffs/hooks"
 
     @responses.activate
     def test_on_create_repository_preserves_concurrent_changes(self) -> None:

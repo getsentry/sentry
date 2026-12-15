@@ -1,7 +1,9 @@
 import {Fragment, useEffect} from 'react';
 import styled from '@emotion/styled';
 
+import {Container} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Text} from '@sentry/scraps/text';
 
 import {analyzeFramesForRootCause} from 'sentry/components/events/interfaces/analyzeFrames';
 import {NoStackTraceMessage} from 'sentry/components/events/interfaces/noStackTraceMessage';
@@ -114,7 +116,7 @@ export function AnrRootCause({event, organization}: Props) {
     return (
       <Fragment>
         {anrCulprit?.resources}
-        <StackTraceWrapper>
+        <Container paddingTop="xl">
           {defined(stackTrace) ? (
             <StackTraceViewStateProvider defaultView="full" platform={platform}>
               <StackTraceProvider
@@ -133,7 +135,7 @@ export function AnrRootCause({event, organization}: Props) {
           ) : (
             <NoStackTraceMessage />
           )}
-        </StackTraceWrapper>
+        </Container>
       </Fragment>
     );
   }
@@ -149,7 +151,7 @@ export function AnrRootCause({event, organization}: Props) {
         const title = isEAPOccurence ? occurence.description : occurence.title;
         const shortId = isEAPOccurence ? occurence.short_id : occurence.issue_short_id;
         return (
-          <IssueSummary key={occurence.issue_id}>
+          <Container key={occurence.issue_id} paddingBottom="xl">
             <Title>
               <TitleWithLink
                 to={{
@@ -162,7 +164,16 @@ export function AnrRootCause({event, organization}: Props) {
                 {title}
                 <Fragment>
                   <Spacer />
-                  <Subtitle title={occurence.culprit}>{occurence.culprit}</Subtitle>
+                  <Text
+                    as="div"
+                    size="sm"
+                    variant="muted"
+                    bold={false}
+                    trim={false}
+                    title={occurence.culprit}
+                  >
+                    {occurence.culprit}
+                  </Text>
                 </Fragment>
               </TitleWithLink>
             </Title>
@@ -174,17 +185,13 @@ export function AnrRootCause({event, organization}: Props) {
                 }
               />
             )}
-          </IssueSummary>
+          </Container>
         );
       })}
       {renderAnrCulprit()}
     </FoldSection>
   );
 }
-
-const IssueSummary = styled('div')`
-  padding-bottom: ${p => p.theme.space.xl};
-`;
 
 /**
  * &nbsp; is used instead of margin/padding to split title and subtitle
@@ -195,12 +202,6 @@ function Spacer() {
   return <span style={{display: 'inline-block', width: 10}}>&nbsp;</span>;
 }
 
-const Subtitle = styled('div')`
-  font-size: ${p => p.theme.font.size.sm};
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  color: ${p => p.theme.tokens.content.secondary};
-`;
-
 const TitleWithLink = styled(Link)`
   display: flex;
   font-weight: ${p => p.theme.font.weight.sans.medium};
@@ -209,8 +210,4 @@ const TitleWithLink = styled(Link)`
 const Title = styled('div')`
   line-height: ${p => p.theme.font.lineHeight.compressed};
   margin-bottom: ${p => p.theme.space.xs};
-`;
-
-const StackTraceWrapper = styled('div')`
-  margin-top: ${p => p.theme.space.xl};
 `;

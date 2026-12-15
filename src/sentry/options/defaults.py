@@ -250,6 +250,14 @@ register(
     type=Bool,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+# When a cell rejects a session nonce, ask control for the user's current one,
+# to tell a stale cell cache from an old session.
+register(
+    "auth.invalid-nonce.check-control.enabled",
+    default=False,
+    type=Bool,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 # User Settings
 register(
@@ -503,13 +511,6 @@ register(
     default=False,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
-# Disables replay-video for a specific organization.
-register(
-    "replay.replay-video.slug-denylist",
-    type=Sequence,
-    default=[],
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
 # Disables viewed by queries for a list of project ids.
 register(
     "replay.viewed-by.project-denylist",
@@ -681,6 +682,14 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Maximum amount of non-empty buckets Relay stores for a histogram converted from OTLP metrics.
+register(
+    "relay.otel-metrics.max-histogram-buckets",
+    type=Int,
+    default=32,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Disable install-triggered GitLab webhook repairs without affecting settings updates.
 register(
     "gitlab.webhook-update-on-install.enabled",
@@ -714,6 +723,13 @@ register(
 )
 
 register(
+    "gitlab.webhook-reconcile.rate-limit.max-deferrals",
+    default=30,
+    type=Int,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+register(
     "gitlab.webhook-reconcile.forced-fanout-jitter-max-seconds",
     default=601,
     type=Int,
@@ -738,8 +754,6 @@ register(
 )
 
 # Slack Integration
-# signing-secret is preferred, but need to keep verification-token for apps that use it
-# Debug values are used for the Notification Debug CLI
 register("slack.debug-workspace", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("slack.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
 # Log unfurl payloads for debugging
@@ -951,7 +965,7 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# MsTeams Integration
+# Microsoft Teams Integration
 register(
     "msteams.client-secret-expires-at",
     default="",
@@ -962,11 +976,15 @@ register(
     default=False,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+register("msteams.debug-team", flags=FLAG_AUTOMATOR_MODIFIABLE)
+register("msteams.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
 # Discord Integration
-# Debug values are used for the Notification Debug CLI
 register("discord.debug-server", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("discord.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
+
+# AWS MCP Integration
+register("aws-seer.principal-arn", default="", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
 # AWS Lambda Integration
 register(
@@ -1221,6 +1239,14 @@ register(
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Use presigned Objectstore URLs for artifact bundle download redirects.
+register(
+    "sourcemaps.artifact-bundles.presigned-urls",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Decide whether a release is fully indexed from its newest bundles only, instead of
 # counting every bundle in the release on each artifact-lookup request.
 register(
@@ -1307,51 +1333,23 @@ register(
     default=False,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
-
-
-# Enable sending the flag to the microservice to tell it to purposefully take longer than our
-# timeout, to see the effect on the overall error event processing backlog
+# Share of transactions (by event id) whose failed nodestore write, from a transient
+# Bigtable error, is finished later in `retry_persist_transaction_event` instead of
+# dropped. 0 turns retries off.
 register(
-    "processing.severity-backlog-test.timeout",
-    default=False,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Enable sending the flag to the microservice to tell it to purposefully send back an error, to see
-# the effect on the overall error event processing backlog
-register(
-    "processing.severity-backlog-test.error",
-    default=False,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-
-register(
-    "issues.severity.seer-project-rate-limit",
-    type=Any,
-    default={"limit": 5, "window": 1},
-    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-register(
-    "issues.severity.seer-global-rate-limit",
-    type=Any,
-    default={"limit": 20, "window": 1},
-    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-register(
-    "issues.severity.seer-circuit-breaker-passthrough-limit",
-    type=Dict,
-    default={"limit": 1, "window": 10},
-    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-register(
-    "issues.severity.seer-timeout",
+    "store.save-event-transaction.persist-retry.rollout",
     type=Float,
-    default=0.2,
-    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+    default=0.0,
+    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Killswitch for `retry_persist_transaction_event`: queued retries drop their transaction
+# instead of retrying the write. The rollout above only stops new retries from being
+# queued.
+register(
+    "store.save-event-transaction.persist-retry.disabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 
@@ -1993,12 +1991,6 @@ register(
     default=[],
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-register(
-    "issues.severity.skip-seer-requests",
-    type=Sequence,
-    default=[],
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
 
 # Switch for new logic for release health metrics, based on filtering on org & project ids
 register(
@@ -2596,11 +2588,6 @@ register(
 register(
     "performance.issues.sql_injection.query_value_length_threshold",
     default=3,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "performance.issues.web_vitals.count_threshold",
-    default=10,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
@@ -3375,43 +3362,6 @@ register(
 )
 
 register(
-    "on_demand.max_alert_specs",
-    default=50,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-register(
-    "on_demand.max_widget_specs",
-    default=100,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Some organizations can have more widget specs on a case-by-case basis. Widgets using this limit
-# are listed in 'extended_widget_spec_orgs' option.
-register("on_demand.extended_max_widget_specs", default=750, flags=FLAG_AUTOMATOR_MODIFIABLE)
-register("on_demand.extended_widget_spec_orgs", default=[], flags=FLAG_AUTOMATOR_MODIFIABLE)
-# Some organizations can have more alert specs on a case-by-case basis. Widgets using this limit
-# are listed in 'extended_alert_spec_orgs' option.
-register("on_demand.extended_max_alert_specs", default=750, flags=FLAG_AUTOMATOR_MODIFIABLE)
-register("on_demand.extended_alert_spec_orgs", default=[], flags=FLAG_AUTOMATOR_MODIFIABLE)
-register(
-    "on_demand.max_widget_cardinality.count",
-    default=10000,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "on_demand.max_widget_cardinality.on_query_count",
-    default=50,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Overrides modified date and always updates the row. Can be removed if not needed later.
-register(
-    "on_demand.update_on_demand_modified",
-    default=False,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-
-register(
     "metric_alerts.extended_max_subscriptions",
     default=1250,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
@@ -3549,32 +3499,6 @@ register(
 )
 
 
-# Enables on-demand metric extraction for Dashboard Widgets.
-register(
-    "on_demand_metrics.check_widgets.enable",
-    default=False,
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Rollout % for easing out rollout based on the dashboard widget query id
-register(
-    "on_demand_metrics.check_widgets.rollout",
-    default=0.0,
-    type=Float,
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Number of DashboardWidgetQuery to be checked at once.
-register(
-    "on_demand_metrics.check_widgets.query.batch_size",
-    type=Int,
-    default=50,
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Number of chunks to split queries across.
-register(
-    "on_demand_metrics.check_widgets.query.total_batches",
-    default=100,
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
 # Relocation: whether or not the self-serve API for the feature is enabled. When set on a region
 # silo, this flag controls whether or not that region's API will serve relocation requests to
 # non-superuser clients. When set on the control silo, it can be used to regulate whether or not
@@ -3917,6 +3841,62 @@ register(
     "spans.process-segments.dedupe-filter-enable",
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# OUTAGE DETECTOR
+# Count outbound calls to third-party dependencies in process-spans and post_process.
+register(
+    "outage_detector.collect",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Fraction of orgs to count, from 0 to 1, picked by org ID.
+register(
+    "outage_detector.collect.rollout",
+    type=Float,
+    default=0.0,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# How often each process writes its counts to Redis, in seconds.
+register(
+    "outage_detector.collect.flush_interval_seconds",
+    type=Float,
+    default=1.0,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Size of the windows calls are counted in. It's part of the Redis key, so changing it starts new buckets.
+register(
+    "outage_detector.window_seconds",
+    type=Int,
+    default=30,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Span outcomes the detector counts as failed calls. A 4xx is the caller's fault, so it's left out.
+register(
+    "outage_detector.failure_outcomes",
+    type=Sequence,
+    default=["5xx", "no_resp"],
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Overrides for each client class's detector thresholds, by name. See ClassSettings.
+register(
+    "outage_detector.thresholds.backend",
+    type=Dict,
+    default={},
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "outage_detector.thresholds.mobile",
+    type=Dict,
+    default={},
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "outage_detector.thresholds.browser",
+    type=Dict,
+    default={},
+    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 
@@ -4683,22 +4663,6 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Killswitch for web vital issue detection
-register(
-    "issue-detection.web-vitals-detection.enabled",
-    type=Bool,
-    default=False,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Allow list for projects with web vital issue detection enabled
-register(
-    "issue-detection.web-vitals-detection.projects-allowlist",
-    type=Sequence,
-    default=[],
-    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
 # Sets the sample rate for profiles collected via the JoinProfiler arroyo strategy
 register(
     "consumer.join.profiling.rate",
@@ -5009,8 +4973,9 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# How long a series stays in the incremental events-timeseries cache, in seconds. Every
-# write renews it, so a chart that keeps refreshing stays cached.
+# Longest a series stays in the incremental events-timeseries cache, in seconds. A series
+# only requested with shorter windows is kept for the longest of them. Every write renews
+# it, so a chart that keeps refreshing stays cached.
 register(
     "explore.incremental-timeseries.cache-ttl-seconds",
     type=Int,

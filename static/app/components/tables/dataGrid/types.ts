@@ -10,10 +10,9 @@ import type {
   ColumnAlign,
   SortDirection,
 } from 'sentry/components/tables/sortableHeaderCell';
+export type {ColumnAlign} from 'sentry/components/tables/sortableHeaderCell';
 
 type ObjectKey = string | number;
-
-export type {ColumnAlign};
 
 export type GridColumn<K = ObjectKey> = {key: K; width?: number};
 

@@ -66,6 +66,9 @@ EXTRA_FILE_TO_TEST_MAPPING: dict[str, list[str]] = {
     "fixtures/backup/user-with-minimum-privileges.json": ["tests/sentry/backup/test_rpc.py"],
     "fixtures/backup/single-integration.json": ["tests/sentry/backup/test_validate.py"],
     "fixtures/backup/single-option.json": ["tests/sentry/backup/test_validate.py"],
+    # VERSION is set at import time, so coverage only sees startup context, and
+    # the static import scan doesn't match `import sentry` to this file.
+    "src/sentry/__init__.py": ["tests/sentry/test_version.py"],
 }
 
 # Like EXTRA_FILE_TO_TEST_MAPPING but keys are directory prefixes: any changed file

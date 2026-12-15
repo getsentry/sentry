@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-from unittest import mock
-
 from django.urls import reverse
 
 from sentry.incidents.grouptype import MetricIssue
 from sentry.investigations.models import (
     InvestigationOrchestrationCommand,
-    InvestigationOrchestrationCommandStatus,
 )
 from sentry.notebooks.models import (
     Notebook,
@@ -29,10 +26,6 @@ class OrganizationNotebookDetailsTest(APITestCase):
         self.login_as(self.user)
         self.collection_url = reverse(
             "sentry-api-0-organization-notebooks",
-            kwargs={"organization_id_or_slug": self.organization.slug},
-        )
-        self.start_url = reverse(
-            "sentry-api-0-organization-investigations",
             kwargs={"organization_id_or_slug": self.organization.slug},
         )
 
@@ -147,13 +140,9 @@ class OrganizationNotebookDetailsTest(APITestCase):
             "detail": "Stop active block runs before archiving this investigation."
         }
 
-    def test_archiving_agentic_notebook_durably_queues_cancellation(self) -> None:
-        created = self.client.post(
-            self.start_url,
-            data={"source": {"type": "manual", "seed": {}}},
-            format="json",
-        ).data
-        notebook = Notebook.objects.get(id=created["id"])
+    def test_archiving_an_old_engine_notebook_fences_it_without_a_cancel(self) -> None:
+        notebook, run = self.create_legacy_investigation(self.organization, self.user)
+        stale_version = notebook.version
         block = self.create_notebook_block(
             notebook=notebook,
             kind="text",
@@ -170,14 +159,11 @@ class OrganizationNotebookDetailsTest(APITestCase):
         notebook.version += 3
         notebook.save(update_fields=["version", "date_updated"])
 
-        with mock.patch(
-            "sentry.investigations.services.orchestration.transaction.on_commit"
-        ) as schedule:
-            response = self.client.delete(
-                self.details_url(notebook),
-                data={"notebookVersion": created["version"]},
-                format="json",
-            )
+        response = self.client.delete(
+            self.details_url(notebook),
+            data={"notebookVersion": stale_version},
+            format="json",
+        )
 
         assert response.status_code == 204
         notebook.refresh_from_db()
@@ -188,57 +174,25 @@ class OrganizationNotebookDetailsTest(APITestCase):
             "code": "investigation_archived",
             "message": "The investigation was archived.",
         }
-        command = InvestigationOrchestrationCommand.objects.get(
-            orchestration_run__investigation=notebook
-        )
-        assert command.type == "cancel"
-        assert command.payload == {"reason": "investigation_archived"}
-        assert command.status == InvestigationOrchestrationCommandStatus.ACCEPTED
-        run = notebook.orchestration_run
+        assert not InvestigationOrchestrationCommand.objects.exists()
+        run.refresh_from_db()
         assert run.projection["_sentryControl"]["notebookWriteFenceGeneration"] == run.generation
-        schedule.assert_called_once()
-
-        restored = self.client.put(
-            self.details_url(notebook),
-            data={"notebookVersion": notebook.version, "status": "active"},
-            format="json",
-        )
-        assert restored.status_code == 200, restored.data
-        with mock.patch(
-            "sentry.tasks.seer.investigation.dispatch_investigation_orchestration_commands.delay"
-        ):
-            for _ in range(2):
-                archived = self.client.delete(
-                    self.details_url(notebook),
-                    data={"notebookVersion": created["version"]},
-                    format="json",
-                )
-                assert archived.status_code == 204, archived.data
-        notebook.refresh_from_db()
-        assert notebook.status == NotebookStatus.ARCHIVED
-        assert list(
-            run.commands.order_by("id").values_list("expected_workflow_version", flat=True)
-        ) == [1, 2]
 
     def test_agentic_title_update_marks_a_manual_override(self) -> None:
-        created = self.client.post(
-            self.start_url,
-            data={"source": {"type": "manual", "seed": {}}},
-            format="json",
-        ).data
-        notebook = Notebook.objects.get(id=created["id"])
+        notebook, run = self.create_legacy_investigation(self.organization, self.user)
+        version = notebook.version
 
         response = self.client.put(
             self.details_url(notebook),
             data={
-                "notebookVersion": created["version"],
+                "notebookVersion": version,
                 "title": "My incident title",
             },
             format="json",
         )
 
         assert response.status_code == 200, response.data
-        run = notebook.orchestration_run
+        run.refresh_from_db()
         assert run.projection["_sentryControl"] == {
             "manualTitleOverride": True,
             "titleBuffer": "My incident title",
@@ -248,7 +202,7 @@ class OrganizationNotebookDetailsTest(APITestCase):
         stale_response = self.client.put(
             self.details_url(notebook),
             data={
-                "notebookVersion": created["version"],
+                "notebookVersion": version,
                 "title": "Overwrite from a stale editor",
             },
             format="json",

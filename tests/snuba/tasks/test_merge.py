@@ -42,7 +42,7 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
                 "hash", flat=True
             )
         )
-        with self.feature("organizations:resumable-issue-merge"), self.tasks():
+        with self.feature("organizations:resumable-issue-operations"), self.tasks():
             request = drf_request_from_request(self.make_request(user=self.user))
             result = handle_merge(
                 [survivor, *sources],
