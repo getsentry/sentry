@@ -42,7 +42,7 @@ class _NamedFindingsTool(ApiEnforcementTool):
     def pr_findings(self) -> list[ApiEnforcementFinding]:
         return []
 
-    def format_finding(self, finding: ApiEnforcementFinding) -> str:
+    def _format_finding(self, finding: ApiEnforcementFinding) -> str:
         return f"finding {finding.key}"
 
 

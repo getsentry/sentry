@@ -26,9 +26,9 @@ class ApiEnforcementTool(ABC):
         `findings` the findings pr_findings returned
         """
         for finding in findings:
-            print(self.format_finding(finding))
+            print(self._format_finding(finding))
 
-    def format_finding(self, finding: ApiEnforcementFinding) -> str:
+    def _format_finding(self, finding: ApiEnforcementFinding) -> str:
         """One finding as a line for the job log. A tool overrides it to show its findings
         somewhere else, i.e flake8's as annotations on the PR's lines
         `finding` the finding

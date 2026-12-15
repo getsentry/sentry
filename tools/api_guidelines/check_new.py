@@ -262,7 +262,7 @@ class Flake8ApiEnforcementTool(ApiEnforcementTool):
             )
         return findings
 
-    def format_finding(self, finding: ApiEnforcementFinding) -> str:
+    def _format_finding(self, finding: ApiEnforcementFinding) -> str:
         """One new finding as a github warning annotation that shows on that line of the PR
         `finding` the finding
         Returns a line like "::warning file=src/sentry/x.py,line=12,title=New API finding S026::S026 xyz"
