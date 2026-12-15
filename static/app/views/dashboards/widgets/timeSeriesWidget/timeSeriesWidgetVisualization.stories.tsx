@@ -993,7 +993,7 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
     );
   });
 
-  story('Anomalies', () => {
+  story('Anomaly Detection Overlay', () => {
     const spikes = new Map([
       [16, 2.2],
       [17, 2.4],
@@ -1021,13 +1021,14 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
     return (
       <Fragment>
         <p>
-          Seer anomaly detection results are passed with the <code>anomalyOverlay</code>{' '}
-          prop, not as a plottable, along with the name of the series they were detected
-          on. The chart draws Seer's expected bound as a dashed line on that series' axis,
-          and shades the area outside it. Hiding the series in the legend hides its
-          anomalies too. Currently, only upper bounds are supported. Anomalies are also
-          marked with a darker rectangular region. Hover an anomaly to see its details in
-          the tooltip.
+          Pass Seer anomaly detection results to the <code>anomalyOverlay</code> prop. The
+          chart draws Seer's expected bound as a dashed line on that series' axis, and
+          shades the area above it. Anomalies are marked with a darker rectangular region.
+          Hiding the series in the legend hides its anomalies too. Currently, only upper
+          bounds are supported. Hover an anomaly to see its details in the tooltip.
+          <br />
+          Only one anomaly overlay can be passed to the chart at a time, since the bounds
+          are calculated per a single series. The overlay is not a plottable.
         </p>
 
         <Storybook.SideBySide>

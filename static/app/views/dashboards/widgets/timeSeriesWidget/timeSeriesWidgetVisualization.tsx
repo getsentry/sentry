@@ -104,7 +104,7 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
 
   /**
    * Seer anomaly detection results, drawn over the series named `seriesName`.
-   * The overlay has unique bounds for it's associated series, so only one
+   * The overlay has unique bounds for its associated series, so only one
    * can be displayed for a given chart.
    */
   anomalyOverlay?: AnomalyOverlayProps;
@@ -376,25 +376,23 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   );
 
   // The series the anomalies were detected on. If none matches, no anomalies are drawn
-  const {anomalyOverlay: anomalyOverlayProps} = props;
+  const overlayBuckets = props.anomalyOverlay?.buckets;
+  const overlaidSeriesName = props.anomalyOverlay?.seriesName;
   const overlaidSeries = useMemo(
     () =>
       props.plottables.find(
         (plottable): plottable is ContinuousTimeSeries =>
           plottable instanceof ContinuousTimeSeries &&
-          plottable.name === anomalyOverlayProps?.seriesName
+          plottable.name === overlaidSeriesName
       ),
-    [props.plottables, anomalyOverlayProps?.seriesName]
+    [props.plottables, overlaidSeriesName]
   );
   const anomalyOverlay = useMemo(
     () =>
-      anomalyOverlayProps && overlaidSeries
-        ? new AnomalyOverlay(
-            anomalyOverlayProps.buckets,
-            overlaidSeries.timeSeries.meta.interval
-          )
+      overlayBuckets && overlaidSeries
+        ? new AnomalyOverlay(overlayBuckets, overlaidSeries.timeSeries.meta.interval)
         : null,
-    [anomalyOverlayProps, overlaidSeries]
+    [overlayBuckets, overlaidSeries]
   );
 
   const plottablesByName = Object.fromEntries(
@@ -571,8 +569,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       renderSeriesDetails:
         anomalyOverlay && overlaidSeries
           ? (seriesNames, timestamp) =>
-              (isAnomalyOverlayVisible
-                ? renderAnomalyTooltipDetails(
+              // Hidden with the series, like the anomaly areas
+              (normalizedLegendSelection[overlaidSeries.name] === false
+                ? ''
+                : renderAnomalyTooltipDetails(
                     anomalyOverlay.getAnomalyAt(timestamp),
                     anomalyOverlay.getThresholdAt(timestamp),
                     {
@@ -582,8 +582,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
                       renderToString,
                       utc: utc ?? false,
                     }
-                  )
-                : '') + (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? '')
+                  )) + (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? '')
           : props.renderTooltipSeriesDetails,
       limit: props.tooltipLimit,
       truncate: false,
@@ -807,11 +806,6 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
   const thresholdMaxOffset = 10;
 
-  // Anomalies are hidden with their series
-  const isAnomalyOverlayVisible =
-    overlaidSeries !== undefined &&
-    (!showLegend || legendSelection[overlaidSeries.name] !== false);
-
   const lowConfidenceAreas = props.showConfidence
     ? new HatchAreas(
         mergeTimeRanges(
@@ -930,7 +924,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   );
 
   const anomalyOverlaySeries =
-    anomalyOverlay && overlaidSeries && !anomalyOverlay.isEmpty
+    anomalyOverlay && overlaidSeries
       ? anomalyOverlay.toSeries({
           name: overlaidSeries.name,
           theme,

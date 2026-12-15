@@ -34,7 +34,7 @@ export interface Bucket {
 }
 
 /**
- * Consecutive AnomalyBuckets which have isAnomaly set to true, turned
+ * Consecutive buckets which have `isAnomaly` set to true, turned
  * into one time range to be plotted
  */
 export interface Anomaly {
@@ -57,15 +57,14 @@ export interface AnomalyOverlayProps {
   seriesName: string;
 }
 
-type AnomaliesPlottingOptions = {
+type AnomalyOverlayPlottingOptions = {
   /**
-   * Name of the series the anomalies belong to. The anomaly series share it,
-   * so the legend shows and hides them with that series
+   * Name of the series the overlay belongs to
    */
   name: string;
   theme: Theme;
   /**
-   * Y axis of the series the anomalies belong to
+   * Y axis of the series the overlay belongs to
    */
   yAxisIndex: number;
   /**
@@ -75,9 +74,7 @@ type AnomaliesPlottingOptions = {
 };
 
 /**
- * Seer's expected range and anomalies, overlaid on one series of a chart.
- * `TimeSeriesWidgetVisualization` builds this from its `anomalyOverlay` prop,
- * draws it with that series, and reads it for the tooltip
+ * Helper class for Seer's expected range and anomalies
  */
 export class AnomalyOverlay {
   buckets: readonly Bucket[];
@@ -123,10 +120,6 @@ export class AnomalyOverlay {
     return {range, isOngoing: range.end > (this.end ?? -Infinity)};
   }
 
-  get isEmpty(): boolean {
-    return this.buckets.length === 0;
-  }
-
   get end(): number | null {
     return this.buckets.at(-1)?.timestamp ?? null;
   }
@@ -136,7 +129,7 @@ export class AnomalyOverlay {
     theme,
     yAxisIndex,
     bounds,
-  }: AnomaliesPlottingOptions): Array<LineSeriesOption | CustomSeriesOption> {
+  }: AnomalyOverlayPlottingOptions): Array<LineSeriesOption | CustomSeriesOption> {
     const color = theme.tokens.graphics.danger.vibrant;
     const upperData = this.buckets.map((bucket): [number, number | null] => [
       bucket.timestamp,
