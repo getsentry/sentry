@@ -6,13 +6,12 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from django.conf import settings
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 from rest_framework.response import Response
 from urllib3 import BaseHTTPResponse
 from urllib3.exceptions import HTTPError
 
-from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -20,7 +19,7 @@ from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPerm
 from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
-from sentry.seer.agent.client_utils import has_seer_agent_access_with_detail
+from sentry.seer.agent.conversation_permissions import authorize_agent
 from sentry.seer.endpoints.utils import refuse_service_account_token
 from sentry.seer.signed_seer_api import (
     SeerViewerContext,
@@ -66,13 +65,6 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         }
     )
 
-    def check_access(self, request: Request, organization: Organization) -> None:
-        if not features.has("organizations:enable-harness-v2", organization, actor=request.user):
-            raise NotFound
-        has_access, detail = has_seer_agent_access_with_detail(organization, request.user)
-        if not has_access:
-            raise PermissionDenied(detail)
-
     def proxy(
         self,
         request: Request,
@@ -83,7 +75,7 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         *,
         suffix: Literal["messages", "cancel"] | None = None,
     ) -> Response:
-        self.check_access(request, organization)
+        permission = authorize_agent(request, organization, agent)
         if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
             raise NotFound
 
@@ -96,7 +88,7 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
             idempotency_key = request.headers.get("Idempotency-Key")
             if not idempotency_key:
                 return Response({"detail": "The Idempotency-Key header is required."}, status=400)
-            body = data
+            body = permission.authorize_create(self, data) if conversation_id is None else data
 
         query = request.GET.dict()
 
@@ -159,7 +151,7 @@ class OrganizationSeerAgentDetailsEndpoint(OrganizationSeerAgentConversationEndp
     }
 
     def get(self, request: Request, organization: Organization, agent: str) -> Response:
-        self.check_access(request, organization)
+        authorize_agent(request, organization, agent)
         return self.forward(
             agent,
             lambda: make_agent_details_request(
