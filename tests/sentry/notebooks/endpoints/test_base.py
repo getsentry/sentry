@@ -129,27 +129,6 @@ class NotebookWriterTest(APITestCase):
         self.login_as(self.user)
         assert self.client.get(url).status_code == 403
 
-    def test_workflow_inherits_only_an_accessible_notebook_scope(self) -> None:
-        restricted, account_id = self.service_account_client([self.project.id])
-        notebook = self.create_notebook(
-            organization=self.organization, created_by_service_account_id=account_id
-        )
-        self.create_notebook_project(notebook, self.project)
-        url = self.url("sentry-api-0-organization-notebook-workflow", workflow_run_id=uuid4())
-        query = {"preflight": 1, "notebookId": notebook.id, "inheritProjectScope": 1}
-        assert restricted.get(url, query).status_code == 200
-        assert restricted.get(url, {**query, "projectId": self.project.id}).status_code == 400
-        assert restricted.get(url, {"preflight": 1, "notebookId": notebook.id}).status_code == 403
-        other = self.create_notebook(organization=self.organization)
-        self.create_notebook_project(other, self.create_project())
-        assert restricted.get(url, {**query, "notebookId": other.id}).status_code == 403
-        assert restricted.get(url, {"preflight": 1, "inheritProjectScope": 1}).status_code == 400
-        data = {"notebookId": notebook.id, "projectIds": None, "title": "Report"}
-        assert restricted.post(url, data, format="json").status_code == 200
-        notebook.refresh_from_db()
-        assert notebook.workflow_evidence_project_ids() == [self.project.id]
-        assert restricted.post(url, {**data, "projectIds": []}, format="json").status_code == 403
-
     def test_project_limited_reads_exclude_unscoped_notebooks(self) -> None:
         restricted, _ = self.service_account_client([self.project.id])
         unrestricted, _ = self.service_account_client()

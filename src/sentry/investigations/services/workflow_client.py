@@ -55,20 +55,15 @@ class WorkflowRunStart(TypedDict):
     maxAttempts: NotRequired[int]
 
 
-def start_workflow_run(data: WorkflowRunStart, *, notebook_id: int | None = None) -> Response:
+def start_workflow_run(data: WorkflowRunStart) -> Response:
     """Start a workflow run with the viewer's monitoring connections and organization context."""
-    payload: dict[str, Any] = {
-        **data,
-        "monitoringProviders": viewer_monitoring_providers(),
-        "userOrgContext": viewer_user_org_context(),
-    }
-    if notebook_id is not None:
-        payload["notebookId"] = str(notebook_id)
+    providers = viewer_monitoring_providers()
+    user_org_context = viewer_user_org_context()
     return forward_workflow_request(
         "POST",
         "/runs",
         operation="runs",
-        data=payload,
+        data={**data, "monitoringProviders": providers, "userOrgContext": user_org_context},
     )
 
 

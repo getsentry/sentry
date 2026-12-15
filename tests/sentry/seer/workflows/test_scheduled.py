@@ -235,7 +235,11 @@ class RecordScheduledAutomationRunTest(TestCase):
             payload = orjson.loads(kwargs["body"])
             notebook = SeerWorkflowOutputLink.objects.get().notebook
             assert notebook is not None
-            assert payload["notebookId"] == str(notebook.id)
+            assert payload["input"] == {
+                "prompt": prompt,
+                "notebookId": str(notebook.id),
+                "projectIds": [self.project.id],
+            }
             assert notebook.created_by_service_account_id == account.id
             assert list(notebook.projects.all()) == [self.project]
             return HTTPResponse(
@@ -256,12 +260,11 @@ class RecordScheduledAutomationRunTest(TestCase):
         pool.urlopen.assert_called_once()
         payload = orjson.loads(pool.urlopen.call_args.kwargs["body"])
         assert payload["workflow"] == "automation_prompt"
-        assert payload["input"] == {"prompt": prompt}
         (run,) = self.runs()
         assert run.status == SeerWorkflowRunStatus.RUNNING
         (execution,) = SeerWorkflowRunExecution.objects.filter(run=run)
         assert execution.status == SeerWorkflowExecutionStatus.RUNNING
-        assert execution.output_links.get().notebook_id == int(payload["notebookId"])
+        assert execution.output_links.get().notebook_id == int(payload["input"]["notebookId"])
 
     def failed_execution(self) -> SeerWorkflowRunExecution:
         (run,) = self.runs()

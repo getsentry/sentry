@@ -1758,10 +1758,13 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         post.assert_called_once()
         data = post.call_args.args[0]
         assert data["workflow"] == "automation_prompt"
-        assert data["input"] == {"prompt": prompt}
         notebook = run.executions.get().output_links.get().notebook
         assert notebook is not None
-        assert post.call_args.kwargs["notebook_id"] == notebook.id
+        assert data["input"] == {
+            "prompt": prompt,
+            "notebookId": str(notebook.id),
+            "projectIds": [],
+        }
         assert notebook.created_by_service_account_id == account.id
         assert not notebook.projects.exists()
 

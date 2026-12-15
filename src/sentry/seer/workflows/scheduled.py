@@ -354,9 +354,12 @@ def _start_prompt(
                 {
                     "workflow": "automation_prompt",
                     "requestId": str(request_id),
-                    "input": {"prompt": prompt},
+                    "input": {
+                        "prompt": prompt,
+                        "notebookId": str(notebook.id),
+                        "projectIds": project_ids,
+                    },
                 },
-                notebook_id=notebook.id,
             )
         if response.status_code != 200:
             raise RuntimeError("Seer could not start the automation prompt.")

@@ -54,7 +54,7 @@ def open_workflow_notebook(
     destination: Notebook | None,
     creator: CreatorReference,
     title: str,
-    project_ids: list[int] | None,
+    project_ids: list[int],
     generate_placeholder_title: bool = False,
     previous_run_id: UUID | None = None,
 ) -> Notebook:
@@ -63,7 +63,7 @@ def open_workflow_notebook(
             organization=organization,
             creator=creator,
             title=title,
-            project_ids=evidence,
+            project_ids=project_ids,
             filters={},
         )
 
@@ -82,11 +82,6 @@ def open_workflow_notebook(
                 raise NotebookWriterConflict("Another workflow owns this notebook.")
         elif previous_run_id is not None:
             raise serializers.ValidationError("A previous run requires a notebook destination.")
-        if project_ids is None:
-            if destination is None:
-                raise serializers.ValidationError("Inheriting project scope requires a notebook.")
-            project_ids = list(destination.projects.values_list("id", flat=True))
-        evidence = _validate_project_ids(organization.id, project_ids)
         binding, created = NotebookWorkflowRun.objects.get_or_create(
             organization=organization,
             run_id=run_id,
@@ -109,6 +104,7 @@ def open_workflow_notebook(
         # even if the open is retried.
         if created and generate_placeholder_title and has_default_notebook_title(notebook):
             binding.update(preserve_title=False)
+        evidence = _validate_project_ids(organization.id, project_ids)
         if not created:
             notebook_project_ids = expand_notebook_projects(notebook, evidence)
         else:
