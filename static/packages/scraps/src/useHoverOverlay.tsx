@@ -464,8 +464,8 @@ export function useHoverOverlay({
     };
   }, []);
 
-  const startOpening = useCallback(
-    (immediate: boolean) => {
+  const handleMouseEnter = useCallback(
+    (immediate?: boolean) => {
       if (showOnlyOnOverflow && triggerElement && !isOverflown(triggerElement)) {
         return;
       }
@@ -499,13 +499,6 @@ export function useHoverOverlay({
     },
     [delay, showOnlyOnOverflow, triggerElement, commitStatus, group]
   );
-
-  const handleMouseEnter = useCallback(() => startOpening(false), [startOpening]);
-
-  // Like React Aria's useTooltipTrigger, keyboard focus opens without the
-  // hover delay: a screen reader reads the trigger's description as focus
-  // lands, so the overlay it points at has to exist by then.
-  const handleFocus = useCallback(() => startOpening(isFocusVisible()), [startOpening]);
 
   const handleMouseLeave = useCallback(() => {
     maybeClearRefTimeout(openTimerRef);
@@ -554,9 +547,11 @@ export function useHoverOverlay({
         'aria-describedby': isOpen ? describeById : undefined,
         ref: setTriggerElementRef,
         // The following props are composed from the componentProps trigger props
-        onFocus: handleFocus,
+        // Keyboard focus skips the delay so the description exists when a
+        // screen reader reads it, as in React Aria's useTooltipTrigger
+        onFocus: () => handleMouseEnter(isFocusVisible()),
         onBlur: handleMouseLeave,
-        onPointerEnter: handleMouseEnter,
+        onPointerEnter: () => handleMouseEnter(),
         onPointerLeave: handleMouseLeave,
       };
 
@@ -614,7 +609,6 @@ export function useHoverOverlay({
     [
       className,
       containerDisplayMode,
-      handleFocus,
       handleMouseEnter,
       handleMouseLeave,
       isOpen,
@@ -639,10 +633,8 @@ export function useHoverOverlay({
     }
   }, [commitStatus, group]);
 
-  // Escape dismisses only an overlay the user opened. A forced one is the
-  // caller's to close, and a cooling one is already on its way out after blur
-  // or unhover, so Escape belongs to whatever took focus, such as a modal the
-  // trigger opened.
+  // Forced overlays are the caller's to close, and cooling ones are already
+  // leaving, so Escape goes to whatever took focus
   const isDismissable = status === 'open' && typeof forceVisible !== 'boolean';
   useEffect(() => {
     if (!isDismissable) {
@@ -675,7 +667,7 @@ export function useHoverOverlay({
       role: 'tooltip',
       ref: setOverlayElement,
       style: anchoredStyles(floatingStyles, anchor),
-      onMouseEnter: handleMouseEnter,
+      onMouseEnter: () => handleMouseEnter(),
       onMouseLeave: handleMouseLeave,
     };
   }, [
