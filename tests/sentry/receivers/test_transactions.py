@@ -94,8 +94,11 @@ class RecordFirstTransactionTest(TestCase):
         )
 
     def test_analytics_event_no_owner(self) -> None:
+        # Create the org outside the fence: its replication RPC resets the query
+        # log the outbox audit reads.
+        organization = self.organization
         with unguarded_write(using=router.db_for_write(OrganizationMember)):
-            OrganizationMember.objects.filter(organization=self.organization, role="owner").delete()
+            OrganizationMember.objects.filter(organization=organization, role="owner").delete()
         assert not self.project.flags.has_transactions
         event = self.store_event(
             data={
