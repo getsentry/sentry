@@ -1,4 +1,5 @@
 import {Fragment, useEffect} from 'react';
+import {parseAsString, useQueryState} from 'nuqs';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
@@ -7,9 +8,7 @@ import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
 
 import {openInvoicePaymentModal} from 'getsentry/actionCreators/modal';
 import {THREE_DS_REFERRER} from 'getsentry/constants';
@@ -20,7 +19,7 @@ type Props = {invoice: Invoice; organization: Organization; reloadInvoice: () =>
 
 export function InvoiceDetailsActions({organization, invoice, reloadInvoice}: Props) {
   const api = useApi();
-  const location = useLocation();
+  const [queryReferrer] = useQueryState('referrer', parseAsString);
 
   async function handleSend(event: React.FormEvent) {
     event.preventDefault();
@@ -54,7 +53,6 @@ export function InvoiceDetailsActions({organization, invoice, reloadInvoice}: Pr
   }
 
   useEffect(() => {
-    const queryReferrer = decodeScalar(location?.query?.referrer);
     if (invoice && queryReferrer) {
       const isBillingFailure = queryReferrer.includes('billing-failure');
       const needsAuthentication = queryReferrer === THREE_DS_REFERRER;
@@ -74,7 +72,7 @@ export function InvoiceDetailsActions({organization, invoice, reloadInvoice}: Pr
         }
       }
     }
-  }, [invoice, organization, reloadInvoice, location.query.referrer]);
+  }, [invoice, organization, reloadInvoice, queryReferrer]);
 
   const isSelfServePartner =
     'isSelfServePartner' in invoice.customer && invoice.customer.isSelfServePartner;

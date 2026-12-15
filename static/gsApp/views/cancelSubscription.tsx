@@ -1,4 +1,5 @@
 import {Fragment, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import {z} from 'zod';
@@ -22,7 +23,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
@@ -117,7 +117,7 @@ function CancelSubscriptionForm() {
       const msg = resp.details || t('Successfully cancelled subscription');
 
       toast.success(msg);
-      navigate({pathname: normalizeUrl(`/settings/${organization.slug}/billing/`)});
+      navigate(normalizeUrl(`/settings/${organization.slug}/billing/`));
     },
     onError: error => {
       const detail =

@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import * as Sentry from '@sentry/react';
 import {useMutation} from '@tanstack/react-query';
@@ -15,7 +16,6 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import type {Plan, PreviewData, Subscription} from 'getsentry/types';
@@ -82,10 +82,9 @@ export function ActionButtons({
     } catch (err) {
       Sentry.captureException(err);
       navigate(
-        normalizeUrl({
-          pathname: `/checkout/${organization.slug}/`,
-          query: {referrer: 'replay_upgrade_modal-update_plan-error'},
-        }),
+        normalizeUrl(
+          `/checkout/${organization.slug}/?referrer=replay_upgrade_modal-update_plan-error`
+        ),
         {replace: true}
       );
     }

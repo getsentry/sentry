@@ -83,9 +83,7 @@ function useQuotaExceededAlertMessage(
 
   const formattedDateRange = getFormattedDateTime(selection.datetime);
   const billingPageLink = (
-    <Link
-      to={{pathname: `/checkout/?referrer=${referrer}`, query: {skipBundles: true}}}
-    />
+    <Link to={`/checkout/?referrer=${encodeURIComponent(referrer)}&skipBundles=true`} />
   );
 
   const periodRenewalDate = moment(subscription.onDemandPeriodEnd)
