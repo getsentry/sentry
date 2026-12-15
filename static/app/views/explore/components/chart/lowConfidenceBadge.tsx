@@ -7,6 +7,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {ContinuousTimeSeries} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/continuousTimeSeries';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 
@@ -38,6 +39,28 @@ export function LowConfidenceBadge() {
         {t('Low confidence')}
       </Tag>
     </Tooltip>
+  );
+}
+
+interface UseShowLowConfidenceBadgeParams {
+  plottables: Plottable[];
+  enabled?: boolean;
+}
+
+/**
+ * Whether a chart should show `LowConfidenceBadge`. Gated by the same flag as
+ * the Confidence layer.
+ */
+export function useShowLowConfidenceBadge({
+  plottables,
+  enabled = true,
+}: UseShowLowConfidenceBadgeParams): boolean {
+  const organization = useOrganization();
+
+  return (
+    enabled &&
+    organization.features.includes('data-browsing-time-series-confidence') &&
+    isMostlyLowConfidence(plottables)
   );
 }
 

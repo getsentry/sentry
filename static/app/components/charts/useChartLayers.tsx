@@ -9,7 +9,6 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 import {hasLowConfidencePlottables} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
-import {isMostlyLowConfidence} from 'sentry/views/explore/components/chart/lowConfidenceBadge';
 
 import {useAnnotationClick, useAnnotationLayer} from './annotations/useAnnotationLayer';
 import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
@@ -140,7 +139,5 @@ export function useChartLayers({
     onAnnotationClick,
     showAnomalies: canShowAnomalies && isAnomaliesLayerOn,
     showConfidence: isConfidenceEnabled && isConfidenceLayerSelected,
-    showLowConfidenceBadge:
-      isConfidenceEnabled && !hidden && isMostlyLowConfidence(plottables),
   };
 }

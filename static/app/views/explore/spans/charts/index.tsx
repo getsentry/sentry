@@ -44,7 +44,10 @@ import {
   useChartInfosPlottables,
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
-import {LowConfidenceBadge} from 'sentry/views/explore/components/chart/lowConfidenceBadge';
+import {
+  LowConfidenceBadge,
+  useShowLowConfidenceBadge,
+} from 'sentry/views/explore/components/chart/lowConfidenceBadge';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import type {ChartInfo} from 'sentry/views/explore/components/chart/types';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -392,7 +395,6 @@ function Chart({
     onAnnotationClick,
     showAnomalies,
     showConfidence,
-    showLowConfidenceBadge,
   } = useChartLayers({
     anomalies: hasAnomalyDetection
       ? {disabledReason: anomalyWindow.disabledReason}
@@ -430,6 +432,10 @@ function Chart({
     window: showAnomalies ? anomalyWindow.window : null,
   });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
+  const showLowConfidenceBadge = useShowLowConfidenceBadge({
+    plottables,
+    enabled: !isHeatMap,
+  });
 
   const Title = (
     <Widget.WidgetTitle

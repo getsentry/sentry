@@ -1,12 +1,22 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  renderHookWithProviders,
+  screen,
+  userEvent,
+} from 'sentry-test/reactTestingLibrary';
 
 import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
 import {Line} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/line';
 import {Thresholds} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/thresholds';
 
-import {isMostlyLowConfidence, LowConfidenceBadge} from './lowConfidenceBadge';
+import {
+  isMostlyLowConfidence,
+  LowConfidenceBadge,
+  useShowLowConfidenceBadge,
+} from './lowConfidenceBadge';
 
 const interval = 1_000;
 
@@ -77,5 +87,39 @@ describe('LowConfidenceBadge', () => {
     expect(
       await screen.findByText(/The data points were extrapolated from a small number/)
     ).toBeInTheDocument();
+  });
+});
+
+describe('useShowLowConfidenceBadge', () => {
+  const organization = OrganizationFixture({
+    features: ['data-browsing-time-series-confidence'],
+  });
+  const mostlyLowConfidence = [makeLine(bucketsWithLowCount(40, 39))];
+
+  it('is true when almost all data is low confidence', () => {
+    const {result} = renderHookWithProviders(
+      () => useShowLowConfidenceBadge({plottables: mostlyLowConfidence}),
+      {organization}
+    );
+
+    expect(result.current).toBe(true);
+  });
+
+  it('is false when disabled', () => {
+    const {result} = renderHookWithProviders(
+      () => useShowLowConfidenceBadge({plottables: mostlyLowConfidence, enabled: false}),
+      {organization}
+    );
+
+    expect(result.current).toBe(false);
+  });
+
+  it('is false without the confidence flag', () => {
+    const {result} = renderHookWithProviders(
+      () => useShowLowConfidenceBadge({plottables: mostlyLowConfidence}),
+      {organization: OrganizationFixture()}
+    );
+
+    expect(result.current).toBe(false);
   });
 });

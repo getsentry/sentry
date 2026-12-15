@@ -358,9 +358,6 @@ describe('useChartLayers', () => {
     const lowConfidencePlottables = [
       new Line(markLowConfidence(TimeSeriesFixture({values: sampledValues}), [2])),
     ];
-    const allLowConfidencePlottables = [
-      new Line(markLowConfidence(TimeSeriesFixture({values: sampledValues}), [1, 2, 3])),
-    ];
     const highConfidencePlottables = [
       new Line(markLowConfidence(TimeSeriesFixture({values: sampledValues}), [])),
     ];
@@ -430,43 +427,6 @@ describe('useChartLayers', () => {
         expect.objectContaining({selected: true, disabled: false})
       );
       expect(result.current.showConfidence).toBe(true);
-    });
-
-    it('shows the low confidence badge only when almost all data is low confidence', async () => {
-      const {result, rerender} = renderConfidenceHook([
-        new Line(
-          markLowConfidence(
-            TimeSeriesFixture({
-              values: sampledValues,
-              meta: {valueType: 'integer', valueUnit: null, interval: 1},
-            }),
-            [2]
-          )
-        ),
-      ]);
-
-      await waitFor(() => expect(result.current.droppedData.band).toBeDefined());
-      expect(result.current.showLowConfidenceBadge).toBe(false);
-
-      rerender({plottables: allLowConfidencePlottables});
-
-      expect(result.current.showLowConfidenceBadge).toBe(true);
-    });
-
-    it('hides the low confidence badge without the confidence flag', async () => {
-      const {result} = renderHookWithProviders(
-        () =>
-          useChartLayers({
-            dataset: DiscoverDatasets.SPANS,
-            interval: '1h',
-            plottables: allLowConfidencePlottables,
-            source: 'explore',
-          }),
-        {organization}
-      );
-
-      await waitFor(() => expect(result.current.droppedData.band).toBeDefined());
-      expect(result.current.showLowConfidenceBadge).toBe(false);
     });
   });
 });

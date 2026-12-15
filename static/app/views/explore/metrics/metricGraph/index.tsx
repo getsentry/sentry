@@ -22,7 +22,10 @@ import {
   useChartVisualizationPlottables,
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
-import {LowConfidenceBadge} from 'sentry/views/explore/components/chart/lowConfidenceBadge';
+import {
+  LowConfidenceBadge,
+  useShowLowConfidenceBadge,
+} from 'sentry/views/explore/components/chart/lowConfidenceBadge';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
 import {ConfidenceFooter} from 'sentry/views/explore/metrics/confidenceFooter';
@@ -276,12 +279,15 @@ function Graph({
     layerControl,
     onAnnotationClick,
     showConfidence,
-    showLowConfidenceBadge,
   } = useChartLayers({
     dataset: DiscoverDatasets.TRACEMETRICS,
     interval,
     plottables,
     source: 'explore',
+    enabled: showChart,
+  });
+  const showLowConfidenceBadge = useShowLowConfidenceBadge({
+    plottables,
     enabled: showChart,
   });
   const height = visualize.visible ? STACKED_GRAPH_HEIGHT : MINIMIZED_GRAPH_HEIGHT;
