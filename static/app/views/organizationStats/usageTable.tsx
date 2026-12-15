@@ -1,4 +1,4 @@
-import {useLocation, useNavigate} from 'react-router';
+import {useLocation} from 'react-router';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconGraph} from '@sentry/icons/graph';
@@ -14,6 +14,7 @@ import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {IdBadge} from 'sentry/components/idBadge';
 import {updateProjects} from 'sentry/components/pageFilters/actions';
+import {usePageFilterNavigate} from 'sentry/components/pageFilters/usePageFilterNavigate';
 import {Panel} from 'sentry/components/panels/panel';
 import {t, tct} from 'sentry/locale';
 import type {DataCategoryInfo} from 'sentry/types/core';
@@ -74,7 +75,7 @@ function UsageTableRow({
   stat: TableStat;
   showStoredOutcome?: boolean;
 }) {
-  const navigate = useNavigate();
+  const navigate = usePageFilterNavigate();
   const location = useLocation();
   const {
     project,

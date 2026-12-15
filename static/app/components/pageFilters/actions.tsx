@@ -31,9 +31,9 @@ import {
 import {getDatetimeFromState, getStateFromQuery} from './parse';
 import {getPageFilterStorage, setPageFiltersStorage} from './persistence';
 import {PageFiltersStore} from './store';
+import type {PageFilterNavigate} from './usePageFilterNavigate';
 
 type FilterLocation = Pick<RouterLocation, 'pathname' | 'search'>;
-type Navigate = Parameters<typeof navigateIfQueryChanged>[0];
 
 type EnvironmentId = Environment['id'];
 
@@ -131,7 +131,7 @@ function mergeDatetime(base: PageFilterDatetime, fallback?: Partial<PageFilterDa
 export type InitializeUrlStateParams = {
   location: FilterLocation;
   memberProjects: Project[];
-  navigate: Navigate;
+  navigate: PageFilterNavigate;
   nonMemberProjects: Project[];
   organization: Organization;
   defaultSelection?: Partial<PageFilters>;
@@ -180,7 +180,7 @@ export type InitializeUrlStateParams = {
 
 export function initializeUrlState({
   organization,
-  location,
+  location: renderedLocation,
   navigate,
   memberProjects,
   nonMemberProjects,
@@ -196,6 +196,11 @@ export function initializeUrlState({
   skipInitializeUrlParams = false,
   storageNamespace,
 }: InitializeUrlStateParams) {
+  const location = readFilterLocation(renderedLocation, navigate);
+  if (!location) {
+    return;
+  }
+
   const orgSlug = organization.slug;
   const queryParams = qs.parse(location.search);
 
@@ -439,7 +444,7 @@ function isProjectsValid(projects: number[]) {
 export function updateProjects(
   projects: number[],
   location?: FilterLocation,
-  navigate?: Navigate,
+  navigate?: PageFilterNavigate,
   options?: Options & {environments?: EnvironmentId[]}
 ) {
   if (!isProjectsValid(projects)) {
@@ -450,10 +455,15 @@ export function updateProjects(
     return;
   }
 
+  const currentLocation = readFilterLocation(location, navigate);
+  if (currentLocation === null) {
+    return;
+  }
+
   PageFiltersStore.updateProjects(projects, options?.environments ?? null);
   updateParams(
     {project: projects, environment: options?.environments},
-    location,
+    currentLocation,
     navigate,
     options
   );
@@ -470,11 +480,16 @@ export function updateProjects(
 export function updateEnvironments(
   environment: EnvironmentId[] | null,
   location?: FilterLocation,
-  navigate?: Navigate,
+  navigate?: PageFilterNavigate,
   options?: Options
 ) {
+  const currentLocation = readFilterLocation(location, navigate);
+  if (currentLocation === null) {
+    return;
+  }
+
   PageFiltersStore.updateEnvironments(environment);
-  updateParams({environment}, location, navigate, options);
+  updateParams({environment}, currentLocation, navigate, options);
   persistPageFilters('environments', options);
 }
 
@@ -484,12 +499,17 @@ export function updateEnvironments(
 export function updateDateTime(
   datetime: DateTimeUpdate,
   location?: FilterLocation,
-  navigate?: Navigate,
+  navigate?: PageFilterNavigate,
   options?: Options
 ) {
+  const currentLocation = readFilterLocation(location, navigate);
+  if (currentLocation === null) {
+    return;
+  }
+
   const {selection} = PageFiltersStore.getState();
   PageFiltersStore.updateDateTime({...selection.datetime, ...datetime});
-  updateParams(datetime, location, navigate, options);
+  updateParams(datetime, currentLocation, navigate, options);
   persistPageFilters('datetime', options);
 }
 
@@ -500,13 +520,25 @@ export function updatePersistence(shouldPersist: boolean) {
   PageFiltersStore.updatePersistence(shouldPersist);
 }
 
+function readFilterLocation(
+  renderedLocation: FilterLocation | undefined,
+  navigate: PageFilterNavigate | undefined
+): FilterLocation | null | undefined {
+  const currentLocation = renderedLocation && navigate?.getCurrentLocation?.();
+  if (currentLocation && currentLocation.pathname !== renderedLocation?.pathname) {
+    return null;
+  }
+
+  return currentLocation ?? renderedLocation;
+}
+
 /**
  * Updates router/URL with new query params
  */
 function updateParams(
   obj: PageFiltersUpdate,
   location?: FilterLocation,
-  navigate?: Navigate,
+  navigate?: PageFilterNavigate,
   options?: Options
 ) {
   // Allow another component to handle routing

@@ -1,8 +1,8 @@
 import {useCallback, useEffect, useMemo, useRef} from 'react';
-import {useNavigate} from 'react-router';
 import type {DataZoomComponentOption, ECharts, ToolboxComponentOption} from 'echarts';
 
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
+import {usePageFilterNavigate} from 'sentry/components/pageFilters/usePageFilterNavigate';
 import type {DateString} from 'sentry/types/core';
 import type {
   EChartChartReadyHandler,
@@ -208,7 +208,7 @@ export function useChartZoom({
 }: UseChartZoomOptions): ZoomRenderProps {
   const {handleChartReady} = useChartZoomCancel(disabled);
   const location = useLocation();
-  const navigate = useNavigate();
+  const navigate = usePageFilterNavigate();
 
   const commitZoomPeriod = useCallback(
     (formattedPeriod: FormattedPeriod) => {

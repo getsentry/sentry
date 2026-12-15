@@ -1,5 +1,4 @@
 import {Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {useNavigate} from 'react-router';
 import isEqual from 'lodash/isEqual';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -25,6 +24,7 @@ import {
 import {PageFilterAdjustmentReason} from './adjustments';
 import {getDatetimeFromState, getStateFromQuery} from './parse';
 import {PageFiltersStore} from './store';
+import {usePageFilterNavigate} from './usePageFilterNavigate';
 import {usePageFilters} from './usePageFilters';
 
 type InitializeUrlStateProps = Omit<
@@ -73,7 +73,7 @@ export function PageFiltersContainer({
     storageNamespace,
   } = props;
   const location = useLocation();
-  const navigate = useNavigate();
+  const navigate = usePageFilterNavigate();
   const organization = useOrganization();
   const [hasInitialized, setHasInitialized] = useState(false);
 

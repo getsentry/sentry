@@ -1,5 +1,5 @@
 import {useCallback, useMemo, useRef} from 'react';
-import {useNavigate, useMatches} from 'react-router';
+import {useMatches} from 'react-router';
 import {isAppleDevice} from '@react-aria/utils';
 import isEqual from 'lodash/isEqual';
 
@@ -10,6 +10,7 @@ import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {updateEnvironments} from 'sentry/components/pageFilters/actions';
+import {usePageFilterNavigate} from 'sentry/components/pageFilters/usePageFilterNavigate';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
 import {t, tct} from 'sentry/locale';
@@ -63,7 +64,7 @@ export function EnvironmentPageFilter({
 }: EnvironmentPageFilterProps) {
   const matches = useMatches();
   const location = useLocation();
-  const navigate = useNavigate();
+  const navigate = usePageFilterNavigate();
   const organization = useOrganization();
 
   // Ref to break the circular dependency: options need toggleOption, but toggleOption

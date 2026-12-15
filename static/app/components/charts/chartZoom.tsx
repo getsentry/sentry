@@ -1,10 +1,5 @@
 import {Component} from 'react';
-import {
-  useLocation,
-  useNavigate,
-  type Location,
-  type NavigateFunction,
-} from 'react-router';
+import {useLocation, type Location} from 'react-router';
 import type {
   DataZoomComponentOption,
   ECharts,
@@ -16,6 +11,10 @@ import moment, {type MomentInput} from 'moment-timezone';
 import {parseAsString, useQueryStates, type SetValues, type Values} from 'nuqs';
 
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
+import {
+  usePageFilterNavigate,
+  type PageFilterNavigate,
+} from 'sentry/components/pageFilters/usePageFilterNavigate';
 import type {DateString} from 'sentry/types/core';
 import type {
   EChartChartReadyHandler,
@@ -66,7 +65,7 @@ export interface ZoomRenderProps extends Pick<Props, ZoomPropKeys> {
 type Props = {
   children: (props: ZoomRenderProps) => React.ReactNode;
   location: Location;
-  navigate: NavigateFunction;
+  navigate: PageFilterNavigate;
   pageDate: PageDate;
   setPageDate: SetValues<typeof pageDateParsers>;
   disabled?: boolean;
@@ -366,7 +365,7 @@ class ChartZoomInner extends Component<Props> {
 export function ChartZoom(
   props: Omit<Props, 'navigate' | 'location' | 'pageDate' | 'setPageDate'>
 ) {
-  const navigate = useNavigate();
+  const navigate = usePageFilterNavigate();
   const location = useLocation();
   const [pageDate, setPageDate] = useQueryStates(pageDateParsers, {history: 'push'});
   return (

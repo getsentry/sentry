@@ -56,6 +56,46 @@ describe('EnvironmentPageFilter', () => {
     expect(router.location.query).toEqual(expect.objectContaining({environment: 'prod'}));
   });
 
+  it('preserves project and date changes made before an environment selection is applied', async () => {
+    const pathname = '/organizations/org-slug/issues/';
+    const {router} = render(
+      <EnvironmentPageFilter
+        onChange={() => router.navigate(`${pathname}?project=2&statsPeriod=24h`)}
+      />,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname, query: {project: '1', statsPeriod: '7d'}},
+        },
+      }
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'All Envs'}));
+    await userEvent.click(screen.getByRole('row', {name: 'prod'}));
+
+    expect(router.location.query).toEqual({
+      environment: 'prod',
+      project: '2',
+      statsPeriod: '24h',
+    });
+  });
+
+  it('drops a delayed environment selection after leaving the page', async () => {
+    const pathname = '/organizations/org-slug/issues/';
+    const nextPathname = '/organizations/org-slug/releases/';
+    const {router} = render(
+      <EnvironmentPageFilter onChange={() => router.navigate(nextPathname)} />,
+      {organization, initialRouterConfig: {location: {pathname}}}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'All Envs'}));
+    await userEvent.click(screen.getByRole('row', {name: 'prod'}));
+    await act(tick);
+
+    expect(router.location).toMatchObject({pathname: nextPathname, search: ''});
+    expect(PageFiltersStore.getState().selection.environments).toEqual([]);
+  });
+
   it('handles multiple selection', async () => {
     const {router} = render(<EnvironmentPageFilter />, {
       organization,

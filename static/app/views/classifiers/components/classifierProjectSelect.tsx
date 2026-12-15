@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo} from 'react';
-import {useLocation, useNavigate} from 'react-router';
+import {useLocation} from 'react-router';
 
 import {ProjectAvatar} from '@sentry/scraps/avatar';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -9,6 +9,7 @@ import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {updateProjects} from 'sentry/components/pageFilters/actions';
 import {getAvailableEnvironments} from 'sentry/components/pageFilters/environment/getAvailableEnvironments';
 import {getPageFilterStorage} from 'sentry/components/pageFilters/persistence';
+import {usePageFilterNavigate} from 'sentry/components/pageFilters/usePageFilterNavigate';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
@@ -41,7 +42,7 @@ function findPreselectedProject(
 export function ClassifierProjectSelect({resetParams}: {resetParams?: string[]}) {
   const organization = useOrganization();
   const location = useLocation();
-  const navigate = useNavigate();
+  const navigate = usePageFilterNavigate();
   const {projects} = useProjects();
   const {selection, isReady} = usePageFilters();
 

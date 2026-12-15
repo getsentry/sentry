@@ -1,5 +1,5 @@
 import {Fragment, useCallback, useMemo, useRef, useState} from 'react';
-import {useNavigate, useMatches} from 'react-router';
+import {useMatches} from 'react-router';
 import {isAppleDevice} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
 import {IconAllProjects} from '@sentry/icons/allProjects';
@@ -20,6 +20,7 @@ import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {updateProjects} from 'sentry/components/pageFilters/actions';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {getAvailableEnvironments} from 'sentry/components/pageFilters/environment/getAvailableEnvironments';
+import {usePageFilterNavigate} from 'sentry/components/pageFilters/usePageFilterNavigate';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
 import {BookmarkStar} from 'sentry/components/projects/bookmarkStar';
@@ -72,7 +73,7 @@ export function ProjectPageFilter({
 }: ProjectPageFilterProps) {
   // External context/state
   const location = useLocation();
-  const navigate = useNavigate();
+  const navigate = usePageFilterNavigate();
   const matches = useMatches();
   const organization = useOrganization();
   // Project data s

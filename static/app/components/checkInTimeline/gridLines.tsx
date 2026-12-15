@@ -1,5 +1,5 @@
 import {useCallback} from 'react';
-import {useLocation, useNavigate} from 'react-router';
+import {useLocation} from 'react-router';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
@@ -9,6 +9,7 @@ import {DateTime, useDateTimeFormatter} from '@sentry/scraps/dateTime';
 import {Container} from '@sentry/scraps/layout';
 
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
+import {usePageFilterNavigate} from 'sentry/components/pageFilters/usePageFilterNavigate';
 
 import {useTimelineCursor, type CursorOffsets} from './timelineCursor';
 import {useTimelineZoom} from './timelineZoom';
@@ -230,7 +231,7 @@ export function GridLineOverlay({
   resetPaginationOnZoom,
 }: GridLineOverlayProps) {
   const location = useLocation();
-  const navigate = useNavigate();
+  const navigate = usePageFilterNavigate();
   const formatDateTime = useDateTimeFormatter();
   const {periodStart, timelineWidth, dateLabelOptions, rollupConfig, timezone} =
     timeWindowConfig;
