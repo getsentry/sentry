@@ -70,6 +70,7 @@ from sentry.service_accounts.models import (
     ServiceAccount,
     ServiceAccountProjectReplica,
     ServiceAccountReplica,
+    reserve_public_user_id,
 )
 from sentry.silo.base import SiloMode
 from sentry.snuba.models import QuerySubscription, SnubaQuery
@@ -1617,6 +1618,25 @@ class CollisionTests(ImportTestCase):
 
             with open(tmp_path, "rb") as tmp_file:
                 verify_models_in_output(expected_models, orjson.loads(tmp_file.read()))
+
+    def test_import_never_rewinds_the_user_id_sequence(self) -> None:
+        self.create_exhaustive_user(username="owner")
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = self.export_to_tmp_file_and_clear_database(tmp_dir)
+            self.create_exhaustive_user(username="owner")
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                # As a service account created after the newest user does.
+                reserved = reserve_public_user_id(router.db_for_write(User))
+
+            # Merging reuses the existing user, so no user is inserted.
+            with open(tmp_path, "rb") as tmp_file:
+                import_in_user_scope(
+                    tmp_file, flags=ImportFlags(merge_users=True), printer=NOOP_PRINTER
+                )
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            assert self.create_user().id > reserved
 
     @expect_models(COLLISION_TESTED, ProjectKey)
     def test_colliding_project_key(self, expected_models: list[type[Model]]) -> None:
