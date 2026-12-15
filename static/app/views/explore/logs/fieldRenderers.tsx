@@ -428,7 +428,7 @@ function TraceIDRenderer(props: LogFieldRendererProps) {
 /**
  * Links (opens) the span in the trace waterfall
  */
-function SpanIDRenderer(props: LogFieldRendererProps) {
+export function SpanIDRenderer(props: LogFieldRendererProps) {
   const spanId = props.item.value;
   const traceId = adjustLogTraceID(
     (props.extra.attributes?.[OurLogKnownFieldKey.TRACE_ID] as string) ?? ''

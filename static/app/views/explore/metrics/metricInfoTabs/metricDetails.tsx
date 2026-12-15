@@ -22,13 +22,15 @@ import {
   type TraceItemAttributeScalarValue,
   type TraceItemResponseAttribute,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {LogAttributesRendererMap} from 'sentry/views/explore/logs/fieldRenderers';
+import {
+  LogAttributesRendererMap,
+  SpanIDRenderer,
+} from 'sentry/views/explore/logs/fieldRenderers';
 import {
   getLogColors,
   LogAttributeTreeWrapper,
   LogDetailTableBodyCell,
 } from 'sentry/views/explore/logs/styles';
-import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
 import {SeverityLevel} from 'sentry/views/explore/logs/utils';
 import {HiddenTraceMetricDetailFields} from 'sentry/views/explore/metrics/constants';
 import {useMetricTraceDetail} from 'sentry/views/explore/metrics/hooks/useMetricTraceDetail';
@@ -43,10 +45,9 @@ import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeade
 
 import {DetailsContent, MetricsDetailsWrapper} from './metricInfoTabStyles';
 
-const MetricAttributesRendererMap = {
+const MetricAttributesRendererMap: typeof LogAttributesRendererMap = {
   ...LogAttributesRendererMap,
-  [TraceMetricKnownFieldKey.OLD_SPAN_ID]:
-    LogAttributesRendererMap[OurLogKnownFieldKey.SPAN_ID]!,
+  [TraceMetricKnownFieldKey.OLD_SPAN_ID]: props => <SpanIDRenderer {...props} />,
 };
 
 function MetricDetailsEmptyState({children}: {children: React.ReactNode}) {
