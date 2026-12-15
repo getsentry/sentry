@@ -19,6 +19,7 @@ import {t} from 'sentry/locale';
 import {AggregateKeyVisual, Parameters} from './aggregateKeyVisual';
 import {SearchQueryBuilderParametersCombobox} from './parametersCombobox';
 import {UnstyledButton} from './unstyledButton';
+import {useEditingMinWidth} from './useEditingMinWidth';
 import {useFilterButtonProps} from './useFilterButtonProps';
 
 type AggregateKeyProps = {
@@ -41,6 +42,7 @@ export function AggregateKey({
   const {disabled} = useSearchQueryBuilderConfig();
 
   const [isEditing, setIsEditing] = useState(false);
+  const editingWidth = useEditingMinWidth<HTMLButtonElement>();
 
   // Enters edit mode when focusOverride is set to this item
   useLayoutEffect(() => {
@@ -68,7 +70,11 @@ export function AggregateKey({
 
   if (isEditing) {
     return (
-      <KeyEditing ref={ref} {...mergeProps(focusWithinProps, filterButtonProps)}>
+      <KeyEditing
+        ref={ref}
+        style={{minWidth: editingWidth.minWidth}}
+        {...mergeProps(focusWithinProps, filterButtonProps)}
+      >
         <UnfocusedText>
           {fnName}
           {'('}
@@ -108,8 +114,10 @@ export function AggregateKey({
 
   return (
     <KeyButton
+      ref={editingWidth.ref}
       aria-label={t('Edit parameters for filter: %s', fnName)}
       onClick={() => {
+        editingWidth.capture();
         setIsEditing(true);
         onActiveChange(true);
       }}
