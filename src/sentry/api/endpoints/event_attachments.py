@@ -40,15 +40,7 @@ class EventAttachmentsPermission(ProjectPermission):
     """
 
     scope_map = {
-        "GET": [
-            "project:read",
-            "project:write",
-            "project:admin",
-            "org:read",
-            "org:write",
-            "org:admin",
-            "attachment:read",
-        ],
+        "GET": ["project:read", "project:write", "project:admin", "attachment:read"],
     }
 
 
