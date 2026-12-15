@@ -28,9 +28,6 @@ from sentry.integrations.services.repository.model import RpcRepository
 from sentry.integrations.services.repository.service import repository_service
 from sentry.integrations.source_code_management.repository_reconciliation import RepositoryConfig
 from sentry.integrations.types import IntegrationProviderSlug
-from sentry.locks import locks
-from sentry.models.apitoken import generate_token
-from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organization import Organization
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
@@ -90,24 +87,6 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
             config["external_id"] = installation.get_repo_external_id(repo)
             config["name"] = repo["full_name"]
         return config
-
-    def get_webhook_secret(self, organization: Organization) -> str:
-        # TODO(LB): Revisit whether Integrations V3 should be using OrganizationOption for storage
-        lock = locks.get(
-            f"bitbucket:webhook-secret:{organization.id}",
-            duration=60,
-            name="bitbucket_webhook_secret",
-        )
-        with lock.acquire():
-            secret: str | None = OrganizationOption.objects.get_value(
-                organization=organization, key="bitbucket:webhook_secret"
-            )
-            if secret is None:
-                secret = generate_token()
-                OrganizationOption.objects.set_value(
-                    organization=organization, key="bitbucket:webhook_secret", value=secret
-                )
-        return secret
 
     def build_repository_config(
         self, organization: RpcOrganization, data: Mapping[str, Any]
