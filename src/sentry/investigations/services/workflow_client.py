@@ -55,10 +55,15 @@ class WorkflowRunStart(TypedDict):
     maxAttempts: NotRequired[int]
 
 
-def start_workflow_run(data: WorkflowRunStart) -> Response:
-    """Start a workflow run with the viewer's monitoring connections and organization context."""
+def start_workflow_run(
+    data: WorkflowRunStart, *, user_org_context_kwargs: dict[str, Any] | None = None
+) -> Response:
+    """Start a workflow run with the viewer's monitoring connections and organization context.
+
+    `user_org_context_kwargs` are passed to `collect_user_org_context`, overriding the defaults.
+    """
     providers = viewer_monitoring_providers()
-    user_org_context = viewer_user_org_context()
+    user_org_context = viewer_user_org_context(user_org_context_kwargs)
     return forward_workflow_request(
         "POST",
         "/runs",
@@ -76,7 +81,7 @@ def viewer_monitoring_providers() -> list[dict[str, Any]]:
     return monitoring_providers(organization, actor=viewer.actor.id, skip_rpc_errors=True)
 
 
-def viewer_user_org_context() -> UserOrgContext:
+def viewer_user_org_context(kwargs: dict[str, Any] | None = None) -> UserOrgContext:
     """The viewer's organization, and the user when a person started the run."""
     viewer = get_viewer_context()
     if viewer is None or viewer.organization_id is None:
@@ -84,4 +89,6 @@ def viewer_user_org_context() -> UserOrgContext:
     organization = Organization.objects.get_from_cache(id=viewer.organization_id)
     user_id = get_acting_user_id(viewer)
     user = user_service.get_user(user_id=user_id) if user_id is not None else None
-    return collect_user_org_context(user, organization, include_projects_and_teams=False)
+    return collect_user_org_context(
+        user, organization, **{"include_projects_and_teams": False, **(kwargs or {})}
+    )
