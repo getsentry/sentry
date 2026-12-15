@@ -80,7 +80,7 @@ class OrganizationSeerAgentDetailsEndpointTest(OrganizationSeerAgentConversation
 class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConversationsTestBase):
     endpoint = "sentry-api-0-organization-seer-agent-conversations"
 
-    @patch.dict(agent_registry.AGENT_PERMISSIONS)
+    @patch.dict(agent_registry.AGENT_ACCESS_RULES)
     @patch(REQUEST_PATH)
     def test_registration_defaults_to_base_access(self, mock_request: MagicMock) -> None:
         agent_registry.register_agent("example")

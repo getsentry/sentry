@@ -12,7 +12,7 @@ from sentry.seer.seer_setup import has_seer_access_with_detail
 
 
 @dataclass(frozen=True)
-class BaseAgentPermission:
+class AgentAccessRules:
     request: Request
     organization: Organization
     create_feature: ClassVar[str | None] = None
@@ -30,15 +30,10 @@ class BaseAgentPermission:
             self.create_feature, self.organization, actor=self.request.user
         ):
             raise NotFound
-        return self._authorize_body(endpoint, body)
-
-    def _authorize_body(
-        self, endpoint: OrganizationEndpoint, body: dict[str, Any]
-    ) -> dict[str, Any]:
         return body
 
 
-class ChatPermission(BaseAgentPermission):
+class ChatAccessRules(AgentAccessRules):
     create_feature = "organizations:use-harness-v2-for-ask-seer"
 
     def check_access(self) -> None:
@@ -47,12 +42,13 @@ class ChatPermission(BaseAgentPermission):
             raise PermissionDenied(detail)
 
 
-class AssistedQueryPermission(BaseAgentPermission):
+class AssistedQueryAccessRules(AgentAccessRules):
     create_feature = "organizations:use-harness-v2-for-assisted-query"
 
-    def _authorize_body(
+    def authorize_create(
         self, endpoint: OrganizationEndpoint, body: dict[str, Any]
     ) -> dict[str, Any]:
+        body = super().authorize_create(endpoint, body)
         parameters = body.get("parameters")
         if not isinstance(parameters, dict):
             raise ValidationError("Expected Assisted Query parameters.")
