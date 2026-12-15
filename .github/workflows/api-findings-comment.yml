@@ -19,6 +19,8 @@ permissions: {}
 
 jobs:
   comment:
+    # the comment script finds this job by name, keep in sync with commentJobName in
+    # .github/workflows/scripts/new-api-findings-comment.ts
     name: Comment ${{ inputs.tool }} API findings (report-only)
     # a fork PR's token is read-only, so it can't comment
     if: github.event.pull_request.head.repo.full_name == github.repository
@@ -32,6 +34,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write # used to comment the API findings
+      checks: read # used to tell a tool that found nothing apart from one still running
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
