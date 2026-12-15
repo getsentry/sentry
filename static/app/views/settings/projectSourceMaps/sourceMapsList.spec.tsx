@@ -333,6 +333,11 @@ describe('ProjectSourceMaps', () => {
       const download = await screen.findByRole('button', {name: 'Download Source Map'});
       expect(download).toHaveAttribute('aria-disabled', 'true');
       expect(download).not.toHaveAttribute('href');
+
+      await userEvent.hover(download);
+      expect(
+        await screen.findByText(/Source maps can only be downloaded by users with/)
+      ).toBeInTheDocument();
     });
 
     it("lets a project's own Debug Files Access role allow the download", async () => {

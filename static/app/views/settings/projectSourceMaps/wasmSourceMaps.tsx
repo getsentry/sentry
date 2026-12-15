@@ -6,7 +6,6 @@ import {Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {useRole} from 'sentry/components/acl/useRole';
 import {FileSize} from 'sentry/components/fileSize';
@@ -14,6 +13,7 @@ import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {DebugFile} from 'sentry/types/debugFiles';
 import type {DetailedProject, Project} from 'sentry/types/project';
+import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -38,22 +38,20 @@ const COLUMNS: TableColumnConfig[] = [
  */
 export function useWasmSourceMaps(project: Project) {
   const organization = useOrganization();
-  const {data, isPending} = useQuery(
-    apiOptions.as<DebugFile[]>()(
+  return useQuery({
+    ...apiOptions.as<DebugFile[]>()(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/files/dsyms/',
       {
         path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
         query: {file_formats: WASM_SOURCE_MAP_FORMAT},
         staleTime: 0,
       }
-    )
-  );
-
-  // A server that doesn't know the format yet ignores the filter and returns
-  // every debug file, so only keep the source maps.
-  const sourceMaps =
-    data?.filter(file => file.symbolType === WASM_SOURCE_MAP_FORMAT) ?? [];
-  return {sourceMaps, isPending};
+    ),
+    // A server that doesn't know the format yet ignores the filter and returns
+    // every debug file, so only keep the source maps.
+    select: ({json}: ApiResponse<DebugFile[]>) =>
+      json.filter(file => file.symbolType === WASM_SOURCE_MAP_FORMAT),
+  });
 }
 
 interface Props {
@@ -119,29 +117,28 @@ export function WasmSourceMaps({project, sourceMaps}: Props) {
               <FileSize bytes={sourceMap.size} />
             </Table.RowCell>
             <Table.RowCell justify="end">
-              <Tooltip
-                title={tct(
-                  'Source maps can only be downloaded by users with organization [role] role[orHigher]. This can be changed in [settingsLink:Debug Files Access] settings.',
-                  {
-                    role: roleRequired,
-                    orHigher: roleRequired === 'owner' ? '' : ` ${t('or higher')}`,
-                    settingsLink: (
-                      <Link to={`/settings/${organization.slug}/#debugFilesRole`} />
-                    ),
-                  }
+              <LinkButton
+                size="sm"
+                icon={<IconDownload size="sm" />}
+                disabled={!hasRole}
+                href={resolveHostname(
+                  `/api/0/projects/${organization.slug}/${project.slug}/files/dsyms/?id=${encodeURIComponent(sourceMap.id)}`
                 )}
-                disabled={hasRole}
-              >
-                <LinkButton
-                  size="sm"
-                  icon={<IconDownload size="sm" />}
-                  disabled={!hasRole}
-                  href={resolveHostname(
-                    `/api/0/projects/${organization.slug}/${project.slug}/files/dsyms/?id=${encodeURIComponent(sourceMap.id)}`
-                  )}
-                  aria-label={t('Download Source Map')}
-                />
-              </Tooltip>
+                aria-label={t('Download Source Map')}
+                tooltipProps={{
+                  title: tct(
+                    'Source maps can only be downloaded by users with organization [role] role[orHigher]. This can be changed in [settingsLink:Debug Files Access] settings.',
+                    {
+                      role: roleRequired,
+                      orHigher: roleRequired === 'owner' ? '' : ` ${t('or higher')}`,
+                      settingsLink: (
+                        <Link to={`/settings/${organization.slug}/#debugFilesRole`} />
+                      ),
+                    }
+                  ),
+                  disabled: hasRole,
+                }}
+              />
             </Table.RowCell>
           </Table.Row>
         ))}
