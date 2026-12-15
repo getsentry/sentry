@@ -67,94 +67,60 @@ describe('AssigneeSelector', () => {
     );
   });
 
-  it('shows the unassigned tooltip as the trigger description on keyboard focus', async () => {
-    render(
-      <AssigneeSelector
-        group={GroupFixture({assignedTo: null})}
-        memberList={[]}
-        assigneeLoading={false}
-        handleAssigneeChange={jest.fn()}
-      />
-    );
+  describe('trigger tooltip', () => {
+    const frodo = UserFixture({id: '91', name: 'Frodo'});
+    const frodoActor = {id: frodo.id, name: frodo.name, type: 'user' as const};
 
-    await userEvent.tab();
-
-    const trigger = screen.getByRole('button', {name: 'Modify issue assignee'});
-    expect(trigger).toHaveFocus();
-    expect(await screen.findByText('Unassigned')).toBeInTheDocument();
-    expect(trigger).toHaveAccessibleDescription(/^Unassigned/);
-  });
-
-  it('shows the assigned tooltip as the trigger description on keyboard focus', async () => {
-    const assignedUser = UserFixture({id: '91', name: 'Frodo'});
-
-    render(
-      <AssigneeSelector
-        group={GroupFixture({
-          assignedTo: {id: assignedUser.id, name: assignedUser.name, type: 'user'},
-        })}
-        memberList={[assignedUser]}
-        assigneeLoading={false}
-        handleAssigneeChange={jest.fn()}
-      />
-    );
-
-    await userEvent.tab();
-
-    const trigger = screen.getByRole('button', {name: 'Modify issue assignee'});
-    expect(trigger).toHaveFocus();
-    expect(await screen.findByText('Assigned to Frodo')).toBeInTheDocument();
-    expect(trigger).toHaveAccessibleDescription('Assigned to Frodo');
-  });
-
-  it('opens the assignee menu from the keyboard', async () => {
-    render(
-      <AssigneeSelector
-        group={GroupFixture({assignedTo: null})}
-        memberList={[]}
-        assigneeLoading={false}
-        handleAssigneeChange={jest.fn()}
-      />
-    );
-
-    await userEvent.tab();
-    await userEvent.keyboard('{Enter}');
-
-    expect(screen.getByRole('button', {name: 'Modify issue assignee'})).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
-  });
-
-  describe('assigned tooltip', () => {
-    const assignedUser = UserFixture({id: '91', name: 'Frodo'});
-
-    function renderAssigned(
-      props: Partial<React.ComponentProps<typeof AssigneeSelector>> = {}
-    ) {
+    function renderSelector({
+      assignedTo = null,
+      ...props
+    }: Partial<React.ComponentProps<typeof AssigneeSelector>> & {
+      assignedTo?: typeof frodoActor | null;
+    } = {}) {
       render(
         <AssigneeSelector
-          group={GroupFixture({
-            assignedTo: {id: assignedUser.id, name: assignedUser.name, type: 'user'},
-          })}
-          memberList={[assignedUser]}
+          group={GroupFixture({assignedTo})}
+          memberList={assignedTo ? [frodo] : []}
           assigneeLoading={false}
           handleAssigneeChange={jest.fn()}
           {...props}
         />
       );
+
+      return screen.getByRole('button', {name: 'Modify issue assignee'});
     }
 
-    it('shows the assignee when the name is hidden', async () => {
-      renderAssigned();
+    it('describes the trigger as unassigned on keyboard focus', async () => {
+      const trigger = renderSelector();
 
-      await userEvent.hover(screen.getByRole('button', {name: 'Modify issue assignee'}));
+      await userEvent.tab();
 
+      expect(trigger).toHaveFocus();
+      expect(await screen.findByText('Unassigned')).toBeInTheDocument();
+      expect(trigger).toHaveAccessibleDescription(/^Unassigned/);
+    });
+
+    it('describes the trigger with the assignee on keyboard focus', async () => {
+      const trigger = renderSelector({assignedTo: frodoActor});
+
+      await userEvent.tab();
+
+      expect(trigger).toHaveFocus();
       expect(await screen.findByText('Assigned to Frodo')).toBeInTheDocument();
+      expect(trigger).toHaveAccessibleDescription('Assigned to Frodo');
+    });
+
+    it('opens the assignee menu from the keyboard', async () => {
+      const trigger = renderSelector();
+
+      await userEvent.tab();
+      await userEvent.keyboard('{Enter}');
+
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
     });
 
     it('shows the assignee when the name is visible', async () => {
-      renderAssigned({showLabel: true});
+      renderSelector({assignedTo: frodoActor, showLabel: true});
 
       await userEvent.hover(screen.getByText('Frodo'));
 
@@ -162,26 +128,35 @@ describe('AssigneeSelector', () => {
     });
 
     it('shows the assignment reason', async () => {
-      renderAssigned({assignmentDetails: {source: 'ownershipRule'}});
+      const trigger = renderSelector({
+        assignedTo: frodoActor,
+        assignmentDetails: {source: 'ownershipRule'},
+      });
 
-      await userEvent.hover(screen.getByRole('button', {name: 'Modify issue assignee'}));
+      await userEvent.hover(trigger);
 
       expect(await screen.findByText('Matching Issue Owners Rule')).toBeInTheDocument();
       expect(screen.getByText('Assigned to Frodo')).toBeInTheDocument();
     });
 
     it('shows when the assignee assigned themselves', async () => {
-      renderAssigned({assignmentDetails: {actorLabel: 'Frodo', isSelfAssigned: true}});
+      const trigger = renderSelector({
+        assignedTo: frodoActor,
+        assignmentDetails: {actorLabel: 'Frodo', isSelfAssigned: true},
+      });
 
-      await userEvent.hover(screen.getByRole('button', {name: 'Modify issue assignee'}));
+      await userEvent.hover(trigger);
 
       expect(await screen.findByText('Self-assigned')).toBeInTheDocument();
     });
 
     it('shows who assigned the assignee', async () => {
-      renderAssigned({assignmentDetails: {actorLabel: 'Sam'}});
+      const trigger = renderSelector({
+        assignedTo: frodoActor,
+        assignmentDetails: {actorLabel: 'Sam'},
+      });
 
-      await userEvent.hover(screen.getByRole('button', {name: 'Modify issue assignee'}));
+      await userEvent.hover(trigger);
       const tooltipLine = await screen.findByText('By Sam');
 
       expect(tooltipLine.closest('[data-tooltip="true"]')?.textContent).toBe(

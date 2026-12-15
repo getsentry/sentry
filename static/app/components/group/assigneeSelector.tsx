@@ -3,18 +3,18 @@ import {useQuery} from '@tanstack/react-query';
 
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
-import {
-  AssignedTooltip,
-  AssigneeBadge,
-  UnassignedTooltip,
-  type AssignmentDetails,
-} from 'sentry/components/assigneeBadge';
+import {AssigneeBadge} from 'sentry/components/assigneeBadge';
 import {
   AssigneeSelectorDropdown,
   type AssignableEntity,
   type AssigneeGroup,
   type SuggestedAssignee,
 } from 'sentry/components/assigneeSelectorDropdown';
+import {
+  ASSIGNEE_TOOLTIP_MAX_WIDTH,
+  AssigneeTooltip,
+  type AssignmentDetails,
+} from 'sentry/components/assigneeTooltip';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
@@ -132,15 +132,13 @@ export function AssigneeSelector({
                 aria-label={t('Modify issue assignee')}
                 size="zero"
                 tooltipProps={{
-                  title: assigneeLoading ? undefined : group.assignedTo ? (
-                    <AssignedTooltip
+                  title: assigneeLoading ? undefined : (
+                    <AssigneeTooltip
                       assignedTo={group.assignedTo}
                       assignmentDetails={currentAssignmentDetails}
                     />
-                  ) : (
-                    <UnassignedTooltip />
                   ),
-                  maxWidth: group.assignedTo ? ASSIGNED_TOOLTIP_MAX_WIDTH : undefined,
+                  maxWidth: ASSIGNEE_TOOLTIP_MAX_WIDTH,
                 }}
               >
                 <AssigneeBadge
@@ -157,8 +155,6 @@ export function AssigneeSelector({
     />
   );
 }
-
-const ASSIGNED_TOOLTIP_MAX_WIDTH = 300;
 
 const StyledTrigger = styled(OverlayTrigger.Button)`
   font-weight: ${p => p.theme.font.weight.sans.regular};

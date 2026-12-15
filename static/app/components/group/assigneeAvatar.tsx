@@ -1,7 +1,10 @@
 import {ActorAvatar} from '@sentry/scraps/avatar';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {AssignedTooltip, UnassignedTooltip} from 'sentry/components/assigneeBadge';
+import {
+  ASSIGNEE_TOOLTIP_MAX_WIDTH,
+  AssigneeTooltip,
+} from 'sentry/components/assigneeTooltip';
 import {Placeholder} from 'sentry/components/placeholder';
 import type {Actor} from 'sentry/types/core';
 
@@ -13,27 +16,27 @@ const AVATAR_SIZE = 24;
  * than a work surface, such as Seer's issue embeds.
  */
 export function AssigneeAvatar({assignedTo}: {assignedTo: Actor | null}) {
-  if (!assignedTo) {
-    return (
-      <Tooltip title={<UnassignedTooltip />} skipWrapper>
+  return (
+    <Tooltip
+      title={<AssigneeTooltip assignedTo={assignedTo} />}
+      maxWidth={ASSIGNEE_TOOLTIP_MAX_WIDTH}
+      skipWrapper
+    >
+      {assignedTo ? (
+        <ActorAvatar
+          actor={assignedTo}
+          size={AVATAR_SIZE}
+          hasTooltip={false}
+          data-test-id="assigned-avatar"
+        />
+      ) : (
         <Placeholder
           shape="circle"
           testId="unassigned-avatar"
           width={`${AVATAR_SIZE}px`}
           height={`${AVATAR_SIZE}px`}
         />
-      </Tooltip>
-    );
-  }
-
-  return (
-    <Tooltip title={<AssignedTooltip assignedTo={assignedTo} />} skipWrapper>
-      <ActorAvatar
-        actor={assignedTo}
-        size={AVATAR_SIZE}
-        hasTooltip={false}
-        data-test-id="assigned-avatar"
-      />
+      )}
     </Tooltip>
   );
 }

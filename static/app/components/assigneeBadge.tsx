@@ -5,30 +5,14 @@ import {IconChevron} from '@sentry/icons/chevron';
 
 import {ActorAvatar, UserAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
-import {Stack} from '@sentry/scraps/layout';
-import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
-import {t, tct} from 'sentry/locale';
 import type {Actor} from 'sentry/types/core';
 import type {User} from 'sentry/types/user';
 
+import {getActorLabel} from './assigneeTooltip';
 import {LoadingIndicator} from './loadingIndicator';
 import {Placeholder} from './placeholder';
-
-type AssignmentSource =
-  | 'codeowners'
-  | 'ownershipRule'
-  | 'projectOwnership'
-  | 'seerSuggested'
-  | 'suspectCommit'
-  | 'suspectCommitter';
-
-export type AssignmentDetails = {
-  actorLabel?: string;
-  isSelfAssigned?: boolean;
-  source?: AssignmentSource;
-};
 
 type AssigneeBadgeProps = {
   assignedTo?: Actor | undefined;
@@ -78,27 +62,6 @@ export function AssigneeBadge({
       variant="muted"
     />
   );
-}
-
-function getActorLabel(actor: Actor) {
-  return `${actor.type === 'team' ? '#' : ''}${actor.name}`;
-}
-
-function getAssignmentSourceLabel(source: AssignmentDetails['source']) {
-  switch (source) {
-    case 'codeowners':
-      return t('Matching Codeowners Rule');
-    case 'ownershipRule':
-    case 'projectOwnership':
-      return t('Matching Issue Owners Rule');
-    case 'suspectCommit':
-    case 'suspectCommitter':
-      return t('Based on commit data');
-    case 'seerSuggested':
-      return t('Seer Suggestion');
-    default:
-      return null;
-  }
 }
 
 function LoadingIcon({
@@ -159,45 +122,6 @@ function AssignedIcon({
   );
 }
 
-export function AssignedTooltip({
-  assignedTo,
-  assignmentDetails,
-}: {
-  assignedTo: Actor;
-  assignmentDetails?: AssignmentDetails;
-}) {
-  const assignedToLabel = getActorLabel(assignedTo);
-  const sourceLabel = getAssignmentSourceLabel(assignmentDetails?.source);
-
-  if (assignmentDetails?.actorLabel || sourceLabel) {
-    return (
-      <Stack gap="xs">
-        <Text as="div" align="left" wrap="nowrap">
-          {tct('Assigned to [name]', {name: assignedToLabel})}
-        </Text>
-        {assignmentDetails?.actorLabel && (
-          <Text as="div" align="left" variant="muted" wrap="nowrap">
-            {assignmentDetails.isSelfAssigned
-              ? t('Self-assigned')
-              : tct('By [actor]', {actor: assignmentDetails.actorLabel})}
-          </Text>
-        )}
-        {sourceLabel && (
-          <Text as="div" align="left" variant="muted">
-            {sourceLabel}
-          </Text>
-        )}
-      </Stack>
-    );
-  }
-
-  return (
-    <Text as="div" align="center" wrap="nowrap">
-      {tct('Assigned to [name]', {name: assignedToLabel})}
-    </Text>
-  );
-}
-
 function UnassignedIcon({
   showLabel,
   chevronDirection,
@@ -216,23 +140,6 @@ function UnassignedIcon({
       {showLabel && <Fragment>Unassigned</Fragment>}
       <IconChevron variant="muted" direction={chevronDirection} size="xs" />
     </Fragment>
-  );
-}
-
-export function UnassignedTooltip() {
-  return (
-    <Stack gap="xs">
-      <Text as="div" align="left">
-        {t('Unassigned')}
-      </Text>
-      <Text as="div" align="left" variant="muted">
-        {tct('You can auto-assign issues by adding [issueOwners:Issue Owner rules].', {
-          issueOwners: (
-            <TooltipSubExternalLink href="https://docs.sentry.io/product/error-monitoring/issue-owners/" />
-          ),
-        })}
-      </Text>
-    </Stack>
   );
 }
 
@@ -256,13 +163,4 @@ const StyledTag = styled(Tag)`
 const UnassignedTag = styled(StyledTag)`
   border: 1px dashed ${p => p.theme.tokens.border.primary};
   background-color: transparent;
-`;
-
-const TooltipSubExternalLink = styled(ExternalLink)`
-  color: ${p => p.theme.tokens.content.secondary};
-  text-decoration: underline;
-
-  :hover {
-    color: ${p => p.theme.tokens.content.secondary};
-  }
 `;
