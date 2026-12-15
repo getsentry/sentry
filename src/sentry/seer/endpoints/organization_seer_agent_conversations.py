@@ -67,7 +67,7 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         }
     )
 
-    def check_access(
+    def get_access_rules(
         self, request: Request, organization: Organization, agent: str
     ) -> BaseAgentAccessRules:
         rules_class = AGENT_ACCESS_RULES.get(agent)
@@ -75,9 +75,7 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
             "organizations:enable-harness-v2", organization, actor=request.user
         ):
             raise NotFound
-        access_rules = rules_class(request, organization)
-        access_rules.check_access()
-        return access_rules
+        return rules_class(request, organization)
 
     def proxy(
         self,
@@ -89,7 +87,8 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         *,
         suffix: Literal["messages", "cancel"] | None = None,
     ) -> Response:
-        access_rules = self.check_access(request, organization, agent)
+        access_rules = self.get_access_rules(request, organization, agent)
+        access_rules.check_access()
         if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
             raise NotFound
 
@@ -167,7 +166,7 @@ class OrganizationSeerAgentDetailsEndpoint(OrganizationSeerAgentConversationEndp
     }
 
     def get(self, request: Request, organization: Organization, agent: str) -> Response:
-        self.check_access(request, organization, agent)
+        self.get_access_rules(request, organization, agent).check_access()
         return self.forward(
             agent,
             lambda: make_agent_details_request(
