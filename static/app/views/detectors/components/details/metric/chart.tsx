@@ -164,6 +164,12 @@ export function useMetricQueryChart({
     () => shiftSeriesToBucketEnd(series, snubaQuery.timeWindow),
     [series, snubaQuery.timeWindow]
   );
+
+  const chartComparisonSeries = useMemo(
+    () => shiftSeriesToBucketEnd(comparisonSeries, snubaQuery.timeWindow),
+    [comparisonSeries, snubaQuery.timeWindow]
+  );
+
   const metricTimestamps = useMetricTimestamps(series);
 
   const {maxValue: thresholdMaxValue, additionalSeries: thresholdAdditionalSeries} =
@@ -171,7 +177,7 @@ export function useMetricQueryChart({
       aggregate,
       conditions: detector?.conditionGroup?.conditions,
       detectionType,
-      comparisonSeries,
+      comparisonSeries: chartComparisonSeries,
     });
 
   const {anomalyThresholdSeries} = useMetricDetectorAnomalyThresholds({

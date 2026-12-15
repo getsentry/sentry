@@ -171,4 +171,61 @@ describe('useMetricDetectorChart', () => {
       });
     });
   });
+
+  it('plots percent change thresholds at the same timestamps as the metric line', async () => {
+    const percentDetector = MetricDetectorFixture({
+      config: {detectionType: 'percent', comparisonDelta: 3600},
+      conditionGroup: {
+        id: '1',
+        logicType: DataConditionGroupLogicType.ANY,
+        conditions: [
+          {
+            id: '1',
+            type: DataConditionType.GREATER,
+            comparison: 110,
+            conditionResult: DetectorPriorityLevel.HIGH,
+          },
+        ],
+      },
+    });
+
+    const intervalSeconds = percentDetector.dataSources[0].queryObj.snubaQuery.timeWindow;
+
+    const lastBucketStartSeconds = Date.parse('2026-09-22T17:30:00Z') / 1000;
+
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: EventsStatsFixture({
+        data: [
+          [lastBucketStartSeconds - intervalSeconds, [{count: 10, comparisonCount: 8}]],
+          [lastBucketStartSeconds, [{count: 20, comparisonCount: 16}]],
+        ],
+      }),
+    });
+
+    const {result} = renderHookWithProviders(() =>
+      useMetricDetectorChart({detector: percentDetector, openPeriods: []})
+    );
+
+    await waitFor(() => {
+      expect(result.current.chartProps).not.toBeNull();
+    });
+
+    const metricLineTimestamps = result.current.chartProps?.series[0]?.data.map(
+      point => point.name
+    );
+
+    const thresholdLine = result.current.chartProps?.additionalSeries?.find(
+      series => series.name === '10% Higher Threshold'
+    );
+
+    expect(metricLineTimestamps).toHaveLength(2);
+
+    expect(thresholdLine).toMatchObject({
+      data: [
+        [metricLineTimestamps?.[0], expect.closeTo(8.8)],
+        [metricLineTimestamps?.[1], expect.closeTo(17.6)],
+      ],
+    });
+  });
 });
