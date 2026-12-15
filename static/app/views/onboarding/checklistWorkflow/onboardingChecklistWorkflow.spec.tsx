@@ -353,13 +353,20 @@ describe('OnboardingChecklistWorkflow', () => {
     await userEvent.click(
       await screen.findByRole('button', {name: 'Continue without code'})
     );
+    const frameworkStep = currentStep('Choose a framework');
     expect(
-      within(currentStep('Choose a framework')).getByText(
-        'No repo picked, so nothing was scanned.'
-      )
+      within(frameworkStep).getByRole('heading', {name: 'What’s your app built with?'})
     ).toBeInTheDocument();
     expect(screen.getByText('Skipped')).toBeInTheDocument();
 
+    await userEvent.type(
+      within(frameworkStep).getByRole('combobox', {name: 'Framework'}),
+      'React'
+    );
+    await userEvent.click(await screen.findByRole('option', {name: 'React'}));
+    expect(currentStep('Choose products')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Back'}));
     await userEvent.click(screen.getByRole('button', {name: 'Back'}));
     expect(currentStep('Connect code')).toBeInTheDocument();
   });

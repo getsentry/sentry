@@ -1,15 +1,22 @@
 import {Fragment} from 'react';
+import {IconSearch} from '@sentry/icons/search';
 
 import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Select} from '@sentry/scraps/select';
 import {StatusIndicator} from '@sentry/scraps/statusIndicator';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
+import {
+  platformOptionGroups,
+  type platformOptions,
+} from 'sentry/components/onboarding/scm/scmPlatformHelpers';
 import {Placeholder} from 'sentry/components/placeholder';
 import {platforms} from 'sentry/data/platforms';
 import {t} from 'sentry/locale';
+import type {PlatformKey} from 'sentry/types/platform';
 import {useChecklistSelections} from 'sentry/views/onboarding/checklistWorkflow/checklistContext';
 import {useChecklistData} from 'sentry/views/onboarding/checklistWorkflow/checklistDataContext';
 import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
@@ -22,6 +29,31 @@ export function FrameworkStep() {
   const {scm, detectedPlatforms} = useChecklistData();
   const {selections, selectPlatform} = useChecklistSelections();
   const selectedFramework = FRAMEWORKS.find(p => p.id === selections.platform);
+
+  // With no repo there is nothing to detect, so the picker is the whole step.
+  if (scm.selectedScan.status === 'none') {
+    return (
+      <ChecklistStep
+        title={t('Choose a framework')}
+        description={t('Pick the framework your app uses.')}
+      >
+        <Stack gap="md">
+          <Heading as="h2" size="lg">
+            {t('What’s your app built with?')}
+          </Heading>
+          <Select<PlatformKey, PlatformOption>
+            aria-label={t('Framework')}
+            placeholder={t('Search')}
+            options={platformOptionGroups}
+            value={selections.platform}
+            onChange={option => selectPlatform(option.value)}
+            searchable
+            leadingItems={<IconSearch size="sm" variant="muted" aria-hidden />}
+          />
+        </Stack>
+      </ChecklistStep>
+    );
+  }
 
   return (
     <ChecklistStep
@@ -98,10 +130,10 @@ function DetectingFrameworks({repoIdentifier}: {repoIdentifier: string}) {
   );
 }
 
+type PlatformOption = (typeof platformOptions)[number];
+
 function RepoScanStatus({scan}: {scan: SelectedRepoScan}) {
   switch (scan.status) {
-    case 'none':
-      return <Text variant="muted">{t('No repo picked, so nothing was scanned.')}</Text>;
     case 'unsupported-provider':
       return (
         <Text>
