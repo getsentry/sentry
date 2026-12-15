@@ -15,7 +15,7 @@ What to do next:
 
 2. Remove the exposed {{ count|pluralize:"token,tokens" }} from wherever {{ count|pluralize:"it was,they were" }} published, and rotate or revoke any other secrets stored in the same place.
 
-3. Generate a new SCIM token and enter it in your identity provider. Then confirm that provisioning works again. Find changes made in your identity provider while it wasn't working, and make sure they reached Sentry, especially people whose access should have been removed. Remove anyone in Sentry who should no longer have access.
+3. Create a new token for the SCIM integration and enter it in your identity provider. Then confirm that provisioning works again. Find changes made in your identity provider while it wasn't working, and make sure they reached Sentry, especially people whose access should have been removed. Remove anyone in Sentry who should no longer have access.
 {% if manage_url %}   Settings > {{ manage_label }}: {{ manage_url }}
 {% endif %}{% if security_email %}
 Questions? Contact {{ security_email }}. Never include a token in your message.

@@ -21,7 +21,7 @@ SHA-256:   {{ token.sha256 }}</pre>
     <ol>
         <li><p><strong>Check for unauthorized use.</strong> A SCIM token can add, change and remove members and teams. Look for membership and team changes you don't recognize in your organization's <a href="{{ audit_log_url }}">audit log</a> (Settings &gt; Audit Log). The audit log records changes, not every request.</p></li>
         <li><p><strong>Remove the exposed {{ count|pluralize:"token,tokens" }}</strong> from wherever {{ count|pluralize:"it was,they were" }} published, and rotate or revoke any other secrets stored in the same place.</p></li>
-        <li><p><strong>Generate a new SCIM token and enter it in your identity provider.</strong> Then confirm that provisioning works again. Find changes made in your identity provider while it wasn't working, and make sure they reached Sentry, especially people whose access should have been removed. Remove anyone in Sentry who should no longer have access.
+        <li><p><strong>Create a new token for the SCIM integration and enter it in your identity provider.</strong> Then confirm that provisioning works again. Find changes made in your identity provider while it wasn't working, and make sure they reached Sentry, especially people whose access should have been removed. Remove anyone in Sentry who should no longer have access.
         {% if manage_url %}<br>Settings &gt; <a href="{{ manage_url }}">{{ manage_label }}</a>{% endif %}</p></li>
     </ol>
     {% if security_email %}<p>Questions? Contact <a href="mailto:{{ security_email }}">{{ security_email }}</a>. Never include a token in your message.</p>{% endif %}

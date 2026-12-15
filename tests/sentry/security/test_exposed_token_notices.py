@@ -471,7 +471,7 @@ class AppTokenNoticesTest(TestCase):
         self.assert_html_rendered(message, "Deploy Bot", hash_token(token.token))
 
     def test_scim_notice_uses_scim_copy(self) -> None:
-        _, token = self.create_internal_token(name="Okta SCIM", provider="okta_scim")
+        app, token = self.create_internal_token(name="Okta SCIM", provider="okta_scim")
         self.revoke(token.token)
 
         assert self.send() == NoticeSummary(sent=1)
@@ -481,10 +481,11 @@ class AppTokenNoticesTest(TestCase):
         assert message.subject.endswith("Sentry revoked an exposed SCIM token for Acme & Sons")
         assert "Sentry revoked the SCIM token for your organization Acme & Sons" in message.body
         assert f"- SCIM Token, ending in {token.token_last_characters}" in message.body
+        assert "3. Create a new token for the SCIM integration" in message.body
         assert (
-            f"   Settings > Auth: http://testserver/settings/{self.organization.slug}/auth/"
-            in message.body
-        )
+            "   Settings > Custom Integrations > Okta SCIM: "
+            f"http://testserver/settings/{self.organization.slug}/developer-settings/{app.slug}/"
+        ) in message.body
         self.assert_html_rendered(message, "Exposed SCIM token revoked")
 
     def test_public_integration_notice_goes_only_to_the_vendors_owners(self) -> None:

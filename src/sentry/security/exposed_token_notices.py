@@ -75,7 +75,7 @@ KIND_LABELS: dict[str, str] = {
 
 KIND_MANAGE_LABELS: dict[str, str] = {
     ExposedTokenKind.INTERNAL_INTEGRATION: "Custom Integrations > {app_name}",
-    ExposedTokenKind.SCIM: "Auth",
+    ExposedTokenKind.SCIM: "Custom Integrations > {app_name}",
     ExposedTokenKind.PUBLIC_INTEGRATION: "Developer Settings > {app_name}",
     ExposedTokenKind.OAUTH_CONFIDENTIAL: "Authorized Applications",
     ExposedTokenKind.OAUTH_PUBLIC: "Authorized Applications",
@@ -84,7 +84,7 @@ KIND_MANAGE_LABELS: dict[str, str] = {
 # A public integration's path names the org that owns it, not the installing org.
 KIND_SETTINGS_PATHS: dict[str, str] = {
     ExposedTokenKind.INTERNAL_INTEGRATION: "/settings/{org_slug}/developer-settings/{app_slug}/",
-    ExposedTokenKind.SCIM: "/settings/{org_slug}/auth/",
+    ExposedTokenKind.SCIM: "/settings/{org_slug}/developer-settings/{app_slug}/",
     ExposedTokenKind.PUBLIC_INTEGRATION: "/settings/{org_slug}/developer-settings/{app_slug}/",
     ExposedTokenKind.OAUTH_CONFIDENTIAL: "/settings/account/authorizations/",
     ExposedTokenKind.OAUTH_PUBLIC: "/settings/account/authorizations/",
@@ -397,7 +397,7 @@ def _build_app_token_notice(rows: Sequence[ExposedTokenRevocation]) -> _Notice:
     org_slug = organization.slug if organization else None
     app_slug = sentry_app.slug if sentry_app else None
     manage_url = None
-    if kind in _OAUTH_KINDS or (org_slug and (app_slug or kind == ExposedTokenKind.SCIM)):
+    if kind in _OAUTH_KINDS or (org_slug and app_slug):
         manage_url = absolute_uri(
             KIND_SETTINGS_PATHS[kind].format(org_slug=org_slug, app_slug=app_slug)
         )
