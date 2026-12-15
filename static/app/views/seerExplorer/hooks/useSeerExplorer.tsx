@@ -46,8 +46,10 @@ import {
 } from 'sentry/views/seerExplorer/utils';
 
 import {
+  ANSWER_PROMPT_MUTATION_KEY,
   SEND_MESSAGE_MUTATION_KEY,
   useIsSeerChatBusy,
+  useIsSendingToSeerChat,
   useMessageInFlight,
   useSeerChatKey,
   type SentMessage,
@@ -410,6 +412,7 @@ export const useSeerExplorer = () => {
     },
     SessionSnapshot
   >({
+    mutationKey: ANSWER_PROMPT_MUTATION_KEY,
     onMutate: params => {
       setHasSentInterrupt(false);
       latestRequestIdByChatRef.current.set(params.chatKey, params.requestId);
@@ -428,16 +431,15 @@ export const useSeerExplorer = () => {
         },
       });
     },
-    onSuccess: (_, params) => {
+    onSuccess: async (_, params) => {
       if (isLatestRequest(params) && isCurrentChat(params)) {
         setRequestError(null);
       }
-      // invalidate the query so fresh data is fetched
-      queryClient.invalidateQueries({
+      await queryClient.invalidateQueries({
         queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
       });
     },
-    onError: (error, params, context) => {
+    onError: async (error, params, context) => {
       if (!isLatestRequest(params)) {
         return;
       }
@@ -448,7 +450,7 @@ export const useSeerExplorer = () => {
         if (isCurrentChat(params)) {
           setRequestError(null);
         }
-        queryClient.invalidateQueries({
+        await queryClient.invalidateQueries({
           queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
         });
         return;
@@ -494,7 +496,7 @@ export const useSeerExplorer = () => {
   const isPolling = pollingState === 'polling' || pollingState === 'polling-with-backoff';
   const isTimedOut = pollingState === 'timed-out';
   const messageInFlight = useMessageInFlight();
-  const isSendingToCurrentChat = messageInFlight !== undefined;
+  const isSendingToCurrentChat = useIsSendingToSeerChat();
   const isBusy = useIsSeerChatBusy();
 
   const {
@@ -743,8 +745,12 @@ export const useSeerExplorer = () => {
     if (!session) {
       return null;
     }
-    return {...session, blocks: normalizeBlocks(session.blocks ?? [])};
-  }, [apiData?.session]);
+    const status =
+      isSendingToCurrentChat && session.status === 'awaiting_user_input'
+        ? ('processing' as const)
+        : session.status;
+    return {...session, status, blocks: normalizeBlocks(session.blocks ?? [])};
+  }, [apiData?.session, isSendingToCurrentChat]);
 
   // A session that comes back with `status: 'error'` and no blocks failed server-side
   // before anything was rendered. Nothing is left to display, so treat it as a failure

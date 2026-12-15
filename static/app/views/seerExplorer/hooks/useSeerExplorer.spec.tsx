@@ -12,6 +12,7 @@ import {
 
 import {toast} from '@sentry/scraps/toast';
 
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import * as llmContextModule from 'sentry/views/seerExplorer/contexts/llmContext';
 import {
   useSeerSelection,
@@ -836,6 +837,131 @@ describe('useSeerExplorer', () => {
 
       expect(followUpOnScreen.slice(followUpOnScreen.indexOf(true))).not.toContain(false);
     });
+
+    it.each<
+      [
+        string,
+        string,
+        RequestError | null,
+        (explorer: ReturnType<typeof useSeerExplorer>) => void,
+      ]
+    >([
+      [
+        'a message',
+        'explorer-chat',
+        null,
+        explorer => explorer.sendMessage('Use acme/web instead'),
+      ],
+      [
+        'an answer',
+        'explorer-update',
+        null,
+        explorer => explorer.respondToUserInput('input-1', {decision: 'retry'}),
+      ],
+      [
+        'an answer another tab already gave',
+        'explorer-update',
+        Object.assign(new RequestError('POST', '', new Error('Already answered')), {
+          status: 409,
+          responseJSON: {code: 'input_not_pending'},
+        }),
+        explorer => explorer.respondToUserInput('input-1', {decision: 'retry'}),
+      ],
+    ])(
+      'keeps the prompt closed when a poll returns the old session while sending %s',
+      async (_, sendEndpoint, error, send) => {
+        const runId = 'run-stale-prompt';
+        const url = `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`;
+        const queryKey = seerExplorerUtils.makeSeerExplorerQueryKey(
+          organization.slug,
+          runId
+        );
+        const block = (id: string, role: Block['message']['role'], content: string) => ({
+          id,
+          message: {role, content},
+          timestamp: '2024-01-01T00:00:00Z',
+          loading: role === 'assistant',
+        });
+        const question = block('user-1', 'user', 'Question');
+        MockApiClient.addMockResponse({
+          url,
+          method: 'GET',
+          body: {
+            session: {
+              blocks: [question],
+              status: 'awaiting_user_input',
+              pending_user_input: {
+                id: 'input-1',
+                input_type: 'connect_scm',
+                data: {repo_name: 'acme/app', failure_reason: 'repo_not_in_sentry'},
+              },
+            },
+          },
+        });
+        let finishSend!: () => void;
+        MockApiClient.addMockResponse({
+          url: `/organizations/${organization.slug}/seer/${sendEndpoint}/${runId}/`,
+          method: 'POST',
+          body: new Promise((resolve, reject) => {
+            finishSend = () => (error ? reject(error) : resolve({run_id: 1}));
+          }),
+        });
+
+        let queryClient!: QueryClient;
+        const promptOnScreen: boolean[] = [];
+        const {result} = renderHookWithProviders(
+          () => {
+            queryClient = useQueryClient();
+            const explorer = useSeerExplorer();
+            promptOnScreen.push(
+              explorer.sessionData?.status === 'awaiting_user_input' &&
+                !!explorer.sessionData.pending_user_input
+            );
+            return explorer;
+          },
+          {organization, additionalWrapper: SeerExplorerChatStateProvider}
+        );
+        act(() => result.current.switchToRun(runId));
+        await waitFor(() =>
+          expect(result.current.sessionData?.status).toBe('awaiting_user_input')
+        );
+
+        act(() => send(result.current));
+        await waitFor(() =>
+          expect(result.current.sessionData?.status).toBe('processing')
+        );
+        const sentAt = promptOnScreen.length;
+        await act(() => queryClient.refetchQueries({queryKey}));
+        expect(queryClient.getQueryData(queryKey)?.json.session?.status).toBe(
+          'awaiting_user_input'
+        );
+        await waitFor(() => expect(promptOnScreen.length).toBeGreaterThan(sentAt));
+        expect(result.current.sessionData?.pending_user_input?.id).toBe('input-1');
+
+        MockApiClient.addMockResponse({
+          url,
+          method: 'GET',
+          asyncDelay: 10,
+          body: {
+            session: {
+              blocks: [
+                question,
+                block('user-2', 'user', 'Use acme/web instead'),
+                block('loading-3', 'assistant', 'Thinking...'),
+              ],
+              status: 'processing',
+              updated_at: new Date().toISOString(),
+            },
+          },
+        });
+        act(() => finishSend());
+        await waitFor(() =>
+          expect(result.current.sessionData?.blocks.map(b => b.id)).toContain('user-2')
+        );
+
+        expect(promptOnScreen.slice(sentAt)).not.toContain(true);
+      }
+    );
 
     it('keeps newer messages when replying from an out-of-date tab', async () => {
       const runId = 'run-out-of-date';
