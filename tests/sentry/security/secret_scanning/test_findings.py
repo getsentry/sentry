@@ -449,7 +449,27 @@ class PartnerFindingsTest(TestCase):
             call_command("recheck_partner_findings", "--partner", "truffle", stdout=out)
 
         queue.delay.assert_called_once_with(finding_ids=pending)
-        assert out.getvalue().strip() == "Queued 2 pending finding(s)."
+        assert out.getvalue().strip() == "Queued 2 finding(s)."
+
+    def test_recheck_command_requeues_unresolved_skipped_findings(self) -> None:
+        skipped = self.create_exposed_token_partner_finding(
+            finding_id="a",
+            status=PartnerFindingStatus.PROCESSED,
+            outcome=PartnerFindingOutcome.SKIPPED_UNSUPPORTED,
+        )
+        self.create_exposed_token_partner_finding(
+            finding_id="b",
+            status=PartnerFindingStatus.PROCESSED,
+            outcome=PartnerFindingOutcome.SKIPPED_UNSUPPORTED,
+            resolved_at=NOW,
+        )
+
+        with patch(QUEUE) as queue:
+            call_command("recheck_partner_findings", "--partner", "truffle", stdout=StringIO())
+
+        queue.delay.assert_called_once_with(finding_ids=[skipped.id])
+        skipped.refresh_from_db()
+        assert skipped.status == PartnerFindingStatus.PENDING
 
     def test_recheck_command_in_a_dry_run_leaves_findings_pending(self) -> None:
         finding = self.create_org_token_finding()

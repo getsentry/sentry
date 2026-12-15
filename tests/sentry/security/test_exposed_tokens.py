@@ -690,3 +690,31 @@ class RevokeExposedAppTokensTest(TestCase):
         assert ApiToken.objects.filter(id__in=[t.id for t in tokens]).count() == 4
         assert ApiAuthorization.objects.filter(user_id=self.user.id).count() == 2
         assert not ExposedTokenRevocation.objects.exists()
+
+    def test_personal_token_refresh_token_is_not_a_match(self) -> None:
+        # Legacy personal tokens got a refresh token they never use or show.
+        with outbox_runner():
+            token = ApiToken.objects.create(user=self.user)
+        assert token.refresh_token is not None
+
+        results = self.revoke(token.refresh_token)
+
+        assert [r.outcome for r in results] == [Outcome.NOT_FOUND]
+        assert ApiToken.objects.filter(id=token.id).exists()
+        assert not ExposedTokenRevocation.objects.exists()
+
+    def test_token_of_deleted_sentry_app_is_skipped(self) -> None:
+        install = self.create_public_installation()
+        token = install.api_token
+        assert token is not None
+        with unguarded_write(using=router.db_for_write(SentryApp)):
+            SentryAppInstallation.objects.filter(id=install.id).update(date_deleted=timezone.now())
+            SentryApp.objects.filter(id=install.sentry_app_id).update(date_deleted=timezone.now())
+
+        results = self.revoke(token.token)
+
+        assert [(r.outcome, r.token_kind) for r in results] == [
+            (Outcome.SKIPPED_UNSUPPORTED, ExposedTokenKind.PUBLIC_INTEGRATION)
+        ]
+        token.refresh_from_db()
+        assert not token.is_expired()

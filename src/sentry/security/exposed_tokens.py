@@ -126,19 +126,23 @@ class TokenResult:
     token_kind: ExposedTokenKind | None = None
 
 
-_INTEGRATION_KINDS = (
-    ExposedTokenKind.INTERNAL_INTEGRATION,
-    ExposedTokenKind.SCIM,
-    ExposedTokenKind.PUBLIC_INTEGRATION,
-)
-# The revocation record's token_type. Sentry doesn't issue these prefixes, so
-# the tokens arrive unprefixed and are told apart by what they belong to.
-_KIND_TOKEN_TYPES: dict[ExposedTokenKind, str] = {
-    ExposedTokenKind.INTERNAL_INTEGRATION: AuthTokenType.INTEGRATION,
-    ExposedTokenKind.SCIM: AuthTokenType.INTEGRATION,
-    ExposedTokenKind.PUBLIC_INTEGRATION: AuthTokenType.INTEGRATION,
-    ExposedTokenKind.OAUTH_CONFIDENTIAL: AuthTokenType.USER_APP,
-    ExposedTokenKind.OAUTH_PUBLIC: AuthTokenType.USER_APP,
+_OAUTH_KINDS = (ExposedTokenKind.OAUTH_CONFIDENTIAL, ExposedTokenKind.OAUTH_PUBLIC)
+
+# What revoking each kind of app token does, for its access token and for its
+# refresh token:
+# - A public integration's token is expired, not deleted: deleting it would leave
+#   the installation without a token, and the integration couldn't refresh.
+# - An OAuth client with a secret gets a new access token with its refresh token.
+# - A public OAuth client refreshes without a secret, and its refresh token is
+#   stored next to the access token, so its whole authorization goes.
+# - An integration's refresh token is useless without its client secret, and it's
+#   replaced on the next refresh, so nothing is done.
+_ACTIONS: dict[ExposedTokenKind, tuple[ExposedTokenAction, ExposedTokenAction]] = {
+    ExposedTokenKind.INTERNAL_INTEGRATION: (ExposedTokenAction.DELETED, ExposedTokenAction.NONE),
+    ExposedTokenKind.SCIM: (ExposedTokenAction.DELETED, ExposedTokenAction.NONE),
+    ExposedTokenKind.PUBLIC_INTEGRATION: (ExposedTokenAction.EXPIRED, ExposedTokenAction.NONE),
+    ExposedTokenKind.OAUTH_CONFIDENTIAL: (ExposedTokenAction.EXPIRED, ExposedTokenAction.DELETED),
+    ExposedTokenKind.OAUTH_PUBLIC: (ExposedTokenAction.DELETED, ExposedTokenAction.DELETED),
 }
 
 
@@ -251,6 +255,42 @@ class _AppToken:
     installation: SentryAppInstallation | None = None
     install_token: SentryAppInstallationToken | None = None
 
+    @property
+    def is_integration(self) -> bool:
+        return self.kind not in _OAUTH_KINDS
+
+    @property
+    def token_type(self) -> str:
+        # Sentry doesn't issue these prefixes, so the tokens arrive unprefixed and
+        # are told apart by what they belong to.
+        return AuthTokenType.INTEGRATION if self.is_integration else AuthTokenType.USER_APP
+
+    @property
+    def organization_id(self) -> int | None:
+        if self.kind == ExposedTokenKind.PUBLIC_INTEGRATION:
+            # The vendor that owns the integration can fix what exposed the token.
+            return self.sentry_app.owner_id if self.sentry_app else None
+        return self.installation.organization_id if self.installation else None
+
+    @property
+    def is_unsupported(self) -> bool:
+        if not self.is_integration:
+            return False
+        # Without its installation, an integration token can't be revoked safely.
+        if self.installation is None:
+            return True
+        # Partners manage the tokens of their restricted internal integrations.
+        return (
+            self.kind != ExposedTokenKind.PUBLIC_INTEGRATION
+            and self.sentry_app is not None
+            and self.sentry_app.metadata.get("partnership_restricted", False)
+        )
+
+    def result(self, outcome: Outcome) -> TokenResult:
+        return TokenResult(
+            self.token_type, outcome, organization_id=self.organization_id, token_kind=self.kind
+        )
+
 
 def _revoke_api_tokens(
     token: ExposedToken, *, reference: str, source: str | None, dry_run: bool
@@ -271,40 +311,34 @@ def _revoke_api_tokens(
         for api_token in matches:
             if api_token.id in deleted:
                 continue
+            access = api_token.hashed_token in token.hashes or api_token.token in token.plaintexts
             app_token = _classify(api_token)
             if app_token is None:
-                results.append(
-                    _delete_user_token(
-                        api_token,
-                        reference=reference,
-                        source=source,
-                        dry_run=dry_run,
-                        recorded=recorded,
+                # Personal tokens never use or show their refresh token, so a match
+                # on it isn't this token being exposed.
+                if access:
+                    results.append(
+                        _delete_user_token(
+                            api_token,
+                            reference=reference,
+                            source=source,
+                            dry_run=dry_run,
+                            recorded=recorded,
+                        )
                     )
-                )
                 continue
-            access = api_token.hashed_token in token.hashes or api_token.token in token.plaintexts
-            if access:
-                result = _revoke_app_access_token(
+            results.append(
+                _revoke_app_token(
                     api_token,
                     app_token,
+                    ExposedTokenCredential.ACCESS if access else ExposedTokenCredential.REFRESH,
                     reference=reference,
                     source=source,
                     dry_run=dry_run,
                     recorded=recorded,
                     deleted=deleted,
                 )
-            else:
-                result = _revoke_app_refresh_token(
-                    api_token,
-                    app_token,
-                    reference=reference,
-                    source=source,
-                    dry_run=dry_run,
-                    recorded=recorded,
-                    deleted=deleted,
-                )
-            results.append(result)
+            )
 
     # A skipped match needs manual handling even when another match was revoked,
     # so it's reported first.
@@ -342,7 +376,8 @@ def _classify(api_token: ApiToken) -> _AppToken | None:
 
     if api_token.application_id is None:
         return None
-    unclaimed_app = SentryApp.objects.get_or_none(application_id=api_token.application_id)
+    # Includes deleted apps, whose tokens may outlive them until they're purged.
+    unclaimed_app = SentryApp.with_deleted.get_or_none(application_id=api_token.application_id)
     if unclaimed_app is not None:
         # A sentry app token that no installation claims. Without the installation
         # it can't be revoked safely, so it's left for manual handling.
@@ -359,9 +394,10 @@ def _classify(api_token: ApiToken) -> _AppToken | None:
     return _AppToken(ExposedTokenKind.OAUTH_CONFIDENTIAL)
 
 
-def _revoke_app_access_token(
+def _revoke_app_token(
     api_token: ApiToken,
     app_token: _AppToken,
+    credential: ExposedTokenCredential,
     *,
     reference: str,
     source: str | None,
@@ -369,122 +405,48 @@ def _revoke_app_access_token(
     recorded: set[str],
     deleted: set[int],
 ) -> TokenResult:
-    kind = app_token.kind
-    organization_id = _organization_id(app_token)
-
-    def result(outcome: Outcome) -> TokenResult:
-        return TokenResult(
-            _KIND_TOKEN_TYPES[kind], outcome, organization_id=organization_id, token_kind=kind
-        )
-
-    if api_token.is_expired():
-        return result(Outcome.ALREADY_INACTIVE)
-    if kind in _INTEGRATION_KINDS and (
-        app_token.installation is None
-        or (
-            kind != ExposedTokenKind.PUBLIC_INTEGRATION
-            and app_token.sentry_app is not None
-            and app_token.sentry_app.metadata.get("partnership_restricted", False)
-        )
-    ):
-        return result(Outcome.SKIPPED_UNSUPPORTED)
-    if dry_run:
-        return result(Outcome.REVOKED)
-
-    now = timezone.now()
-    token_hash = api_token.hashed_token or hash_token(api_token.token)
-    action = (
-        ExposedTokenAction.EXPIRED
-        if kind in (ExposedTokenKind.PUBLIC_INTEGRATION, ExposedTokenKind.OAUTH_CONFIDENTIAL)
-        else ExposedTokenAction.DELETED
-    )
-    if token_hash not in recorded:
-        recorded.add(token_hash)
-        _record_app_token(
-            api_token,
-            app_token,
-            token_hash,
-            reference,
-            source,
-            action=action,
-            credential=ExposedTokenCredential.ACCESS,
-        )
-
-    if kind in (ExposedTokenKind.INTERNAL_INTEGRATION, ExposedTokenKind.SCIM):
-        _delete_integration_token(api_token, app_token, reference)
-        deleted.add(api_token.id)
-    elif kind == ExposedTokenKind.OAUTH_PUBLIC:
-        # A public client refreshes without a secret, and its refresh token is
-        # stored next to the access token, so the whole authorization goes.
-        deleted.update(_delete_authorization(api_token))
+    access_action, refresh_action = _ACTIONS[app_token.kind]
+    if credential == ExposedTokenCredential.ACCESS:
+        if api_token.is_expired():
+            return app_token.result(Outcome.ALREADY_INACTIVE)
+        if app_token.is_unsupported:
+            return app_token.result(Outcome.SKIPPED_UNSUPPORTED)
+        action = access_action
     else:
-        # Deleting a public integration's token would leave its installation
-        # without one, and the integration couldn't refresh. An OAuth client with
-        # a secret gets a new token with its refresh token.
-        api_token.update(expires_at=now)
-    return result(Outcome.REVOKED)
-
-
-def _revoke_app_refresh_token(
-    api_token: ApiToken,
-    app_token: _AppToken,
-    *,
-    reference: str,
-    source: str | None,
-    dry_run: bool,
-    recorded: set[str],
-    deleted: set[int],
-) -> TokenResult:
-    # A refresh token works after its access token expires, so expiry doesn't matter.
-    kind = app_token.kind
-    organization_id = _organization_id(app_token)
-    integration = kind in _INTEGRATION_KINDS
-    # An integration's refresh token is useless without its client secret, and it's
-    # replaced on the next refresh. It's recorded, so a later report of it isn't
-    # rechecked as not found.
-    outcome = Outcome.ALREADY_INACTIVE if integration else Outcome.REVOKED
-    result = TokenResult(
-        _KIND_TOKEN_TYPES[kind], outcome, organization_id=organization_id, token_kind=kind
-    )
+        # A refresh token works after its access token expires, so expiry doesn't matter.
+        action = refresh_action
+    outcome = Outcome.ALREADY_INACTIVE if action == ExposedTokenAction.NONE else Outcome.REVOKED
     if dry_run:
-        return result
+        return app_token.result(outcome)
 
-    if api_token.refresh_token is not None:
+    if credential == ExposedTokenCredential.ACCESS:
+        token_hash = api_token.hashed_token or hash_token(api_token.token)
+    elif api_token.refresh_token is not None:
         token_hash = hash_token(api_token.refresh_token)
     else:
         assert api_token.hashed_refresh_token is not None
         token_hash = api_token.hashed_refresh_token
-    # An integration refresh token survives its revocation, so a rerun with the
-    # same reference finds it again after it's recorded.
-    already_recorded = (
-        integration
+    # A token that nothing is done to survives, so a rerun with the same reference
+    # finds it again after it's recorded. It's still recorded, so a later report
+    # of it isn't rechecked as not found.
+    if token_hash not in recorded and not (
+        action == ExposedTokenAction.NONE
         and ExposedTokenRevocation.objects.filter(
             reference=reference, token_hash=token_hash
         ).exists()
-    )
-    if token_hash not in recorded and not already_recorded:
+    ):
         recorded.add(token_hash)
-        _record_app_token(
-            api_token,
-            app_token,
-            token_hash,
-            reference,
-            source,
-            action=ExposedTokenAction.NONE if integration else ExposedTokenAction.DELETED,
-            credential=ExposedTokenCredential.REFRESH,
-        )
-    if not integration:
-        deleted.update(_delete_authorization(api_token))
-    return result
+        _record_app_token(api_token, app_token, token_hash, reference, source, action, credential)
 
-
-def _organization_id(app_token: _AppToken) -> int | None:
-    if app_token.kind == ExposedTokenKind.PUBLIC_INTEGRATION:
-        # The vendor that owns the integration can fix what exposed the token.
-        return app_token.sentry_app.owner_id if app_token.sentry_app else None
-    if app_token.installation is not None:
-        return app_token.installation.organization_id
-    return None
+    if action == ExposedTokenAction.EXPIRED:
+        api_token.update(expires_at=timezone.now())
+    elif action == ExposedTokenAction.DELETED:
+        if app_token.is_integration:
+            _delete_integration_token(api_token, app_token, reference)
+            deleted.add(api_token.id)
+        else:
+            deleted.update(_delete_authorization(api_token))
+    return app_token.result(outcome)
 
 
 def _delete_integration_token(api_token: ApiToken, app_token: _AppToken, reference: str) -> None:
@@ -522,18 +484,13 @@ def _delete_authorization(api_token: ApiToken) -> set[int]:
     for other in tokens:
         deleted.add(other.id)
         other.delete()
-    for grant in ApiGrant.objects.filter(
-        user_id=api_token.user_id,
-        application_id=api_token.application_id,
-        organization_id=api_token.scoping_organization_id,
-    ):
-        grant.delete()
-    for authorization in ApiAuthorization.objects.filter(
-        user_id=api_token.user_id,
-        application_id=api_token.application_id,
-        organization_id=api_token.scoping_organization_id,
-    ):
-        authorization.delete()
+    for model in (ApiGrant, ApiAuthorization):
+        for obj in model.objects.filter(
+            user_id=api_token.user_id,
+            application_id=api_token.application_id,
+            organization_id=api_token.scoping_organization_id,
+        ):
+            obj.delete()
     return deleted
 
 
@@ -595,37 +552,32 @@ def _record_app_token(
     token_hash: str,
     reference: str,
     source: str | None,
-    *,
     action: ExposedTokenAction,
     credential: ExposedTokenCredential,
 ) -> None:
-    kind = app_token.kind
-    integration = kind in _INTEGRATION_KINDS
     if credential == ExposedTokenCredential.REFRESH:
         last_characters = api_token.refresh_token[-4:] if api_token.refresh_token else None
     else:
         last_characters = api_token.token_last_characters
-    ExposedTokenRevocation.objects.create(
-        token_hash=token_hash,
-        token_type=_KIND_TOKEN_TYPES[kind],
-        token_kind=kind,
+    # An integration token's user is the integration's proxy user.
+    user_id = None if app_token.is_integration else api_token.user_id
+    _record(
+        api_token,
+        app_token.token_type,
+        token_hash,
+        reference,
+        source,
+        organization_id=app_token.organization_id,
+        user_id=user_id,
+        created_by_id=user_id,
+        token_last_characters=last_characters,
+        token_kind=app_token.kind,
         action=action,
         credential=credential,
-        token_id=api_token.id,
-        token_last_characters=last_characters,
-        token_name=api_token.name,
-        scopes=sorted(api_token.scope_list),
-        token_date_added=api_token.date_added,
-        # An integration token's user is the integration's proxy user.
-        created_by_id=None if integration else api_token.user_id,
-        organization_id=_organization_id(app_token),
-        user_id=None if integration else api_token.user_id,
         application_id=api_token.application_id,
         sentry_app_id=app_token.sentry_app.id if app_token.sentry_app else None,
         sentry_app_installation_id=app_token.installation.id if app_token.installation else None,
         scoping_organization_id=api_token.scoping_organization_id,
-        reference=reference,
-        source=source,
         notification_status=(
             ExposedTokenNotificationStatus.NOT_NEEDED
             if action == ExposedTokenAction.NONE
@@ -643,7 +595,9 @@ def _record(
     *,
     organization_id: int | None = None,
     user_id: int | None = None,
+    **overrides: Any,
 ) -> None:
+    """`overrides` sets or replaces fields, for tokens that need more than the common ones."""
     if isinstance(token, ApiToken):
         created_by_id, date_last_used, project_last_used_id = token.user_id, None, None
     else:
@@ -651,19 +605,20 @@ def _record(
         project_last_used_id = (
             token.project_last_used_id if isinstance(token, OrgAuthToken) else None
         )
-    ExposedTokenRevocation.objects.create(
-        token_hash=token_hash,
-        token_type=token_type,
-        token_id=token.id,
-        token_last_characters=token.token_last_characters,
-        token_name=token.name,
-        scopes=sorted(token.scope_list),
-        token_date_added=token.date_added,
-        created_by_id=created_by_id,
-        date_last_used=date_last_used,
-        project_last_used_id=project_last_used_id,
-        organization_id=organization_id,
-        user_id=user_id,
-        reference=reference,
-        source=source,
-    )
+    fields: dict[str, Any] = {
+        "token_hash": token_hash,
+        "token_type": token_type,
+        "token_id": token.id,
+        "token_last_characters": token.token_last_characters,
+        "token_name": token.name,
+        "scopes": sorted(token.scope_list),
+        "token_date_added": token.date_added,
+        "created_by_id": created_by_id,
+        "date_last_used": date_last_used,
+        "project_last_used_id": project_last_used_id,
+        "organization_id": organization_id,
+        "user_id": user_id,
+        "reference": reference,
+        "source": source,
+    }
+    ExposedTokenRevocation.objects.create(**{**fields, **overrides})
