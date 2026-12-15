@@ -12,7 +12,7 @@ from sentry.seer.seer_setup import has_seer_access_with_detail
 
 
 @dataclass(frozen=True)
-class AgentAccessRules:
+class BaseAgentAccessRules:
     request: Request
     organization: Organization
     create_feature: ClassVar[str | None] = None
@@ -33,7 +33,7 @@ class AgentAccessRules:
         return body
 
 
-class ChatAccessRules(AgentAccessRules):
+class ChatAccessRules(BaseAgentAccessRules):
     create_feature = "organizations:use-harness-v2-for-ask-seer"
 
     def check_access(self) -> None:
@@ -42,7 +42,7 @@ class ChatAccessRules(AgentAccessRules):
             raise PermissionDenied(detail)
 
 
-class AssistedQueryAccessRules(AgentAccessRules):
+class AssistedQueryAccessRules(BaseAgentAccessRules):
     create_feature = "organizations:use-harness-v2-for-assisted-query"
 
     def authorize_create(
