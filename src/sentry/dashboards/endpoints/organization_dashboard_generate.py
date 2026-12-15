@@ -84,7 +84,7 @@ Data accuracy:
 query must either come from an actual tool call result or be a field documented in the system prompt.
 - Do not invent or guess values that have not been confirmed via a tool call or the system prompt.
 - Before writing widget queries, list the attributes on the spans or logs you are charting, for \
-example with `sentry.list_trace_attributes(<organization ID>, project=<slug>, period="14d")`, \
+example with `sentry.list_trace_attributes("<organization ID>", project=<slug>, period="14d")`, \
 and pick fields from that list. Do not limit yourself to the fields you expect to exist.
 - If a search returns no results, retry it with a longer time range, such as 14 days, before you \
 conclude the data does not exist. The widget interval does not limit how far back you search.
@@ -136,8 +136,9 @@ set. The maximum is 10 for most chart types, 25 for categorical bar charts, and 
 # agent sometimes guesses a slug, which fails with 403 or 404.
 ORGANIZATION_INSTRUCTIONS = """
 Organization:
-- This organization's ID is {organization_id}. Pass it as the organization argument (`org` or \
-`organization_id_or_slug`) in every API call. Never guess an organization slug.
+- This organization's ID is {organization_id}. Pass it as a string, `"{organization_id}"`, for the \
+organization argument (`org` or `organization_id_or_slug`) in every API call. Never guess an \
+organization slug.
 
 User Query:
 """
