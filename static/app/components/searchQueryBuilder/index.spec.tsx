@@ -427,6 +427,25 @@ describe('SearchQueryBuilder', () => {
   });
 
   describe('rendering search query builder', () => {
+    it('offers suggestions when focusing a gap between filters without sections', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="is:unresolved assigned:me"
+          filterKeySections={[]}
+        />
+      );
+
+      const inputs = screen.getAllByRole('combobox', {name: 'Add a search term'});
+      await userEvent.click(inputs[1]!);
+      await userEvent.click(await screen.findByRole('option', {name: 'browser.name'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Chrome'}));
+
+      expect(
+        await screen.findByRole('row', {name: 'browser.name:Chrome'})
+      ).toBeInTheDocument();
+    });
+
     it('does not show the size-limit prompt after the user searches filter keys', async () => {
       const manyMatchingFilterKeys = Object.fromEntries(
         Array.from({length: 20}, (_, index) => [
@@ -1022,6 +1041,9 @@ describe('SearchQueryBuilder', () => {
         fireEvent.click(clearButton);
       });
 
+      expect(
+        await screen.findByRole('combobox', {name: 'Add a search term'})
+      ).toHaveValue('');
       expect(mockOnSearch.mock.calls).toEqual([['']]);
       expect(screen.queryByRole('row', {name: /browser\.name/})).not.toBeInTheDocument();
     });

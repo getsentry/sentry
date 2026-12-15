@@ -402,11 +402,23 @@ function SearchQueryBuilderInputInternal({
     updateSelectionIndex();
   }, [trimmedTokenValue, updateSelectionIndex]);
 
+  // Keep the trailing input ready for the next filter. The gaps between
+  // filters only need suggestions while focused or showing their menu.
+  const showSuggestions =
+    isOpen ||
+    state.selectionManager.focusedKey === item.key ||
+    state.collection.getLastKey() === item.key;
   const {customMenu, sectionItems, maxOptions, onKeyDownCapture} = useFilterKeyListBox({
+    enabled: showSuggestions,
     filterValue,
   });
   const {items: sortedFilteredItems, isLoading: isLoadingFilterKeys} =
-    useSortedFilterKeyItems({filterValue, inputValue, includeSuggestions: true});
+    useSortedFilterKeyItems({
+      enabled: showSuggestions,
+      filterValue,
+      inputValue,
+      includeSuggestions: true,
+    });
 
   const humanizedEsqSuggestion = useHumanizedEsqSuggestion(filterKeys, inputValue);
 
