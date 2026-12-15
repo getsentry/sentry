@@ -6,7 +6,7 @@ import {Flex, type FlexProps} from '@sentry/scraps/layout';
 
 type BaseGridCellProps = FlexProps & DOMAttributes<FocusableElement>;
 
-export function BaseGridCell({children, ...props}: BaseGridCellProps) {
+function BaseGridCell({children, ...props}: BaseGridCellProps) {
   return (
     <Flex align="stretch" position="relative" {...props}>
       {children}
