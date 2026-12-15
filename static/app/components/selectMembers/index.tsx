@@ -89,7 +89,7 @@ function MemberValue({option}: {option: MentionableUser}) {
 /**
  * A component that allows you to select organization members.
  */
-function SelectMembers({
+export function SelectMembers({
   'aria-label': ariaLabel,
   onChange,
   organization,
@@ -177,6 +177,3 @@ const DisabledLabel = styled('div')`
   opacity: 0.5;
   overflow: hidden; /* Needed so that "Add to team" button can fit */
 `;
-
-// eslint-disable-next-line @sentry/no-default-exports
-export default SelectMembers;

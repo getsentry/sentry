@@ -429,7 +429,7 @@ describe('openSeerAutoTopUpModal', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
     expect(
       screen.getByText(
-        'Your remaining $12.00 of purchased credits will stay, and expire on Oct 1, 2027. When they run out, Seer pauses until your included credits reset.'
+        'Your remaining $12.00 of purchased credit will stay, and expire on Oct 1, 2027. When it runs out, Seer pauses until your included credit resets.'
       )
     ).toBeInTheDocument();
 
@@ -458,7 +458,7 @@ describe('openSeerAutoTopUpModal', () => {
 
     expect(
       screen.getByText(
-        'Your remaining $12.00 of purchased credits will stay. When they run out, Seer pauses until your included credits reset.'
+        'Your remaining $12.00 of purchased credit will stay. When it runs out, Seer pauses until your included credit resets.'
       )
     ).toBeInTheDocument();
   });
@@ -470,9 +470,7 @@ describe('openSeerAutoTopUpModal', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
     expect(
-      screen.getByText(
-        'When your included credits run out, Seer pauses until they reset.'
-      )
+      screen.getByText('When your included credit runs out, Seer pauses until it resets.')
     ).toBeInTheDocument();
   });
 
@@ -775,7 +773,7 @@ describe('openSeerAutoTopUpModal', () => {
     act(() => openSeerAutoTopUpModal({organization}));
 
     expect(
-      await screen.findByText('Unable to load your Seer credits.')
+      await screen.findByText('Unable to load your Seer credit.')
     ).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Retry'})).toBeInTheDocument();
   });
@@ -1037,7 +1035,7 @@ describe('openSeerAutoTopUpModal', () => {
 
       // The title and close button stay up while the subscription loads.
       expect(
-        screen.getByRole('heading', {name: 'Auto-reload credits'})
+        screen.getByRole('heading', {name: 'Auto-reload credit'})
       ).toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Close Modal'})).toBeInTheDocument();
       expect(await screen.findByRole('button', {name: 'Contact Admin'})).toBeEnabled();
@@ -1048,7 +1046,7 @@ describe('openSeerAutoTopUpModal', () => {
 
       expect(
         screen.getByText(
-          'Your organization does not have enough Seer credits. Only owners and billing members can manage auto-reload, so ask your admin to check it.'
+          'Your organization does not have enough Seer credit. Only owners and billing members can manage auto-reload, so ask your admin to check it.'
         )
       ).toBeInTheDocument();
       expect(

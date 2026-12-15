@@ -115,6 +115,7 @@ describe('OverviewIssuePriority', () => {
         activity: [
           ActivityFeedFixture({
             type: GroupActivityType.SET_PRIORITY,
+            data: {priority: PriorityLevel.HIGH, reason: 'ongoing'},
             user: UserFixture({name: 'Priority Editor'}),
           }),
         ],

@@ -216,7 +216,7 @@ describe('Dashboards > Dashboard', () => {
       expect.objectContaining(
         WidgetFixture({
           id: undefined,
-          layout: expect.objectContaining({h: 1, w: 1, x: 0, y: 1, minH: 1}),
+          layout: expect.objectContaining({h: 2, w: 1, x: 0, y: 1, minH: 2}),
         })
       ),
     ];

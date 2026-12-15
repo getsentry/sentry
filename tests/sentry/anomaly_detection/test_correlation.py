@@ -1,6 +1,6 @@
 from collections import Counter
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -11,17 +11,19 @@ from sentry.anomaly_detection.contracts import (
     Episode,
     EpisodeAction,
     Metric,
+    Minute,
     SeriesKey,
     Service,
     Signal,
     Urgency,
+    hour_of,
+    utc_minute,
 )
 from sentry.anomaly_detection.correlation.call_graph import CallDirection, CallGraph
 from sentry.anomaly_detection.correlation.correlator import (
     AnomalyAction,
     AnomalyActionKind,
     Correlator,
-    episode_key,
 )
 from sentry.anomaly_detection.correlation.footprint import (
     FOOTPRINT_DEFERRED,
@@ -43,7 +45,7 @@ from sentry.anomaly_detection.evaluation.distributions import poisson_sf
 from sentry.anomaly_detection.evaluation.novelty import HourlyCoverage, Novelty
 from sentry.anomaly_detection.evaluation.organization import OrgEvaluator
 
-START = datetime(2024, 1, 1, tzinfo=UTC)
+START = utc_minute(2024, 1, 1)
 MINUTE = timedelta(minutes=1)
 LATENCY = Metric.P95_DURATION
 CHECKOUT = SeriesKey(1, "production", Signal.ENDPOINTS, LATENCY, "/checkout")
@@ -54,28 +56,28 @@ EVERY_MINUTE = (1 << 60) - 1
 
 
 def _episode(
-    key: SeriesKey, start: datetime = START, change_type: ChangeType = ChangeType.SLOWDOWN
+    key: SeriesKey, start: Minute = START, change_type: ChangeType = ChangeType.SLOWDOWN
 ) -> Episode:
     return Episode(key, change_type, start, 100, 10, 0.9, open_ratio=10, peak_ratio=10)
 
 
-def _observe_window(novelty: Novelty, key: SeriesKey, start: datetime, end: datetime) -> None:
+def _observe_window(novelty: Novelty, key: SeriesKey, start: Minute, end: Minute) -> None:
     for offset in range((end - start) // MINUTE):
         novelty.observe(key, start + offset * MINUTE)
 
 
 def _two_weeks_of_coverage(mask: int) -> HourlyCoverage:
-    return {START + timedelta(hours=hour): mask for hour in range(14 * 24)}
+    return {hour_of(START) + timedelta(hours=hour): mask for hour in range(14 * 24)}
 
 
 class _Traces:
     def __init__(self, footprints: Mapping[SeriesKey, FootprintResult]) -> None:
         self.footprints = footprints
-        self.calls: list[tuple[SeriesKey, datetime]] = []
+        self.calls: list[tuple[SeriesKey, Minute]] = []
 
-    def footprint(self, episode: Episode, observation_end: datetime) -> FootprintResult:
-        self.calls.append((episode.key, observation_end))
-        return self.footprints.get(episode.key)
+    def footprint(self, episode: Episode, observation_end: Minute) -> FootprintResult:
+        self.calls.append((episode.series_key, observation_end))
+        return self.footprints.get(episode.series_key)
 
 
 def _checkout_footprint(target: SeriesKey = ORDERS, share: float = 0.8) -> TraceFootprint:
@@ -248,7 +250,7 @@ def test_routine_downstream_change_supports_source_promoted_on_escalation(
     ],
 )
 def test_new_failure_mode_requires_nearby_change_in_its_own_service(
-    orders_escalations: list[tuple[datetime, float]],
+    orders_escalations: list[tuple[Minute, float]],
     expected_action: AnomalyActionKind,
     anomaly_count: int,
 ) -> None:
@@ -333,9 +335,9 @@ def test_common_cause_merges_anomalies_and_remaps_members() -> None:
     merged = correlator.step(START + 2 * MINUTE, [("open", orders)])
 
     assert len(correlator.anomalies) == 1
-    survivor = correlator.by_episode[episode_key(orders)]
-    assert correlator.by_episode[episode_key(checkout)] is survivor
-    assert correlator.by_episode[episode_key(cart_event)] is survivor
+    survivor = correlator.by_episode[orders.key]
+    assert correlator.by_episode[checkout.key] is survivor
+    assert correlator.by_episode[cart_event.key] is survivor
     assert survivor.root is orders
     (closed,) = [action for action in merged if action.kind == "close"]
     assert closed.merged_into == survivor.id
@@ -395,7 +397,7 @@ def test_deferred_footprint_is_retried_after_checkpoint_restore() -> None:
         SeriesKey(3, "production", Signal.ENDPOINTS, LATENCY, "/help"), START + MINUTE
     )
     traces = _Traces({CHECKOUT: FOOTPRINT_DEFERRED})
-    projects = (CHECKOUT.project_id, ORDERS.project_id, unrelated.key.project_id)
+    projects = (CHECKOUT.project_id, ORDERS.project_id, unrelated.series_key.project_id)
     evaluator = OrgEvaluator(traces, projects=projects)
     (opened,) = evaluator.correlator.step(checkout.start, [("open", checkout)])
     evaluator.correlator.step(unrelated.start, [("open", unrelated)])
@@ -408,7 +410,7 @@ def test_deferred_footprint_is_retried_after_checkpoint_restore() -> None:
     actions = restored.correlator.step(orders.start, [("open", orders)])
 
     assert (CHECKOUT, orders.start + MINUTE) in next_traces.calls
-    assert all(key != unrelated.key for key, _ in next_traces.calls)
+    assert all(key != unrelated.series_key for key, _ in next_traces.calls)
     assert actions[0].kind == "join"
     assert actions[0].anomaly.id == opened.anomaly.id
     assert actions[0].root is orders
@@ -421,7 +423,7 @@ def test_shared_dependency_learning_links_repeated_coinciding_onsets_without_tra
         REPLICA: [_episode(REPLICA, onset + MINUTE) for onset in varied_onsets],
     }
     now = START + timedelta(days=3)
-    observed_hours = {START + timedelta(hours=i): EVERY_MINUTE for i in range(72)}
+    observed_hours = {hour_of(START) + timedelta(hours=i): EVERY_MINUTE for i in range(72)}
     coverage = {key: observed_hours for key in history}
     correlator = Correlator()
     correlator.shared = learn_shared_dependencies(history, now, coverage=coverage)
@@ -442,7 +444,7 @@ def test_shared_dependency_learning_ignores_onsets_explained_by_hourly_activity(
         key: [_episode(key, START + timedelta(hours=hour)) for hour in range(72)]
         for key in (ORDERS, REPLICA)
     }
-    observed_hours = {START + timedelta(hours=i): EVERY_MINUTE for i in range(72)}
+    observed_hours = {hour_of(START) + timedelta(hours=i): EVERY_MINUTE for i in range(72)}
 
     shared = learn_shared_dependencies(hourly, now, coverage=dict.fromkeys(hourly, observed_hours))
 
@@ -456,7 +458,7 @@ def test_shared_learning_counts_staggered_incidents_in_novelty_history_once() ->
         _observe_window(novelty, key, START, now)
         _observe_window(novelty, key._replace(metric=Metric.FAILURE_RATE), START, now)
 
-    def record_incident(onset: datetime) -> None:
+    def record_incident(onset: Minute) -> None:
         # Failures follow the slowdown within the coincidence tolerance, while it's open.
         for key in (ORDERS, REPLICA):
             slowdown = _episode(key, onset)
@@ -570,8 +572,8 @@ def test_shared_learning_counts_chances_in_joint_coverage_across_hour_boundary()
     for hour in range(3):
         left = START + timedelta(hours=hour, minutes=59)
         right = left + MINUTE
-        sparse[left.replace(minute=0)] |= 1 << 59
-        sparse[right] |= 1
+        sparse[hour_of(left)] |= 1 << 59
+        sparse[hour_of(right)] |= 1
         history[ORDERS].append(_episode(ORDERS, left))
         history[REPLICA].append(_episode(REPLICA, right))
 
@@ -658,14 +660,12 @@ class _SharedRoutine:
 
     def assert_bridged(self, actions: list[AnomalyAction]) -> None:
         correlator, support = self.correlator, self.support
-        owner = correlator.by_episode[episode_key(support)]
+        owner = correlator.by_episode[support.key]
         assert len(correlator.state.open_anomalies) == 2
-        assert set(owner.members) == {
-            episode_key(episode) for episode in (self.first, self.second, support)
-        }
-        assert owner.members[episode_key(support)].routine
+        assert set(owner.members) == {episode.key for episode in (self.first, self.second, support)}
+        assert owner.members[support.key].routine
         assert correlator.independent_count(owner) == 1
-        assert episode_key(support) not in correlator.state.routine
+        assert support.key not in correlator.state.routine
         assert any(action.kind == "close" and action.merged_into == owner.id for action in actions)
 
 
@@ -767,9 +767,9 @@ def test_same_series_routine_change_supports_an_open_change(routine_first: bool)
 
     (anomaly,) = correlator.anomalies
     assert anomaly.episodes == [unusual, routine]
-    assert anomaly.members[episode_key(routine)].routine
+    assert anomaly.members[routine.key].routine
     assert correlator.independent_count(anomaly) == 1
-    assert episode_key(routine) not in correlator.state.routine
+    assert routine.key not in correlator.state.routine
 
 
 @pytest.mark.parametrize(
@@ -794,8 +794,8 @@ def test_routine_change_merges_every_anomaly_it_supports(effect_first: bool) -> 
     correlator.step(START + MINUTE, [("routine", orders)])
 
     (anomaly,) = correlator.state.open_anomalies.values()
-    assert set(anomaly.members) == {episode_key(e) for e in (checkout, replica, orders)}
-    assert anomaly.members[episode_key(orders)].routine
+    assert set(anomaly.members) == {e.key for e in (checkout, replica, orders)}
+    assert anomaly.members[orders.key].routine
 
 
 @pytest.mark.parametrize(

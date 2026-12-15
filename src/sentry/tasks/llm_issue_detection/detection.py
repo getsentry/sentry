@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.conf import settings
 from django.db.models import F

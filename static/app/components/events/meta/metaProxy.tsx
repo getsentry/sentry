@@ -41,11 +41,6 @@ export function withMeta<T>(event: T): T {
     return event;
   }
 
-  // Return unproxied `event` if browser does not support `Proxy`
-  if (window.Proxy === undefined || window.Reflect === undefined) {
-    return event;
-  }
-
   // withMeta returns a type that is supposed to be 100% compatible with its
   // input type. Proxy typing on typescript is not really functional enough to
   // make this work without casting.

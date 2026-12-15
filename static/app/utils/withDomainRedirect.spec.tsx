@@ -11,6 +11,18 @@ import type {Config} from 'sentry/types/system';
 import {testableWindowLocation} from './testableWindowLocation';
 import {withDomainRedirect} from './withDomainRedirect';
 
+const mockDeployPreviewConfig = jest.fn();
+
+jest.mock('sentry/constants', () => {
+  const sentryConstants = jest.requireActual('sentry/constants');
+  return {
+    ...sentryConstants,
+    get DEPLOY_PREVIEW_CONFIG() {
+      return mockDeployPreviewConfig();
+    },
+  };
+});
+
 describe('withDomainRedirect', () => {
   function MyComponent() {
     const params = useParams();
@@ -88,6 +100,45 @@ describe('withDomainRedirect', () => {
     expect(testableWindowLocation.replace).toHaveBeenCalledWith(
       'https://sentry.io/organizations/albertos-apples/issues/?q=123#hash'
     );
+  });
+
+  it('strips the organization prefix instead of reloading on a deploy preview', async () => {
+    mockDeployPreviewConfig.mockReturnValue({
+      branch: 'feature-branch',
+      commitSha: 'abc123',
+      githubOrg: 'getsentry',
+      githubRepo: 'sentry',
+    });
+    ConfigStore.set('features', new Set(['system:multi-region']));
+    ConfigStore.set('customerDomain', {
+      subdomain: 'sentry-abc123',
+      organizationUrl: 'https://sentry-abc123.sentry.io',
+      sentryUrl: 'https://sentry.io',
+    });
+    const {router} = render(<Outlet />, {
+      organization: OrganizationFixture({slug: 'albertos-apples'}),
+      initialRouterConfig: {
+        location: {pathname: '/organizations/albertos-apples/issues/?q=1#section'},
+        route: '/',
+        children: [
+          translateSentryRoute({
+            path: '/issues/',
+            withOrgPath: true,
+            component: MyComponent,
+          }),
+          {path: '/issues/', element: <MyComponent />},
+        ],
+      },
+    });
+
+    await waitFor(() =>
+      expect(router.location).toMatchObject({
+        pathname: '/issues/',
+        search: '?q=1',
+        hash: '#section',
+      })
+    );
+    expect(testableWindowLocation.replace).not.toHaveBeenCalled();
   });
 
   it('redirects to sentryUrl on missing customer domain feature', () => {

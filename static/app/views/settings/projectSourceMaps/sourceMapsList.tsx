@@ -40,6 +40,7 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 
 import {AssociatedReleases} from './associatedReleases';
 import {useDeleteDebugIdBundle} from './useDeleteDebugIdBundle';
+import {useWasmSourceMaps, WasmSourceMaps} from './wasmSourceMaps';
 
 type Props = {project: Project};
 
@@ -179,6 +180,7 @@ export function SourceMapsList({project}: Props) {
     isPending,
     refetch,
   } = useSourceMapUploads({organization, project, query, cursor});
+  const wasm = useWasmSourceMaps(project);
 
   const {mutate: deleteSourceMaps} = useDeleteDebugIdBundle({onSuccess: () => refetch()});
 
@@ -213,6 +215,8 @@ export function SourceMapsList({project}: Props) {
         project={project}
         sourceMapUploads={sourceMapUploads}
         isLoading={isPending}
+        hasWasmSourceMaps={!!wasm.data?.length}
+        isWasmPending={wasm.isPending}
         query={query}
         onClearSearch={() => handleSearch('')}
         onDelete={id => {
@@ -221,6 +225,7 @@ export function SourceMapsList({project}: Props) {
         docsLink={sourceMapsLinks.sourcemaps}
         pageLinks={pageLinks}
       />
+      <WasmSourceMaps project={project} sourceMaps={wasm.data ?? []} />
     </Fragment>
   );
 }
@@ -310,7 +315,14 @@ function SourceMapsEmptyState({
 
 interface SourceMapUploadsListProps {
   docsLink: string;
+  /** Skip the "nothing uploaded" state: the WebAssembly section lists source maps. */
+  hasWasmSourceMaps: boolean;
   isLoading: boolean;
+  /**
+   * The WebAssembly source maps are still loading. Only the "nothing uploaded" state waits for
+   * them: the request scans all of the project's debug files, which is slow for large projects.
+   */
+  isWasmPending: boolean;
   onClearSearch: () => void;
   onDelete: (id: string) => void;
   project: Project;
@@ -320,6 +332,8 @@ interface SourceMapUploadsListProps {
 }
 
 function SourceMapUploadsList({
+  hasWasmSourceMaps,
+  isWasmPending,
   onClearSearch,
   isLoading,
   sourceMapUploads,
@@ -343,6 +357,13 @@ function SourceMapUploadsList({
   }
 
   if (!sourceMapUploads || sourceMapUploads.length === 0) {
+    // A search with no matches still says so; the search only covers uploads.
+    if (!query && isWasmPending) {
+      return <LoadingIndicator />;
+    }
+    if (!query && hasWasmSourceMaps) {
+      return null;
+    }
     return (
       <SourceMapsEmptyState
         project={project}
@@ -474,7 +495,7 @@ const ItemHeader = styled('div')`
   justify-content: space-between;
   font-size: ${p => p.theme.font.size.md};
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   padding: ${p => p.theme.space.md} ${p => p.theme.space.xl};
 `;
 

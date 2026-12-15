@@ -88,6 +88,18 @@ def _current_caller() -> str:
     return "unknown"
 
 
+def _report_context_depth(depth: int) -> None:
+    # Reporting must never block the write.
+    try:
+        min_depth = options.get("hybridcloud.outbox.context_depth_metric.min_depth")
+        if min_depth <= 0 or depth < min_depth:
+            return
+        tags = {"depth": str(depth), "caller": _current_caller()}
+        metrics.incr("outbox.context.depth", tags=tags, sample_rate=1.0)
+    except Exception:
+        logger.exception("outbox.context_depth_metric.failed")
+
+
 class OutboxBase(Model):
     sharding_columns: Iterable[str]
     coalesced_columns: Iterable[str]
@@ -700,14 +712,15 @@ def outbox_silo_modes() -> list[SiloMode]:
 
 
 class OutboxContext(threading.local):
-    in_outbox_context: bool = False
+    depth: int = 0
+    """The number of outbox_context blocks open on this thread."""
     flush_override: bool | None = None
     """The flush flag a caller passed to an enclosing outbox_context, or None if none did."""
 
     @property
     def flushing_enabled(self) -> bool | None:
         """Whether outbox saves drain on commit; None outside any outbox_context."""
-        if not self.in_outbox_context:
+        if self.depth == 0:
             return None
 
         # 1. A flag was passed to this context, or 2. to an enclosing one: use it
@@ -730,8 +743,9 @@ def get_outbox_flush_override() -> bool | None:
 def outbox_context(
     inner: Atomic | None = None, flush: bool | None = None
 ) -> Generator[Atomic | None]:
-    original_in_outbox_context = _outbox_context.in_outbox_context
+    original_depth = _outbox_context.depth
     original_override = _outbox_context.flush_override
+    depth = original_depth + 1
 
     # Without a flag of our own, keep the one an enclosing caller passed
     if flush is None:
@@ -742,18 +756,20 @@ def outbox_context(
     if inner:
         assert inner.using is not None
         with unguarded_write(using=inner.using), enforce_constraints(inner):
-            _outbox_context.in_outbox_context = True
+            _report_context_depth(depth)
+            _outbox_context.depth = depth
             _outbox_context.flush_override = flush
             try:
                 yield inner
             finally:
-                _outbox_context.in_outbox_context = original_in_outbox_context
+                _outbox_context.depth = original_depth
                 _outbox_context.flush_override = original_override
     else:
-        _outbox_context.in_outbox_context = True
+        _report_context_depth(depth)
+        _outbox_context.depth = depth
         _outbox_context.flush_override = flush
         try:
             yield None
         finally:
-            _outbox_context.in_outbox_context = original_in_outbox_context
+            _outbox_context.depth = original_depth
             _outbox_context.flush_override = original_override

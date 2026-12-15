@@ -192,6 +192,6 @@ describe('useAnnotationBand', () => {
     expect(screen.getByText('2')).toBeInTheDocument();
     expect(screen.getByText('Feature flags')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.queryByText('Sentry outage')).not.toBeInTheDocument();
+    expect(screen.queryByText('Infrastructure change')).not.toBeInTheDocument();
   });
 });

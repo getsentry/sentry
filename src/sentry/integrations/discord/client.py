@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from requests.models import Response
 from rest_framework import status

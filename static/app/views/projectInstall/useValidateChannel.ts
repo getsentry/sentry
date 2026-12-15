@@ -1,8 +1,7 @@
 import {skipToken} from '@tanstack/react-query';
 
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-
-import type {IntegrationChannel} from './messagingIntegrationTypes';
+import type {IntegrationChannel} from 'sentry/utils/integrations/messagingIntegrationTypes';
 
 type Response = {valid: boolean; detail?: string};
 

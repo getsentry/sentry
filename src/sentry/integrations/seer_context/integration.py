@@ -1,0 +1,265 @@
+"""Shared Sentry-side wiring for Seer Context integrations.
+
+A provider subclasses these classes and sets `app`, its `SeerContextOAuthApp` from
+`oauth.py`. That app describes the provider's OAuth endpoints and responses; this module
+has no provider-specific logic.
+
+- `SeerContextOAuthApiStep` is the only pipeline step. It sends the user to the provider
+  with PKCE, then exchanges the code and identifies the single authorized provider
+  organization in the same request, before any integration is created.
+- `SeerContextIntegrationProvider.build_integration` creates or reuses one integration per
+  provider organization. Sentry organizations that authorize the same provider
+  organization share the grant. Switching a Sentry organization to a different provider
+  organization requires removing the current connection first.
+- `SeerContextIntegration` has no user-editable config. When no other Sentry organization
+  still uses the grant, uninstall clears the local tokens and revokes the grant at the
+  provider. It clears the tokens even when revocation fails or a token refresh holds the
+  lock, in which case the provider isn't called.
+- `SeerContextOrgMonitoringProvider` gives Seer an encrypted bearer token for the
+  provider's API. It does this only while the integration is active and the
+  `organizations:integrations-<app.key>` flag is enabled.
+
+`key`, `provider_key`, the redirect path and the pipeline state keys all derive from
+`app.key`.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import logging
+import secrets
+from collections.abc import Mapping, MutableMapping
+from typing import Any, ClassVar
+from urllib.parse import urlencode
+
+from django.http import HttpRequest
+from django.utils.crypto import constant_time_compare
+from django.utils.functional import Promise
+from django.utils.translation import gettext_lazy as _
+
+from sentry import features
+from sentry.constants import ObjectStatus
+from sentry.identity.oauth2 import ERR_INVALID_STATE, OAuth2ApiSerializer
+from sentry.integrations.base import (
+    IntegrationData,
+    IntegrationFeatures,
+    IntegrationInstallation,
+    IntegrationProvider,
+)
+from sentry.integrations.models.organization_integration import OrganizationIntegration
+from sentry.integrations.pipeline import IntegrationPipeline
+from sentry.integrations.seer_context.oauth import SeerContextClient, SeerContextOAuthApp
+from sentry.integrations.services.integration import integration_service
+from sentry.models.organization import Organization
+from sentry.pipeline.types import PipelineStepResult
+from sentry.pipeline.views.base import ApiPipelineSteps
+from sentry.seer.agent.monitoring_providers import OAuthGrantOrgMonitoringProvider
+from sentry.seer.sentry_data_models import HeaderAuthConnectionData
+from sentry.seer.utils import encrypt_access_token_for_seer
+from sentry.shared_integrations.exceptions import IntegrationConfigurationError
+from sentry.utils.http import absolute_uri
+
+logger = logging.getLogger(__name__)
+
+
+def redirect_path(app: SeerContextOAuthApp) -> str:
+    return f"/extensions/{app.key}/setup/"
+
+
+class SeerContextOAuthApiStep:
+    """Authorize an organization-wide grant with PKCE, without a personal identity."""
+
+    step_name = "oauth_login"
+
+    def __init__(self, app: SeerContextOAuthApp) -> None:
+        self.app = app
+        self.verifier_key = f"{app.key}_code_verifier"
+        self.state_key = f"{app.key}_oauth_state"
+
+    def get_step_data(self, pipeline: IntegrationPipeline, request: HttpRequest) -> dict[str, str]:
+        verifier = pipeline.fetch_state(self.verifier_key)
+        state = pipeline.fetch_state(self.state_key)
+        if not verifier or not state:
+            verifier = secrets.token_urlsafe(64)
+            state = secrets.token_urlsafe(32)
+            pipeline.bind_state(self.verifier_key, verifier)
+            pipeline.bind_state(self.state_key, state)
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(
+            b"="
+        )
+        params = urlencode(
+            {
+                "client_id": self.app.client_id,
+                "response_type": "code",
+                "state": state,
+                "redirect_uri": absolute_uri(redirect_path(self.app)),
+                "code_challenge": challenge.decode(),
+                "code_challenge_method": "S256",
+            }
+        )
+        return {"oauthUrl": f"{self.app.authorize_url}?{params}"}
+
+    def get_serializer_cls(self) -> type[OAuth2ApiSerializer]:
+        return OAuth2ApiSerializer
+
+    def handle_post(
+        self,
+        validated_data: dict[str, str],
+        pipeline: IntegrationPipeline,
+        request: HttpRequest,
+    ) -> PipelineStepResult:
+        state = pipeline.fetch_state(self.state_key)
+        if not state or not constant_time_compare(validated_data["state"], state):
+            return PipelineStepResult.error(ERR_INVALID_STATE)
+        verifier = pipeline.fetch_state(self.verifier_key)
+        if not verifier:
+            return PipelineStepResult.error(self.app.authorization_error)
+        try:
+            token = self.app.exchange_authorization_code(
+                validated_data["code"], absolute_uri(redirect_path(self.app)), verifier
+            )
+            organization = self.app.fetch_organization(token.access_token.get_secret_value())
+        except IntegrationConfigurationError as error:
+            return PipelineStepResult.error(str(error))
+        pipeline.bind_state(
+            "oauth_data", {"token": token.as_metadata(), "organization": organization}
+        )
+        return PipelineStepResult.advance()
+
+
+class SeerContextIntegration(IntegrationInstallation):
+    """An installation that holds one provider grant, shared by every Sentry org that
+    authorized the same provider organization. Subclasses set `app` and `access_description`."""
+
+    app: ClassVar[SeerContextOAuthApp]
+    # What Seer can read, shown on the integration's configuration page.
+    access_description: ClassVar[str | Promise]
+
+    def get_client(self) -> SeerContextClient:
+        return SeerContextClient(self.app, self.model)
+
+    def get_config_data(self) -> Mapping[str, Any]:
+        return {}
+
+    def update_organization_config(self, data: MutableMapping[str, Any]) -> None:
+        if data:
+            raise IntegrationConfigurationError(
+                f"Reconnect {self.app.name} to change this integration's authorization."
+            )
+
+    def get_dynamic_display_information(self) -> Mapping[str, Any]:
+        return {
+            "configure_integration": {
+                "instructions": [
+                    _("{access_description} Reconnect {name} to update its authorization.").format(
+                        access_description=self.access_description, name=self.app.name
+                    )
+                ]
+            }
+        }
+
+    def uninstall(self) -> None:
+        try:
+            self.get_client().revoke_access(self.organization_id)
+        except Exception as error:
+            # Provider downtime must not prevent disconnecting or expose token responses.
+            logger.warning(
+                "seer_context.uninstall.revoke_failed",
+                extra={
+                    "provider": self.app.key,
+                    "integration_id": self.model.id,
+                    "error_type": type(error).__name__,
+                },
+            )
+
+
+class SeerContextIntegrationProvider(IntegrationProvider):
+    """Subclasses set `app`, `integration_cls` and `metadata`. `key` comes from `app`."""
+
+    app: ClassVar[SeerContextOAuthApp]
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        # The redirect path, state keys and feature flag all derive from `app.key`.
+        cls.key = cls.app.key
+
+    features = frozenset([IntegrationFeatures.SEER_CONTEXT])
+    requires_feature_flag = True
+    allow_multiple = False
+
+    @property
+    def name(self) -> str:
+        return f"{self.app.name} for Seer"
+
+    def get_pipeline_api_steps(self) -> ApiPipelineSteps[IntegrationPipeline]:
+        return [SeerContextOAuthApiStep(self.app)]
+
+    def build_integration(self, state: Mapping[str, Any]) -> IntegrationData:
+        data = state.get("oauth_data")
+        if not data:
+            raise IntegrationConfigurationError(f"Missing {self.app.name} authorization data.")
+        assert self.pipeline.organization is not None
+        organization = data["organization"]
+        if (
+            OrganizationIntegration.objects.filter(
+                organization_id=self.pipeline.organization.id, integration__provider=self.key
+            )
+            .exclude(integration__external_id=organization["external_id"])
+            .exists()
+        ):
+            raise IntegrationConfigurationError(
+                f"Remove the current {self.app.name} connection before connecting a "
+                "different organization."
+            )
+        return {
+            "external_id": organization["external_id"],
+            "name": f"{self.app.name} ({organization['name']})",
+            "metadata": {**self.app.organization_metadata(organization), **data["token"]},
+        }
+
+
+class SeerContextOrgMonitoringProvider(OAuthGrantOrgMonitoringProvider):
+    """Gives Seer the grant's access token, gated on `organizations:integrations-<app.key>`.
+
+    Subclasses set `app` and register the class in `org_monitoring_provider_registry` under
+    `app.key`. `provider_key` comes from `app`.
+    """
+
+    app: ClassVar[SeerContextOAuthApp]
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        cls.provider_key = cls.app.key
+
+    def build_connection(self, organization: Organization) -> list[HeaderAuthConnectionData] | None:
+        if not features.has(f"organizations:integrations-{self.app.key}", organization):
+            return None
+        ctx = integration_service.organization_context(
+            organization_id=organization.id, provider=self.provider_key
+        )
+        integration = ctx.integration
+        org_integration = ctx.organization_integration
+        if (
+            integration is None
+            or org_integration is None
+            or integration.status != ObjectStatus.ACTIVE
+            or org_integration.status != ObjectStatus.ACTIVE
+        ):
+            return None
+        token = integration_service.get_access_token(
+            integration_id=integration.id, organization_id=organization.id
+        )
+        if token is None:
+            return None
+        encrypted_header = encrypt_access_token_for_seer(f"Bearer {token.token}")
+        if not encrypted_header:
+            return None
+        return [
+            self.header_auth_connection(
+                url=self.app.api_url,
+                encrypted_auth_headers={"Authorization": encrypted_header},
+                integration_id=integration.id,
+                auth_method="oauth",
+            )
+        ]

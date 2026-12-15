@@ -1,3 +1,4 @@
+from django.utils.functional import lazy
 from drf_spectacular.plumbing import build_array_type, build_basic_type
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter
@@ -5,7 +6,7 @@ from drf_spectacular.utils import OpenApiParameter
 from sentry import constants
 from sentry.api.helpers.projects import PROJECT_ID_OR_SLUG_SCHEMA
 from sentry.snuba.sessions import STATS_PERIODS
-from sentry.workflow_engine.types import WorkflowType
+from sentry.workflow_engine.endpoints.utils.workflow_filters import get_queryable_workflow_types
 
 # NOTE: Please add new params by path vs query, then in alphabetical order
 
@@ -389,22 +390,24 @@ The six session-based values only work with `flatten=1`, and return a 400 withou
         name="health",
         location="query",
         required=False,
-        type=bool,
-        description="Whether or not to include health data with the release. By default, this is false.",
+        type=str,
+        enum=["0", "1"],
+        description="Set to `1` to include release health in `projects[].healthData`, such as crash-free sessions and users, session and user counts, and adoption. Only `1` turns it on; `true` is ignored. `crashFreeSessions`, `crashFreeUsers`, `totalSessions`, `totalUsers`, `sessionsCrashed` and `sessionsErrored` cover `summaryStatsPeriod`. `adoption`, `sessionsAdoption` and the `*24h` totals always cover the last 24 hours.",
     )
     ADOPTION_STAGES = OpenApiParameter(
         name="adoptionStages",
         location="query",
         required=False,
-        type=bool,
-        description="Whether or not to include adoption stages with the release. By default, this is false.",
+        type=str,
+        enum=["0", "1"],
+        description="Set to `1` to include the adoption stage of the release in each project. Only `1` turns it on; `true` is ignored.",
     )
     SUMMARY_STATS_PERIOD = OpenApiParameter(
         name="summaryStatsPeriod",
         location="query",
         required=False,
         type=str,
-        description="The period of time used to query summary stats for the release. By default, this is 14d.",
+        description="The period of time used to query summary stats for the release, such as the crash-free rates and totals in `healthData`, but not adoption or the `*24h` totals. It also sets the window and resolution of the `healthData.stats` series. By default, this is 14d.",
         enum=list(STATS_PERIODS.keys()),
     )
     HEALTH_STATS_PERIOD = OpenApiParameter(
@@ -412,8 +415,17 @@ The six session-based values only work with `flatten=1`, and return a 400 withou
         location="query",
         required=False,
         type=str,
-        description="The period of time used to query health stats for the release. By default, this is 24h if health is enabled.",
+        description='Set to include the `healthData.stats` time series, keyed by this value. The series covers `summaryStatsPeriod`, not this period: with `summaryStatsPeriod=14d&healthStatsPeriod=1h`, `stats["1h"]` holds 14 days of data. By default, this is 24h if health is enabled.',
         enum=list(STATS_PERIODS.keys()),
+    )
+    HEALTH_STAT = OpenApiParameter(
+        name="healthStat",
+        location="query",
+        required=False,
+        type=str,
+        default="sessions",
+        enum=["sessions", "users"],
+        description="Whether the time series in `healthData.stats` counts sessions or users. By default, this is `sessions`.",
     )
     SORT = OpenApiParameter(
         name="sort",
@@ -772,6 +784,11 @@ Prefix with `-` to sort in descending order.
     )
 
 
+# The WorkflowSettingsRegistry is initially empty and populated after this module is imported
+# We must call `get_queryable_workflow_types` lazily or its return value will be empty
+get_queryable_workflow_types_lazily = lazy(get_queryable_workflow_types, list)
+
+
 class WorkflowParams:
     WORKFLOW_ID = OpenApiParameter(
         name="workflow_id",
@@ -796,7 +813,7 @@ class WorkflowParams:
         required=False,
         type=str,
         many=True,
-        enum=[WorkflowType.ALERT.value],
+        enum=get_queryable_workflow_types_lazily(),
         description="The type of workflow you'd like to query. If not specified, all types are returned.",
     )
 
@@ -932,6 +949,23 @@ class SentryAppStatusParams:
     )
 
 
+def _cross_trace_query_param(name: str, item: str, example: str) -> OpenApiParameter:
+    """A filter on other items in the same trace, read by `get_additional_queries`."""
+    return OpenApiParameter(
+        name=name,
+        location="query",
+        required=False,
+        type=str,
+        many=True,
+        description=f"""Only return results from traces that also contain {item} matching this [query](/concepts/search/).
+Pass the parameter more than once to require more matches: a trace must match every `spanQuery`, `logQuery`, and `metricQuery`, each with any of its items.
+Aggregate conditions aren't supported. Ignored by the `errors` dataset.
+
+Example: `{name}={example}`
+""",
+    )
+
+
 class VisibilityParams:
     ALLOW_AGGREGATE_CONDITIONS = OpenApiParameter(
         name="allowAggregateConditions",
@@ -960,12 +994,17 @@ Example: `query=(transaction:foo AND release:abc) OR (transaction:[bar,baz] AND 
 Example: `query=(transaction:foo AND release:abc) OR (transaction:[bar,baz] AND release:def)`
 
 With the `logs` dataset, a string attribute can also be matched against a regular expression written as `key://pattern//`, and excluded with `!key://pattern//`.
-Patterns use [RE2 syntax](https://github.com/google/re2/wiki/Syntax), match anywhere in the value unless anchored with `^` or `$`, are case sensitive unless they start with `(?i)`, and are limited to 64 characters. A query can contain up to 16 regular expressions.
+Patterns use [RE2 syntax](https://github.com/google/re2/wiki/Syntax), match anywhere in the value unless anchored with `^` or `$`, are case sensitive unless they start with `(?i)`, and are limited to 256 characters. A query can contain up to 16 regular expressions.
 To search for a literal value that starts with `//`, quote it: `key:"//value"`.
 See [regular expressions](/concepts/search/#regular-expressions-logs-only) for more details.
 
 Example: `query=message://^Timeout after \\d+ms//`
 """,
+    )
+    SPAN_QUERY = _cross_trace_query_param("spanQuery", "a span", "span.op:db span.duration:>1s")
+    LOG_QUERY = _cross_trace_query_param("logQuery", "a log", "severity:error")
+    METRIC_QUERY = _cross_trace_query_param(
+        "metricQuery", "a metric sample", "metric.name:checkout.failed"
     )
     FIELD = OpenApiParameter(
         name="field",
@@ -1117,7 +1156,8 @@ number returned may be less than the actual values sent to Sentry""",
         location="query",
         required=False,
         type=str,
-        description="Whether to throw an error when aggregates are passed in the query or groupBy",
+        deprecated=True,
+        description="The API ignores this parameter.",
         enum=["0", "1"],
     )
     EXCLUDE_OTHER = OpenApiParameter(

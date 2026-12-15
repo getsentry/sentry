@@ -1,7 +1,7 @@
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {isLogsUnsupportedBySDK} from 'sentry/views/explore/replays/detail/ourlogs/unsupportedReplays';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {isLogsEnabled} from './isLogsEnabled';
 

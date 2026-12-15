@@ -4,6 +4,7 @@ from typing import Any
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
+    build_investigation_thread_context,
     update_investigation_work_object,
 )
 from sentry.shared_integrations.exceptions import IntegrationError
@@ -45,6 +46,8 @@ class AnnouncementTestBase(TestCase):
     def announce(self, integration_id: int | None = None) -> None:
         announce_investigation(
             investigation=self.investigation,
+            headline="Checkout is slow",
+            summary="A slow query blocked checkout",
             workflow_run_id=WORKFLOW_RUN_ID,
             integration_id=integration_id or self.integration.id,
             channel_id=CHANNEL_ID,
@@ -60,11 +63,17 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
 
         (message,) = self.posts()
         assert message["channel"] == CHANNEL_ID
-        assert message["text"] == "Checkout is slow"
+        assert message["text"] == ""
+        assert message["blocks"] is None
         thread = NotificationThread.objects.get(object_id=self.investigation.id)
         assert thread.thread_identifier == ANNOUNCEMENT_TS
         assert thread.target_id == CHANNEL_ID
         assert thread.provider_key == "slack"
+        assert thread.provider_data == {
+            "announced_run_id": WORKFLOW_RUN_ID,
+            "alert_headline": "Checkout is slow",
+            "alert_summary": "A slow query blocked checkout",
+        }
 
     def test_nothing_is_posted_without_the_feature(self) -> None:
         with self.feature({"organizations:investigations-first-class-slack": False}):
@@ -108,6 +117,7 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
             "type": "investigation",
         }
         assert entity["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
+        assert entity["is_refreshable"] is False
 
 
 class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
@@ -127,19 +137,20 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
         update = self.mock_update.call_args.kwargs
         assert update["channel"] == CHANNEL_ID
         assert update["ts"] == ANNOUNCEMENT_TS
-        assert update["text"] == "Checkout is slow because of a lock"
+        assert update["text"] == ""
+        assert update["blocks"] == []
         (entity,) = update["metadata"]["entities"]
         assert entity["external_ref"]["id"] == f"{self.organization.id}:{self.investigation.id}"
-        assert (
-            entity["entity_payload"]["attributes"]["title"]["text"]
-            == "Checkout is slow because of a lock"
-        )
+        assert entity["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
+        assert entity["is_refreshable"] is False
 
     def test_every_announcement_is_edited(self) -> None:
         self.announce()
         with mock_slack_response("chat_postMessage", body={"ok": True, "ts": LATER_TS}):
             announce_investigation(
                 investigation=self.investigation,
+                headline="Checkout is slow because of a lock",
+                summary="A lock blocked checkout",
                 workflow_run_id=LATER_WORKFLOW_RUN_ID,
                 integration_id=self.integration.id,
                 channel_id=CHANNEL_ID,
@@ -173,3 +184,35 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
             update_investigation_work_object(investigation=self.investigation)
 
         self.mock_update.assert_not_called()
+
+
+class BuildInvestigationThreadContextTest(AnnouncementTestBase):
+    def context(
+        self, *, organization_id: int | None = None, thread_ts: str = ANNOUNCEMENT_TS
+    ) -> str | None:
+        return build_investigation_thread_context(
+            organization_id=organization_id or self.organization.id,
+            integration_id=self.integration.id,
+            channel_id=CHANNEL_ID,
+            thread_ts=thread_ts,
+        )
+
+    def test_alert_thread_describes_its_investigation(self) -> None:
+        self.announce()
+
+        context = self.context()
+
+        assert context is not None
+        assert f'Seer investigation {self.investigation.id}, "Checkout is slow"' in context
+        assert self.investigation.get_absolute_url() in context
+        assert "Summary: A slow query blocked checkout" in context
+
+    def test_other_threads_have_no_context(self) -> None:
+        self.announce()
+
+        assert self.context(thread_ts="1712345678.999999") is None
+
+    def test_investigation_of_another_organization_is_not_described(self) -> None:
+        self.announce()
+
+        assert self.context(organization_id=self.create_organization().id) is None

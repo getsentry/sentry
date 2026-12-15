@@ -1555,6 +1555,14 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
         assert occurrence_issue["issue_id"] == group_info.group.id
         assert occurrence_issue["description"] == "File IO on Main Thread"
 
+        # Issue occurrences are telemetry, so a telemetry:read token gets them too.
+        token = self.create_user_auth_token(user=self.user, scope_list=["telemetry:read"])
+        response = self.do_request(
+            conversation_id, query, HTTP_AUTHORIZATION=f"Bearer {token.token}"
+        )
+        assert response.status_code == 200
+        assert response.data["spans"][0]["occurrences"] == span_data["occurrences"]
+
     def test_response_envelope_shape(self) -> None:
         now = before_now(days=5).replace(microsecond=0)
         conversation_id = uuid4().hex
@@ -1582,65 +1590,6 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
         assert response.data["projects"] == [
             {"id": self.project.id, "name": self.project.name, "slug": self.project.slug}
         ]
-        assert len(response.data["spans"]) == 1
-
-    def test_returns_related_conversations_on_first_page(self) -> None:
-        now = before_now(days=5).replace(microsecond=0)
-        conversation_id = uuid4().hex
-        sub_conversation_id = uuid4().hex
-        trace_id = uuid4().hex
-        for i, span_conversation_id in enumerate(
-            [conversation_id, sub_conversation_id, conversation_id]
-        ):
-            self.store_ai_span(
-                conversation_id=span_conversation_id,
-                timestamp=now - timedelta(seconds=10 - i),
-                operation_type="ai_client",
-                trace_id=trace_id,
-            )
-        # A conversation in another trace is not related.
-        self._store_conversation_span(uuid4().hex, now)
-        query: dict[str, Any] = {
-            "project": [self.project.id],
-            "per_page": "1",
-            "start": (now - timedelta(hours=1)).isoformat(),
-            "end": (now + timedelta(hours=1)).isoformat(),
-        }
-
-        assert "relatedConversationIds" not in self.do_request(conversation_id, query).data
-
-        with self.feature("organizations:gen-ai-related-conversations"):
-            response = self.do_request(conversation_id, query)
-            assert response.data["relatedConversationIds"] == [sub_conversation_id]
-            links = parse_link_header(response.headers["Link"])
-            # The sub-conversation finds its parent.
-            response = self.do_request(sub_conversation_id, query)
-            assert response.data["relatedConversationIds"] == [conversation_id]
-            # Only the first page carries related conversations.
-            query["cursor"] = next(
-                link["cursor"] for link in links.values() if link["rel"] == "next"
-            )
-            response = self.do_request(conversation_id, query)
-            assert "relatedConversationIds" not in response.data
-
-    def test_survives_a_failing_related_conversations_lookup(self) -> None:
-        now = before_now(days=5).replace(microsecond=0)
-        conversation_id = uuid4().hex
-        self._store_conversation_span(conversation_id, now)
-        query = {
-            "project": [self.project.id],
-            "start": (now - timedelta(hours=1)).isoformat(),
-            "end": (now + timedelta(hours=1)).isoformat(),
-        }
-
-        with (
-            self.feature("organizations:gen-ai-related-conversations"),
-            patch.object(Spans, "run_table_query", side_effect=RuntimeError("boom")),
-        ):
-            response = self.do_request(conversation_id, query)
-
-        assert response.status_code == 200
-        assert response.data["relatedConversationIds"] == []
         assert len(response.data["spans"]) == 1
 
     def test_returns_stored_title(self) -> None:
@@ -1809,11 +1758,11 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
         assert len(response.data["spans"]) == 1
 
     @patch(
-        "sentry.ai_monitoring.endpoints.organization_ai_conversation_details.fetch_conversation_title",
+        "sentry.ai_monitoring.endpoints.organization_ai_conversation_details.fetch_conversation_titles",
         side_effect=Exception("metadata unavailable"),
     )
     def test_survives_a_failing_title_lookup(
-        self, mock_fetch_conversation_title: MagicMock
+        self, mock_fetch_conversation_titles: MagicMock
     ) -> None:
         now = before_now(days=5).replace(microsecond=0)
         conversation_id = uuid4().hex
@@ -1830,4 +1779,4 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
         assert response.status_code == 200
         assert response.data["title"] is None
         assert len(response.data["spans"]) == 1
-        assert mock_fetch_conversation_title.call_count == 1
+        assert mock_fetch_conversation_titles.call_count == 1

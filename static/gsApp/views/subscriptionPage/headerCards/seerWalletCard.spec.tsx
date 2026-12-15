@@ -67,7 +67,7 @@ describe('SeerWalletCard', () => {
     expect(await screen.findByText('$3.20')).toBeInTheDocument();
     expect(screen.getByText('of $5 remaining • Resets Nov 1')).toBeInTheDocument();
     expect(screen.getByText('Auto-reload • Off')).toBeInTheDocument();
-    expect(screen.getByText('Buy more credits when you run low')).toBeInTheDocument();
+    expect(screen.getByText('Buy more credit when you run low')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Set up'})).toBeInTheDocument();
     expect(screen.queryByText(/Paused/)).not.toBeInTheDocument();
   });
@@ -146,12 +146,10 @@ describe('SeerWalletCard', () => {
     await userEvent.hover(await screen.findByLabelText('Credit breakdown'));
 
     expect(
-      await screen.findByText('$3.20 of included credits remaining')
+      await screen.findByText('$3.20 of included credit remaining')
     ).toBeInTheDocument();
     expect(screen.getByText('Resets to $5 on Nov 1')).toBeInTheDocument();
-    expect(
-      screen.getByText('$500.00 of purchased credits remaining')
-    ).toBeInTheDocument();
+    expect(screen.getByText('$500.00 of purchased credit remaining')).toBeInTheDocument();
     expect(screen.getByText('Expires on Oct 1, 2027')).toBeInTheDocument();
   });
 
@@ -204,7 +202,7 @@ describe('SeerWalletCard', () => {
     render(<SeerWalletCard organization={organization} />);
 
     expect(
-      await screen.findByText('Unable to load your Seer credits.')
+      await screen.findByText('Unable to load your Seer credit.')
     ).toBeInTheDocument();
     expect(screen.getAllByRole('heading')).toHaveLength(1);
   });

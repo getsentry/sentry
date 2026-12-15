@@ -29,7 +29,7 @@ const StatusLevel = styled('div')<{color: AlertVariant}>`
   left: -1px;
   width: 9px;
   height: 15px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 ${p => p.theme.radius['2xs']} ${p => p.theme.radius['2xs']} 0;
 
   background-color: ${p => {
     switch (p.color) {

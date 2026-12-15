@@ -27,6 +27,7 @@ from sentry.api.bases.organization import (
     OrganizationEndpoint,
     OrganizationPermission,
     OrganizationReleasesBaseEndpoint,
+    OrganizationTelemetryPermission,
 )
 from sentry.api.endpoints.organization_recent_searches import OrganizationRecentSearchPermission
 from sentry.api.endpoints.prompts_activity import PromptsActivityPermission
@@ -595,6 +596,24 @@ class RejectsDeprecatedScopesTest(TestCase):
         assert self.allowed_scopes(OrganizationPermission) == {"org:read", "org:write", "org:admin"}
 
 
+class OrganizationTelemetryPermissionTest(TestCase):
+    def has_perm(self, scope_list: list[str]) -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(user=self.user, auth=token, method="GET")
+        )
+        permission = OrganizationTelemetryPermission()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.organization
+        )
+
+    def test_accepts_telemetry_read_or_org_read(self) -> None:
+        assert self.has_perm(["telemetry:read"])
+        assert self.has_perm(["org:read"])
+        assert not self.has_perm(["event:read"])
+
+
 # Every permission class that stops accepting deprecated scopes in orgs with granular scopes.
 OPTED_IN_PERMISSIONS: list[type[OrganizationPermission]] = [
     OrganizationDashboardsPermission,
@@ -714,6 +733,53 @@ def test_membership_permissions_accept_one_membership_scope() -> None:
         )
     }
     assert wrong == set()
+
+
+def test_telemetry_read_only_replaces_org_read() -> None:
+    """org:read translates to telemetry:read, so telemetry:read must not open anything that
+    org:read doesn't already open. The one exception is project telemetry, which lets org:read
+    tokens read project profiles that they can already read through the org profiling
+    endpoints."""
+    broadened = {
+        (permission_cls.__qualname__, method)
+        for permission_cls in _all_permission_classes()
+        for method, scopes in permission_cls.scope_map.items()
+        if "telemetry:read" in scopes and "org:read" not in scopes
+    }
+    assert broadened == {("ProjectTelemetryPermission", "GET")}
+
+
+INTEGRATION_SCOPES = frozenset({"integration:read", "integration:write", "integration:admin"})
+
+
+def test_integration_scopes_only_replace_org_integrations() -> None:
+    """org:integrations translates to every integration scope and org:read to integration:read,
+    so an integration scope must not open anything that those don't already open."""
+    broadened = {
+        (permission_cls.__qualname__, method, scope)
+        for permission_cls in _all_permission_classes()
+        for method, scopes in permission_cls.scope_map.items()
+        for scope in INTEGRATION_SCOPES & set(scopes)
+        if "org:integrations" not in scopes
+        or (scope == "integration:read" and "org:read" not in scopes)
+    }
+    assert broadened == set()
+
+
+def test_sentry_app_read_only_replaces_org_read() -> None:
+    """org:read translates to sentry_app:read, so sentry_app:read must not open anything that
+    org:read doesn't already open."""
+    broadened = {
+        (permission_cls.__qualname__, method)
+        for permission_cls in _all_permission_classes()
+        for scope_map in (
+            permission_cls.scope_map,
+            getattr(permission_cls, "unpublished_scope_map", {}),
+        )
+        for method, scopes in scope_map.items()
+        if "sentry_app:read" in scopes and "org:read" not in scopes
+    }
+    assert broadened == set()
 
 
 class BaseOrganizationEndpointTest(TestCase):

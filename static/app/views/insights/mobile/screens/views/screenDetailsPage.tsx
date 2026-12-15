@@ -40,7 +40,7 @@ type Tab = {
   featureBadge?: FeatureBadgeProps['type'];
 };
 
-function ScreenDetailsPage() {
+export default function ScreenDetailsPage() {
   const [{tab: queryTab, transaction: transactionName}, setQueryParams] =
     useQueryStates(screenDetailsParsers);
   const organization = useOrganization();
@@ -129,5 +129,3 @@ function ScreenDetailsPage() {
     </PageFiltersContainer>
   );
 }
-
-export default ScreenDetailsPage;

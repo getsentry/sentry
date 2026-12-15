@@ -17,7 +17,7 @@ import type {DeprecatedApiKey} from './types';
 /**
  * API Keys are deprecated, but there may be some legacy customers that still use it
  */
-function OrganizationApiKeys() {
+export default function OrganizationApiKeys() {
   const organization = useOrganization();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -92,5 +92,3 @@ function OrganizationApiKeys() {
     </SentryDocumentTitle>
   );
 }
-
-export default OrganizationApiKeys;

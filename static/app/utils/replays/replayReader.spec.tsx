@@ -229,7 +229,7 @@ describe('ReplayReader', () => {
       startTimestamp: timestamp,
       endTimestamp: timestamp,
     });
-    const memoryEventWithData = (data: unknown) =>
+    const memoryEventWithData = (data: Record<string, unknown>) =>
       ReplaySpanFrameEventFixture({
         timestamp,
         data: {
@@ -238,7 +238,6 @@ describe('ReplayReader', () => {
               startTimestamp: timestamp,
               endTimestamp: timestamp,
             }),
-            // @ts-expect-error: Explicitly test data that doesn't match the SDK types
             data,
           },
         },
@@ -883,6 +882,25 @@ describe('ReplayReader', () => {
         bodyStyleChange(widgetOpenedAt, 'overflow: hidden;'),
       ]);
 
+      expect(replay?.getStartTimestampMs()).toBe(widgetOpenedAt.getTime() - 20_001);
+    });
+
+    it('ends the clip before the feedback open breadcrumb', () => {
+      const replay = readerFor([
+        fullSnapshot(replayStartedAt, ''),
+        ReplayBreadcrumbFrameEventFixture({
+          timestamp: widgetOpenedAt,
+          data: {
+            payload: {
+              category: 'sentry.feedback.open',
+              timestamp: widgetOpenedAt.getTime() / 1000,
+              type: BreadcrumbType.DEFAULT,
+            },
+          },
+        }),
+      ]);
+
+      expect(replay?.getDurationMs()).toBe(20_000);
       expect(replay?.getStartTimestampMs()).toBe(widgetOpenedAt.getTime() - 20_001);
     });
 

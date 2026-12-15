@@ -120,6 +120,88 @@ describe('useWidgetChartLayers', () => {
     expect(result.current.droppedData.band).toBeUndefined();
   });
 
+  describe('annotations', () => {
+    const annotationsOrganization = OrganizationFixture({
+      features: ['timeseries-annotations'],
+    });
+    let annotationStatsRequest: jest.Mock;
+
+    beforeEach(() => {
+      annotationStatsRequest = MockApiClient.addMockResponse({
+        url: `/organizations/${annotationsOrganization.slug}/timeseries-annotations/stats/`,
+        body: [{bucketStart: 1_000, bucketEnd: 4_600, releases: 2}],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${annotationsOrganization.slug}/timeseries-annotations/`,
+        body: {data: []},
+      });
+    });
+
+    it('draws releases in the annotations band instead of as bubbles', async () => {
+      const {result} = renderHookWithProviders(
+        () => useWidgetChartLayers({widget: spansWidget, interval: '1h'}),
+        {organization: annotationsOrganization}
+      );
+
+      await waitFor(() =>
+        expect(result.current.annotationCounts).toEqual([
+          {category: 'release', count: 2, start: 1_000_000},
+        ])
+      );
+      expect(result.current.showReleases).toBe(false);
+      expect(result.current.layerControl).toBeUndefined();
+    });
+
+    it('opens the Annotations tab on the clicked bucket', async () => {
+      const {result, router} = renderHookWithProviders(
+        () =>
+          useWidgetChartLayers({
+            widget: WidgetFixture({widgetType: WidgetType.ERRORS}),
+            interval: '1h',
+          }),
+        {organization: annotationsOrganization}
+      );
+
+      act(() => result.current.onAnnotationClick?.({start: 1_000, end: 2_000}));
+
+      await waitFor(() =>
+        expect(router.location.query).toEqual(
+          expect.objectContaining({
+            droppedData: 'errors',
+            contextTab: 'annotations',
+            contextStart: '1000',
+            contextEnd: '2000',
+          })
+        )
+      );
+    });
+
+    it('has no annotations for widget types without an annotation scope', () => {
+      const {result} = renderHookWithProviders(
+        () =>
+          useWidgetChartLayers({
+            widget: WidgetFixture({widgetType: WidgetType.TRANSACTIONS}),
+            interval: '1h',
+          }),
+        {organization: annotationsOrganization}
+      );
+
+      expect(annotationStatsRequest).not.toHaveBeenCalled();
+      expect(result.current.onAnnotationClick).toBeUndefined();
+      expect(result.current.showReleases).toBe(true);
+    });
+
+    it('draws no annotations when hidden', async () => {
+      const {result} = renderHookWithProviders(
+        () => useWidgetChartLayers({widget: spansWidget, interval: '1h', hidden: true}),
+        {organization: annotationsOrganization}
+      );
+
+      await waitFor(() => expect(annotationStatsRequest).toHaveBeenCalled());
+      expect(result.current.annotationCounts).toBeUndefined();
+    });
+  });
+
   describe('confidence', () => {
     const confidenceOrganization = OrganizationFixture({
       features: ['data-browsing-time-series-confidence'],

@@ -144,7 +144,7 @@ const Header = styled('div')`
   align-items: center;
   gap: ${p => p.theme.space.md};
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   justify-content: space-between;
   margin-bottom: ${p => p.theme.space.xs};
 

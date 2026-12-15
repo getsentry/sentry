@@ -137,7 +137,7 @@ export function FeatureFilter({
         </Flex>
 
         {enabled ? (
-          <Stack gap="lg" style={{padding: '16px'}}>
+          <Stack gap="lg" padding="xl">
             <Text>
               {t(
                 'Builds matching this filter will process for %s. By default, all builds will process.',

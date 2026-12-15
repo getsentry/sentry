@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.test import override_settings
 from urllib3 import HTTPResponse
 from urllib3.exceptions import TimeoutError
@@ -12,6 +12,9 @@ AGENT = "mini_assisted_query"
 CONVERSATION_ID = "conv_abc123"
 REQUEST_PATH = (
     "sentry.seer.endpoints.organization_seer_agent_conversations.make_agent_conversations_request"
+)
+DETAILS_REQUEST_PATH = (
+    "sentry.seer.endpoints.organization_seer_agent_conversations.make_agent_details_request"
 )
 
 
@@ -33,6 +36,47 @@ class OrganizationSeerAgentConversationsTestBase(APITestCase):
             "organization_id": self.organization.id,
             "user_id": self.user.id,
         }
+
+
+class OrganizationSeerAgentDetailsEndpointTest(OrganizationSeerAgentConversationsTestBase):
+    endpoint = "sentry-api-0-organization-seer-agent-details"
+
+    @patch(DETAILS_REQUEST_PATH)
+    def test_get(self, mock_request: MagicMock) -> None:
+        details = {"name": AGENT, "billingFeature": "assisted_query"}
+        mock_request.return_value = seer_response(details)
+
+        response = self.get_success_response(self.organization.slug, AGENT)
+
+        assert response.data == details
+        assert mock_request.call_args.args == (AGENT,)
+        self.assert_viewer_context(mock_request)
+
+    @patch(DETAILS_REQUEST_PATH)
+    def test_unknown_agent_passes_through_seer_not_found(self, mock_request: MagicMock) -> None:
+        mock_request.return_value = seer_response({"detail": "Not Found"}, status=404)
+
+        response = self.get_error_response(self.organization.slug, "unknown_agent", status_code=404)
+
+        assert response.data == {"detail": "Not Found"}
+
+    @with_feature({"organizations:enable-harness-v2": False})
+    @patch(DETAILS_REQUEST_PATH)
+    def test_flag_off_is_not_found(self, mock_request: MagicMock) -> None:
+        self.get_error_response(self.organization.slug, AGENT, status_code=404)
+        assert not mock_request.called
+
+    @with_feature({"organizations:seer-explorer": False})
+    @patch(DETAILS_REQUEST_PATH)
+    def test_no_seer_agent_access_is_forbidden(self, mock_request: MagicMock) -> None:
+        self.get_error_response(self.organization.slug, AGENT, status_code=403)
+        assert not mock_request.called
+
+    @patch(DETAILS_REQUEST_PATH)
+    def test_seer_unreachable_is_bad_gateway(self, mock_request: MagicMock) -> None:
+        mock_request.side_effect = TimeoutError()
+
+        self.get_error_response(self.organization.slug, AGENT, status_code=502)
 
 
 class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConversationsTestBase):

@@ -5,6 +5,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
+from sentry_conventions.attributes import ATTRIBUTE_NAMES
+
 from sentry.issue_detection.base import DetectorType, PerformanceDetector
 from sentry.issue_detection.detectors.utils import (
     does_overlap_previous_span,
@@ -68,7 +70,10 @@ class HTTPOverheadDetector(PerformanceDetector):
         if not self._is_span_eligible(span) or not span_data:
             return
 
-        url = span_data.get("url", "")
+        # Prefer the older "url" to "url.full" because if both are present, "url" is the one sent by
+        # the SDK, whereas "url.full" is reconstructed by Relay. Newer SDKs send "url.full" directly
+        # and "url" is left unset.
+        url = span_data.get(ATTRIBUTE_NAMES.URL) or span_data.get(ATTRIBUTE_NAMES.URL_FULL)
         span_start = span.get("start_timestamp", 0) * 1000
         request_start = get_numeric_value_from_span(
             span,

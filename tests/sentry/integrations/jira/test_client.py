@@ -346,6 +346,15 @@ class JiraClientForgeTokenTest(TestCase):
             client.get_server_info()
             assert client.site_url == "https://example.atlassian.net"
 
+    def test_outbound_rate_switches_unlisted_integrations(self) -> None:
+        connect = self.integration_for({"shared_secret": secret, "forge": self.forge()})
+        with override_options({"jira.forge.outbound-rollout-rate": 1.0}):
+            assert JiraCloudClient(connect, verify_ssl=True).base_url == self.api_base_url
+        # Without a Forge token, there's nothing to switch to.
+        connect = self.integration_for({"shared_secret": secret})
+        with override_options({"jira.forge.outbound-rollout-rate": 1.0}):
+            assert JiraCloudClient(connect, verify_ssl=True).forge_token is None
+
     @responses.activate
     @mock.patch("sentry.integrations.jira.client.metrics")
     def test_tags_responses_with_the_credential_used(self, mock_metrics: mock.MagicMock) -> None:

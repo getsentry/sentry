@@ -1,15 +1,20 @@
+import sys
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
+from django.core import mail
 from django.utils.functional import SimpleLazyObject
 
 from sentry.notifications.class_manager import NotificationClassNotSetException, manager, register
+from sentry.notifications.notifications import organization_request
 from sentry.notifications.utils.tasks import (
     _send_notification,
     _serialize_value,
     async_send_notification,
+    serialize_lazy_object_user,
+    serialize_model,
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.notifications import AnotherDummyNotification, DummyNotification
@@ -139,6 +144,39 @@ class NotificationTaskTests(TestCase):
         assert notification.call_args.args == ("some_value",)
         assert list(notification.call_args.kwargs.keys()) == ["organization", "foo"]
         notification.return_value.send.assert_called_once_with()
+
+    def test_send_notification_before_its_module_is_imported(self) -> None:
+        owner = self.create_user("owner@example.com")
+        organization = self.create_organization(owner=owner)
+        requester = self.create_user()
+        self.create_member(user=requester, organization=organization)
+
+        # A taskworker may not have imported a request email's module yet, so its class isn't
+        # registered. Forget both, as that taskworker would; the context puts them back after.
+        package = "sentry.notifications.notifications.organization_request"
+        with pytest.MonkeyPatch.context() as mp, self.tasks():
+            mp.delitem(manager.classes, "IntegrationRequestNotification")
+            mp.delitem(sys.modules, package)
+            mp.delitem(sys.modules, f"{package}.integration_request")
+            # Importing the package again replaces it in its parent package too.
+            mp.setattr(package, organization_request)
+
+            _send_notification(
+                "IntegrationRequestNotification",
+                [
+                    serialize_model(organization),
+                    # The endpoint's requester is the request's lazy RPC user.
+                    serialize_lazy_object_user(
+                        SimpleLazyObject(lambda: serialize_generic_user(requester))
+                    ),
+                    {"type": "other", "value": "first_party", "key": None},
+                    {"type": "other", "value": "slack", "key": None},
+                    {"type": "other", "value": "Slack", "key": None},
+                ],
+            )
+
+        assert len(mail.outbox) == 1
+        assert mail.outbox[0].to == ["owner@example.com"]
 
     def test_invalid_notification(self) -> None:
         with pytest.raises(NotificationClassNotSetException):

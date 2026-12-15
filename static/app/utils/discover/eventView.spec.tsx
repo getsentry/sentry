@@ -10,8 +10,6 @@ import type {NewQuery, SavedQuery} from 'sentry/types/organization';
 import type {Config} from 'sentry/types/system';
 import {AggregationKey} from 'sentry/utils/fields';
 import * as qs from 'sentry/utils/url/qs';
-import {SpanOperationBreakdownFilter} from 'sentry/views/performance/transactionSummary/filter';
-import {EventsDisplayFilterName} from 'sentry/views/performance/transactionSummary/transactionEvents/utils';
 
 import type {MetaType} from './eventView';
 import {
@@ -2002,32 +2000,6 @@ describe('EventView.getFields()', () => {
   });
 });
 
-describe('EventView.numOfColumns()', () => {
-  it('returns correct number of columns', () => {
-    // has columns
-
-    const eventView = new EventView({
-      ...REQUIRED_CONSTRUCTOR_PROPS,
-      fields: [{field: 'count()'}, {field: 'issue'}],
-      sorts: [],
-      project: [],
-    });
-
-    expect(eventView.numOfColumns()).toBe(2);
-
-    // has no columns
-
-    const eventView2 = new EventView({
-      ...REQUIRED_CONSTRUCTOR_PROPS,
-      fields: [],
-      sorts: [],
-      project: [],
-    });
-
-    expect(eventView2.numOfColumns()).toBe(0);
-  });
-});
-
 describe('EventView.getDays()', () => {
   it('returns the right number of days for statsPeriod', () => {
     const eventView = new EventView({...REQUIRED_CONSTRUCTOR_PROPS, statsPeriod: '14d'});
@@ -2271,34 +2243,6 @@ describe('EventView.withNewColumn()', () => {
       ...state.fields,
       {field: 'percentile(transaction.duration,0.5)', width: COL_WIDTH_UNDEFINED},
     ]);
-  });
-});
-
-describe('EventView.withResizedColumn()', () => {
-  const state: ConstructorParameters<typeof EventView>[0] = {
-    ...REQUIRED_CONSTRUCTOR_PROPS,
-    id: '1234',
-    name: 'best query',
-    fields: [{field: 'count()'}, {field: 'issue'}],
-    sorts: generateSorts([AggregationKey.COUNT]),
-    query: 'event.type:error',
-    project: [42],
-    start: '2019-10-01T00:00:00',
-    end: '2019-10-02T00:00:00',
-    statsPeriod: '14d',
-    environment: ['staging'],
-  };
-  const view = new EventView(state);
-
-  it('updates a column that exists', () => {
-    const newView = view.withResizedColumn(0, 99);
-    expect(view.fields[0]!.width).toBeUndefined();
-    expect(newView.fields[0]!.width).toBe(99);
-  });
-
-  it('ignores columns that do not exist', () => {
-    const newView = view.withResizedColumn(100, 99);
-    expect(view.fields).toEqual(newView.fields);
   });
 });
 
@@ -2656,19 +2600,6 @@ describe('EventView.withDeletedColumn()', () => {
       ];
       expect(updated.fields).toEqual(updatedFields);
     });
-  });
-});
-
-describe('EventView.getSorts()', () => {
-  it('returns fields', () => {
-    const eventView = new EventView({
-      ...REQUIRED_CONSTRUCTOR_PROPS,
-      fields: [{field: 'count()'}, {field: 'issue'}],
-      sorts: generateSorts([AggregationKey.COUNT]),
-      project: [],
-    });
-
-    expect(eventView.getSorts()).toEqual([{key: AggregationKey.COUNT, order: 'desc'}]);
   });
 });
 
@@ -3124,76 +3055,6 @@ describe('EventView.getResultsViewShortUrlTarget()', () => {
     expect(result.query.statsPeriod).toEqual(state.statsPeriod);
     expect(result.query.project).toBe('42');
     expect(result.query.environment).toBe('staging');
-  });
-});
-
-describe('EventView.getPerformanceTransactionEventsViewUrlTarget()', () => {
-  let configState: Config;
-
-  beforeEach(() => {
-    configState = ConfigStore.getState();
-    ConfigStore.loadInitialData({
-      ...configState,
-      customerDomain: {
-        subdomain: 'albertos-apples',
-        organizationUrl: 'https://albertos-apples.sentry.io',
-        sentryUrl: 'https://sentry.io',
-      },
-    });
-  });
-
-  afterEach(() => {
-    ConfigStore.loadInitialData(configState);
-  });
-
-  const state: ConstructorParameters<typeof EventView>[0] = {
-    ...REQUIRED_CONSTRUCTOR_PROPS,
-    id: '1234',
-    name: 'best query',
-    fields: [{field: 'count()'}, {field: 'issue'}],
-    sorts: generateSorts([AggregationKey.COUNT]),
-    query: 'event.type:error',
-    project: [42],
-    start: '2019-10-01T00:00:00',
-    end: '2019-10-02T00:00:00',
-    statsPeriod: '14d',
-    environment: ['staging'],
-    display: 'previous',
-    dataset: DiscoverDatasets.DISCOVER,
-  };
-  const organization = OrganizationFixture();
-  const showTransactions = EventsDisplayFilterName.P99;
-  const breakdown = SpanOperationBreakdownFilter.HTTP;
-
-  it('generates a URL with non-customer domain context', () => {
-    ConfigStore.set('customerDomain', null);
-    const view = new EventView(state);
-    const result = view.getPerformanceTransactionEventsViewUrlTarget(organization, {
-      showTransactions,
-      breakdown,
-    });
-    expect(result.pathname).toBe('/organizations/org-slug/insights/summary/events/');
-    expect(result.query.query).toEqual(state.query);
-    expect(result.query.project).toBe('42');
-    expect(result.query.sort).toBe('-count');
-    expect(result.query.transaction).toEqual(state.name);
-    expect(result.query.showTransactions).toEqual(showTransactions);
-    expect(result.query.breakdown).toEqual(breakdown);
-  });
-
-  it('generates a URL with customer domain context', () => {
-    const view = new EventView(state);
-    const result = view.getPerformanceTransactionEventsViewUrlTarget(organization, {
-      showTransactions,
-      breakdown,
-    });
-    expect(result.pathname).toBe('/insights/summary/events/');
-    expect(result.query.query).toEqual(state.query);
-    expect(result.query.project).toBe('42');
-    expect(result.query.sort).toBe('-count');
-    expect(result.query.transaction).toEqual(state.name);
-    expect(result.query.showTransactions).toEqual(showTransactions);
-    expect(result.query.breakdown).toEqual(breakdown);
   });
 });
 

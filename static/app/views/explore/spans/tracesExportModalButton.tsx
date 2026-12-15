@@ -6,6 +6,7 @@ import {
 } from 'sentry/components/exports/useDataExport';
 import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {decodeList, decodeScalar} from 'sentry/utils/queryString';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -19,7 +20,6 @@ import {AGGREGATES_SAMPLE_FIELDS} from 'sentry/views/explore/hooks/useExploreAgg
 import type {SpansTableResult} from 'sentry/views/explore/hooks/useExploreSpansTable';
 import {SAMPLING_MODE} from 'sentry/views/explore/hooks/useProgressiveQuery';
 import {Tab, useTab} from 'sentry/views/explore/hooks/useTab';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import type {RawCounts} from 'sentry/views/explore/useRawCounts';
 
 type ExportTableResult = Pick<SpansTableResult, 'eventView'> & {

@@ -53,6 +53,7 @@ import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
+import {AwsConnectionSettings} from './awsConnectionSettings';
 import {GcpConnectionStatus} from './gcpConnectionStatus';
 import {GrafanaIntegrationForm} from './grafanaIntegrationForm';
 import {IntegrationAlertRules} from './integrationAlertRules';
@@ -125,6 +126,20 @@ function withJiraStatusMappingRemovals(
   return {...data, sync_status_forward: {...submittedMappings, ...removedMappings}};
 }
 
+/** Providers whose shared OAuth grant is refreshed by authorizing again. */
+function getReconnectLabel(providerKey: string): string | null {
+  switch (providerKey) {
+    case 'linear':
+      return t('Reconnect Linear');
+    case 'supabase':
+      return t('Reconnect Supabase');
+    case 'planetscale':
+      return t('Reconnect PlanetScale');
+    default:
+      return null;
+  }
+}
+
 function IntegrationAction({
   integration,
   onUpdateIntegration,
@@ -138,7 +153,8 @@ function IntegrationAction({
 }) {
   const {startFlow} = useAddIntegration();
 
-  if (provider.key === 'linear' || provider.key === 'supabase') {
+  const reconnectLabel = getReconnectLabel(provider.key);
+  if (reconnectLabel) {
     return (
       <Button
         onClick={() =>
@@ -157,7 +173,7 @@ function IntegrationAction({
         disabled={!canManageIntegrations(organization)}
         size="sm"
       >
-        {provider.key === 'linear' ? t('Reconnect Linear') : t('Reconnect Supabase')}
+        {reconnectLabel}
       </Button>
     );
   }
@@ -331,7 +347,15 @@ function IntegrationMainTab({
               </Container>
             </Flex>
           )}
-          {provider.key === 'grafana' ? (
+          {provider.key === 'aws' ? (
+            <AwsConnectionSettings
+              key={integration.id}
+              integration={integration}
+              organizationSlug={organization.slug}
+              endpoint={integrationEndpoint}
+              onUpdated={() => queryClient.invalidateQueries(integrationQueryOptions)}
+            />
+          ) : provider.key === 'grafana' ? (
             <GrafanaIntegrationForm
               key={integration.id}
               initialUrl={
@@ -411,7 +435,7 @@ function IntegrationTabContent({
   }
 }
 
-function ConfigureIntegration() {
+export default function ConfigureIntegration() {
   const navigate = useNavigate();
   const [{tab: tabParam}, setQueryParams] = useQueryStates({
     tab: parseAsString,
@@ -704,5 +728,3 @@ function PagerdutyAddServicesButton({
 const TabsContainer = styled('div')`
   margin-bottom: ${p => p.theme.space.xl};
 `;
-
-export default ConfigureIntegration;
