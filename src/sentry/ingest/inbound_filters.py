@@ -664,6 +664,31 @@ def _release_matcher(name: str) -> _ConditionMatcher:
     return _ConditionMatcher(TEXT_OPERATORS | COMPARISON_OPERATORS, match)
 
 
+def _any_condition_matcher(matchers: Sequence[_ConditionMatcher]) -> _ConditionMatcher:
+    # Relay reads a field the item does not carry as no match, so the OR reduces to the
+    # item's own field.
+    def match(operator: ConditionOperator | None, values: list[str]) -> RuleCondition:
+        inner: list[RuleCondition] = []
+        for matcher in matchers:
+            condition = matcher.match(operator, values)
+            inner += condition["inner"] if condition["op"] == "or" else [condition]
+        return {"op": "or", "inner": inner}
+
+    operators = frozenset.intersection(*(matcher.operators for matcher in matchers))
+    return _ConditionMatcher(operators, match)
+
+
+def _span_matcher(
+    matcher: Callable[[str], _ConditionMatcher], span_field: str, transaction_field: str
+) -> _ConditionMatcher:
+    """
+    A field of a span filter. A span carries it in an attribute. A span filter also
+    applies to transactions, which carry the spans of older SDKs and hold the field
+    as events do.
+    """
+    return _any_condition_matcher([matcher(span_field), matcher(transaction_field)])
+
+
 _client_ip_matcher = _cidr_matcher("envelope.client_ip")
 
 
@@ -716,14 +741,18 @@ _CONDITION_MATCHERS: Mapping[
         DataType.LOG: _release_matcher("log.attributes.sentry.release.value"),
         DataType.METRIC: _release_matcher("trace_metric.attributes.sentry.release.value"),
         DataType.REPLAY: _release_matcher("replay.release"),
-        DataType.SPAN: _release_matcher("span.attributes.sentry.release.value"),
+        DataType.SPAN: _span_matcher(
+            _release_matcher, "span.attributes.sentry.release.value", "transaction.release"
+        ),
     },
     ConditionType.ENVIRONMENT: {
         DataType.ERROR: _field_matcher("event.environment"),
         DataType.LOG: _field_matcher("log.attributes.sentry.environment.value"),
         DataType.METRIC: _field_matcher("trace_metric.attributes.sentry.environment.value"),
         DataType.REPLAY: _field_matcher("replay.environment"),
-        DataType.SPAN: _field_matcher("span.attributes.sentry.environment.value"),
+        DataType.SPAN: _span_matcher(
+            _field_matcher, "span.attributes.sentry.environment.value", "transaction.environment"
+        ),
     },
     ConditionType.IP_ADDRESS: _client_ip_matcher,
     # Relay fills the geo from the client IP before filtering, unless the SDK sent one.
@@ -739,28 +768,26 @@ _CONDITION_MATCHERS: Mapping[
         DataType.LOG: _field_matcher("log.attributes.browser.name.value"),
         DataType.METRIC: _field_matcher("trace_metric.attributes.browser.name.value"),
         DataType.REPLAY: _field_matcher("replay.contexts.browser.name"),
-        DataType.SPAN: _field_matcher("span.attributes.browser.name.value"),
+        DataType.SPAN: _span_matcher(
+            _field_matcher,
+            "span.attributes.browser.name.value",
+            "transaction.contexts.browser.name",
+        ),
     },
     ConditionType.BROWSER_VERSION: {
         DataType.ERROR: _release_matcher("event.contexts.browser.version"),
         DataType.LOG: _release_matcher("log.attributes.browser.version.value"),
         DataType.METRIC: _release_matcher("trace_metric.attributes.browser.version.value"),
         DataType.REPLAY: _release_matcher("replay.contexts.browser.version"),
-        DataType.SPAN: _release_matcher("span.attributes.browser.version.value"),
+        DataType.SPAN: _span_matcher(
+            _release_matcher,
+            "span.attributes.browser.version.value",
+            "transaction.contexts.browser.version",
+        ),
     },
 }
 
 _SINGLE_DATA_TYPES = frozenset(DataType) - {DataType.ALL}
-
-
-def _any_condition_matcher(matchers: Sequence[_ConditionMatcher]) -> _ConditionMatcher:
-    # Relay reads a field the item does not carry as no match, so the OR reduces to the
-    # item's own field.
-    def match(operator: ConditionOperator | None, values: list[str]) -> RuleCondition:
-        return {"op": "or", "inner": [matcher.match(operator, values) for matcher in matchers]}
-
-    operators = frozenset.intersection(*(matcher.operators for matcher in matchers))
-    return _ConditionMatcher(operators, match)
 
 
 def _matcher(condition_type: ConditionType, data_type: DataType) -> _ConditionMatcher | None:
@@ -798,14 +825,8 @@ def get_supported_operators(condition_type: ConditionType) -> list[ConditionOper
     return [operator for operator in ConditionOperator if operator in operators]
 
 
-# The Relay item types, as Relay reports them in `$datatype`, that a filter of each data
-# type applies to. A filter on all data types applies to every item type known here, so
-# an item type that Relay adds later is not dropped until it is listed.
-#
-# Relay answers the `event.*` paths of an error filter for more than errors: for every
-# event type, and for some fields of replays, sessions and profiles. Sessions are listed:
-# an error filter drops them alongside errors. Replays have a data type of their own.
-# Transactions and profiles are not listed: an error filter no longer drops them.
+# Relay's `$datatype` values per data type. No filter drops an item type that Relay
+# adds later until it is listed here.
 _RELAY_DATA_TYPES: Mapping[DataType, list[str]] = {
     DataType.ERROR: [
         "error",
@@ -819,7 +840,7 @@ _RELAY_DATA_TYPES: Mapping[DataType, list[str]] = {
     DataType.LOG: ["log"],
     DataType.METRIC: ["trace_metric"],
     DataType.REPLAY: ["replay"],
-    DataType.SPAN: ["span"],
+    DataType.SPAN: ["span", "transaction"],
     DataType.ALL: [
         "error",
         "default",
