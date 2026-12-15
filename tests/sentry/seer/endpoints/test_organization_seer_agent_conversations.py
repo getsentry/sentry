@@ -134,7 +134,6 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         assert mock_request.call_args.kwargs["body"] is None
         self.assert_viewer_context(mock_request)
 
-    @with_feature("organizations:use-harness-v2-for-ask-seer")
     @patch(REQUEST_PATH)
     def test_create_forwards_idempotency_key(self, mock_request: MagicMock) -> None:
         created = {"conversation": {"id": CONVERSATION_ID}, "message": {"status": "queued"}}
@@ -157,9 +156,10 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         }
         assert mock_request.call_args.kwargs["idempotency_key"] == "key-1"
 
+    @with_feature({"organizations:enable-harness-v2": False})
     @patch(REQUEST_PATH)
-    def test_create_requires_agent_rollout(self, mock_request: MagicMock) -> None:
-        for agent in ("chat", "assisted_query", "unregistered"):
+    def test_create_requires_harness_v2(self, mock_request: MagicMock) -> None:
+        for agent in ("chat", "assisted_query"):
             self.get_error_response(
                 self.organization.slug,
                 agent,
@@ -246,7 +246,6 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         self.get_error_response(self.organization.slug, AGENT, status_code=502)
 
 
-@with_feature("organizations:use-harness-v2-for-assisted-query")
 class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
     endpoint = "sentry-api-0-organization-seer-agent-conversations"
 
@@ -262,14 +261,12 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
         assert response.status_code == status_code, response.data
 
     @patch(REQUEST_PATH)
-    def test_create_forwards_resolved_scope(self, mock_request: MagicMock) -> None:
+    def test_create_forwards_scope_unchanged(self, mock_request: MagicMock) -> None:
         mock_request.return_value = seer_response({}, status=201)
         for key in ("projectIds", "project_ids"):
-            self.create_query({key: [self.project.id, self.project.id], "strategy": "Traces"}, 201)
-            assert mock_request.call_args.kwargs["body"]["parameters"] == {
-                "projectIds": [self.project.id],
-                "strategy": "Traces",
-            }
+            parameters = {key: [self.project.id, self.project.id], "strategy": "Traces"}
+            self.create_query(parameters, 201)
+            assert mock_request.call_args.kwargs["body"]["parameters"] == parameters
             self.assert_viewer_context(mock_request)
 
     @patch(REQUEST_PATH)
@@ -363,14 +360,9 @@ class OrganizationSeerAgentConversationMessagesEndpointTest(
 ):
     endpoint = "sentry-api-0-organization-seer-agent-conversation-messages"
 
-    @with_feature(
-        {
-            "organizations:use-harness-v2-for-assisted-query": False,
-            "organizations:seer-explorer": False,
-        }
-    )
+    @with_feature({"organizations:seer-explorer": False})
     @patch(REQUEST_PATH)
-    def test_assisted_query_can_finish_after_rollout_stops(self, mock_request: MagicMock) -> None:
+    def test_assisted_query_read_without_chat_access(self, mock_request: MagicMock) -> None:
         self.organization.flags.allow_joinleave = False
         self.organization.save()
         mock_request.return_value = seer_response({"messages": []})

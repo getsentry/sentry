@@ -1,7 +1,6 @@
 from dataclasses import dataclass
-from typing import Any, ClassVar
 
-from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.request import Request
 
 from sentry import features
@@ -15,7 +14,6 @@ from sentry.seer.seer_setup import has_seer_access_with_detail
 class BaseAgentAccessRules:
     request: Request
     organization: Organization
-    create_feature: ClassVar[str | None] = None
 
     def check_access(self) -> None:
         allowed, detail = has_seer_access_with_detail(self.organization)
@@ -23,19 +21,12 @@ class BaseAgentAccessRules:
             raise PermissionDenied(detail)
 
     def validate_create_request(
-        self, endpoint: OrganizationEndpoint, body: dict[str, Any]
-    ) -> dict[str, Any]:
-        # Rollout flags gate new conversations so existing runs can finish.
-        if self.create_feature is not None and not features.has(
-            self.create_feature, self.organization, actor=self.request.user
-        ):
-            raise NotFound
-        return body
+        self, endpoint: OrganizationEndpoint, body: dict[str, object]
+    ) -> None:
+        pass
 
 
 class ChatAccessRules(BaseAgentAccessRules):
-    create_feature = "organizations:use-harness-v2-for-ask-seer"
-
     def check_access(self) -> None:
         allowed, detail = has_seer_agent_access_with_detail(self.organization, self.request.user)
         if not allowed:
@@ -43,21 +34,17 @@ class ChatAccessRules(BaseAgentAccessRules):
 
 
 class AssistedQueryAccessRules(BaseAgentAccessRules):
-    create_feature = "organizations:use-harness-v2-for-assisted-query"
-
     def validate_create_request(
-        self, endpoint: OrganizationEndpoint, body: dict[str, Any]
-    ) -> dict[str, Any]:
-        body = super().validate_create_request(endpoint, body)
+        self, endpoint: OrganizationEndpoint, body: dict[str, object]
+    ) -> None:
         parameters = body.get("parameters")
         if not isinstance(parameters, dict):
             raise ValidationError("Expected Assisted Query parameters.")
 
-        # Seer accepts both spellings. Authorize exactly one scope and send it in wire format.
-        parameters = parameters.copy()
+        # Seer accepts both spellings. Authorize exactly one scope.
         if "projectIds" in parameters and "project_ids" in parameters:
             raise ValidationError("Provide projectIds only once.")
-        ids = parameters.pop("project_ids", parameters.get("projectIds"))
+        ids = parameters.get("project_ids", parameters.get("projectIds"))
         # Empty lists and -1 have special meanings in get_projects.
         if (
             not isinstance(ids, list)
@@ -73,6 +60,4 @@ class AssistedQueryAccessRules(BaseAgentAccessRules):
         ):
             raise PermissionDenied("Feature flag not enabled")
 
-        projects = endpoint.get_projects(self.request, self.organization, project_ids=set(ids))
-        parameters["projectIds"] = sorted(project.id for project in projects)
-        return {**body, "parameters": parameters}
+        endpoint.get_projects(self.request, self.organization, project_ids=set(ids))
