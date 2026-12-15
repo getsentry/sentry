@@ -62,6 +62,7 @@ from sentry.seer.models.workflow import (
     WorkflowRunError,
 )
 from sentry.seer.workflows.base import (
+    ACTION_WORKFLOW_ID,
     AllProjects,
     AutomationDefinition,
     ConfigUpdate,
@@ -295,10 +296,10 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         The workflow run's terminal checkpoint completes the execution, and
         a periodic expiry task fails it if that never arrives.
         """
-        # The workflow registry imports ScheduleDefinition.
-        from sentry.seer.workflows.workflow import SeerWorkflow
-
-        settings = SeerWorkflow.action_settings_bulk([config]).get(config.id)
+        settings = Action.objects.values_list("data", flat=True).get_or_none(
+            type=Action.Type.SEER_INVESTIGATION,
+            **{ACTION_WORKFLOW_ID: config.backing_workflow_id},
+        )
         (execution,) = run.create_executions([SeerWorkflowExecutionExtras()])
         execution = run.start_execution(execution.id)
         request_id = uuid4()
@@ -331,7 +332,7 @@ def _start_prompt(
         workflow_run = run.get_run()
         config = workflow_run.workflow_config
         snapshot = SeerWorkflowRunExtras.parse_obj(workflow_run.extras).snapshot
-        if config is None or config.service_account_id is None:
+        if config is None:
             raise PermissionDenied
         # An empty notebook scope means all projects, never an empty selection.
         if not snapshot.filters.all_projects and not snapshot.project_ids:
@@ -406,9 +407,7 @@ def _start_autofix_workflow(
     }
     try:
         # The workflow runs as the automation's service account, which also owns the workflow run.
-        workflow_run = run.get_run()
-        config = workflow_run.workflow_config
-        snapshot = SeerWorkflowRunExtras.parse_obj(workflow_run.extras).snapshot
+        config = run.get_run().workflow_config
         service_account = (
             resolve_service_account(config.service_account_id, run.organization_id)
             if config is not None and config.service_account_id is not None
@@ -425,29 +424,14 @@ def _start_autofix_workflow(
             )
             return
 
+        assert config is not None  # A config is needed to resolve the service account.
         principal, credential = service_account
+        config_scope_projects = list(ScheduleDefinition().projects(config).order_by("id"))
         # Every scheduled automation's service account is expected to reach all the projects in
         # the automation's scope.
         access = from_service_account_auth(credential, run.organization_id)
-        if not isinstance(
-            access, ServiceAccountAccess
-        ) or not access.accessible_project_ids.issuperset(snapshot.project_ids):
-            run.complete_execution(
-                execution.id,
-                error=WorkflowRunError(
-                    code="project_access_denied",
-                    message="The service account cannot access all projects in this run.",
-                ),
-            )
-            return
-
-        config_scope_projects = list(
-            Project.objects.filter(
-                organization_id=run.organization_id,
-                status=ObjectStatus.ACTIVE,
-                id__in=snapshot.project_ids,
-            ).order_by("id")
-        )
+        assert isinstance(access, ServiceAccountAccess)
+        assert set(access.accessible_project_ids) >= {p.id for p in config_scope_projects}
         # TODO: The top issue by volume is a temporary input for the scheduled investigation proof
         # of concept. Future versions will delegate issue triage and discovery to Seer.
         issue = top_issue_by_volume(run.organization_id, config_scope_projects)
