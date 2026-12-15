@@ -4177,6 +4177,7 @@ class EnrichmentAttributesTestCase(BaseTestCase):
         project: Project | None = None,
         timestamp: datetime | None = None,
         trace_id: str | None = None,
+        conversation_id: str = "",
     ) -> TraceItem:
         if organization is None:
             organization = self.organization
@@ -4196,6 +4197,7 @@ class EnrichmentAttributesTestCase(BaseTestCase):
             item_type=TraceItemType.TRACE_ITEM_TYPE_ENRICHMENT_ATTRIBUTES,
             timestamp=timestamp_proto,
             trace_id=trace_id,
+            conversation_id=conversation_id,
             item_id=uuid4().bytes,
             received=timestamp_proto,
             retention_days=90,

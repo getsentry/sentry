@@ -2,7 +2,6 @@ import {Fragment} from 'react';
 import {useMutation} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
@@ -44,17 +43,15 @@ export function CreateTeamAccessRequestModal(props: CreateTeamAccessRequestModal
         )}
       </Body>
       <Footer>
-        <Grid gap="md" columns="max-content max-content">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button
-            variant="primary"
-            onClick={() => createRequest()}
-            busy={isPending}
-            autoFocus
-          >
-            {t('Continue')}
-          </Button>
-        </Grid>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button
+          variant="primary"
+          onClick={() => createRequest()}
+          busy={isPending}
+          autoFocus
+        >
+          {t('Continue')}
+        </Button>
       </Footer>
     </Fragment>
   );

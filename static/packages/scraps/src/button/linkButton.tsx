@@ -14,7 +14,7 @@ import {BUTTON_ICON_SIZES, getButtonStyles} from './styles';
 import type {ButtonSize, LinkButtonProps} from './types';
 import {useButtonFunctionality} from './useButtonFunctionality';
 
-export type {LinkButtonProps};
+export type {LinkButtonProps} from './types';
 
 type ResolvedLinkButtonProps = DistributedOmit<LinkButtonProps, 'size'> & {
   size: ButtonSize;
