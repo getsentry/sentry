@@ -225,7 +225,6 @@ class Identity(Model):
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         # Cells only clean up tombstones from this, so drain async instead of waiting on every cell.
         with outbox_context(transaction.atomic(router.db_for_write(Identity)), flush=False):
-            # Fan out to all cells to ensure HybridCloudForeignKey cascade works even without org memberships
             cell_names = find_all_cell_names()
             for cell_name in cell_names:
                 ControlOutbox(
