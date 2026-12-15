@@ -1,5 +1,6 @@
 import tempfile
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 from unittest.mock import patch
 
 from django.core import mail
@@ -114,6 +115,96 @@ class PartnerFindingsTest(TestCase):
         finding.refresh_from_db()
         assert finding.outcome == PartnerFindingOutcome.REVOKED
         assert OrgAuthToken.objects.get().date_deactivated is not None
+
+    def assert_finding_reported(
+        self,
+        finding: ExposedTokenPartnerFinding,
+        *,
+        outcome: PartnerFindingOutcome,
+        token_type: str,
+        organization_id: int | None,
+        dry_run: bool,
+        token_kind: str | None = None,
+    ) -> None:
+        with (
+            override_options({"secret-scanning.partners.dry-run": dry_run}),
+            patch("sentry.security.secret_scanning.findings.logger") as logger,
+            patch("sentry.security.secret_scanning.findings.metrics") as metrics,
+            outbox_runner(),
+        ):
+            findings.process_findings([finding.id])
+
+        logger.info.assert_called_once_with(
+            "secret_scanning.partner.finding-processed",
+            extra={
+                "finding": finding.id,
+                "partner": "truffle",
+                "outcome": outcome,
+                "token_type": token_type,
+                "token_kind": token_kind,
+                "organization_id": organization_id,
+                "dry_run": dry_run,
+                "source": "github",
+            },
+        )
+        metrics.incr.assert_called_once_with(
+            "secret_scanning.partner.findings",
+            tags={
+                "partner": "truffle",
+                "outcome": outcome,
+                "token_type": token_type,
+                "token_kind": token_kind or "none",
+                "dry_run": dry_run,
+            },
+            sample_rate=1.0,
+        )
+
+    def test_processed_finding_is_logged_with_its_org_and_counted_by_token_type(self) -> None:
+        self.assert_finding_reported(
+            self.create_org_token_finding(),
+            outcome=PartnerFindingOutcome.REVOKED,
+            token_type="sntrys_",
+            organization_id=self.organization.id,
+            dry_run=False,
+        )
+
+    def test_dry_run_finding_is_logged_and_counted(self) -> None:
+        self.assert_finding_reported(
+            self.create_org_token_finding(),
+            outcome=PartnerFindingOutcome.REVOKED,
+            token_type="sntrys_",
+            organization_id=self.organization.id,
+            dry_run=True,
+        )
+
+    def test_unrecognized_finding_is_logged_without_an_org(self) -> None:
+        self.assert_finding_reported(
+            self.create_exposed_token_partner_finding(token_type=findings.UNRECOGNIZED_TOKEN_TYPE),
+            outcome=PartnerFindingOutcome.UNRECOGNIZED,
+            token_type=findings.UNRECOGNIZED_TOKEN_TYPE,
+            organization_id=None,
+            dry_run=False,
+        )
+
+    def test_app_token_finding_is_logged_with_its_kind(self) -> None:
+        app = self.create_internal_integration(organization=self.organization, name="deploy-bot")
+        with outbox_runner():
+            token = self.create_internal_integration_token(
+                user=self.owner, internal_integration=app
+            )
+        # Integration tokens are unprefixed, so they're reported as personal tokens.
+        finding = self.create_exposed_token_partner_finding(
+            token_type="sntryu_", hashes=[hash_token(token.token)]
+        )
+
+        self.assert_finding_reported(
+            finding,
+            outcome=PartnerFindingOutcome.REVOKED,
+            token_type="sntryi_",
+            token_kind="internal_integration",
+            organization_id=self.organization.id,
+            dry_run=True,
+        )
 
     def test_failed_finding_goes_back_to_pending(self) -> None:
         finding = self.create_exposed_token_partner_finding()
@@ -340,6 +431,55 @@ class PartnerFindingsTest(TestCase):
 
         resolved = dict(ExposedTokenPartnerFinding.objects.values_list("finding_id", "resolved_at"))
         assert resolved == {"a": NOW, "b": None, "c": None, "7": NOW}
+
+    def test_recheck_command_queues_pending_findings_of_the_partner(self) -> None:
+        pending = [
+            self.create_exposed_token_partner_finding(finding_id=finding_id).id
+            for finding_id in ("a", "b")
+        ]
+        self.create_exposed_token_partner_finding(
+            finding_id="c",
+            status=PartnerFindingStatus.PROCESSED,
+            outcome=PartnerFindingOutcome.NOT_FOUND,
+        )
+        self.create_exposed_token_partner_finding(finding_id="d", partner="other")
+        out = StringIO()
+
+        with patch(QUEUE) as queue:
+            call_command("recheck_partner_findings", "--partner", "truffle", stdout=out)
+
+        queue.delay.assert_called_once_with(finding_ids=pending)
+        assert out.getvalue().strip() == "Queued 2 finding(s)."
+
+    def test_recheck_command_requeues_unresolved_skipped_findings(self) -> None:
+        skipped = self.create_exposed_token_partner_finding(
+            finding_id="a",
+            status=PartnerFindingStatus.PROCESSED,
+            outcome=PartnerFindingOutcome.SKIPPED_UNSUPPORTED,
+        )
+        self.create_exposed_token_partner_finding(
+            finding_id="b",
+            status=PartnerFindingStatus.PROCESSED,
+            outcome=PartnerFindingOutcome.SKIPPED_UNSUPPORTED,
+            resolved_at=NOW,
+        )
+
+        with patch(QUEUE) as queue:
+            call_command("recheck_partner_findings", "--partner", "truffle", stdout=StringIO())
+
+        queue.delay.assert_called_once_with(finding_ids=[skipped.id])
+        skipped.refresh_from_db()
+        assert skipped.status == PartnerFindingStatus.PENDING
+
+    def test_recheck_command_in_a_dry_run_leaves_findings_pending(self) -> None:
+        finding = self.create_org_token_finding()
+
+        with override_options({"secret-scanning.partners.dry-run": True}), self.tasks():
+            call_command("recheck_partner_findings", "--partner", "truffle", stdout=StringIO())
+
+        finding.refresh_from_db()
+        assert finding.status == PartnerFindingStatus.PENDING
+        assert OrgAuthToken.objects.get().date_deactivated is None
 
     def test_cleanup_deletes_old_findings(self) -> None:
         self.create_exposed_token_partner_finding(

@@ -55,7 +55,11 @@ const DEFAULT_REPLAY_TRACE_VIEW_PREFERENCES: TracePreferencesState = {
 
 const REPLAY_TRACE_WATERFALL_PREFERENCES_KEY = 'replay-trace-waterfall-preferences';
 
-const REPLAY_TRACE_ADDITIONAL_ATTRIBUTES = ['http.response.status_code', 'span.status'];
+const REPLAY_TRACE_ADDITIONAL_ATTRIBUTES = [
+  'thread.id',
+  'http.response.status_code',
+  'span.status',
+];
 
 export function NewTraceView({replay}: {replay: undefined | HydratedReplayRecord}) {
   const preferences = useMemo(

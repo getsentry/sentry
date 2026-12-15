@@ -21,10 +21,12 @@ import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModel
 import {AIContentRenderer} from './aiContentRenderer';
 
 interface AIOutputData {
+  otherParts: string | null;
   reasoningText: string | null;
   responseObject: string | null;
   responseText: string | null;
   toolCalls: string | null;
+  toolResults: string | null;
 }
 
 const OUTPUT_ATTRIBUTES = ['gen_ai.output.messages', 'gen_ai.response.text'] as const;
@@ -52,11 +54,14 @@ export function AIOutputSection({
     return null;
   }
 
-  const {reasoningText, responseText, responseObject, toolCalls} = getAIOutputData(
-    node,
-    attributes,
-    event
-  );
+  const {
+    otherParts,
+    reasoningText,
+    responseText,
+    responseObject,
+    toolCalls,
+    toolResults,
+  } = getAIOutputData(node, attributes, event);
   const toolOutput = getAIToolOutput(node, attributes, event);
   const hasToolOutput = toolOutput !== undefined;
 
@@ -65,6 +70,8 @@ export function AIOutputSection({
     !responseText &&
     !responseObject &&
     !toolCalls &&
+    !toolResults &&
+    !otherParts &&
     !hasToolOutput
   ) {
     return null;
@@ -109,6 +116,22 @@ export function AIOutputSection({
           <TraceDrawerComponents.MultilineJSON value={toolCalls} maxDefaultDepth={2} />
         </Fragment>
       )}
+      {toolResults && (
+        <Fragment>
+          <TraceDrawerComponents.MultilineTextLabel>
+            {t('Tool Results')}
+          </TraceDrawerComponents.MultilineTextLabel>
+          <TraceDrawerComponents.MultilineJSON value={toolResults} maxDefaultDepth={2} />
+        </Fragment>
+      )}
+      {otherParts && (
+        <Fragment>
+          <TraceDrawerComponents.MultilineTextLabel>
+            {t('Other Parts')}
+          </TraceDrawerComponents.MultilineTextLabel>
+          <TraceDrawerComponents.MultilineJSON value={otherParts} maxDefaultDepth={2} />
+        </Fragment>
+      )}
       {hasToolOutput ? <ToolOutput value={toolOutput} /> : null}
     </TraceDrawerSection>
   );
@@ -132,19 +155,24 @@ export function hasAIOutputAttribute(
  * (parts, content, {messages: ...}, plain string) works on any attribute.
  * When neither structured attribute yields data, the dedicated
  * `gen_ai.response.object` / `gen_ai.response.tool_calls` fields are used as
- * supplementary fallbacks.
+ * supplementary fallbacks. Tool results and other parts don't count as data,
+ * so an output of only those still falls back, and they are kept either way.
  */
 export function getAIOutputData(
   node: EapSpanNode,
   attributes?: TraceItemResponseAttribute[],
   event?: EventTransaction
 ): AIOutputData {
+  let otherParts: string | null = null;
+  let toolResults: string | null = null;
   for (const key of OUTPUT_ATTRIBUTES) {
     const raw = getTraceNodeAttribute(key, node, event, attributes);
     if (!raw) {
       continue;
     }
     const extracted = extractAssistantOutput(raw.toString(), {defaultRole: 'assistant'});
+    otherParts ??= extracted.otherParts;
+    toolResults ??= extracted.toolResults;
     if (
       extracted.reasoningText ||
       extracted.responseText ||
@@ -152,10 +180,12 @@ export function getAIOutputData(
       extracted.toolCalls
     ) {
       return {
+        otherParts,
         reasoningText: extracted.reasoningText,
         responseText: extracted.responseText,
         responseObject: extracted.responseObject,
         toolCalls: extracted.toolCalls,
+        toolResults,
       };
     }
   }
@@ -174,10 +204,12 @@ export function getAIOutputData(
   );
 
   return {
+    otherParts,
     reasoningText: null,
     responseText: null,
     responseObject: responseObject?.toString() ?? null,
     toolCalls: toolCalls?.toString() ?? null,
+    toolResults,
   };
 }
 

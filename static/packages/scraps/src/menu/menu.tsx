@@ -498,8 +498,9 @@ export function MenuListItem<T extends React.ElementType = 'li'>({
       aria-labelledby={labelId}
       as={as ?? 'li'}
       ref={
-        mergeRefs(ref, (element: HTMLElement | null) =>
-          setItemElement(element)
+        mergeRefs(
+          ref,
+          showDetailsInOverlay && details ? setItemElement : undefined
         ) as React.RefCallback<HTMLElement>
       }
       data-menu-item-details-id={showDetailsInOverlay ? detailId : undefined}
