@@ -24,11 +24,10 @@ export function useFeedbackOnboardingDrawer() {
 
   useEffect(() => {
     if (isActive && hasProjectAccess) {
+      const initialPathname = window.location.pathname;
       openDrawer(() => <DrawerContent />, {
         ariaLabel: t('Getting Started with Feedback'),
-        // Prevent the drawer from closing when the query params change
-        shouldCloseOnLocationChange: location =>
-          location.pathname !== window.location.pathname,
+        shouldCloseOnLocationChange: location => location.pathname !== initialPathname,
       });
     }
   }, [isActive, hasProjectAccess, openDrawer]);
