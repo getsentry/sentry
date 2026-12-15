@@ -1,0 +1,209 @@
+---
+title: Popover
+description: Popovers open a small dialog next to a button, for content the user interacts with or reads at length.
+category: overlays
+source: '@sentry/scraps/popover'
+resources:
+  js: https://github.com/getsentry/sentry/blob/master/static/packages/scraps/src/popover/popover.tsx
+  a11y:
+    WCAG 2.1.1: https://www.w3.org/TR/WCAG22/#keyboard
+    WCAG 2.4.3: https://www.w3.org/TR/WCAG22/#focus-order
+    WCAG 4.1.2: https://www.w3.org/TR/WCAG22/#name-role-value
+    WAI-ARIA Dialog Practices: https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/
+---
+
+import {IconInfo} from '@sentry/icons/info';
+
+import {Button} from '@sentry/scraps/button';
+import {Flex, Stack} from '@sentry/scraps/layout';
+import {Link} from '@sentry/scraps/link';
+import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Popover} from '@sentry/scraps/popover';
+import {Text} from '@sentry/scraps/text';
+import {Tooltip} from '@sentry/scraps/tooltip';
+
+import * as Storybook from 'sentry/stories';
+
+export const documentation = import('!!type-loader!@sentry/scraps/popover/popover');
+
+A popover opens when the user clicks its trigger and closes on Escape, an outside click, or a second click on the trigger. Focus moves into the popover when it opens and returns to the trigger when it closes.
+
+<Storybook.Demo>
+  <Popover
+    title="Release health"
+    trigger={props => <OverlayTrigger.Button {...props}>Details</OverlayTrigger.Button>}
+  >
+    <Text as="p">Crash free sessions are above the 99.5% target for this release.</Text>
+    <Link to="#">View release</Link>
+  </Popover>
+</Storybook.Demo>
+
+```jsx
+<Popover
+  title="Release health"
+  trigger={props => <OverlayTrigger.Button {...props}>Details</OverlayTrigger.Button>}
+>
+  <Text as="p">Crash free sessions are above the 99.5% target for this release.</Text>
+  <Link to="#">View release</Link>
+</Popover>
+```
+
+## When to use
+
+Tooltips and popovers both show extra content next to an element, but users reach them differently.
+
+- Use a **[Tooltip](/stories/scraps/tooltip/)** for short plain text that describes its trigger. Screen readers read the tooltip as the trigger's description, and the user can't move into it.
+- Use a **Popover** for anything with links or buttons, or for content longer than a line or two. The user opens it on purpose and moves into it.
+
+<Storybook.SideBySide>
+  <Stack gap="sm">
+    <Text bold>Tooltip: describes the trigger</Text>
+    <Tooltip title="Archived issues are hidden from the stream">
+      <Button size="sm">Archive</Button>
+    </Tooltip>
+  </Stack>
+  <Stack gap="sm">
+    <Text bold>Popover: content the user acts on</Text>
+    <Popover
+      title="Archived issues"
+      trigger={props => (
+        <OverlayTrigger.Button {...props} size="sm">
+          About archiving
+        </OverlayTrigger.Button>
+      )}
+    >
+      <Text as="p">Archived issues come back when they escalate.</Text>
+      <Link to="#">Read the docs</Link>
+    </Popover>
+  </Stack>
+</Storybook.SideBySide>
+
+> [!WARNING]
+> Don't put links or buttons in a `Tooltip`. Keyboard and screen reader users can't reach them. Use a `Popover` instead.
+
+## Naming the popover
+
+A popover is a dialog, and screen readers announce its name when it opens. Pass a `title`, which renders as a heading and names the dialog. When the content has no visible heading, pass `aria-label` instead. The types require exactly one of them.
+
+<Storybook.Demo>
+  <Popover
+    aria-label="Sharing options"
+    trigger={props => (
+      <OverlayTrigger.Button {...props} size="sm">
+        Share
+      </OverlayTrigger.Button>
+    )}
+  >
+    <Link to="#">Copy link</Link>
+    <Link to="#">Open in Slack</Link>
+  </Popover>
+</Storybook.Demo>
+
+```jsx
+<Popover
+  aria-label="Sharing options"
+  trigger={props => (
+    <OverlayTrigger.Button {...props} size="sm">
+      Share
+    </OverlayTrigger.Button>
+  )}
+>
+  <Link to="#">Copy link</Link>
+  <Link to="#">Open in Slack</Link>
+</Popover>
+```
+
+## Closing from inside
+
+Pass a function as `children` to get `close`, for a button that dismisses the popover. Focus returns to the trigger.
+
+<Storybook.Demo>
+  <Popover
+    title="Resolve in next release"
+    trigger={props => <OverlayTrigger.Button {...props}>Resolve</OverlayTrigger.Button>}
+  >
+    {({close}) => (
+      <Stack gap="md">
+        <Text as="p">The issue reopens if it happens again in a later release.</Text>
+        <Flex gap="sm" justify="end">
+          <Button size="sm" onClick={close}>
+            Cancel
+          </Button>
+          <Button size="sm" priority="primary" onClick={close}>
+            Resolve
+          </Button>
+        </Flex>
+      </Stack>
+    )}
+  </Popover>
+</Storybook.Demo>
+
+```jsx
+<Popover
+  title="Resolve in next release"
+  trigger={props => <OverlayTrigger.Button {...props}>Resolve</OverlayTrigger.Button>}
+>
+  {({close}) => (
+    <Stack gap="md">
+      <Text as="p">The issue reopens if it happens again in a later release.</Text>
+      <Flex gap="sm" justify="end">
+        <Button size="sm" onClick={close}>
+          Cancel
+        </Button>
+        <Button size="sm" priority="primary" onClick={close}>
+          Resolve
+        </Button>
+      </Flex>
+    </Stack>
+  )}
+</Popover>
+```
+
+## Triggers
+
+The `trigger` render prop gets the props for the button that toggles the popover. Return `OverlayTrigger.Button` or `OverlayTrigger.IconButton` and spread the props onto it. Use `position` to place the popover; it defaults to `bottom`.
+
+<Storybook.Demo>
+  <Popover
+    title="Filters"
+    position="right"
+    trigger={props => (
+      <OverlayTrigger.IconButton
+        {...props}
+        aria-label="About filters"
+        icon={<IconInfo />}
+      />
+    )}
+  >
+    <Text as="p">Filters apply to every widget on this dashboard.</Text>
+  </Popover>
+</Storybook.Demo>
+
+```jsx
+<Popover
+  title="Filters"
+  position="right"
+  trigger={props => (
+    <OverlayTrigger.IconButton
+      {...props}
+      aria-label="About filters"
+      icon={<IconInfo />}
+    />
+  )}
+>
+  <Text as="p">Filters apply to every widget on this dashboard.</Text>
+</Popover>
+```
+
+## Accessibility
+
+- **Role and name**: the popover has `role="dialog"` and is named by its `title` (`aria-labelledby`) or by `aria-label`.
+- **Trigger state**: the trigger is a button with `aria-expanded`, and `aria-controls` points at the open dialog.
+- **Focus**: focus moves to the dialog when it opens, so screen readers announce its name. `Tab` moves through the content. Focus returns to the trigger when the popover closes.
+- **Not modal**: focus isn't trapped and the rest of the page stays available. `Tab` past the last element leaves the popover.
+- **Dismissal**: Escape and a click outside close the popover.
+
+### Developer responsibilities
+
+- Give every popover a `title` or an `aria-label` that says what it contains.
+- Use `OverlayTrigger.Button` or `OverlayTrigger.IconButton` for the trigger. An icon-only trigger needs an `aria-label`.

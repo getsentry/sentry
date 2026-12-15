@@ -233,6 +233,13 @@ ruleTester.run('require-render-prop-spread', requireRenderPropSpread, {
       `,
     },
     {
+      name: 'ignores popover render props',
+      code: `
+        import {Popover} from '@sentry/scraps/popover';
+        const element = <Popover title="Title" trigger={() => null}>{({close}) => <Button onClick={close} />}</Popover>;
+      `,
+    },
+    {
       name: 'ignores destructured form render props',
       code: `
         import {AutoSaveForm} from '@sentry/scraps/form';
