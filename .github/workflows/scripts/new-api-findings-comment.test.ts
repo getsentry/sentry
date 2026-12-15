@@ -4,11 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {describe, it} from 'node:test';
 
-import {
-  CheckOutcome,
-  syncNewApiFindingsComment,
-  Tool,
-} from './new-api-findings-comment.ts';
+import {syncNewApiFindingsComment, Tool} from './new-api-findings-comment.ts';
 
 interface CommentCall {
   body?: string;
@@ -94,7 +90,7 @@ interface FakeComment {
 }
 
 interface RunOptions {
-  checkOutcome?: CheckOutcome;
+  checkFailed?: boolean;
   comments?: FakeComment[];
   // the pings already hidden, by node id
   hidden?: string[];
@@ -110,7 +106,7 @@ async function run(
   findingsPath: string,
   {
     comments = [],
-    checkOutcome = CheckOutcome.RAN,
+    checkFailed = false,
     hidden = [],
     pingsEnabled = false,
     sha = 'deadbeef',
@@ -171,7 +167,7 @@ async function run(
     core,
     tool,
     findingsPath,
-    checkOutcome,
+    checkFailed,
     pingsEnabled,
   } as any);
   return calls;
@@ -194,8 +190,12 @@ async function firstPost(findings: unknown[]) {
 }
 
 // the ping comments a push makes on top of `comments`, with pings on
-async function pings(findings: unknown[], comments: FakeComment[]) {
-  const calls = await run(writeFindings(findings), {comments, pingsEnabled: true});
+async function pings(findings: unknown[], comments: FakeComment[], checkFailed = false) {
+  const calls = await run(writeFindings(findings), {
+    comments,
+    checkFailed,
+    pingsEnabled: true,
+  });
   const found: CommentCall[] = [];
   for (const call of calls.create) {
     if (call.body!.includes(PING_MARKER)) {
@@ -334,9 +334,7 @@ describe('syncNewApiFindingsComment', () => {
   });
 
   it("doesn't mark the comment fixed after a failed run", async () => {
-    const failed = await afterRun(writeFindings([]), marked, {
-      checkOutcome: CheckOutcome.FAILED,
-    });
+    const failed = await afterRun(writeFindings([]), marked, {checkFailed: true});
 
     const calls = await run(writeFindings([]), {comments: [failed]});
 
@@ -353,9 +351,7 @@ describe('syncNewApiFindingsComment', () => {
   });
 
   it('stays unfixed on later clean runs after a failed one', async () => {
-    const failed = await afterRun(writeFindings([]), marked, {
-      checkOutcome: CheckOutcome.FAILED,
-    });
+    const failed = await afterRun(writeFindings([]), marked, {checkFailed: true});
     const resolved = await afterRun(writeFindings([]), failed);
 
     const calls = await run(writeFindings([]), {comments: [resolved]});
@@ -427,9 +423,7 @@ describe('syncNewApiFindingsComment', () => {
 
   it("doesn't re-ping after a failed run", async () => {
     const sticky = await firstPost([FINDING]);
-    const failed = await afterRun(writeFindings([]), sticky, {
-      checkOutcome: CheckOutcome.FAILED,
-    });
+    const failed = await afterRun(writeFindings([]), sticky, {checkFailed: true});
 
     const found = await pings([FINDING], [failed]);
 
@@ -521,7 +515,7 @@ describe('syncNewApiFindingsComment', () => {
 
     const calls = await run(writeFindings([]), {
       comments: [sticky],
-      checkOutcome: CheckOutcome.FAILED,
+      checkFailed: true,
       tool: Tool.SCHEMA_DIFF,
     });
 
@@ -689,60 +683,10 @@ describe('syncNewApiFindingsComment', () => {
     );
   });
 
-  it('marks the section skipped when the tool skipped its check', async () => {
-    const calls = await run(writeFindings([SPEC_FINDING]), {
-      comments: [marked],
-      checkOutcome: CheckOutcome.SKIPPED,
-      tool: Tool.SCHEMA_DIFF,
-    });
-
-    const body = calls.update[0]!.body!;
-    assert.equal(sectionStates(body)[Tool.SCHEMA_DIFF], 'skipped');
-    assert.equal(body.includes('`200:role`'), false);
-  });
-
-  it("doesn't post a comment only to say a check was skipped", async () => {
-    const calls = await run(writeFindings([]), {
-      checkOutcome: CheckOutcome.SKIPPED,
-      tool: Tool.SCHEMA_DIFF,
-    });
-
-    assert.deepEqual(calls, {create: [], update: [], hide: []});
-  });
-
-  it("pings Junior once a skipped tool reports, since it isn't running", async () => {
-    const flake8 = await run(writeFindings([FINDING]), {
-      pingsEnabled: true,
-      toolsDone: [],
-    });
-    const sticky = {id: 99, body: flake8.create[0]!.body!};
-
-    const schemaDiff = await run(writeFindings([]), {
-      comments: [sticky],
-      checkOutcome: CheckOutcome.SKIPPED,
-      pingsEnabled: true,
-      tool: Tool.SCHEMA_DIFF,
-    });
-
-    assert.equal(flake8.create.length, 1);
-    assert.equal(schemaDiff.create.length, 1);
-    assert.ok(schemaDiff.create[0]!.body!.startsWith(PING_MARKER));
-  });
-
-  it('rejects a check outcome it has no state for', async () => {
-    await assert.rejects(
-      run(writeFindings([FINDING]), {
-        comments: [marked],
-        checkOutcome: 'passed' as CheckOutcome,
-      }),
-      /Unknown check outcome "passed"/
-    );
-  });
-
   it("says the check couldn't run when it failed", async () => {
     const calls = await run(writeFindings([FINDING]), {
       comments: [marked],
-      checkOutcome: CheckOutcome.FAILED,
+      checkFailed: true,
     });
 
     assert.equal(calls.update[0]!.comment_id, 99);
