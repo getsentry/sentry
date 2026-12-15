@@ -50,8 +50,7 @@ def batch_seer_embedding_deletions(project: Project) -> Generator[None]:
     finally:
         _current_batch.reset(token)
         batch.closed = True
-        # Deletion queries have no ORDER BY, so ids arrive in arbitrary order; sort for stable batches.
-        for group_ids in chunked(sorted(batch.group_ids), 1000):
+        for group_ids in chunked(batch.group_ids, 1000):
             context.run(
                 delete_seer_supergroup_embeddings.delay,
                 batch.organization_id,
