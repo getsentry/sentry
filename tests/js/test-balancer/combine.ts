@@ -1,5 +1,7 @@
-import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
+
+import {smoothBalance} from './smoothBalance.ts';
 
 // actions/download-artifact places each artifact in its own subdirectory:
 //
@@ -12,11 +14,12 @@ import {join, resolve} from 'node:path';
 //       static%2FgsApp.json
 //     ...
 //
-// This script merges them into a single jest-balance.json at the repo root.
+// This script merges them into a single jest-balance.json at the repo root,
+// blended with the previous jest-balance.json when that file exists.
 
-const artifactsDir = process.argv[2];
-if (!artifactsDir) {
-  console.error('Usage: node combine.ts <artifacts-dir>');
+const [artifactsDir, previousBalancePath] = process.argv.slice(2);
+if (!artifactsDir || !previousBalancePath) {
+  console.error('Usage: node combine.ts <artifacts-dir> <previous-jest-balance.json>');
   process.exit(1);
 }
 
@@ -32,8 +35,17 @@ for (const folder of readdirSync(artifactsDir)) {
   }
 }
 
+// The download step only warns when no earlier run exists, such as on the
+// first run, so a missing file means there is nothing to blend with.
+let previous: Record<string, number> = {};
+if (existsSync(previousBalancePath)) {
+  previous = JSON.parse(readFileSync(previousBalancePath, 'utf8'));
+} else {
+  console.warn(`No previous balance at ${previousBalancePath}, using new durations`);
+}
+
 const sorted = Object.fromEntries(
-  Object.entries(combined).sort(([a], [b]) => a.localeCompare(b))
+  Object.entries(smoothBalance(combined, previous)).sort(([a], [b]) => a.localeCompare(b))
 );
 
 const outputPath = resolve('jest-balance.json');

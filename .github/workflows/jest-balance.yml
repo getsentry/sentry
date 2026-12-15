@@ -111,6 +111,10 @@ jobs:
   combine-balance:
     needs: jest-balance
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      # dawidd6/action-download-artifact reads jest-balance.json from an earlier run
+      actions: read
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
@@ -123,8 +127,20 @@ jobs:
           path: artifacts
           pattern: jest-balance-*
 
+      - name: Download previous jest-balance.json
+        uses: dawidd6/action-download-artifact@ac66b43f0e6a346234dd65d4d0c8fbb31cb316e5 # v11
+        with:
+          workflow: 38531594 # jest-balancer.yml
+          workflow_conclusion: success
+          branch: master
+          name: jest-balance.json
+          name_is_regexp: false
+          path: previous-balance/
+          search_artifacts: true
+          if_no_artifact_found: warn
+
       - name: Combine balance files
-        run: node tests/js/test-balancer/combine.ts artifacts
+        run: node tests/js/test-balancer/combine.ts artifacts previous-balance/jest-balance.json
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
