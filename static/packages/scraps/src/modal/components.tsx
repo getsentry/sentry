@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import {createContext, useContext, useLayoutEffect} from 'react';
 import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconClose} from '@sentry/icons/close';
@@ -6,6 +7,7 @@ import {IconClose} from '@sentry/icons/close';
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
+import {Heading} from '@sentry/scraps/text';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 function CloseButton(p: Omit<ButtonProps, 'aria-label'>) {
@@ -19,6 +21,33 @@ function CloseButton(p: Omit<ButtonProps, 'aria-label'>) {
       variant="transparent"
       {...p}
     />
+  );
+}
+
+interface ModalTitleContextValue {
+  id: string;
+  /** Returns a cleanup that unregisters the title. */
+  register: () => () => void;
+}
+
+export const ModalTitleContext = createContext<ModalTitleContextValue | null>(null);
+
+interface ModalTitleProps {
+  children: React.ReactNode;
+}
+
+/**
+ * The modal's title. Renders the heading and names the dialog for assistive
+ * technology. Use one per modal.
+ */
+export function ModalTitle({children}: ModalTitleProps) {
+  const context = useContext(ModalTitleContext);
+  useLayoutEffect(() => context?.register(), [context]);
+
+  return (
+    <Heading as="h4" id={context?.id}>
+      {children}
+    </Heading>
   );
 }
 

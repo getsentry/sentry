@@ -173,6 +173,30 @@ it('closes only on pathname changes and skips the onClose callback', async () =>
   expect(onClose).not.toHaveBeenCalled();
 });
 
+it('names the dialog with its title', () => {
+  render(<GlobalModal />, {wrapper});
+  act(() =>
+    openModal(({Header, Title, Body}) => (
+      <div>
+        <Header>
+          <Title>Delete project</Title>
+        </Header>
+        <Body>Are you sure?</Body>
+      </div>
+    ))
+  );
+  expect(screen.getByRole('dialog', {name: 'Delete project'})).toBeInTheDocument();
+  expect(
+    screen.getByRole('heading', {level: 4, name: 'Delete project'})
+  ).toBeInTheDocument();
+});
+
+it('leaves the dialog unlabelled when it has no title', () => {
+  render(<GlobalModal />, {wrapper});
+  act(() => openModal(({Body}) => <Body>No title</Body>));
+  expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-labelledby');
+});
+
 describe('standalone error recovery', () => {
   let consoleError: jest.SpyInstance;
   beforeEach(() => {

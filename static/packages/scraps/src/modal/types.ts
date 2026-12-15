@@ -9,6 +9,7 @@ import type {
   makeCloseButton,
   ModalBody,
   ModalFooter,
+  ModalTitle,
 } from './components';
 
 export type ModalOptions = {
@@ -69,6 +70,11 @@ export type ModalRenderProps = {
    * modal.
    */
   Header: ReturnType<typeof makeClosableHeader>;
+  /**
+   * The modal title. Place it inside `Header`. It names the dialog for
+   * assistive technology.
+   */
+  Title: typeof ModalTitle;
   /**
    * Closes the modal
    */
