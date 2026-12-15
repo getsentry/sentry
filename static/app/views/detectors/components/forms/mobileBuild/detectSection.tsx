@@ -1,8 +1,9 @@
 import {Fragment} from 'react';
+import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {IconInfo} from '@sentry/icons/info';
 
 import {InlineCode} from '@sentry/scraps/code';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container as LayoutContainer, Flex, Stack} from '@sentry/scraps/layout';
 import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
 
@@ -41,21 +42,23 @@ export function MobileBuildDetectSection() {
         <FormSection step={2} title={t('Choose Your Measurement')}>
           <form.AppField name="measurement">
             {field => (
-              <field.Base<HTMLDivElement>>
-                {props => (
-                  <DetectorRadioCards
-                    {...props}
-                    aria-label={t('Measurement')}
-                    maxWidth="420px"
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    options={METRIC_OPTIONS.map(({value}) => ({
-                      value,
-                      label: getMetricLabelForPlatform(value, platform),
-                    }))}
-                  />
-                )}
-              </field.Base>
+              <Fragment>
+                <VisuallyHidden>
+                  <field.Meta.Label>{t('Measurement')}</field.Meta.Label>
+                </VisuallyHidden>
+                <field.RadioGroup value={field.state.value} onChange={field.handleChange}>
+                  {({Card}) => (
+                    <DetectorRadioCards
+                      Card={Card}
+                      maxWidth="420px"
+                      options={METRIC_OPTIONS.map(({value}) => ({
+                        value,
+                        label: getMetricLabelForPlatform(value, platform),
+                      }))}
+                    />
+                  )}
+                </field.RadioGroup>
+              </Fragment>
             )}
           </form.AppField>
         </FormSection>
@@ -65,17 +68,16 @@ export function MobileBuildDetectSection() {
         <FormSection step={3} title={t('Issue Detection')}>
           <form.AppField name="thresholdType">
             {field => (
-              <field.Base<HTMLDivElement>>
-                {props => (
-                  <DetectorRadioCards
-                    {...props}
-                    aria-label={t('Threshold type')}
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    options={MEASUREMENT_OPTIONS}
-                  />
-                )}
-              </field.Base>
+              <Fragment>
+                <VisuallyHidden>
+                  <field.Meta.Label>{t('Threshold type')}</field.Meta.Label>
+                </VisuallyHidden>
+                <field.RadioGroup value={field.state.value} onChange={field.handleChange}>
+                  {({Card}) => (
+                    <DetectorRadioCards Card={Card} options={MEASUREMENT_OPTIONS} />
+                  )}
+                </field.RadioGroup>
+              </Fragment>
             )}
           </form.AppField>
           {isDiffThreshold(thresholdType) && (
@@ -153,19 +155,18 @@ function PriorityRow({
       {field => (
         <Flex align="center" gap="md">
           <PriorityDot priority={DETECTOR_PRIORITY_LEVEL_TO_PRIORITY_LEVEL[priority]} />
-          <Stack width="120px">
+          <LayoutContainer width="120px">
             <field.Meta.Label>{label}</field.Meta.Label>
-          </Stack>
-          <Stack width="88px">
+          </LayoutContainer>
+          <LayoutContainer width="120px">
             <field.Input
               type="number"
               step="any"
               placeholder="-"
               value={field.state.value}
               onChange={field.handleChange}
-              statusInTrailingItems
             />
-          </Stack>
+          </LayoutContainer>
           <Text variant="muted">{thresholdType === 'relative_diff' ? '%' : 'MB'}</Text>
         </Flex>
       )}

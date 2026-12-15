@@ -1,12 +1,7 @@
 import {createContext, useContext, useEffect} from 'react';
 import {useQueryStates} from 'nuqs';
 
-import {
-  defaultFormOptions,
-  setFieldErrors,
-  useScrapsForm,
-  type FieldErrors,
-} from '@sentry/scraps/form';
+import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {toast} from '@sentry/scraps/toast';
 
 import {getWorkflowEngineResponseErrorMessage} from 'sentry/components/workflowEngine/getWorkflowEngineResponseErrorMessage';
@@ -43,40 +38,16 @@ export interface DetectorBaseValues {
 interface DetectorFormOptions<T> {
   defaultValues: T;
   formDataToEndpointPayload: (values: T) => BaseDetectorUpdatePayload;
-  mapFormErrors?: (
-    response: RequestError['responseJSON'],
-    values: T
-  ) => RequestError['responseJSON'];
-}
-
-function getMappedFieldErrors<T extends DetectorBaseValues>(
-  response: NonNullable<RequestError['responseJSON']>,
-  formValues: T
-): FieldErrors<T> {
-  const fieldErrors: Record<string, {message: string}> = {};
-
-  for (const [key, value] of Object.entries(response)) {
-    if (!(key in formValues)) {
-      continue;
-    }
-
-    const message = Array.isArray(value) && value.length > 0 ? String(value[0]) : value;
-    if (typeof message === 'string') {
-      fieldErrors[key] = {message};
-    }
-  }
-
-  return fieldErrors;
 }
 
 function useDetectorForm<T extends DetectorBaseValues>({
   defaultValues,
-  mapFormErrors,
   submit,
   errorMessage,
   onChange,
   onSubmitInvalid,
-}: Omit<DetectorFormOptions<T>, 'formDataToEndpointPayload'> & {
+}: {
+  defaultValues: T;
   errorMessage: string;
   submit: (value: T) => Promise<void>;
   onChange?: (values: T, previous: T) => void;
@@ -95,18 +66,8 @@ function useDetectorForm<T extends DetectorBaseValues>({
       } catch (error) {
         let message: string | undefined;
         if (error instanceof RequestError) {
-          const {responseJSON} = error;
-          const mappedResponse = mapFormErrors?.(responseJSON, value);
-          const formValues = formApi.state.values;
-          setFieldErrors(
-            formApi,
-            mappedResponse
-              ? getMappedFieldErrors(mappedResponse, formValues)
-              : requestErrorToFieldErrors(error, formValues)
-          );
-          message =
-            getWorkflowEngineResponseErrorMessage(responseJSON) ??
-            getWorkflowEngineResponseErrorMessage(mappedResponse);
+          setFieldErrors(formApi, requestErrorToFieldErrors(error, formApi.state.values));
+          message = getWorkflowEngineResponseErrorMessage(error.responseJSON);
         }
         toast.error(message ?? errorMessage);
       }
@@ -169,7 +130,7 @@ export function useNewDetectorForm<T extends DetectorBaseValues>({
   const [{project: urlProjectIds, environment: urlEnvironments}] =
     useQueryStates(pageFilterParsers);
   const {initialValues: draft, onChange} = useDetectorDraft(draftSchema);
-  const {mutateAsync: createDetector} = useCreateDetector({showErrorToast: false});
+  const {mutateAsync: createDetector} = useCreateDetector();
 
   const writableProjects = projects.filter(project =>
     hasDetectorWriteAccess({organization, project})

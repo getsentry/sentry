@@ -15,7 +15,6 @@ import {
 } from 'sentry/types/workflowEngine/detectors';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -132,29 +131,22 @@ export function invalidateDetectorQueries(
   });
 }
 
-export function useCreateDetector({
-  showErrorToast = true,
-}: {showErrorToast?: boolean} = {}) {
+export function useCreateDetector<T extends Detector = Detector>() {
   const org = useOrganization();
+  const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: (data: BaseDetectorUpdatePayload) =>
-      fetchMutation<Detector>({
-        url: getApiUrl(
+  return useMutation<T, void, BaseDetectorUpdatePayload>({
+    mutationFn: data =>
+      api.requestPromise(
+        getApiUrl(
           '/organizations/$organizationIdOrSlug/projects/$projectIdOrSlug/detectors/',
           {path: {organizationIdOrSlug: org.slug, projectIdOrSlug: data.projectId}}
         ),
-        method: 'POST',
-        data: {...data},
-      }),
-    onSuccess: () => {
+        {method: 'POST', data}
+      ),
+    onSuccess: _ => {
       invalidateDetectorQueries(queryClient, org);
-    },
-    onError: () => {
-      if (showErrorToast) {
-        toast.error(t('Unable to create monitor'));
-      }
     },
   });
 }

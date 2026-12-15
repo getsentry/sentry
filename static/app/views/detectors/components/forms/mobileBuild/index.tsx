@@ -13,7 +13,6 @@ import {
   useEditDetectorForm,
   useNewDetectorForm,
 } from 'sentry/views/detectors/components/forms/detectorForm';
-import {DetectorFormBreadcrumbs} from 'sentry/views/detectors/components/forms/scraps/common/breadcrumbs';
 import {IssueOwnershipSection} from 'sentry/views/detectors/components/forms/scraps/common/issueOwnershipSection';
 import {ProjectSection} from 'sentry/views/detectors/components/forms/scraps/common/projectSection';
 import {useDetectorFormProject} from 'sentry/views/detectors/components/forms/scraps/common/useDetectorFormProject';
@@ -100,11 +99,7 @@ export function NewPreprodDetectorForm({
 
   return (
     <PreprodDetectorFormContext.Provider value={form}>
-      <NewDetectorLayout
-        form={form}
-        disabledCreate={disabledCreate}
-        breadcrumbs={<DetectorFormBreadcrumbs form={form} fields={{name: 'name'}} />}
-      >
+      <NewDetectorLayout form={form} disabledCreate={disabledCreate}>
         <MobileBuildDetectorForm />
       </NewDetectorLayout>
     </PreprodDetectorFormContext.Provider>
@@ -120,11 +115,7 @@ export function EditExistingPreprodDetectorForm({detector}: {detector: PreprodDe
 
   return (
     <PreprodDetectorFormContext.Provider value={form}>
-      <EditDetectorLayout
-        detector={detector}
-        form={form}
-        breadcrumbs={<DetectorFormBreadcrumbs form={form} fields={{name: 'name'}} />}
-      >
+      <EditDetectorLayout detector={detector} form={form}>
         <MobileBuildDetectorForm />
       </EditDetectorLayout>
     </PreprodDetectorFormContext.Provider>

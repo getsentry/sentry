@@ -20,18 +20,17 @@ import {MonitorFeedbackButton} from 'sentry/views/detectors/components/monitorFe
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {useCanEditDetector} from 'sentry/views/detectors/utils/useCanEditDetector';
 
+import {DetectorFormBreadcrumbs} from './common/breadcrumbs';
 import {MonitorBuilderNode} from './common/monitorBuilderLLMContext';
 import {DetectorFormProjectProvider} from './common/useDetectorFormProject';
 
 export function EditDetectorLayout<T extends DetectorBaseValues>({
-  breadcrumbs,
   children,
   detector,
   form,
   extraFooterButton,
   previewChart,
 }: {
-  breadcrumbs: React.ReactNode;
   children: React.ReactNode;
   detector: Detector;
   form: DetectorForm<T>;
@@ -47,11 +46,11 @@ export function EditDetectorLayout<T extends DetectorBaseValues>({
   });
 
   return (
-    <EditLayout formId={form.formId}>
+    <EditLayout>
       <form.AppForm form={form}>
         <DetectorFormProjectProvider form={form}>
           <EditLayout.Header maxWidth={maxWidth}>
-            {breadcrumbs}
+            <DetectorFormBreadcrumbs form={form} fields={{name: 'name'}} />
             <Container>
               <EditLayout.Actions>
                 <MonitorFeedbackButton />

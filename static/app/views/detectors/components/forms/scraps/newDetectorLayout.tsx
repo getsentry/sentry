@@ -17,17 +17,16 @@ import {
   makeMonitorDetailsPathname,
 } from 'sentry/views/detectors/pathnames';
 
+import {DetectorFormBreadcrumbs} from './common/breadcrumbs';
 import {DetectorFormProjectProvider} from './common/useDetectorFormProject';
 
 export function NewDetectorLayout<T extends DetectorBaseValues>({
-  breadcrumbs,
   children,
   form,
   disabledCreate,
   extraFooterButton,
   previewChart,
 }: {
-  breadcrumbs: React.ReactNode;
   children: React.ReactNode;
   form: DetectorForm<T>;
   disabledCreate?: string;
@@ -43,11 +42,11 @@ export function NewDetectorLayout<T extends DetectorBaseValues>({
     : makeMonitorCreatePathname(organization.slug);
 
   return (
-    <EditLayout formId={form.formId}>
+    <EditLayout>
       <form.AppForm form={form}>
         <DetectorFormProjectProvider form={form}>
           <EditLayout.Header maxWidth={maxWidth}>
-            {breadcrumbs}
+            <DetectorFormBreadcrumbs form={form} fields={{name: 'name'}} />
             <Container>
               <MonitorFeedbackButton />
             </Container>

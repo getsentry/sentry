@@ -1,41 +1,33 @@
-import {useId} from 'react';
-
 import type {CSS} from '@sentry/scraps/cssTypes';
 import {Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
-import {ToggleCard} from '@sentry/scraps/toggleCard';
+import type {ToggleCardProps} from '@sentry/scraps/toggleCard';
 
-interface RadioCard<T extends string> {
+interface RadioCardOption<T extends string> {
   label: string;
   value: T;
   description?: string;
 }
 
+/**
+ * Lays out the cards of a `field.RadioGroup`: side by side on wide screens,
+ * stacked on narrow ones.
+ */
 export function DetectorRadioCards<T extends string>({
-  name,
-  value,
+  Card,
   options,
-  onChange,
-  disabled,
   maxWidth = '840px',
-  ...props
-}: Pick<
-  React.ComponentProps<'div'>,
-  'aria-describedby' | 'aria-invalid' | 'aria-label' | 'id' | 'onBlur' | 'ref'
-> & {
-  name: string;
-  onChange: (value: T) => void;
-  options: Array<RadioCard<T>>;
-  value: NoInfer<T>;
-  disabled?: boolean;
+}: {
+  Card: (props: {
+    children: React.ReactNode;
+    value: T;
+    padding?: ToggleCardProps['padding'];
+  }) => React.JSX.Element;
+  options: ReadonlyArray<RadioCardOption<T>>;
   maxWidth?: CSS['maxWidth'];
 }) {
-  const groupId = useId();
-
   return (
     <Grid
-      {...props}
-      tabIndex={-1}
       flow={{zero: 'row', xl: 'column'}}
       autoColumns="minmax(0, 1fr)"
       autoRows="minmax(0, 1fr)"
@@ -43,34 +35,19 @@ export function DetectorRadioCards<T extends string>({
       padding="md 0"
       width="100%"
       maxWidth={maxWidth}
-      role="radiogroup"
     >
-      {options.map(option => {
-        const descriptionId = `${groupId}-${option.value}`;
-        return (
-          <ToggleCard
-            key={option.value}
-            variant="radio"
-            padding="md lg"
-            name={name}
-            value={option.value}
-            aria-label={option.label}
-            aria-describedby={option.description ? descriptionId : undefined}
-            disabled={disabled}
-            checked={value === option.value}
-            onChange={() => onChange(option.value)}
-          >
-            <Stack gap="2xs">
-              <Text bold>{option.label}</Text>
-              {option.description && (
-                <Text id={descriptionId} variant="secondary" size="sm">
-                  {option.description}
-                </Text>
-              )}
-            </Stack>
-          </ToggleCard>
-        );
-      })}
+      {options.map(option => (
+        <Card key={option.value} value={option.value} padding="md lg">
+          <Stack gap="2xs">
+            <Text bold>{option.label}</Text>
+            {option.description && (
+              <Text variant="secondary" size="sm">
+                {option.description}
+              </Text>
+            )}
+          </Stack>
+        </Card>
+      ))}
     </Grid>
   );
 }

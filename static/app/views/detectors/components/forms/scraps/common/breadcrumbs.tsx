@@ -18,44 +18,37 @@ export const DetectorFormBreadcrumbs = withFieldGroup({
 
     return (
       <group.Field name="name">
-        {field => {
-          const error: unknown = field.state.meta.errors[0];
-          return (
-            <TopBar.Slot
-              name="breadcrumbs"
-              title={{
-                type: 'editable-title',
-                allowEmpty: true,
-                error:
-                  typeof error === 'object' &&
-                  error !== null &&
-                  'message' in error &&
-                  typeof error.message === 'string'
-                    ? error.message
-                    : undefined,
-                value: field.state.value,
-                onChange: newValue => {
-                  setHasSetDetectorName(true);
-                  field.handleChange(newValue);
-                },
-                placeholder: t('New Monitor'),
-                'aria-label': t('Monitor Name'),
-              }}
-              items={[
-                {
-                  type: 'link',
-                  label: t('Monitors'),
-                  to: makeMonitorBasePathname(organization.slug),
-                },
-                {
-                  type: 'link',
-                  label: getDetectorTypeLabel(detectorType),
-                  to: makeMonitorTypePathname(organization.slug, detectorType),
-                },
-              ]}
-            />
-          );
-        }}
+        {field => (
+          <TopBar.Slot
+            name="breadcrumbs"
+            title={{
+              type: 'editable-title',
+              allowEmpty: true,
+              // Name errors come from the server via setFieldErrors, which the field's type can't see.
+              error: (field.state.meta.errors[0] as {message: string} | undefined)
+                ?.message,
+              value: field.state.value,
+              onChange: newValue => {
+                setHasSetDetectorName(true);
+                field.handleChange(newValue);
+              },
+              placeholder: t('New Monitor'),
+              'aria-label': t('Monitor Name'),
+            }}
+            items={[
+              {
+                type: 'link',
+                label: t('Monitors'),
+                to: makeMonitorBasePathname(organization.slug),
+              },
+              {
+                type: 'link',
+                label: getDetectorTypeLabel(detectorType),
+                to: makeMonitorTypePathname(organization.slug, detectorType),
+              },
+            ]}
+          />
+        )}
       </group.Field>
     );
   },
