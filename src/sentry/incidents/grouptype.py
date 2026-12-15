@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any, TypedDict
 
@@ -55,6 +55,7 @@ StoredMetricResult = float | StoredAnomalyDetectionResult | None
 @dataclass
 class MetricIssueEvidenceData(EvidenceData[StoredMetricResult]):
     alert_id: int
+    data_packet_timestamp: float | None = field(default=None, kw_only=True)
 
 
 class MetricIssueDetectorHandler(StatefulDetectorHandler[MetricUpdate, MetricResult]):

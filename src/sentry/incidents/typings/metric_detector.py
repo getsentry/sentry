@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
@@ -169,6 +169,13 @@ class NotificationContext:
         )
 
 
+def parse_data_packet_timestamp(data_packet_timestamp: float | None) -> datetime | None:
+    if data_packet_timestamp is None:
+        return None
+
+    return datetime.fromtimestamp(data_packet_timestamp, tz=UTC)
+
+
 @dataclass
 class MetricIssueContext:
     id: int
@@ -179,6 +186,7 @@ class MetricIssueContext:
     subscription: QuerySubscription | None
     metric_value: float | None
     group: Group | None
+    metric_value_window_end: datetime | None = None
 
     @classmethod
     def _get_new_status(
@@ -227,6 +235,9 @@ class MetricIssueContext:
             metric_value=metric_value,
             group=group,
             title=group.title,
+            metric_value_window_end=parse_data_packet_timestamp(
+                evidence_data.data_packet_timestamp
+            ),
         )
 
 

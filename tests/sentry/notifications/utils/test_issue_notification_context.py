@@ -1,5 +1,6 @@
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, replace
+from datetime import UTC, datetime
 
 import pytest
 
@@ -209,6 +210,30 @@ class TestIssueNotificationContext(MetricAlertHandlerBase):
             group=self.group_event.group,
             subscription=self.subscription,
         )
+
+    def test_metric_issue_context_has_the_window_end_from_the_data_packet_timestamp(self) -> None:
+        _, _, group_event = self.create_group_event(
+            occurrence=self.create_issue_occurrence(
+                priority=PriorityLevel.HIGH.value,
+                level="error",
+                evidence_data=asdict(
+                    replace(self.evidence_data, data_packet_timestamp=1652731380.0)
+                ),
+            ),
+        )
+
+        group_event.group = self.group
+
+        ctx = self._make_context(group_event=group_event)
+
+        assert ctx.metric_issue_context.metric_value_window_end == datetime(
+            2022, 5, 16, 20, 3, tzinfo=UTC
+        )
+
+    def test_metric_issue_context_has_no_window_end_without_a_data_packet_timestamp(self) -> None:
+        ctx = self._make_context()
+
+        assert ctx.metric_issue_context.metric_value_window_end is None
 
     def test_open_period_context(self) -> None:
         ctx = self._make_context()

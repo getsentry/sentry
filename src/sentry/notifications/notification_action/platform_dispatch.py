@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime
 from typing import Any
 
 import sentry_sdk
@@ -7,7 +8,7 @@ from sentry import analytics, features
 from sentry.analytics.events.alert_sent import AlertSentEvent
 from sentry.analytics.events.base_notification_sent import BaseNotificationSent
 from sentry.constants import ISSUE_ALERTS_THREAD_DEFAULT, METRIC_ALERTS_THREAD_DEFAULT
-from sentry.incidents.charts import build_metric_alert_chart
+from sentry.incidents.charts import LatestEvaluation, build_metric_alert_chart
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.models.incident import IncidentStatus
 from sentry.incidents.typings.metric_detector import NotificationContext
@@ -179,6 +180,15 @@ def _send(
     return result
 
 
+def _get_latest_evaluation(
+    window_end: datetime | None, metric_value: float | None
+) -> LatestEvaluation | None:
+    if window_end is None or metric_value is None:
+        return None
+
+    return LatestEvaluation(window_end=window_end, value=metric_value)
+
+
 def send_metric_alert(context: IssueNotificationContext, provider: NotificationProviderKey) -> None:
     organization = context.organization
     notification_context = context.notification_context
@@ -202,6 +212,10 @@ def send_metric_alert(context: IssueNotificationContext, provider: NotificationP
                 open_period_context=open_period_context,
                 subscription=metric_issue_context.subscription,
                 detector_serialized_response=get_detector_serializer(context.detector),
+                latest_evaluation=_get_latest_evaluation(
+                    metric_issue_context.metric_value_window_end,
+                    metric_issue_context.metric_value,
+                ),
             )
         except Exception as e:
             sentry_sdk.capture_exception(e)

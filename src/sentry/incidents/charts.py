@@ -1,8 +1,9 @@
 from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import reduce
-from typing import Any
+from typing import Any, TypedDict
 
 from django.utils import timezone
 
@@ -23,7 +24,12 @@ from sentry.seer.anomaly_detection.get_anomaly_data import get_anomaly_threshold
 from sentry.seer.anomaly_detection.types import AnomalyThresholdDataPoint
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.entity_subscription import apply_dataset_query_conditions
-from sentry.snuba.models import QuerySubscription, SnubaQuery, SnubaQueryEventType
+from sentry.snuba.models import (
+    ExtrapolationMode,
+    QuerySubscription,
+    SnubaQuery,
+    SnubaQueryEventType,
+)
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.utils import build_query_strings
 from sentry.users.models.user import User
@@ -58,6 +64,21 @@ TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
 
 ANOMALY_THRESHOLDS_TIMEOUT_SECONDS = 1
 ANOMALY_THRESHOLDS_RETRIES = 0
+
+EXTRAPOLATION_MODES_THE_CHART_DOES_NOT_PLOT = frozenset(
+    {ExtrapolationMode.NONE.value, ExtrapolationMode.SERVER_WEIGHTED.value}
+)
+
+
+@dataclass(frozen=True)
+class LatestEvaluation:
+    window_end: datetime
+    value: float
+
+
+class LatestEvaluationPayload(TypedDict):
+    timestampMs: int
+    value: float
 
 
 def incident_date_range(
@@ -303,6 +324,22 @@ def fetch_anomaly_thresholds(
     return anomaly_thresholds or []
 
 
+def can_draw_latest_evaluation(
+    detection_type: AlertRuleDetectionType, extrapolation_mode: int
+) -> bool:
+    return (
+        detection_type == AlertRuleDetectionType.STATIC
+        and extrapolation_mode not in EXTRAPOLATION_MODES_THE_CHART_DOES_NOT_PLOT
+    )
+
+
+def serialize_latest_evaluation(latest_evaluation: LatestEvaluation) -> LatestEvaluationPayload:
+    return {
+        "timestampMs": int(latest_evaluation.window_end.timestamp() * 1000),
+        "value": latest_evaluation.value,
+    }
+
+
 def build_metric_alert_chart(
     organization: Organization,
     snuba_query: SnubaQuery,
@@ -315,6 +352,7 @@ def build_metric_alert_chart(
     size: ChartSize | None = None,
     subscription: QuerySubscription | None = None,
     detector_serialized_response: DetectorSerializerResponse | None = None,
+    latest_evaluation: LatestEvaluation | None = None,
 ) -> str | None:
     """
     Builds the dataset required for metric alert chart the same way the frontend would
@@ -463,6 +501,15 @@ def build_metric_alert_chart(
             )
 
         chart_data.update(events_timeseries)
+
+        if (
+            has_higher_resolution_chart
+            and latest_evaluation is not None
+            and can_draw_latest_evaluation(
+                alert_context.detection_type, snuba_query.extrapolation_mode
+            )
+        ):
+            chart_data["latestEvaluation"] = serialize_latest_evaluation(latest_evaluation)
 
     if (
         has_higher_resolution_chart

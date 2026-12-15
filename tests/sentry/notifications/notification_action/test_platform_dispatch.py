@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import replace
+from dataclasses import asdict, replace
+from datetime import UTC, datetime
 from typing import Any
 from unittest import mock
 
@@ -10,6 +11,7 @@ from slack_sdk.web import SlackResponse
 from sentry.analytics.events.alert_sent import AlertSentEvent
 from sentry.constants import ObjectStatus
 from sentry.grouping.grouptype import ErrorGroupType
+from sentry.incidents.charts import LatestEvaluation
 from sentry.integrations.slack.analytics import SlackIntegrationNotificationSent
 from sentry.integrations.types import ExternalProviders, IntegrationProviderSlug
 from sentry.notifications.additional_attachment_manager import slack_attachment_manager
@@ -34,6 +36,7 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
+from sentry.types.group import PriorityLevel
 from sentry.workflow_engine.models import Action
 from sentry.workflow_engine.types import ActionInvocation, WorkflowEventData
 from tests.sentry.integrations.slack.test_notifications import (
@@ -114,6 +117,45 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
                 "text": "notes: Check <https://example.com/runbook|the runbook>",
             },
         }
+
+    @mock.patch(f"{PLATFORM_DISPATCH_PATH}.build_metric_alert_chart", return_value="chart-url")
+    @mock.patch("sentry.integrations.slack.integration.SlackSdkClient")
+    @with_feature("organizations:metric-alert-chartcuterie")
+    def test_sends_the_evaluated_value_and_its_window_end_to_the_chart(
+        self, mock_slack_client: mock.MagicMock, mock_build_metric_alert_chart: mock.MagicMock
+    ) -> None:
+        client = mock_slack_client.return_value
+
+        client.chat_postMessage.return_value = slack_response(client, "123.456")
+
+        self.group_event.occurrence = self.create_issue_occurrence(
+            priority=PriorityLevel.HIGH.value,
+            level="error",
+            evidence_data=asdict(replace(self.evidence_data, data_packet_timestamp=1652731380.0)),
+        )
+
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+
+        latest_evaluation = mock_build_metric_alert_chart.call_args.kwargs["latest_evaluation"]
+
+        assert latest_evaluation == LatestEvaluation(
+            window_end=datetime(2022, 5, 16, 20, 3, tzinfo=UTC),
+            value=123.45,
+        )
+
+    @mock.patch(f"{PLATFORM_DISPATCH_PATH}.build_metric_alert_chart", return_value="chart-url")
+    @mock.patch("sentry.integrations.slack.integration.SlackSdkClient")
+    @with_feature("organizations:metric-alert-chartcuterie")
+    def test_sends_no_latest_evaluation_to_the_chart_without_a_data_packet_timestamp(
+        self, mock_slack_client: mock.MagicMock, mock_build_metric_alert_chart: mock.MagicMock
+    ) -> None:
+        client = mock_slack_client.return_value
+
+        client.chat_postMessage.return_value = slack_response(client, "123.456")
+
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+
+        assert mock_build_metric_alert_chart.call_args.kwargs["latest_evaluation"] is None
 
     @mock.patch("sentry.integrations.slack.integration.SlackSdkClient")
     def test_follow_up_replies_in_thread(self, mock_slack_client: mock.MagicMock) -> None:

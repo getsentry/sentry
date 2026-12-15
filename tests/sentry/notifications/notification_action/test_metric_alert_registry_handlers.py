@@ -250,6 +250,7 @@ class MetricAlertHandlerBase(BaseWorkflowTest):
         metric_value: StoredMetricResult | None = None,
         subscription: QuerySubscription | None = None,
         group: Group | None = None,
+        metric_value_window_end: datetime | None = None,
     ) -> None:
         assert asdict(metric_issue_context) == {
             "id": metric_issue_context.id,
@@ -260,6 +261,7 @@ class MetricAlertHandlerBase(BaseWorkflowTest):
             "metric_value": metric_value,
             "title": title,
             "group": group,
+            "metric_value_window_end": metric_value_window_end,
         }
 
     def assert_open_period_context(

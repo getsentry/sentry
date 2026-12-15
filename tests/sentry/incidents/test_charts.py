@@ -11,6 +11,7 @@ from sentry.charts.types import ChartType
 from sentry.constants import ObjectStatus
 from sentry.incidents.charts import (
     CRASH_FREE_SESSIONS,
+    LatestEvaluation,
     build_metric_alert_chart,
     fetch_metric_issue_open_periods,
     incident_date_range,
@@ -24,7 +25,7 @@ from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.groupopenperiodactivity import GroupOpenPeriodActivity, OpenPeriodActivityType
 from sentry.seer.anomaly_detection.types import AnomalyDetectionThresholdType
 from sentry.snuba.dataset import Dataset
-from sentry.snuba.models import SnubaQuery, SnubaQueryEventType
+from sentry.snuba.models import ExtrapolationMode, SnubaQuery, SnubaQueryEventType
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
@@ -80,6 +81,12 @@ ANOMALY_DETECTION_ALERT_CONTEXT = AlertContext(
     sensitivity="low",
     alert_threshold=None,
     resolve_threshold=None,
+)
+
+
+LATEST_EVALUATION = LatestEvaluation(
+    window_end=datetime.datetime(2022, 5, 16, 20, 3, tzinfo=datetime.UTC),
+    value=42.0,
 )
 
 
@@ -617,6 +624,177 @@ class BuildMetricAlertChartTest(TestCase):
             {"name": 1652730600000, "value": 12.0},
             {"name": 1652731200000, "value": 3.0},
         ]
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_sends_latest_evaluation_for_static_monitor_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ALERT_CONTEXT,
+                snuba_query=snuba_query,
+                latest_evaluation=LATEST_EVALUATION,
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert chart_data["latestEvaluation"] == {"timestampMs": 1652731380000, "value": 42.0}
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_sends_no_latest_evaluation_when_none_is_given_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ALERT_CONTEXT,
+                snuba_query=snuba_query,
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert "latestEvaluation" not in chart_data
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_sends_no_latest_evaluation_for_percent_change_monitor_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {
+            "data": [[1652731200, [{"count": 12, "comparisonCount": 8}]]]
+        }
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=PERCENT_CHANGE_ALERT_CONTEXT,
+                snuba_query=snuba_query,
+                latest_evaluation=LATEST_EVALUATION,
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert "latestEvaluation" not in chart_data
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.get_anomaly_threshold_data_from_seer", return_value=[])
+    @patch("sentry.incidents.charts.client.get")
+    def test_sends_no_latest_evaluation_for_anomaly_detection_monitor_with_flag(
+        self,
+        mock_client_get: MagicMock,
+        mock_get_anomaly_threshold_data_from_seer: MagicMock,
+        mock_generate_chart: MagicMock,
+    ) -> None:
+        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
+                snuba_query=snuba_query,
+                latest_evaluation=LATEST_EVALUATION,
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert "latestEvaluation" not in chart_data
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_sends_no_latest_evaluation_for_server_weighted_monitor_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        snuba_query.update(extrapolation_mode=ExtrapolationMode.SERVER_WEIGHTED.value)
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ALERT_CONTEXT,
+                snuba_query=snuba_query,
+                latest_evaluation=LATEST_EVALUATION,
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert "latestEvaluation" not in chart_data
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_sends_no_latest_evaluation_for_crash_free_monitor_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"groups": []}
+
+        snuba_query = self.create_crash_free_snuba_query()
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ALERT_CONTEXT,
+                snuba_query=snuba_query,
+                latest_evaluation=LATEST_EVALUATION,
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert "latestEvaluation" not in chart_data
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_sends_no_latest_evaluation_without_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        build_metric_alert_chart(
+            self.organization,
+            alert_context=ALERT_CONTEXT,
+            snuba_query=snuba_query,
+            latest_evaluation=LATEST_EVALUATION,
+        )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert "latestEvaluation" not in chart_data
 
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
     @patch("sentry.incidents.charts.get_anomaly_threshold_data_from_seer")
