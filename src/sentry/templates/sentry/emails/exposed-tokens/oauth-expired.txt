@@ -1,0 +1,22 @@
+{% load sentry_helpers %}{% security_contact as security_email %}{% autoescape off %}Sentry expired an access token that {{ app_name }} uses to access your Sentry account, because it was found in a public location. That token no longer works, but {{ app_name }} is still authorized to access your account and can usually get a new token on its own. You don't need to do anything to keep using {{ app_name }} unless it asks you to authorize it again.
+
+Expired token:
+- Access token for {{ app_name }}{% if token.last_characters %}, ending in {{ token.last_characters }}{% endif %}
+  Organizations: {% if token.scoping_organization_name %}{{ token.scoping_organization_name }}{% else %}any organization you belong to, limited by the token's scopes{% endif %}
+{% if token.scopes %}  Scopes:    {{ token.scopes }}
+{% endif %}  Expired:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
+  SHA-256:   {{ token.sha256 }}
+
+What to do next:
+
+1. Check for unauthorized use. Expiring a token stops further use, but it doesn't tell us whether anyone used it before then. Look for changes you don't recognize in the audit log of each organization {{ app_name }} can access (Settings > Audit Log), or ask an owner to check. The audit log records changes, not every request.
+
+2. If you stored this token yourself, such as in a config file or a script, remove it from wherever it was exposed. If a refresh token for {{ app_name }} was stored in the same place, revoke {{ app_name }}'s access below, and authorize it again only if you recognize and still use it. Rotate or revoke any other secrets stored there separately.
+
+3. If you don't recognize or no longer use {{ app_name }}, revoke its access.
+   Settings > {{ manage_label }}: {{ manage_url }}
+{% if security_email %}
+Questions? Contact {{ security_email }}. Never include a token in your message.
+{% endif %}
+You're receiving this because this token belongs to your Sentry account.
+{% endautoescape %}

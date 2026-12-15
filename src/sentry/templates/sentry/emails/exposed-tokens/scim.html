@@ -1,0 +1,26 @@
+{% extends "sentry/emails/base.html" %}
+
+{% load i18n %}
+{% load sentry_helpers %}
+
+{% block main %}
+    {% security_contact as security_email %}
+    <h3>Exposed SCIM token revoked</h3>
+    <p>Sentry revoked the SCIM token for your organization <strong>{{ organization_name }}</strong> because it was found in a public location. Until you replace it, your identity provider can't sync members and teams with Sentry. That includes removing people you deprovision in your identity provider: they may keep their Sentry access until their removal syncs or you remove them in Sentry.</p>
+    <h4>Revoked token</h4>
+    <p style="margin-bottom: 4px"><strong>{{ token.type }}</strong>{% if token.last_characters %}, ending in <code>{{ token.last_characters }}</code>{% endif %}</p>
+    <pre style="font-size: 12px; white-space: pre-wrap; word-break: break-all">Integration: {{ app_name }}
+{% if token.created_at %}Created:   {{ token.created_at|date:"M j, Y" }}
+{% endif %}{% if token.scopes %}Scopes:    {{ token.scopes }}
+{% endif %}Revoked:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
+SHA-256:   {{ token.sha256 }}</pre>
+    <h4>What to do next</h4>
+    <ol>
+        <li><p><strong>Check for unauthorized use.</strong> A SCIM token can add, change and remove members and teams. Look for membership and team changes you don't recognize in your organization's <a href="{{ audit_log_url }}">audit log</a> (Settings &gt; Audit Log). The audit log records changes, not every request.</p></li>
+        <li><p><strong>Remove the exposed token</strong> from wherever it was published, and rotate or revoke any other secrets stored in the same place.</p></li>
+        <li><p><strong>Generate a new SCIM token and enter it in your identity provider.</strong> Then confirm that provisioning works again. Find changes made in your identity provider while it wasn't working, and make sure they reached Sentry, especially people whose access should have been removed. Remove anyone in Sentry who should no longer have access.
+        {% if manage_url %}<br>Settings &gt; <a href="{{ manage_url }}">{{ manage_label }}</a>{% endif %}</p></li>
+    </ol>
+    {% if security_email %}<p>Questions? Contact <a href="mailto:{{ security_email }}">{{ security_email }}</a>. Never include a token in your message.</p>{% endif %}
+    <p style="color: #80708f; font-size: 12px">You're receiving this because you're an owner of the {{ organization_name }} organization on Sentry.</p>
+{% endblock %}

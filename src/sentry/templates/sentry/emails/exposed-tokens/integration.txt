@@ -1,0 +1,23 @@
+{% load sentry_helpers %}{% security_contact as security_email %}{% autoescape off %}Sentry revoked a token for the internal integration "{{ app_name }}" in your organization {{ organization_name }} because it was found in a public location. It no longer works, so anything still using it, such as a script or CI job, fails until you replace it. The integration is still installed, and its other tokens still work.
+
+Revoked token:
+- {{ token.type }}{% if token.last_characters %}, ending in {{ token.last_characters }}{% endif %}
+  Integration: {{ app_name }}
+{% if token.created_at %}  Created:   {{ token.created_at|date:"M j, Y" }}
+{% endif %}{% if token.scopes %}  Scopes:    {{ token.scopes }}
+{% endif %}  Revoked:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
+  SHA-256:   {{ token.sha256 }}
+
+What to do next:
+
+1. Check for unauthorized use. Revoking a token stops further use, but it doesn't tell us whether anyone used it before then. Look for changes you don't recognize in your organization's audit log (Settings > Audit Log). The audit log records changes, not every request, so also check the data the token's scopes could read or change: {{ audit_log_url }}
+
+2. Remove the exposed token from wherever it was published, such as a repository and its history, or build logs. Check whether other secrets were stored in the same place, and rotate or revoke any that were.
+
+3. If something still needs a token, create a new one for the integration with only the scopes it needs, store it as a secret, and update whatever used the old one.
+{% if manage_url %}   Settings > {{ manage_label }}: {{ manage_url }}
+{% endif %}{% if security_email %}
+Questions? Contact {{ security_email }}. Never include a token in your message.
+{% endif %}
+You're receiving this because you're an owner of the {{ organization_name }} organization on Sentry.
+{% endautoescape %}

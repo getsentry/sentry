@@ -1,0 +1,21 @@
+{% load sentry_helpers %}{% security_contact as security_email %}{% autoescape off %}Sentry revoked {{ app_name }}'s access to your Sentry account because one of its tokens was found in a public location. Every token from this authorization, including the one that was exposed, no longer works. If you recognize {{ app_name }} and want to keep using it with Sentry, you'll need to authorize it again.
+
+Revoked authorization:
+- {{ app_name }}, exposed {{ token.credential }}{% if token.last_characters %} ending in {{ token.last_characters }}{% endif %}
+  Organizations: {% if token.scoping_organization_name %}{{ token.scoping_organization_name }}{% else %}any organization you belong to, limited by the token's scopes{% endif %}
+{% if token.scopes %}  Scopes:    {{ token.scopes }}
+{% endif %}  Revoked:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
+  SHA-256:   {{ token.sha256 }}
+
+What to do next:
+
+1. Check for unauthorized use. Revoking access stops further use, but it doesn't tell us whether anyone used the token before then. Look for changes you don't recognize in the audit log of each organization {{ app_name }} could access (Settings > Audit Log), or ask an owner to check. The audit log records changes, not every request.
+
+2. If you stored the token yourself, such as in a config file, remove it from wherever it was exposed. Rotate or revoke any other secrets stored in the same place.
+
+3. If you recognize and still use {{ app_name }}, open it and follow its steps to connect to Sentry again. If you don't recognize {{ app_name }}, don't authorize it again.
+{% if security_email %}
+Questions? Contact {{ security_email }}. Never include a token in your message.
+{% endif %}
+You're receiving this because this token belongs to your Sentry account.
+{% endautoescape %}

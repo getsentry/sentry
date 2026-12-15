@@ -1,0 +1,24 @@
+{% extends "sentry/emails/base.html" %}
+
+{% load i18n %}
+{% load sentry_helpers %}
+
+{% block main %}
+    {% security_contact as security_email %}
+    <h3>{{ app_name }}'s access revoked</h3>
+    <p>Sentry revoked <strong>{{ app_name }}</strong>'s access to your Sentry account because one of its tokens was found in a public location. Every token from this authorization, including the one that was exposed, no longer works. If you recognize {{ app_name }} and want to keep using it with Sentry, you'll need to authorize it again.</p>
+    <h4>Revoked authorization</h4>
+    <p style="margin-bottom: 4px"><strong>{{ app_name }}</strong>, exposed {{ token.credential }}{% if token.last_characters %} ending in <code>{{ token.last_characters }}</code>{% endif %}</p>
+    <pre style="font-size: 12px; white-space: pre-wrap; word-break: break-all">Organizations: {% if token.scoping_organization_name %}{{ token.scoping_organization_name }}{% else %}any organization you belong to, limited by the token's scopes{% endif %}
+{% if token.scopes %}Scopes:    {{ token.scopes }}
+{% endif %}Revoked:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
+SHA-256:   {{ token.sha256 }}</pre>
+    <h4>What to do next</h4>
+    <ol>
+        <li><p><strong>Check for unauthorized use.</strong> Revoking access stops further use, but it doesn't tell us whether anyone used the token before then. Look for changes you don't recognize in the audit log of each organization {{ app_name }} could access (Settings &gt; Audit Log), or ask an owner to check. The audit log records changes, not every request.</p></li>
+        <li><p><strong>If you stored the token yourself</strong>, such as in a config file, remove it from wherever it was exposed. Rotate or revoke any other secrets stored in the same place.</p></li>
+        <li><p><strong>If you recognize and still use {{ app_name }}</strong>, open it and follow its steps to connect to Sentry again. If you don't recognize {{ app_name }}, don't authorize it again.</p></li>
+    </ol>
+    {% if security_email %}<p>Questions? Contact <a href="mailto:{{ security_email }}">{{ security_email }}</a>. Never include a token in your message.</p>{% endif %}
+    <p style="color: #80708f; font-size: 12px">You're receiving this because this token belongs to your Sentry account.</p>
+{% endblock %}
