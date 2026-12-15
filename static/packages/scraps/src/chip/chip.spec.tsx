@@ -208,6 +208,34 @@ describe('Chip', () => {
         '-1'
       );
     });
+
+    it('defers focus to caller props in manual mode', async () => {
+      render(
+        <Chip.Root focus="manual">
+          <Chip.Value onClick={() => {}}>Chrome</Chip.Value>
+          <Chip.Dismiss onClick={() => {}} />
+        </Chip.Root>,
+        {wrapper: ThemeWrapper}
+      );
+
+      // Manual mode installs no roving tabindex, so every section is a native tab stop.
+      expect(screen.getByRole('button', {name: 'Chrome'})).not.toHaveAttribute(
+        'tabindex'
+      );
+      expect(screen.getByRole('button', {name: 'Remove'})).not.toHaveAttribute(
+        'tabindex'
+      );
+
+      await userEvent.tab();
+      expect(screen.getByRole('button', {name: 'Chrome'})).toHaveFocus();
+
+      // Arrow keys are left to the outer focus system.
+      await userEvent.keyboard('{ArrowRight}');
+      expect(screen.getByRole('button', {name: 'Chrome'})).toHaveFocus();
+
+      await userEvent.tab();
+      expect(screen.getByRole('button', {name: 'Remove'})).toHaveFocus();
+    });
   });
 });
 

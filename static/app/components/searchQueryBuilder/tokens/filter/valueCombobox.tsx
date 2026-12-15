@@ -1397,7 +1397,7 @@ export function SearchQueryBuilderValueCombobox({
       flexShrink={0}
       maxWidth={showAllFilterValues ? '100%' : '200px'}
     >
-      <Chip.Root size="xs">
+      <Chip.Root size="xs" focus="manual">
         <Tooltip title={value} showOnlyOnOverflow skipWrapper>
           <Chip.Value
             ellipsis
