@@ -12,7 +12,6 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {Overlay} from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
-import {useOverlayTriggerState} from '@react-stately/overlays';
 import {IconClose} from '@sentry/icons/close';
 import {useIsPresent} from 'motion/react';
 
@@ -74,32 +73,21 @@ export interface DrawerPanelProps extends Pick<
 }
 
 export function DrawerPanel(props: DrawerPanelProps) {
-  const {mode, onClose, shouldCloseOnInteractOutside} = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const setContainerRef = useCallback((element: HTMLDivElement | null) => {
     containerRef.current = element;
     setContainer(element);
   }, []);
-  const isBlocking = mode === 'blocking';
+  const isBlocking = props.mode === 'blocking';
   const isPresent = useIsPresent();
 
   // Keep the drawer in its fixed-position container when Overlay creates its portal.
   return (
     <DrawerContainer
       ref={setContainerRef}
-      data-test-id="drawer-backdrop"
+      data-test-id={isBlocking ? 'drawer-backdrop' : undefined}
       isBlocking={isBlocking}
-      onClick={event => {
-        if (
-          isBlocking &&
-          isPresent &&
-          event.target === event.currentTarget &&
-          (shouldCloseOnInteractOutside?.(event.currentTarget) ?? true)
-        ) {
-          onClose?.();
-        }
-      }}
     >
       {container && (
         <Overlay
@@ -120,32 +108,32 @@ export function DrawerPanel(props: DrawerPanelProps) {
 
 function BlockingDrawerPanelContent({
   containerRef,
+  ref,
+  shouldCloseOnInteractOutside,
   ...props
 }: DrawerPanelProps & {containerRef: React.RefObject<HTMLDivElement | null>}) {
-  const {onClose} = props;
-  const isPresent = useIsPresent();
-  const state = useOverlayTriggerState({
-    isOpen: isPresent,
-    onOpenChange: open => {
-      if (!open) {
-        onClose?.();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const {modalProps} = useModalOverlay({
+    panelRef,
+    underlayRef: containerRef,
+    onEscape: props.onClose,
+    onBackdropClick(element) {
+      if (shouldCloseOnInteractOutside?.(element) === false) {
+        // A backdrop press can move focus to the body before Escape reaches the drawer.
+        if (element.ownerDocument.activeElement === element.ownerDocument.body) {
+          panelRef.current?.focus({preventScroll: true});
+        }
+        return;
       }
+      props.onClose?.();
     },
   });
-  const {modalProps} = useModalOverlay(
-    {isKeyboardDismissDisabled: !isPresent},
-    state,
-    containerRef
-  );
 
   return (
     <DrawerPanelContent
       {...props}
-      onKeyDown={event => {
-        if (!event.defaultPrevented) {
-          modalProps.onKeyDown?.(event);
-        }
-      }}
+      ref={mergeRefs(panelRef, ref)}
+      onKeyDown={modalProps.onKeyDown}
     />
   );
 }

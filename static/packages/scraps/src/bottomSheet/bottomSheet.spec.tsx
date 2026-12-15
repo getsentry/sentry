@@ -188,6 +188,23 @@ describe('BottomSheet', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('stays open when a child handles Escape', async () => {
+    const onOpenChange = jest.fn();
+    render(
+      <Example onOpenChange={onOpenChange}>
+        <input aria-label="Search" onKeyDown={event => event.preventDefault()} />
+      </Example>,
+      {wrapper: Wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    await userEvent.click(screen.getByRole('textbox', {name: 'Search'}));
+    await userEvent.keyboard('{Escape}');
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', {name: 'Details'})).toBeInTheDocument();
+  });
+
   it('closes on a backdrop press', async () => {
     const onOpenChange = jest.fn();
     render(<Example onOpenChange={onOpenChange} />, {wrapper: Wrapper});

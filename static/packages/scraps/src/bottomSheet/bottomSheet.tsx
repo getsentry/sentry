@@ -125,6 +125,7 @@ function SheetOverlay(props: SheetContentProps) {
 
   return (
     <Overlay isExiting={!isPresent}>
+      <Backdrop aria-hidden="true" zIndex="modal" />
       <SheetContent {...props} />
     </Overlay>
   );
@@ -140,18 +141,12 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
   const isPresent = useIsPresent();
   const dragControls = useDragControls();
 
-  const {modalProps, underlayProps} = useModalOverlay(
-    {
-      isDismissable: isPresent,
-      isKeyboardDismissDisabled: !isPresent,
-      // React Aria swallows the press that closes the sheet. Close only on the
-      // backdrop, so a node above it, such as a password manager prompt, works.
-      shouldCloseOnInteractOutside: element =>
-        underlayRef.current?.contains(element) ?? false,
-    },
-    state,
-    ref
-  );
+  const {modalProps, underlayProps} = useModalOverlay({
+    panelRef: ref,
+    underlayRef,
+    onBackdropClick: state.close,
+    onEscape: state.close,
+  });
 
   // Focus the sheet itself to keep the phone keyboard closed.
   useOverlayInitialFocus(ref, {target: 'container'});
@@ -250,7 +245,6 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
         touch-action: none;
       `}
     >
-      <Backdrop aria-hidden="true" zIndex="modal" />
       <MotionSheet
         {...label}
         modalProps={modalProps}

@@ -255,7 +255,15 @@ describe('GlobalDrawer', () => {
     await userEvent.click(backdrop);
 
     expect(shouldCloseOnInteractOutside).toHaveBeenCalledWith(backdrop);
+    expect(shouldCloseOnInteractOutside).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('complementary', {name: 'Details'})).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('complementary', {name: 'Details'})
+      ).not.toBeInTheDocument()
+    );
   });
 
   it('stays open and lets the press through on a browser extension node', async () => {
@@ -347,11 +355,12 @@ describe('GlobalDrawer', () => {
   });
 
   it('keeps passive drawers open during outside interaction and navigation', async () => {
+    const onOutsideClick = jest.fn();
     const {rerender} = render(
       <OverlayContextProvider value={{location: {pathname: '/first', query: {}}}}>
         <GlobalDrawer>
           <DrawerControl options={{mode: 'passive'}} />
-          <button>Outside</button>
+          <button onClick={onOutsideClick}>Outside</button>
         </GlobalDrawer>
       </OverlayContextProvider>,
       {wrapper}
@@ -365,6 +374,8 @@ describe('GlobalDrawer', () => {
     await userEvent.tab();
     expect(outside).toHaveFocus();
     await userEvent.click(outside);
+    expect(onOutsideClick).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('complementary', {name: 'Details'})).toBeInTheDocument();
     rerender(
       <OverlayContextProvider value={{location: {pathname: '/second', query: {}}}}>
         <GlobalDrawer>
@@ -374,6 +385,12 @@ describe('GlobalDrawer', () => {
       </OverlayContextProvider>
     );
     expect(screen.getByRole('complementary', {name: 'Details'})).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('complementary', {name: 'Details'})
+      ).not.toBeInTheDocument()
+    );
   });
 
   it('uses supplied navigation data without calling onClose', async () => {
