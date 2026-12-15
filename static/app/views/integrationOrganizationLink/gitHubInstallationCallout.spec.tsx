@@ -52,4 +52,34 @@ describe('GitHubInstallationCallout', () => {
       );
     });
   });
+
+  it('renders the warning callout when the response is missing installation fields', async () => {
+    MockApiClient.addMockResponse({url: INSTALLATION_URL, body: [{slug: 'org'}]});
+
+    render(<GitHubInstallationCallout installationId={INSTALLATION_ID} />);
+
+    expect(
+      await screen.findByText(
+        'We could not verify the authenticity of the installation request. We recommend restarting the installation process.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('does not fetch and renders the warning callout for a non-numeric installation id', () => {
+    const request = MockApiClient.addMockResponse({
+      url: '/api/0/organizations/',
+      body: [],
+    });
+
+    render(
+      <GitHubInstallationCallout installationId="../../../api/0/organizations/?r3=" />
+    );
+
+    expect(
+      screen.getByText(
+        'We could not verify the authenticity of the installation request. We recommend restarting the installation process.'
+      )
+    ).toBeInTheDocument();
+    expect(request).not.toHaveBeenCalled();
+  });
 });
