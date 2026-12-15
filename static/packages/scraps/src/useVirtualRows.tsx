@@ -1,6 +1,5 @@
 import {useLayoutEffect} from 'react';
 import {
-  defaultRangeExtractor,
   useVirtualizer,
   type Range,
   type Rect,
@@ -18,8 +17,6 @@ export interface UseVirtualRowsOptions {
   initialRect?: Rect;
   observeElementRect?: VirtualizerOptions<HTMLElement, Element>['observeElementRect'];
   overscan?: number;
-  /** Increase overscan to this many rows in the direction of travel. */
-  overscanAhead?: number;
   paddingEnd?: number;
   paddingStart?: number;
   rangeExtractor?: (range: Range) => number[];
@@ -31,32 +28,10 @@ export interface UseVirtualRowsOptions {
 export function useVirtualRows({
   estimateKey,
   overscan = 5,
-  overscanAhead = overscan,
-  rangeExtractor = defaultRangeExtractor,
   ...options
 }: UseVirtualRowsOptions) {
-  const extra = overscanAhead - overscan;
   // oxlint-disable-next-line react/incompatible-library
-  const virtualizer = useVirtualizer<HTMLElement, Element>({
-    ...options,
-    overscan,
-    rangeExtractor: extra > 0 ? extractAhead : rangeExtractor,
-  });
-
-  function extractAhead(range: Range): number[] {
-    const direction = virtualizer.scrollDirection;
-    return rangeExtractor({
-      ...range,
-      startIndex:
-        direction === 'backward'
-          ? Math.max(0, range.startIndex - extra)
-          : range.startIndex,
-      endIndex:
-        direction === 'forward'
-          ? Math.min(range.count - 1, range.endIndex + extra)
-          : range.endIndex,
-    });
-  }
+  const virtualizer = useVirtualizer<HTMLElement, Element>({...options, overscan});
 
   // @tanstack/react-virtual does not rebuild its measurements cache when
   // estimateSize starts returning new values. Without this the total size and item
