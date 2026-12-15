@@ -193,7 +193,7 @@ it('names the dialog with its title', () => {
   );
   expect(screen.getByRole('dialog', {name: 'Delete project'})).toBeInTheDocument();
   expect(
-    screen.getByRole('heading', {level: 4, name: 'Delete project'})
+    screen.getByRole('heading', {level: 2, name: 'Delete project'})
   ).toBeInTheDocument();
 });
 

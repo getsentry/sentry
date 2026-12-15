@@ -45,7 +45,7 @@ export function ModalTitle({children}: ModalTitleProps) {
   useLayoutEffect(() => context?.register(), [context]);
 
   return (
-    <Heading as="h4" id={context?.id}>
+    <Heading as="h2" id={context?.id}>
       {children}
     </Heading>
   );
