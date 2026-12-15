@@ -32,6 +32,7 @@ type FilterKeySearchItem = {
   value?: string;
 };
 
+const EMPTY_KEY_VALUES: ReadonlySet<string> = new Set();
 const EMPTY_FILTER_KEYS: TagCollection = {};
 
 const FUZZY_SEARCH_OPTIONS: IFuseOptions<FilterKeySearchItem> = {
@@ -192,11 +193,13 @@ export function useSortedFilterKeyItems({
   const filterKeys = enabled ? staticKeys : EMPTY_FILTER_KEYS;
   const asyncKeys = shouldFetchAsync ? fetchedKeys : undefined;
 
-  // Set of Tag.key values from static filterKeys, used consistently for deduplication.
-  const staticKeyValues = useMemo(
-    () => new Set(Object.values(filterKeys).map(k => k.key)),
-    [filterKeys]
-  );
+  // Only async results need to be deduplicated against static keys.
+  const staticKeyValues = useMemo(() => {
+    if (!shouldFetchAsync) {
+      return EMPTY_KEY_VALUES;
+    }
+    return new Set(Object.values(filterKeys).map(k => k.key));
+  }, [filterKeys, shouldFetchAsync]);
 
   const flatKeys = useMemo(() => {
     const keys = Object.values(filterKeys);
@@ -216,7 +219,7 @@ export function useSortedFilterKeyItems({
   // Used to partition results so async-only keys always render below static keys.
   const asyncOnlyKeys = useMemo(() => {
     if (!asyncKeys?.length) {
-      return new Set<string>();
+      return EMPTY_KEY_VALUES;
     }
     return new Set(asyncKeys.filter(k => !staticKeyValues.has(k.key)).map(k => k.key));
   }, [asyncKeys, staticKeyValues]);
