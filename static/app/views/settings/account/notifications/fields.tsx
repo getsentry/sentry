@@ -367,7 +367,6 @@ export const INBOX_FIELDS = [
     help: t('You or one of your teams are assigned an issue.'),
   },
   {
-    // Keeps the completion status key so saved settings still apply.
     name: 'inboxInvestigations',
     label: t('Investigation'),
     help: t(
