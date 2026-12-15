@@ -13,7 +13,6 @@ import {defaultFormOptions, useScrapsForm, useStore} from '@sentry/scraps/form';
 import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {StatusIndicator} from '@sentry/scraps/statusIndicator';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -38,7 +37,7 @@ const INVITE_COLUMNS: TableColumnConfig[] = [
   {key: 'recentCommits', width: 'max-content'},
   {key: 'role', width: '1fr'},
   {key: 'team', width: '1fr'},
-  {key: 'status', width: '110px'},
+  {key: 'status', width: 'max-content'},
 ];
 
 const inviteSchema = z.object({
@@ -86,11 +85,7 @@ function InviteRowStatus({pending, status}: InviteRowStatusProps) {
   }
 
   if (pending) {
-    return (
-      <Tag variant="muted" icon={<StatusIndicator variant="accent" />}>
-        {t('Sending')}
-      </Tag>
-    );
+    return <Tag variant="muted">{t('Sending')}</Tag>;
   }
 
   return null;
