@@ -5,6 +5,7 @@ import styled from '@emotion/styled';
 import {Input} from '@sentry/scraps/input';
 import {Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
@@ -37,7 +38,7 @@ function ShareModal({currentTimeSec, Header, Body}: any) {
   return (
     <div>
       <Header closeButton>
-        <h3>{t('Share Replay')}</h3>
+        <Heading as="h4">{t('Share Replay')}</Heading>
       </Header>
       <Body>
         <StyledTextCopyInput aria-label={t('Deeplink to current timestamp')} size="sm">

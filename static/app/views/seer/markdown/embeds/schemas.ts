@@ -810,10 +810,14 @@ export const SEER_EMBED_SCHEMAS = {
   },
   issuesQuery: {
     description:
-      'The ONLY way to list multiple Sentry issues. Accepts any issue search terms. ' +
-      'To list several specific issues, put their short IDs in ONE `issue:` filter: ' +
+      'The ONLY way to list multiple Sentry issues. Takes issue search syntax, which ' +
+      'has no OR, AND, or parentheses: space-separated terms are always ANDed. ' +
+      'To match any of several values, use list syntax on one key: ' +
+      '`level:[error,fatal]`. ' +
+      'To list several specific issues, or issues that match different text, put ' +
+      'their short IDs in ONE `issue:` filter: ' +
       '`issue:[JAVASCRIPT-22SP,JAVASCRIPT-39HX]`. Never repeat the `issue:` filter — ' +
-      'space-separated terms are ANDed and an issue has a single short ID, so ' +
+      'an issue has a single short ID, so ' +
       '`issue:JAVASCRIPT-22SP issue:JAVASCRIPT-39HX` matches nothing. ' +
       'The `issue:` filter only accepts short IDs — to search by numeric group ID, ' +
       'use `issue.id:[7716642857,7716642858]` instead. ' +

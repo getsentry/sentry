@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import styled from '@emotion/styled';
 import {useDebouncedState} from '@tanstack/react-pacer';
 
+import {Container} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 import {useOnClickOutside} from '@sentry/scraps/useOnClickOutside';
 
@@ -206,6 +206,7 @@ export function TransactionNameSearchBar(props: SearchBarProps) {
   return (
     <Container
       className={className}
+      position="relative"
       data-test-id="transaction-search-bar"
       ref={containerRef}
     >
@@ -229,7 +230,3 @@ export function TransactionNameSearchBar(props: SearchBarProps) {
     </Container>
   );
 }
-
-const Container = styled('div')`
-  position: relative;
-`;

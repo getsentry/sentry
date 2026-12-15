@@ -67,7 +67,7 @@ const routeHook = (name: OverrideName): SentryRouteObject => {
   return getOverride(name)?.() ?? {};
 };
 
-function buildRoutes(): RouteObject[] {
+export function buildRoutes(): RouteObject[] {
   // Read this to understand where to add new routes, how / why the routing
   // tree is structured the way it is, and how the lazy-loading /
   // code-splitting works for pages.
@@ -1053,51 +1053,43 @@ function buildRoutes(): RouteObject[] {
       name: t('Service Accounts'),
       children: [
         {
+          index: true,
           component: make(
-            () =>
-              import('sentry/views/settings/organizationServiceAccounts/serviceAccountsLayout')
+            () => import('sentry/views/settings/organizationServiceAccounts')
           ),
+        },
+        {
+          handle: {
+            settingsBreadcrumb: {
+              type: 'link',
+              label: t('Service Accounts'),
+              to: `/settings/:orgId/${SERVICE_ACCOUNTS_PATH}`,
+            },
+          },
           children: [
             {
-              index: true,
+              path: NEW_SERVICE_ACCOUNT_PATH,
+              name: t('New Service Account'),
               component: make(
-                () => import('sentry/views/settings/organizationServiceAccounts')
+                () =>
+                  import('sentry/views/settings/organizationServiceAccounts/newServiceAccount')
               ),
             },
             {
-              handle: {
-                settingsBreadcrumb: {
-                  type: 'link',
-                  label: t('Service Accounts'),
-                  to: `/settings/:orgId/${SERVICE_ACCOUNTS_PATH}`,
-                },
-              },
-              children: [
-                {
-                  path: NEW_SERVICE_ACCOUNT_PATH,
-                  name: t('New Service Account'),
-                  component: make(
-                    () =>
-                      import('sentry/views/settings/organizationServiceAccounts/newServiceAccount')
-                  ),
-                },
-                {
-                  path: ':serviceAccountId/',
-                  name: t('Service Account'),
-                  component: make(
-                    () =>
-                      import('sentry/views/settings/organizationServiceAccounts/serviceAccountDetails')
-                  ),
-                },
-                {
-                  path: `:serviceAccountId/${EDIT_SERVICE_ACCOUNT_PATH}`,
-                  name: t('Edit Service Account'),
-                  component: make(
-                    () =>
-                      import('sentry/views/settings/organizationServiceAccounts/editServiceAccount')
-                  ),
-                },
-              ],
+              path: ':serviceAccountId/',
+              name: t('Service Account'),
+              component: make(
+                () =>
+                  import('sentry/views/settings/organizationServiceAccounts/serviceAccountDetails')
+              ),
+            },
+            {
+              path: `:serviceAccountId/${EDIT_SERVICE_ACCOUNT_PATH}`,
+              name: t('Edit Service Account'),
+              component: make(
+                () =>
+                  import('sentry/views/settings/organizationServiceAccounts/editServiceAccount')
+              ),
             },
           ],
         },
@@ -3257,7 +3249,6 @@ function buildRoutes(): RouteObject[] {
 export const routes = memoize(buildRoutes);
 
 // Exported for use in tests.
-export {buildRoutes};
 
 function NoOp() {
   return <Outlet />;

@@ -274,7 +274,7 @@ function ContextPickerContent({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h5">{getHeaderText()}</Heading>
+        <Heading as="h4">{getHeaderText()}</Heading>
       </Header>
       <Body>
         <Stack gap="md">

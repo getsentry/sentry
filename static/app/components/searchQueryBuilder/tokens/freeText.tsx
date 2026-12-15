@@ -363,6 +363,7 @@ function SearchQueryBuilderInputInternal({
   const restoreFocusAfterBlurRef = useRef(false);
   const trimmedTokenValue = token.text.trim();
   const [isOpen, setIsOpen] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
   const [inputValue, setInputValue] = useState(trimmedTokenValue);
   const [selectionIndex, setSelectionIndex] = useState(0);
 
@@ -402,11 +403,25 @@ function SearchQueryBuilderInputInternal({
     updateSelectionIndex();
   }, [trimmedTokenValue, updateSelectionIndex]);
 
+  // Keep the trailing input ready for the next filter. The gaps between
+  // filters only need suggestions while focused or showing their menu.
+  const showSuggestions =
+    isOpen || isFocused || state.collection.getLastKey() === item.key;
   const {customMenu, sectionItems, maxOptions, onKeyDownCapture} = useFilterKeyListBox({
+    enabled: showSuggestions,
     filterValue,
   });
-  const {items: sortedFilteredItems, isLoading: isLoadingFilterKeys} =
-    useSortedFilterKeyItems({filterValue, inputValue, includeSuggestions: true});
+  const {
+    items: sortedFilteredItems,
+    isLoading: isLoadingFilterKeys,
+    hiddenTags,
+  } = useSortedFilterKeyItems({
+    enabled: showSuggestions,
+    filterValue,
+    inputValue,
+    includeSuggestions: true,
+    maxOptions,
+  });
 
   const humanizedEsqSuggestion = useHumanizedEsqSuggestion(filterKeys, inputValue);
 
@@ -713,6 +728,7 @@ function SearchQueryBuilderInputInternal({
             value,
           });
           if (event) {
+            setIsFocused(false);
             restoreFocusAfterBlurRef.current = Boolean(
               replaceRawSearchKeys?.length &&
               !focusOverride &&
@@ -881,6 +897,7 @@ function SearchQueryBuilderInputInternal({
               filterKeys,
               getSuggestedFilterKey,
               loadedItems: sortedFilteredItems,
+              hiddenTags,
             });
             const key = Object.hasOwn(filterKeys, filterKey)
               ? filterKeys[filterKey]
@@ -924,6 +941,7 @@ function SearchQueryBuilderInputInternal({
         onSearchQueryClear={() => setInputValue('')}
         openOnFocus={shouldReopenDropdownOnFocus}
         onFocus={() => {
+          setIsFocused(true);
           if (shouldReopenDropdownOnFocus) {
             consumeReopenDropdownOnQueryClear();
           }

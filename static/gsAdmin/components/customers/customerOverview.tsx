@@ -50,7 +50,6 @@ import {
   formatBalance,
   formatReservedWithUnits,
   getActiveProductTrial,
-  getBilledCategory,
   getProductTrial,
   isTrial,
   normalizeMetricHistory,
@@ -582,20 +581,18 @@ function DynamicSampling({organization}: {organization: Organization}) {
 
 function TrialManagementActions({
   category,
-  apiName,
   customer,
   updateMutation,
   trialName,
   isAdminOnly = false,
 }: {
-  apiName: string;
   category: DataCategory;
   customer: Subscription;
   trialName: string;
   updateMutation: UpdateMutation;
   isAdminOnly?: boolean;
 }) {
-  const formattedApiName = upperFirst(apiName);
+  const formattedApiName = upperFirst(category);
   const formattedTrialName = toTitleCase(trialName, {allowInnerUpperCase: true});
   const activeProductTrial = getActiveProductTrial(
     customer.productTrials ?? [],
@@ -609,19 +606,9 @@ function TrialManagementActions({
   const hasUsedProductTrial =
     hasActiveProductTrial ||
     getProductTrial(customer.productTrials ?? [], category)?.isStarted;
-  const isEnterprisePlan = !!customer.planDetails?.isEnterprise;
-  // Every Seer product trial (whether triggered via a plan category or the
-  // Seer/Legacy Seer add-on) resolves to one of these billed categories, so a
-  // single category check covers both entry points.
-  const isSeerProductTrial = [
-    DataCategory.SEER_USER,
-    DataCategory.SEER_AUTOFIX,
-    DataCategory.SEER_SCANNER,
-  ].includes(category);
-  // Enterprise plans: only Seer product trials can be started from _admin.
-  // Allow Trial and Stop/Extend stay available for any in-flight non-Seer trial.
-  const blockEnterpriseNonSeerStart = isEnterprisePlan && !isSeerProductTrial;
-  const enterpriseNonSeerStartTooltip =
+  // Allow Trial and Stop/Extend stay available so an in-flight trial can still be managed.
+  const blockEnterpriseStart = !!customer.planDetails?.isEnterprise;
+  const enterpriseStartTooltip =
     'Starting a trial for this product is disabled for enterprise plans. Use gifts as needed to add reserved volume.';
 
   const handleExtendTrial = () => {
@@ -632,7 +619,7 @@ function TrialManagementActions({
       <ExtendProductTrialAction
         {...deps}
         activeProductTrial={activeProductTrial}
-        apiName={apiName}
+        apiName={category}
         trialName={formattedTrialName}
         onConfirm={updateMutation.mutateAsync}
       />
@@ -640,7 +627,7 @@ function TrialManagementActions({
   };
 
   return (
-    <DetailLabel key={apiName} title={formattedTrialName}>
+    <DetailLabel key={category} title={formattedTrialName}>
       <Stack gap="md" align="start">
         <Tag
           variant={
@@ -684,11 +671,11 @@ function TrialManagementActions({
               updateMutation.mutate({[`startTrial${formattedApiName}`]: true})
             }
             disabled={
-              blockEnterpriseNonSeerStart || hasActiveProductTrial || hasUsedProductTrial
+              blockEnterpriseStart || hasActiveProductTrial || hasUsedProductTrial
             }
             tooltipProps={{
-              title: blockEnterpriseNonSeerStart
-                ? enterpriseNonSeerStartTooltip
+              title: blockEnterpriseStart
+                ? enterpriseStartTooltip
                 : hasActiveProductTrial
                   ? `A product trial is currently active for ${formattedTrialName}`
                   : hasUsedProductTrial
@@ -769,12 +756,6 @@ export function CustomerOverview({customer, updateMutation, organization}: Props
       }
       return false;
     }
-  );
-
-  const productTrialAddOns = Object.values(customer.addOns || {}).filter(
-    // TODO(billing): Right now all our add-ons can use product trials, but in future we should distinguish this
-    // like we do for other product types
-    addOn => addOn.isAvailable
   );
 
   const updateCustomerStatus = (action: string) => {
@@ -969,7 +950,7 @@ export function CustomerOverview({customer, updateMutation, organization}: Props
             </ExternalLink>
           </DetailLabel>
         </DescriptionList>
-        {productTrialCategories.length + productTrialAddOns.length > 0 && (
+        {productTrialCategories.length > 0 && (
           <Fragment>
             <DetailsHeading>Product Trials</DetailsHeading>
             <DescriptionList gap="md" role="group" aria-label="Product Trials">
@@ -983,33 +964,12 @@ export function CustomerOverview({customer, updateMutation, organization}: Props
                   <TrialManagementActions
                     key={categoryInfo.plural}
                     category={categoryInfo.plural}
-                    apiName={categoryInfo.plural}
                     customer={customer}
                     updateMutation={updateMutation}
                     trialName={categoryName}
                     isAdminOnly={!!categoryInfo.adminOnlyProductTrialFeature}
                   />
                 );
-              })}
-              {productTrialAddOns.map(addOn => {
-                const category = getBilledCategory(customer, addOn.apiName);
-                if (category) {
-                  return (
-                    <TrialManagementActions
-                      key={addOn.apiName}
-                      category={category}
-                      apiName={addOn.apiName}
-                      customer={customer}
-                      updateMutation={updateMutation}
-                      trialName={
-                        addOn.apiName === AddOnCategory.LEGACY_SEER
-                          ? addOn.productName + ' (Legacy)'
-                          : addOn.productName
-                      }
-                    />
-                  );
-                }
-                return null;
               })}
             </DescriptionList>
           </Fragment>

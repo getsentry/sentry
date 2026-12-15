@@ -54,7 +54,6 @@ from sentry.shared_integrations.exceptions import ApiError, ApiPaginationTruncat
 from sentry.utils.http import absolute_uri
 
 from .client import BitbucketApiClient
-from .issues import BitbucketIssuesSpec
 from .repository import BitbucketRepositoryProvider, bitbucket_scm
 from .utils import parse_bitbucket_src_url
 
@@ -76,18 +75,6 @@ FEATURES = [
         including `Fixes PROJ-ID` in the message
         """,
         IntegrationFeatures.COMMITS,
-    ),
-    FeatureDescription(
-        """
-        Create Bitbucket issues from Sentry
-        """,
-        IntegrationFeatures.ISSUE_BASIC,
-    ),
-    FeatureDescription(
-        """
-        Link Sentry issues to existing Bitbucket issues
-        """,
-        IntegrationFeatures.ISSUE_BASIC,
     ),
     FeatureDescription(
         """
@@ -130,7 +117,7 @@ class BitbucketSearchResponse(TypedDict, total=False):
     values: list[BitbucketRepoPayload]
 
 
-class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketIssuesSpec):
+class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
     codeowners_locations = [".bitbucket/CODEOWNERS"]
 
     @property
@@ -374,7 +361,6 @@ class BitbucketIntegrationProvider(IntegrationProvider):
     integration_cls = BitbucketIntegration
     features = frozenset(
         [
-            IntegrationFeatures.ISSUE_BASIC,
             IntegrationFeatures.COMMITS,
             IntegrationFeatures.STACKTRACE_LINK,
             IntegrationFeatures.CODEOWNERS,

@@ -8,10 +8,10 @@ import moment from 'moment-timezone';
 import {Container} from '@sentry/scraps/layout';
 
 import {BarChart} from 'sentry/components/charts/barChart';
-import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {legend as makeLegend} from 'sentry/components/charts/components/legend';
 import {MarkArea} from 'sentry/components/charts/components/markArea';
 import type {TooltipSubLabel} from 'sentry/components/charts/components/tooltip';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {getInterval, type DateTimeObject} from 'sentry/components/charts/utils';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -21,6 +21,7 @@ import type {DataPoint, ECharts} from 'sentry/types/echarts';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {useLocation} from 'sentry/utils/useLocation';
 import {getReasonGroupName} from 'sentry/views/organizationStats/getReasonGroupName';
@@ -479,6 +480,7 @@ export const CustomerStats = memo(function CustomerStatsComponent({
 
   const theme = useTheme();
   const series = useSeries();
+  const chartZoomProps = useChartZoom({});
   const abuseTooltipRef = useRef<HTMLDivElement>(null);
 
   const abuseData = useMemo(
@@ -654,41 +656,38 @@ export const CustomerStats = memo(function CustomerStatsComponent({
   );
 
   return (
-    <ChartZoom
-      period={dataDatetime.period}
-      start={dataDatetime.start}
-      end={dataDatetime.end}
-      utc={dataDatetime.utc}
-    >
-      {zoomRenderProps => (
-        <Fragment>
-          <Container position="relative" onMouseLeave={handleChartMouseLeave}>
-            <BarChart
-              onHighlight={handleBarHighlight}
-              onMouseOut={(_params, instance) => dismissAbuseTooltip(instance)}
-              isGroupedByDate
-              stacked
-              animation={false}
-              series={chartSeries}
-              colors={Object.values(series)
-                .map(serie => serie.color)
-                .filter(defined)}
-              tooltip={{subLabels}}
-              legend={makeLegend({right: 10, top: 0, data: legend, theme})}
-              grid={{top: 30, bottom: 0, left: 0, right: 0}}
-              {...zoomRenderProps}
-            />
-            <AbuseTooltip ref={abuseTooltipRef}>
-              <AbuseDot />
-              <span data-abuse-text />
-            </AbuseTooltip>
-          </Container>
-          <Footer>
-            <FooterLegend points={stats} />
-          </Footer>
-        </Fragment>
-      )}
-    </ChartZoom>
+    <Fragment>
+      <Container position="relative" onMouseLeave={handleChartMouseLeave}>
+        <BarChart
+          onHighlight={handleBarHighlight}
+          onMouseOut={(_params, instance) => dismissAbuseTooltip(instance)}
+          stacked
+          animation={false}
+          series={chartSeries}
+          colors={Object.values(series)
+            .map(serie => serie.color)
+            .filter(defined)}
+          tooltip={{subLabels}}
+          legend={makeLegend({right: 10, top: 0, data: legend, theme})}
+          grid={{top: 30, bottom: 0, left: 0, right: 0}}
+          {...chartZoomProps}
+          period={dataDatetime.period}
+          start={
+            dataDatetime.start ? getUtcToLocalDateObject(dataDatetime.start) : undefined
+          }
+          end={dataDatetime.end ? getUtcToLocalDateObject(dataDatetime.end) : undefined}
+          utc={dataDatetime.utc ?? undefined}
+          showTimeInTooltip
+        />
+        <AbuseTooltip ref={abuseTooltipRef}>
+          <AbuseDot />
+          <span data-abuse-text />
+        </AbuseTooltip>
+      </Container>
+      <Footer>
+        <FooterLegend points={stats} />
+      </Footer>
+    </Fragment>
   );
 });
 
