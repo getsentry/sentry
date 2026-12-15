@@ -4,6 +4,7 @@ import {ThemeProvider} from '@emotion/react';
 // Cleanup must run before pending timers drain and real timers are restored.
 // oxlint-disable-next-line testing-library/no-manual-cleanup
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
+import {userEvent} from '@testing-library/user-event';
 
 import {lightTheme} from '@sentry/scraps/theme';
 import {HoverOverlayGroupProvider, useHoverOverlay} from '@sentry/scraps/useHoverOverlay';
@@ -31,13 +32,8 @@ function Trigger({
     <Fragment>
       {wrapTrigger(<button type="button">{label}</button>)}
       {isOpen && !snapClosed && (
-        <div
-          role="tooltip"
-          aria-label={label}
-          onMouseEnter={overlayProps.onMouseEnter}
-          onMouseLeave={overlayProps.onMouseLeave}
-        >
-          Overlay
+        <div {...overlayProps} aria-label={label}>
+          Overlay {label}
         </div>
       )}
     </Fragment>
@@ -115,6 +111,31 @@ describe('useHoverOverlay timing', () => {
 
     advance(1);
     expect(screen.getByRole('tooltip')).toBeInTheDocument();
+  });
+
+  it('opens without the delay on keyboard focus, so the trigger is described', async () => {
+    const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+    renderInGroup(<Trigger label="a" />);
+
+    await user.tab();
+
+    expect(
+      screen.getByRole('button', {name: 'a', description: 'Overlay a'})
+    ).toHaveFocus();
+  });
+
+  it('keeps the open delay when a pointer focuses the trigger', async () => {
+    const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+    renderInGroup(<Trigger label="a" />);
+
+    await user.click(screen.getByRole('button', {name: 'a'}));
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'a'})).not.toHaveAccessibleDescription();
+
+    advance(OPEN_DELAY);
+    expect(
+      screen.getByRole('button', {name: 'a', description: 'Overlay a'})
+    ).toBeInTheDocument();
   });
 
   it('stays warm for SKIP_DELAY_WINDOW after a tooltip closes — neighbor opens instantly', () => {

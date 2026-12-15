@@ -74,8 +74,12 @@ describe('ExploreExportModalButton', () => {
     render(<ExampleExploreExportModalButton onClose={onClose} />, {organization});
     renderGlobalModal();
 
-    await userEvent.click(screen.getByRole('button', {name: 'Export'}));
+    const exportButton = screen.getByRole('button', {name: 'Export'});
+    await userEvent.click(exportButton);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    // The pointer is still over Export, so its tooltip would take the first
+    // Escape. In a browser the modal's focus trap blurs Export, which closes it.
+    await userEvent.unhover(exportButton);
 
     await userEvent.keyboard('{Escape}');
 

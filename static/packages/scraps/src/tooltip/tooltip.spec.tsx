@@ -57,9 +57,7 @@ describe('Tooltip', () => {
     });
   });
 
-  it('describes the trigger with the title before the tooltip opens', () => {
-    // Screen readers announce the description on focus, before the open delay
-    // has passed, so it must not depend on the popup being rendered.
+  it('describes the trigger with the title when focused with the keyboard', async () => {
     render(
       <Tooltip title="test">
         <button>My Button</button>
@@ -67,9 +65,54 @@ describe('Tooltip', () => {
       {wrapper: ThemeWrapper}
     );
 
+    await userEvent.tab();
+
     expect(
       screen.getByRole('button', {name: 'My Button', description: 'test'})
-    ).toBeInTheDocument();
+    ).toHaveFocus();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('test');
+  });
+
+  it('closes on Escape', async () => {
+    render(
+      <Tooltip title="test">
+        <button>My Button</button>
+      </Tooltip>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'My Button'}));
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('button', {name: 'My Button'})
+    ).not.toHaveAccessibleDescription();
+  });
+
+  it('keeps Escape from the surrounding page while it is open', async () => {
+    const onKeyDown = jest.fn();
+    render(
+      <div onKeyDown={onKeyDown}>
+        <Tooltip title="test">
+          <button>My Button</button>
+        </Tooltip>
+      </div>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+    expect(onKeyDown).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('{Escape}');
+    expect(onKeyDown).toHaveBeenCalledWith(expect.objectContaining({key: 'Escape'}));
   });
 
   it('updates title', async () => {

@@ -18,6 +18,7 @@ import {
   offset as offsetMiddleware,
   useFloating,
 } from '@floating-ui/react-dom';
+import {isFocusVisible} from '@react-aria/interactions';
 import {mergeProps} from '@react-aria/utils';
 
 import type {CSS} from '@sentry/scraps/cssTypes';
@@ -463,38 +464,48 @@ function useHoverOverlay({
     };
   }, []);
 
-  const handleMouseEnter = useCallback(() => {
-    if (showOnlyOnOverflow && triggerElement && !isOverflown(triggerElement)) {
-      return;
-    }
+  const startOpening = useCallback(
+    (immediate: boolean) => {
+      if (showOnlyOnOverflow && triggerElement && !isOverflown(triggerElement)) {
+        return;
+      }
 
-    maybeClearRefTimeout(openTimerRef);
-    maybeClearRefTimeout(hideTimerRef);
+      maybeClearRefTimeout(openTimerRef);
+      maybeClearRefTimeout(hideTimerRef);
 
-    // Re-entering an already-visible trigger (e.g. during the cooling grace
-    // window, or a nested hover target): keep it open.
-    if (statusRef.current === 'open' || statusRef.current === 'cooling') {
-      commitStatus('open');
-      warmUpGroup(group, selfTokenRef.current);
-      return;
-    }
+      // Re-entering an already-visible trigger (e.g. during the cooling grace
+      // window, or a nested hover target): keep it open.
+      if (statusRef.current === 'open' || statusRef.current === 'cooling') {
+        commitStatus('open');
+        warmUpGroup(group, selfTokenRef.current);
+        return;
+      }
 
-    // Skip the warmup delay if the caller asked for instant open, we're in a
-    // test environment, or the delay-group is already warm from a recently
-    // open overlay.
-    if (delay === 0 || process.env.NODE_ENV === 'test' || group.isWarm) {
-      commitStatus('open');
-      warmUpGroup(group, selfTokenRef.current);
-      return;
-    }
+      // Skip the warmup delay if the caller asked for instant open, we're in a
+      // test environment, or the delay-group is already warm from a recently
+      // open overlay.
+      if (immediate || delay === 0 || process.env.NODE_ENV === 'test' || group.isWarm) {
+        commitStatus('open');
+        warmUpGroup(group, selfTokenRef.current);
+        return;
+      }
 
-    commitStatus('warming');
-    // oxlint-disable-next-line react/immutability
-    openTimerRef.current = window.setTimeout(() => {
-      commitStatus('open');
-      warmUpGroup(group, selfTokenRef.current);
-    }, delay ?? OPEN_DELAY);
-  }, [delay, showOnlyOnOverflow, triggerElement, commitStatus, group]);
+      commitStatus('warming');
+      // oxlint-disable-next-line react/immutability
+      openTimerRef.current = window.setTimeout(() => {
+        commitStatus('open');
+        warmUpGroup(group, selfTokenRef.current);
+      }, delay ?? OPEN_DELAY);
+    },
+    [delay, showOnlyOnOverflow, triggerElement, commitStatus, group]
+  );
+
+  const handleMouseEnter = useCallback(() => startOpening(false), [startOpening]);
+
+  // Like React Aria's useTooltipTrigger, keyboard focus opens without the
+  // hover delay: a screen reader reads the trigger's description as focus
+  // lands, so the overlay it points at has to exist by then.
+  const handleFocus = useCallback(() => startOpening(isFocusVisible()), [startOpening]);
 
   const handleMouseLeave = useCallback(() => {
     maybeClearRefTimeout(openTimerRef);
@@ -545,10 +556,10 @@ function useHoverOverlay({
         forceVisible === 'delayed';
       const providedProps = {
         // !!These props are always overridden!!
-        'aria-describedby': shouldInteract ? describeById : undefined,
+        'aria-describedby': shouldInteract && isOpen ? describeById : undefined,
         ref: setTriggerElementRef,
         // The following props are composed from the componentProps trigger props
-        onFocus: handleMouseEnter,
+        onFocus: handleFocus,
         onBlur: handleMouseLeave,
         onPointerEnter: handleMouseEnter,
         onPointerLeave: handleMouseLeave,
@@ -608,8 +619,10 @@ function useHoverOverlay({
     [
       className,
       containerDisplayMode,
+      handleFocus,
       handleMouseEnter,
       handleMouseLeave,
+      isOpen,
       showUnderline,
       showOnlyOnOverflow,
       skipWrapper,
@@ -634,6 +647,26 @@ function useHoverOverlay({
     }
   }, [commitStatus, group]);
 
+  // A cooling overlay is already on its way out after blur or unhover, so
+  // Escape belongs to whatever took focus, such as a modal the trigger opened.
+  const isDismissable = isOpen && status === 'open' && forceVisible !== true;
+  useEffect(() => {
+    if (!isDismissable) {
+      return;
+    }
+    // Capture on the document so an open overlay takes Escape before an
+    // enclosing modal or drawer closes itself.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      event.stopPropagation();
+      reset();
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [isDismissable, reset]);
+
   useEffect(() => {
     if (showOnlyOnOverflow && !isOverflowing) {
       // oxlint-disable-next-line react/set-state-in-effect
@@ -645,6 +678,7 @@ function useHoverOverlay({
   const overlayProps = useMemo(() => {
     return {
       id: describeById,
+      role: 'tooltip',
       ref: setOverlayElement,
       style: anchoredStyles(floatingStyles, anchor),
       onMouseEnter: handleMouseEnter,
