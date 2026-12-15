@@ -540,6 +540,12 @@ function setUpMocks(
     url: `/customers/${organization.slug}/invoices/`,
     body: [InvoiceFixture()],
   });
+  // A migrated org's Usage panel reads its receipts that bill usage.
+  MockApiClient.addMockResponse({
+    url: `/customers/${organization.slug}/invoices/`,
+    match: [MockApiClient.matchQuery({usage: '1'})],
+    body: [],
+  });
   MockApiClient.addMockResponse({
     url: `/customers/${organization.slug}/charges/`,
     body: [ChargeFixture({})],

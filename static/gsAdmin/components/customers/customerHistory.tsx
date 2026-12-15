@@ -18,12 +18,7 @@ import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
 import {getPaginationProps} from 'sentry/utils/pagination';
 
 import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
-import type {
-  BillingHistory,
-  InvoiceBase,
-  Plan,
-  ReservedBudgetMetricHistory,
-} from 'getsentry/types';
+import type {BillingHistory, ReservedBudgetMetricHistory} from 'getsentry/types';
 import {
   displayPriceWithCents,
   formatReservedWithUnits,
@@ -31,7 +26,7 @@ import {
 } from 'getsentry/utils/billing';
 import {getPlanCategoryName, sortCategories} from 'getsentry/utils/dataCategory';
 import {formatCurrency} from 'getsentry/utils/formatCurrency';
-import type {InvoiceUsage} from 'getsentry/views/invoiceDetails/usage';
+import {receiptAsHistory, type ReceiptWithUsage} from 'getsentry/utils/receiptUsage';
 
 type Props = Partial<React.ComponentProps<typeof ResultGrid>> & {
   orgId: string;
@@ -67,8 +62,8 @@ export function CustomerHistory({orgId, hasMigratedToBillingPlatform, ...props}:
 }
 
 /**
- * The cells of a period in the shape of `/history/`: a legacy period, or the open
- * contract from `/history/current/`.
+ * The cells of a period in the shape of `/history/`: a legacy period, the open
+ * contract from `/history/current/`, or the period a receipt billed.
  */
 function historyRowCells(row: BillingHistory) {
   const sortedCategories = sortCategories(row.categories);
@@ -106,7 +101,7 @@ function historyRowCells(row: BillingHistory) {
     <Table.RowCell key="period" direction="column" align="start" gap="xs">
       {moment(row.periodStart).format('ll')} › {moment(row.periodEnd).format('ll')}
       <Text size="xs">
-        {row.plan} — {row.planName}
+        {[row.plan, row.planName].filter(Boolean).join(' — ')}
         {row.isCurrent && (
           <span>
             {' '}
@@ -125,9 +120,9 @@ function historyRowCells(row: BillingHistory) {
       <Stack gap="xs" align="end">
         {sortedCategories
           .filter(({reserved}) => reserved !== RESERVED_BUDGET_QUOTA)
-          .map(({category, reserved}) => (
+          .map(({category, reserved, reservedUnknown}) => (
             <div key={category}>
-              {formatReservedWithUnits(reserved, category)}
+              {reservedUnknown ? '—' : formatReservedWithUnits(reserved, category)}
               <Container as="span" marginLeft="xs">
                 {getPlanCategoryName({
                   plan: row.planDetails,
@@ -211,8 +206,8 @@ const TABLE_COLUMNS: TableColumnConfig[] = COLUMNS.map(column => ({
  * The periods of an org on the billing platform. Legacy invoicing stops at the
  * period the org migrated in, so the list comes from what billed each period:
  * the open contract from `/history/current/`, then each receipt that bills
- * usage, newest first, with its period and usage from the receipt's usage
- * endpoint. The receipts list pages the rows below the open period.
+ * usage, newest first, with its usage table. Each page of receipts is one
+ * request; the open period sits above the first.
  */
 function ReceiptHistory({inPanel, orgId}: {inPanel: Props['inPanel']; orgId: string}) {
   const [cursor, setCursor] = useState<string | undefined>(undefined);
@@ -223,17 +218,14 @@ function ReceiptHistory({inPanel, orgId}: {inPanel: Props['inPanel']; orgId: str
     })
   );
   const receipts = useQuery({
-    ...apiOptions.as<InvoiceBase[]>()('/customers/$organizationIdOrSlug/invoices/', {
+    ...apiOptions.as<ReceiptWithUsage[]>()('/customers/$organizationIdOrSlug/invoices/', {
       path: {organizationIdOrSlug: orgId},
-      query: {per_page: PAGE_SIZE, cursor},
+      query: {per_page: PAGE_SIZE, cursor, usage: '1'},
       staleTime: 0,
     }),
     select: selectJsonWithHeaders,
   });
-
-  // A receipt without usage links billed no period's usage, such as a
-  // mid-period charge.
-  const billedReceipts = receipts.data?.json.filter(invoice => invoice.usageCsvLinks);
+  const billedReceipts = receipts.data?.json;
   // The open period sits above the first page only. Staff can mark an org
   // migrated before it has a contract, and then there is no open period.
   const openPeriod = cursor === undefined ? current.data : undefined;
@@ -257,13 +249,10 @@ function ReceiptHistory({inPanel, orgId}: {inPanel: Props['inPanel']; orgId: str
     body = (
       <Fragment>
         {openPeriod && <TopAlignedRow>{historyRowCells(openPeriod)}</TopAlignedRow>}
-        {billedReceipts?.map(invoice => (
-          <ReceiptRow
-            key={invoice.id}
-            orgId={orgId}
-            invoice={invoice}
-            plan={current.data?.planDetails}
-          />
+        {billedReceipts?.map(receipt => (
+          <TopAlignedRow key={receipt.id}>
+            {historyRowCells(receiptAsHistory(receipt))}
+          </TopAlignedRow>
         ))}
       </Fragment>
     );
@@ -311,78 +300,6 @@ function ReceiptHistory({inPanel, orgId}: {inPanel: Props['inPanel']; orgId: str
       )}
     </Fragment>
   );
-}
-
-/**
- * A billed period from its receipt: the period and the accepted usage of each
- * category of the receipt's usage CSV. The usage endpoint has no reserved,
- * gifted or pay-as-you-go figures, so those cells show a dash.
- */
-function ReceiptRow({
-  invoice,
-  orgId,
-  plan,
-}: {
-  invoice: InvoiceBase;
-  orgId: string;
-  plan: Plan | undefined;
-}) {
-  const {data, isPending} = useQuery(
-    apiOptions.as<InvoiceUsage>()(
-      '/customers/$organizationIdOrSlug/invoices/$invoiceId/usage/',
-      {
-        path: {organizationIdOrSlug: orgId, invoiceId: invoice.id},
-        // The usage of a billed period does not change.
-        staleTime: 'static',
-      }
-    )
-  );
-  const notInEndpoint = <Text variant="muted">—</Text>;
-
-  return (
-    <TopAlignedRow>
-      <Table.RowCell direction="column" align="start" gap="xs">
-        {data
-          ? `${moment(data.periodStart).format('ll')} › ${moment(data.periodEnd).format('ll')}`
-          : '—'}
-        <Text size="xs">Receipt of {moment(invoice.dateCreated).format('ll')}</Text>
-      </Table.RowCell>
-      <Table.RowCell justify="end">{notInEndpoint}</Table.RowCell>
-      <Table.RowCell justify="end">{notInEndpoint}</Table.RowCell>
-      <Table.RowCell justify="end">{notInEndpoint}</Table.RowCell>
-      <Table.RowCell justify="end">
-        {isPending ? (
-          <LoadingIndicator mini />
-        ) : (
-          <Stack gap="xs" align="end">
-            {data?.categories.map(category => (
-              <div key={category.category}>
-                {formatUsageWithUnits(category.usage, category.category as DataCategory, {
-                  useUnitScaling: true,
-                })}
-                <Container as="span" marginLeft="xs">
-                  {categoryName(category, plan)}
-                </Container>
-              </div>
-            ))}
-          </Stack>
-        )}
-      </Table.RowCell>
-    </TopAlignedRow>
-  );
-}
-
-/**
- * The name the other rows use for a data category, in the open period's plan. A line item with no data
- * category, such as a seat, keeps the label of its usage CSV column.
- */
-function categoryName(
-  {category, label}: InvoiceUsage['categories'][number],
-  plan: Plan | undefined
-) {
-  return Object.values(DataCategory).includes(category as DataCategory)
-    ? getPlanCategoryName({plan, category: category as DataCategory, capitalize: false})
-    : label;
 }
 
 // Like the rows of the legacy list, whose cells line up at the top.
