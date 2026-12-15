@@ -22,6 +22,7 @@ import {isFocusVisible} from '@react-aria/interactions';
 import {mergeProps} from '@react-aria/utils';
 
 import type {CSS} from '@sentry/scraps/cssTypes';
+import {useHotkeys} from '@sentry/scraps/hotkey';
 import type {OverlayAnchor, OverlayPlacement} from '@sentry/scraps/overlayPositioning';
 import {
   anchoredStyles,
@@ -636,22 +637,14 @@ export function useHoverOverlay({
   // Forced overlays are the caller's to close, and cooling ones are already
   // leaving, so Escape goes to whatever took focus
   const isDismissable = status === 'open' && typeof forceVisible !== 'boolean';
-  useEffect(() => {
-    if (!isDismissable) {
-      return;
-    }
-    // Capture on the document so an open overlay takes Escape before an
-    // enclosing modal or drawer closes itself.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') {
-        return;
-      }
-      event.stopPropagation();
-      reset();
-    };
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [isDismissable, reset]);
+  // Capture so an open overlay takes Escape before an enclosing modal or
+  // drawer closes itself.
+  useHotkeys([{hotkey: 'Escape', callback: reset, options: {enabled: isDismissable}}], {
+    capture: true,
+    stopPropagation: true,
+    ignoreInputs: false,
+    preventDefault: false,
+  });
 
   useEffect(() => {
     if (showOnlyOnOverflow && !isOverflowing) {
