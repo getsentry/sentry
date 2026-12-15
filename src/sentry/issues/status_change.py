@@ -74,10 +74,14 @@ def handle_status_update(
     status_details: dict[str, Any],
     acting_user: RpcUser | User | None,
     sender: Any,
+    skip_missing_groups: bool = False,
 ) -> None:
     """
     Update the status for a list of groups and create entries for Activity and GroupHistory.
     This currently handles unresolving or ignoring groups.
+
+    Pass skip_missing_groups only when nothing after this call writes to or reads the
+    groups in group_list. A group deleted since its status was committed is then skipped.
     """
     activity_data = {}
     activity_type = (
@@ -153,10 +157,14 @@ def handle_status_update(
             )
         except IntegrityError:
             # The caller commits the status change before this loop, so a concurrent delete
-            # or merge can remove the group before its Activity is written. A removed group
-            # never comes back, so checking after the failed insert cannot race. Any other
-            # constraint failure still raises.
-            if Group.objects.filter(id=group.id, project_id=group.project_id).exists():
+            # or merge can remove the group before its Activity is written. The error is
+            # re-raised unless the caller opted in and the group row is gone. A row that
+            # still exists means a different constraint failed. A removed group never comes
+            # back, so checking after the failed insert cannot race.
+            if (
+                not skip_missing_groups
+                or Group.objects.filter(id=group.id, project_id=group.project_id).exists()
+            ):
                 raise
             metrics.incr("issues.status_change.group_missing", sample_rate=1.0)
             continue

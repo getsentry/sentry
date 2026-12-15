@@ -4,6 +4,7 @@ from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
+from django.db import IntegrityError
 from django.http import QueryDict
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.request import Request
@@ -940,26 +941,32 @@ class UpdateGroupsTest(TestCase):
 
 class UpdateGroupsDeletedGroupTest(TransactionTestCase):
     # `TestCase` never commits, so it would never check the deferred foreign key.
+
+    def _delete_on_issue_ignored(self, *group_ids: int) -> Any:
+        # issue_ignored is sent after the status transaction commits and before any Activity
+        # is written.
+        def delete_group(**kwargs: Any) -> list[Any]:
+            Group.objects.filter(id__in=group_ids).delete()
+            return []
+
+        return patch("sentry.signals.issue_ignored.send_robust", side_effect=delete_group)
+
+    def _archive_request(self, **extra: Any) -> Request:
+        http_request = self.make_request(user=self.user, method="PUT")
+        force_authenticate(http_request, user=self.user)
+        return _wrap_request(
+            http_request,
+            data={"status": "ignored", "substatus": "archived_until_escalating", **extra},
+        )
+
     def test_bulk_archive_skips_group_deleted_after_status_update(self) -> None:
         deleted_group = self.create_group(status=GroupStatus.UNRESOLVED)
         surviving_group = self.create_group(status=GroupStatus.UNRESOLVED)
         deleted_group_id = deleted_group.id
 
-        request = _wrap_request(
-            self.make_request(user=self.user, method="GET"),
-            data={"status": "ignored", "substatus": "archived_until_escalating"},
-        )
-
-        def delete_group(**kwargs: Any) -> list[Any]:
-            Group.objects.filter(id=deleted_group_id).delete()
-            return []
-
-        # issue_ignored is sent after the status transaction commits and before any Activity
-        # is written. The deleted group comes first, so the survivor is only reached after it.
-        with patch(
-            "sentry.signals.issue_ignored.send_robust", side_effect=delete_group
-        ) as send_robust:
-            update_groups(request, [deleted_group, surviving_group])
+        # The deleted group comes first, so the survivor is only reached after it.
+        with self._delete_on_issue_ignored(deleted_group_id) as send_robust:
+            update_groups(self._archive_request(), [deleted_group, surviving_group])
 
         assert send_robust.call_count == 1
         assert not Activity.objects.filter(group_id=deleted_group_id).exists()
@@ -980,6 +987,54 @@ class UpdateGroupsDeletedGroupTest(TransactionTestCase):
             ).count()
             == 1
         )
+
+    def test_bulk_archive_with_every_group_deleted(self) -> None:
+        first_group = self.create_group(status=GroupStatus.UNRESOLVED)
+        second_group = self.create_group(status=GroupStatus.UNRESOLVED)
+        group_ids = [first_group.id, second_group.id]
+
+        with self._delete_on_issue_ignored(*group_ids):
+            response = update_groups(self._archive_request(), [first_group, second_group])
+
+        assert response.status_code == 200
+        assert response.data["status"] == "ignored"
+        assert not Activity.objects.filter(group_id__in=group_ids).exists()
+        assert not GroupHistory.objects.filter(group_id__in=group_ids).exists()
+
+    def test_bulk_archive_with_share_change_fails_before_unsharing_survivor(self) -> None:
+        deleted_group = self.create_group(status=GroupStatus.UNRESOLVED)
+        surviving_group = self.create_group(status=GroupStatus.UNRESOLVED)
+        share = GroupShare.objects.create(group=surviving_group, project=surviving_group.project)
+
+        # A request that also changes sharing would go on to write to the deleted group, so
+        # it keeps failing at the status Activity, before the share handler runs.
+        with self._delete_on_issue_ignored(deleted_group.id), pytest.raises(IntegrityError):
+            update_groups(self._archive_request(isPublic=True), [deleted_group, surviving_group])
+
+        assert GroupShare.objects.filter(group=surviving_group, uuid=share.uuid).exists()
+        assert not Activity.objects.filter(
+            group=surviving_group, type=ActivityType.SET_PRIVATE.value
+        ).exists()
+
+    @patch("sentry.api.helpers.group_index.update.handle_merge")
+    def test_bulk_archive_with_merge_fails_before_merging(
+        self, mock_handle_merge: MagicMock
+    ) -> None:
+        deleted_group = self.create_group(status=GroupStatus.UNRESOLVED)
+        surviving_group = self.create_group(status=GroupStatus.UNRESOLVED)
+
+        with self._delete_on_issue_ignored(deleted_group.id), pytest.raises(IntegrityError):
+            update_groups(self._archive_request(merge=True), [deleted_group, surviving_group])
+
+        assert not mock_handle_merge.called
+
+    def test_single_archive_of_deleted_group_fails(self) -> None:
+        deleted_group = self.create_group(status=GroupStatus.UNRESOLVED)
+
+        # Callers of a single update go on to reload or acknowledge the group, so they
+        # keep the error.
+        with self._delete_on_issue_ignored(deleted_group.id), pytest.raises(IntegrityError):
+            update_groups(self._archive_request(), [deleted_group])
 
 
 @patch("sentry.issues.attributes.produce_snapshot_to_kafka")

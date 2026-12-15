@@ -85,6 +85,9 @@ from .validators.error_codes import NOT_MANUALLY_RESOLVABLE, STATUS_DETAILS_ERRO
 
 logger = logging.getLogger(__name__)
 
+# Request fields that only describe a status change.
+STATUS_ONLY_FIELDS = frozenset({"status", "substatus", "statusDetails"})
+
 
 class MultipleProjectsError(Exception):
     pass
@@ -249,6 +252,12 @@ def update_groups(
 
     result = dict(serializer.validated_data)
 
+    # A group can be deleted after its status change commits. Skipping it is only safe when
+    # nothing later in the request touches the groups again. A request that changes anything
+    # else goes on to write to every listed group, and callers that update one group reload
+    # or acknowledge it afterwards. Those keep failing on the missing group.
+    skip_missing_groups = len(groups) > 1 and result.keys() <= STATUS_ONLY_FIELDS
+
     # Bookmarks and subscriptions belong to a user; checked before any group changes.
     if acting_user is None and ("isBookmarked" in result or "isSubscribed" in result):
         raise UserRequired()
@@ -321,6 +330,7 @@ def update_groups(
                 project_lookup,
                 status_details,
                 acting_user,
+                skip_missing_groups=skip_missing_groups,
             )
 
         return prepare_response(
@@ -736,6 +746,7 @@ def handle_other_status_updates(
     project_lookup: Mapping[int, Project],
     status_details: dict[str, Any],
     acting_user: RpcUser | User | None,
+    skip_missing_groups: bool = False,
 ) -> dict[str, Any]:
     group_ids = [group.id for group in group_list]
     queryset = Group.objects.filter(id__in=group_ids)
@@ -785,6 +796,7 @@ def handle_other_status_updates(
             acting_user=acting_user,
             status_details=result.get("statusDetails", {}),
             sender=update_groups,
+            skip_missing_groups=skip_missing_groups,
         )
     return result
 
