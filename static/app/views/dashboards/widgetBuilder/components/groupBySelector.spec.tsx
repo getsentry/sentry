@@ -1,6 +1,6 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {TagStore} from 'sentry/stores/tagStore';
 import {decodeList} from 'sentry/utils/queryString';
@@ -133,6 +133,38 @@ describe('WidgetBuilderGroupBySelector', () => {
     expect(screen.queryByText('tags[my_number,number]')).not.toBeInTheDocument();
     expect(screen.queryByText('tags[my_boolean,boolean]')).not.toBeInTheDocument();
     expect(screen.queryByText('tags[my_string,string]')).not.toBeInTheDocument();
+  });
+
+  it('offers newly loaded tags without changing the current grouping', async () => {
+    const {router} = render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderGroupBySelector />
+      </WidgetBuilderProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {
+            pathname: DASHBOARD_WIDGET_BUILDER_PATHNAME,
+            query: {
+              dataset: WidgetType.ERRORS,
+              displayType: DisplayType.LINE,
+              field: ['browser.name'],
+            },
+          },
+        },
+      }
+    );
+
+    await screen.findByRole('button', {name: 'browser.name'});
+    act(() => {
+      TagStore.loadTagsSuccess([{key: 'build_channel', name: 'build_channel'}]);
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'browser.name'}));
+    await userEvent.click(await screen.findByRole('option', {name: /build_channel/}));
+    await waitFor(() => {
+      expect(decodeList(router.location.query.field)).toEqual(['build_channel']);
+    });
   });
 
   it('matches saved legacy tags[name] group bys to the tag option', async () => {
