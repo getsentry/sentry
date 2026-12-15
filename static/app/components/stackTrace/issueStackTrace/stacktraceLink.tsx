@@ -185,7 +185,15 @@ export function StacktraceLink({frame, event, line, disableSetup}: StacktraceLin
   const isMinifiedJsError =
     event.platform === 'javascript' && /(\{snip\}).*\1/.test(line ?? '');
 
-  const hideErrors = isMinifiedJsError || disableSetup;
+  // Java frames without a source file use the class name as the filename. Setup requires
+  // a source URL with the same filename, so it can't succeed for them.
+  const isJavaFrameWithoutFile =
+    event.platform === 'java' &&
+    !frame.absPath &&
+    !!frame.module &&
+    frame.filename === frame.module;
+
+  const hideErrors = isMinifiedJsError || isJavaFrameWithoutFile || disableSetup;
   // for .NET projects, if there is no match found but there is a GitHub source link, use that
   if (
     frame.sourceLink &&
