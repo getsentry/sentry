@@ -42,6 +42,8 @@ class ApiScopes(Sequence[str]):
 
     dashboard = (("dashboard:read"), ("dashboard:write"))
 
+    integration = (("integration:read"), ("integration:write"), ("integration:admin"))
+
     membership = (
         ("membership:read"),
         ("membership:write"),
@@ -69,6 +71,7 @@ class ApiScopes(Sequence[str]):
             + self.__class__.alerts
             + self.__class__.attachment
             + self.__class__.dashboard
+            + self.__class__.integration
             + self.__class__.membership
             + self.__class__.replay
             + self.__class__.saved_query

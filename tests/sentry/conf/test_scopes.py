@@ -133,6 +133,20 @@ class ScopesTest(TestCase):
             granted = {role["id"] for role in roles if "telemetry:read" in role["scopes"]}
             assert granted == {"member", "admin", "manager", "owner"}
 
+    def test_integration_scopes_granted_where_roles_had_access(self) -> None:
+        # A role holds the integration scope of a method exactly when it already held another
+        # scope that the method accepts, so no role gains or loses access.
+        from sentry.api.bases.organization import OrganizationIntegrationsPermission
+
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            for role in roles:
+                for method, scopes in OrganizationIntegrationsPermission.scope_map.items():
+                    integration_scopes = {s for s in scopes if s.startswith("integration:")}
+                    other_scopes = set(scopes) - integration_scopes
+                    assert bool(integration_scopes & role["scopes"]) == bool(
+                        other_scopes & role["scopes"]
+                    ), (role["id"], method)
+
     def test_attachment_read_granted_to_org_roles(self) -> None:
         # Organization.get_scopes withdraws it from roles below sentry:attachments_role.
         for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):

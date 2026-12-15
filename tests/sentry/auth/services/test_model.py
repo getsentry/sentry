@@ -39,6 +39,7 @@ def test_authenticated_token_translates_deprecated_scopes() -> None:
     assert token.get_scopes() == [
         "dashboard:read",
         "dashboard:write",
+        "integration:read",
         "org:read",
         "saved_query:read",
         "saved_query:write",

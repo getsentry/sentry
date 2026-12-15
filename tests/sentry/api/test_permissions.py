@@ -240,6 +240,7 @@ class DeprecatedScopeTranslationTest(DRFPermissionTestCase):
                 "org:read",
                 "dashboard:read",
                 "dashboard:write",
+                "integration:read",
                 "saved_query:read",
                 "saved_query:write",
                 "telemetry:read",

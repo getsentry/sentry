@@ -749,6 +749,23 @@ def test_telemetry_read_only_replaces_org_read() -> None:
     assert broadened == {("ProjectTelemetryPermission", "GET")}
 
 
+INTEGRATION_SCOPES = frozenset({"integration:read", "integration:write", "integration:admin"})
+
+
+def test_integration_scopes_only_replace_org_integrations() -> None:
+    """org:integrations translates to every integration scope and org:read to integration:read,
+    so an integration scope must not open anything that those don't already open."""
+    broadened = {
+        (permission_cls.__qualname__, method, scope)
+        for permission_cls in _all_permission_classes()
+        for method, scopes in permission_cls.scope_map.items()
+        for scope in INTEGRATION_SCOPES & set(scopes)
+        if "org:integrations" not in scopes
+        or (scope == "integration:read" and "org:read" not in scopes)
+    }
+    assert broadened == set()
+
+
 class BaseOrganizationEndpointTest(TestCase):
     @cached_property
     def endpoint(self) -> OrganizationEndpoint:
