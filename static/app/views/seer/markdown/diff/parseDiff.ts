@@ -19,26 +19,30 @@ interface RawSection {
   path: string;
 }
 
-const GIT_HEADER = /^diff --git a\/(.+) b\/(.+)$/;
+const GIT_HEADER = /^diff --git a\/.+ b\/(.+)$/;
 const GIT_METADATA =
   /^(index |(new|deleted) file mode |(old|new) mode |(dis)?similarity index |(rename|copy) (from|to) )/;
 const HUNK_HEADER = /^@@ -\d+(,\d+)? \+\d+(,\d+)? @@/;
 const PREFIXED_PATH = /^(a\/|b\/|\/dev\/null)/;
 
-function isFileHeader(lines: string[], index: number, isInBody: boolean): boolean {
+/** The path in the `---`/`+++` pair starting at `index`, or null if there is no pair. */
+function getFileHeaderPath(
+  lines: string[],
+  index: number,
+  isInBody: boolean
+): string | null {
   const [source, target, next] = lines.slice(index, index + 3);
   if (!source?.startsWith('--- ') || !target?.startsWith('+++ ')) {
-    return false;
+    return null;
   }
   // Inside a hunk the same two lines can be a removed `-- x` and an added `++ y`.
-  return (
+  const isHeader =
     !isInBody ||
-    !!next?.startsWith('@@') ||
-    (PREFIXED_PATH.test(source.slice(4)) && PREFIXED_PATH.test(target.slice(4)))
-  );
-}
-
-function getHeaderPath(source: string, target: string): string {
+    next?.startsWith('@@') ||
+    (PREFIXED_PATH.test(source.slice(4)) && PREFIXED_PATH.test(target.slice(4)));
+  if (!isHeader) {
+    return null;
+  }
   const path = target.startsWith('+++ /dev/null') ? source : target;
   return path
     .slice(4)
@@ -50,23 +54,26 @@ function splitSections(diff: string): RawSection[] {
   const lines = diff.replace(/\r?\n$/, '').split(/\r?\n/);
   const sections: RawSection[] = [];
   let section: RawSection = {path: '', metadata: [], body: []};
+  let targetHeaderIndex = -1;
   sections.push(section);
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    const gitHeader = line.match(GIT_HEADER);
-    if (gitHeader) {
-      section = {path: gitHeader[2]!, metadata: [], body: []};
+  for (const [index, line] of lines.entries()) {
+    if (index === targetHeaderIndex) {
+      continue;
+    }
+    const gitPath = line.match(GIT_HEADER)?.[1];
+    const headerPath = getFileHeaderPath(lines, index, section.body.length > 0);
+    if (gitPath) {
+      section = {path: gitPath, metadata: [], body: []};
       sections.push(section);
-    } else if (isFileHeader(lines, i, section.body.length > 0)) {
-      const path = getHeaderPath(line, lines[i + 1]!);
+    } else if (headerPath !== null) {
       if (section.body.length > 0) {
-        section = {path, metadata: [], body: []};
+        section = {path: headerPath, metadata: [], body: []};
         sections.push(section);
       } else {
-        section.path = path;
+        section.path = headerPath;
       }
-      i++;
+      targetHeaderIndex = index + 1;
     } else if (section.path && section.body.length === 0 && GIT_METADATA.test(line)) {
       section.metadata.push(line);
     } else {
