@@ -134,7 +134,7 @@ describe('useAnomalies', () => {
     expect(result.current.anomalies?.anomalyRanges).toEqual([
       {start: NOW - 3 * HOUR_MS, end: NOW - 2 * HOUR_MS},
     ]);
-    expect(result.current.anomalies?.getAt(NOW - 3 * HOUR_MS)?.threshold).toBe(2);
+    expect(result.current.anomalies?.getThresholdAt(NOW - 3 * HOUR_MS)).toBe(2);
     expect(historyRequest.mock.calls[0][1].query).toMatchObject({
       yAxis: 'count()',
       query: 'span.op:db',
