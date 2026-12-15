@@ -34,6 +34,10 @@ def create_frame_info(frame: Mapping[str, Any], platform: str | None = None) -> 
         platform_config = PlatformConfig(platform)
         source_roots_resolver = platform_config.get_source_roots_resolver()
         if platform_config.extracts_filename_from_module():
+            # Frames from non-Java JVM languages (e.g. Clojure) or callers that don't send a
+            # module can't be resolved from the module, but their filename is still usable.
+            if frame.get("filename") and not (frame.get("module") and frame.get("abs_path")):
+                return PathBasedFrameInfo(frame, source_roots_resolver)
             return ModuleBasedFrameInfo(frame, source_roots_resolver)
 
     return PathBasedFrameInfo(frame, source_roots_resolver)

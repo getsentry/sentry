@@ -88,6 +88,30 @@ class TestFrameInfo:
         "frame, expected_stack_root, expected_normalized_path",
         [
             pytest.param(
+                {"abs_path": "data_request_svc.clj", "filename": "data_request_svc.clj"},
+                "data_request_svc.clj",
+                "data_request_svc.clj",
+                id="no_module_falls_back_to_filename",
+            ),
+            pytest.param(
+                {"module": None, "abs_path": None, "filename": "src/app/core.clj"},
+                "src",
+                "src/app/core.clj",
+                id="no_module_no_abs_path_falls_back_to_filename",
+            ),
+        ],
+    )
+    def test_java_missing_module_falls_back_to_path(
+        self, frame: dict[str, Any], expected_stack_root: str, expected_normalized_path: str
+    ) -> None:
+        frame_info = create_frame_info(frame, "java")
+        assert frame_info.stack_root == expected_stack_root
+        assert frame_info.normalized_path == expected_normalized_path
+
+    @pytest.mark.parametrize(
+        "frame, expected_stack_root, expected_normalized_path",
+        [
+            pytest.param(
                 {"module": "foo.bar.Baz$handle$1", "abs_path": "baz.java"},
                 "foo/bar/",
                 "foo/bar/baz.java",
