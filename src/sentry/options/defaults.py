@@ -2583,11 +2583,6 @@ register(
     default=3,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-register(
-    "performance.issues.web_vitals.count_threshold",
-    default=10,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
 
 # Adjusting some time buffers in the trace endpoint
 register(
@@ -4722,22 +4717,6 @@ register(
     type=Float,
     default=0.0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Killswitch for web vital issue detection
-register(
-    "issue-detection.web-vitals-detection.enabled",
-    type=Bool,
-    default=False,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Allow list for projects with web vital issue detection enabled
-register(
-    "issue-detection.web-vitals-detection.projects-allowlist",
-    type=Sequence,
-    default=[],
-    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # Sets the sample rate for profiles collected via the JoinProfiler arroyo strategy
