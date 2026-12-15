@@ -16,7 +16,7 @@ from sentry.api.endpoints.project_custom_inbound_filters import (
 from sentry.deletions.tasks.hybrid_cloud import schedule_hybrid_cloud_foreign_key_jobs
 from sentry.ingest.legacy_filter_lists import served_legacy_filters
 from sentry.models.auditlogentry import AuditLogEntry
-from sentry.models.custominboundfilter import CustomInboundFilter, LegacyFilter
+from sentry.models.custominboundfilter import ConditionType, CustomInboundFilter, LegacyFilter
 from sentry.seer import agent_token
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
@@ -474,6 +474,30 @@ class CustomInboundFiltersTest(APITestCase):
             assert str(response.data["conditions"][0]) == (
                 "The browser condition is not enabled for this organization."
             )
+
+    @patch(
+        "sentry.api.endpoints.project_custom_inbound_filters._REQUIRED_FEATURE_BY_CONDITION_TYPE",
+        {ConditionType.RELEASE: ("organizations:inbound-filters-browser-condition", "release")},
+    )
+    def test_gated_condition_sorting_after_an_ungated_one_requires_feature(self) -> None:
+        # The environment condition sorts before the release condition and needs no
+        # feature, so the check must still reach the gated release condition after it.
+        with self.feature(self.features):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                status_code=400,
+                dataType="error",
+                conditions=[
+                    {"type": "environment", "operator": "equals", "value": ["production"]},
+                    {"type": "release", "operator": "starts_with", "value": ["1."]},
+                ],
+            )
+
+        assert str(response.data["conditions"][0]) == (
+            "The release condition is not enabled for this organization."
+        )
 
     def test_post_browser_version_range(self) -> None:
         conditions = [
