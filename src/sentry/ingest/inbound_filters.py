@@ -679,16 +679,14 @@ def _any_condition_matcher(matchers: Sequence[_ConditionMatcher]) -> _ConditionM
 
 
 def _span_matcher(
-    matcher: Callable[[str], _ConditionMatcher], attribute: str, transaction_field: str
+    matcher: Callable[[str], _ConditionMatcher], span_field: str, transaction_field: str
 ) -> _ConditionMatcher:
     """
     A field of a span filter. A span carries it in an attribute. A span filter also
     applies to transactions, which carry the spans of older SDKs and hold the field
     as events do.
     """
-    return _any_condition_matcher(
-        [matcher(f"span.attributes.{attribute}.value"), matcher(f"transaction.{transaction_field}")]
-    )
+    return _any_condition_matcher([matcher(span_field), matcher(transaction_field)])
 
 
 _client_ip_matcher = _cidr_matcher("envelope.client_ip")
@@ -743,14 +741,18 @@ _CONDITION_MATCHERS: Mapping[
         DataType.LOG: _release_matcher("log.attributes.sentry.release.value"),
         DataType.METRIC: _release_matcher("trace_metric.attributes.sentry.release.value"),
         DataType.REPLAY: _release_matcher("replay.release"),
-        DataType.SPAN: _span_matcher(_release_matcher, "sentry.release", "release"),
+        DataType.SPAN: _span_matcher(
+            _release_matcher, "span.attributes.sentry.release.value", "transaction.release"
+        ),
     },
     ConditionType.ENVIRONMENT: {
         DataType.ERROR: _field_matcher("event.environment"),
         DataType.LOG: _field_matcher("log.attributes.sentry.environment.value"),
         DataType.METRIC: _field_matcher("trace_metric.attributes.sentry.environment.value"),
         DataType.REPLAY: _field_matcher("replay.environment"),
-        DataType.SPAN: _span_matcher(_field_matcher, "sentry.environment", "environment"),
+        DataType.SPAN: _span_matcher(
+            _field_matcher, "span.attributes.sentry.environment.value", "transaction.environment"
+        ),
     },
     ConditionType.IP_ADDRESS: _client_ip_matcher,
     # Relay fills the geo from the client IP before filtering, unless the SDK sent one.
@@ -766,7 +768,11 @@ _CONDITION_MATCHERS: Mapping[
         DataType.LOG: _field_matcher("log.attributes.browser.name.value"),
         DataType.METRIC: _field_matcher("trace_metric.attributes.browser.name.value"),
         DataType.REPLAY: _field_matcher("replay.contexts.browser.name"),
-        DataType.SPAN: _span_matcher(_field_matcher, "browser.name", "contexts.browser.name"),
+        DataType.SPAN: _span_matcher(
+            _field_matcher,
+            "span.attributes.browser.name.value",
+            "transaction.contexts.browser.name",
+        ),
     },
     ConditionType.BROWSER_VERSION: {
         DataType.ERROR: _release_matcher("event.contexts.browser.version"),
@@ -774,7 +780,9 @@ _CONDITION_MATCHERS: Mapping[
         DataType.METRIC: _release_matcher("trace_metric.attributes.browser.version.value"),
         DataType.REPLAY: _release_matcher("replay.contexts.browser.version"),
         DataType.SPAN: _span_matcher(
-            _release_matcher, "browser.version", "contexts.browser.version"
+            _release_matcher,
+            "span.attributes.browser.version.value",
+            "transaction.contexts.browser.version",
         ),
     },
 }
