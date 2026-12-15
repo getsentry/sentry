@@ -210,6 +210,34 @@ describe('ApiNewToken', () => {
     expect(screen.queryByRole('combobox', {name: 'Dashboards'})).not.toBeInTheDocument();
   });
 
+  it('submits attachment scopes', async () => {
+    MockApiClient.clearMockResponses();
+    const assignMock = MockApiClient.addMockResponse({
+      method: 'POST',
+      url: '/api-tokens/',
+    });
+
+    render(<ApiNewToken />);
+
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Attachments'}),
+      'Read & Write'
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
+
+    await waitFor(() =>
+      expect(assignMock).toHaveBeenCalledWith(
+        '/api-tokens/',
+        expect.objectContaining({
+          data: expect.objectContaining({
+            scopes: ['attachment:read', 'attachment:write'],
+          }),
+        })
+      )
+    );
+  });
+
   it('submits user preference scopes', async () => {
     MockApiClient.clearMockResponses();
     const assignMock = MockApiClient.addMockResponse({
