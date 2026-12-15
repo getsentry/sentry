@@ -194,6 +194,7 @@ export function useVirtualizedTree<T extends TreeLike>(
     latestStateRef.current = state;
     latestTreeRef.current = tree;
     latestItemsRef.current = items;
+    flattenedHistory.current = tree.flattened;
   }, [state, tree, items]);
 
   useEffect(() => {
@@ -253,7 +254,6 @@ export function useVirtualizedTree<T extends TreeLike>(
     });
 
     expandedHistory.current = newTree.getAllExpandedNodes(expandedHistory.current);
-    flattenedHistory.current = newTree.flattened;
   }, [
     props.tree,
     props.virtualizedTree,

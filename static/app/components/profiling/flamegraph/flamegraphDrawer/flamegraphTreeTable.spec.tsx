@@ -166,6 +166,18 @@ describe('FlamegraphTreeTable', () => {
     expect(getFrameNames()).toEqual(['root', 'another', 'parent']);
   });
 
+  it('keeps the selected frame when frames are sorted after several were expanded', async () => {
+    renderTreeTable();
+    await userEvent.click(within(getRow('root')).getByRole('button', {name: 'Expand'}));
+    await userEvent.click(within(getRow('parent')).getByRole('button', {name: 'Expand'}));
+    await userEvent.click(getRow('child'));
+
+    await userEvent.click(screen.getByRole('button', {name: /Self Time/}));
+
+    expect(getFrameNames()).toEqual(['root', 'parent', 'child', 'another']);
+    expect(getRow('child')).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('selects and reveals a frame when the flamegraph shows it in the table', () => {
     const {canvasScheduler} = renderTreeTable();
     const child = flamegraph.frames.find(frame => frame.frame.name === 'child')!;
