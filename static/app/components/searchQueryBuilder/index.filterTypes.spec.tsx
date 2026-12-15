@@ -266,9 +266,10 @@ describe('SearchQueryBuilder', () => {
         );
 
         // Removing the only value chip resets the value to empty quotes `""`
-        await userEvent.click(
-          await screen.findByRole('button', {name: 'Remove value: firefox'})
-        );
+        expect(
+          await screen.findByRole('button', {name: 'Edit value: firefox'})
+        ).toBeInTheDocument();
+        await userEvent.keyboard('{Backspace}');
         expect(
           await screen.findByRole('row', {name: 'browser.name:""'})
         ).toBeInTheDocument();
@@ -795,7 +796,7 @@ describe('SearchQueryBuilder', () => {
         ).toBeInTheDocument();
       });
 
-      it('removes only the targeted duplicate when deleting a chip', async () => {
+      it('removes only the last duplicate on backspace', async () => {
         render(
           <SearchQueryBuilder
             {...defaultProps}
@@ -807,13 +808,12 @@ describe('SearchQueryBuilder', () => {
           screen.getByRole('button', {name: 'Edit value for filter: browser.name'})
         );
 
-        const removeButtons = await screen.findAllByRole('button', {
-          name: 'Remove value: firefox',
-        });
-        expect(removeButtons).toHaveLength(2);
+        expect(
+          await screen.findAllByRole('button', {name: 'Edit value: firefox'})
+        ).toHaveLength(2);
 
         // Removing one chip leaves the other intact
-        await userEvent.click(removeButtons[0]!);
+        await userEvent.keyboard('{Backspace}');
         expect(
           await screen.findByRole('row', {name: 'browser.name:firefox'})
         ).toBeInTheDocument();
