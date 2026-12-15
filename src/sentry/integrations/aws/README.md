@@ -36,7 +36,7 @@ verification succeeds for the new configuration.
 Setup uses a cell RPC in `sentry/integrations/services/aws_seer` to look up the
 cell's workload role ARN for the CloudFormation template. The STS and token issuance code in `client.py`
 runs only in cells, and investigations build connections there too. As a result,
-`aws-seer.principal-arn` is read only in cells and may differ per cell.
+the `AWS_SEER_PRINCIPAL_ARN` setting is read only in cells and may differ per cell.
 
 ## Workload Identity
 
@@ -53,8 +53,12 @@ that identity, along with egress to the GKE metadata server, STS and AWS Sign-In
 (`https://{region}.oauth.signin.aws`) in every supported MCP region. Seer needs no
 AWS configuration.
 
-Set `aws-seer.principal-arn` to that role's IAM ARN. It is the role the workload
-assumes, and the one customer trust policies name. The workload role needs
+Set the `AWS_SEER_PRINCIPAL_ARN` environment variable on each cell's Sentry pods to
+that role's IAM ARN, in getsentry/ops next to the role. It is the role the workload
+assumes, and the one customer trust policies name. It is deployment configuration,
+not a runtime option: changing it disconnects every organization in the cell until
+each one verifies again. While cells move to the setting, an empty setting falls back
+to the `aws-seer.principal-arn` option, which is removed afterwards. The workload role needs
 `sts:AssumeRole` on the customer roles; each customer role must trust it and
 require that organization's external ID.
 
