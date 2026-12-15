@@ -179,6 +179,7 @@ GETTING_STARTED_DOCS_PLATFORMS = [
     "rust",
     "rust-actix",
     "rust-laravel",
+    "rust-tracing",
     "unity",
     "unreal",
     "xbox",
