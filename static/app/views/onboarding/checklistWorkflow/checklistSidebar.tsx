@@ -3,12 +3,14 @@ import styled from '@emotion/styled';
 import {IconCircle} from '@sentry/icons/circle';
 import {IconCircleCheckmark} from '@sentry/icons/circleCheckmark';
 import {IconCircleFill} from '@sentry/icons/circleFill';
+import {IconEdit} from '@sentry/icons/edit';
 import {PlatformIcon} from 'platformicons';
 
 import {OrganizationAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {RevealOnHover} from '@sentry/scraps/revealOnHover';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {ScmRepositoryAccessInfo} from 'sentry/components/onboarding/scm/scmRepositoryAccessInfo';
@@ -57,24 +59,7 @@ export function ChecklistSidebar() {
         padding={{xs: 'xl', md: '3xl'}}
       >
         <Stack gap="3xl" maxWidth="423px">
-          <Flex align="center" gap="sm">
-            {organization.access.includes('org:write') ? (
-              <Button
-                variant="transparent"
-                size="zero"
-                aria-label={t('Edit organization avatar')}
-                tooltipProps={{title: t('Edit organization avatar')}}
-                onClick={openOrganizationAvatarModal}
-              >
-                <OrganizationAvatar organization={organization} size={24} />
-              </Button>
-            ) : (
-              <OrganizationAvatar organization={organization} size={24} />
-            )}
-            <Text bold size="lg">
-              {organization.name}
-            </Text>
-          </Flex>
+          <OrganizationHeader />
           {/* Extra space sets the stages apart from the details below them. */}
           <Container paddingBottom="xl">
             <SetupStages />
@@ -112,6 +97,44 @@ export function ChecklistSidebar() {
         </Flex>
       </Container>
     </Stack>
+  );
+}
+
+function OrganizationHeader() {
+  const organization = useOrganization();
+  const name = (
+    <Flex align="center" gap="sm" minWidth="0">
+      {/* The name beside it says the same, and the letters would be read out. */}
+      <OrganizationAvatar aria-hidden organization={organization} size={24} />
+      <Text bold size="lg" ellipsis>
+        {organization.name}
+      </Text>
+    </Flex>
+  );
+
+  if (!organization.access.includes('org:write')) {
+    return name;
+  }
+
+  // The hint is part of the button's name, so screen readers hear what the
+  // click does, and touch screens, which cannot hover, always show it.
+  return (
+    // Hugs the button, so the hint shows only where a click opens the modal.
+    <RevealOnHover alignSelf="start" minWidth="0">
+      <Button variant="transparent" size="zero" onClick={openOrganizationAvatarModal}>
+        <Flex align="center" gap="md" minWidth="0">
+          {name}
+          <RevealOnHover.Action>
+            <Flex align="center" gap="xs">
+              <IconEdit aria-hidden size="xs" variant="muted" />
+              <Text size="sm" variant="muted">
+                {t('Change logo')}
+              </Text>
+            </Flex>
+          </RevealOnHover.Action>
+        </Flex>
+      </Button>
+    </RevealOnHover>
   );
 }
 

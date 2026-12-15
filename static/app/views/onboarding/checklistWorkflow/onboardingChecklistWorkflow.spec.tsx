@@ -6,6 +6,7 @@ import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
 import {RepositoryFixture} from 'sentry-fixture/repository';
 
 import {
+  act,
   render,
   renderGlobalModal,
   screen,
@@ -306,17 +307,40 @@ describe('OnboardingChecklistWorkflow', () => {
     renderGlobalModal();
 
     await userEvent.click(
-      await screen.findByRole('button', {name: 'Edit organization avatar'})
+      await screen.findByRole('button', {name: 'Organization Name Change logo'})
     );
     const modal = await screen.findByRole('dialog');
     expect(
       within(modal).getByRole('heading', {name: 'Organization avatar'})
     ).toBeInTheDocument();
+    expect(
+      within(modal).getByText(
+        'Your logo shows across Sentry for everyone in Organization Name. Adding one is optional: the initials work fine until you do.'
+      )
+    ).toBeInTheDocument();
     expect(within(modal).getByRole('radio', {name: 'Upload an image'})).toBeEnabled();
     expect(within(modal).getByRole('button', {name: 'Save Avatar'})).toBeInTheDocument();
   });
 
-  it('shows the organization avatar without an edit button to members without org:write', async () => {
+  it('opens the organization avatar modal from the keyboard', async () => {
+    ProjectsStore.loadInitialData([ProjectFixture()]);
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/integrations/',
+      body: [],
+    });
+
+    render(<OnboardingChecklistWorkflow />);
+    renderGlobalModal();
+
+    const trigger = await screen.findByRole('button', {
+      name: 'Organization Name Change logo',
+    });
+    act(() => trigger.focus());
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('shows the organization name without a change logo button to members without org:write', async () => {
     ProjectsStore.loadInitialData([ProjectFixture()]);
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/integrations/',
@@ -328,9 +352,8 @@ describe('OnboardingChecklistWorkflow', () => {
     });
 
     expect(await screen.findByText('Connect a provider')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', {name: 'Edit organization avatar'})
-    ).not.toBeInTheDocument();
+    expect(screen.getByText('Organization Name')).toBeInTheDocument();
+    expect(screen.queryByText('Change logo')).not.toBeInTheDocument();
   });
 
   it('folds every provider into one menu when code is connected', async () => {
