@@ -157,19 +157,16 @@ function StageSummary({stage}: {stage: ChecklistStageId}) {
   let summary: string;
   switch (stage) {
     case 'connect-code': {
-      // Fills in as the user goes: the connected providers, then the repo.
+      // Says what the user does next until there is a repo to show.
       const integration = scm.selectedIntegration;
-      const providerNames = [
-        ...new Set(scm.providers.activeIntegrations.map(i => i.provider.name)),
-      ];
       if (integration && selections.repo) {
         summary = [integration.provider.name, selections.repo.identifier].join(' • ');
       } else if (step !== 'connect-code') {
         summary = t('Skipped');
-      } else if (providerNames.length > 0) {
-        summary = providerNames.join(', ');
+      } else if (scm.providers.activeIntegrations.length > 0) {
+        summary = t('Pick a provider');
       } else {
-        summary = t('Waiting');
+        summary = t('No providers');
       }
       break;
     }
@@ -177,15 +174,20 @@ function StageSummary({stage}: {stage: ChecklistStageId}) {
       const framework = platforms.find(p => p.id === selections.platform);
       if (framework) {
         return (
-          <Flex align="center" gap="xs">
-            <PlatformIcon platform={framework.id} size={16} alt="" />
+          <Stack gap="xs">
+            <Flex align="center" gap="xs">
+              <PlatformIcon platform={framework.id} size={16} alt="" />
+              <Text size="md" variant="muted">
+                {framework.name}
+              </Text>
+            </Flex>
             <Text size="md" variant="muted">
-              {framework.name}
+              {t('Choose features')}
             </Text>
-          </Flex>
+          </Stack>
         );
       }
-      summary = t('Coding agent, CLI or manual');
+      summary = t('Pick a framework');
       break;
     }
     case 'verify':

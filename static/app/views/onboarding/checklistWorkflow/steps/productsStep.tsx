@@ -23,7 +23,7 @@ export function ProductsStep() {
 
   if (availableProducts.length === 0) {
     return (
-      <ChecklistStep title={t('Choose products')}>
+      <ChecklistStep title={t('Choose features')}>
         <Text variant="muted">{t('Pick a framework first.')}</Text>
       </ChecklistStep>
     );
@@ -31,7 +31,7 @@ export function ProductsStep() {
 
   return (
     <ChecklistStep
-      title={t('Choose products')}
+      title={t('Choose features')}
       description={t('Error monitoring is always included.')}
       footerEnd={
         <Button

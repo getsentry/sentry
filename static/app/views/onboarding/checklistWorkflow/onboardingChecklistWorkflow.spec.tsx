@@ -138,7 +138,7 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(screen.getByText('Step 1 of 3')).toBeInTheDocument();
     expect(currentStage()).toHaveTextContent('Connect code');
     const account = await screen.findByRole('table', {name: 'GitHub'});
-    expect(currentStage()).toHaveTextContent('Connect codeGitHub');
+    expect(currentStage()).toHaveTextContent('Connect codePick a provider');
     expect(within(account).getByText('example-org')).toBeInTheDocument();
     expect(currentStep('Connect code')).toHaveTextContent('Connect codeStep 1 of 3');
     expect(
@@ -166,7 +166,7 @@ describe('OnboardingChecklistWorkflow', () => {
 
     // Set up Sentry: frameworks offered from the scan of the picked repo.
     expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
-    expect(currentStage()).toHaveTextContent('Set up Sentry');
+    expect(currentStage()).toHaveTextContent('Set up SentryPick a framework');
     expect(screen.getByText('GitHub • example-org/web')).toBeInTheDocument();
     // The repository access lists matter only while connecting code.
     expect(
@@ -207,10 +207,10 @@ describe('OnboardingChecklistWorkflow', () => {
       within(detected).getByRole('button', {name: 'React in packages/app'})
     );
     // The picked framework shows under the set up stage.
-    expect(currentStage()).toHaveTextContent('Set up SentryReact');
+    expect(currentStage()).toHaveTextContent('Set up SentryReactChoose features');
 
     // Products the framework supports. Error monitoring cannot be unticked.
-    const productsStep = currentStep('Choose products');
+    const productsStep = currentStep('Choose features');
     const errorMonitoring = within(productsStep).getByRole('checkbox', {
       name: 'error-monitoring',
     });
@@ -255,7 +255,7 @@ describe('OnboardingChecklistWorkflow', () => {
     render(<OnboardingChecklistWorkflow />);
 
     expect(await screen.findByText('Connect a provider')).toBeInTheDocument();
-    expect(currentStage()).toHaveTextContent('Connect codeWaiting');
+    expect(currentStage()).toHaveTextContent('Connect codeNo providers');
     expect(screen.getByRole('button', {name: 'GitHub'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Azure DevOps'})).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'More providers'}));
@@ -414,7 +414,7 @@ describe('OnboardingChecklistWorkflow', () => {
       within(allFrameworks).queryByRole('button', {name: 'Django'})
     ).not.toBeInTheDocument();
     await userEvent.click(within(allFrameworks).getByRole('button', {name: 'React'}));
-    expect(currentStep('Choose products')).toBeInTheDocument();
+    expect(currentStep('Choose features')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Back'}));
     await userEvent.click(screen.getByRole('button', {name: 'Back'}));
