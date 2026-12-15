@@ -118,6 +118,22 @@ describe('IssueListContainer', () => {
       });
     });
 
+    it('preserves a project override after a blank repeated project parameter', async () => {
+      const search = '?project&project=2';
+      const {router} = render(<IssueListContainer {...defaultProps} />, {
+        organization,
+        initialRouterConfig: {
+          ...initialRouterConfig,
+          location: {pathname: initialRouterConfig.location.pathname + search},
+        },
+      });
+
+      await screen.findByText('Foo');
+
+      expect(router.location.search).toBe(search);
+      expect(PageFiltersStore.getState().selection.projects).toEqual([2]);
+    });
+
     it('restores saved filters when the search is cleared on the same view', async () => {
       const {router} = render(<IssueListContainer {...defaultProps} />, {
         organization,

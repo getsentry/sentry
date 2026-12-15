@@ -246,6 +246,42 @@ describe('IssueViewSaveButton', () => {
     }
   );
 
+  it.each([
+    {caseName: 'omitted', queryParam: '', expectedQuery: 'is:unresolved'},
+    {caseName: 'explicitly empty', queryParam: '&query=', expectedQuery: ''},
+  ])(
+    'saves the displayed search when query is $caseName',
+    async ({queryParam, expectedQuery}) => {
+      const updateView = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/group-search-views/100/',
+        method: 'PUT',
+        body: {...mockGroupSearchView, projects: [2], query: expectedQuery},
+      });
+
+      render(<IssueViewSaveButton {...defaultProps} query={expectedQuery} />, {
+        organization,
+        initialRouterConfig: {
+          ...initialRouterConfigView,
+          location: {
+            pathname:
+              initialRouterConfigView.location.pathname +
+              '?project=2&statsPeriod=7d' +
+              queryParam,
+          },
+        },
+      });
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
+
+      expect(updateView).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: expect.objectContaining({projects: [2], query: expectedQuery}),
+        })
+      );
+    }
+  );
+
   it('can save as a new view when user has no edit access', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/group-search-views/100/',

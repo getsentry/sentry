@@ -1,5 +1,6 @@
 import {URL_PARAM} from 'sentry/components/pageFilters/constants';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
+import {TAXONOMY_DEFAULT_QUERY} from 'sentry/constants';
 import {defined} from 'sentry/utils/defined';
 import {
   decodeBoolean,
@@ -20,7 +21,7 @@ export function createIssueViewFromUrl(
   const normalizedTimeFilters = normalizeDateTimeParams(query);
 
   return {
-    query: decodeScalar(query.query, ''),
+    query: defined(query.query) ? decodeScalar(query.query, '') : TAXONOMY_DEFAULT_QUERY,
     querySort: decodeScalar(query.sort, defaultSort) as IssueSortOptions,
     projects: decodeList(query[URL_PARAM.PROJECT])
       .map(project => decodeInteger(project))

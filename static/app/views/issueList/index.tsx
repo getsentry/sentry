@@ -1,6 +1,6 @@
 import {useEffect} from 'react';
 import {useLocation, useNavigate} from 'react-router';
-import {createLoader, parseAsString} from 'nuqs';
+import {createLoader} from 'nuqs';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {NotFound} from 'sentry/components/errors/notFound';
@@ -13,6 +13,7 @@ import {AiQueryProvider} from 'sentry/components/searchQueryBuilder/askSeerCombo
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {useRouteAnalyticsHookSetup} from 'sentry/utils/routeAnalytics/useRouteAnalyticsHookSetup';
+import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
@@ -38,7 +39,7 @@ const loadViewOverrideParams = createLoader(
   Object.fromEntries(
     [URL_PARAM.PROJECT, URL_PARAM.ENVIRONMENT, ...DATE_TIME_KEYS, 'sort'].map(key => [
       key,
-      parseAsString,
+      parseAsStringArray,
     ])
   )
 );
@@ -52,7 +53,10 @@ function useHydrateIssueViewQueryParams({view}: {view: GroupSearchView | undefin
   const {search} = useLocation();
 
   useEffect(() => {
-    if (view && !Object.values(loadViewOverrideParams(search)).some(Boolean)) {
+    if (
+      view &&
+      !Object.values(loadViewOverrideParams(search)).some(values => values.length > 0)
+    ) {
       navigate(
         makeIssueViewLocation({
           orgSlug: organization.slug,
