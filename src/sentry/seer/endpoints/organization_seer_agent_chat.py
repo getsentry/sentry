@@ -588,7 +588,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         try:
             # Seer only exposes write_pull_request when coding is also on.
             has_create_pr = features.has(
-                "organizations:ask-seer-create-pr", organization, actor=request.user
+                "organizations:scm-git-endpoint", organization, actor=request.user
             )
             enable_coding = has_create_pr and organization.get_option(
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT

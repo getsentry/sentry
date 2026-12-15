@@ -3,7 +3,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -72,7 +72,7 @@ function ChangeDashboardsParallelLimitModal({
   return (
     <form.AppForm form={form}>
       <Header>
-        <Heading as="h2">Change Dashboard Parallel Query Limit</Heading>
+        <Heading as="h4">Change Dashboard Parallel Query Limit</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -99,10 +99,8 @@ function ChangeDashboardsParallelLimitModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Save</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Save</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

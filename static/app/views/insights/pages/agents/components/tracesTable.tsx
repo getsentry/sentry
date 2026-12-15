@@ -37,6 +37,7 @@ import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {defined} from 'sentry/utils/defined';
 import {FieldKind} from 'sentry/utils/fields';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
@@ -250,17 +251,20 @@ export function TracesTable({
         {
           llmCalls: number;
           toolCalls: number;
-          totalCost: number;
+          totalCost: number | null;
           totalErrors: number;
           totalTokens: number;
         }
       >
     >((acc, span) => {
+      // The sum is null when no span in the trace has a cost (e.g. a model with no known
+      // price). Keep it null so the cell shows "—" instead of a $0.00 that reads as free.
+      const totalCost = span['sum(gen_ai.cost.total_tokens)'];
       acc[span.trace] = {
         llmCalls: Number(span[LLM_CALLS_FIELD] ?? 0),
         toolCalls: Number(span[TOOL_CALLS_FIELD] ?? 0),
         totalTokens: Number(span['sum(gen_ai.usage.total_tokens)'] ?? 0),
-        totalCost: Number(span['sum(gen_ai.cost.total_tokens)'] ?? 0),
+        totalCost: defined(totalCost) ? Number(totalCost) : null,
         totalErrors: Number(errors[span.trace] ?? 0),
       };
       return acc;

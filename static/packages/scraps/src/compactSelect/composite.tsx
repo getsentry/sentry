@@ -77,7 +77,7 @@ interface CompositeSelectProps extends Omit<
 /**
  * Flexible select component with a customizable trigger button
  */
-function CompositeSelect({
+export function CompositeSelect({
   children,
   // Control props
   mode,
@@ -149,8 +149,6 @@ CompositeSelect.ClearButton = function CompositeSelectClearButton(
     </ClearButton>
   );
 };
-
-export {CompositeSelect};
 
 type RegionProps<Value extends SelectKey> = CompositeSelectRegion<Value> & {
   mode: SingleListProps<Value>['mode'];

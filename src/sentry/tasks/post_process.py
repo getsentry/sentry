@@ -1620,7 +1620,10 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
         get_issue_summary_lock_key,
     )
     from sentry.seer.autofix.trigger import get_default_seer_automation_skip_reason
-    from sentry.seer.autofix.utils import is_seer_seat_or_token_billed_enabled
+    from sentry.seer.autofix.utils import (
+        get_agentic_triage_cohort,
+        is_seer_seat_based_tier_enabled,
+    )
     from sentry.tasks.seer.autofix import (
         generate_issue_summary_only,
         generate_summary_and_run_automation,
@@ -1628,13 +1631,24 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
 
     event = job["event"]
     group = event.group
+    organization = group.organization
 
-    if is_seer_seat_or_token_billed_enabled(group.organization):
+    is_token_billed = features.has("organizations:token-billed-seer-enabled", organization)
+
+    if is_token_billed or is_seer_seat_based_tier_enabled(organization):
         if group.seer_fixability_score is not None:
             return
         # Issues created in last 5 minutes only. This can be removed once this is live past 1 week.
         # We don't want to backfill old issues since that will overwhelm Seer.
         if (timezone.now() - group.first_seen).total_seconds() > 300:
+            return
+        # Token-billed orgs only get Agentic Triage with a cohort, so skip the
+        # summary and fixability it would use.
+        if (
+            is_token_billed
+            and features.has("organizations:seer-agentic-triage-cohort-gating", organization)
+            and get_agentic_triage_cohort(organization) is None
+        ):
             return
         # Generate issue summary and fixability score if not cached.
         # Agentic Triage handles automations for seat-based and token-billed orgs but still needs these.

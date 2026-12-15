@@ -118,6 +118,12 @@ type OrganizationStatsInnerProps = OrganizationStatsProps & {
    * Used by the "component:enhanced-org-stats" override.
    */
   renderUsageStatsOrg?: (args: UsageStatsOrgRenderArgs) => ReactNode;
+  /**
+   * Whether to show the Transactions category, e.g. when the org is billed
+   * for transactions. Without it, Transactions is hidden when the org has
+   * `spans-usage-tracking`.
+   */
+  showTransactions?: boolean;
 };
 
 function getDataCategoryInfo(dataCategoryPlural: string | null): DataCategoryInfo {
@@ -169,10 +175,12 @@ function CategoryPageControl({
   organization,
   dataCategory,
   setStateOnUrl,
+  showTransactions,
 }: {
   dataCategory: DataCategoryInfo['plural'];
   organization: OrganizationStatsProps['organization'];
   setStateOnUrl: SetStateOnUrl;
+  showTransactions?: boolean;
 }) {
   const isSelfHostedErrorsOnly = ConfigStore.get('isSelfHostedErrorsOnly');
 
@@ -190,7 +198,7 @@ function CategoryPageControl({
       return organization.features.includes('span-stats');
     }
     if (opt.value === DataCategory.TRANSACTIONS) {
-      return !organization.features.includes('spans-usage-tracking');
+      return showTransactions ?? !organization.features.includes('spans-usage-tracking');
     }
     if ([DataCategory.SEER_AUTOFIX, DataCategory.SEER_SCANNER].includes(opt.value)) {
       return (
@@ -258,6 +266,7 @@ export function OrganizationStatsInner({
   organization,
   selection,
   renderUsageStatsOrg,
+  showTransactions,
 }: OrganizationStatsInnerProps) {
   const pageState = loadQueryParams(pageStateParsers, location.query);
   const dataCategoryInfo = getDataCategoryInfo(pageState.dataCategory);
@@ -354,6 +363,7 @@ export function OrganizationStatsInner({
                   organization={organization}
                   dataCategory={dataCategory}
                   setStateOnUrl={setStateOnUrl}
+                  showTransactions={showTransactions}
                 />
               </Flex>
               {showProfilingBanner && <OverrideOrgStatsProfilingBanner />}

@@ -436,10 +436,8 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
           </Stack>
         </Body>
         <Footer>
-          <Flex gap="md" justify="end">
-            <Button onClick={closeModal}>{t('Cancel')}</Button>
-            <form.SubmitButton>{t('Save Project')}</form.SubmitButton>
-          </Flex>
+          <Button onClick={closeModal}>{t('Cancel')}</Button>
+          <form.SubmitButton>{t('Save Project')}</form.SubmitButton>
         </Footer>
       </form.AppForm>
     </Fragment>

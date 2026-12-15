@@ -1,7 +1,7 @@
 import type {To} from 'react-router';
 import type {Query} from 'history';
 
-import type {Category} from 'sentry/components/platformPicker';
+import type {Category} from 'sentry/data/platformPickerCategories';
 
 import type {PlatformKey} from './platform';
 import type {PlatformIntegration, Project} from './project';
@@ -120,5 +120,10 @@ export interface OnboardingSelectedSDK extends Pick<
 
 export type OnboardingRecentCreatedProject = {
   isProjectActive: boolean | undefined;
+  /**
+   * The project could not be loaded and polling for it stopped, for example
+   * because it was deleted or the user lost access.
+   */
+  isProjectUnavailable: boolean;
   project: Project | undefined;
 };

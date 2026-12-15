@@ -2471,7 +2471,6 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         return payloads.get(key, {})
 
     def _create_matrix_service_account(self) -> None:
-        self.enterContext(self.feature("organizations:service-accounts"))
         # Before any control-silo override, so the cell replica is written.
         service_account = self.create_service_account(
             organization=self.org,
