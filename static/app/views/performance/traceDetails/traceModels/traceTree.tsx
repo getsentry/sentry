@@ -581,6 +581,10 @@ export class TraceTree extends TraceTreeEventDispatcher {
 
     TraceTree.ApplyPreferences(tree.root, options);
 
+    // Construction-time reads can cache summaries before clock correction and tree mutations.
+    tree.root.invalidate();
+    tree.root.forEachChild(node => node.invalidate());
+
     return tree;
   }
 
