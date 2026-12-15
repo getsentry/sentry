@@ -14,7 +14,10 @@ import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 import {useDefaultMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
-import {traceDateTimeParsers} from 'sentry/views/performance/traceDetails/useTraceQueryParams';
+import {
+  getTraceTimeRange,
+  traceDateTimeParsers,
+} from 'sentry/views/performance/traceDetails/useTraceQueryParams';
 
 const DEFAULT_TIMESTAMP_LIMIT = 10_000;
 const DEFAULT_LIMIT = 1_000;
@@ -60,13 +63,10 @@ function getTargetIdParams(
   return isValidEventUUID(targetId) ? {errorId: targetId} : {};
 }
 
-type TraceQueryParams = {
-  limit: number;
-  pageEnd?: string;
-  pageStart?: string;
-  statsPeriod?: string;
-  timestamp?: string;
-} & {errorId?: string};
+type TraceQueryParams = {include_uptime: string; limit: number; errorId?: string} & (
+  | ReturnType<typeof getTraceTimeRange>
+  | {timestamp: string}
+);
 
 export function getTraceQueryParams(
   query: Location['query'],
@@ -76,7 +76,6 @@ export function getTraceQueryParams(
   const normalizedParams = normalizeDateTimeParams(query, {
     allowAbsolutePageDatetime: true,
   });
-  const statsPeriod = decodeScalar(normalizedParams.statsPeriod);
 
   const timestamp = options.timestamp ?? decodeScalar(normalizedParams.timestamp);
   let limit = options.limit ?? decodeScalar(normalizedParams.limit);
@@ -89,39 +88,16 @@ export function getTraceQueryParams(
     limit = limit ?? DEFAULT_LIMIT;
   }
 
-  const timeRangeParams: Record<string, string | string[] | undefined | null> = {
-    end: normalizedParams.pageEnd,
-    start: normalizedParams.pageStart,
-    statsPeriod: statsPeriod || filters?.datetime?.period,
-  };
+  const timeRangeParams = timestamp
+    ? {timestamp: timestamp.toString()}
+    : getTraceTimeRange(normalizedParams, filters?.datetime?.period);
 
-  // We prioritize timestamp over statsPeriod as it makes the query more specific, faster
-  // and not prone to time drift issues.
-  if (timestamp) {
-    delete timeRangeParams.statsPeriod;
-  }
-
-  const targetEventParams = getTargetIdParams(options, normalizedParams);
-
-  const queryParams = {
+  return {
     ...timeRangeParams,
-    ...targetEventParams,
+    ...getTargetIdParams(options, normalizedParams),
     limit,
-    timestamp: timestamp?.toString(),
     include_uptime: '1',
   };
-
-  for (const key in queryParams) {
-    if (
-      queryParams[key as keyof typeof queryParams] === '' ||
-      queryParams[key as keyof typeof queryParams] === null ||
-      queryParams[key as keyof typeof queryParams] === undefined
-    ) {
-      delete queryParams[key as keyof typeof queryParams];
-    }
-  }
-
-  return queryParams;
 }
 
 type UseTraceOptions = {

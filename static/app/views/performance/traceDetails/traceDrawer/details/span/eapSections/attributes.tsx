@@ -25,7 +25,6 @@ import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {looksLikeAJSONArray} from 'sentry/utils/string/looksLikeAJSONArray';
 import {looksLikeAJSONObject} from 'sentry/utils/string/looksLikeAJSONObject';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {AssertionFailureTree} from 'sentry/views/detectors/components/uptime/assertions/assertionFailure/assertionFailureTree';
 import type {AttributesFieldRendererProps} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
@@ -105,7 +104,6 @@ export function AttributesContent({
   const pin = usePinnedAttribute();
   const [searchQuery, setSearchQuery] = useState('');
   const {selection} = usePageFilters();
-  const currentLocation = useLocation();
   const navigate = useNavigate();
   const traceState = useTraceState();
   const columnCount =
@@ -168,13 +166,26 @@ export function AttributesContent({
     },
     [FieldKey.TRACE]: (props: CustomRenderersProps) => {
       const traceSlug = String(props.item.value);
+      const range = normalizeDateTimeParams(location.query, {
+        allowAbsolutePageDatetime: true,
+        allowEmptyPeriod: true,
+      });
       const target = getTraceDetailsUrl({
         organization,
         traceSlug,
         spanId: node.value.event_id,
         timestamp: node.value.start_timestamp,
-        dateSelection: normalizeDateTimeParams(selection.datetime),
-        location: {...currentLocation, query: {}},
+        dateSelection:
+          range.statsPeriod || (range.start && range.end)
+            ? range
+            : normalizeDateTimeParams(selection.datetime),
+        location: {
+          ...location,
+          query: {
+            project: location.query.project ?? selection.projects.map(String),
+            environment: location.query.environment ?? selection.environments,
+          },
+        },
       });
       return <StyledLink to={target}>{props.item.value}</StyledLink>;
     },

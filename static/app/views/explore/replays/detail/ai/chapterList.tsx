@@ -12,7 +12,7 @@ import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {TabKey} from 'sentry/utils/replays/hooks/useActiveReplayTab';
+import {getReplayTabQuery, TabKey} from 'sentry/utils/replays/hooks/useActiveReplayTab';
 import {useCrumbHandlers} from 'sentry/utils/replays/hooks/useCrumbHandlers';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useCurrentHoverTime} from 'sentry/utils/replays/playback/providers/useCurrentHoverTime';
@@ -200,7 +200,10 @@ function ChapterRow({
                   <Link
                     to={{
                       pathname: location.pathname,
-                      query: {t_main: TabKey.CONSOLE, t: startOffset / 1000},
+                      query: {
+                        ...getReplayTabQuery(location.query, TabKey.CONSOLE),
+                        t: startOffset / 1000,
+                      },
                     }}
                     onClick={() => setCurrentTime(startOffset)}
                   />
@@ -209,7 +212,10 @@ function ChapterRow({
                   <Link
                     to={{
                       pathname: location.pathname,
-                      query: {t_main: TabKey.NETWORK, t: startOffset / 1000},
+                      query: {
+                        ...getReplayTabQuery(location.query, TabKey.NETWORK),
+                        t: startOffset / 1000,
+                      },
                     }}
                     onClick={() => setCurrentTime(startOffset)}
                   />

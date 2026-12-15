@@ -1,8 +1,10 @@
 import {useCallback} from 'react';
+import type {Query} from 'history';
 import {createParser, parseAsStringLiteral, useQueryState, useQueryStates} from 'nuqs';
 
 import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrganizationSeerSetup';
 import {defined} from 'sentry/utils/defined';
+import {omit} from 'sentry/utils/object/omit';
 
 import {replayDetailFilterParsers} from './useFiltersInLocationQuery';
 
@@ -17,6 +19,12 @@ export enum TabKey {
   PLAYLIST = 'playlist',
   TAGS = 'tags',
   TRACE = 'trace',
+}
+
+export function getReplayTabQuery(query: Query, tab: TabKey) {
+  const filters =
+    query.t_main === tab ? query : omit(query, Object.keys(replayDetailFilterParsers));
+  return {...filters, t_main: tab};
 }
 
 function isReplayTab({tab, isVideoReplay}: {isVideoReplay: boolean; tab: string}) {
