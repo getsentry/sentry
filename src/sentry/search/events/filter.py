@@ -820,6 +820,7 @@ def format_search_filter(
                     group_short_ids,
                     # org-wide: the Snuba query is already scoped to the requested projects.
                     project_ids=None,
+                    follow_redirects=True,
                 )
             except Exception:
                 raise InvalidSearchQuery(f"Invalid value '{group_short_ids}' for 'issue:' filter")

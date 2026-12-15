@@ -270,6 +270,40 @@ class GroupTest(TestCase, SnubaTestCase):
         )
         assert resolved == [group]
 
+    def test_by_qualified_short_id_bulk_follow_redirects(self) -> None:
+        project = self.create_project()
+        primary = self.create_group(project=project, short_id=project.next_short_id())
+        merged_a = self.create_group(project=project, short_id=project.next_short_id())
+        merged_b = self.create_group(project=project, short_id=project.next_short_id())
+        org_id = project.organization_id
+        primary_short_id = primary.qualified_short_id
+        merged_a_short_id = merged_a.qualified_short_id
+        merged_b_short_id = merged_b.qualified_short_id
+        assert primary_short_id and merged_a_short_id and merged_b_short_id
+        short_ids = [primary_short_id, merged_a_short_id, merged_b_short_id]
+        for merged in (merged_a, merged_b):
+            GroupRedirect.create_for_group(merged, primary)
+            Group.objects.filter(id=merged.id).delete()
+
+        with pytest.raises(Group.DoesNotExist):
+            Group.objects.by_qualified_short_id_bulk(org_id, short_ids, project_ids=None)
+
+        assert Group.objects.by_qualified_short_id_bulk(
+            org_id, short_ids, project_ids=None, follow_redirects=True
+        ) == [primary]
+        assert Group.objects.by_qualified_short_id_bulk(
+            org_id, [merged_a_short_id], project_ids=None, follow_redirects=True
+        ) == [primary]
+
+        # The redirect target is still subject to the project scope.
+        with pytest.raises(Group.DoesNotExist):
+            Group.objects.by_qualified_short_id_bulk(
+                org_id,
+                [merged_a_short_id],
+                project_ids=[self.create_project().id],
+                follow_redirects=True,
+            )
+
     def test_first_last_release(self) -> None:
         project = self.create_project()
         release = Release.objects.create(version="a", organization_id=project.organization_id)

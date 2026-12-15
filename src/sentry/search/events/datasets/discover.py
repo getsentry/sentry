@@ -1728,6 +1728,7 @@ class DiscoverDatasetConfig(DatasetConfig):
                     group_short_ids,
                     # org-wide: the Snuba query is already scoped to the requested projects.
                     project_ids=None,
+                    follow_redirects=True,
                 )
             except Group.DoesNotExist:
                 raise InvalidIssueSearchQuery(group_short_ids)
