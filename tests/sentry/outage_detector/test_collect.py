@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import datetime
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from arroyo.backends.kafka import KafkaPayload
 from arroyo.processing.strategies.batching import ValuesBatch
@@ -162,6 +162,28 @@ def test_collect_config() -> None:
             _span({"sentry.sdk.name": None, "sentry.platform": "python"}),
             {(STRIPE_KEY, "1:12:ok:1")},
             {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span(
+                {
+                    "sentry.sdk.name": "sentry.javascript.nextjs",
+                    "sentry.origin": "auto.http.otel.http",
+                }
+            ),
+            {(STRIPE_KEY, "1:12:ok:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span(
+                {
+                    "sentry.sdk.name": "sentry.javascript.nextjs",
+                    "sentry.origin": "auto.http.browser",
+                }
+            ),
+            {("outage-detector:30:browser:stripe:1699999980", "1:12:ok:1")},
+            {"outage-detector:30:browser:_volume:1699999980"},
             {},
         ),
         (_span({"sentry.op": "db"}), set(), set(), {}),

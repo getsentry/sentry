@@ -321,12 +321,14 @@ def count_span(
 
     sdk_name = attributes.sdk_name.value if attributes.sdk_name else None
     platform = attributes.platform.value if attributes.platform else None
+    origin = attributes.origin.value if attributes.origin else None
     call = classify_span(
         SpanCall(
             url=attributes.url_full.value if attributes.url_full else None,
             status_code=status_code,
             sdk_name=sdk_name,
             platform=platform,
+            origin=origin,
             client_sample_rate=(
                 attributes.client_sample_rate.value if attributes.client_sample_rate else None
             ),
@@ -371,7 +373,7 @@ def count_span(
             extra={
                 "sdk_name": _short(sdk_name),
                 "platform": _short(platform),
-                "origin": _short(attributes.origin.value if attributes.origin else None),
+                "origin": _short(origin),
                 "client_class": class_name,
                 "dependency": call.dependency,
                 "http_response_status_code": _raw_status(attributes.http_status_code),

@@ -84,29 +84,6 @@ Tooltips can be positioned in different directions using the `position` prop. Av
 </Tooltip>
 ```
 
-## Hoverable Tooltips
-
-By default, tooltips hide when you move your cursor toward them. For interactive tooltips that contain clickable content, use the `isHoverable` prop to allow users to hover over the tooltip itself.
-
-<Storybook.Demo>
-  <Flex gap="md">
-    <Tooltip title="You can hover over this tooltip" isHoverable>
-      <Button>Hoverable</Button>
-    </Tooltip>
-    <Tooltip title="This tooltip will hide quickly">
-      <Button>Non-hoverable</Button>
-    </Tooltip>
-  </Flex>
-</Storybook.Demo>
-```jsx
-<Tooltip title="You can hover over this tooltip" isHoverable>
-  <Button>Hoverable</Button>
-</Tooltip>
-<Tooltip title="This tooltip will hide quickly">
-  <Button>Non-hoverable</Button>
-</Tooltip>
-```
-
 ## Custom Width
 
 Control the maximum width of tooltips using the `maxWidth` prop. The default maximum width is 225px.
