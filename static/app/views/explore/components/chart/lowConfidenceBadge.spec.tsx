@@ -69,15 +69,13 @@ describe('isMostlyLowConfidence', () => {
 });
 
 describe('LowConfidenceBadge', () => {
-  it('explains the warning for the charted items on hover', async () => {
-    render(<LowConfidenceBadge itemType="logs" />);
+  it('explains the warning on hover', async () => {
+    render(<LowConfidenceBadge />);
 
     await userEvent.hover(screen.getByText('Low confidence'));
 
     expect(
-      await screen.findByText(
-        "This chart's data is not reliable. The data points were extrapolated from too few sampled logs."
-      )
+      await screen.findByText(/The data points were extrapolated from a small number/)
     ).toBeInTheDocument();
   });
 });

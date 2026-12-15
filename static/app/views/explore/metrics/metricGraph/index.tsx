@@ -306,7 +306,7 @@ function Graph({
                   reason={samplingWarning.reason}
                 />
               ) : null}
-              {showLowConfidenceBadge ? <LowConfidenceBadge itemType="metrics" /> : null}
+              {showLowConfidenceBadge ? <LowConfidenceBadge /> : null}
             </Fragment>
           ) : null
         }
@@ -364,8 +364,7 @@ function Graph({
                 >
                   {showChart && hasExtrapolationConfidenceFooter ? (
                     !timeseriesResult.isPending &&
-                    !timeseriesResult.isFetching &&
-                    !showLowConfidenceBadge && (
+                    !timeseriesResult.isFetching && (
                       <ExtrapolationConfidenceFooter plottables={plottables} />
                     )
                   ) : showChart ? (
