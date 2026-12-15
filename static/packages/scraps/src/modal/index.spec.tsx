@@ -197,6 +197,55 @@ it('names the dialog with its title', () => {
   ).toBeInTheDocument();
 });
 
+it('focuses the dialog when it opens', () => {
+  render(<GlobalModal />, {wrapper});
+  act(() =>
+    openModal(({Header, Title, Body}) => (
+      <div>
+        <Header>
+          <Title>Create filter</Title>
+        </Header>
+        <Body>
+          <input aria-label="Name" />
+        </Body>
+      </div>
+    ))
+  );
+  expect(screen.getByRole('dialog', {name: 'Create filter'})).toHaveFocus();
+});
+
+it('keeps focus on a field that focuses itself', () => {
+  render(<GlobalModal />, {wrapper});
+  act(() =>
+    openModal(({Body}) => (
+      <Body>
+        <input aria-label="Name" autoFocus />
+      </Body>
+    ))
+  );
+  expect(screen.getByRole('textbox', {name: 'Name'})).toHaveFocus();
+});
+
+it('does not warn about a missing title when the modal has one', () => {
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'development';
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    render(<GlobalModal />, {wrapper});
+    act(() =>
+      openModal(({Header, Title}) => (
+        <Header>
+          <Title>Titled</Title>
+        </Header>
+      ))
+    );
+    expect(warn).not.toHaveBeenCalled();
+  } finally {
+    process.env.NODE_ENV = originalNodeEnv;
+    warn.mockRestore();
+  }
+});
+
 it('leaves the dialog unlabelled when it has no title', () => {
   render(<GlobalModal />, {wrapper});
   act(() => openModal(({Body}) => <Body>No title</Body>));

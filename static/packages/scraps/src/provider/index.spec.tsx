@@ -24,7 +24,11 @@ function OverlayButtons() {
   const {openDrawer} = useDrawer();
   return (
     <Fragment>
-      <button onClick={() => openConfirmModal({message: 'Delete it?'})}>Confirm</button>
+      <button
+        onClick={() => openConfirmModal({header: 'Delete item', message: 'Delete it?'})}
+      >
+        Confirm
+      </button>
       <button onClick={() => toast.success('Saved')}>Toast</button>
       <button
         onClick={() =>
