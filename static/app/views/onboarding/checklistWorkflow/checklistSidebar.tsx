@@ -163,7 +163,7 @@ function FrameworkExplainer() {
       <FadeOut overflow="hidden">
         <Text wrap="nowrap">
           {t(
-            'Your backend, frontend, mobile app, desktop app, serverless functions, game, command line tool, browser extension'
+            'You can start with the backend, frontend, mobile, serverless, desktop, games, command line tools, browser extensions'
           )}
         </Text>
       </FadeOut>
@@ -172,7 +172,7 @@ function FrameworkExplainer() {
 }
 
 const FadeOut = styled(Container)`
-  mask-image: linear-gradient(to right, black 40%, transparent);
+  mask-image: linear-gradient(to right, black 60%, transparent);
 `;
 
 function getStageTitle(stage: ChecklistStageId): string {
