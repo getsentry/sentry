@@ -242,7 +242,8 @@ export function Control<Value extends SelectKey>({
     }
   };
 
-  const selectableOptionCount = useMemo(() => {
+  // Only Enter needs the count. Avoid scoring every option twice while typing.
+  function getSelectableOptionCount() {
     const {hidden: hiddenOptions} = getHiddenOptions(
       items,
       search,
@@ -265,7 +266,7 @@ export function Control<Value extends SelectKey>({
         count + (!hiddenOptions.has(item.key) && !disabledOptions.has(item.key) ? 1 : 0)
       );
     }, 0);
-  }, [items, search, searchFilter, isOptionDisabled]);
+  }
 
   const {keyboardProps: searchKeyboardProps} = useKeyboard({
     onKeyDown: e => {
@@ -299,7 +300,8 @@ export function Control<Value extends SelectKey>({
             ?.focus();
         };
 
-        if (selectableOptionCount > 0 && !loading) {
+        const selectableOptionCount = loading ? 0 : getSelectableOptionCount();
+        if (selectableOptionCount > 0) {
           if (selectableOptionCount === 1 && firstOption) {
             firstOption.click();
           } else {

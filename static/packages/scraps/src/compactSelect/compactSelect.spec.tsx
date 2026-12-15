@@ -1209,7 +1209,7 @@ describe('CompactSelect', () => {
       expect(screen.queryByRole('option', {name: 'Option One'})).not.toBeInTheDocument(); // score 1, hidden
     });
 
-    it('passes option and search string to searchMatcher', async () => {
+    it('scores each option once per search query', async () => {
       const searchMatcher = jest.fn().mockReturnValue({score: 1});
 
       render(
@@ -1229,6 +1229,9 @@ describe('CompactSelect', () => {
       await userEvent.click(screen.getByPlaceholderText('Search here…'));
       await userEvent.keyboard('test');
 
+      expect(
+        searchMatcher.mock.calls.filter(([, query]) => query === 'test')
+      ).toHaveLength(2);
       expect(searchMatcher).toHaveBeenCalledWith(
         expect.objectContaining({value: 'opt_one', label: 'Option One'}),
         'test'
