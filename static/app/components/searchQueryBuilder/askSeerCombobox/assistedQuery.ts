@@ -19,6 +19,8 @@ interface AssistedQueryFeed {
   }>;
 }
 
+// Poll the Harness V2 conversation and map its events and tool results
+// to the session format the Ask Seer search bar expects.
 export function harnessV2AssistedQueryPollingOptions<T extends QueryTokensProps>(
   orgSlug: string,
   conversationId: string
