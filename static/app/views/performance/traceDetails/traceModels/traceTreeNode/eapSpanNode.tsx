@@ -42,6 +42,7 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
   opsBreakdown: TraceTree.OpsBreakdown = [];
 
   private showInitialTransactionSummary: boolean;
+  private _cachedCollapsedTransactionChildren: BaseNode[] | undefined;
 
   constructor(
     parent: BaseNode | null,
@@ -264,7 +265,9 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
 
   get directVisibleChildren(): BaseNode[] {
     if (this.showInitialTransactionSummary && !this.expanded) {
-      return this.getCollapsedTransactionChildren();
+      // Row depth and connector lookups repeatedly request this subtree summary.
+      this._cachedCollapsedTransactionChildren ??= this.getCollapsedTransactionChildren();
+      return this._cachedCollapsedTransactionChildren;
     }
 
     return super.directVisibleChildren;
@@ -272,6 +275,11 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
 
   get canCollapse(): boolean {
     return this.expanded || this.hasDirectVisibleChildren();
+  }
+
+  invalidate() {
+    super.invalidate();
+    this._cachedCollapsedTransactionChildren = undefined;
   }
 
   private _reparentSSRUnderBrowserRequestSpan(node: BaseNode) {

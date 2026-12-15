@@ -111,8 +111,6 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
    */
   visibleParent: BaseNode | null | undefined;
 
-  private _connectorChildren: BaseNode[] | undefined;
-
   /**
    * The extra options for the node. Examples include the organization to check for enabled features.
    */
@@ -305,22 +303,17 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
     return visibleChildren;
   }
 
+  /**
+   * Called repeatedly in hot loops for tree traversal and row depth/connector lookups.
+   * Overrides should keep reads cheap: cache expensive computations and clear those
+   * caches in invalidate().
+   */
   get directVisibleChildren(): BaseNode[] {
     if (!this.expanded) {
       return [];
     }
 
     return this.children;
-  }
-
-  // A collapsed transaction walks its subtree to find the transactions it displays.
-  // Share that result across sibling rows, only for as long as their connectors are valid.
-  get connectorChildren(): BaseNode[] {
-    if (this.expanded) {
-      return this.directVisibleChildren;
-    }
-    this._connectorChildren ??= this.directVisibleChildren;
-    return this._connectorChildren;
   }
 
   get maxIssueSeverity(): Level {
@@ -431,7 +424,6 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
 
   invalidate() {
     this.connectors = undefined;
-    this._connectorChildren = undefined;
     this.depth = undefined;
     this.visibleParent = undefined;
   }

@@ -101,7 +101,7 @@ describe('TraceTree', () => {
       ]);
     });
 
-    it('computes a collapsed transaction summary only once while building the list', () => {
+    it('reuses a collapsed transaction summary while building the list', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([
           makeEAPSpan({
@@ -116,7 +116,7 @@ describe('TraceTree', () => {
         traceOptions
       );
       const parent = tree.root.findChild(node => node.id === 'parent')!;
-      const summary = jest.spyOn(parent, 'directVisibleChildren', 'get');
+      const summary = parent.directVisibleChildren;
 
       expect(tree.build().list.map(node => node.id)).toEqual([
         'root',
@@ -124,7 +124,7 @@ describe('TraceTree', () => {
         'first',
         'second',
       ]);
-      expect(summary).toHaveBeenCalledTimes(1);
+      expect(parent.directVisibleChildren).toBe(summary);
     });
 
     it('assembles tree from eap trace with only errors', () => {
@@ -427,15 +427,16 @@ describe('TraceTree', () => {
       assertEAPSpanNode(parent);
       assertEAPSpanNode(first);
       assertEAPSpanNode(last);
-      const summary = jest.spyOn(parent, 'directVisibleChildren', 'get');
+      const summary = parent.directVisibleChildren;
 
       expect(TraceTree.IsLastVisibleChild(first)).toBe(false);
       expect(TraceTree.IsLastVisibleChild(last)).toBe(true);
-      expect(summary).toHaveBeenCalledTimes(1);
+      expect(parent.directVisibleChildren).toBe(summary);
 
       // A clock drift correction can change the order of the summarized transactions.
       last.space[0] = first.space[0] - 1;
       tree.rebuild();
+      expect(parent.directVisibleChildren).not.toBe(summary);
       expect(TraceTree.IsLastVisibleChild(first)).toBe(true);
       expect(TraceTree.IsLastVisibleChild(last)).toBe(false);
     });
