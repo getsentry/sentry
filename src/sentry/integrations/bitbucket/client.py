@@ -3,8 +3,7 @@ from __future__ import annotations
 import base64
 import datetime
 import logging
-from collections.abc import Mapping, MutableMapping, Sequence
-from typing import Any, cast
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from requests import PreparedRequest
@@ -19,16 +18,13 @@ from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.integrations.source_code_management.repository import RepositoryClient
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.atlassian_connect import get_query_hash
-from sentry.models.organization import Organization
 from sentry.models.repository import Repository
 from sentry.scm.errors import to_api_error
 from sentry.scm.factory import new as make_scm
-from sentry.scm.factory import uses_scm_platform
-from sentry.shared_integrations.exceptions import ApiError, ApiPaginationTruncated
+from sentry.shared_integrations.exceptions import ApiError
 from sentry.shared_integrations.response import MappingApiResponse
 from sentry.utils import jwt
 from sentry.utils.hashlib import md5_text
-from sentry.utils.patch_set import FileChange, patch_to_file_changes
 
 logger = logging.getLogger(__name__)
 
@@ -43,15 +39,7 @@ class BitbucketAPIPath:
     username - username or UUID
     """
 
-    repository = "/2.0/repositories/{repo}"
-    repositories = "/2.0/repositories/{username}"
     workspace_hooks = "/2.0/workspaces/{workspace}/hooks"
-    repository_commits = "/2.0/repositories/{repo}/commits/{revision}"
-    repository_diff = "/2.0/repositories/{repo}/diff/{spec}"
-    repository_hook = "/2.0/repositories/{repo}/hooks/{uid}"
-    repository_hooks = "/2.0/repositories/{repo}/hooks"
-
-    source = "/2.0/repositories/{repo}/src/{sha}/{path}"
 
 
 class BitbucketApiClient(ApiClient, RepositoryClient):
@@ -107,173 +95,8 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
     def get_workspace_hooks(self, workspace: str) -> MappingApiResponse:
         return self.get_mapping(BitbucketAPIPath.workspace_hooks.format(workspace=workspace))
 
-    def get_repo(self, repo: str) -> MappingApiResponse:
-        response: MappingApiResponse = self.get_mapping(
-            BitbucketAPIPath.repository.format(repo=repo)
-        )
-        return response
-
-    def _get_all_from_paginated(
-        self,
-        path: str,
-        params: dict[str, Any] | None = None,
-        page_number_limit: int | None = None,
-        raise_on_page_limit: bool = False,
-    ) -> list[dict[str, Any]]:
-        """
-        Aggregate all pages from a Bitbucket Cloud paginated endpoint.
-
-        Bitbucket uses a ``next`` URL in the response body (not headers)
-        to link to the next page.
-        """
-        if page_number_limit is None or page_number_limit > self.page_number_limit:
-            page_number_limit = self.page_number_limit
-
-        if params is None:
-            params = {}
-        params.setdefault("pagelen", self.page_size)
-
-        output: list[dict[str, Any]] = []
-        resp = self.get_mapping(path, params=params)
-        output.extend(resp.get("values", []))
-
-        page_number = 1
-        while "next" in resp and page_number < page_number_limit:
-            resp = self.get_mapping(resp["next"])
-            output.extend(resp.get("values", []))
-            page_number += 1
-
-        if raise_on_page_limit and "next" in resp:
-            raise ApiPaginationTruncated(output)
-
-        return output
-
-    def get_repos(
-        self,
-        username: str,
-        page_number_limit: int | None = None,
-        raise_on_page_limit: bool = False,
-    ) -> list[dict[str, Any]]:
-        # Full repo objects make each page take seconds; these fields take well under one.
-        return self._get_all_from_paginated(
-            BitbucketAPIPath.repositories.format(username=username),
-            params={"fields": "next,values.uuid,values.full_name"},
-            page_number_limit=page_number_limit,
-            raise_on_page_limit=raise_on_page_limit,
-        )
-
-    def search_repositories(self, username: str, query: str) -> MappingApiResponse:
-        response: MappingApiResponse = self.get_mapping(
-            path=BitbucketAPIPath.repositories.format(username=username), params={"q": query}
-        )
-        return response
-
-    def create_hook(self, repo: str, data: Mapping[str, object]) -> MappingApiResponse:
-        response: MappingApiResponse = self.post_mapping(
-            path=BitbucketAPIPath.repository_hooks.format(repo=repo), data=data
-        )
-        return response
-
-    def get_hooks(self, repo: str) -> MappingApiResponse:
-        response: MappingApiResponse = self.get_mapping(
-            path=BitbucketAPIPath.repository_hooks.format(repo=repo)
-        )
-        return response
-
-    def delete_hook(self, repo: str, hook_id: str) -> dict[str, object]:
-        response: dict[str, object] = self.delete_mapping(
-            path=BitbucketAPIPath.repository_hook.format(repo=repo, uid=hook_id)
-        )
-        return response
-
-    def get_commit_filechanges(self, repo: str, sha: str) -> list[FileChange]:
-        resp = self.get(
-            BitbucketAPIPath.repository_diff.format(repo=repo, spec=sha), allow_text=True
-        )
-        return patch_to_file_changes(resp.text)
-
-    def zip_commit_data(
-        self, repo: str, commit_list: Sequence[MutableMapping[str, object]]
-    ) -> Sequence[MutableMapping[str, object]]:
-        for commit in commit_list:
-            sha = cast(str, commit["hash"])
-            commit.update({"patch_set": self.get_commit_filechanges(repo, sha)})
-        return commit_list
-
-    def get_last_commits(self, repo: str, end_sha: str) -> Sequence[Mapping[str, object]]:
-        # return api request that fetches last ~30 commits
-        # see https://developer.atlassian.com/bitbucket/api/2/reference/resource/repositories/%7Busername%7D/%7Brepo_slug%7D/commits/%7Brevision%7D
-        # using end_sha as parameter
-        data = self.get_mapping(
-            BitbucketAPIPath.repository_commits.format(repo=repo, revision=end_sha)
-        )
-        return self.zip_commit_data(repo, data["values"])
-
-    def compare_commits(
-        self, repo: str, start_sha: str, end_sha: str
-    ) -> Sequence[Mapping[str, object]]:
-        # where start_sha is oldest and end_sha is most recent
-        # see
-        # https://developer.atlassian.com/bitbucket/api/2/reference/resource/repositories/%7Busername%7D/%7Brepo_slug%7D/commits/%7Brevision%7D
-        commits: list[dict[str, Any]] = []
-        done = False
-
-        url = BitbucketAPIPath.repository_commits.format(repo=repo, revision=end_sha)
-
-        while not done and len(commits) < 90:
-            data = self.get_mapping(url)
-
-            for commit in data["values"]:
-                if commit["hash"] == start_sha:
-                    done = True
-                    break
-                commits.append(commit)
-
-            # move page forward
-            try:
-                url = data["next"]
-            except KeyError:
-                break
-
-        return self.zip_commit_data(repo, commits)
-
-    def check_file(self, repo: Repository, path: str, version: str | None) -> object | None:
-        if self._uses_scm_platform(repo):
-            return self._check_file_with_scm(repo, path, version)
-        return self.head_cached(
-            path=BitbucketAPIPath.source.format(
-                repo=repo.name,
-                sha=version,
-                path=path,
-            ),
-        )
-
-    def get_file(
-        self, repo: Repository, path: str, ref: str | None, codeowners: bool = False
-    ) -> str:
-        if self._uses_scm_platform(repo):
-            return self._get_file_with_scm(repo, path, ref)
-        response = self.get_cached(
-            path=BitbucketAPIPath.source.format(
-                repo=repo.name,
-                sha=ref,
-                path=path,
-            ),
-            allow_redirects=True,
-            raw_response=True,
-        )
-        return response.text
-
-    def _uses_scm_platform(self, repo: Repository) -> bool:
-        organization = Organization.objects.get_from_cache(id=repo.organization_id)
-        return uses_scm_platform(organization, self.integration_name)
-
-    def _scm_cache_key(self, repo: Repository, path: str, ref: str, kind: str) -> str:
-        # Every Bitbucket integration shares the cache prefix, so key by repository.
-        return f"{self.get_cache_prefix()}{kind}:{repo.id}:{md5_text(ref, path).hexdigest()}"
-
-    def _check_file_with_scm(self, repo: Repository, path: str, version: str | None) -> bool | None:
-        """True if the file exists, else None. Only hits are cached, as with head_cached."""
+    def check_file(self, repo: Repository, path: str, version: str | None) -> bool | None:
+        """True if the file exists, else None. Only hits are cached."""
         if version is None:
             return None
         cache_key = self._scm_cache_key(repo, path, version, "scm-file-exists")
@@ -290,7 +113,9 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
         self.set_cache(cache_key, True, self.cache_time)
         return True
 
-    def _get_file_with_scm(self, repo: Repository, path: str, ref: str | None) -> str:
+    def get_file(
+        self, repo: Repository, path: str, ref: str | None, codeowners: bool = False
+    ) -> str:
         if ref is None:
             raise ApiError("A file can't be read without a ref.", code=404)
         cache_key = self._scm_cache_key(repo, path, ref, "scm-file-content")
@@ -305,3 +130,7 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
         text = base64.b64decode(content).decode("utf-8", errors="replace")
         self.set_cache(cache_key, text, self.cache_time)
         return text
+
+    def _scm_cache_key(self, repo: Repository, path: str, ref: str, kind: str) -> str:
+        # Every Bitbucket integration shares the cache prefix, so key by repository.
+        return f"{self.get_cache_prefix()}{kind}:{repo.id}:{md5_text(ref, path).hexdigest()}"
