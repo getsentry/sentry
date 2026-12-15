@@ -94,10 +94,12 @@ export function CustomerSeatUsage({
     <Stack gap="xl">
       <BarChart
         stacked
+        isGroupedByDate
+        utc
         animation={false}
         series={series}
         grid={{left: 0, right: 0}}
-        utc
+        yAxis={{minInterval: 1}}
       />
       <Flex gap="3xl" wrap="wrap">
         {seatUsage.groups.map(group => (
