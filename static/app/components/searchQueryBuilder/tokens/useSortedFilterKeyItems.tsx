@@ -33,6 +33,7 @@ type FilterKeySearchItem = {
 };
 
 const EMPTY_FILTER_KEYS: TagCollection = {};
+const MAX_FILTER_VALUE_SUGGESTIONS = 3;
 
 const FUZZY_SEARCH_OPTIONS: IFuseOptions<FilterKeySearchItem> = {
   keys: [
@@ -113,9 +114,7 @@ function getFilterSearchValues(
   }, []);
 }
 
-// Returns a section of suggested filter values.
-// This will suggest a maximum of 3 options and will display them
-// at the top only if the score is better than any of the keys.
+// Show suggested filter values first only when the top match is a value.
 function getValueSuggestionsFromSearchResult(
   results: Array<FuseResult<FilterKeySearchItem>>
 ) {
@@ -125,7 +124,7 @@ function getValueSuggestionsFromSearchResult(
     .sort((a, b) =>
       a.item.item.key === FieldKey.HAS && b.item.item.key !== FieldKey.HAS ? 1 : -1
     )
-    .slice(0, 3)
+    .slice(0, MAX_FILTER_VALUE_SUGGESTIONS)
     .map(result => createFilterValueItem(result.item.item.key, result.item.value ?? ''));
 
   const suggestedFiltersSection: KeySectionItem = {
