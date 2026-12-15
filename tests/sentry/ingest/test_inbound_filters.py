@@ -998,7 +998,9 @@ def test_custom_inbound_filter_condition_translation(
         default_project, data_type=data_type, conditions=conditions
     )
 
-    [generic_filter] = get_custom_inbound_filter_generic_filters(default_project)
+    [generic_filter] = get_custom_inbound_filter_generic_filters(
+        default_project, limit_to_data_type=True
+    )
     assert generic_filter == {
         "id": f"custom-inbound-filter:{custom_filter.id}",
         "isEnabled": True,
@@ -1013,16 +1015,27 @@ RELAY_DATA_TYPES = {
         "default",
         "csp",
         "feedback",
-        "transaction",
         "event",
         "session",
-        "profile",
-        "span",
     ],
     "log": ["log"],
     "metric": ["trace_metric"],
     "replay": ["replay"],
     "span": ["span"],
+    "all": [
+        "error",
+        "default",
+        "csp",
+        "feedback",
+        "event",
+        "transaction",
+        "replay",
+        "session",
+        "profile",
+        "span",
+        "log",
+        "trace_metric",
+    ],
 }
 
 
@@ -1031,17 +1044,17 @@ def limited_to_data_type(
 ) -> dict[str, object]:
     """
     ``condition``, the translation of ``conditions``, as a filter of ``data_type`` sends it:
-    behind the item types of the data type. A filter on all data types has no such limit,
-    and neither has a filter of IP address conditions alone.
+    behind the item types of the data type.
     """
-    relay_data_types = RELAY_DATA_TYPES.get(data_type)
-    if relay_data_types is None or all(c["type"] == "ip_address" for c in conditions):
-        return condition
-
-    data_type_condition = {"op": "eq", "name": "$datatype", "value": relay_data_types}
+    data_type_condition = {"op": "eq", "name": "$datatype", "value": RELAY_DATA_TYPES[data_type]}
     inner = condition["inner"] if len(conditions) > 1 else [condition]
     assert isinstance(inner, list)
     return {"op": "and", "inner": [data_type_condition, *inner]}
+
+
+def test_catch_all_item_types_cover_every_data_type() -> None:
+    for data_type, relay_data_types in RELAY_DATA_TYPES.items():
+        assert set(relay_data_types) <= set(RELAY_DATA_TYPES["all"]), data_type
 
 
 def test_catch_all_condition_types_are_stable() -> None:
@@ -1101,7 +1114,9 @@ def test_negated_condition_drops_only_items_of_its_data_type(
         data_type=data_type,
         conditions=[{"type": "release", "operator": operator, "value": ["1.0.0"]}],
     )
-    [generic_filter] = get_custom_inbound_filter_generic_filters(default_project)
+    [generic_filter] = get_custom_inbound_filter_generic_filters(
+        default_project, limit_to_data_type=True
+    )
     condition = generic_filter["condition"]
     assert condition is not None
 
@@ -1121,6 +1136,27 @@ def test_negated_condition_drops_only_items_of_its_data_type(
     assert not relay_matches(condition, item(data_type, "1.0.0"))
     for item_type in RELEASE_FIELD_BY_DATA_TYPE:
         assert not relay_matches(condition, item(item_type, None))
+
+
+@django_db_all
+def test_custom_inbound_filter_has_no_data_type_limit_without_the_guard(
+    default_project: Project, factories: Factories
+) -> None:
+    factories.create_project_custom_inbound_filter(
+        default_project,
+        data_type="error",
+        conditions=[{"type": "release", "operator": "equals", "value": ["1.2.3"]}],
+    )
+
+    [generic_filter] = get_custom_inbound_filter_generic_filters(
+        default_project, limit_to_data_type=False
+    )
+
+    assert generic_filter["condition"] == {
+        "op": "glob",
+        "name": "event.release",
+        "value": ["1.2.3"],
+    }
 
 
 @django_db_all
@@ -1148,7 +1184,9 @@ def test_custom_inbound_filter_row_becomes_relay_config(
 
     generic_filters = get_generic_filters(
         default_project,
-        InboundFilterFeatures(custom_inbound_filters=True, custom_inbound_filters_v2=True),
+        InboundFilterFeatures(
+            custom_inbound_filters=True, custom_inbound_filters_v2=True, data_type_guard=True
+        ),
     )
 
     assert generic_filters == {
@@ -1168,11 +1206,8 @@ def test_custom_inbound_filter_row_becomes_relay_config(
                                 "default",
                                 "csp",
                                 "feedback",
-                                "transaction",
                                 "event",
                                 "session",
-                                "profile",
-                                "span",
                             ],
                         },
                         {
@@ -1230,7 +1265,7 @@ def test_custom_inbound_filter_skips_inactive_filters(
         conditions=[{"type": "release", "value": ["1.*"]}],
     )
 
-    assert get_custom_inbound_filter_generic_filters(default_project) == []
+    assert get_custom_inbound_filter_generic_filters(default_project, limit_to_data_type=True) == []
 
 
 @django_db_all
@@ -1309,7 +1344,9 @@ def test_custom_inbound_filter_skips_untranslatable_filters(
         conditions=[{"type": "release", "value": ["1.*"]}],
     )
 
-    [generic_filter] = get_custom_inbound_filter_generic_filters(default_project)
+    [generic_filter] = get_custom_inbound_filter_generic_filters(
+        default_project, limit_to_data_type=True
+    )
     assert generic_filter["id"] == f"custom-inbound-filter:{valid_filter.id}"
 
 
@@ -1325,7 +1362,9 @@ def test_custom_inbound_filters_are_ordered_by_id(
         for version in (1, 2, 3)
     ]
 
-    generic_filters = get_custom_inbound_filter_generic_filters(default_project)
+    generic_filters = get_custom_inbound_filter_generic_filters(
+        default_project, limit_to_data_type=True
+    )
     assert [generic_filter["id"] for generic_filter in generic_filters] == [
         f"custom-inbound-filter:{custom_filter.id}" for custom_filter in created
     ]
@@ -1352,7 +1391,9 @@ def test_custom_inbound_filters_stop_at_the_project_cap(
         for version in (1, 2, 3)
     ]
 
-    generic_filters = get_custom_inbound_filter_generic_filters(default_project)
+    generic_filters = get_custom_inbound_filter_generic_filters(
+        default_project, limit_to_data_type=True
+    )
     assert [generic_filter["id"] for generic_filter in generic_filters] == [
         f"custom-inbound-filter:{custom_filter.id}" for custom_filter in created[:2]
     ]
