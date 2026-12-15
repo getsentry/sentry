@@ -430,7 +430,7 @@ def get_investigation_query_summary(notebook: Notebook) -> str | None:
 
 def get_investigation_trigger(notebook: Notebook) -> str | None:
     return (
-        "\n".join(
+        "\n\n".join(
             value
             for value in (
                 get_investigation_query_summary(notebook),
@@ -586,6 +586,8 @@ def build_investigation_details(
                 value=next_step.rationale if next_step else None,
             ),
             *hypothesis_fields,
+            # The trigger chart omits a label to look as though it's part of the markdown section.
+            # If re-ordering work object fields, keep these beside one another
             markdown_field(
                 key="trigger", label="Trigger", value=get_investigation_trigger(notebook)
             ),

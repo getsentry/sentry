@@ -721,7 +721,7 @@ class BuildInvestigationDetailsTest(TestCase):
         assert get_investigation_query_summary(self.notebook) == "Unresolved errors."
         assert custom["trigger"]["label"] == "Trigger"
         assert custom["trigger"]["format"] == "markdown"
-        assert custom["trigger"]["value"].startswith("Unresolved errors.\n`count() > 100`")
+        assert custom["trigger"]["value"].startswith("Unresolved errors.\n\n`count() > 100`")
         assert get_investigation_trigger(self.notebook) == custom["trigger"]["value"]
         assert payload["display_order"] == [
             "description",
