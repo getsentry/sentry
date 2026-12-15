@@ -257,13 +257,10 @@ describe('InviteMissingMembersModal', () => {
     const rowFor = (email: string) =>
       screen.getByRole('row', {name: name => name.includes(email)});
 
-    expect(
-      within(rowFor('hello@sentry.io')).getByText('User already invited')
-    ).toBeInTheDocument();
-    expect(within(rowFor('abcd@sentry.io')).getByText('Invite sent')).toBeInTheDocument();
-    expect(
-      within(rowFor('abcd@sentry.io')).queryByText('User already invited')
-    ).not.toBeInTheDocument();
+    expect(within(rowFor('abcd@sentry.io')).getByText('Sent')).toBeInTheDocument();
+
+    await userEvent.hover(within(rowFor('hello@sentry.io')).getByText('Not sent'));
+    expect(await screen.findByText('User already invited')).toBeInTheDocument();
   });
 
   it('clears teams when switching to a role that cannot join teams', async () => {
@@ -344,7 +341,9 @@ describe('InviteMissingMembersModal', () => {
     resolve();
 
     expect(await screen.findByText('5 invites')).toBeInTheDocument();
-    expect(screen.getAllByText('Invite sent')).toHaveLength(5);
+    for (const row of screen.getAllByRole('row').slice(1)) {
+      expect(within(row).getByText('Sent')).toBeInTheDocument();
+    }
     expect(screen.queryByText('Sending\u2026')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Send Invites')).toBeEnabled();
   });

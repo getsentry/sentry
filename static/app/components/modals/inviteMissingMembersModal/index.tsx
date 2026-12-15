@@ -1,16 +1,16 @@
 import {Fragment, useMemo} from 'react';
 import {css} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
+import {IconClose} from '@sentry/icons/close';
 import {IconCommit} from '@sentry/icons/commit';
 import {IconGithub} from '@sentry/icons/github';
-import {IconWarning} from '@sentry/icons/warning';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {defaultFormOptions, useScrapsForm, useStore} from '@sentry/scraps/form';
-import {InfoTip} from '@sentry/scraps/info';
+import {InfoText, InfoTip} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
@@ -36,6 +36,7 @@ const INVITE_COLUMNS: TableColumnConfig[] = [
   {key: 'recentCommits', width: 'max-content'},
   {key: 'role', width: '1fr'},
   {key: 'team', width: '1fr'},
+  {key: 'status', width: '110px'},
 ];
 
 const inviteSchema = z.object({
@@ -72,10 +73,10 @@ interface InviteRowStatusProps {
 function InviteRowStatus({pending, status}: InviteRowStatusProps) {
   if (status?.sent) {
     return (
-      <Flex gap="xs" align="baseline">
+      <Flex gap="xs" align="center">
         <IconCheckmark size="xs" variant="success" />
         <Text size="sm" variant="success">
-          {t('Invite sent')}
+          {t('Sent')}
         </Text>
       </Flex>
     );
@@ -83,18 +84,18 @@ function InviteRowStatus({pending, status}: InviteRowStatusProps) {
 
   if (status?.error) {
     return (
-      <Flex gap="xs" align="baseline">
-        <IconWarning size="xs" variant="danger" />
-        <Text size="sm" variant="danger">
-          {status.error}
-        </Text>
+      <Flex gap="xs" align="center">
+        <IconClose size="xs" variant="danger" />
+        <InfoText title={status.error} size="sm" variant="danger">
+          {t('Not sent')}
+        </InfoText>
       </Flex>
     );
   }
 
   if (pending) {
     return (
-      <Flex gap="xs" align="baseline">
+      <Flex gap="xs" align="center">
         <LoadingIndicator size={12} style={{margin: 0}} />
         <Text size="sm" variant="muted">
           {t('Sending\u2026')}
@@ -293,6 +294,7 @@ export function InviteMissingMembersModal({
               </Table.HeaderCell>
               <Table.HeaderCell>{t('Role')}</Table.HeaderCell>
               <Table.HeaderCell>{t('Team')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
             </Table.HeaderRow>
           </Table.Head>
           <Table.Body>
@@ -327,10 +329,6 @@ export function InviteMissingMembersModal({
                         {member.email}
                       </Text>
                     </Container>
-                    <InviteRowStatus
-                      pending={sendingInvites && selectedEmails.includes(member.email)}
-                      status={inviteStatus[member.email]}
-                    />
                   </Table.RowCell>
                   <Table.RowCell gap="sm">
                     <IconCommit size="sm" />
@@ -394,6 +392,12 @@ export function InviteMissingMembersModal({
                       )}
                     </form.AppField>
                   </Table.RowCell>
+                  <Table.RowCell>
+                    <InviteRowStatus
+                      pending={sendingInvites && selectedEmails.includes(member.email)}
+                      status={inviteStatus[member.email]}
+                    />
+                  </Table.RowCell>
                 </Table.Row>
               );
             })}
@@ -448,5 +452,5 @@ export function InviteMissingMembersModal({
 
 export const modalCss = css`
   width: 80%;
-  max-width: 870px;
+  max-width: 960px;
 `;
