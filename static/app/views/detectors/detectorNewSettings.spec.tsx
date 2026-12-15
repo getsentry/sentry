@@ -26,6 +26,10 @@ import {getDatasetConfig} from './datasetConfig/getDatasetConfig';
 import {DetectorDataset} from './datasetConfig/types';
 import DetectorNewSettings from './detectorNewSettings';
 
+// The global synchronous debounce mock writes the URL draft on every field
+// change, and each write re-renders the whole page.
+jest.unmock('@tanstack/react-pacer');
+
 describe('DetectorEdit', () => {
   const organization = OrganizationFixture({features: ['visibility-explore-view']});
   const organizationWithMonitorDuplication = OrganizationFixture({
