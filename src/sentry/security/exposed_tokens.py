@@ -454,7 +454,15 @@ def _revoke_app_refresh_token(
     else:
         assert api_token.hashed_refresh_token is not None
         token_hash = api_token.hashed_refresh_token
-    if token_hash not in recorded:
+    # An integration refresh token survives its revocation, so a rerun with the
+    # same reference finds it again after it's recorded.
+    already_recorded = (
+        integration
+        and ExposedTokenRevocation.objects.filter(
+            reference=reference, token_hash=token_hash
+        ).exists()
+    )
+    if token_hash not in recorded and not already_recorded:
         recorded.add(token_hash)
         _record_app_token(
             api_token,

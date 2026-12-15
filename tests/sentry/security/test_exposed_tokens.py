@@ -633,6 +633,19 @@ class RevokeExposedAppTokensTest(TestCase):
         )
         assert record.token_hash == hash_token(token.refresh_token)
 
+    def test_rerun_finds_the_recorded_integration_refresh_token(self) -> None:
+        install = self.create_public_installation()
+        token = install.api_token
+        assert token is not None and token.refresh_token is not None
+        self.revoke(token.refresh_token)
+
+        results = self.revoke(token.refresh_token)
+
+        assert [(r.outcome, r.token_kind) for r in results] == [
+            (Outcome.ALREADY_INACTIVE, ExposedTokenKind.PUBLIC_INTEGRATION)
+        ]
+        assert ExposedTokenRevocation.objects.count() == 1
+
     def test_dry_run_changes_nothing(self) -> None:
         _, internal = self.create_internal_token()
         _, scim = self.create_internal_token(provider="okta_scim")
