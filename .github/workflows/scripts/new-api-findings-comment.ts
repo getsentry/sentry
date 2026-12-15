@@ -590,7 +590,13 @@ function commentBody(
     );
   }
   if (exceptionNotes.length > 0) {
-    blocks.push(collapsed('How to mark one intentional', exceptionNotes.join('\n\n')));
+    // a rule between the findings and how to opt out of them, so they don't read as one
+    // more tool's section. The blank lines around it keep it from turning the line above
+    // into a heading
+    blocks.push(
+      '---',
+      collapsed('How to mark one intentional', exceptionNotes.join('\n\n'))
+    );
   }
   const marker = stateMarker === null ? '' : `\n${stateMarker}`;
   // a blank line between sections, so each one's status line renders as its own paragraph
