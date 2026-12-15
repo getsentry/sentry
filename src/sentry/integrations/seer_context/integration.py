@@ -5,18 +5,19 @@ A provider subclasses these classes and sets `app`, its `SeerContextOAuthApp` fr
 has no provider-specific logic.
 
 - `SeerContextOAuthApiStep` is the only pipeline step. It sends the user to the provider
-  with PKCE, then exchanges the code and identifies the single authorized provider
-  organization in the same request, before any integration is created.
+  with PKCE, then exchanges the code and identifies the authorized provider organizations
+  in the same request, before any integration is created. A grant covers one organization
+  unless the app sets `allows_multiple_organizations`.
 - `SeerContextIntegrationProvider.build_integration` creates or reuses one integration per
-  provider organization. Sentry organizations that authorize the same provider
-  organization share the grant. Switching a Sentry organization to a different provider
-  organization requires removing the current connection first.
+  set of provider organizations. Sentry organizations that authorize the same set share
+  the grant. Switching a Sentry organization to a different set requires removing the
+  current connection first.
 - `SeerContextIntegration` has no user-editable config. When no other Sentry organization
   still uses the grant, uninstall clears the local tokens and revokes the grant at the
   provider. It clears the tokens even when revocation fails or a token refresh holds the
   lock, in which case the provider isn't called.
 - `SeerContextOrgMonitoringProvider` gives Seer an encrypted bearer token for the
-  provider's API. It does this only while the integration is active and the
+  provider's API, and the organization names the grant covers when the app limits them. It does this only while the integration is active and the
   `organizations:integrations-<app.key>` flag is enabled.
 
 `key`, `provider_key`, the redirect path and the pipeline state keys all derive from
@@ -49,7 +50,11 @@ from sentry.integrations.base import (
 )
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.pipeline import IntegrationPipeline
-from sentry.integrations.seer_context.oauth import SeerContextClient, SeerContextOAuthApp
+from sentry.integrations.seer_context.oauth import (
+    SeerContextClient,
+    SeerContextOAuthApp,
+    SeerContextOrganization,
+)
 from sentry.integrations.services.integration import integration_service
 from sentry.models.organization import Organization
 from sentry.pipeline.types import PipelineStepResult
@@ -65,6 +70,24 @@ logger = logging.getLogger(__name__)
 
 def redirect_path(app: SeerContextOAuthApp) -> str:
     return f"/extensions/{app.key}/setup/"
+
+
+def external_id(organizations: list[SeerContextOrganization]) -> str:
+    """One provider organization keeps its own id, so existing integrations keep matching.
+
+    Several are hashed: the ids are opaque and their list can exceed the column's length.
+    """
+    ids = sorted(organization["external_id"] for organization in organizations)
+    if len(ids) == 1:
+        return ids[0]
+    return f"orgs-{hashlib.sha256(','.join(ids).encode()).hexdigest()[:32]}"
+
+
+def display_name(app: SeerContextOAuthApp, organizations: list[SeerContextOrganization]) -> str:
+    names = ", ".join(sorted(organization["name"] for organization in organizations))
+    if len(organizations) > 1 and len(names) > 100:
+        names = f"{len(organizations)} organizations"
+    return f"{app.name} ({names})"
 
 
 class SeerContextOAuthApiStep:
@@ -119,11 +142,11 @@ class SeerContextOAuthApiStep:
             token = self.app.exchange_authorization_code(
                 validated_data["code"], absolute_uri(redirect_path(self.app)), verifier
             )
-            organization = self.app.fetch_organization(token.access_token.get_secret_value())
+            organizations = self.app.fetch_organizations(token.access_token.get_secret_value())
         except IntegrationConfigurationError as error:
             return PipelineStepResult.error(str(error))
         pipeline.bind_state(
-            "oauth_data", {"token": token.as_metadata(), "organization": organization}
+            "oauth_data", {"token": token.as_metadata(), "organizations": organizations}
         )
         return PipelineStepResult.advance()
 
@@ -200,12 +223,16 @@ class SeerContextIntegrationProvider(IntegrationProvider):
         if not data:
             raise IntegrationConfigurationError(f"Missing {self.app.name} authorization data.")
         assert self.pipeline.organization is not None
-        organization = data["organization"]
+        # State bound before a grant could cover several organizations has one.
+        organizations: list[SeerContextOrganization] = data.get("organizations") or [
+            data["organization"]
+        ]
+        integration_external_id = external_id(organizations)
         if (
             OrganizationIntegration.objects.filter(
                 organization_id=self.pipeline.organization.id, integration__provider=self.key
             )
-            .exclude(integration__external_id=organization["external_id"])
+            .exclude(integration__external_id=integration_external_id)
             .exists()
         ):
             raise IntegrationConfigurationError(
@@ -213,9 +240,9 @@ class SeerContextIntegrationProvider(IntegrationProvider):
                 "different organization."
             )
         return {
-            "external_id": organization["external_id"],
-            "name": f"{self.app.name} ({organization['name']})",
-            "metadata": {**self.app.organization_metadata(organization), **data["token"]},
+            "external_id": integration_external_id,
+            "name": display_name(self.app, organizations),
+            "metadata": {**self.app.organization_metadata(organizations), **data["token"]},
         }
 
 
@@ -261,5 +288,6 @@ class SeerContextOrgMonitoringProvider(OAuthGrantOrgMonitoringProvider):
                 encrypted_auth_headers={"Authorization": encrypted_header},
                 integration_id=integration.id,
                 auth_method="oauth",
+                provider_organizations=self.app.granted_organization_names(integration.metadata),
             )
         ]

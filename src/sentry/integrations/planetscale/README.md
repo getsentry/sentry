@@ -3,8 +3,12 @@
 An organization-level integration that shares one PlanetScale OAuth grant with Seer.
 
 PlanetScale grants belong to a user, not to a PlanetScale organization. The connection
-stops working if that user's access is revoked; reconnect with another user. A grant that
-spans several PlanetScale organizations is rejected.
+stops working if that user's access is revoked; reconnect with another user.
+
+A grant can cover several PlanetScale organizations. `GET /organizations` lists every
+organization the user belongs to, including ones not selected on the consent screen, so
+Sentry keeps only those whose databases the token can list. Seer receives their names and
+queries only those organizations.
 
 ## OAuth App Configuration
 
@@ -12,12 +16,12 @@ Create an OAuth application under **Settings > OAuth applications** in a Sentry-
 PlanetScale organization. The callback is `https://<sentry-host>/extensions/planetscale/setup/`
 and must use HTTPS. Grant exactly these scopes; any other scope fails the connection:
 
-| Level        | Scope                | Purpose                              |
-| ------------ | -------------------- | ------------------------------------ |
-| User         | `read_organizations` | Identify the authorized organization |
-| Organization | `read_databases`     | Discover databases                   |
-| Organization | `read_branches`      | Read branches and their metrics      |
-| Organization | `read_insights`      | Read query insights                  |
+| Level        | Scope                | Purpose                         |
+| ------------ | -------------------- | ------------------------------- |
+| User         | `read_organizations` | List the user's organizations   |
+| Organization | `read_databases`     | Discover databases              |
+| Organization | `read_branches`      | Read branches and their metrics |
+| Organization | `read_insights`      | Read query insights             |
 
 Set `PLANETSCALE_FOR_SEER_CLIENT_ID` and `PLANETSCALE_FOR_SEER_CLIENT_SECRET` in Sentry's
 server configuration, and enable `organizations:integrations-planetscale` and

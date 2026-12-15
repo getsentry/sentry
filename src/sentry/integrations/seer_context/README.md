@@ -4,7 +4,7 @@ Shared code for organization-level integrations that give Seer read-only access 
 provider organization through one OAuth grant, such as Supabase. A Sentry organization
 connects through OAuth with PKCE. Sentry stores and rotates the grant's tokens, and hands
 Seer a header-auth connection to the provider's API. The grant is not tied to a Sentry
-user, and Sentry organizations that authorize the same provider organization share it.
+user, and Sentry organizations that authorize the same provider organizations share it.
 
 - `oauth.py`: `SeerContextOAuthApp` describes a provider's OAuth app. `SeerContextClient`
   refreshes and revokes its tokens.
@@ -21,6 +21,9 @@ an integration.
    - `token_success_statuses` and `revoke_success_statuses`, which are `{200}`.
    - `max_token_lifetime`, which is 30 days.
    - `multiple_organizations_error`, which is `response_error`.
+   - `allows_multiple_organizations`, which is `False`. When it is `True`, override
+     `granted_organizations` if `organizations_url` lists organizations the grant doesn't
+     cover, and `granted_organization_names` so Seer queries only those.
 2. Subclass `SeerContextIntegration`, `SeerContextIntegrationProvider` and
    `SeerContextOrgMonitoringProvider`. Each sets `app`; `key` and `provider_key` are taken
    from `app.key`. See `supabase/integration.py`.
@@ -37,7 +40,7 @@ an integration.
    `sentry/integrations/services/integration/impl.py`. Without it, `get_access_token` returns
    `None` and Seer gets no connection or refresh.
 7. Add a `ProviderSpec` to `tests/sentry/integrations/seer_context/test_base.py` and append it
-   to `SPECS`, which parametrizes `TestTokenRequests` and `TestFetchOrganization`. Add a
+   to `SPECS`, which parametrizes `TestTokenRequests` and `TestFetchOrganizations`. Add a
    concrete subclass of each case class there (`TokenRefreshCases`, `ProviderCases`,
    `PipelineCases`, `MonitoringConnectionCases`). The shared cases skip a provider missing
    from either, so `test_provider_coverage.py` fails unless every registered Seer Context

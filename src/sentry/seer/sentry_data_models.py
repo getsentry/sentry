@@ -853,6 +853,9 @@ class HeaderAuthConnectionData(BaseModel):
     # Whether Seer asks Sentry to renew these headers when the provider rejects them. Org
     # connections take it from `OrgMonitoringProvider.supports_refresh`.
     refreshable: bool = False
+    # The provider organizations the credential covers, when the provider's own listings
+    # include others. None means no limit.
+    provider_organizations: list[str] | None = None
 
     def __getitem__(self, key: str) -> Any:
         return self.dict()[key]
