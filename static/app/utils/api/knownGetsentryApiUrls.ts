@@ -49,7 +49,6 @@ export type KnownGetsentryApiUrls =
   | '/customers/$organizationIdOrSlug/billing-seats/current/'
   | '/customers/$organizationIdOrSlug/charges/'
   | '/customers/$organizationIdOrSlug/delete-billing-metric-history/'
-  | '/customers/$organizationIdOrSlug/billing-periods/'
   | '/customers/$organizationIdOrSlug/history/'
   | '/customers/$organizationIdOrSlug/history/current/'
   | '/customers/$organizationIdOrSlug/invoices/'

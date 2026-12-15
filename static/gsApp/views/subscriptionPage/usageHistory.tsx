@@ -45,7 +45,6 @@ import {
   formatUsageWithUnits,
   getSoftCapType,
 } from 'getsentry/utils/billing';
-import {billingPeriodAsHistory, type BillingPeriod} from 'getsentry/utils/billingPeriod';
 import {getPlanCategoryName, sortCategories} from 'getsentry/utils/dataCategory';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 import {ContactBillingMembers} from 'getsentry/views/contactBillingMembers';
@@ -90,34 +89,14 @@ export default function UsageHistory() {
   const subscription = useSubscription();
   const [cursor] = useQueryState('cursor');
 
-  const options = {
-    path: {organizationIdOrSlug: organization.slug},
-    query: {cursor: cursor ?? undefined},
-    staleTime: 0,
-  };
-  // Legacy invoicing stops at the period an org migrated in, so a migrated org
-  // lists what billed each period instead.
-  const migrated = !!subscription?.hasMigratedToBillingPlatform;
-  const history = useQuery({
-    ...apiOptions.as<BillingHistory[]>()(
-      '/customers/$organizationIdOrSlug/history/',
-      options
-    ),
+  const {data, isPending, isError, refetch} = useQuery({
+    ...apiOptions.as<BillingHistory[]>()('/customers/$organizationIdOrSlug/history/', {
+      path: {organizationIdOrSlug: organization.slug},
+      query: {cursor: cursor ?? undefined},
+      staleTime: 0,
+    }),
     select: selectJsonWithHeaders,
-    enabled: !!subscription && !migrated,
   });
-  const periods = useQuery({
-    ...apiOptions.as<BillingPeriod[]>()(
-      '/customers/$organizationIdOrSlug/billing-periods/',
-      options
-    ),
-    select: response => {
-      const {json, headers} = selectJsonWithHeaders(response);
-      return {json: json.map(billingPeriodAsHistory), headers};
-    },
-    enabled: migrated,
-  });
-  const {data, isPending, isError, refetch} = migrated ? periods : history;
 
   const usageListPageLinks = data?.headers.Link;
   const hasBillingPerms = organization.access?.includes('org:billing');
@@ -343,12 +322,10 @@ function UsageHistoryRow({history}: RowProps) {
                       })}
                     </td>
                     <td>
-                      {metricHistory.reservedUnknown
-                        ? '\u2014'
-                        : formatReservedWithUnits(
-                            metricHistory.reserved,
-                            metricHistory.category
-                          )}
+                      {formatReservedWithUnits(
+                        metricHistory.reserved,
+                        metricHistory.category
+                      )}
                     </td>
                     {hasGifts && (
                       <td>
@@ -360,8 +337,7 @@ function UsageHistoryRow({history}: RowProps) {
                       </td>
                     )}
                     <td>
-                      {metricHistory.reserved === RESERVED_BUDGET_QUOTA ||
-                      metricHistory.reservedUnknown
+                      {metricHistory.reserved === RESERVED_BUDGET_QUOTA
                         ? 'N/A'
                         : usagePercentage(
                             convertUsageToReservedUnit(

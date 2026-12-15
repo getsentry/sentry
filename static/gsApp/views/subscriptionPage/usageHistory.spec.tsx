@@ -56,62 +56,6 @@ describe('Subscription > UsageHistory', () => {
     expect(await screen.findByTestId('history-expand')).toBeInTheDocument();
   });
 
-  it("lists a migrated org's billing periods", async () => {
-    const history = MockApiClient.addMockResponse({
-      url: `/customers/${organization.slug}/history/`,
-      body: [],
-    });
-    MockApiClient.addMockResponse({
-      url: `/customers/${organization.slug}/billing-periods/`,
-      body: [
-        {
-          id: 'contract-7',
-          isCurrent: true,
-          receipt: null,
-          links: {csv: 'csv', csvPerProject: 'csv/per-project/'},
-          periodStart: '2026-07-19',
-          periodEnd: '2026-08-18',
-          planName: 'Business',
-          onDemandSpend: 0,
-          onDemandMaxSpend: 0,
-          categories: [
-            {
-              category: 'errors',
-              label: 'Errors',
-              usage: 12_000,
-              reserved: 50_000,
-              gifted: 0,
-              onDemandSpend: 0,
-            },
-            // A reservation the API doesn't know: shown as unknown, not as zero.
-            {
-              category: 'replays',
-              label: 'Replays',
-              usage: 9,
-              reserved: null,
-              gifted: 0,
-              onDemandSpend: 0,
-            },
-          ],
-        },
-      ],
-    });
-    SubscriptionStore.set(
-      organization.slug,
-      SubscriptionFixture({organization, hasMigratedToBillingPlatform: true})
-    );
-
-    render(<UsageHistory />, {organization});
-
-    expect(await screen.findByText('Business Plan')).toBeInTheDocument();
-    expect(screen.getByText('Current')).toBeInTheDocument();
-    const errors = screen.getByRole('row', {name: /Errors/});
-    expect(errors).toHaveTextContent(/12,000\s*50,000\s*24%/);
-    const replays = screen.getByRole('row', {name: /replays/i});
-    expect(replays).toHaveTextContent(/9\s*\u2014\s*N\/A/);
-    expect(history).not.toHaveBeenCalled();
-  });
-
   it('shows an error for non-billing roles', async () => {
     MockApiClient.addMockResponse({
       url: `/customers/${organization.slug}/history/`,
