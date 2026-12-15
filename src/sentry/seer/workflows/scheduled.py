@@ -1,7 +1,7 @@
 """
 The scheduled automation: its trigger and action, and the sentry.cadence task that runs it.
 
-Each scheduled time creates one run. Its execution starts an
+Each firing records one run per scheduled time. The run's single execution starts an
 investigation workflow and completes when that workflow finishes. No run history is created
 while the execution flag is off.
 """
@@ -290,17 +290,23 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         return ScheduledRunOutcome("accepted", run=admitted.lifecycle.get_run())
 
     def dispatch(self, config: LockedConfig, run: SeerWorkflowRunLifecycle) -> None:
+        """Start the configured investigation workflow and leave the execution running.
+
+        The workflow run's terminal checkpoint completes the execution, and
+        a periodic expiry task fails it if that never arrives.
+        """
         # The workflow registry imports ScheduleDefinition.
         from sentry.seer.workflows.workflow import SeerWorkflow
 
         settings = SeerWorkflow.action_settings_bulk([config]).get(config.id)
         (execution,) = run.create_executions([SeerWorkflowExecutionExtras()])
         execution = run.start_execution(execution.id)
+        request_id = uuid4()
         match settings or None:
             case {"prompt": str(prompt)}:
-                start = partial(_start_prompt, run, execution, uuid4(), prompt)
+                start = partial(_start_prompt, run, execution, request_id, prompt)
             case {"skill": SeerSkill.AGENTIC_TRIAGE} | None:
-                start = partial(_start_autofix_workflow, run, execution, uuid4())
+                start = partial(_start_autofix_workflow, run, execution, request_id)
             case _:
                 run.complete_execution(
                     execution.id,
@@ -309,6 +315,9 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
                     ),
                 )
                 return
+
+        # The caller holds the config's lock in a transaction, so the workflow starts once the
+        # execution has committed.
         transaction.on_commit(start, using=router.db_for_write(SeerWorkflowRunExecution))
 
 
@@ -359,7 +368,7 @@ def _start_prompt(
                         "notebookId": str(notebook.id),
                         "projectIds": project_ids,
                     },
-                },
+                }
             )
         if response.status_code != 200:
             raise RuntimeError("Seer could not start the automation prompt.")
@@ -384,6 +393,11 @@ def _start_prompt(
 def _start_autofix_workflow(
     run: SeerWorkflowRunLifecycle, execution: SeerWorkflowRunExecution, request_id: UUID
 ) -> None:
+    """Ask Seer to start the workflow and link its notebook as the execution's output.
+
+    The finished workflow run finds the execution through that link. The execution fails if
+    the request is refused or the run has no notebook.
+    """
     log_extra: dict[str, Any] = {
         "organization_id": run.organization_id,
         "run_id": run.run_id,
@@ -412,6 +426,8 @@ def _start_autofix_workflow(
             return
 
         principal, credential = service_account
+        # Every scheduled automation's service account is expected to reach all the projects in
+        # the automation's scope.
         access = from_service_account_auth(credential, run.organization_id)
         if not isinstance(
             access, ServiceAccountAccess
@@ -425,15 +441,17 @@ def _start_autofix_workflow(
             )
             return
 
-        projects = list(
+        config_scope_projects = list(
             Project.objects.filter(
                 organization_id=run.organization_id,
                 status=ObjectStatus.ACTIVE,
                 id__in=snapshot.project_ids,
             ).order_by("id")
         )
-        inputs = top_issue_by_volume(run.organization_id, projects)
-        if inputs is None:
+        # TODO: The top issue by volume is a temporary input for the scheduled investigation proof
+        # of concept. Future versions will delegate issue triage and discovery to Seer.
+        issue = top_issue_by_volume(run.organization_id, config_scope_projects)
+        if issue is None:
             logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
             run.complete_execution(
                 execution.id,
@@ -453,7 +471,7 @@ def _start_autofix_workflow(
             # TODO: make this request in an outbox handler after notebook/output commit, using a util rather than api client
             response = client.post(
                 path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
-                data={"workflow": "autofix", "requestId": str(request_id), "input": inputs},
+                data={"workflow": "autofix", "requestId": str(request_id), "input": issue},
                 user=principal,
                 auth=credential,
             )

@@ -217,31 +217,51 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert self.is_scheduled()
 
     @with_feature("organizations:investigations")
+    @override_settings(SEER_API_SHARED_SECRET="scheduled-autofix-test-key")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
+    def test_cron_run_sends_a_signed_start_request_to_seer(self, _: MagicMock) -> None:
+        with outbox_runner():
+            account = self.create_service_account(
+                organization=self.organization, project_ids=[self.project.id]
+            )
+        self.config.update(service_account_id=account.id)
+        notebook = self.create_notebook(organization=self.organization)
+        # The run Seer's storage request would have created, with the notebook it opened.
+        workflow_run = Factories.create_workflow_run(self.organization, self.user)
+        workflow_run.update(checkpoint={**workflow_run.checkpoint, "notebook_id": notebook.id})
+
+        with patch(
+            "sentry.investigations.services.workflow_client.seer_autofix_default_connection_pool"
+        ) as pool:
+            pool.scheme, pool.host, pool.port = "http", "localhost", 9091
+            pool.urlopen.return_value = HTTPResponse(
+                body=orjson.dumps({"id": str(workflow_run.uuid), "notebook": True}), status=200
+            )
+            with self.captureOnCommitCallbacks(execute=True):
+                self.run_task()
+
+        pool.urlopen.assert_called_once()
+        assert orjson.loads(pool.urlopen.call_args.kwargs["body"])["input"] == TOP_ISSUE
+        (run,) = self.runs()
+        assert run.status == SeerWorkflowRunStatus.RUNNING
+        (execution,) = SeerWorkflowRunExecution.objects.filter(run=run)
+        assert execution.status == SeerWorkflowExecutionStatus.RUNNING
+        assert SeerWorkflowOutputLink.objects.filter(
+            execution=execution, notebook=notebook
+        ).exists()
+
+    @with_feature("organizations:investigations")
     @override_settings(SEER_API_SHARED_SECRET="scheduled-prompt-test-key")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
     def test_cron_run_sends_the_original_prompt_to_seer_once(self, top_issue: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
         prompt = "Summarize this week's production errors."
         self.set_action({"prompt": prompt})
-        with outbox_runner():
-            account = self.create_service_account(
-                organization=self.organization,
-                project_ids=[self.project.id],
-                scope_list=["org:read", "seer:write"],
-            )
-        self.config.update(service_account_id=account.id)
+        self.set_prompt_service_account(project_ids=(self.project.id,))
 
         def start(*args: Any, **kwargs: Any) -> HTTPResponse:
-            payload = orjson.loads(kwargs["body"])
-            notebook = SeerWorkflowOutputLink.objects.get().notebook
-            assert notebook is not None
-            assert payload["input"] == {
-                "prompt": prompt,
-                "notebookId": str(notebook.id),
-                "projectIds": [self.project.id],
-            }
-            assert notebook.created_by_service_account_id == account.id
-            assert list(notebook.projects.all()) == [self.project]
+            notebook_id = orjson.loads(kwargs["body"])["input"]["notebookId"]
+            assert SeerWorkflowOutputLink.objects.filter(notebook_id=notebook_id).exists()
             return HTTPResponse(
                 body=orjson.dumps({"id": str(uuid4()), "notebook": True}), status=200
             )
@@ -262,9 +282,15 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert payload["workflow"] == "automation_prompt"
         (run,) = self.runs()
         assert run.status == SeerWorkflowRunStatus.RUNNING
-        (execution,) = SeerWorkflowRunExecution.objects.filter(run=run)
-        assert execution.status == SeerWorkflowExecutionStatus.RUNNING
-        assert execution.output_links.get().notebook_id == int(payload["input"]["notebookId"])
+        notebook = run.executions.get().output_links.get().notebook
+        assert notebook is not None
+        assert payload["input"] == {
+            "prompt": prompt,
+            "notebookId": str(notebook.id),
+            "projectIds": [self.project.id],
+        }
+        assert notebook.created_by_service_account_id == self.config.service_account_id
+        assert list(notebook.projects.all()) == [self.project]
 
     def failed_execution(self) -> SeerWorkflowRunExecution:
         (run,) = self.runs()
@@ -278,11 +304,7 @@ class RecordScheduledAutomationRunTest(TestCase):
     def test_prompt_requires_access_to_all_selected_projects(self, post: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
         self.set_action({"prompt": "Summarize recent errors."})
-        with outbox_runner():
-            account = self.create_service_account(
-                organization=self.organization, scope_list=["org:read", "seer:write"]
-            )
-        self.config.update(service_account_id=account.id)
+        self.set_prompt_service_account(project_ids=())
 
         with self.captureOnCommitCallbacks(execute=True):
             self.run_task()
@@ -295,13 +317,8 @@ class RecordScheduledAutomationRunTest(TestCase):
     @patch("sentry.seer.workflows.scheduled.start_workflow_run")
     def test_empty_project_selection_cannot_become_org_wide(self, start: MagicMock) -> None:
         self.set_action({"prompt": "Summarize recent errors."})
-        with outbox_runner():
-            account = self.create_service_account(
-                organization=self.organization,
-                all_projects=True,
-                scope_list=["org:read", "seer:write"],
-            )
-        self.config.update(service_account_id=account.id, filters={"all_projects": False})
+        self.set_prompt_service_account(all_projects=True)
+        self.config.update(filters={"all_projects": False})
 
         with self.captureOnCommitCallbacks(execute=True):
             self.run_task()
@@ -310,23 +327,30 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert not SeerWorkflowOutputLink.objects.exists()
         start.assert_not_called()
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
-    def test_unknown_skill_does_not_run_autofix(self, _: MagicMock, post: MagicMock) -> None:
-        # Simulate a skill saved by a newer version of Sentry.
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
+    def test_unknown_skill_does_not_run_autofix(self, top_issue: MagicMock) -> None:
         Action.objects.filter(
             type=Action.Type.SEER_INVESTIGATION,
             **{ACTION_WORKFLOW_ID: self.config.backing_workflow_id},
         ).update(data={"skill": "future_skill"})
-        with outbox_runner():
-            account = self.create_service_account(organization=self.organization)
-        self.config.update(service_account_id=account.id)
 
         with self.captureOnCommitCallbacks(execute=True):
             self.run_task()
 
         assert self.failed_execution().extras["error"]["code"] == "dispatch_failed"
-        post.assert_not_called()
+        top_issue.assert_not_called()
+
+    def set_prompt_service_account(
+        self, *, project_ids: tuple[int, ...] = (), all_projects: bool = False
+    ) -> None:
+        with outbox_runner():
+            account = self.create_service_account(
+                organization=self.organization,
+                scope_list=["org:read", "seer:write"],
+                project_ids=project_ids,
+                all_projects=all_projects,
+            )
+        self.config.update(service_account_id=account.id)
 
     def set_action(self, settings: SeerInvestigationActionData) -> None:
         workflow = SeerWorkflow(config_id=self.config.id, organization_id=self.organization.id)
