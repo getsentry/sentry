@@ -207,16 +207,15 @@ class ApiGatewayTest(ApiGatewayTestCase):
             assert resp.status_code == 200
             assert resp.data["proxy"] is False
 
-        # The js-sdk-loader endpoint resolves its cell via a cell resolver, so
-        # this proxied request goes through the cell_resolver branch.
-        cell_resolver_calls = [
+        # js-sdk-loader is region pinned, so it's proxied to the fallback cell.
+        regionpin_calls = [
             c
             for c in mock_metrics.incr.mock_calls
             if c.args
             and c.args[0] == "apigateway.proxy_request"
-            and c.kwargs.get("tags", {}).get("kind") == "cell_resolver"
+            and c.kwargs.get("tags", {}).get("kind") == "regionpin"
         ]
-        assert cell_resolver_calls
+        assert regionpin_calls
 
     @responses.activate
     def test_proxy_check_cell_pinned_url_with_params(self) -> None:
