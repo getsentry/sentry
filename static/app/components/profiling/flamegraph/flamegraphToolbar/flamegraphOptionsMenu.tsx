@@ -32,7 +32,7 @@ interface FlamegraphOptionsMenuProps {
   profileType: 'transaction profile' | 'continuous profile';
 }
 
-function FlamegraphOptionsMenu({
+export function FlamegraphOptionsMenu({
   canvasPoolManager,
   profileType,
 }: FlamegraphOptionsMenuProps): React.ReactElement {
@@ -133,5 +133,3 @@ const colorCodingOptions: Array<SelectOption<FlamegraphPreferences['colorCoding'
   {value: 'by recursion', label: t('By Recursion')},
   {value: 'by frequency', label: t('By Frequency')},
 ];
-
-export {FlamegraphOptionsMenu};

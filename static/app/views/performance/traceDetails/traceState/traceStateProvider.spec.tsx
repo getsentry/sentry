@@ -67,7 +67,7 @@ describe('TraceStateProvider', () => {
     expect(screen.getByText('not corrected')).toBeInTheDocument();
     await waitFor(() => {
       expect(JSON.parse(localStorage.getItem('trace-preferences-test')!)).toMatchObject({
-        clock_drift_correction: true,
+        clock_drift_correction_enabled: true,
       });
     });
   });
