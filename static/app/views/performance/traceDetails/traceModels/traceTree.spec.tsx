@@ -75,6 +75,58 @@ describe('TraceTree', () => {
       expect(tree.build().serialize()).toMatchSnapshot();
     });
 
+    it('orders siblings by start time and preserves the order of ties', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPError({event_id: 'error', start_timestamp: 4}),
+          makeEAPSpan({
+            event_id: 'parent',
+            children: [
+              makeEAPSpan({event_id: 'later', start_timestamp: 3}),
+              makeEAPSpan({event_id: 'same-1', start_timestamp: 1}),
+              makeEAPSpan({event_id: 'same-2', start_timestamp: 1}),
+            ],
+          }),
+        ]),
+        traceOptions
+      ).build();
+
+      expect(tree.list.map(node => node.id)).toEqual([
+        'root',
+        'parent',
+        'same-1',
+        'same-2',
+        'later',
+        'error',
+      ]);
+    });
+
+    it('computes a collapsed transaction summary only once while building the list', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'parent',
+            is_transaction: true,
+            children: [
+              makeEAPSpan({event_id: 'first', is_transaction: true}),
+              makeEAPSpan({event_id: 'second', is_transaction: true}),
+            ],
+          }),
+        ]),
+        traceOptions
+      );
+      const parent = tree.root.findChild(node => node.id === 'parent')!;
+      const summary = jest.spyOn(parent, 'directVisibleChildren', 'get');
+
+      expect(tree.build().list.map(node => node.id)).toEqual([
+        'root',
+        'parent',
+        'first',
+        'second',
+      ]);
+      expect(summary).toHaveBeenCalledTimes(1);
+    });
+
     it('assembles tree from eap trace with only errors', () => {
       const tree = TraceTree.FromTrace(eapTraceWithOrphanErrors, traceOptions);
       expect(tree.build().serialize()).toMatchSnapshot();

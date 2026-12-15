@@ -277,16 +277,9 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
   }
 
   get visibleChildren(): BaseNode[] {
-    const queue: BaseNode[] = [];
+    const queue = this.directVisibleChildren.toReversed();
     const visibleChildren: BaseNode[] = [];
-    const visited = new Set<BaseNode>();
-    visited.add(this);
-
-    if (this.directVisibleChildren.length > 0) {
-      for (let i = this.directVisibleChildren.length - 1; i >= 0; i--) {
-        queue.push(this.directVisibleChildren[i]!);
-      }
-    }
+    const visited = new Set<BaseNode>([this]);
 
     while (queue.length > 0) {
       const node = queue.pop()!;
@@ -299,11 +292,11 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
 
       visibleChildren.push(node);
 
-      // iterate in reverse to ensure nodes are processed in order
-      if (node.directVisibleChildren.length > 0) {
-        for (let i = node.directVisibleChildren.length - 1; i >= 0; i--) {
-          queue.push(node.directVisibleChildren[i]!);
-        }
+      // A collapsed transaction computes this list by walking its subtree.
+      // Read it once and push in reverse to preserve display order.
+      const children = node.directVisibleChildren;
+      for (let i = children.length - 1; i >= 0; i--) {
+        queue.push(children[i]!);
       }
     }
 

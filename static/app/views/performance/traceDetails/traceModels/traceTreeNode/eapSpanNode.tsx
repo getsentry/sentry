@@ -46,7 +46,8 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
   constructor(
     parent: BaseNode | null,
     value: TraceTree.EAPSpan,
-    extra: TraceTreeNodeExtra
+    extra: TraceTreeNodeExtra,
+    insertionOrder: 'chronological' | 'append' = 'chronological'
   ) {
     super(parent, value, extra);
 
@@ -79,7 +80,9 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     this._updateAncestorOpsBreakdown(this, value.op);
 
     parent?.children.push(this);
-    parent?.children.sort(traceChronologicalSort);
+    if (insertionOrder === 'chronological') {
+      parent?.children.sort(traceChronologicalSort);
+    }
   }
 
   private _updateAncestorOpsBreakdown(node: EapSpanNode, op: string) {
