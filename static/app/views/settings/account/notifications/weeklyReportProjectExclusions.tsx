@@ -26,6 +26,7 @@ import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import * as qs from 'sentry/utils/url/qs';
 
 import type {NotificationOptionsObject} from './constants';
 import {OrganizationSelectHeader} from './organizationSelectHeader';
@@ -169,7 +170,7 @@ export function WeeklyReportProjectExclusions({
 
   const handleOrgChange = (organizationId: string) => {
     navigate(
-      {pathname, hash, search: new URLSearchParams({organizationId}).toString()},
+      {pathname, hash, search: qs.stringifySearch({organizationId})},
       {replace: true}
     );
   };

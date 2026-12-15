@@ -14,6 +14,7 @@ import {GuidedSteps} from 'sentry/components/guidedSteps/guidedSteps';
 import {OnboardingCodeSnippet} from 'sentry/components/onboarding/gettingStartedDoc/onboardingCodeSnippet';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {AddCredentialsButton} from './addCredentialsButton';
@@ -179,9 +180,7 @@ export function EmptyState({
                   onClick={() => {
                     navigate({
                       pathname: `/organizations/${organization.slug}/issues/`,
-                      search: new URLSearchParams({
-                        query: 'os.name:PlayStation',
-                      }).toString(),
+                      search: qs.stringifySearch({query: 'os.name:PlayStation'}),
                     });
                   }}
                 >

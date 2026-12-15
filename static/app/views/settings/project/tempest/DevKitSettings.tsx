@@ -25,6 +25,7 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {projectKeysApiOptions} from 'sentry/utils/projectKeys';
+import * as qs from 'sentry/utils/url/qs';
 
 interface Props {
   organization: Organization;
@@ -206,9 +207,7 @@ export function DevKitSettings({organization, project}: Props) {
                         onClick={() => {
                           navigate({
                             pathname: `/organizations/${organization.slug}/issues/`,
-                            search: new URLSearchParams({
-                              query: 'os.name:PlayStation',
-                            }).toString(),
+                            search: qs.stringifySearch({query: 'os.name:PlayStation'}),
                           });
                         }}
                       >

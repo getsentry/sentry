@@ -23,6 +23,7 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import type {OrganizationSummary} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import * as qs from 'sentry/utils/url/qs';
 
 import type {NotificationOptionsObject, NotificationSettingsType} from './constants';
 import {NOTIFICATION_SETTING_FIELDS} from './fields';
@@ -97,7 +98,7 @@ export function NotificationSettingsByEntity({
 
   const handleOrgChange = (organizationId: string) => {
     navigate(
-      {pathname, hash, search: new URLSearchParams({organizationId}).toString()},
+      {pathname, hash, search: qs.stringifySearch({organizationId})},
       {replace: true}
     );
   };
