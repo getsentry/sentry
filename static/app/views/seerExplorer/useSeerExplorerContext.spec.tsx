@@ -83,6 +83,12 @@ describe('openChatPrompt', () => {
     localStorage.clear();
 
     MockApiClient.addMockResponse({url: chatUrl, method: 'GET', body: {session: null}});
+    for (const id of [1, 7, 8]) {
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}${id}/diff/`,
+        body: {expired: false, file_patches: []},
+      });
+    }
     postChat = MockApiClient.addMockResponse({
       url: chatUrl,
       method: 'POST',

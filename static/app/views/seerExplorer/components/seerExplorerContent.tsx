@@ -74,6 +74,7 @@ import {
 import {ChatPromptMessage} from './chat/chatPrompt';
 import {groupTranscript, ResponseGroup} from './chat/responseGroup';
 import {findLatestTodos} from './chat/toolUse';
+import {UnpushedChanges} from './chat/unpushedChanges';
 import {BlockComponent} from './chat';
 import {ChatModelPicker} from './chatModelPicker';
 import {ComposerAlertSlot, getComposerAlert} from './composerAlertSlot';
@@ -798,12 +799,15 @@ export function SeerExplorerContent({
     () => mergeRefs<HTMLDivElement>(scrollContainerRef, measureScrollContainerRef),
     [scrollContainerRef, measureScrollContainerRef]
   );
-  useEffect(() => {
+  const keepScrolledToBottom = useCallback(() => {
     if (!userScrolledUpRef.current && scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
     }
+  }, []);
+  useEffect(() => {
+    keepScrolledToBottom();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [blocks, transcriptHeight]);
+  }, [blocks, transcriptHeight, keepScrolledToBottom]);
 
   // Track scroll position to detect if user scrolled up
   useEffect(() => {
@@ -961,6 +965,13 @@ export function SeerExplorerContent({
                 pendingInput={pendingInput}
                 readOnly={readOnly}
               />
+              {runId && !isPolling && sessionData?.status === 'completed' ? (
+                <UnpushedChanges
+                  key={runId}
+                  runId={runId}
+                  onLoad={keepScrolledToBottom}
+                />
+              ) : null}
               {chatPrompt ? <ChatPromptMessage text={chatPrompt.text} /> : null}
             </Fragment>
           )}

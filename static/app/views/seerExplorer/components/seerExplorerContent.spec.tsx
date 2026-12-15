@@ -136,6 +136,13 @@ describe('SeerExplorerContent', () => {
       method: 'GET',
       body: [],
     });
+
+    for (const id of [42, 123, 999]) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/${id}/diff/`,
+        body: {expired: false, file_patches: []},
+      });
+    }
   });
 
   afterEach(() => {

@@ -121,6 +121,10 @@ describe('SeerExplorerContent re-renders', () => {
       url: `/organizations/${organization.slug}/integrations/`,
       body: [],
     });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/explorer-chat/1/diff/`,
+      body: {expired: false, file_patches: []},
+    });
   });
 
   afterEach(() => {
