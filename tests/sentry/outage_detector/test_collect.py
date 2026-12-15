@@ -163,6 +163,28 @@ def test_collect_config() -> None:
             {BACKEND_VOLUME},
             {},
         ),
+        (
+            _span(
+                {
+                    "sentry.sdk.name": "sentry.javascript.nextjs",
+                    "sentry.origin": "auto.http.otel.http",
+                }
+            ),
+            {(STRIPE_KEY, "1:12:ok:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span(
+                {
+                    "sentry.sdk.name": "sentry.javascript.nextjs",
+                    "sentry.origin": "auto.http.browser",
+                }
+            ),
+            {("outage-detector:30:browser:stripe:1699999980", "1:12:ok:1")},
+            {"outage-detector:30:browser:_volume:1699999980"},
+            {},
+        ),
         (_span({"sentry.op": "db"}), set(), set(), {}),
         (_span({"sentry.op": None}), set(), set(), {}),
         ({**_span(), "attributes": None}, set(), set(), {}),
