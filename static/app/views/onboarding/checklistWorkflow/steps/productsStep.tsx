@@ -1,7 +1,8 @@
-import {useId, useState} from 'react';
+import {useState, type ComponentType} from 'react';
+import type {SVGIconProps} from '@sentry/icons/svgIcon';
+import {IconUser} from '@sentry/icons/user';
 
 import {Button} from '@sentry/scraps/button';
-import {Checkbox} from '@sentry/scraps/checkbox';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
@@ -30,7 +31,6 @@ export function ProductsStep() {
     () => selections.dataCollection?.userInfo ?? true
   );
   const hasDataCollection = isJavaScriptPlatform(selections.platform);
-  const userInfoHelpId = useId();
 
   if (availableProducts.length === 0) {
     return (
@@ -73,7 +73,7 @@ export function ProductsStep() {
         {availableProducts.map(product => {
           // Errors are what every install sets up.
           const isRequired = product === ProductSolution.ERROR_MONITORING;
-          const {description, icon: Icon, label} = getProductInfo(product);
+          const {description, icon, label} = getProductInfo(product);
           return (
             <ToggleCard
               key={product}
@@ -88,41 +88,53 @@ export function ProductsStep() {
                 )
               }
             >
-              <Stack gap="md">
-                <Flex align="center" justify="between" gap="md">
-                  <Flex align="center" gap="md" minWidth={0}>
-                    <Flex flexShrink={0}>
-                      <Icon size="md" variant="secondary" aria-hidden />
-                    </Flex>
-                    <Text bold>{label}</Text>
-                  </Flex>
-                  <ToggleCard.Indicator />
-                </Flex>
-                <Text variant="muted" textWrap="pretty">
-                  {description}
-                </Text>
-              </Stack>
+              <FeatureCardContent icon={icon} label={label} description={description} />
             </ToggleCard>
           );
         })}
-      </Grid>
-      {hasDataCollection ? (
-        <Flex as="label" gap="md" align="start">
-          <Checkbox
+        {hasDataCollection ? (
+          <ToggleCard
+            variant="checkbox"
             checked={userInfo}
             onChange={event => setUserInfo(event.target.checked)}
-            aria-describedby={userInfoHelpId}
-          />
-          <Stack gap="xs">
-            <Text bold>{t('Send user info')}</Text>
-            <Text id={userInfoHelpId} variant="muted">
-              {t(
-                'IP address, user ID and similar, so you can see who each issue affects.'
+          >
+            <FeatureCardContent
+              icon={IconUser}
+              label={t('Send user info')}
+              description={t(
+                'IP address, user ID and similar, so you can see who each issue affects'
               )}
-            </Text>
-          </Stack>
-        </Flex>
-      ) : null}
+            />
+          </ToggleCard>
+        ) : null}
+      </Grid>
     </ChecklistStep>
+  );
+}
+
+function FeatureCardContent({
+  description,
+  icon: Icon,
+  label,
+}: {
+  description: string;
+  icon: ComponentType<SVGIconProps>;
+  label: string;
+}) {
+  return (
+    <Stack gap="md">
+      <Flex align="center" justify="between" gap="md">
+        <Flex align="center" gap="md" minWidth={0}>
+          <Flex flexShrink={0}>
+            <Icon size="md" variant="secondary" aria-hidden />
+          </Flex>
+          <Text bold>{label}</Text>
+        </Flex>
+        <ToggleCard.Indicator />
+      </Flex>
+      <Text variant="muted" textWrap="pretty">
+        {description}
+      </Text>
+    </Stack>
   );
 }
