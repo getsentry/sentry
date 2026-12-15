@@ -1,18 +1,17 @@
 import {Fragment, useMemo} from 'react';
 import {css} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
-import {IconClose} from '@sentry/icons/close';
 import {IconCommit} from '@sentry/icons/commit';
 import {IconGithub} from '@sentry/icons/github';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
-import {Badge} from '@sentry/scraps/badge';
+import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {defaultFormOptions, useScrapsForm, useStore} from '@sentry/scraps/form';
 import {InfoTip} from '@sentry/scraps/info';
-import {Container, Flex, Grid} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {StatusIndicator} from '@sentry/scraps/statusIndicator';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
@@ -75,37 +74,22 @@ interface InviteRowStatusProps {
 
 function InviteRowStatus({pending, status}: InviteRowStatusProps) {
   if (status?.sent) {
-    return (
-      <Badge variant="success">
-        <Grid as="span" align="center" columns="max-content max-content" gap="2xs">
-          <IconCheckmark aria-hidden size="xs" />
-          {t('Sent')}
-        </Grid>
-      </Badge>
-    );
+    return <Tag variant="success">{t('Sent')}</Tag>;
   }
 
   if (status?.error) {
     return (
       <Tooltip title={status.error}>
-        <Badge variant="danger">
-          <Grid as="span" align="center" columns="max-content max-content" gap="2xs">
-            <IconClose aria-hidden size="xs" />
-            {t('Not sent')}
-          </Grid>
-        </Badge>
+        <Tag variant="danger">{t('Not sent')}</Tag>
       </Tooltip>
     );
   }
 
   if (pending) {
     return (
-      <Badge variant="muted">
-        <Grid as="span" align="center" columns="max-content max-content" gap="2xs">
-          <StatusIndicator variant="accent" />
-          {t('Sending')}
-        </Grid>
-      </Badge>
+      <Tag variant="muted" icon={<StatusIndicator variant="accent" />}>
+        {t('Sending')}
+      </Tag>
     );
   }
 
