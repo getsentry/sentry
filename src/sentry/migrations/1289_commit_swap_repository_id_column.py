@@ -61,7 +61,7 @@ class Migration(CheckedMigration):
     atomic = True
 
     dependencies = [
-        ("sentry", "1249_remove_artifactbundleindex_url_index"),
+        ("sentry", "1288_backfill_deploy_new_environment_id"),
     ]
 
     operations = [
