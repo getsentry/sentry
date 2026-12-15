@@ -117,6 +117,64 @@ function getAgentTracingSteps({docs, docParams}: AgentSetupStepsParams) {
   ];
 }
 
+interface ManualInstrumentationDocsProps {
+  currentPlatform: PlatformIntegration | undefined;
+  project: Project;
+}
+
+function ManualInstrumentationDocs({
+  project,
+  currentPlatform,
+}: ManualInstrumentationDocsProps) {
+  return (
+    <DocsFallback
+      href={
+        project.platform?.startsWith('javascript')
+          ? `${AI_INSTRUMENTATION_DOCS_LINKS.javascript}manual-instrumentation/`
+          : `${AI_INSTRUMENTATION_DOCS_LINKS.python}manual-instrumentation/`
+      }
+    >
+      {tct(
+        'Auto instrumentation of AI Agents is not available for your [platform] project. You can manually instrument your agents using the Sentry SDK tracing API.',
+        {platform: currentPlatform?.name || project.slug}
+      )}
+    </DocsFallback>
+  );
+}
+
+/**
+ * Whether the project is on a known platform that agent tracing doesn't
+ * support. A project with no platform still gets the agent prompt, because the
+ * agent works out the platform from the code.
+ */
+export function isUnsupportedAgentTracingPlatform(
+  platform: Project['platform']
+): boolean {
+  return !!platform && platform !== 'other' && !agentMonitoringPlatforms.has(platform);
+}
+
+/**
+ * Shown instead of the agent tracing empty state for unsupported platforms,
+ * so they get no agent prompt and wait for no data.
+ */
+export function UnsupportedPlatformEmptyState({
+  project,
+  currentPlatform,
+}: ManualInstrumentationDocsProps) {
+  return (
+    <Container
+      width="100%"
+      maxWidth="960px"
+      margin="0 auto"
+      borderColor="primary"
+      radius="xl"
+      padding="2xl"
+    >
+      <ManualInstrumentationDocs project={project} currentPlatform={currentPlatform} />
+    </Container>
+  );
+}
+
 interface AgentTracingManualSetupProps {
   agentMonitoringDocs: OnboardingConfig | undefined;
   currentPlatform: PlatformIntegration | undefined;
@@ -164,18 +222,7 @@ export function AgentTracingManualSetup({
 
   if (!agentMonitoringPlatforms.has(project.platform!)) {
     return (
-      <DocsFallback
-        href={
-          project.platform?.startsWith('javascript')
-            ? `${AI_INSTRUMENTATION_DOCS_LINKS.javascript}manual-instrumentation/`
-            : `${AI_INSTRUMENTATION_DOCS_LINKS.python}manual-instrumentation/`
-        }
-      >
-        {tct(
-          'Auto instrumentation of AI Agents is not available for your [platform] project. You can manually instrument your agents using the Sentry SDK tracing API.',
-          {platform: currentPlatform?.name || project.slug}
-        )}
-      </DocsFallback>
+      <ManualInstrumentationDocs project={project} currentPlatform={currentPlatform} />
     );
   }
 
@@ -278,6 +325,15 @@ export function AgentTracingEmptyState() {
 
   if (!project) {
     return <div>{t('No project found')}</div>;
+  }
+
+  if (isUnsupportedAgentTracingPlatform(project.platform)) {
+    return (
+      <UnsupportedPlatformEmptyState
+        project={project}
+        currentPlatform={currentPlatform}
+      />
+    );
   }
 
   if (isLoading) {

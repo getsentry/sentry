@@ -18,6 +18,8 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   AGENT_TRACING_AGENT_STEPS,
   AgentTracingManualSetup,
+  isUnsupportedAgentTracingPlatform,
+  UnsupportedPlatformEmptyState,
   type AgentSetupStepsParams,
 } from 'sentry/views/insights/pages/agents/agentTracingEmptyState';
 import {AgentIntegration} from 'sentry/views/insights/pages/agents/utils/agentIntegrations';
@@ -275,6 +277,15 @@ export function ConversationsEmptyState({onDismiss}: {onDismiss: () => void}) {
 
   if (!project) {
     return <div>{t('No project found')}</div>;
+  }
+
+  if (isUnsupportedAgentTracingPlatform(project.platform)) {
+    return (
+      <UnsupportedPlatformEmptyState
+        project={project}
+        currentPlatform={currentPlatform}
+      />
+    );
   }
 
   if (isLoading) {

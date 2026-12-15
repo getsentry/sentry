@@ -102,13 +102,23 @@ describe('ConversationsEmptyState', () => {
     expect(screen.queryByRole('link', {name: 'Conversations'})).not.toBeInTheDocument();
   });
 
-  it('shows a manual instrumentation docs link for a browser project', async () => {
-    await renderManualSetup('javascript');
+  it('shows only a docs link, with no agent prompt, for an unsupported platform', async () => {
+    const {organization} = setupProject('javascript');
 
-    expect(screen.getByRole('button', {name: 'Go to Documentation'})).toHaveAttribute(
+    render(<ConversationsEmptyState onDismiss={jest.fn()} />, {organization});
+
+    expect(
+      await screen.findByRole('button', {name: 'Go to Documentation'})
+    ).toHaveAttribute(
       'href',
       'https://docs.sentry.io/platforms/javascript/guides/node/agent-tracing/manual-instrumentation/'
     );
+    expect(
+      screen.queryByRole('radio', {name: 'Using my coding agent'})
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Waiting for this project's first conversation")
+    ).not.toBeInTheDocument();
   });
 
   it.each(['Eve', 'Flue', 'Pi Durable'])(

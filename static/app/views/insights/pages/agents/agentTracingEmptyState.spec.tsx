@@ -10,6 +10,7 @@ import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {PlatformKey} from 'sentry/types/platform';
 
+import {AI_AGENTS_GETTING_STARTED_DOCS_LINK} from './utils/docsLinks';
 import {AgentTracingEmptyState} from './agentTracingEmptyState';
 
 describe('AgentTracingEmptyState manual setup', () => {
@@ -111,18 +112,10 @@ describe('AgentTracingEmptyState manual setup', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows a manual instrumentation docs link for a browser project', async () => {
+  it('shows only a docs link, with no agent prompt, for an unsupported platform', async () => {
     const {organization} = setupProject('javascript');
 
-    await renderManualSetup({
-      organization,
-      initialRouterConfig: {
-        location: {
-          pathname: '/',
-          query: {integration: 'openai', deploymentTarget: 'cloudflare'},
-        },
-      },
-    });
+    render(<AgentTracingEmptyState />, {organization});
 
     expect(
       await screen.findByText(
@@ -133,6 +126,56 @@ describe('AgentTracingEmptyState manual setup', () => {
       'href',
       'https://docs.sentry.io/platforms/javascript/guides/node/agent-tracing/manual-instrumentation/'
     );
+    expect(
+      screen.queryByRole('radio', {name: 'Using my coding agent'})
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Waiting for this project's first agent events")
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the agent prompt for a project with no known platform', async () => {
+    const {organization} = setupProject('other');
+
+    render(<AgentTracingEmptyState />, {organization});
+
+    expect(
+      await screen.findByRole('radio', {name: 'Using my coding agent'})
+    ).toBeChecked();
+  });
+
+  it('links to the docs when the project has no DSN', async () => {
+    const {organization, project} = setupProject('node');
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/keys/`,
+      body: [],
+    });
+
+    render(<AgentTracingEmptyState />, {organization});
+    await userEvent.click(await screen.findByRole('radio', {name: 'Manually'}));
+
+    expect(
+      await screen.findByText(/The agent tracing setup steps aren't available/)
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Go to Documentation'})).toHaveAttribute(
+      'href',
+      AI_AGENTS_GETTING_STARTED_DOCS_LINK
+    );
+  });
+
+  it('offers to view agent tracing once the first agent events arrive', async () => {
+    const {organization} = setupProject('node');
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {data: [{id: '1'}]},
+    });
+
+    render(<AgentTracingEmptyState />, {organization});
+
+    expect(
+      await screen.findByText("We've received this project's first agent events!")
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'View Agent Tracing'})).toBeInTheDocument();
   });
 
   it('prefers a supported project over a selected browser project', async () => {
