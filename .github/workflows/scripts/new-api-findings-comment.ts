@@ -156,25 +156,42 @@ const TOOL_LABELS: Record<Tool, string> = {
   [Tool.FLAKE8]: 'Undeclared inputs',
   [Tool.SCHEMA_DIFF]: 'Removed response fields',
 };
-// what each tool's findings mean, at the top of its section
-const TOOL_INTROS: Record<Tool, string> = {
+// why each tool's findings matter, collapsed under its findings since the table is what
+// the author acts on
+const TOOL_WHY: Record<Tool, string> = {
   [Tool.FLAKE8]:
-    "This PR reads inputs the API schema doesn't declare, so the docs won't match what the endpoint accepts, and changes can break clients unnoticed. Doesn't block merge.",
+    "The docs won't match what the endpoint accepts, and changes can break clients unnoticed. Doesn't block merge.",
   [Tool.SCHEMA_DIFF]:
-    "This PR removes response fields without deprecating them first, which breaks clients that read them. Doesn't block merge.",
+    "Removing a response field breaks clients that read it. Doesn't block merge.",
 };
-// what follows a tool's findings, i.e how to mark one as intentional
-const TOOL_NOTES: Record<Tool, string> = {
-  [Tool.FLAKE8]: `
-Every read is listed when the PR didn't add any of them, i.e. it made the endpoint public or removed a declaration.
+// how to mark a tool's finding intentional, or null when the tool has no way to. Kept out
+// of the tool's section in one block at the end, since it's how an author opts out of the check
+const TOOL_EXCEPTION_NOTES: Record<Tool, string | null> = {
+  [Tool.FLAKE8]: `Add \`# api-exception: <rule> <status> - <reason>\` on the line (\`debt-breaking\` if fixing it would reject input that works today, \`debt-safe\` if it's safe to fix directly, \`accepted\` if it's meant to stay like this). Doesn't silence the check yet.
 
-To mark one as intentional, add \`# api-exception: <rule> <status> - <reason>\` on that line. Use \`debt-breaking\` as the status if fixing it would reject input that works today. These don't silence the check yet.`,
-  [Tool.SCHEMA_DIFF]: '',
+Every read is listed when the PR didn't add any of them, i.e. it made the endpoint public or removed a declaration.`,
+  // removed fields have no inline exception to mark them with
+  [Tool.SCHEMA_DIFF]: null,
 };
+
+/**
+ * A collapsed block
+ * `summary` what it's called, shown bold
+ * `body` the markdown it hides
+ * Returns the block
+ */
+function collapsed(summary: string, body: string): string {
+  return `<details>
+<summary><b>${summary}</b></summary>
+
+${body}
+
+</details>`;
+}
 const APIS_ARE_PUBLIC_DOCS_URL =
   'https://develop.sentry.dev/backend/api/design/#apis-are-public';
 // where to ask about a finding or the check itself, on the comments people have to act on
-const CONTACT_LINE = 'Questions? Ask in #proj-fix-the-api.';
+const CONTACT_LINE = 'Questions? #proj-fix-the-api';
 
 // keeps the comment well under githubs character limit since a renamed file's
 // findings all show as new
@@ -321,7 +338,7 @@ function cleanSection(tool: Tool, sha: string): Section {
     state: SectionState.CLEAN,
     sha,
     data: {newSignatures: [], ping: '', pingSignatures: [], askedSignatures: []},
-    content: `✅ **${TOOL_LABELS[tool]}** - no new findings`,
+    content: `✅ <b>${TOOL_LABELS[tool]}</b> - no new findings`,
   };
 }
 
@@ -337,7 +354,7 @@ function runningSection(tool: Tool, sha: string | null, head: string): Section {
     state: SectionState.RUNNING,
     sha,
     data: null,
-    content: `⚠️ **${TOOL_LABELS[tool]}** - hasn't reported on \`${head.slice(0, 7)}\` yet, this tool is still running.`,
+    content: `⚠️ <b>${TOOL_LABELS[tool]}</b> - hasn't reported on \`${head.slice(0, 7)}\` yet, this tool is still running.`,
   };
 }
 
@@ -418,12 +435,88 @@ function plainLocation(finding: Finding): string {
 }
 
 /**
- * A tool's section when it found something
+ * Text for a markdown table cell
+ * `text` the text
+ * Returns it with | escaped, since one would end the cell early
+ */
+function cell(text: string): string {
+  return text.replaceAll('|', '\\|');
+}
+
+/**
+ * The tag after a finding on an endpoint that isn't public
+ * `finding` the finding
+ * Returns i.e " (public experimental)", or nothing for a public one
+ */
+function statusTag(finding: Finding): string {
+  if (finding.publish_status === 'public') {
+    return '';
+  }
+  return ` (${finding.publish_status.replaceAll('_', ' ')})`;
+}
+
+/**
+ * The findings of a tool that points at source lines, one row each since every rule
+ * has its own fix
+ * `findings` the findings to list
+ * `blobUrl` the head commit's blob URL the line links point into
+ * Returns a rule | where | fix table
+ */
+function whereTable(findings: Finding[], blobUrl: string): string {
+  const rows = ['| Rule | Where | Fix |', '|---|---|---|'];
+  for (const finding of findings) {
+    const where =
+      finding.line === null
+        ? plainLocation(finding)
+        : `[${finding.path.split('/').pop()}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`;
+    rows.push(
+      `| \`${finding.rule}\` ${cell(finding.title)} | ${cell(where)}${statusTag(finding)} | ${cell(finding.fix)} [Docs](${finding.docs_url}) |`
+    );
+  }
+  return rows.join('\n');
+}
+
+/**
+ * The findings of a tool that points at spec fields, one table per rule with its fix
+ * above it, since every row of a rule has the same fix
+ * `findings` the findings to list
+ * Returns the tables, a rule | endpoint | field table under each rule's fix
+ */
+function fieldTables(findings: Finding[]): string {
+  const blocks: string[] = [];
+  for (const [rule, ruleFindings] of groupByRule(findings)) {
+    const {fix, docs_url} = ruleFindings[0]!;
+    const rows = [
+      `${fix} [Docs](${docs_url})`,
+      '',
+      '| Rule | Endpoint | Field |',
+      '|---|---|---|',
+    ];
+    for (const finding of ruleFindings) {
+      const field = finding.key === null ? '-' : `\`${cell(finding.key)}\``;
+      rows.push(
+        `| \`${rule}\` | \`${cell(finding.scope)}\`${statusTag(finding)} | ${field} |`
+      );
+    }
+    blocks.push(rows.join('\n'));
+  }
+  return blocks.join('\n\n');
+}
+
+// how each tool lays out its findings, given the ones to list and the blob URL
+const TOOL_TABLES: Record<Tool, (findings: Finding[], blobUrl: string) => string> = {
+  [Tool.FLAKE8]: whereTable,
+  [Tool.SCHEMA_DIFF]: fieldTables,
+};
+
+/**
+ * A tool's section when it found something, collapsed so a PR with many findings
+ * stays short until someone opens it
  * `tool` the tool
  * `findings` its findings
  * `blobUrl` the head commit's blob URL the line links point into
  * `runUrl` the run, for the findings past MAX_LISTED
- * Returns the section's markdown, with that tool's intro and notes
+ * Returns the section, its status line as the summary and why collapsed under the findings
  */
 function findingsContent(
   tool: Tool,
@@ -431,60 +524,40 @@ function findingsContent(
   blobUrl: string,
   runUrl: string
 ): string {
-  const sections: string[] = [];
-  for (const [rule, ruleFindings] of groupByRule(findings)) {
-    // path -> line links, and the findings without a line to link to
-    const byPath = new Map<string, string[]>();
-    const unlinked: string[] = [];
-    for (const finding of ruleFindings) {
-      const status =
-        finding.publish_status === 'public'
-          ? ''
-          : ` (${finding.publish_status.replaceAll('_', ' ')})`;
-      if (finding.line === null) {
-        unlinked.push(`- ${plainLocation(finding)}${status}`);
-        continue;
-      }
-      const links = byPath.get(finding.path) ?? [];
-      links.push(
-        `[L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})${status}`
-      );
-      byPath.set(finding.path, links);
-    }
-    const {title, fix, docs_url} = ruleFindings[0]!;
-    const files: string[] = [];
-    let count = unlinked.length;
-    for (const [path, links] of byPath) {
-      count += links.length;
-      files.push(`- [${path.split('/').pop()}](${blobUrl}/${path}) ${links.join(', ')}`);
-    }
-    files.push(...unlinked);
-    sections.push(
-      `**${title}** · \`${rule}\` · ${count}`,
-      '',
-      `${fix} [Docs](${docs_url})`,
-      '',
-      ...files,
-      ''
-    );
-  }
-  if (findings.length > MAX_LISTED) {
-    sections.push(
-      `And ${findings.length - MAX_LISTED} more, see [the run](${runUrl}).`,
-      ''
-    );
-  }
-
-  // the fix links go to the publishing docs, so say why a private endpoint is held to them too
-  const privateNote = findings.some(finding => finding.publish_status === 'private')
-    ? `Private endpoints count too, since [every endpoint is public](${APIS_ARE_PUBLIC_DOCS_URL}).\n\n`
-    : '';
   const noun = findings.length === 1 ? 'finding' : 'findings';
-  return `❗ **${TOOL_LABELS[tool]}** - ${findings.length} new ${noun}
+  // markdown doesn't render inside <summary>, so the label is bold through html
+  const lines = [
+    '<details>',
+    `<summary>❗ <b>${TOOL_LABELS[tool]}</b> - ${findings.length} new ${noun}</summary>`,
+    '',
+    TOOL_TABLES[tool](findings.slice(0, MAX_LISTED), blobUrl),
+    '',
+  ];
+  if (findings.length > MAX_LISTED) {
+    lines.push(`And ${findings.length - MAX_LISTED} more, see [the run](${runUrl}).`, '');
+  }
+  let why = TOOL_WHY[tool];
+  // the fix links go to the publishing docs, so say why a private endpoint is held to them too
+  if (findings.some(finding => finding.publish_status === 'private')) {
+    why += `\n\nPrivate endpoints count too, since [every endpoint is public](${APIS_ARE_PUBLIC_DOCS_URL}).`;
+  }
+  lines.push(collapsed('Why', why), '', '</details>');
+  return lines.join('\n');
+}
 
-${TOOL_INTROS[tool]}
+/**
+ * A tool's section when its check couldn't run
+ * `tool` the tool
+ * `runUrl` the run, whose log says why
+ * Returns the section, collapsed like a findings one
+ */
+function failedContent(tool: Tool, runUrl: string): string {
+  return `<details>
+<summary>❌ <b>${TOOL_LABELS[tool]}</b> - couldn't run</summary>
 
-${privateNote}${sections.join('\n')}${TOOL_NOTES[tool]}`;
+See [the run](${runUrl}) for why.
+
+</details>`;
 }
 
 /**
@@ -493,7 +566,8 @@ ${privateNote}${sections.join('\n')}${TOOL_NOTES[tool]}`;
  * `signatures` the signatures to carry forward, or null to leave them out
  * `stateMarker` the FIXED or FAILED marker, or null while there are findings
  * `footer` what follows the sections
- * Returns the body
+ * Returns the body, with how to mark a finding intentional before the footer while a
+ * section whose tool has a way to lists findings
  */
 function commentBody(
   sections: Map<Tool, Section>,
@@ -502,13 +576,21 @@ function commentBody(
   footer: string
 ): string {
   const blocks: string[] = [];
+  const exceptionNotes: string[] = [];
   for (const tool of TOOLS) {
     const section = sections.get(tool)!;
+    const exceptionNote = TOOL_EXCEPTION_NOTES[tool];
+    if (section.state === SectionState.FINDINGS && exceptionNote !== null) {
+      exceptionNotes.push(exceptionNote);
+    }
     const sha = section.sha === null ? '' : ` sha=${section.sha}`;
     const data = section.data === null ? '' : ` data=${markerJson(section.data)}`;
     blocks.push(
       `<!-- FINDINGS:${tool} state=${section.state}${sha}${data} -->\n${section.content}\n<!-- /FINDINGS:${tool} -->`
     );
+  }
+  if (exceptionNotes.length > 0) {
+    blocks.push(collapsed('How to mark one intentional', exceptionNotes.join('\n\n')));
   }
   const marker = stateMarker === null ? '' : `\n${stateMarker}`;
   // a blank line between sections, so each one's status line renders as its own paragraph
@@ -520,7 +602,7 @@ ${blocks.join('\n\n')}
 ${footer}`;
 }
 
-const FINDINGS_FOOTER = `Is this accurate? React 👍 or 👎, and if 👎, reply with the wrong finding. ${CONTACT_LINE}`;
+const FINDINGS_FOOTER = `Accurate? React 👍 or 👎, and reply with the wrong finding if 👎. ${CONTACT_LINE}`;
 // replaces the findings once every section is clean, so the comment's reactions stay
 const RESOLVED_FOOTER = `✅ No new API findings left, thanks!
 
@@ -698,7 +780,7 @@ export async function syncNewApiFindingsComment({
       state: SectionState.FAILED,
       sha: head,
       data: null,
-      content: `❌ **${TOOL_LABELS[tool]}** - couldn't run, see [the run](${runUrl})`,
+      content: failedContent(tool, runUrl),
     });
   } else if (findings.length > 0) {
     const askedByPings = pingedSignatures(comments);

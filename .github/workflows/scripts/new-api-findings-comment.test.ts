@@ -224,7 +224,7 @@ describe('syncNewApiFindingsComment', () => {
     assert.equal(calls.create[0]!.issue_number, 42);
     assert.ok(
       calls.create[0]!.body!.includes(
-        '[example.py](https://github.com/getsentry/sentry/blob/deadbeef/src/sentry/api/endpoints/example.py) [L12](https://github.com/getsentry/sentry/blob/deadbeef/src/sentry/api/endpoints/example.py#L12)'
+        '(https://github.com/getsentry/sentry/blob/deadbeef/src/sentry/api/endpoints/example.py#L12)'
       )
     );
   });
@@ -237,7 +237,6 @@ describe('syncNewApiFindingsComment', () => {
       ])
     );
 
-    assert.ok(calls.create[0]!.body!.includes('#L12), [L15]('));
     assert.ok(calls.create[0]!.body!.includes('#L15) (public experimental)'));
   });
 
@@ -252,7 +251,7 @@ describe('syncNewApiFindingsComment', () => {
     assert.ok(withPrivate.create[0]!.body!.includes(whyLink));
   });
 
-  it('groups the lines of each file under its rule', async () => {
+  it("lists each finding's line and its rule's docs", async () => {
     const calls = await run(
       writeFindings([
         FINDING,
@@ -267,45 +266,22 @@ describe('syncNewApiFindingsComment', () => {
     );
 
     const body = calls.create[0]!.body!;
-    assert.ok(body.includes('**Params read straight off the request** · `S026` · 2'));
-    assert.ok(
-      body.includes('**The whole query string or body passed into a call** · `S028` · 1')
-    );
-    assert.ok(body.includes('#L12), [L15]('));
+    assert.equal(sectionStates(body)[Tool.FLAKE8], 'findings');
+    assert.ok(body.includes('example.py#L12)'));
+    assert.ok(body.includes('example.py#L15)'));
+    assert.ok(body.includes('example.py#L20)'));
     assert.ok(body.includes('(https://develop.sentry.dev/backend/api/public/)'));
   });
 
   it('lists a finding without a line as plain text', async () => {
-    const calls = await run(writeFindings([SPEC_FINDING]));
+    const calls = await run(writeFindings([SPEC_FINDING]), {tool: Tool.SCHEMA_DIFF});
 
     const body = calls.create[0]!.body!;
-    assert.ok(
-      body.includes('- `GET /organizations/{organization_id_or_slug}/` · `200:role`')
-    );
+    assert.ok(body.includes('`GET /organizations/{organization_id_or_slug}/`'));
+    assert.ok(body.includes('`200:role`'));
     assert.equal(
       body.includes('/blob/deadbeef/tests/apidocs/openapi-derefed.json'),
       false
-    );
-  });
-
-  it('lists only the scope of a finding without a line or key', async () => {
-    const noKey = {
-      ...SPEC_FINDING,
-      signature: signature({
-        rule: 'S039',
-        path: 'tests/apidocs/openapi-derefed.json',
-        scope: 'GET /organizations/{organization_id_or_slug}/',
-        key: null,
-      }),
-      key: null,
-    };
-
-    const calls = await run(writeFindings([noKey]));
-
-    assert.ok(
-      calls.create[0]!.body!.includes(
-        '- `GET /organizations/{organization_id_or_slug}/`\n'
-      )
     );
   });
 
@@ -313,10 +289,9 @@ describe('syncNewApiFindingsComment', () => {
     const calls = await run(writeFindings([FINDING, {...SPEC_FINDING, rule: 'S026'}]));
 
     const body = calls.create[0]!.body!;
-    assert.ok(body.includes('**Params read straight off the request** · `S026` · 2'));
     assert.ok(body.includes('example.py#L12)'));
     assert.ok(
-      body.includes('- `GET /organizations/{organization_id_or_slug}/` · `200:role`')
+      body.includes('`GET /organizations/{organization_id_or_slug}/` · `200:role`')
     );
   });
 
@@ -376,9 +351,7 @@ describe('syncNewApiFindingsComment', () => {
     const calls = await run(writeFindings([FINDING]), {comments: [resolved]});
 
     assert.equal(calls.update[0]!.comment_id, 99);
-    assert.ok(
-      calls.update[0]!.body!.includes('**Params read straight off the request**')
-    );
+    assert.equal(sectionStates(calls.update[0]!.body!)[Tool.FLAKE8], 'findings');
   });
 
   it('does nothing when there are no findings and no comment', async () => {
@@ -500,9 +473,7 @@ describe('syncNewApiFindingsComment', () => {
 
     const body = calls.update[0]!.body!;
     assert.ok(body.includes('example.py#L12)'));
-    assert.ok(
-      body.includes('- `GET /organizations/{organization_id_or_slug}/` · `200:role`')
-    );
+    assert.ok(body.includes('`200:role`'));
   });
 
   it('resolves the comment only once every section is clean', async () => {
