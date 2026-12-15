@@ -908,7 +908,6 @@ TASKWORKER_DEFAULT_TOPIC = os.getenv("TASKWORKER_DEFAULT_TOPIC")
 # accessible to the worker.
 # This list includes all tasks even if they are imported transitively by other modules.
 TASKWORKER_IMPORTS: tuple[str, ...] = (
-    "sentry.ai_monitoring.default_monitors.tasks",
     "sentry.ai_monitoring.tasks",
     "sentry.anomaly_detection.schedule",
     "sentry.cadence.tasks",

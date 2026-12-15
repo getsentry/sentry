@@ -1,7 +1,7 @@
 from typing import Any
 
 from sentry import features
-from sentry.ai_monitoring.default_monitors.tasks import create_default_agent_monitors
+from sentry.ai_monitoring.tasks import create_default_agent_monitors
 from sentry.constants import InsightModules
 from sentry.models.project import Project
 from sentry.signals import first_insight_span_received

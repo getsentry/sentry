@@ -2,13 +2,13 @@ from unittest import mock
 
 import pytest
 
-from sentry.ai_monitoring.default_monitors.detectors import (
+from sentry.ai_monitoring.default_monitors import (
     DEFAULT_AGENT_MONITORS,
     AgentMonitorConfig,
     AgentMonitorCreationError,
     ensure_default_agent_detectors,
 )
-from sentry.ai_monitoring.default_monitors.tasks import create_default_agent_monitors
+from sentry.ai_monitoring.tasks import create_default_agent_monitors
 from sentry.constants import InsightModules
 from sentry.models.project import Project
 from sentry.signals import first_insight_span_received
@@ -21,7 +21,7 @@ from sentry.workflow_engine.models import DataSource, Detector
 from sentry.workflow_engine.models.data_condition import Condition, DataCondition
 from sentry.workflow_engine.types import DetectorPriorityLevel, DetectorType
 
-SEND_TO_SEER = "sentry.ai_monitoring.default_monitors.detectors.send_new_detector_data"
+SEND_TO_SEER = "sentry.ai_monitoring.default_monitors.send_new_detector_data"
 
 
 def _monitor_names(project: Project) -> list[str]:
@@ -145,7 +145,7 @@ class CreateDefaultAgentMonitorsTaskTest(TestCase):
         assert _monitor_names(self.project) == [m.name for m in DEFAULT_AGENT_MONITORS]
 
 
-@mock.patch("sentry.ai_monitoring.default_monitors.tasks.create_default_agent_monitors.delay")
+@mock.patch("sentry.ai_monitoring.tasks.create_default_agent_monitors.delay")
 class FirstAgentSpanReceiverTest(TestCase):
     def send(self, module: InsightModules) -> None:
         first_insight_span_received.send(project=self.project, module=module, sender=Project)
