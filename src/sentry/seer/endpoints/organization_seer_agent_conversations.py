@@ -49,23 +49,8 @@ class OrganizationSeerAgentConversationPermission(OrganizationPermission):
             refuse_service_account_token(request)
         return super().has_permission(request, view)
 
-    def has_object_permission(self, request: Request, view: Any, organization: Any) -> bool:
-        if not super().has_object_permission(request, view, organization):
-            return False
-
-        rules_class = AGENT_ACCESS_RULES.get(view.kwargs["agent"])
-        if rules_class is None or not features.has(
-            "organizations:enable-harness-v2", organization, actor=request.user
-        ):
-            raise NotFound
-        access_rules = rules_class(request, organization)
-        access_rules.check_access()
-        view.agent_access_rules = access_rules
-        return True
-
 
 class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
-    agent_access_rules: BaseAgentAccessRules
     owner = ApiOwner.ML_AI
     permission_classes = (OrganizationSeerAgentConversationPermission,)
     enforce_rate_limit = True
@@ -82,6 +67,18 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         }
     )
 
+    def check_access(
+        self, request: Request, organization: Organization, agent: str
+    ) -> BaseAgentAccessRules:
+        rules_class = AGENT_ACCESS_RULES.get(agent)
+        if rules_class is None or not features.has(
+            "organizations:enable-harness-v2", organization, actor=request.user
+        ):
+            raise NotFound
+        access_rules = rules_class(request, organization)
+        access_rules.check_access()
+        return access_rules
+
     def proxy(
         self,
         request: Request,
@@ -92,6 +89,7 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         *,
         suffix: Literal["messages", "cancel"] | None = None,
     ) -> Response:
+        access_rules = self.check_access(request, organization, agent)
         if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
             raise NotFound
 
@@ -104,11 +102,7 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
             idempotency_key = request.headers.get("Idempotency-Key")
             if not idempotency_key:
                 return Response({"detail": "The Idempotency-Key header is required."}, status=400)
-            body = (
-                self.agent_access_rules.authorize_create(self, data)
-                if conversation_id is None
-                else data
-            )
+            body = access_rules.authorize_create(self, data) if conversation_id is None else data
 
         query = request.GET.dict()
 
@@ -171,6 +165,7 @@ class OrganizationSeerAgentDetailsEndpoint(OrganizationSeerAgentConversationEndp
     }
 
     def get(self, request: Request, organization: Organization, agent: str) -> Response:
+        self.check_access(request, organization, agent)
         return self.forward(
             agent,
             lambda: make_agent_details_request(
