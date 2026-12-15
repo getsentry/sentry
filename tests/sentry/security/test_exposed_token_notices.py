@@ -550,15 +550,29 @@ class AppTokenNoticesTest(TestCase):
         first, second = mail.outbox
         for message in (first, second):
             assert message.subject.endswith("Sentry revoked Sentry CLI's access to your account")
-        assert f"- Sentry CLI, exposed Access token ending in {access.token_last_characters}" in (
+        assert f"- Sentry CLI, exposed access token ending in {access.token_last_characters}" in (
             first.body
         )
         assert (
-            f"- Sentry CLI, exposed Refresh token ending in {refreshed.refresh_token[-4:]}"
+            f"- Sentry CLI, exposed refresh token ending in {refreshed.refresh_token[-4:]}"
             in second.body
         )
         assert f"  SHA-256:   {hash_token(refreshed.refresh_token)}" in second.body
-        self.assert_html_rendered(second, "Refresh token")
+        self.assert_html_rendered(second, "refresh token")
+
+    def test_expired_and_revoked_tokens_of_one_oauth_app_share_the_revoked_notice(self) -> None:
+        _, token = self.create_oauth_token(public=False)
+        assert token.refresh_token is not None
+        self.revoke(token.token)
+        self.revoke(token.refresh_token)
+
+        assert self.send() == NoticeSummary(sent=1)
+
+        (message,) = mail.outbox
+        assert message.subject.endswith("Sentry revoked Sentry CLI's access to your account")
+        assert f"exposed access token ending in {token.token_last_characters}" in message.body
+        assert f"exposed refresh token ending in {token.refresh_token[-4:]}" in message.body
+        assert "Sentry expired" not in message.body
 
     def test_tokens_of_one_kind_and_app_share_a_notice(self) -> None:
         app, first = self.create_internal_token(name="Deploy Bot")
