@@ -693,10 +693,13 @@ describe('GlobalCommandPaletteActions - UI Debugging', () => {
     expect(
       screen.queryByRole('option', {name: /Analytics X-ray Mode/})
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {name: /Tracked Buttons/})
+    ).not.toBeInTheDocument();
   });
 });
 
-describe('GlobalCommandPaletteActions - Analytics Areas gating', () => {
+describe('GlobalCommandPaletteActions - Analytics XRay gating', () => {
   function renderPalette(organization: ReturnType<typeof OrganizationFixture>) {
     render(
       <CommandPaletteProvider>
@@ -722,7 +725,10 @@ describe('GlobalCommandPaletteActions - Analytics Areas gating', () => {
   }
 
   afterEach(() => {
-    act(() => setAnalyticsXRayEnabled(false));
+    act(() => {
+      setAnalyticsXRayEnabled('areas', false);
+      setAnalyticsXRayEnabled('buttons', false);
+    });
   });
 
   it('lets a Sentry employee turn the areas on', async () => {
@@ -740,6 +746,21 @@ describe('GlobalCommandPaletteActions - Analytics Areas gating', () => {
     expect(localStorage.getItem('analytics-xray-mode-enabled')).toBe('1');
   });
 
+  it('lets a Sentry employee turn the tracked buttons on', async () => {
+    const organization = OrganizationFixture();
+    mockOrgApis(organization);
+    setStaffUserEmail('employee@sentry.io');
+    renderPalette(organization);
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'analytics button');
+    await userEvent.click(
+      await screen.findByRole('option', {name: /Show Tracked Buttons/})
+    );
+
+    expect(localStorage.getItem('analytics-xray-buttons-enabled')).toBe('1');
+  });
+
   it('hides the toggle from staff who are not Sentry employees', async () => {
     const organization = OrganizationFixture();
     mockOrgApis(organization);
@@ -747,10 +768,13 @@ describe('GlobalCommandPaletteActions - Analytics Areas gating', () => {
     renderPalette(organization);
 
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-    await userEvent.type(input, 'analytics area');
+    await userEvent.type(input, 'analytics');
 
     expect(
       screen.queryByRole('option', {name: /Analytics X-ray Mode/})
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {name: /Tracked Buttons/})
     ).not.toBeInTheDocument();
   });
 });

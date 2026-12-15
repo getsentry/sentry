@@ -1,9 +1,11 @@
 import {
+  ClickTrackingInspectProvider,
   TrackingContextProvider,
   type TrackingProps,
 } from '@sentry/scraps/trackingContext';
 
 import {getOverride} from 'sentry/overrideRegistry';
+import {useAnalyticsXRayActive} from 'sentry/utils/analytics/analyticsXRay';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 
 function logButtonClick(props: TrackingProps) {
@@ -32,13 +34,17 @@ export function SentryTrackingProvider({children}: {children: React.ReactNode}) 
   // depend on which implementation is registered.
   const useButtonTracking =
     getOverride('react-hook:use-button-tracking') ?? useDefaultButtonTracking; // oxlint-disable-line react/hooks -- Hook comes from the override registry, which is populated before React renders.
+  // Analytics XRay's buttons overlay reads tracked elements from the DOM.
+  const inspectClickTracking = useAnalyticsXRayActive('buttons');
 
   return (
     <TrackingContextProvider
       // oxlint-disable-next-line react/hooks -- Hook comes from the override registry, which is populated before React renders.
       value={useButtonTracking()}
     >
-      {children}
+      <ClickTrackingInspectProvider value={inspectClickTracking}>
+        {children}
+      </ClickTrackingInspectProvider>
     </TrackingContextProvider>
   );
 }
