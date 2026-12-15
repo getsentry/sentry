@@ -22,7 +22,9 @@ def auto_reconnect_cursor(
         try:
             return func(self, *args, **kwargs)
         except Exception as e:
-            if not can_reconnect(e):
+            # Inside an atomic block the server has already rolled the transaction back; a new
+            # connection would run the rest of it in autocommit and commit half of it.
+            if not can_reconnect(e) or self.db.in_atomic_block:
                 raise
 
             self.db.close(reconnect=True)
@@ -46,7 +48,8 @@ def auto_reconnect_connection(
         try:
             return func(self, *args, **kwargs)
         except Exception as e:
-            if not can_reconnect(e):
+            # See auto_reconnect_cursor: never reconnect inside an atomic block.
+            if not can_reconnect(e) or self.in_atomic_block:
                 raise
 
             self.close(reconnect=True)

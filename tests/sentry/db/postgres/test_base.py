@@ -6,7 +6,7 @@ from unittest import mock
 import pytest
 import sentry_sdk
 from django.db import connection, transaction
-from django.db.utils import DataError
+from django.db.utils import DataError, InterfaceError, OperationalError
 from django.http import HttpRequest
 from django.test import override_settings
 from django.urls import resolve
@@ -216,6 +216,63 @@ class SavepointMetricsTest(TransactionTestCase):
             transaction.atomic(using="default"),
         ):
             _open_savepoints(65)
+
+
+def _drop_the_connection_from_the_server() -> None:
+    connection.ensure_connection()
+    assert connection.connection is not None
+    backend_pid = connection.connection.info.backend_pid
+
+    # A second raw connection, so the kill doesn't go through the one being killed
+    killer = connection.get_new_connection(connection.get_connection_params())
+    try:
+        killer.autocommit = True
+        with killer.cursor() as cursor:
+            cursor.execute("SELECT pg_terminate_backend(%s)", [backend_pid])
+            assert cursor.fetchone() == (True,)
+    finally:
+        killer.close()
+
+
+def _select_one() -> int:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1")
+        return cursor.fetchone()[0]
+
+
+class DroppedConnectionTest(TransactionTestCase):
+    def _drop_and_fail_one_query(self) -> object:
+        _drop_the_connection_from_the_server()
+        with pytest.raises((OperationalError, InterfaceError)):
+            _select_one()
+        dead_connection = connection.connection
+        assert dead_connection is not None
+        assert dead_connection.closed
+        return dead_connection
+
+    def test_query_after_drop_reconnects(self) -> None:
+        dead_connection = self._drop_and_fail_one_query()
+
+        assert _select_one() == 1
+        assert connection.connection is not dead_connection
+
+    def test_atomic_after_drop_reconnects(self) -> None:
+        dead_connection = self._drop_and_fail_one_query()
+
+        with transaction.atomic(using="default"):
+            assert _select_one() == 1
+        assert connection.connection is not dead_connection
+
+    def test_drop_inside_atomic_is_not_replaced(self) -> None:
+        with pytest.raises((OperationalError, InterfaceError)):
+            with transaction.atomic(using="default"):
+                dead_connection = self._drop_and_fail_one_query()
+                try:
+                    _select_one()
+                finally:
+                    assert connection.connection is dead_connection
+
+        assert _select_one() == 1
 
 
 @django_db_all
