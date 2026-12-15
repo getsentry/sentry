@@ -5,15 +5,38 @@ import {InvoiceFixture} from 'getsentry-test/fixtures/invoice';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {CustomerHistory} from 'admin/components/customers/customerHistory';
+import type {ReceiptUsage} from 'getsentry/utils/receiptUsage';
 
 describe('CustomerHistory', () => {
   const {slug} = OrganizationFixture();
-  const billed = (id: string, dateCreated: string) =>
-    InvoiceFixture({
+  // A receipt of GET /invoices/?usage=1: one that bills usage, with its usage table.
+  const billed = (
+    id: string,
+    dateCreated: string,
+    usage: Partial<ReceiptUsage> & Pick<ReceiptUsage, 'periodStart' | 'periodEnd'>
+  ) => ({
+    ...InvoiceFixture({
       id,
       dateCreated,
       usageCsvLinks: {csv: 'csv', csvPerProject: 'csv/per-project/'},
-    });
+    }),
+    usage: {
+      categories: [],
+      onDemandMaxSpend: 0,
+      onDemandSpend: 0,
+      planName: 'Business',
+      ...usage,
+    },
+  });
+  const errors = (fields: Partial<ReceiptUsage['categories'][number]>) => ({
+    category: 'errors',
+    label: 'Error',
+    usage: 0,
+    reserved: 50_000,
+    gifted: 0,
+    onDemandSpend: 0,
+    ...fields,
+  });
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
@@ -35,7 +58,7 @@ describe('CustomerHistory', () => {
     expect(receipts).not.toHaveBeenCalled();
   });
 
-  it('lists the open period, then the period each receipt billed', async () => {
+  it('lists the open period, then each receipt that bills usage, with every column', async () => {
     const history = MockApiClient.addMockResponse({
       url: `/customers/${slug}/history/`,
       body: [],
@@ -48,52 +71,43 @@ describe('CustomerHistory', () => {
         isCurrent: true,
       }),
     });
-    MockApiClient.addMockResponse({
+    const receipts = MockApiClient.addMockResponse({
       url: `/customers/${slug}/invoices/`,
+      match: [MockApiClient.matchQuery({usage: '1'})],
       body: [
-        billed('platform-receipt', '2026-07-19T00:00:00Z'),
-        // A mid-period charge bills no period's usage.
-        InvoiceFixture({
-          id: 'charge',
-          dateCreated: '2026-07-01T00:00:00Z',
-          usageCsvLinks: null,
+        billed('platform-receipt', '2026-07-19T00:00:00Z', {
+          periodStart: '2026-06-19',
+          periodEnd: '2026-07-18',
+          onDemandSpend: 1_500,
+          onDemandMaxSpend: 10_000,
+          categories: [errors({usage: 1_234, gifted: 2_000, onDemandSpend: 1_500})],
         }),
-        billed('legacy-receipt', '2026-06-19T00:00:00Z'),
+        billed('legacy-receipt', '2026-06-19T00:00:00Z', {
+          periodStart: '2026-05-19',
+          periodEnd: '2026-06-18',
+          categories: [errors({usage: 5_000})],
+        }),
       ],
     });
-    MockApiClient.addMockResponse({
+    const usage = MockApiClient.addMockResponse({
       url: `/customers/${slug}/invoices/platform-receipt/usage/`,
-      body: {
-        periodStart: '2026-06-19',
-        periodEnd: '2026-07-18',
-        categories: [{category: 'errors', label: 'Errors', usage: 1_234}],
-      },
-    });
-    MockApiClient.addMockResponse({
-      url: `/customers/${slug}/invoices/legacy-receipt/usage/`,
-      body: {
-        periodStart: '2026-05-19',
-        periodEnd: '2026-06-18',
-        categories: [{category: 'spans', label: 'Spans', usage: 5_000}],
-      },
-    });
-    const chargeUsage = MockApiClient.addMockResponse({
-      url: `/customers/${slug}/invoices/charge/usage/`,
       body: {},
     });
 
     render(<CustomerHistory orgId={slug} hasMigratedToBillingPlatform />);
 
     expect(await screen.findByText('Jun 19, 2026 › Jul 18, 2026')).toBeInTheDocument();
-    expect(await screen.findByText('May 19, 2026 › Jun 18, 2026')).toBeInTheDocument();
     const rows = screen.getAllByRole('row');
     // The header, the open period and the two billed periods.
     expect(rows).toHaveLength(4);
     expect(rows[1]).toHaveTextContent(/Jul 19, 2026 › Aug 18, 2026.*Current/);
-    expect(rows[2]).toHaveTextContent(/Jun 19, 2026 › Jul 18, 2026.*1,234\s*errors/);
-    expect(rows[3]).toHaveTextContent(/May 19, 2026 › Jun 18, 2026.*5,000\s*spans/);
-    expect(screen.queryByText(/Receipt of Jul 1, 2026/)).not.toBeInTheDocument();
-    expect(chargeUsage).not.toHaveBeenCalled();
+    expect(rows[2]).toHaveTextContent(
+      /Jun 19, 2026 › Jul 18, 2026.*Receipt of Jul 19, 2026 — Business\$15 \/ \$10050,000\s*errors2,000\s*errors1,234\s*errors/
+    );
+    expect(rows[3]).toHaveTextContent(/May 19, 2026 › Jun 18, 2026.*5,000\s*errors/);
+    // One request for the page of receipts; none per receipt.
+    expect(receipts).toHaveBeenCalledTimes(1);
+    expect(usage).not.toHaveBeenCalled();
     expect(history).not.toHaveBeenCalled();
   });
 
@@ -105,21 +119,50 @@ describe('CustomerHistory', () => {
     });
     MockApiClient.addMockResponse({
       url: `/customers/${slug}/invoices/`,
-      body: [billed('legacy-receipt', '2026-06-19T00:00:00Z')],
-    });
-    MockApiClient.addMockResponse({
-      url: `/customers/${slug}/invoices/legacy-receipt/usage/`,
-      body: {
-        periodStart: '2026-05-19',
-        periodEnd: '2026-06-18',
-        categories: [{category: 'errors', label: 'Errors', usage: 7}],
-      },
+      match: [MockApiClient.matchQuery({usage: '1'})],
+      body: [
+        billed('legacy-receipt', '2026-06-19T00:00:00Z', {
+          periodStart: '2026-05-19',
+          periodEnd: '2026-06-18',
+          categories: [errors({usage: 7})],
+        }),
+      ],
     });
 
     render(<CustomerHistory orgId={slug} hasMigratedToBillingPlatform />);
 
     expect(await screen.findByText('May 19, 2026 › Jun 18, 2026')).toBeInTheDocument();
     expect(screen.queryByText('Current')).not.toBeInTheDocument();
+  });
+
+  it('shows a reservation the API does not know as unknown, not zero', async () => {
+    MockApiClient.addMockResponse({
+      url: `/customers/${slug}/history/current/`,
+      statusCode: 404,
+      body: {detail: 'The requested resource does not exist'},
+    });
+    MockApiClient.addMockResponse({
+      url: `/customers/${slug}/invoices/`,
+      match: [MockApiClient.matchQuery({usage: '1'})],
+      body: [
+        billed('deleted-package', '2026-06-19T00:00:00Z', {
+          periodStart: '2026-05-19',
+          periodEnd: '2026-06-18',
+          planName: null,
+          categories: [errors({usage: 7_000, reserved: null})],
+        }),
+      ],
+    });
+
+    render(<CustomerHistory orgId={slug} hasMigratedToBillingPlatform />);
+
+    const row = (await screen.findByText('May 19, 2026 › Jun 18, 2026')).closest(
+      '[role="row"]'
+    );
+    // Reserved unknown, nothing gifted, 7,000 used.
+    expect(row).toHaveTextContent(
+      /Receipt of Jun 19, 2026\$0 \/ \$0—\s*errors0\s*errors7,000\s*errors/
+    );
   });
 
   it('shows the open period above the first page only', async () => {
@@ -129,25 +172,28 @@ describe('CustomerHistory', () => {
     });
     MockApiClient.addMockResponse({
       url: `/customers/${slug}/invoices/`,
-      body: [billed('newer', '2026-07-19T00:00:00Z')],
+      match: [MockApiClient.matchQuery({usage: '1'})],
+      body: [
+        billed('newer', '2026-07-19T00:00:00Z', {
+          periodStart: '2026-06-19',
+          periodEnd: '2026-07-18',
+        }),
+      ],
       headers: {
         Link:
           '<https://sentry.io/api/0/customers/org/invoices/?cursor=0:0:1>; rel="previous"; results="false"; cursor="0:0:1", ' +
           '<https://sentry.io/api/0/customers/org/invoices/?cursor=0:10:0>; rel="next"; results="true"; cursor="0:10:0"',
       },
     });
-    MockApiClient.addMockResponse({
+    const second = MockApiClient.addMockResponse({
       url: `/customers/${slug}/invoices/`,
-      match: [MockApiClient.matchQuery({cursor: '0:10:0'})],
-      body: [billed('older', '2026-06-19T00:00:00Z')],
-    });
-    MockApiClient.addMockResponse({
-      url: `/customers/${slug}/invoices/newer/usage/`,
-      body: {periodStart: '2026-06-19', periodEnd: '2026-07-18', categories: []},
-    });
-    MockApiClient.addMockResponse({
-      url: `/customers/${slug}/invoices/older/usage/`,
-      body: {periodStart: '2026-05-19', periodEnd: '2026-06-18', categories: []},
+      match: [MockApiClient.matchQuery({usage: '1', cursor: '0:10:0'})],
+      body: [
+        billed('older', '2026-06-19T00:00:00Z', {
+          periodStart: '2026-05-19',
+          periodEnd: '2026-06-18',
+        }),
+      ],
     });
 
     render(<CustomerHistory orgId={slug} hasMigratedToBillingPlatform />);
@@ -157,5 +203,6 @@ describe('CustomerHistory', () => {
 
     expect(await screen.findByText('May 19, 2026 › Jun 18, 2026')).toBeInTheDocument();
     expect(screen.queryByText(/Jul 19, 2026 › Aug 18, 2026/)).not.toBeInTheDocument();
+    expect(second).toHaveBeenCalledTimes(1);
   });
 });
