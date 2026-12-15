@@ -28,7 +28,7 @@ interface GetTimeWindowConfigOptions {
   clamp?: boolean;
 }
 
-function CronServiceIncidents({timeWindowConfig}: CronServiceIncidentsProps) {
+export function CronServiceIncidents({timeWindowConfig}: CronServiceIncidentsProps) {
   const {data: incidents} = useServiceIncidents({
     // TODO(epurkhiser): There is also the EU region. We should make sure we
     // filter down to that region as well
@@ -183,5 +183,3 @@ const IncidentIndicator = styled('div')`
     width: inherit;
   }
 `;
-
-export {CronServiceIncidents};

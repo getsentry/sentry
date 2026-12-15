@@ -89,7 +89,7 @@ function AddGiftBudgetModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h2">Add Gift Budget</Heading>
+        <Heading as="h4">Add Gift Budget</Heading>
       </Header>
       <Body>
         <form.AppField name="selectedBudgetId">
@@ -202,10 +202,8 @@ function AddGiftBudgetModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Confirm</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Confirm</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

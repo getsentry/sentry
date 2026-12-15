@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
+from tools.api_guidelines.api_enforcement_tool import ApiEnforcementTool
 from tools.api_guidelines.findings import (
     ApiEnforcementFindingRow,
     ApiEnforcementToolName,
@@ -246,7 +247,7 @@ def _row(path: str, violation: ApiInputViolation) -> ApiEnforcementFindingRow:
 
 
 @dataclass(frozen=True)
-class Flake8ApiEnforcementTool:
+class Flake8ApiEnforcementTool(ApiEnforcementTool):
     """The baselined flake8 findings a PR adds to the files it changes
     `root` the checkout to scan, which is the PR's head in CI
     `merge_base` the commit the PR branched from

@@ -30,7 +30,7 @@ const removeFromOrgSchema = z.object({
   organizationSlug: z.string().trim().min(1, 'Organization slug is required'),
 });
 
-function AddToOrgModal({
+export function AddToOrgModal({
   Header,
   Body,
   Footer,
@@ -105,7 +105,7 @@ function AddToOrgModal({
   );
 }
 
-function RemoveFromOrgModal({
+export function RemoveFromOrgModal({
   Header,
   Body,
   Footer,
@@ -166,5 +166,3 @@ function RemoveFromOrgModal({
     </form.AppForm>
   );
 }
-
-export {AddToOrgModal, RemoveFromOrgModal};
