@@ -287,7 +287,6 @@ def test_project_config_custom_inbound_filters_v2(
         {
             "projects:custom-inbound-filters": has_custom_filters,
             "organizations:inbound-filters-v2": has_inbound_filters_v2,
-            "organizations:inbound-filters-data-type-guard": True,
         }
     ):
         project_cfg = get_project_config(default_project)
