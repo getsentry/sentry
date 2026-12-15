@@ -297,6 +297,150 @@ class OrganizationDeploysTest(APITestCase):
             None,
         ]
 
+    def test_exclude_user_agent_prefix(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        user_agents = [
+            None,
+            "",
+            "sentry-cli/2.58.2",
+            "sentry_vercel/1.0",
+            "sentry_vercel/",
+            # `_` and `%` in the prefix are literal, not wildcards.
+            "sentry-vercel/1.0",
+            # Case-sensitive.
+            "Sentry_Vercel/1.0",
+            # Not at the start.
+            "curl/8.7.1 sentry_vercel/1.0",
+        ]
+        deploys = [
+            self.create_deploy(
+                release, self.production, before_now(hours=len(user_agents) - i), user_agent=ua
+            )
+            for i, ua in enumerate(user_agents)
+        ]
+
+        response = self.get_success_response(
+            self.organization.slug, excludeUserAgentPrefix="sentry_vercel/"
+        )
+        assert [d["userAgent"] for d in response.data] == [
+            "curl/8.7.1 sentry_vercel/1.0",
+            "Sentry_Vercel/1.0",
+            "sentry-vercel/1.0",
+            "sentry-cli/2.58.2",
+            "",
+            None,
+        ]
+
+        response = self.get_success_response(self.organization.slug, excludeUserAgentPrefix="s%")
+        assert len(response.data) == len(deploys)
+
+    def test_blank_exclude_user_agent_prefix_is_no_filter(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        deploys = [
+            self.create_deploy(release, self.production, before_now(hours=2)),
+            self.create_deploy(
+                release, self.production, before_now(hours=1), user_agent="sentry-cli/2.58.2"
+            ),
+        ]
+
+        response = self.get_success_response(self.organization.slug, excludeUserAgentPrefix="")
+        assert len(response.data) == len(deploys)
+
+    def test_exclude_user_agent_prefix_keeps_the_default_window(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        now = datetime.now(UTC)
+        old = self.create_deploy(
+            release, self.production, now - timedelta(days=120), user_agent="sentry-cli/2.58.2"
+        )
+        self.create_deploy(
+            release, self.production, now - timedelta(hours=1), user_agent="sentry_vercel/1.0"
+        )
+
+        # Unlike `url`, this filter does not lift the default 90 days.
+        response = self.get_success_response(
+            self.organization.slug, excludeUserAgentPrefix="sentry_vercel/"
+        )
+        assert response.data == []
+
+        response = self.get_success_response(
+            self.organization.slug,
+            excludeUserAgentPrefix="sentry_vercel/",
+            start=(now - timedelta(days=121)).isoformat(),
+            end=now.isoformat(),
+        )
+        assert [d["id"] for d in response.data] == [str(old.id)]
+
+    def test_exclude_user_agent_prefix_finds_another_client_in_a_window(self) -> None:
+        # One request answers "did anything but this client create a deploy for the
+        # project lately": the newest such deploy, or nothing.
+        backend_release = self.create_release_for("backend@1.0.0", self.backend)
+        frontend_release = self.create_release_for("frontend@1.0.0", self.frontend)
+        query = {
+            "project": self.backend.slug,
+            "statsPeriod": "30d",
+            "excludeUserAgentPrefix": "sentry_vercel/",
+            "per_page": 1,
+        }
+        for hours in (1, 2, 3):
+            self.create_deploy(
+                backend_release,
+                self.production,
+                before_now(hours=hours),
+                user_agent="sentry_vercel/1.0",
+            )
+        # Outside the window, and on another project's release.
+        self.create_deploy(
+            backend_release, self.production, before_now(days=31), user_agent="sentry-cli/2.58.2"
+        )
+        self.create_deploy(
+            frontend_release, self.production, before_now(hours=1), user_agent="sentry-cli/2.58.2"
+        )
+
+        response = self.get_success_response(self.organization.slug, **query)
+        assert response.data == []
+
+        self.create_deploy(
+            backend_release, self.staging, before_now(days=29), user_agent="sentry-cli/2.58.2"
+        )
+        newest = self.create_deploy(backend_release, self.staging, before_now(days=20))
+
+        response = self.get_success_response(self.organization.slug, **query)
+        assert [d["id"] for d in response.data] == [str(newest.id)]
+        assert response.data[0]["userAgent"] is None
+
+    def test_exclude_user_agent_prefix_with_url_and_environment(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        url = "https://backend-abc123.example.app"
+        ours = {"url": url, "user_agent": "sentry_vercel/1.0"}
+        theirs = {"url": url, "user_agent": "sentry-cli/2.58.2"}
+        self.create_deploy(release, self.production, before_now(days=120), **ours)
+        old = self.create_deploy(release, self.production, before_now(days=100), **theirs)
+        staging = self.create_deploy(release, self.staging, before_now(hours=1), **theirs)
+        self.create_deploy(
+            release, self.production, before_now(hours=2), user_agent="sentry-cli/2.58.2"
+        )
+
+        # `url` still lifts the default window when both filters are sent.
+        response = self.get_success_response(
+            self.organization.slug, url=url, excludeUserAgentPrefix="sentry_vercel/"
+        )
+        assert [d["id"] for d in response.data] == [str(staging.id), str(old.id)]
+
+        response = self.get_success_response(
+            self.organization.slug,
+            url=url,
+            excludeUserAgentPrefix="sentry_vercel/",
+            environment="production",
+        )
+        assert [d["id"] for d in response.data] == [str(old.id)]
+
+    def test_invalid_query_values(self) -> None:
+        for param in ("url", "excludeUserAgentPrefix"):
+            response = self.get_error_response(
+                self.organization.slug, status_code=400, **{param: "a\x00b"}
+            )
+            assert param in response.data
+
     def test_date_finished_keeps_sub_second_precision(self) -> None:
         release = self.create_release_for("backend@1.0.0", self.backend)
         url = "https://backend-abc123.example.app"

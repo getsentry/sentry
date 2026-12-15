@@ -1,5 +1,6 @@
 from django.db.models import Exists, F, Model, OuterRef, QuerySet
 from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -47,6 +48,31 @@ class DeployPaginator(DateTimePaginator):
         return queryset.order_by(*queryset.query.order_by, "id" if self._is_asc(is_prev) else "-id")
 
 
+class OrganizationDeploysQuerySerializer(serializers.Serializer[dict[str, str]]):
+    # Both values are matched as sent, so surrounding whitespace is kept.
+    url = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=False,
+        help_text=(
+            "Only return deploys that were created with exactly this URL. The match is "
+            "case-sensitive and does not normalize the URL, so a trailing slash or a different "
+            "scheme does not match. When `url` is sent without `statsPeriod` or `start` and "
+            "`end`, deploys from any time are returned instead of the last 90 days."
+        ),
+    )
+    excludeUserAgentPrefix = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=False,
+        help_text=(
+            "Leave out deploys whose `userAgent` starts with this value, for example "
+            "`sentry-cli/` to leave out the deploys that `sentry-cli` created. The match is "
+            "case-sensitive. Deploys with no recorded user agent are still returned."
+        ),
+    )
+
+
 @extend_schema(tags=["Releases"])
 @cell_silo_endpoint
 class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
@@ -87,7 +113,7 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
             GlobalParams.ORG_ID_OR_SLUG,
             OrganizationParams.PROJECT,
             GlobalParams.ENVIRONMENT,
-            DeployParams.URL,
+            OrganizationDeploysQuerySerializer,
             DeployParams.START,
             DeployParams.END,
             DeployParams.STATS_PERIOD,
@@ -118,13 +144,19 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
         Filter by `url` to find the deploys that were created with exactly that URL. Without
         a time window, a `url` filter covers deploys from any time, not only the last 90 days.
 
+        Filter by `excludeUserAgentPrefix` to leave out the deploys that one client created,
+        which answers whether anything else is creating deploys.
+
         A deploy belongs to a release and is not stored per project. Filtering by `project`
         returns the deploys of every release that includes one of those projects, even if a
         deploy was created for only some of its release's projects. A `project` that does not
         exist, or that the requesting user cannot access, returns a 403. An `environment` that
         does not exist returns a 404.
         """
-        url = request.GET.get("url")
+        query = OrganizationDeploysQuerySerializer(data=request.GET)
+        query.is_valid(raise_exception=True)
+        url = query.validated_data.get("url")
+        exclude_user_agent_prefix = query.validated_data.get("excludeUserAgentPrefix")
         try:
             # A deploy with a given URL can be older than the default window, so only apply
             # a window to a URL filter when the request sends one.
@@ -154,6 +186,9 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
             )
         if url:
             queryset = queryset.filter(url=url)
+        if exclude_user_agent_prefix:
+            # `exclude` keeps the rows with no user agent, which a plain `NOT LIKE` would drop.
+            queryset = queryset.exclude(user_agent__startswith=exclude_user_agent_prefix)
         if "environment_objects" in filter_params:
             queryset = queryset.filter(
                 environment_id__in=[
