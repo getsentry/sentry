@@ -861,21 +861,44 @@ class UpdateProjectWebhookTest(GitLabTestCase):
     @responses.activate
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     @patch("sentry.integrations.gitlab.tasks._project_webhook_lock")
-    def test_task_halts_without_retry_on_lock_contention(
+    def test_task_halts_and_schedules_one_follow_up_on_lock_contention(
         self, project_webhook_lock: MagicMock, record_event: MagicMock
     ) -> None:
         lock = MagicMock()
         lock.blocking_acquire.side_effect = UnableToAcquireLock
         project_webhook_lock.return_value = lock
 
-        update_project_webhook(
-            integration_id=self.integration.id,
-            organization_id=self.organization.id,
-            repository_id=self.repo.id,
-        )
+        with patch.object(update_project_webhook, "apply_async") as apply_async:
+            update_project_webhook(
+                integration_id=self.integration.id,
+                organization_id=self.organization.id,
+                repository_id=self.repo.id,
+            )
 
         assert len(responses.calls) == 0
+        assert apply_async.call_count == 1
+        assert apply_async.call_args.kwargs["kwargs"]["rate_limit_deferrals"] == 1
+        assert self.redis.get(self.deferral_key) == "1"
         assert_slo_metric(record_event, event_outcome=EventLifecycleOutcome.HALTED)
+
+    @patch("sentry.integrations.gitlab.tasks._project_webhook_lock")
+    def test_lock_contention_does_not_schedule_when_a_run_is_pending(
+        self, project_webhook_lock: MagicMock
+    ) -> None:
+        lock = MagicMock()
+        lock.blocking_acquire.side_effect = UnableToAcquireLock
+        project_webhook_lock.return_value = lock
+        self.redis.set(self.deferral_key, "4", ex=600)
+
+        with patch.object(update_project_webhook, "apply_async") as apply_async:
+            update_project_webhook(
+                integration_id=self.integration.id,
+                organization_id=self.organization.id,
+                repository_id=self.repo.id,
+            )
+
+        apply_async.assert_not_called()
+        assert self.redis.get(self.deferral_key) == "4"
 
     @patch("sentry.integrations.gitlab.tasks.randint", return_value=11)
     def test_deferral_claims_the_repository_slot(self, randint: MagicMock) -> None:

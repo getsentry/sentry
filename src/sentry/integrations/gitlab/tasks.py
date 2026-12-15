@@ -636,8 +636,20 @@ def update_project_webhook(
                     outcome = "repository_changed"
                     lifecycle.record_halt(GitLabWebhookUpdateHaltReason.REPOSITORY_CHANGED)
         except UnableToAcquireLock as e:
-            # The holder repairs this repository or schedules its next run, so
-            # retrying here only adds to the contention.
+            # The holder may be a cleanup that never repairs the repository, so keep
+            # one follow-up run. The deferral claim lets only one contender schedule
+            # it, where a task retry would make every contender come back.
+            _defer_update_project_webhook(
+                integration_id=integration_id,
+                organization_id=organization_id,
+                repository_id=repository_id,
+                rate_limit_deferrals=rate_limit_deferrals,
+                countdown=_webhook_reconciliation_retry_delay_seconds()
+                + randint(
+                    WEBHOOK_RECONCILIATION_RATE_LIMIT_JITTER_MIN_SECONDS,
+                    WEBHOOK_RECONCILIATION_RATE_LIMIT_JITTER_MAX_SECONDS,
+                ),
+            )
             lifecycle.record_halt(e)
             return
         except ApiPaginationTruncated as e:
