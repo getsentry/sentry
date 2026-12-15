@@ -18,6 +18,7 @@ from sentry.lang.native.symbolicator import (
 )
 from sentry.models.project import Project
 from sentry.testutils.helpers import Feature
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.pytest.fixtures import django_db_all
 
 CUSTOM_SOURCE_CONFIG = """
@@ -69,6 +70,28 @@ def test_symbolicator_with_function(
     assert javascript.on_request is on_request
     assert native.task_kind == task_kind
     assert native.base_url == pool_urls.get("default", "http://fallback.invalid")
+
+
+@django_db_all
+@pytest.mark.parametrize("presigned", [False, True])
+def test_minidump_metadata_download_url(default_project: Project, presigned: bool) -> None:
+    symbolicator = Symbolicator(
+        task_kind=SymbolicatorTaskKind(function=SymbolicatorFunction.native),
+        on_request=lambda: None,
+        project=default_project,
+        event_id="0" * 32,
+    )
+    with (
+        override_options({"objectstore.presigned-urls": presigned}),
+        mock.patch.object(Symbolicator, "_invoke_tool") as invoke,
+    ):
+        symbolicator.get_minidump_metadata("minidump-key")
+
+    url = invoke.call_args.args[1]["request_kind"]["minidump_or_report"]["storage_url"]
+    assert "/minidump-key?" in url
+    assert ("os_sig=" in url) is presigned
+    assert ("os_duration=900" in url) is presigned
+    assert ("os_auth=" in url) is not presigned
 
 
 @django_db_all

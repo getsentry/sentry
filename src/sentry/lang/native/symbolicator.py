@@ -17,7 +17,7 @@ import sentry_sdk
 from django.conf import settings
 from requests.exceptions import RequestException
 
-from sentry import features
+from sentry import features, options
 from sentry.attachments.base import CachedAttachment
 from sentry.lang.native.sources import (
     get_internal_artifact_lookup_source,
@@ -309,10 +309,12 @@ class Symbolicator:
                 "type": "get_metadata",
                 "minidump_or_report": {
                     "type": "minidump",
-                    # A pre-signed URL; unlike `_process`, we submit exactly once, so
-                    # there is no need to re-mint this on a retry.
+                    # Unlike `_process`, we submit once and never need to refresh the URL.
                     "storage_url": get_internal_download_url(
-                        session, stored_id, token_validity=TOKEN_VALIDITY
+                        session,
+                        stored_id,
+                        token_validity=TOKEN_VALIDITY,
+                        presigned=options.get("objectstore.presigned-urls"),
                     ),
                     "rewrite_first_module": [],
                 },
@@ -356,7 +358,10 @@ class Symbolicator:
 
             def cb() -> dict[str, Any]:
                 json["symbolicate"]["storage_url"] = get_internal_download_url(
-                    session, stored_id, token_validity=TOKEN_VALIDITY
+                    session,
+                    stored_id,
+                    token_validity=TOKEN_VALIDITY,
+                    presigned=options.get("objectstore.presigned-urls"),
                 )
                 return {"json": json}
 
@@ -405,7 +410,10 @@ class Symbolicator:
 
             def cb() -> dict[str, Any]:
                 json["symbolicate"]["storage_url"] = get_internal_download_url(
-                    session, stored_id, token_validity=TOKEN_VALIDITY
+                    session,
+                    stored_id,
+                    token_validity=TOKEN_VALIDITY,
+                    presigned=options.get("objectstore.presigned-urls"),
                 )
                 return {"json": json}
 

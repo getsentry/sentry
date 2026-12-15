@@ -17,7 +17,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 from objectstore_client import TimeToLive
 
-from sentry import eventstore
+from sentry import eventstore, options
 from sentry.attachments.base import CachedAttachment
 from sentry.backup.scopes import RelocationScope
 from sentry.constants import DataCategory
@@ -266,7 +266,11 @@ class EventAttachment(EventAttachmentBase):
         organization_id = _get_organization(self.project_id)
         session = get_session(UsecaseId.ATTACHMENTS, self.project_id, org=organization_id)
         return get_download_redirect_url(
-            request, session, organization_id, self.blob_path.removeprefix(V2_PREFIX)
+            request,
+            session,
+            organization_id,
+            self.blob_path.removeprefix(V2_PREFIX),
+            presigned=options.get("objectstore.presigned-urls"),
         )
 
     def get_blob_stream(self, accept_encoding: list[str]) -> BlobStream:

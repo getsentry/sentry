@@ -1,10 +1,8 @@
 """HTTP client for teapot, the NVIDIA Aftermath ``.nv-gpudmp`` decode service.
 
-Synchronous request/response with a bounded retry on transient 5xx. Attachments
-are passed by reference: we hand teapot a short-lived self-authenticating
-(presigned) GET URL per attachment — the read-only token is embedded in the URL's
-query string, so teapot fetches the bytes from objectstore itself with no bearer
-token, and the bytes never pass through the worker.
+Synchronous request/response with a bounded retry on transient 5xx. Teapot
+downloads each attachment directly from Objectstore using a short-lived URL.
+The bytes never pass through the worker.
 """
 
 from __future__ import annotations
@@ -196,11 +194,12 @@ class TeapotClient:
         return self._send(url, headers=headers, data=data, secrets=secrets)
 
     def _storage_url(self, session: Any, att: TeapotAttachment) -> str:
-        """Short-lived self-authenticating (presigned) GET URL for the attachment —
-        the shared internal objectstore helper (direct link, no auth header)."""
+        """Return a short-lived Objectstore download URL for the attachment."""
         if not att.stored_id:
             raise TeapotRequestError(f"attachment {att.name!r} is not in objectstore")
-        return get_internal_download_url(session, att.stored_id)
+        return get_internal_download_url(
+            session, att.stored_id, presigned=options.get("objectstore.presigned-urls")
+        )
 
     def _send(
         self, url: str, headers: dict[str, str], data: bytes, secrets: Sequence[str] = ()

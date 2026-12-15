@@ -119,6 +119,7 @@ class EventAttachmentDetailsTest(APITestCase, CreateAttachmentMixin):
 
     @with_feature("organizations:event-attachments")
     @requires_objectstore
+    @override_options({"objectstore.presigned-urls": True})
     def test_download_objectstore_redirects_internal_to_objectstore(self) -> None:
         self.login_as(user=self.user)
 
@@ -134,6 +135,8 @@ class EventAttachmentDetailsTest(APITestCase, CreateAttachmentMixin):
             location = response["Location"]
             # Internal callers are redirected straight to Objectstore, not through the cell proxy.
             assert "/organizations/" not in location
+            assert "os_sig=" in location
+            assert "os_auth=" not in location
             # In dev/test the host may be rewritten to the Docker-internal `objectstore`
             # hostname (so Symbolicator can reach it); rewrite it back so we can follow it.
             downloaded = requests.get(location.replace("://objectstore:", "://127.0.0.1:"))
