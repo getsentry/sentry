@@ -1,10 +1,13 @@
-import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {parseAsString, useQueryStates} from 'nuqs';
+
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {FloatingTrigger} from './floatingTrigger';
 
-describe('FloatingTrigger', () => {
-  it('opens attribute breakdowns for the selection in one history entry when comparing', async () => {
-    const {router} = render(
+function ComparisonWithPendingEdit() {
+  const [, setParams] = useQueryStates({query: parseAsString, table: parseAsString});
+  return (
+    <div onClickCapture={() => setParams({query: 'span.op:http', table: 'trace'})}>
       <FloatingTrigger
         chartIndex={1}
         params={{
@@ -16,31 +19,37 @@ describe('FloatingTrigger', () => {
           setSelectionState: jest.fn(),
           clearSelection: jest.fn(),
         }}
-      />,
-      {
-        initialRouterConfig: {
-          location: {
-            pathname: '/organizations/org-slug/explore/traces/',
-            query: {mode: 'aggregate', query: 'span.op:db'},
-          },
+      />
+    </div>
+  );
+}
+
+describe('FloatingTrigger', () => {
+  it('opens the selection and keeps the pending query in one history entry', async () => {
+    const {router} = render(<ComparisonWithPendingEdit />, {
+      initialRouterConfig: {
+        location: {
+          pathname: '/organizations/org-slug/explore/traces/',
+          query: {mode: 'aggregate', query: 'span.op:db'},
         },
-      }
-    );
+      },
+    });
 
     await userEvent.click(screen.getByText('Compare Attribute Breakdowns'));
-    const comparedQuery = router.location.query;
-    act(() => router.navigate(-1));
 
-    expect(comparedQuery).toEqual({
-      mode: 'samples',
-      query: 'span.op:db',
-      table: 'attribute_breakdowns',
-      chartSelection: JSON.stringify({
-        chartIndex: 1,
-        range: [1000, 2000],
-        panelId: 'panel',
-      }),
-    });
+    await waitFor(() =>
+      expect(router.location.query).toEqual({
+        mode: 'samples',
+        query: 'span.op:http',
+        table: 'attribute_breakdowns',
+        chartSelection: JSON.stringify({
+          chartIndex: 1,
+          range: [1000, 2000],
+          panelId: 'panel',
+        }),
+      })
+    );
+    router.navigate(-1);
     expect(router.location.query).toEqual({mode: 'aggregate', query: 'span.op:db'});
   });
 });

@@ -308,8 +308,8 @@ class SnubaProtocolEventStream(EventStream):
 
         return state
 
-    def end_merge(self, state: Mapping[str, Any]) -> datetime:
-        return self._end_move("end_merge", state)
+    def end_merge(self, state: Mapping[str, Any], *, cutoff: datetime | None = None) -> datetime:
+        return self._end_move("end_merge", state, cutoff=cutoff)
 
     def start_unmerge(
         self, project_id: int, hashes: Collection[str], previous_group_id: int, new_group_id: int

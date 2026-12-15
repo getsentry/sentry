@@ -639,6 +639,7 @@ const FloatingCharacter = styled(Container)<{$focused: boolean}>`
 
 const EyeSocket = styled(Container)`
   z-index: 1;
+  /* oxlint-disable-next-line @sentry/scraps/prefer-tokens -- The eye socket is part of the Seer illustration and stays white in every color scheme. */
   background: #fff;
   mask: url('${seerEye}') center / 100% 100% no-repeat;
 `;
@@ -673,6 +674,7 @@ const BeamCaption = styled(Text)`
 const Pupil = styled(Container)`
   aspect-ratio: 1;
   background: #181225;
+  /* oxlint-disable-next-line @sentry/scraps/prefer-tokens -- The pupil outline is part of the Seer illustration and stays black in every color scheme. */
   border: 1px solid #000;
 
   @media (prefers-reduced-motion: no-preference) {

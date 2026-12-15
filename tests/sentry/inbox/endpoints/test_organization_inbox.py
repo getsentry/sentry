@@ -2,6 +2,7 @@ import os
 from dataclasses import asdict
 from datetime import timedelta
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from django.db import connections, router
@@ -27,7 +28,7 @@ from sentry.inbox.endpoints.organization_inbox_item_events import (
 )
 from sentry.inbox.event_retention import cleanup_inbox_item_events
 from sentry.inbox.issue import (
-    ISSUE_PR_READY_FOR_REVIEW,
+    ISSUE_USER_PR_READY_FOR_REVIEW,
     IssueAssignedData,
     IssueMentionedData,
     IssuePRReadyForReviewData,
@@ -41,6 +42,7 @@ from sentry.inbox.types import SYSTEM_ACTOR
 from sentry.notifications.models.inboxitem import InboxItem
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
 from sentry.silo.base import SiloMode
+from sentry.tasks.merge import merge_groups
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.helpers.features import with_feature
@@ -90,6 +92,9 @@ def test_api_schema(route: str, endpoint: type[OrganizationInboxEndpoint]) -> No
     assert set(operations) == {method.lower() for method in endpoint.publish_status}
     assert all(operation["x-sentry-experimental"] for operation in operations.values())
     assert all("x-sentry-idempotent" not in operation for operation in operations.values())
+    for method, operation in operations.items():
+        scope = "inbox:read" if method == "get" else "inbox:write"
+        assert {"auth_token": [scope]} in operation["security"]
 
 
 def test_delete_api_schema() -> None:
@@ -135,9 +140,17 @@ class OrganizationInboxIndexTest(APITestCase):
             inbox_item=removed_item, data={"assignment_source": None, "activity_id": 1}
         )
 
+        archived_item = self.create_inbox_item(
+            subject_id=str(self.create_group().id), is_archived=True
+        )
+        self.create_inbox_item_event(
+            inbox_item=archived_item, data={"assignment_source": None, "activity_id": 1}
+        )
+
         response = self.get_success_response(self.organization.slug)
 
         assert [entry["id"] for entry in response.data] == [str(item.id)]
+        assert response.data[0]["isArchived"] is False
         assert response.data[0]["subject"] == {
             "id": str(self.group.id),
             "type": "issue",
@@ -153,6 +166,10 @@ class OrganizationInboxIndexTest(APITestCase):
             f"/organizations/{self.organization.slug}/inbox/issue/{self.group.id}/",
             fragment="activity-1",
         )
+
+        archive = self.get_success_response(self.organization.slug, is_archived="true")
+        assert [entry["id"] for entry in archive.data] == [str(archived_item.id)]
+        assert archive.data[0]["isArchived"] is True
 
     @override_settings(
         SENTRY_ORGANIZATION_BASE_HOSTNAME="{slug}.sentry.io",
@@ -178,7 +195,7 @@ class OrganizationInboxIndexTest(APITestCase):
                 "organizations:universal-inbox-recording": True,
             }
         ):
-            ISSUE_PR_READY_FOR_REVIEW.record(
+            ISSUE_USER_PR_READY_FOR_REVIEW.record(
                 subject=self.group,
                 data=IssuePRReadyForReviewData(
                     activity_id=456,
@@ -248,12 +265,12 @@ class OrganizationInboxIndexTest(APITestCase):
         unread = self.create_inbox_item(subject_id=str(self.group.id))
         self.create_inbox_item_event(
             inbox_item=unread,
-            type="issue.pr_ready_for_review",
+            type="issue.user_pr_ready_for_review",
             data={"activity_id": 1, "pr_urls": ["https://example.com/pr/1"], "seer_run_id": 1},
         )
         self.create_inbox_item_event(
             inbox_item=unread,
-            type="issue.pr_ready_for_review",
+            type="issue.user_pr_ready_for_review",
             data={"activity_id": 1, "pr_urls": ["https://example.com/pr/1"], "seer_run_id": 1},
         )
         read = self.create_inbox_item(
@@ -264,7 +281,7 @@ class OrganizationInboxIndexTest(APITestCase):
         )
 
         response = self.get_success_response(
-            self.organization.slug, is_read="false", event_type="issue.pr_ready_for_review"
+            self.organization.slug, is_read="false", event_type="issue.user_pr_ready_for_review"
         )
         assert [entry["id"] for entry in response.data] == [str(unread.id)]
         response = self.get_success_response(self.organization.slug, is_read="true")
@@ -274,7 +291,7 @@ class OrganizationInboxIndexTest(APITestCase):
         response = self.get_success_response(
             self.organization.slug,
             id=[str(read.id), str(unread.id)],
-            event_type=["issue.user_assigned", "issue.pr_ready_for_review"],
+            event_type=["issue.user_assigned", "issue.user_pr_ready_for_review"],
             subject_type=["issue", "issue"],
         )
         assert {entry["id"] for entry in response.data} == {str(read.id), str(unread.id)}
@@ -303,8 +320,37 @@ class OrganizationInboxIndexTest(APITestCase):
         )
         assert [entry["id"] for entry in response.data] == [str(team.id)]
 
+    def test_negative_filters_exclude_items_with_any_matching_event(self) -> None:
+        mentioned = self.create_inbox_item(subject_id=str(self.group.id))
+        assigned = self.create_inbox_item(subject_id=str(self.create_group().id))
+        for item in (mentioned, assigned):
+            self.create_inbox_item_event(
+                inbox_item=item, type="issue.team_mentioned", data={"comment_id": 1}
+            )
+        self.create_inbox_item_event(
+            inbox_item=assigned,
+            type="issue.user_assigned",
+            data={"assignment_source": None, "activity_id": 1},
+        )
+
+        response = self.get_success_response(
+            self.organization.slug,
+            event_type="issue.team_mentioned",
+            exclude_event_type=["issue.user_assigned", "issue.team_assigned"],
+        )
+        assert [entry["id"] for entry in response.data] == [str(mentioned.id)]
+
+        response = self.get_success_response(self.organization.slug, exclude_recipient="user")
+        assert [entry["id"] for entry in response.data] == [str(mentioned.id)]
+
+        response = self.get_success_response(self.organization.slug, exclude_subject_type="issue")
+        assert response.data == []
+
     def test_recipient_filter(self) -> None:
         items_by_recipient: dict[str, list[str]] = {"team": [], "user": []}
+        pr_ready_data = IssuePRReadyForReviewData(
+            activity_id=1, pr_urls=["https://example.com/pr/1"], seer_run_id=1
+        )
         for recipient, event_type, data in (
             (
                 "team",
@@ -312,6 +358,7 @@ class OrganizationInboxIndexTest(APITestCase):
                 IssueAssignedData(assignment_source=None, activity_id=1),
             ),
             ("team", "issue.team_mentioned", IssueMentionedData(comment_id=1)),
+            ("team", "issue.team_pr_ready_for_review", pr_ready_data),
             ("team", "notebook.team_mentioned", NotebookMentionedData(comment_id=1)),
             (
                 "user",
@@ -319,16 +366,14 @@ class OrganizationInboxIndexTest(APITestCase):
                 IssueAssignedData(assignment_source=None, activity_id=1),
             ),
             ("user", "issue.user_mentioned", IssueMentionedData(comment_id=1)),
-            (
-                "user",
-                "issue.pr_ready_for_review",
-                IssuePRReadyForReviewData(
-                    activity_id=1, pr_urls=["https://example.com/pr/1"], seer_run_id=1
-                ),
-            ),
+            ("user", "issue.user_pr_ready_for_review", pr_ready_data),
             ("user", "notebook.completed", NotebookCompletedData(seer_run_id=1, generation=1)),
             ("user", "notebook.user_mentioned", NotebookMentionedData(comment_id=1)),
-            ("user", "notebook.participant_added", NotebookParticipantAddedData()),
+            (
+                "user",
+                "notebook.participant_added",
+                NotebookParticipantAddedData(investigation_run_uuid=str(uuid4())),
+            ),
         ):
             subject_type = event_type.partition(".")[0]
             subject = (
@@ -391,6 +436,9 @@ class OrganizationInboxIndexTest(APITestCase):
     def test_invalid_filters(self) -> None:
         for params in (
             {"subject_type": "unknown"},
+            {"exclude_subject_type": "unknown"},
+            {"exclude_event_type": "unknown"},
+            {"exclude_recipient": "unknown"},
             {"event_type": "unknown"},
             {"event_type": ["issue.user_assigned", "unknown"]},
             {"recipient": "unknown"},
@@ -415,14 +463,14 @@ class OrganizationInboxIndexTest(APITestCase):
                 )
                 assert "detail" in response.data
 
-    def test_member_with_read_scope_and_no_project_membership(self) -> None:
+    def test_member_with_inbox_read_scope_and_no_project_membership(self) -> None:
         member = self.create_user()
         self.create_member(organization=self.organization, user=member, role="member", teams=[])
         item = self.create_inbox_item(user=member, subject_id=str(self.group.id))
         self.create_inbox_item_event(
             inbox_item=item, actor=self.user, data={"assignment_source": None, "activity_id": 1}
         )
-        token = self.create_user_auth_token(user=member, scope_list=["org:read"])
+        token = self.create_user_auth_token(user=member, scope_list=["inbox:read"])
         with assume_test_silo_mode(SiloMode.CONTROL):
             self.client.logout()
 
@@ -433,6 +481,18 @@ class OrganizationInboxIndexTest(APITestCase):
         assert [entry["id"] for entry in response.data] == [str(item.id)]
         assert response.data[0]["subject"]["title"] == self.group.title
         assert response.data[0]["latestEvent"]["actor"]["id"] == str(self.user.id)
+
+    def test_read_requires_inbox_read(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+        for scope in ("org:read", "user_preference:read", "inbox:write"):
+            with self.subTest(scope=scope):
+                token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+                self.get_error_response(
+                    self.organization.slug,
+                    extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+                    status_code=403,
+                )
 
     def test_org_token_is_rejected(self) -> None:
         token = generate_token(self.organization.slug, "")
@@ -535,6 +595,39 @@ class OrganizationInboxIndexTest(APITestCase):
 
         assert [entry["id"] for entry in response.data] == [str(item.id)]
 
+    def test_merge_consolidates_inbox_items(self) -> None:
+        source = self.create_group()
+        source_item = self.create_inbox_item(subject_id=str(source.id))
+        destination_item = self.create_inbox_item(
+            subject_id=str(self.group.id),
+            last_activity_at=before_now(minutes=1),
+            last_read_at=before_now(),
+        )
+        assignment = self.create_inbox_item_event(
+            destination_item, data={"assignment_source": None, "activity_id": 1}
+        )
+        self.create_inbox_item_event(
+            source_item, data=assignment.data, idempotency_key=assignment.idempotency_key
+        )
+        mention = self.create_inbox_item_event(
+            source_item, type="issue.user_mentioned", data={"comment_id": 2}
+        )
+
+        with (
+            patch("sentry.tasks.merge.project_uses_seer_similarity", return_value=True),
+            self.tasks(),
+        ):
+            merge_groups([source.id], self.group.id)
+
+        (item,) = self.get_success_response(self.organization.slug).data
+        assert item["id"] == str(destination_item.id)
+        assert item["isUnread"]
+        assert not InboxItem.objects.filter(id=source_item.id).exists()
+        assert set(destination_item.events.values_list("id", flat=True)) == {
+            assignment.id,
+            mention.id,
+        }
+
     def test_empty_inbox_pagination(self) -> None:
         response = self.get_success_response(self.organization.slug)
         assert response.data == []
@@ -583,6 +676,7 @@ class OrganizationInboxUpdateTest(APITestCase):
         other_user = self.create_inbox_item(user=self.create_user())
         other_org = self.create_inbox_item(organization=self.create_organization())
         removed = self.create_inbox_item(subject_id="removed", status=ObjectStatus.PENDING_DELETION)
+        archived = self.create_inbox_item(subject_id="archived", is_archived=True)
 
         with CaptureQueriesContext(connections[router.db_for_write(InboxItem)]) as queries:
             response = self.get_success_response(self.organization.slug, isRead=True)
@@ -597,7 +691,7 @@ class OrganizationInboxUpdateTest(APITestCase):
         for item in items:
             item.refresh_from_db()
             assert item.last_read_at == timezone.now()
-        for untouched in (other_user, other_org, removed):
+        for untouched in (other_user, other_org, removed, archived):
             untouched.refresh_from_db()
             assert untouched.last_read_at is None
         response = self.client.get(
@@ -608,6 +702,34 @@ class OrganizationInboxUpdateTest(APITestCase):
         )
         assert response.status_code == 200
         assert [event["isUnread"] for event in response.data] == [False, False]
+
+    def test_mark_all_read_form_preserves_archive_state(self) -> None:
+        active = self.create_inbox_item()
+        archived = self.create_inbox_item(subject_id="archived", is_archived=True)
+
+        response = self.client.put(
+            reverse(self.endpoint, args=[self.organization.slug]),
+            data="isRead=true",
+            content_type="application/x-www-form-urlencoded",
+        )
+
+        assert response.status_code == 200
+        assert response.data == {"updatedCount": 1}
+        active.refresh_from_db()
+        archived.refresh_from_db()
+        assert active.last_read_at is not None
+        assert archived.last_read_at is None
+        assert archived.is_archived
+
+    def test_archive_multipart_preserves_read_state(self) -> None:
+        read_at = timezone.now()
+        item = self.create_inbox_item(last_activity_at=read_at, last_read_at=read_at)
+
+        self.get_success_response(self.organization.slug, format="multipart", isArchived="true")
+
+        item.refresh_from_db()
+        assert item.is_archived
+        assert item.last_read_at == read_at
 
     def test_mark_selected_items_unread(self) -> None:
         selected = self.create_inbox_item(last_read_at=timezone.now())
@@ -691,6 +813,51 @@ class OrganizationInboxUpdateTest(APITestCase):
         assert removed.status == ObjectStatus.PENDING_DELETION
         assert removed.last_read_at is None
 
+    def test_archive_preserves_history_and_read_state(self) -> None:
+        read_at = before_now(minutes=1)
+        item = self.create_inbox_item(last_read_at=read_at)
+        event = self.create_inbox_item_event(item)
+        other = self.create_inbox_item(subject_id="other")
+        other_user = self.create_inbox_item(user=self.create_user())
+        other_org = self.create_inbox_item(organization=self.create_organization())
+        ids = {"id": [item.id, other_user.id, other_org.id]}
+
+        response = self.get_success_response(self.organization.slug, qs_params=ids, isArchived=True)
+        assert response.data == {"updatedCount": 1}
+        item.refresh_from_db()
+        assert item.is_archived
+        assert item.last_read_at == read_at
+        assert item.events.get().id == event.id
+        assert not CellScheduledDeletion.objects.filter(model_name="InboxItem").exists()
+        for untouched in (other, other_user, other_org):
+            untouched.refresh_from_db()
+            assert not untouched.is_archived
+
+        response = self.get_success_response(self.organization.slug, qs_params=ids, isArchived=True)
+        assert response.data == {"updatedCount": 0}
+        response = self.get_success_response(
+            self.organization.slug, qs_params=ids, isArchived=False
+        )
+        assert response.data == {"updatedCount": 1}
+        restored = InboxItem.objects.get(id=item.id)
+        assert not restored.is_archived
+        assert restored.last_read_at == read_at
+        assert restored.events.get().id == event.id
+
+    @freeze_time()
+    def test_mark_archived_items_read(self) -> None:
+        active = self.create_inbox_item(subject_id="active")
+        archived = self.create_inbox_item(is_archived=True)
+        response = self.get_success_response(
+            self.organization.slug, qs_params={"is_archived": "true"}, isRead=True
+        )
+        assert response.data == {"updatedCount": 1}
+        archived.refresh_from_db()
+        active.refresh_from_db()
+        assert archived.last_read_at == timezone.now()
+        assert archived.is_archived
+        assert active.last_read_at is None
+
     def test_shared_filters_intersect(self) -> None:
         target = self.create_inbox_item(subject_id="1")
         self.create_inbox_item_event(inbox_item=target, type="issue.user_assigned")
@@ -764,6 +931,8 @@ class OrganizationInboxUpdateTest(APITestCase):
             {},
             {"isRead": None},
             {"isRead": "invalid"},
+            {"isArchived": None},
+            {"isArchived": "invalid"},
             {"undoRemoval": None},
             {"undoRemoval": "invalid"},
             {"isRead": True, "undoRemoval": "invalid"},
@@ -785,6 +954,7 @@ class OrganizationInboxUpdateTest(APITestCase):
             {"event_type": "unknown"},
             {"subject_id": "1"},
             {"is_read": "invalid"},
+            {"is_archived": "invalid"},
         ):
             with self.subTest(filters=filters):
                 response = self.get_error_response(
@@ -794,11 +964,11 @@ class OrganizationInboxUpdateTest(APITestCase):
         item.refresh_from_db()
         assert item.last_read_at is None
 
-    def test_member_with_read_scope_and_no_project_membership(self) -> None:
+    def test_member_with_inbox_write_scope_and_no_project_membership(self) -> None:
         member = self.create_user()
         self.create_member(organization=self.organization, user=member, role="member", teams=[])
         item = self.create_inbox_item(user=member)
-        token = self.create_user_auth_token(user=member, scope_list=["org:read"])
+        token = self.create_user_auth_token(user=member, scope_list=["inbox:write"])
         with assume_test_silo_mode(SiloMode.CONTROL):
             self.client.logout()
 
@@ -811,6 +981,19 @@ class OrganizationInboxUpdateTest(APITestCase):
         assert response.data == {"updatedCount": 1}
         item.refresh_from_db()
         assert item.last_read_at is not None
+
+    def test_update_requires_inbox_write(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+        for scope in ("org:read", "user_preference:write", "inbox:read"):
+            with self.subTest(scope=scope):
+                token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+                self.get_error_response(
+                    self.organization.slug,
+                    isRead=True,
+                    extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+                    status_code=403,
+                )
 
     def test_org_token_is_rejected(self) -> None:
         token = generate_token(self.organization.slug, "")
@@ -895,6 +1078,33 @@ class OrganizationInboxDeleteTest(APITestCase):
         )
         assert response.status_code == 200
         assert response.data == {"count": 0}
+
+    def test_delete_and_undo_archived_item(self) -> None:
+        item = self.create_inbox_item(is_archived=True)
+        event = self.create_inbox_item_event(item)
+        self.get_success_response(self.organization.slug)
+        assert not CellScheduledDeletion.objects.filter(model_name="InboxItem").exists()
+
+        query = {"is_archived": "true", "id": item.id}
+        self.get_success_response(self.organization.slug, qs_params=query)
+        item.refresh_from_db()
+        assert item.status == ObjectStatus.PENDING_DELETION
+        assert CellScheduledDeletion.objects.filter(
+            model_name="InboxItem", object_id=item.id
+        ).exists()
+        response = self.get_success_response(
+            self.organization.slug, method="put", qs_params=query, isArchived=False
+        )
+        assert response.data == {"updatedCount": 0}
+
+        response = self.get_success_response(
+            self.organization.slug, method="put", qs_params=query, undoRemoval=True
+        )
+        assert response.data == {"updatedCount": 1}
+        item.refresh_from_db()
+        assert item.status == ObjectStatus.ACTIVE
+        assert item.is_archived
+        assert item.events.get().id == event.id
 
     def test_selected_ids_cannot_remove_other_inboxes(self) -> None:
         target = self.create_inbox_item(subject_id="target")
@@ -1046,6 +1256,7 @@ class OrganizationInboxDeleteTest(APITestCase):
             {"event_type": "unknown"},
             {"subject_id": "1"},
             {"is_read": "invalid"},
+            {"is_archived": "invalid"},
         ):
             with self.subTest(filters=filters):
                 response = self.get_error_response(
@@ -1068,11 +1279,11 @@ class OrganizationInboxDeleteTest(APITestCase):
         assert item.status == ObjectStatus.ACTIVE
         assert not CellScheduledDeletion.objects.filter(model_name="InboxItem").exists()
 
-    def test_member_with_read_scope_and_no_project_membership(self) -> None:
+    def test_member_with_inbox_write_scope_and_no_project_membership(self) -> None:
         member = self.create_user()
         self.create_member(organization=self.organization, user=member, role="member", teams=[])
         item = self.create_inbox_item(user=member)
-        token = self.create_user_auth_token(user=member, scope_list=["org:read"])
+        token = self.create_user_auth_token(user=member, scope_list=["inbox:write"])
         with assume_test_silo_mode(SiloMode.CONTROL):
             self.client.logout()
 
@@ -1083,6 +1294,18 @@ class OrganizationInboxDeleteTest(APITestCase):
 
         item.refresh_from_db()
         assert item.status == ObjectStatus.PENDING_DELETION
+
+    def test_remove_requires_inbox_write(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+        for scope in ("org:read", "user_preference:write", "inbox:read"):
+            with self.subTest(scope=scope):
+                token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+                self.get_error_response(
+                    self.organization.slug,
+                    extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+                    status_code=403,
+                )
 
     def test_org_token_is_rejected(self) -> None:
         token = generate_token(self.organization.slug, "")

@@ -53,7 +53,7 @@ type ReleaseContextType = {
   releaseBounds: ReleaseBounds;
   releaseMeta: ReleaseMeta;
 };
-const ReleaseContext = createContext({} as ReleaseContextType);
+export const ReleaseContext = createContext({} as ReleaseContextType);
 
 const releaseDetailParsers = {
   start: parseAsString,
@@ -231,7 +231,7 @@ function ReleasesDetail({
   );
 }
 
-function ReleasesDetailContainer() {
+export default function ReleasesDetailContainer() {
   const params = useParams<{release: string}>();
   const organization = useOrganization();
   const [{start, end, statsPeriod, utc, project}, setQueryParams] =
@@ -304,5 +304,3 @@ function ReleasesDetailContainer() {
     </PageFiltersContainer>
   );
 }
-export {ReleaseContext};
-export default ReleasesDetailContainer;

@@ -3,27 +3,20 @@ import {Container} from '@sentry/scraps/layout';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import {IssueType, type Group} from 'sentry/types/group';
-import type {Project} from 'sentry/types/project';
 import type {ZoomRangeMs} from 'sentry/views/detectors/components/details/common/buildDetectorZoomQuery';
 import {MetricIssueChart} from 'sentry/views/issueDetails/metricIssues/metricIssueChart';
-import {useSyncDetectorDetails} from 'sentry/views/issueDetails/useSyncDetectorDetails';
 
 interface InboxIssueKeyTelemetryProps {
   event: Event | undefined;
   group: Group;
   onZoom: (zoomRange: ZoomRangeMs) => void;
-  project: Project;
 }
 
 export function InboxIssueKeyTelemetry({
   event,
   group,
   onZoom,
-  project,
 }: InboxIssueKeyTelemetryProps) {
-  // The metric chart reads the detector from issue details context
-  useSyncDetectorDetails({event, project});
-
   if (group.issueType !== IssueType.METRIC_ISSUE) {
     return null;
   }

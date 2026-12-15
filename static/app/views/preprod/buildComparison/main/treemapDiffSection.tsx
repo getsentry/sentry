@@ -16,6 +16,13 @@ import type {DiffItem, TreemapDiffElement} from 'sentry/views/preprod/types/appS
 import {formattedSizeDiff} from 'sentry/views/preprod/utils/labelUtils';
 import {buildTreemapDiff} from 'sentry/views/preprod/utils/treemapDiffUtils';
 
+type TreemapNode = NonNullable<TreemapSeriesOption['data']>[number];
+
+interface TreemapDiffNode
+  extends TreemapNode, Pick<TreemapDiffElement, 'diff_type' | 'path' | 'size_diff'> {
+  children?: TreemapDiffNode[];
+}
+
 interface TreemapDiffSectionProps {
   diffItems: DiffItem[];
 }
@@ -49,13 +56,13 @@ export function TreemapDiffSection({diffItems}: TreemapDiffSectionProps) {
     }
   };
 
-  function convertToEChartsData(element: TreemapDiffElement): any {
+  function convertToEChartsData(element: TreemapDiffElement): TreemapDiffNode {
     const diffCategoryInfo = getAppSizeDiffCategoryInfo(theme)[element.diff_type];
     if (!diffCategoryInfo) {
       throw new Error(`Diff type ${element.diff_type} not found`);
     }
 
-    const data: TreemapSeriesOption = {
+    const data: TreemapDiffNode = {
       name: element.name,
       value: Math.abs(element.size_diff),
       path: element.path,
@@ -66,8 +73,6 @@ export function TreemapDiffSection({diffItems}: TreemapDiffSectionProps) {
         borderColor: diffCategoryInfo.translucentColor,
         borderWidth: 6,
         gapWidth: 2,
-        // @ts-expect-error Type issue, just ignore
-        gapColor: 'transparent',
       },
       label: {
         fontSize: 12,
@@ -90,7 +95,6 @@ export function TreemapDiffSection({diffItems}: TreemapDiffSectionProps) {
     };
 
     if (element.children && element.children.length > 0) {
-      // @ts-expect-error Type issue, just ignore
       data.children = element.children.map((child: TreemapDiffElement) =>
         convertToEChartsData(child)
       );

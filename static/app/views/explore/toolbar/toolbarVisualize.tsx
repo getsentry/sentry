@@ -3,7 +3,6 @@ import {useCallback, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconHide} from '@sentry/icons/hide';
 import {useDebouncedValue} from '@tanstack/react-pacer';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {Badge} from '@sentry/scraps/badge';
 import {
@@ -14,6 +13,7 @@ import {
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {t, tn} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
 import {EQUATION_PREFIX} from 'sentry/utils/discover/fields';
 import {ALLOWED_EXPLORE_VISUALIZE_AGGREGATES, FieldKind} from 'sentry/utils/fields';
@@ -67,7 +67,6 @@ import {
   SHARED_CHART_AGGREGATE_REGIONS,
   SHARED_CHART_AGGREGATES,
 } from 'sentry/views/explore/spans/sharedChartAggregates';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   applyConditionalFilter,
   buildConditionalAggregate,
@@ -323,7 +322,7 @@ function ToolbarVisualizeItem({
       onReplace(
         visualizes.map(v => {
           const parsed = parseConditionalAggregate(v.yAxis);
-          const args = cloneDeep(parsed?.arguments) ?? [];
+          const args = structuredClone(parsed?.arguments) ?? [];
           args[index] = value;
           return v.replace({
             yAxis: buildConditionalAggregate({

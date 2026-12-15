@@ -5,7 +5,7 @@ import {ModuleName} from 'sentry/views/insights/types';
 
 import {FrontendHeader} from './frontendPageHeader';
 
-function FrontendLayout() {
+export default function FrontendLayout() {
   const handle = useMatches().at(-1)?.handle as {module?: ModuleName} | undefined;
 
   return (
@@ -15,5 +15,3 @@ function FrontendLayout() {
     </Fragment>
   );
 }
-
-export default FrontendLayout;

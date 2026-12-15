@@ -1,5 +1,4 @@
 import {useCallback} from 'react';
-import classNames from 'classnames';
 
 import {BreadcrumbItem} from 'sentry/components/replays/breadcrumbs/breadcrumbItem';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
@@ -62,12 +61,14 @@ export function BreadcrumbRow({
     <BreadcrumbItem
       ref={ref}
       index={index}
-      className={classNames(className, {
-        beforeCurrentTime: hasOccurred,
-        afterCurrentTime: !hasOccurred,
-        beforeHoverTime: currentHoverTime === undefined ? undefined : isBeforeHover,
-        afterHoverTime: currentHoverTime === undefined ? undefined : !isBeforeHover,
-      })}
+      className={[
+        className,
+        hasOccurred ? 'beforeCurrentTime' : 'afterCurrentTime',
+        currentHoverTime !== undefined &&
+          (isBeforeHover ? 'beforeHoverTime' : 'afterHoverTime'),
+      ]
+        .filter(Boolean)
+        .join(' ')}
       frame={frame}
       onClick={onClick}
       onMouseEnter={onMouseEnter}

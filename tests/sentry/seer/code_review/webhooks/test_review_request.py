@@ -17,7 +17,7 @@ from sentry.seer.code_review.webhooks.review_request import (
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
 
-CODE_REVIEW_FEATURES = {"organizations:code-review-beta"}
+CODE_REVIEW_FEATURES = {"organizations:seat-based-seer-enabled"}
 
 
 def _event(**overrides: object) -> PullRequestReviewEvent:

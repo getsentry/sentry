@@ -418,7 +418,12 @@ def create_feedback_issue(
     set_project_flag_and_signal(project, "has_feedbacks", first_feedback_received)
 
     if source == FeedbackCreationSource.NEW_FEEDBACK_ENVELOPE:
-        set_project_flag_and_signal(project, "has_new_feedbacks", first_new_feedback_received)
+        set_project_flag_and_signal(
+            project,
+            "has_new_feedbacks",
+            first_new_feedback_received,
+            is_agent=get_path(event, "contexts", "feedback", "source") == "mcp_agent",
+        )
 
     # Send to issue platform for processing.
     produce_occurrence_to_kafka(

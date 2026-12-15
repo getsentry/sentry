@@ -35,6 +35,9 @@
 - Builds, tests, and typechecks use React Router V8.
 - Import router APIs and types from `react-router`, and `RouterProvider` from
   `react-router/dom`. Use Sentry's Nuqs adapter from `sentry/router/nuqsAdapter`.
+- Import `useNavigate` from `react-router` for new navigation code. The
+  [deprecated Sentry wrapper](app/utils/useNavigate.tsx) supports existing callers
+  that still pass legacy destinations with `query`.
 - Keep using Sentry's routing helpers where required. Use Sentry's
   `reactRouterBrowserTracingIntegration` and `wrapCreateBrowserRouter`.
 - Lazy load route components when possible

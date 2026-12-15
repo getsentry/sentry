@@ -19,7 +19,7 @@ import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useParams} from 'sentry/utils/useParams';
 
-function UnsubscribeIssue() {
+export default function UnsubscribeIssue() {
   const [signature] = useQueryState('_', parseAsScalar);
   const params = useParams();
   return (
@@ -121,5 +121,3 @@ function UnsubscribeBody({orgSlug, issueId, signature}: BodyProps) {
     </Fragment>
   );
 }
-
-export default UnsubscribeIssue;

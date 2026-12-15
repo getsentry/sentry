@@ -183,6 +183,10 @@ export function TraceSearchInput(props: TraceSearchInputProps) {
     const beforeTraceNextStateDispatch: DispatchingReducerMiddleware<
       typeof TraceReducer
     >['before next state'] = (_prevState, _nextState, action) => {
+      if (action.type === 'clear query' && inputRef.current) {
+        inputRef.current.value = '';
+      }
+
       if (
         action.type === 'set query' &&
         action.source === 'external' &&
@@ -298,7 +302,7 @@ const StyledLoadingIndicator = styled(LoadingIndicator)`
   }
 
   .scraps-spinner-ring {
-    border-width: 2px;
+    border-width: ${p => p.theme.border.xl};
   }
   .scraps-spinner-message {
     display: none;

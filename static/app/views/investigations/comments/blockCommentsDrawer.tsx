@@ -142,7 +142,7 @@ function BlockThread({
                   investigationId={investigationId}
                   highlighted={comment.id === highlightedId}
                   readOnly={readOnly}
-                  onDeleted={() => inputRef.current?.focus()}
+                  getFocusTargetAfterDelete={() => inputRef.current}
                 />
               ))}
             </Stack>
@@ -169,12 +169,12 @@ function ThreadComment({
   investigationId,
   highlighted,
   readOnly,
-  onDeleted,
+  getFocusTargetAfterDelete,
 }: {
   comment: InvestigationComment;
+  getFocusTargetAfterDelete: () => HTMLElement | null | undefined;
   highlighted: boolean;
   investigationId: string;
-  onDeleted: () => void;
   readOnly: boolean;
 }) {
   const ref = useRef<HTMLLIElement>(null);
@@ -223,7 +223,7 @@ function ThreadComment({
               investigationId={investigationId}
               editing={editing}
               onEdit={() => setEditing(true)}
-              onDeleted={onDeleted}
+              getFocusTargetAfterDelete={getFocusTargetAfterDelete}
               triggerRef={actionsRef}
             />
           </Flex>

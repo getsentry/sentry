@@ -22,7 +22,7 @@ import {TagStore} from 'sentry/stores/tagStore';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import * as parseLinkHeaderModule from 'sentry/utils/parseLinkHeader';
 
-import IssueListOverview from './overview';
+import {IssueListOverview} from './overview';
 import {
   DEFAULT_QUERY,
   getStoredIssueSort,

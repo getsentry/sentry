@@ -1,6 +1,2 @@
-import type {ComponentProps} from 'react';
-
-import {IndeterminateLoader} from '@sentry/scraps/loader';
-
-export {IndeterminateLoader};
-export type IndeterminateLoaderProps = ComponentProps<typeof IndeterminateLoader>;
+// A labeled progress bar for work of unknown length.
+export {IndeterminateLoader, type IndeterminateLoaderProps} from '@sentry/scraps/loader';

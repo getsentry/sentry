@@ -75,6 +75,10 @@ from sentry.models.team import Team, TeamStatus
 from sentry.organizations.absolute_url import generate_organization_url
 from sentry.organizations.services.organization import RpcOrganizationSummary
 from sentry.replays.models import OrganizationMemberReplayAccess
+from sentry.seer.agent.model_selection import (
+    ModelSelection,
+    get_org_set_chat_model_selection,
+)
 from sentry.seer.autofix.utils import (
     AGENTIC_TRIAGE_COHORT_OPTION,
     get_agentic_triage_cohort,
@@ -660,6 +664,12 @@ class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerRespo
     consoleSdkInviteQuota: int
     dashboardsAsyncQueueParallelLimit: int
     storedAgenticTriageCohort: str | None
+    defaultSeerChatModelSelection: Annotated[
+        ModelSelection | None,
+        ApiDescription(
+            "Model and reasoning effort that Seer chats and Slack conversations run on when nobody picked one, for organizations on token-billed Seer. Null when the organization follows Sentry's default, including when Seer chat no longer offers the model it set"
+        ),
+    ]
 
 
 @sentry_schema_serializer(
@@ -682,6 +692,12 @@ class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
     isDefault: Annotated[
         bool,
         ApiDescription("Whether this is the default organization of a single-organization install"),
+    ]
+    isTest: Annotated[
+        bool,
+        ApiDescription(
+            "Whether Sentry staff marked this as a test organization. It can't be changed through the API"
+        ),
     ]
     # TODO: replace with enum/literal
     defaultRole: Annotated[str, ApiDescription("Role that new members get by default")]
@@ -938,6 +954,7 @@ class OrganizationSerializer(OrganizationSummarySerializer):
                 **base,
                 "experiments": features.get_experiment_assignments(obj, actor=user),
                 "isDefault": obj.is_default,
+                "isTest": obj.is_test,
                 "defaultRole": obj.default_role,
                 "availableRoles": [
                     {"id": r.id, "name": r.name} for r in roles.get_all()
@@ -1065,6 +1082,10 @@ class OrganizationSerializer(OrganizationSummarySerializer):
                 "replayAccessMembers": attrs.get("replay_access_members", []),
             },
         )
+
+        # Only token-billed organizations choose the model, so other organizations see no default.
+        if features.has("organizations:token-billed-seer-enabled", obj, actor=user):
+            context["defaultSeerChatModelSelection"] = get_org_set_chat_model_selection(obj)
 
         context["ingestThroughTrustedRelaysOnly"] = obj.get_option(
             "sentry:ingest-through-trusted-relays-only",

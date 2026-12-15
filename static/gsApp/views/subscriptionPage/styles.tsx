@@ -9,7 +9,7 @@ const StyledSubscriptionBody = styled(PanelBody)`
   h3 {
     margin-bottom: ${p => p.theme.space.md};
     font-size: ${p => p.theme.font.size.xl};
-    font-weight: 400;
+    font-weight: ${p => p.theme.font.weight.sans.regular};
   }
 `;
 
@@ -86,7 +86,7 @@ export const PanelBodyWithTable = styled(PanelBody)`
   }
 
   h4 {
-    font-weight: 400;
+    font-weight: ${p => p.theme.font.weight.sans.regular};
     font-size: ${p => p.theme.font.size.xl};
   }
 `;

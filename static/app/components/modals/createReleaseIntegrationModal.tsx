@@ -29,7 +29,7 @@ const schema = z.object({name: z.string().min(1, t('Field is required'))});
 
 type FormValues = z.infer<typeof schema>;
 
-function CreateReleaseIntegrationModal({
+export function CreateReleaseIntegrationModal({
   Body,
   Header,
   Footer,
@@ -136,5 +136,3 @@ function CreateReleaseIntegrationModal({
     </form.AppForm>
   );
 }
-
-export default CreateReleaseIntegrationModal;

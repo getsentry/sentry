@@ -14,6 +14,7 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 
+import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 import type {Subscription} from 'getsentry/types';
 import {formatBalance} from 'getsentry/utils/billing';
 
@@ -25,7 +26,7 @@ const schema = z.object({
       (value): value is number => value !== null && value !== 0,
       'Enter a non-zero credit amount'
     ),
-  ticketUrl: z.string(),
+  ticketUrl: ticketUrlSchema,
   notes: z.string().max(500),
 });
 
@@ -51,7 +52,7 @@ function ChangeBalanceModal({
         url: getApiUrl('/_admin/customers/$organizationIdOrSlug/balance-changes/', {
           path: {organizationIdOrSlug: orgId},
         }),
-        data: {...data, creditAmount: data.creditAmount * 100},
+        data: {...data, creditAmount: Math.round(data.creditAmount * 100)},
       }),
     onSuccess: () => {
       toast.success('Customer balance updated');
