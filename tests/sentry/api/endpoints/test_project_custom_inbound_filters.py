@@ -1076,6 +1076,79 @@ class CustomInboundFilterDetailsTest(APITestCase):
         assert legacy_row.data_type == "all"
         assert legacy_row.conditions == [{"type": "release", "operator": "glob", "value": ["1.*"]}]
 
+    def create_error_message_row(self) -> CustomInboundFilter:
+        return self.create_project_custom_inbound_filter(
+            project=self.project,
+            name="Error Messages",
+            data_type="error",
+            conditions=[{"type": "error_message", "operator": "glob", "value": ["Timeout*"]}],
+            legacy_filter=LegacyFilter.ERROR_MESSAGE,
+        )
+
+    def test_legacy_row_rejects_a_data_type_that_sorts_before_its_own(self) -> None:
+        # The release row already holds `all`, the first data type, so this uses the
+        # error message row to send one that sorts earlier.
+        legacy_row = self.create_error_message_row()
+
+        with self.feature(self.features):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                legacy_row.id,
+                status_code=400,
+                dataType="all",
+            )
+
+        assert (
+            response.data["dataType"][0]
+            == "The data type cannot be changed on the Error Messages filter."
+        )
+        legacy_row.refresh_from_db()
+        assert legacy_row.data_type == "error"
+
+    def test_legacy_row_rejects_a_new_condition_type_alone(self) -> None:
+        # Every other condition type sorts before `release`, so this uses the error message
+        # row, where one type sorts before `error_message` and one after.
+        legacy_row = self.create_error_message_row()
+
+        for condition_type in ["environment", "release"]:
+            with self.feature(self.features):
+                response = self.get_error_response(
+                    self.organization.slug,
+                    self.project.slug,
+                    legacy_row.id,
+                    status_code=400,
+                    conditions=[{"type": condition_type, "operator": "glob", "value": ["1.*"]}],
+                )
+            assert response.data["conditions"][0] == (
+                "The condition cannot be changed on the Error Messages filter. Only its values can."
+            )
+
+        legacy_row.refresh_from_db()
+        assert legacy_row.conditions == [
+            {"type": "error_message", "operator": "glob", "value": ["Timeout*"]}
+        ]
+
+    def test_legacy_row_rejects_a_new_operator_alone(self) -> None:
+        # The existing check sends `starts_with`, which sorts after `glob`; `equals` sorts
+        # before it.
+        legacy_row = self.create_legacy_row()
+
+        with self.feature(self.features):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                legacy_row.id,
+                status_code=400,
+                conditions=[{"type": "release", "operator": "equals", "value": ["2.0"]}],
+            )
+
+        assert response.data["conditions"][0] == (
+            "The condition cannot be changed on the Releases filter. Only its values can."
+        )
+        legacy_row.refresh_from_db()
+        assert legacy_row.conditions == [{"type": "release", "operator": "glob", "value": ["1.*"]}]
+
     def test_legacy_row_delete_empties_the_list(self) -> None:
         legacy_row = self.create_legacy_row()
 
