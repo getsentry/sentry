@@ -32,14 +32,14 @@ const linkedRepo = RepositoryFixture({
   provider: {id: 'integrations:github', name: 'GitHub'},
 });
 
-// Enough repos that the account's list gets a search box, and more than fit in
-// the virtual list's window.
+// More repos than fit in the virtual table's window. Rows sort by name, so the
+// workers come after `web` and the last of them are out of view.
 const exampleOrgRepos = [
   {identifier: 'example-org/web', name: 'web', externalId: '100'},
   {identifier: 'example-org/api', name: 'api', externalId: '101'},
-  ...['a', 'b', 'c', 'd', 'e', 'f'].map((suffix, index) => ({
-    identifier: `example-org/lib-${suffix}`,
-    name: `lib-${suffix}`,
+  ...Array.from({length: 10}, (_, index) => ({
+    identifier: `example-org/worker-${index + 10}`,
+    name: `worker-${index + 10}`,
     externalId: String(200 + index),
   })),
 ];
@@ -127,12 +127,13 @@ describe('OnboardingChecklistWorkflow', () => {
     // Connect code: the connected account lists its repos.
     expect(screen.getByText('Step 1 of 3')).toBeInTheDocument();
     expect(currentStage()).toHaveTextContent('Connect code');
-    const account = await screen.findByRole('region', {name: 'example-org'});
-    expect(await screen.findByText('8 visible to Sentry')).toBeInTheDocument();
-    expect(within(account).getByText('8 repos')).toBeInTheDocument();
+    const account = await screen.findByRole('table', {name: 'GitHub'});
+    expect(await screen.findByText('12 visible to Sentry')).toBeInTheDocument();
+    expect(within(account).getByText('example-org')).toBeInTheDocument();
+    expect(within(account).getByText('12 repositories')).toBeInTheDocument();
     // Rows outside the scroll window are not rendered.
     expect(
-      within(account).queryByRole('button', {name: 'example-org/lib-f'})
+      within(account).queryByRole('button', {name: 'example-org/worker-19'})
     ).not.toBeInTheDocument();
     expect(screen.getByText('Connect another account')).toBeInTheDocument();
     await userEvent.click(within(account).getByRole('button', {name: 'example-org/web'}));
@@ -196,16 +197,14 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(screen.getByRole('menuitemradio', {name: 'Azure DevOps'})).toBeInTheDocument();
   });
 
-  it('searches an account, and does not scan a repo that is not linked', async () => {
+  it('searches repos, and does not scan a repo that is not linked', async () => {
     ProjectsStore.loadInitialData([ProjectFixture()]);
 
     render(<OnboardingChecklistWorkflow />);
 
-    const account = await screen.findByRole('region', {name: 'example-org'});
+    const account = await screen.findByRole('table', {name: 'GitHub'});
     await userEvent.type(
-      await within(account).findByRole('textbox', {
-        name: 'Search repositories in example-org',
-      }),
+      screen.getByRole('searchbox', {name: 'Search repositories'}),
       'api'
     );
     expect(
@@ -226,10 +225,10 @@ describe('OnboardingChecklistWorkflow', () => {
 
     await userEvent.click(screen.getByRole('button', {name: 'Back'}));
     expect(
-      within(await screen.findByRole('region', {name: 'example-org'})).getByRole(
-        'button',
-        {name: 'example-org/api', current: true}
-      )
+      within(await screen.findByRole('table', {name: 'GitHub'})).getByRole('button', {
+        name: 'example-org/api',
+        current: true,
+      })
     ).toBeInTheDocument();
   });
 
