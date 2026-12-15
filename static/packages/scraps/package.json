@@ -57,6 +57,10 @@
       "types": "./dist/layout/index.d.ts",
       "import": "./dist/layout/index.js"
     },
+    "./layer": {
+      "types": "./dist/layer/index.d.ts",
+      "import": "./dist/layer/index.js"
+    },
     "./text": {
       "types": "./dist/text/index.d.ts",
       "import": "./dist/text/index.js"

@@ -9,7 +9,7 @@ import {renderToString} from 'react-dom/server';
 import createCache from '@emotion/cache';
 import {CacheProvider} from '@emotion/react';
 import createEmotionServer from '@emotion/server/create-instance';
-import {chromium, type Browser} from 'playwright';
+import {chromium, type Browser, type BrowserContext, type Page} from 'playwright';
 
 import type {
   SnapshotImageMetadata,
@@ -86,6 +86,58 @@ export async function closeBrowser(): Promise<void> {
   }
 }
 
+interface OpenSnapshotPageOptions {
+  theme: 'light' | 'dark';
+  viewport?: {width: number; height?: number};
+}
+
+/**
+ * Opens a page that serves `html` from the snapshot origin, with the app
+ * stylesheet and fonts loaded. Close the returned context when done.
+ */
+async function openSnapshotPage(
+  html: string,
+  {theme, viewport}: OpenSnapshotPageOptions
+): Promise<{context: BrowserContext; page: Page}> {
+  const browser = await getBrowser();
+  const context = await browser.newContext({
+    deviceScaleFactor: 2,
+    colorScheme: theme,
+    ...(viewport && {viewport: {width: viewport.width, height: viewport.height ?? 720}}),
+  });
+
+  try {
+    await context.route(`${SNAPSHOT_ORIGIN}/**`, route => {
+      const {pathname} = new URL(route.request().url());
+      if (pathname === '/') {
+        return route.fulfill({contentType: 'text/html', body: html});
+      }
+      const file = new URL(`.${pathname}`, APP_STYLESHEET_DIR);
+      return existsSync(file)
+        ? route.fulfill({path: fileURLToPath(file)})
+        : route.fulfill({status: 404});
+    });
+    const page = await context.newPage();
+    await page.goto(`${SNAPSHOT_ORIGIN}/`, {waitUntil: 'load'});
+    await page.evaluate(() => document.fonts.ready);
+    return {context, page};
+  } catch (err) {
+    await context.close();
+    throw err;
+  }
+}
+
+/**
+ * Renders `element` in a real browser page so a test can check layout and
+ * paint order, which jsdom cannot compute. Close the returned context when done.
+ */
+export function openRenderedPage(
+  element: ReactElement,
+  options: OpenSnapshotPageOptions
+): Promise<{context: BrowserContext; page: Page}> {
+  return openSnapshotPage(renderToHTML(element, options.theme, 'block'), options);
+}
+
 interface TakeSnapshotOptions {
   displayName: string;
   fileSlug: string;
@@ -122,33 +174,10 @@ export async function takeSnapshot({
   viewportLabel,
   interaction,
 }: TakeSnapshotOptions): Promise<void> {
-  const element = renderFn();
-  const fullHTML = renderToHTML(element, theme, viewport ? 'block' : 'inline-block');
-
-  const browser = await getBrowser();
-  const context = await browser.newContext({
-    deviceScaleFactor: 2,
-    colorScheme: theme,
-    ...(viewport && {viewport: {width: viewport.width, height: viewport.height ?? 720}}),
-  });
+  const fullHTML = renderToHTML(renderFn(), theme, viewport ? 'block' : 'inline-block');
+  const {context, page} = await openSnapshotPage(fullHTML, {theme, viewport});
 
   try {
-    await context.route(`${SNAPSHOT_ORIGIN}/**`, route => {
-      const {pathname} = new URL(route.request().url());
-      if (pathname === '/') {
-        return route.fulfill({contentType: 'text/html', body: fullHTML});
-      }
-      const file = new URL(`.${pathname}`, APP_STYLESHEET_DIR);
-      return existsSync(file)
-        ? route.fulfill({path: fileURLToPath(file)})
-        : route.fulfill({status: 404});
-    });
-    const page = await context.newPage();
-    await page.goto(`${SNAPSHOT_ORIGIN}/`, {waitUntil: 'load'});
-
-    // Wait for fonts to load
-    await page.evaluate(() => document.fonts.ready);
-
     // Drive pointer states (:hover / :active) before capturing, if requested.
     let releaseActive: (() => Promise<void>) | undefined;
     if (interaction?.hover) {

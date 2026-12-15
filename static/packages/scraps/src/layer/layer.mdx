@@ -1,0 +1,41 @@
+---
+title: Layer
+description: Stacks page regions in DOM order, so they never need a z-index.
+category: layout
+source: '@sentry/scraps/layer'
+resources:
+  js: https://github.com/getsentry/sentry/blob/master/static/packages/scraps/src/layer/layer.tsx
+---
+
+export const documentation = import('!!type-loader!@sentry/scraps/layer/layer');
+
+A `<Layer>` creates a stacking context with `isolation: isolate`. Nothing inside it can paint above a later sibling Layer, whatever its `z-index`, so sibling Layers paint in DOM order. To put one region above another, render it later.
+
+```jsx
+<Layer as="main">
+  <Content />
+</Layer>
+<Layer as="aside">
+  {/* Paints above the content where they overlap */}
+  <Panel />
+</Layer>
+```
+
+A Layer also contains any legacy `z-index` inside it, so wrapping a region in a Layer stops it from fighting the rest of the page.
+
+## Raised
+
+Use `raised` to paint a child above its siblings within the same Layer, for example a sticky header above the rows that scroll under it. It never lifts the child above a sibling of its parent Layer. The element must be positioned or be a flex or grid item.
+
+```jsx
+<Layer>
+  <Layer raised>{props => <StickyHeader {...props} />}</Layer>
+  <Rows />
+</Layer>
+```
+
+The render prop applies the Layer to an element you render, without a wrapper element.
+
+## Floating UI
+
+Tooltips, dropdowns, hovercards, modals, drawers, and toasts do not belong in a Layer. They belong in the browser's top layer, through the Popover API or `<dialog>`, which paints above every Layer in the order elements open.
