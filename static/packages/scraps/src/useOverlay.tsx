@@ -45,7 +45,7 @@ import {
  * overflowing. Based on
  * https://github.com/atomiks/popper.js/blob/master/src/modifiers/maxSize.js
  */
-export function maxSize(options: DetectOverflowOptions): Middleware {
+function maxSize(options: DetectOverflowOptions): Middleware {
   return {
     name: 'maxSize',
     options,
@@ -59,10 +59,14 @@ export function maxSize(options: DetectOverflowOptions): Middleware {
       const {width, height} = state.rects.floating;
       const [basePlacement] = state.placement.split('-');
 
-      // Flipping moves the overlay past the trigger and the offset gap on both sides
-      const gap = state.middlewareData.offset ?? {x: 0, y: 0};
-      const flippedHeightLoss = state.rects.reference.height + 2 * Math.abs(gap.y);
-      const flippedWidthLoss = state.rects.reference.width + 2 * Math.abs(gap.x);
+      // Flipping moves the overlay across the trigger and the main-axis offset on both sides
+      const offset = state.middlewareData.offset ?? {x: 0, y: 0};
+      const flippedHeightLoss =
+        state.rects.reference.height +
+        2 * (basePlacement === 'top' ? -offset.y : offset.y);
+      const flippedWidthLoss =
+        state.rects.reference.width +
+        2 * (basePlacement === 'left' ? -offset.x : offset.x);
 
       const widthSide = basePlacement === 'left' ? 'left' : 'right';
       const heightSide = basePlacement === 'top' ? 'top' : 'bottom';

@@ -4,10 +4,11 @@ import {
   offset,
   platform,
   useFloating,
+  type Middleware,
 } from '@floating-ui/react-dom';
 import {renderHook} from '@testing-library/react';
 
-import {maxSize, useOverlay} from '@sentry/scraps/useOverlay';
+import {useOverlay} from '@sentry/scraps/useOverlay';
 
 jest.mock('@floating-ui/react-dom', () => ({
   ...jest.requireActual('@floating-ui/react-dom'),
@@ -52,26 +53,57 @@ describe('useOverlay', () => {
       expect.objectContaining({open: true, whileElementsMounted: autoUpdate})
     );
   });
-});
 
-describe('maxSize', () => {
-  it('leaves out the trigger and offset from the space on the flipped side when sizing the overlay', async () => {
-    const fakePlatform = {
-      ...platform,
-      getElementRects: () => ({
-        reference: {x: 0, y: 200, width: 100, height: 40},
-        floating: {x: 0, y: 0, width: 100, height: 500},
-      }),
-      getClippingRect: () => ({x: 0, y: 0, width: 1000, height: 300}),
-      getDimensions: () => ({width: 100, height: 500}),
-    };
+  it.each([
+    {
+      placement: 'bottom',
+      offset: 8,
+      reference: {x: 600, y: 200},
+      expected: {width: 968, height: 176},
+    },
+    {
+      placement: 'top',
+      offset: -4,
+      reference: {x: 600, y: 40},
+      expected: {width: 968, height: 208},
+    },
+    {
+      placement: 'right',
+      offset: 8,
+      reference: {x: 600, y: 200},
+      expected: {width: 576, height: 268},
+    },
+    {
+      placement: 'left',
+      offset: -4,
+      reference: {x: 200, y: 200},
+      expected: {width: 688, height: 268},
+    },
+  ] as const)(
+    'sizes the overlay to the room past the trigger when it fits on neither side of a $placement trigger with offset $offset',
+    async ({placement, offset: mainAxis, reference, expected}) => {
+      renderHook(() => useOverlay());
+      const maxSize = mockUseFloating.mock.lastCall?.[0]?.middleware?.find(
+        (middleware): middleware is Middleware =>
+          !!middleware && middleware.name === 'maxSize'
+      );
+      const fakePlatform = {
+        ...platform,
+        getElementRects: () => ({
+          reference: {...reference, width: 100, height: 40},
+          floating: {x: 0, y: 0, width: 500, height: 500},
+        }),
+        getClippingRect: () => ({x: 0, y: 0, width: 1000, height: 300}),
+        getDimensions: () => ({width: 500, height: 500}),
+      };
 
-    const {middlewareData} = await computePosition(
-      document.createElement('button'),
-      document.createElement('div'),
-      {placement: 'bottom', middleware: [offset(8), maxSize({})], platform: fakePlatform}
-    );
+      const {middlewareData} = await computePosition(
+        document.createElement('button'),
+        document.createElement('div'),
+        {placement, middleware: [offset(mainAxis), maxSize], platform: fakePlatform}
+      );
 
-    expect(middlewareData.maxSize).toEqual({width: 1000, height: 192});
-  });
+      expect(middlewareData.maxSize).toEqual(expected);
+    }
+  );
 });
