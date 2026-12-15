@@ -77,6 +77,7 @@ from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.utils import metrics
 from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
+from sentry.workflow_engine.generated_schema_types import SeerInvestigationActionData
 from sentry.workflow_engine.models import (
     Action,
     DataConditionGroup,
@@ -285,16 +286,15 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         return ScheduledRunOutcome("accepted", run=admitted.lifecycle.get_run())
 
     def dispatch(self, config: LockedConfig, run: SeerWorkflowRunLifecycle) -> None:
-        """Read the prompt under the config lock and start the workflow after commit."""
+        """Read the action settings under the config lock and start the workflow after commit."""
         # The workflow registry imports ScheduleDefinition.
         from sentry.seer.workflows.workflow import SeerWorkflow
 
         settings = SeerWorkflow.action_settings_bulk([config]).get(config.id)
-        prompt = settings.get("prompt") if settings else None
         (execution,) = run.create_executions([SeerWorkflowExecutionExtras()])
         execution = run.start_execution(execution.id)
         transaction.on_commit(
-            partial(_start_investigation, run, execution, uuid4(), prompt),
+            partial(_start_investigation, run, execution, uuid4(), settings),
             using=router.db_for_write(SeerWorkflowRunExecution),
         )
 
@@ -303,7 +303,7 @@ def _start_investigation(
     run: SeerWorkflowRunLifecycle,
     execution: SeerWorkflowRunExecution,
     request_id: UUID,
-    prompt: str | None,
+    settings: SeerInvestigationActionData | None,
 ) -> None:
     """Ask Seer to start the workflow and link its notebook as the execution's output.
 
@@ -351,31 +351,34 @@ def _start_investigation(
             )
             return
 
-        if prompt is not None:
-            workflow = "automation_prompt"
-            inputs: dict[str, Any] = {"prompt": prompt}
-        else:
-            # Skills and legacy automations still run Autofix on the top issue.
-            workflow = "autofix"
-            projects = list(
-                Project.objects.filter(
-                    organization_id=run.organization_id,
-                    status=ObjectStatus.ACTIVE,
-                    id__in=snapshot.project_ids,
-                ).order_by("id")
-            )
-            issue = top_issue_by_volume(run.organization_id, projects)
-            if issue is None:
-                logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
-                run.complete_execution(
-                    execution.id,
-                    error=WorkflowRunError(
-                        code="no_issue",
-                        message="Cancelled - No unresolved issue had events in the last 6 hours.",
-                    ),
+        match settings or None:
+            case {"prompt": prompt}:
+                workflow = "automation_prompt"
+                inputs: dict[str, Any] = {"prompt": prompt}
+            case {"skill": SeerSkill.AGENTIC_TRIAGE} | None:
+                # Triage and legacy automations without settings still use Autofix for now.
+                workflow = "autofix"
+                projects = list(
+                    Project.objects.filter(
+                        organization_id=run.organization_id,
+                        status=ObjectStatus.ACTIVE,
+                        id__in=snapshot.project_ids,
+                    ).order_by("id")
                 )
-                return
-            inputs = issue
+                issue = top_issue_by_volume(run.organization_id, projects)
+                if issue is None:
+                    logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
+                    run.complete_execution(
+                        execution.id,
+                        error=WorkflowRunError(
+                            code="no_issue",
+                            message="Cancelled - No unresolved issue had events in the last 6 hours.",
+                        ),
+                    )
+                    return
+                inputs = issue
+            case _:
+                raise ValueError("Unsupported scheduled automation action")
 
         # A cron run has no viewer context, and the request to Seer needs one to be signed.
         viewer_context = ViewerContext(

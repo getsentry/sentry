@@ -34,6 +34,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowRunStatus,
     SeerWorkflowStrategy,
 )
+from sentry.seer.workflows.base import ACTION_WORKFLOW_ID
 from sentry.seer.workflows.scheduled import (
     SCHEDULED_EXECUTION_FEATURE,
     SeerWorkflowTriggerHandler,
@@ -54,7 +55,7 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.viewer_context import Actor, ActorType, ViewerContext, get_viewer_context
-from sentry.workflow_engine.models import Workflow
+from sentry.workflow_engine.models import Action, Workflow
 
 SCHEDULED_FOR = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
 
@@ -283,6 +284,24 @@ class RecordScheduledAutomationRunTest(TestCase):
             self.run_task()
 
         assert self.failed_execution().extras["error"]["code"] == "project_access_denied"
+        post.assert_not_called()
+
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
+    def test_unknown_skill_does_not_run_autofix(self, _: MagicMock, post: MagicMock) -> None:
+        # Simulate a skill saved by a newer version of Sentry.
+        Action.objects.filter(
+            type=Action.Type.SEER_INVESTIGATION,
+            **{ACTION_WORKFLOW_ID: self.config.backing_workflow_id},
+        ).update(data={"skill": "future_skill"})
+        with outbox_runner():
+            account = self.create_service_account(organization=self.organization)
+        self.config.update(service_account_id=account.id)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.run_task()
+
+        assert self.failed_execution().extras["error"]["code"] == "dispatch_failed"
         post.assert_not_called()
 
     @patch("sentry.seer.workflows.scheduled.client.post")
