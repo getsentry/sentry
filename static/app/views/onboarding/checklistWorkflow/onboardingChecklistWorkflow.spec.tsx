@@ -7,6 +7,7 @@ import {RepositoryFixture} from 'sentry-fixture/repository';
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {mockElementSize} from 'sentry/utils/fixtures/virtualization';
 
 import {OnboardingChecklistWorkflow} from './onboardingChecklistWorkflow';
 
@@ -31,7 +32,8 @@ const linkedRepo = RepositoryFixture({
   provider: {id: 'integrations:github', name: 'GitHub'},
 });
 
-// More than the account shows at once, so its list gets a search box.
+// Enough repos that the account's list gets a search box, and more than fit in
+// the virtual list's window.
 const exampleOrgRepos = [
   {identifier: 'example-org/web', name: 'web', externalId: '100'},
   {identifier: 'example-org/api', name: 'api', externalId: '101'},
@@ -58,6 +60,7 @@ describe('OnboardingChecklistWorkflow', () => {
 
   beforeEach(() => {
     ProjectsStore.reset();
+    mockElementSize({width: 600, height: 400});
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/config/integrations/',
       body: {
@@ -126,7 +129,11 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(currentStage()).toHaveTextContent('Connect code');
     const account = await screen.findByRole('region', {name: 'example-org'});
     expect(await screen.findByText('8 visible to Sentry')).toBeInTheDocument();
-    expect(within(account).getByText('2 more. Search to find them.')).toBeInTheDocument();
+    expect(within(account).getByText('8 repos')).toBeInTheDocument();
+    // Rows outside the scroll window are not rendered.
+    expect(
+      within(account).queryByRole('button', {name: 'example-org/lib-f'})
+    ).not.toBeInTheDocument();
     expect(screen.getByText('Connect another account')).toBeInTheDocument();
     await userEvent.click(within(account).getByRole('button', {name: 'example-org/web'}));
 

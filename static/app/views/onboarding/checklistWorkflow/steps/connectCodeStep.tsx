@@ -1,13 +1,14 @@
-import {Fragment, useState, type ReactNode} from 'react';
+import {Fragment, useRef, useState, type ReactNode} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconSearch} from '@sentry/icons/search';
 
 import {Button} from '@sentry/scraps/button';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {InputGroup} from '@sentry/scraps/input';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
+import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
 import {partitionScmProviders} from 'sentry/components/onboarding/scm/scmProviderOrder';
 import {t} from 'sentry/locale';
@@ -21,8 +22,12 @@ import {Loading} from 'sentry/views/onboarding/checklistWorkflow/checklistDebug'
 import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
 import type {IntegrationRepos} from 'sentry/views/onboarding/checklistWorkflow/useChecklistScmData';
 
-// Enough to pick from at a glance. Longer lists are reached through search.
-const VISIBLE_REPO_COUNT = 6;
+// Accounts can share thousands of repos, so the list scrolls inside a fixed
+// height and only renders the rows in view.
+const REPO_LIST_MAX_HEIGHT = 400;
+const ESTIMATED_REPO_ROW_HEIGHT = 40;
+// A search box is noise for a list that fits without scrolling.
+const SEARCH_MIN_REPO_COUNT = 8;
 
 const INSTALL_ANALYTICS = {
   view: 'onboarding',
@@ -116,7 +121,6 @@ function ArrowButton({
 }
 
 function ConnectedAccount({entry}: {entry: IntegrationRepos}) {
-  const {selections, selectRepo} = useChecklistSelections();
   const [query, setQuery] = useState('');
   const {integration, repos} = entry;
 
@@ -124,8 +128,6 @@ function ConnectedAccount({entry}: {entry: IntegrationRepos}) {
   const matches = search
     ? repos.filter(repo => repo.identifier.toLowerCase().includes(search))
     : repos;
-  const visible = matches.slice(0, VISIBLE_REPO_COUNT);
-  const hiddenCount = matches.length - visible.length;
 
   return (
     <Stack as="section" aria-label={integration.name} gap="md">
@@ -135,6 +137,9 @@ function ConnectedAccount({entry}: {entry: IntegrationRepos}) {
           {integration.name}
         </Text>
         <Text variant="muted">{integration.provider.name}</Text>
+        {repos.length > 0 ? (
+          <Text variant="muted">{t('%s repos', repos.length)}</Text>
+        ) : null}
       </Flex>
       {entry.isPending ? (
         <Loading label={t('Loading repos exposed by %s', integration.name)} />
@@ -148,7 +153,7 @@ function ConnectedAccount({entry}: {entry: IntegrationRepos}) {
         </Text>
       ) : (
         <Fragment>
-          {repos.length > VISIBLE_REPO_COUNT ? (
+          {repos.length >= SEARCH_MIN_REPO_COUNT ? (
             <InputGroup>
               <InputGroup.LeadingItems disablePointerEvents>
                 <IconSearch />
@@ -162,35 +167,67 @@ function ConnectedAccount({entry}: {entry: IntegrationRepos}) {
               />
             </InputGroup>
           ) : null}
-          <Stack role="list" gap="xs">
-            {visible.map(repo => (
-              <Stack key={repo.identifier} role="listitem">
-                <ArrowButton
-                  label={repo.identifier}
-                  isSelected={
-                    selections.repo?.integrationId === integration.id &&
-                    selections.repo.identifier === repo.identifier
-                  }
-                  onClick={() =>
-                    selectRepo({
-                      integrationId: integration.id,
-                      identifier: repo.identifier,
-                    })
-                  }
-                />
-              </Stack>
-            ))}
-          </Stack>
-          {visible.length === 0 ? (
+          {matches.length === 0 ? (
             <Text variant="muted">{t('No repositories match.')}</Text>
-          ) : hiddenCount > 0 ? (
-            <Text size="sm" variant="muted">
-              {t('%s more. Search to find them.', hiddenCount)}
-            </Text>
-          ) : null}
+          ) : (
+            <RepoList integrationId={integration.id} repos={matches} />
+          )}
         </Fragment>
       )}
     </Stack>
+  );
+}
+
+function RepoList({
+  integrationId,
+  repos,
+}: {
+  integrationId: string;
+  repos: IntegrationRepos['repos'];
+}) {
+  const {selections, selectRepo} = useChecklistSelections();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const {paddingBottom, paddingTop, totalSize, virtualItems, virtualizer} =
+    useVirtualRows({
+      count: repos.length,
+      getScrollElement: () => scrollRef.current,
+      estimateSize: () => ESTIMATED_REPO_ROW_HEIGHT,
+      getItemKey: index => repos[index]!.identifier,
+    });
+
+  return (
+    // An empty box with only a max height measures 0px, so the virtualizer
+    // would render no rows into it. Sizing it to the rows breaks that loop.
+    <Container
+      ref={scrollRef}
+      height={`${Math.min(totalSize, REPO_LIST_MAX_HEIGHT)}px`}
+      overflow="auto"
+    >
+      <Stack role="list" style={{paddingTop, paddingBottom}}>
+        {virtualItems.map(virtualItem => {
+          const repo = repos[virtualItem.index]!;
+          return (
+            <Stack
+              key={virtualItem.key}
+              ref={virtualizer.measureElement}
+              data-index={virtualItem.index}
+              role="listitem"
+              // Spacing lives inside the measured row, so offsets stay right.
+              paddingBottom="xs"
+            >
+              <ArrowButton
+                label={repo.identifier}
+                isSelected={
+                  selections.repo?.integrationId === integrationId &&
+                  selections.repo.identifier === repo.identifier
+                }
+                onClick={() => selectRepo({integrationId, identifier: repo.identifier})}
+              />
+            </Stack>
+          );
+        })}
+      </Stack>
+    </Container>
   );
 }
 
