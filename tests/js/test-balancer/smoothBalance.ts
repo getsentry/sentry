@@ -12,8 +12,8 @@ const PREVIOUS_WEIGHT = 0.5;
 /**
  * Blends the durations from this run with the previous balance file.
  *
- * Only files timed in this run are kept, so deleted tests drop out. Files
- * without a previous duration use the new duration as is.
+ * Only files in `current` are kept. Files without a previous duration use the
+ * new duration as is.
  */
 export function smoothBalance(
   current: Record<string, number>,

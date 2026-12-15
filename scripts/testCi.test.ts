@@ -414,10 +414,13 @@ test('parallel workspace reports retain repository paths and combine with the pr
       readFileSync(path.join(reportDirectory, filename), 'utf8')
     );
   }
+  // failed.spec.ts still exists but reported no duration, because it failed.
+  write('static/app/failed.spec.ts', '');
   write(
     'previous-balance/jest-balance.json',
     JSON.stringify({
       '/static/app/example.spec.ts': 321,
+      '/static/app/failed.spec.ts': 400,
       '/static/app/deleted.spec.ts': 500,
     })
   );
@@ -432,7 +435,11 @@ test('parallel workspace reports retain repository paths and combine with the pr
   );
   assert.deepEqual(
     JSON.parse(readFileSync(path.join(directory, 'jest-balance.json'), 'utf8')),
-    {'/static/app/example.spec.ts': 222, '/static/gsApp/example.spec.ts': 123}
+    {
+      '/static/app/example.spec.ts': 222,
+      '/static/app/failed.spec.ts': 400,
+      '/static/gsApp/example.spec.ts': 123,
+    }
   );
 });
 

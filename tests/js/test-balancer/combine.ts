@@ -44,6 +44,14 @@ if (existsSync(previousBalancePath)) {
   console.warn(`No previous balance at ${previousBalancePath}, using new durations`);
 }
 
+// A file that failed, or whose shard crashed, has no new duration. Keep its
+// previous one as long as the file still exists.
+for (const [test, duration] of Object.entries(previous)) {
+  if (!(test in combined) && existsSync(join('.', test))) {
+    combined[test] = duration;
+  }
+}
+
 const sorted = Object.fromEntries(
   Object.entries(smoothBalance(combined, previous)).sort(([a], [b]) => a.localeCompare(b))
 );

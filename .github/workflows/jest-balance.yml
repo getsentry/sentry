@@ -128,9 +128,11 @@ jobs:
           pattern: jest-balance-*
 
       # This run uploads its own jest-balance.json only after combining, so the
-      # newest one on master is the previous balance.
+      # newest one on master is the previous balance. Manual runs skip this, so
+      # they replace a bad balance instead of blending with it.
       - name: Find previous jest-balance.json
         id: previous-balance-run
+        if: github.event_name != 'workflow_dispatch'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
