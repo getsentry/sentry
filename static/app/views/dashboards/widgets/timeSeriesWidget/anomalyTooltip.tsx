@@ -1,9 +1,9 @@
 import {Fragment, type ReactNode} from 'react';
-import styled from '@emotion/styled';
 import {IconClock} from '@sentry/icons/clock';
 
 import {formatDateTime} from '@sentry/scraps/dateTime';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
@@ -69,7 +69,7 @@ function PeriodRow({label, time}: {label: string; time: string}) {
  * The threshold, and when the anomaly started and ended, for a tooltip over an
  * anomaly. Empty outside anomalies.
  */
-export function renderAnomalyDetails(
+export function renderAnomalyTooltipDetails(
   anomaly: Anomaly | null,
   threshold: number | null,
   {formatValue, renderToString, utc}: AnomalyTooltipOptions
@@ -99,7 +99,8 @@ export function renderAnomalyDetails(
           <Text>{formatValue(smartRound(threshold))}</Text>
         </Flex>
       )}
-      <PeriodSection>
+      <Stack gap="md" paddingTop="md" width="100%">
+        <Separator orientation="horizontal" borderColor="secondary" />
         <Stack width="100%">
           <PeriodRow label={t('Started')} time={formatTime(range.start, utc)} />
           <PeriodRow
@@ -107,17 +108,7 @@ export function renderAnomalyDetails(
             time={isOngoing ? t('Ongoing') : formatTime(range.end, utc)}
           />
         </Stack>
-      </PeriodSection>
+      </Stack>
     </Fragment>
   );
 }
-
-/**
- * Runs its divider across the tooltip's padding, which layout primitives can't
- * do since they don't take negative margins
- */
-const PeriodSection = styled('div')`
-  border-top: solid 1px ${p => p.theme.tokens.border.secondary};
-  margin: ${p => p.theme.space.md} calc(-1 * ${p => p.theme.space.xl}) 0;
-  padding: ${p => p.theme.space.md} ${p => p.theme.space.xl} 0;
-`;

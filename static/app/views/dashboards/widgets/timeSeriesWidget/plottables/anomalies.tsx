@@ -5,7 +5,6 @@ import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes'
 import {defined} from 'sentry/utils/defined';
 import {
   ANOMALY_AREA_COLOR,
-  ANOMALY_AREA_MIN_WIDTH_PX,
   ANOMALY_AREA_OPACITY,
   ANOMALY_HIGHLIGHTED_AREA_OPACITY,
   ANOMALY_THRESHOLD_AREA_OPACITY,
@@ -19,13 +18,13 @@ import type {
 } from './plottable';
 
 /**
- * What Seer returned for one bucket. A bucket is defined by the chart's selected time interval.
- * E.g., if 5 minutes is selected, each bucket is 5 minutes long.
+ * Translated from the data returned by Seer.A bucket has only a start
+ * timestamp, not a width: every bucket is `config.interval` milliseconds long.
  *
- * A bucket is anomalous if Seer thinks the value is outside the expected range for that time
- * interval.
+ * A bucket is anomalous if Seer thinks the value is outside the expected range for
+ * that time interval.
  */
-interface AnomalyBucket {
+export interface Bucket {
   /**
    * Whether Seer flagged the bucket as anomalous
    */
@@ -73,7 +72,7 @@ type AnomaliesPlottingOptions = {
 };
 
 export class Anomalies implements Plottable {
-  buckets: readonly AnomalyBucket[];
+  buckets: readonly Bucket[];
   config: Readonly<AnomaliesConfig>;
   anomalyRanges: TimeRange[];
   private indexByTimestamp: Map<number, number>;
@@ -84,7 +83,7 @@ export class Anomalies implements Plottable {
   dataUnit = null;
   needsColor = false;
 
-  constructor(buckets: readonly AnomalyBucket[], config: AnomaliesConfig) {
+  constructor(buckets: readonly Bucket[], config: AnomaliesConfig) {
     this.buckets = buckets.toSorted((a, b) => a.timestamp - b.timestamp);
     this.config = config;
     this.anomalyRanges = mergeTimeRanges(
@@ -185,11 +184,9 @@ export class Anomalies implements Plottable {
         return null;
       }
       const {y, height} = params.coordSys as CartesianCoordSys;
-      const width = Math.max(right - left, ANOMALY_AREA_MIN_WIDTH_PX);
-      const x = (left + right - width) / 2;
       return {
         type: 'rect',
-        shape: {x, y, width, height},
+        shape: {x: left, y, width: right - left, height},
         style: {fill: ANOMALY_AREA_COLOR, opacity: ANOMALY_AREA_OPACITY},
         emphasis: {style: {opacity: ANOMALY_HIGHLIGHTED_AREA_OPACITY}},
       };

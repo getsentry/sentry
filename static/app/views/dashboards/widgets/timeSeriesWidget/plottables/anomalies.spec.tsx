@@ -1,14 +1,15 @@
 import type {CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams} from 'echarts';
+import {BucketFixture} from 'sentry-fixture/bucket';
 import {ThemeFixture} from 'sentry-fixture/theme';
 
-import {Anomalies} from './anomalies';
+import {Anomalies, type Bucket} from './anomalies';
 
 const theme = ThemeFixture();
 const HOUR_MS = 60 * 60_000;
 const config = {name: 'anomalies', dataType: 'number' as const, interval: HOUR_MS};
 
-function bucket(hour: number, isAnomaly = false) {
-  return {timestamp: hour * HOUR_MS, isAnomaly, yhatUpper: hour + 10};
+function bucket(hour: number, isAnomaly = false): Bucket {
+  return BucketFixture({timestamp: hour * HOUR_MS, isAnomaly, yhatUpper: hour + 10});
 }
 
 describe('Anomalies', () => {
@@ -83,21 +84,19 @@ describe('Anomalies', () => {
     ) as {emphasis: {style: {opacity: number}}; style: {opacity: number}};
 
     expect(item).toEqual(
-      expect.objectContaining({
-        type: 'rect',
-        shape: {x: -0.5, y: 10, width: 4, height: 200},
-      })
+      expect.objectContaining({type: 'rect', shape: {x: 1, y: 10, width: 1, height: 200}})
     );
     expect(item.emphasis.style.opacity).toBeGreaterThan(item.style.opacity);
   });
 
   it('draws the upper bound as Seer returns it, without smoothing', () => {
     const FIVE_MINUTES = 5 * 60_000;
-    const buckets = Array.from({length: 13}, (_, index) => ({
-      timestamp: index * FIVE_MINUTES,
-      isAnomaly: false,
-      yhatUpper: index % 2 === 0 ? 10 : 20,
-    }));
+    const buckets = Array.from({length: 13}, (_, index) =>
+      BucketFixture({
+        timestamp: index * FIVE_MINUTES,
+        yhatUpper: index % 2 === 0 ? 10 : 20,
+      })
+    );
     const [, upper] = new Anomalies(buckets, {
       ...config,
       interval: FIVE_MINUTES,

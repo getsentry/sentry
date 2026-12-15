@@ -25,6 +25,7 @@
     "./availableNotificationActions": "./fixtures/availableNotificationActions.ts",
     "./awsSeerResponses": "./fixtures/awsSeerResponses.ts",
     "./broadcast": "./fixtures/broadcast.ts",
+    "./bucket": "./fixtures/bucket.ts",
     "./builtInSymbolSources": "./fixtures/builtInSymbolSources.ts",
     "./categoricalSeries": "./fixtures/categoricalSeries.ts",
     "./charts": "./sentry-test/charts.tsx",

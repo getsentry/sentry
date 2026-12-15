@@ -6,7 +6,7 @@ import {useRenderToString} from '@sentry/scraps/renderToString';
 
 import {ECHARTS_MISSING_DATA_VALUE} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';
 
-import {renderAnomalyDelta, renderAnomalyDetails} from './anomalyTooltip';
+import {renderAnomalyDelta, renderAnomalyTooltipDetails} from './anomalyTooltip';
 
 const threshold = 5.2;
 const anomaly = {
@@ -58,16 +58,19 @@ describe('renderAnomalyDelta', () => {
   });
 });
 
-describe('renderAnomalyDetails', () => {
+describe('renderAnomalyTooltipDetails', () => {
   it('shows the threshold and when the anomaly started and ended', () => {
     // Intl may separate the time from AM/PM with a narrow no-break space
     expect(
-      textOf(renderAnomalyDetails(anomaly, threshold, getOptions())).replace(/\s/g, ' ')
+      textOf(renderAnomalyTooltipDetails(anomaly, threshold, getOptions())).replace(
+        /\s/g,
+        ' '
+      )
     ).toBe('threshold5.2MStartedDec 2, 2026 11:05 AMEndedDec 2, 2026 2:05 PM');
   });
 
   it('marks an anomaly that runs to the last bucket as ongoing', () => {
-    const html = renderAnomalyDetails(
+    const html = renderAnomalyTooltipDetails(
       {...anomaly, isOngoing: true},
       threshold,
       getOptions()
@@ -77,7 +80,7 @@ describe('renderAnomalyDetails', () => {
   });
 
   it('shows nothing outside anomalies', () => {
-    expect(renderAnomalyDetails(null, threshold, getOptions())).toBe('');
+    expect(renderAnomalyTooltipDetails(null, threshold, getOptions())).toBe('');
   });
 });
 
@@ -91,9 +94,9 @@ describe('anomaly tooltip rounding', () => {
     expect(textOf(renderAnomalyDelta(6_500_000, largeThreshold, options))).toBe(
       '+1,376,543'
     );
-    expect(textOf(renderAnomalyDetails(anomaly, largeThreshold, options))).toContain(
-      'threshold5,123,457'
-    );
+    expect(
+      textOf(renderAnomalyTooltipDetails(anomaly, largeThreshold, options))
+    ).toContain('threshold5,123,457');
     expect(textOf(renderAnomalyDelta(0.0123, 0.004567, options))).toBe('+0.0077');
   });
 });

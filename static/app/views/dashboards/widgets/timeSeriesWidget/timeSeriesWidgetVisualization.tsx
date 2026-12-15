@@ -4,7 +4,6 @@ import {IconWarning} from '@sentry/icons/warning';
 import * as Sentry from '@sentry/react';
 import type {SeriesOption, XAXisComponentOption, YAXisComponentOption} from 'echarts';
 import type {
-  CallbackDataParams,
   TooltipFormatterCallback,
   TopLevelFormatterParams,
 } from 'echarts/types/dist/shared';
@@ -53,6 +52,7 @@ import {escape} from 'sentry/utils';
 import {getUserTimezone} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
+import {getTimestampOfEChartsData} from 'sentry/utils/timeSeries/getTimestampOfEChartsData';
 import {mergeTimeRanges} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -80,7 +80,7 @@ import {
 } from './plottables/continuousTimeSeries';
 import {HatchAreas} from './plottables/hatchAreas';
 import type {Plottable, PlottableTimeSeriesValueType} from './plottables/plottable';
-import {renderAnomalyDelta, renderAnomalyDetails} from './anomalyTooltip';
+import {renderAnomalyDelta, renderAnomalyTooltipDetails} from './anomalyTooltip';
 import {assignPlottablesToYAxes} from './assignPlottablesToYAxes';
 import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
 import {createTimeSeriesWidgetYAxisOptions} from './createTimeSeriesWidgetYAxisOptions';
@@ -409,10 +409,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         }
 
         // Plottables the chart creates itself, like anomalies, have no rows
-        const owner = defined(param.seriesIndex)
+        const correspondingPlottable = defined(param.seriesIndex)
           ? seriesIndexToPlottableRangeMap.get(param.seriesIndex)
           : undefined;
-        if (owner && !plottablesByName[owner.name]) {
+        if (correspondingPlottable && !plottablesByName[correspondingPlottable.name]) {
           return false;
         }
 
@@ -493,7 +493,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         const formattedValue = formatValueOfType(value, fieldType);
 
         // Anomalies are detected on the chart's first series
-        const pointTimestamp = getParamTimestamp(valueFormatterParams);
+        const pointTimestamp = getTimestampOfEChartsData(valueFormatterParams);
         const anomalyDelta =
           props.anomalies &&
           correspondingPlottable === props.plottables[0] &&
@@ -541,7 +541,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           : '',
       renderSeriesDetails: props.anomalies
         ? (seriesNames, timestamp) =>
-            renderAnomalyDetails(
+            renderAnomalyTooltipDetails(
               props.anomalies?.getAnomalyAt(timestamp) ?? null,
               props.anomalies?.getThresholdAt(timestamp) ?? null,
               {
@@ -1033,16 +1033,6 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       </Container>
     </Stack>
   );
-}
-
-/**
- * The timestamp of a tooltip param's data point, if it has one
- */
-function getParamTimestamp(
-  param: Pick<CallbackDataParams, 'value'> | undefined
-): number | undefined {
-  const timestamp = Array.isArray(param?.value) ? param.value[0] : undefined;
-  return typeof timestamp === 'number' ? timestamp : undefined;
 }
 
 /**
