@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ipaddress
+import re
 import secrets
 import uuid
 from collections.abc import Sequence
@@ -26,6 +27,9 @@ HANDOFF_LIFETIME = timedelta(minutes=15)
 
 EXPIRED_HANDOFF_RETENTION = timedelta(days=1)
 """Time an unclaimed handoff is kept past expiry so late claims can be attributed."""
+
+HANDOFF_CODE_PATTERN = re.compile(r"^sntryh_[A-Za-z0-9_-]{43}$")
+"""Matches the codes issue_handoff mints: `sntryh_` and 32 random bytes, base64url."""
 
 compare_and_delete = redis.load_redis_script("utils/compare_and_delete.lua")
 
