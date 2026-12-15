@@ -177,6 +177,7 @@ GETTING_STARTED_DOCS_PLATFORMS = [
     "ruby-rack",
     "ruby-rails",
     "rust",
+    "rust-actix",
     "rust-laravel",
     "unity",
     "unreal",
