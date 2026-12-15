@@ -1,6 +1,7 @@
-import {Button} from '@sentry/scraps/button';
+import {useQuery} from '@tanstack/react-query';
+
+import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import {openModal} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {IssueCell} from 'sentry/components/workflowEngine/gridCell/issueCell';
@@ -10,14 +11,19 @@ import {DetectorPriorityLevel} from 'sentry/types/workflowEngine/dataConditions'
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
 import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useClassifierMonitors} from 'sentry/views/classifiers/hooks/useClassifierMonitors';
+import {CONVERSATION_COUNT_FIELD} from 'sentry/views/classifiers/hooks/useClassifiedCounts';
 import type {TelemetryClassifier} from 'sentry/views/classifiers/types';
+import {getResultField} from 'sentry/views/classifiers/utils';
 import {getConditionDescription} from 'sentry/views/detectors/components/details/metric/detect';
-import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
+import type {MetricDetectorFormData} from 'sentry/views/detectors/components/forms/metric/metricFormFields';
+import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
+import {detectorListApiOptions} from 'sentry/views/detectors/hooks';
+import {
+  makeMonitorCreateSettingsPathname,
+  makeMonitorDetailsPathname,
+} from 'sentry/views/detectors/pathnames';
 import {getNoPermissionToCreateMonitorsTooltip} from 'sentry/views/detectors/utils/monitorAccessMessages';
 import {useCanEditDetector} from 'sentry/views/detectors/utils/useCanEditDetector';
-
-import {CreateClassifierMonitorModal} from './createClassifierMonitorModal';
 
 function getThresholdLabel({conditionGroup, config, dataSources}: MetricDetector) {
   const {aggregate, timeWindow} = dataSources[0].queryObj.snubaQuery;
@@ -34,9 +40,29 @@ function getThresholdLabel({conditionGroup, config, dataSources}: MetricDetector
   );
 }
 
+function getMonitorDraft(classifier: TelemetryClassifier) {
+  return {
+    classifierId: Number(classifier.id),
+    projectId: classifier.projectId,
+    // Monitor names can't be longer than 200 characters.
+    name: t('%s: too many matches', classifier.name).slice(0, 200),
+    dataset: DetectorDataset.CLASSIFIERS,
+    aggregateFunction:
+      classifier.dataset === 'conversation' ? CONVERSATION_COUNT_FIELD : 'count()',
+    query: `${getResultField(classifier.resultAttribute)}:>=${classifier.binaryThreshold}`,
+  } satisfies Partial<MetricDetectorFormData>;
+}
+
 export function ClassifierMonitors({classifier}: {classifier: TelemetryClassifier}) {
   const organization = useOrganization();
-  const {data: monitors} = useClassifierMonitors(classifier);
+  const {data: monitors} = useQuery(
+    detectorListApiOptions(organization, {
+      projects: [Number(classifier.projectId)],
+      query: `classifier:${classifier.id}`,
+      sortBy: '-id',
+      type: 'metric_issue',
+    })
+  );
   const canCreate = useCanEditDetector({
     detectorType: 'metric_issue',
     projectId: classifier.projectId,
@@ -52,20 +78,22 @@ export function ClassifierMonitors({classifier}: {classifier: TelemetryClassifie
         <Heading as="h3" size="md">
           {t('Monitors')}
         </Heading>
-        <Button
+        <LinkButton
           size="xs"
           disabled={!canCreate}
           tooltipProps={{
             title: canCreate ? undefined : getNoPermissionToCreateMonitorsTooltip(),
           }}
-          onClick={() =>
-            openModal(deps => (
-              <CreateClassifierMonitorModal {...deps} classifier={classifier} />
-            ))
-          }
+          to={{
+            pathname: makeMonitorCreateSettingsPathname(organization.slug),
+            query: {
+              detectorType: 'metric_issue',
+              draft: JSON.stringify(getMonitorDraft(classifier)),
+            },
+          }}
         >
           {monitors.length > 0 ? t('Add monitor') : t('Set up alerts')}
-        </Button>
+        </LinkButton>
       </Flex>
       {monitors.map(monitor => (
         <Stack key={monitor.id} gap="xs" padding="md" borderColor="primary" radius="md">

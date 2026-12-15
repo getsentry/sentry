@@ -44,7 +44,7 @@ function translateCondition(
   };
 }
 
-export function translateAction(action: IssueAlertRuleAction): NewAutomationAction {
+function translateAction(action: IssueAlertRuleAction): NewAutomationAction {
   const baseAction = {data: {}, status: 'active' as const};
 
   switch (action.id) {

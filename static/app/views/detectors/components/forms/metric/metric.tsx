@@ -86,7 +86,13 @@ function MetricDetectorForm() {
       <TransactionsDatasetWarningListener />
       <MigratedAlertWarningListener />
       {/* The classifier that a monitor was created from defines its query. */}
-      {dataset !== DetectorDataset.CLASSIFIERS && (
+      {dataset === DetectorDataset.CLASSIFIERS ? (
+        <Container>
+          <FormSection step={nextStep()} title={t('Customize Metric')}>
+            <IntervalPicker />
+          </FormSection>
+        </Container>
+      ) : (
         <Fragment>
           <ProjectEnvironmentSection step={nextStep()} />
           <TemplateSection step={nextStep()} />

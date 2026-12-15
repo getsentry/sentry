@@ -1,6 +1,5 @@
 import {MetricDetectorFixture} from 'sentry-fixture/detectors';
 import {OrganizationFixture} from 'sentry-fixture/organization';
-import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {TelemetryClassifierFixture} from 'sentry-fixture/telemetryClassifier';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
@@ -761,55 +760,29 @@ describe('ClassifierDetail', () => {
     expect(screen.getByText(/Above 8/)).toHaveTextContent('Above 8 in 1 minute');
   });
 
-  it('creates a monitor and an email alert for the classifier', async () => {
+  it('opens the monitor form filled in from the classifier', async () => {
     mockClassifier({name: 'User frustration'});
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/integrations/`,
-      body: [OrganizationIntegrationsFixture()],
-    });
-    const monitorMock = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/projects/1/detectors/`,
-      method: 'POST',
-      body: MetricDetectorFixture({id: '7'}),
-    });
-    const alertMock = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/workflows/`,
-      method: 'POST',
-      body: {},
-    });
 
-    renderDetail(
+    const {router} = renderDetail(
       OrganizationFixture({
         access: ['alerts:write', 'org:read', 'project:read'],
         features: ['classifiers-ui'],
       })
     );
-    renderGlobalModal();
 
     await userEvent.click(await screen.findByRole('button', {name: 'Set up alerts'}));
-    const threshold = await screen.findByRole('spinbutton', {name: 'Alert threshold'});
-    await userEvent.clear(threshold);
-    await userEvent.type(threshold, '25');
-    await userEvent.click(screen.getByRole('button', {name: 'Create monitor'}));
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(monitorMock.mock.calls[0][1].data).toMatchObject({
-      name: 'User frustration: too many matching conversations',
-      dataSources: [
-        {
-          aggregate: 'count_unique(gen_ai.conversation.id)',
-          eventTypes: ['trace_item_enrichment'],
-          query: `${RESULT_FIELD}:>=0.8`,
-          timeWindow: 3600,
-        },
-      ],
-      conditionGroup: {conditions: [{comparison: 25}, {comparison: 25}]},
-      config: {classifierId: 10},
-    });
-    expect(alertMock.mock.calls[0][1].data).toMatchObject({
-      detectorIds: ['7'],
-      triggers: {conditions: [{type: 'first_seen_event'}, {}, {}, {}]},
-      actionFilters: [{actions: [{type: 'email'}]}],
+    expect(router.location.pathname).toBe(
+      `/organizations/${organization.slug}/monitors/new/settings/`
+    );
+    expect(router.location.query.detectorType).toBe('metric_issue');
+    expect(JSON.parse(router.location.query.draft as string)).toEqual({
+      aggregateFunction: 'count_unique(gen_ai.conversation.id)',
+      classifierId: 10,
+      dataset: 'classifiers',
+      name: 'User frustration: too many matches',
+      projectId: '1',
+      query: `${RESULT_FIELD}:>=0.8`,
     });
   });
 });

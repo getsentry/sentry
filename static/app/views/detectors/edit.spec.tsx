@@ -1160,7 +1160,7 @@ describe('DetectorEdit', () => {
     });
   });
 
-  it('only allows editing thresholds of a monitor created from a classifier', async () => {
+  it('hides the query settings of a monitor created from a classifier', async () => {
     const dataSource = SnubaQueryDataSourceFixture();
     dataSource.queryObj.snubaQuery = {
       ...dataSource.queryObj.snubaQuery,
@@ -1182,7 +1182,7 @@ describe('DetectorEdit', () => {
 
     render(<DetectorEdit />, {organization, initialRouterConfig});
 
-    expect(await screen.findByText('1. Issue Detection')).toBeInTheDocument();
+    expect(await screen.findByText('2. Issue Detection')).toBeInTheDocument();
     expect(screen.queryByText('Dataset')).not.toBeInTheDocument();
 
     const high = screen.getByRole('spinbutton', {name: 'High threshold'});
