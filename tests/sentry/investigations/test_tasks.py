@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.tasks import (
+    handle_alert_events,
     handle_card_events,
     handle_workflow_run_events,
     record_participant_inbox_items,
@@ -152,6 +153,24 @@ class HandleWorkflowRunEventsTest(TestCase):
             {"investigation_run_uuid": str(self.workflow_run.uuid)},
             {"investigation_run_uuid": str(first_run.uuid)},
         ]
+
+    def test_query_summary_is_written_to_the_trigger_source(self) -> None:
+        self.investigation.update(
+            source={
+                "highlightQuery": {
+                    "title": "Checkout errors",
+                    "snubaQuery": {"aggregate": "count()", "query": "is:unresolved"},
+                }
+            }
+        )
+        self.add_node("query_summary", output={"summary": "Unresolved checkout errors."})
+
+        handle_alert_events(run_id=self.workflow_run.id, succeeded={"query_summary"})
+
+        self.investigation.refresh_from_db()
+        assert (
+            self.investigation.source["highlightQuery"]["summary"] == "Unresolved checkout errors."
+        )
 
     def test_finished_summary_with_a_supported_hypothesis_is_posted_to_slack(self) -> None:
         self.add_supported_report()

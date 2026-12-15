@@ -17,6 +17,7 @@ from sentry.integrations.slack.work_objects.investigations import (
     build_investigation_entity,
     get_breached_metric_query,
     get_investigation_chart,
+    get_investigation_query_summary,
     get_monitor_link,
     get_notebook,
     get_query_url,
@@ -696,6 +697,44 @@ class BuildInvestigationDetailsTest(TestCase):
         ]
         # Larger than the unfurl card's chart.
         assert mock_chart.call_args.kwargs["size"] == {"width": 1200, "height": 400}
+
+    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        return_value=CHART_URL,
+    )
+    def test_query_summary(self, mock_chart: MagicMock, mock_enabled: MagicMock) -> None:
+        mock_enabled.return_value = True
+        self.notebook, _ = create_breached_metric_notebook(self)
+        highlight = self.notebook.source["highlightQuery"]
+        self.notebook.update(
+            source={
+                **self.notebook.source,
+                "highlightQuery": {**highlight, "summary": "Unresolved errors."},
+            }
+        )
+
+        payload = self.payload()
+        custom = {field["key"]: field for field in payload["custom_fields"]}
+
+        assert get_investigation_query_summary(self.notebook) == "Unresolved errors."
+        assert custom["query_summary"] == {
+            "key": "query_summary",
+            "label": "Query summary",
+            "type": "string",
+            "long": True,
+            "value": "Unresolved errors.",
+        }
+        assert payload["display_order"] == [
+            "description",
+            "status",
+            "query_summary",
+            "metric_query",
+            "chart",
+            "monitor",
+            "source",
+            "date_created",
+        ]
 
     @patch("sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart")
     def test_no_chart_without_a_breach(self, mock_chart: MagicMock) -> None:

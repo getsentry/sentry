@@ -422,6 +422,12 @@ def get_investigation_query(notebook: Notebook) -> str | None:
     return f"{line} ([View in Sentry]({url}))" if url else line
 
 
+def get_investigation_query_summary(notebook: Notebook) -> str | None:
+    highlight = notebook.source.get("highlightQuery") or {}
+    summary = highlight.get("summary") if isinstance(highlight, dict) else None
+    return summary if isinstance(summary, str) and summary else None
+
+
 def get_monitor_link(notebook: Notebook) -> str | None:
     """The breached monitor, linked to its page, as markdown."""
     if notebook.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
@@ -571,6 +577,11 @@ def build_investigation_details(
                 label="Query",
                 value=get_investigation_query(notebook) if chart_url else None,
             ),
+            text_field(
+                key="query_summary",
+                label="Query summary",
+                value=get_investigation_query_summary(notebook),
+            ),
             image_field(
                 key="chart",
                 label="Chart",
@@ -602,6 +613,7 @@ def build_investigation_details(
             "next_step",
             "next_step_rationale",
             *(field.key for field in hypothesis_fields if field is not None),
+            "query_summary",
             "metric_query",
             "chart",
             "monitor",
@@ -644,6 +656,11 @@ def build_alert_details(
                 label="Query",
                 value=get_investigation_query(notebook) if chart_url else None,
             ),
+            text_field(
+                key="query_summary",
+                label="Query summary",
+                value=get_investigation_query_summary(notebook),
+            ),
             image_field(
                 key="chart",
                 label="Chart",
@@ -665,6 +682,7 @@ def build_alert_details(
         display_order=[
             "summary",
             "next_steps",
+            "query_summary",
             "metric_query",
             "chart",
             "monitor",
