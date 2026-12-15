@@ -1056,6 +1056,42 @@ describe('useInfiniteLogsQuery', () => {
       await waitFor(() => expect(mockFlextTimeRequests[3]).not.toHaveBeenCalled());
     });
 
+    it('drops empty pages between the first and last page and counts their scanned bytes once', async () => {
+      const row = {
+        [OurLogKnownFieldKey.ID]: '1',
+        [OurLogKnownFieldKey.TIMESTAMP_PRECISE]: '100',
+        [OurLogKnownFieldKey.TIMESTAMP]: '100',
+      };
+      [
+        makeMockEventsResponse({cursor: '', nextCursor: 'page2', data: [row]}),
+        makeMockEventsResponse({cursor: 'page2', nextCursor: 'page3'}),
+        makeMockEventsResponse({cursor: 'page3', nextCursor: 'page4'}),
+        makeMockEventsResponse({cursor: 'page4', nextCursor: 'page5', hasNext: false}),
+      ].forEach(response =>
+        MockApiClient.addMockResponse({
+          ...response,
+          body: {...response.body, meta: {...response.body.meta, bytesScanned: 100}},
+        })
+      );
+
+      const {result} = renderHookWithProviders(
+        () => useInfiniteLogsQuery({highFidelity: true}),
+        {additionalWrapper: createWrapper()}
+      );
+
+      await waitFor(() => {
+        expect(result.current.data).toHaveLength(1);
+        expect(result.current.hasNextPage).toBe(false);
+      });
+
+      const cachedData = queryClient.getQueryData(result.current.queryKey)!;
+      expect(cachedData.pageParams).toEqual([
+        null,
+        expect.objectContaining({cursor: 'page4:0:1'}),
+      ]);
+      expect(result.current.bytesScanned).toBe(400);
+    });
+
     function mockNowAdvancingBy(ms: number) {
       let now = 0;
       mockNow.mockImplementation(() => {

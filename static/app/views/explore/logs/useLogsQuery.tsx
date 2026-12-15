@@ -200,35 +200,50 @@ export function useInfiniteLogsQuery({
   } = queryResult;
 
   useEffect(() => {
-    // Remove empty pages from the query data. In the case of auto refresh it's possible that the most recent page in time is empty.
+    if (!highFidelity || !data) {
+      return;
+    }
+
+    // Every fetch can add an empty page, so this runs each time `data` changes.
+    //
+    // In high fidelity mode, each page contains the cursor to the next page so we can't just remove
+    // every empty page. Instead, we remove the empty pages between the first and last page. Left in the
+    // cache, they count towards `maxPages` and push out the pages that do have logs.
+    //
     // Skip the set when nothing is pruned: any set marks the query successful and clears a failed page's error.
     queryClient.setQueryData(queryKeyWithInfinite, oldData => {
       if (!oldData) {
         return oldData;
       }
 
-      if (highFidelity) {
-        // When high fidelity is enabled, the strategy for cleaning out the cached data is a little different.
-        // Each page contains the cursor to the next page so we can't just remove empty pages. Instead, we
-        // remove all empty pages excluding the first and last page. Those are always kept around.
-        // And allow react-query to pop off pages from the ends as needed once we reach max pages.
-        const keepPages = oldData.pages.map((page, index) => {
-          // always keep the first and last page
-          if (index === 0 || index === oldData.pages.length - 1) {
-            return true;
-          }
-          const pageLength = page.json?.data?.length ?? 0;
-          return pageLength !== 0;
-        });
+      const keepPages = oldData.pages.map(
+        (page, index) =>
+          index === 0 ||
+          index === oldData.pages.length - 1 ||
+          (page.json?.data?.length ?? 0) > 0
+      );
 
-        if (keepPages.every(Boolean)) {
-          return;
-        }
+      if (keepPages.every(Boolean)) {
+        return;
+      }
 
-        const pages = oldData.pages.filter((_, index) => keepPages[index]);
-        const pageParams = oldData.pageParams.filter((_, index) => keepPages[index]);
+      return {
+        pages: oldData.pages.filter((_, index) => keepPages[index]),
+        pageParams: oldData.pageParams.filter((_, index) => keepPages[index]),
+      };
+    });
+  }, [data, highFidelity, queryClient, queryKeyWithInfinite]);
 
-        return {pages, pageParams};
+  useEffect(() => {
+    if (highFidelity) {
+      return;
+    }
+
+    // Remove empty pages from the query data. In the case of auto refresh it's possible that the most recent page in time is empty.
+    // Skip the set when nothing is pruned: any set marks the query successful and clears a failed page's error.
+    queryClient.setQueryData(queryKeyWithInfinite, oldData => {
+      if (!oldData) {
+        return oldData;
       }
 
       const pageIndexWithMostRecentTimestamp =
@@ -258,22 +273,30 @@ export function useInfiniteLogsQuery({
   //
   // Instead, we watch the last page loaded, and keep a running sum that is reset when
   // the last page is falsey which corresponds to a query change.
+  //
+  // Pruning moves the last page to a new index, where react-query copies it into a new object. So we
+  // tell pages apart by their link header, which is different for every page, to count each one once.
   const [totalBytesScanned, setTotalBytesScanned] = useState(0);
   const lastPage = data?.pages?.[data?.pages?.length - 1];
+  const hasLastPage = !!lastPage;
+  const lastPageLink = lastPage?.headers.Link;
+  const lastPageBytesScanned = lastPage?.json.meta?.bytesScanned;
   useEffect(() => {
-    if (!lastPage) {
+    if (!hasLastPage) {
       // oxlint-disable-next-line react/set-state-in-effect
       setTotalBytesScanned(0);
       return;
     }
 
-    const bytesScanned = lastPage.json.meta?.bytesScanned;
-    if (!defined(bytesScanned)) {
+    if (!defined(lastPageBytesScanned)) {
       return;
     }
 
-    setTotalBytesScanned(previousBytesScanned => previousBytesScanned + bytesScanned);
-  }, [lastPage]);
+    setTotalBytesScanned(
+      previousBytesScanned => previousBytesScanned + lastPageBytesScanned
+    );
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [hasLastPage, lastPageBytesScanned, lastPageLink]);
 
   const streaming = Boolean(virtualStreamedTimestamp);
   const {rowsAt, routingHintsByRow} = useMemo(
