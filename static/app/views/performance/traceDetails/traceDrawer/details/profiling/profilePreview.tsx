@@ -194,6 +194,8 @@ export function ProfilePreview({
     );
   }
 
+  // The event's platform would be more accurate, but trace spans don't include it,
+  // so we use the project's platform instead
   const docsLink = project && getProfilingDocsForPlatform(project.platform);
 
   // This project has received a profile before so they've already
