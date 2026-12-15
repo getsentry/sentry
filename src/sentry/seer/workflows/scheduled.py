@@ -1,7 +1,7 @@
 """
 The scheduled automation: its trigger and action, and the sentry.cadence task that runs it.
 
-Each firing records one run per scheduled time. The run's single execution starts an
+Each scheduled time creates one run. Its execution starts an
 investigation workflow and completes when that workflow finishes. No run history is created
 while the execution flag is off.
 """
@@ -286,7 +286,6 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         return ScheduledRunOutcome("accepted", run=admitted.lifecycle.get_run())
 
     def dispatch(self, config: LockedConfig, run: SeerWorkflowRunLifecycle) -> None:
-        """Read the action settings under the config lock and start the workflow after commit."""
         # The workflow registry imports ScheduleDefinition.
         from sentry.seer.workflows.workflow import SeerWorkflow
 
@@ -354,9 +353,8 @@ def _start_investigation(
         match settings or None:
             case {"prompt": prompt}:
                 workflow = "automation_prompt"
-                inputs: dict[str, Any] = {"prompt": prompt}
+                inputs: dict[str, Any] | None = {"prompt": prompt}
             case {"skill": SeerSkill.AGENTIC_TRIAGE} | None:
-                # Triage and legacy automations without settings still use Autofix for now.
                 workflow = "autofix"
                 projects = list(
                     Project.objects.filter(
@@ -365,8 +363,8 @@ def _start_investigation(
                         id__in=snapshot.project_ids,
                     ).order_by("id")
                 )
-                issue = top_issue_by_volume(run.organization_id, projects)
-                if issue is None:
+                inputs = top_issue_by_volume(run.organization_id, projects)
+                if inputs is None:
                     logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
                     run.complete_execution(
                         execution.id,
@@ -376,7 +374,6 @@ def _start_investigation(
                         ),
                     )
                     return
-                inputs = issue
             case _:
                 raise ValueError("Unsupported scheduled automation action")
 

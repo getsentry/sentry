@@ -1729,7 +1729,7 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
             update.set_enabled(True)
 
     @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_starts_a_manual_prompt_run_as_the_caller(self, post: MagicMock) -> None:
+    def test_manual_run_uses_the_saved_prompt(self, post: MagicMock) -> None:
         prompt = "Summarize the latest release."
         with self.workflow.update_config() as update:
             update.set_action_settings({"prompt": prompt})

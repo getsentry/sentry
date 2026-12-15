@@ -55,6 +55,7 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.viewer_context import Actor, ActorType, ViewerContext, get_viewer_context
+from sentry.workflow_engine.generated_schema_types import SeerInvestigationActionData
 from sentry.workflow_engine.models import Action, Workflow
 
 SCHEDULED_FOR = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
@@ -162,10 +163,7 @@ class RecordScheduledAutomationRunTest(TestCase):
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_cron_run_starts_autofix_workflow(self, top_issue: MagicMock, post: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
-        with SeerWorkflow(
-            config_id=self.config.id, organization_id=self.organization.id
-        ).update_config() as update:
-            update.set_action_settings({"skill": "agentic_triage"})
+        self.set_action({"skill": "agentic_triage"})
         self.create_project(organization=self.organization)  # Outside the automation's scope.
         with outbox_runner():
             account = self.create_service_account(
@@ -222,10 +220,8 @@ class RecordScheduledAutomationRunTest(TestCase):
     @override_settings(SEER_API_SHARED_SECRET="scheduled-prompt-test-key")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
     def test_cron_run_sends_the_original_prompt_to_seer_once(self, top_issue: MagicMock) -> None:
-        workflow = SeerWorkflow(config_id=self.config.id, organization_id=self.organization.id)
         prompt = "Summarize this week's production errors."
-        with workflow.update_config() as update:
-            update.set_action_settings({"prompt": prompt})
+        self.set_action({"prompt": prompt})
         with outbox_runner():
             account = self.create_service_account(
                 organization=self.organization, project_ids=[self.project.id]
@@ -245,9 +241,7 @@ class RecordScheduledAutomationRunTest(TestCase):
             )
             with self.captureOnCommitCallbacks(execute=True):
                 self.run_task()
-                # Changes after admission only apply to future firings.
-                with workflow.update_config() as update:
-                    update.set_action_settings({"prompt": "Check the latest release."})
+                self.set_action({"prompt": "Check the latest release."})
                 self.run_task()
 
         top_issue.assert_not_called()
@@ -273,9 +267,7 @@ class RecordScheduledAutomationRunTest(TestCase):
     @patch("sentry.seer.workflows.scheduled.client.post")
     def test_prompt_requires_access_to_all_selected_projects(self, post: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
-        workflow = SeerWorkflow(config_id=self.config.id, organization_id=self.organization.id)
-        with workflow.update_config() as update:
-            update.set_action_settings({"prompt": "Summarize recent errors."})
+        self.set_action({"prompt": "Summarize recent errors."})
         with outbox_runner():
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
@@ -303,6 +295,11 @@ class RecordScheduledAutomationRunTest(TestCase):
 
         assert self.failed_execution().extras["error"]["code"] == "dispatch_failed"
         post.assert_not_called()
+
+    def set_action(self, settings: SeerInvestigationActionData) -> None:
+        workflow = SeerWorkflow(config_id=self.config.id, organization_id=self.organization.id)
+        with workflow.update_config() as update:
+            update.set_action_settings(settings)
 
     @patch("sentry.seer.workflows.scheduled.client.post")
     def test_autofix_workflow_does_not_start_without_service_account(self, post: MagicMock) -> None:
