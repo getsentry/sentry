@@ -907,18 +907,16 @@ export class TokenConverter {
     operator: FilterMap[T]['operator']
   ) => {
     const keyName = getKeyName(key);
+    const {validateKeys, supportedTags, supportedTagAliases} = this.config;
 
     // Text filter is the "fall through" filter that will match when other
     // filter predicates fail.
     if (
-      this.config.validateKeys &&
-      this.config.supportedTags &&
+      validateKeys &&
+      (supportedTags || supportedTagAliases) &&
       keyName !== CROSS_ATTRIBUTE_KEY &&
-      !Object.hasOwn(this.config.supportedTags, keyName) &&
-      !(
-        this.config.supportedTagAliases &&
-        Object.hasOwn(this.config.supportedTagAliases, keyName)
-      )
+      !(supportedTags && Object.hasOwn(supportedTags, keyName)) &&
+      !(supportedTagAliases && Object.hasOwn(supportedTagAliases, keyName))
     ) {
       return {
         type: InvalidReason.INVALID_KEY,
@@ -1451,7 +1449,7 @@ export type SearchConfig = {
    * Keys considered valid for the percentage aggregate and may have percentage
    * search values
    */
-  percentageKeys: Set<string>;
+  percentageKeys: KeyLookup;
   /**
    * Keys considered valid for size filter types
    */
