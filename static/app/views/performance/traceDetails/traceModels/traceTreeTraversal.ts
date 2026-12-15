@@ -9,7 +9,7 @@ export function getVisibleParent(node: BaseNode): BaseNode | null {
 
   while (start) {
     if (
-      start.directVisibleChildren.includes(node) &&
+      start.connectorChildren.includes(node) &&
       (start.isRootNodeChild() || getVisibleParent(start) !== null)
     ) {
       node.visibleParent = start;
@@ -44,7 +44,7 @@ export function isLastVisibleChild(node: BaseNode): boolean {
     return node.isLastChild();
   }
 
-  const visibleChildren = visibleParent.directVisibleChildren;
+  const visibleChildren = visibleParent.connectorChildren;
   return visibleChildren[visibleChildren.length - 1] === node;
 }
 

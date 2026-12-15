@@ -355,6 +355,39 @@ describe('TraceTree', () => {
       ]);
     });
 
+    it('shares a collapsed summary across row connectors until the tree is rebuilt', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'parent',
+            is_transaction: true,
+            children: [
+              makeEAPSpan({event_id: 'a', is_transaction: true, start_timestamp: 1}),
+              makeEAPSpan({event_id: 'b', is_transaction: true, start_timestamp: 2}),
+            ],
+          }),
+        ]),
+        traceOptions
+      ).build();
+      const parent = tree.root.findChild(node => node.id === 'parent');
+      const first = tree.root.findChild(node => node.id === 'a');
+      const last = tree.root.findChild(node => node.id === 'b');
+      assertEAPSpanNode(parent);
+      assertEAPSpanNode(first);
+      assertEAPSpanNode(last);
+      const summary = jest.spyOn(parent, 'directVisibleChildren', 'get');
+
+      expect(TraceTree.IsLastVisibleChild(first)).toBe(false);
+      expect(TraceTree.IsLastVisibleChild(last)).toBe(true);
+      expect(summary).toHaveBeenCalledTimes(1);
+
+      // A clock drift correction can change the order of the summarized transactions.
+      last.space[0] = first.space[0] - 1;
+      tree.rebuild();
+      expect(TraceTree.IsLastVisibleChild(first)).toBe(true);
+      expect(TraceTree.IsLastVisibleChild(last)).toBe(false);
+    });
+
     it('reveals a deeply nested span after explicitly collapsing an ancestor', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([
