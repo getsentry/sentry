@@ -44,7 +44,7 @@ from sentry.utils.redis import load_redis_script, redis_clusters
 logger = logging.getLogger(__name__)
 release_debounce = load_redis_script("utils/locking/delete_lock.lua")
 
-MAX_RATE_LIMIT_DEFERRALS = 1000
+MAX_RATE_LIMIT_DEFERRALS = 100
 # The limiter is cell-local and scoped by GitLab host. These caps keep two active
 # cells at a combined best-effort ceiling of 20 burst and 4 tokens per second per host.
 WEBHOOK_RECONCILIATION_MAX_BURST = 10
@@ -223,10 +223,6 @@ def delete_redundant_project_webhook(
             )
 
 
-class WebhookReconciliationRateLimitError(Exception):
-    pass
-
-
 class WebhookReconciliationRedisError(Exception):
     pass
 
@@ -288,11 +284,10 @@ def _defer_update_project_webhook(
     repository_id: int,
     rate_limit_deferrals: int,
     countdown: int,
-) -> None:
+) -> GitLabWebhookUpdateHaltReason:
     if rate_limit_deferrals >= MAX_RATE_LIMIT_DEFERRALS:
-        raise WebhookReconciliationRateLimitError(
-            "GitLab webhook reconciliation exceeded its rate-limit deferral budget"
-        )
+        metrics.incr("gitlab.project_webhook.deferral_budget_exhausted")
+        return GitLabWebhookUpdateHaltReason.DEFERRAL_BUDGET_EXHAUSTED
 
     next_deferrals = rate_limit_deferrals + 1
     key = _project_webhook_deferral_key(repository_id)
@@ -308,7 +303,7 @@ def _defer_update_project_webhook(
         ):
             # Another run is already scheduled for this repository.
             metrics.incr("gitlab.project_webhook.deferral_deduped")
-            return
+            return GitLabWebhookUpdateHaltReason.RATE_LIMITED
     except RedisError:
         redis = None
         logger.exception(
@@ -337,6 +332,8 @@ def _defer_update_project_webhook(
                     extra={"repository_id": repository_id},
                 )
         raise
+
+    return GitLabWebhookUpdateHaltReason.RATE_LIMITED
 
 
 @instrumented_task(
@@ -450,14 +447,14 @@ def update_project_webhook(
                             "rate_limit_deferrals": rate_limit_deferrals + 1,
                         }
                     )
-                    _defer_update_project_webhook(
+                    halt_reason = _defer_update_project_webhook(
                         integration_id=integration_id,
                         organization_id=organization_id,
                         repository_id=repository_id,
                         rate_limit_deferrals=rate_limit_deferrals,
                         countdown=countdown,
                     )
-                    lifecycle.record_halt(GitLabWebhookUpdateHaltReason.RATE_LIMITED)
+                    lifecycle.record_halt(halt_reason)
                     return
 
                 outcome = "failure"
@@ -660,7 +657,7 @@ def update_project_webhook(
                     "rate_limit_source": "gitlab",
                 }
             )
-            _defer_update_project_webhook(
+            halt_reason = _defer_update_project_webhook(
                 integration_id=integration_id,
                 organization_id=organization_id,
                 repository_id=repository_id,
@@ -668,7 +665,7 @@ def update_project_webhook(
                 countdown=countdown,
             )
             outcome = "rate_limited"
-            lifecycle.record_halt(GitLabWebhookUpdateHaltReason.RATE_LIMITED)
+            lifecycle.record_halt(halt_reason)
             return
 
         except ApiError as e:
