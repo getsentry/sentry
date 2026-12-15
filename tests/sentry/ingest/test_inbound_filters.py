@@ -997,11 +997,10 @@ def limited_to_data_type(
 ) -> dict[str, object]:
     """
     ``condition``, the translation of ``conditions``, as a filter of ``data_type`` sends it:
-    behind the item types of the data type. A filter on all data types has no such limit,
-    and neither has a filter of IP address conditions alone.
+    behind the item types of the data type. A filter on all data types has no such limit.
     """
     relay_data_types = RELAY_DATA_TYPES.get(data_type)
-    if relay_data_types is None or all(c["type"] == "ip_address" for c in conditions):
+    if relay_data_types is None:
         return condition
 
     data_type_condition = {"op": "eq", "name": "$datatype", "value": relay_data_types}

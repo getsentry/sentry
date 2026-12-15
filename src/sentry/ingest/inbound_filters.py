@@ -846,11 +846,7 @@ def _custom_filter_condition(
 
     rule_conditions: list[RuleCondition] = []
     relay_data_types = _RELAY_DATA_TYPES.get(filter_data_type) if limit_to_data_type else None
-    # The client IP belongs to the envelope, so a filter of IP address conditions alone
-    # matches the items of every data type. It stays that way here.
-    if relay_data_types is not None and any(
-        condition.get("type") != ConditionType.IP_ADDRESS for condition in conditions
-    ):
+    if relay_data_types is not None:
         rule_conditions.append({"op": "eq", "name": "$datatype", "value": relay_data_types})
 
     for condition in conditions:
