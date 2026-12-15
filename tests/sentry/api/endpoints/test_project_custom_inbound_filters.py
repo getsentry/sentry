@@ -504,6 +504,7 @@ class CustomInboundFiltersTest(APITestCase):
                         "organizations:inbound-filters-browser-condition",
                         "organizations:ourlogs-ingestion",
                         "organizations:tracemetrics-ingestion",
+                        "organizations:inbound-filters-replay-data-type",
                     ]
                 ),
                 outbox_runner(),
@@ -929,10 +930,11 @@ class CustomInboundFiltersTest(APITestCase):
         assert "at most 2" in response.data["detail"]
         assert CustomInboundFilter.objects.filter(project_id=self.project.id).count() == 2
 
-    def test_rejects_data_type_without_required_ingestion_feature(self) -> None:
+    def test_rejects_data_type_without_required_feature(self) -> None:
         cases = [
             ("log", "log_message", ["Rate limit*"], "Log filters are not enabled"),
             ("metric", "metric_name", ["counter.*"], "Metric filters are not enabled"),
+            ("replay", "release", ["1.*"], "Replay filters are not enabled"),
         ]
         for data_type, condition_type, value, expected in cases:
             with self.feature(self.features):
