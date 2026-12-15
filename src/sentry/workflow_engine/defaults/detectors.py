@@ -274,7 +274,7 @@ def ensure_organization_activity_detector(organization_id: int) -> Detector:
     if detector := detectors.first():
         return detector
     with transaction.atomic(using=db):
-        # Serialize first-time creation even before the lookup index is deployed.
+        # Lock the organization so concurrent callers create only one detector.
         Organization.objects.using(db).select_for_update(no_key=True).get(id=organization_id)
         if detector := detectors.first():
             return detector
