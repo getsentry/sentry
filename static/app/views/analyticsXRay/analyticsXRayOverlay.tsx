@@ -20,8 +20,7 @@ import {scanInteractiveElements, type ScanResult} from './handlerScan';
  * - Areas (the main mode): a dashed outline around each mounted
  *   `<AnalyticsArea>`; a badge on every interactive element whose handlers can
  *   emit a known analytics event, with the event keys on hover; and a short
- *   flash on the element that emitted an event when it is clicked. Every
- *   emitted event is also printed to the console with its params.
+ *   flash on the element that emitted an event when it is clicked.
  * - Buttons: an outline around each scraps button or link that sends an
  *   analytics event on click, and the event it would send on hover.
  */

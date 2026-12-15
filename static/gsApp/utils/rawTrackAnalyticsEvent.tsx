@@ -155,9 +155,9 @@ export function rawTrackAnalyticsEvent(
     return;
   }
   // Every SaaS event passes through here: trackAnalytics, button clicks and
-  // page views. Recorded as the call site sent it, before enrichment.
+  // page views.
   if (isAnalyticsXRayCapturing()) {
-    recordAnalyticsXRayEvent({eventKey, eventName, organization, ...data});
+    recordAnalyticsXRayEvent({eventKey});
   }
   try {
     // apply custom function map parameters

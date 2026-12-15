@@ -190,7 +190,6 @@ describe('AnalyticsXRayOverlay', () => {
   });
 
   it('flashes the clicked element with the events it emitted', async () => {
-    jest.spyOn(console, 'log').mockImplementation(() => {});
     render(
       <div>
         <button
