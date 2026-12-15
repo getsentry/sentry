@@ -18,6 +18,7 @@ import {
   offset as offsetMiddleware,
   useFloating,
 } from '@floating-ui/react-dom';
+import {getFocusableTreeWalker} from '@react-aria/focus';
 import {mergeProps} from '@react-aria/utils';
 
 import type {CSS} from '@sentry/scraps/cssTypes';
@@ -497,6 +498,10 @@ export function useHoverOverlay({
   }, [delay, showOnlyOnOverflow, triggerElement, commitStatus, group]);
 
   const handleMouseLeave = useCallback(() => {
+    if (overlayElement?.contains(overlayElement.ownerDocument.activeElement)) {
+      return;
+    }
+
     maybeClearRefTimeout(openTimerRef);
     maybeClearRefTimeout(hideTimerRef);
 
@@ -514,7 +519,7 @@ export function useHoverOverlay({
       commitStatus('idle');
       startGroupCoolDown(group);
     }, displayTimeout ?? CLOSE_DELAY);
-  }, [displayTimeout, commitStatus, group]);
+  }, [displayTimeout, commitStatus, group, overlayElement]);
 
   const previousForceVisibleRef = useRef<boolean | 'delayed' | undefined>(undefined);
   useEffect(() => {
@@ -528,6 +533,84 @@ export function useHoverOverlay({
 
     previousForceVisibleRef.current = forceVisible;
   }, [forceVisible, handleMouseEnter, handleMouseLeave]);
+
+  const reset = useCallback(() => {
+    maybeClearRefTimeout(openTimerRef);
+    maybeClearRefTimeout(hideTimerRef);
+    const wasVisible = statusRef.current === 'open' || statusRef.current === 'cooling';
+    commitStatus('idle');
+    if (wasVisible) {
+      startGroupCoolDown(group);
+    }
+  }, [commitStatus, group]);
+
+  // The trigger can be a wrapper around the control that actually has focus.
+  const focusedTrigger = useRef<HTMLElement | null>(null);
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLElement>) => {
+      const {key, target, shiftKey} = event;
+      if (
+        !isOpen ||
+        !overlayElement ||
+        !(target instanceof HTMLElement) ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        (key !== 'Tab' && key !== 'Escape')
+      ) {
+        return;
+      }
+
+      const walker = getFocusableTreeWalker(overlayElement, {tabbable: true});
+      const first = walker.nextNode();
+      if (!(first instanceof HTMLElement)) {
+        return;
+      }
+
+      // Treat the portal as if it came immediately after the trigger. Leave
+      // navigation between controls inside the portal to the browser.
+      const inside = overlayElement.contains(target);
+      const trigger = focusedTrigger.current ?? triggerElement;
+      let destination: Node | null;
+      if (key === 'Escape') {
+        if (forceVisible === true) {
+          return;
+        }
+        destination = inside ? trigger : target;
+      } else if (!inside) {
+        if (shiftKey) {
+          return;
+        }
+        focusedTrigger.current = target;
+        destination = first;
+      } else if (shiftKey) {
+        destination = target === first ? trigger : null;
+      } else {
+        walker.currentNode = target;
+        if (walker.nextNode() || !trigger) {
+          return;
+        }
+        destination = getFocusableTreeWalker(trigger.ownerDocument.body, {
+          tabbable: true,
+          from: trigger,
+          accept: node => !overlayElement.contains(node),
+        }).nextNode();
+      }
+
+      if (destination instanceof HTMLElement) {
+        event.preventDefault();
+        event.stopPropagation();
+        destination.focus();
+        if (key === 'Escape' || (inside && !shiftKey && forceVisible !== true)) {
+          // Remove the portal from the tab order before the next key press.
+          reset();
+          setSnapClosed(true);
+        }
+      }
+    },
+    [isOpen, overlayElement, triggerElement, forceVisible, reset]
+  );
 
   /**
    * Wraps the passed in react elements with a container that has the proper
@@ -550,6 +633,7 @@ export function useHoverOverlay({
         // The following props are composed from the componentProps trigger props
         onFocus: handleMouseEnter,
         onBlur: handleMouseLeave,
+        onKeyDown: handleKeyDown,
         onPointerEnter: handleMouseEnter,
         onPointerLeave: handleMouseLeave,
       };
@@ -608,6 +692,7 @@ export function useHoverOverlay({
     [
       className,
       containerDisplayMode,
+      handleKeyDown,
       handleMouseEnter,
       handleMouseLeave,
       showUnderline,
@@ -624,16 +709,6 @@ export function useHoverOverlay({
     ]
   );
 
-  const reset = useCallback(() => {
-    maybeClearRefTimeout(openTimerRef);
-    maybeClearRefTimeout(hideTimerRef);
-    const wasVisible = statusRef.current === 'open' || statusRef.current === 'cooling';
-    commitStatus('idle');
-    if (wasVisible) {
-      startGroupCoolDown(group);
-    }
-  }, [commitStatus, group]);
-
   useEffect(() => {
     if (showOnlyOnOverflow && !isOverflowing) {
       // oxlint-disable-next-line react/set-state-in-effect
@@ -647,6 +722,9 @@ export function useHoverOverlay({
       id: describeById,
       ref: setOverlayElement,
       style: anchoredStyles(floatingStyles, anchor),
+      onFocus: handleMouseEnter,
+      onBlur: handleMouseLeave,
+      onKeyDown: handleKeyDown,
       onMouseEnter: handleMouseEnter,
       onMouseLeave: handleMouseLeave,
     };
@@ -655,6 +733,7 @@ export function useHoverOverlay({
     setOverlayElement,
     floatingStyles,
     anchor,
+    handleKeyDown,
     handleMouseEnter,
     handleMouseLeave,
   ]);
