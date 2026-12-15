@@ -77,7 +77,11 @@ it('returns to sign in from the signup form', async () => {
   ).toBeInTheDocument();
 
   await userEvent.click(screen.getByRole('button', {name: 'Back to sign in'}));
-  expect(await screen.findByRole('button', {name: 'Create an account'})).toBeVisible();
+  // The sign-in step mounts at opacity 0 and only becomes visible on the next
+  // animation frame, so `findBy*` can return it before then.
+  await waitFor(() =>
+    expect(screen.getByRole('button', {name: 'Create an account'})).toBeVisible()
+  );
 });
 
 it('disables Back to sign in while signup is submitting', async () => {
