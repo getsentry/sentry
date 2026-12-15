@@ -118,8 +118,8 @@ def advance(
 ) -> OutageState:
     """Return the state after the next window.
 
-    A window whose check isn't OK only counts if it passes the suspect rule, and even then it can't
-    resolve or reset an outage.
+    A window whose check isn't OK only counts if it passes the suspect rule. Then it can open,
+    confirm or keep open an outage, but it can't resolve one or reset its progress.
     """
     if state.scored_at is not None and bucket - state.scored_at >= settings.expire_seconds:
         # The last scored window is too old, so expire the state before we use it.
@@ -148,6 +148,8 @@ def advance(
         )
     replace = dataclasses.replace
     if check is not CheckStatus.OK and state.status is Status.CONFIRMED:
+        if score.suspect:
+            return replace(state, scored_at=bucket, healthy_since=None, healthy_seconds=0)
         return replace(state, scored_at=bucket)
     streak = state.fast_confirm_streak + 1 if score.fast_confirm else 0
     state = replace(state, fast_confirm_streak=streak, scored_at=bucket)
