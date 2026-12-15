@@ -5,6 +5,7 @@ import re
 from collections.abc import Mapping
 from typing import Any, cast
 
+from django.core.files.uploadedfile import UploadedFile
 from django.db import IntegrityError, router
 from django.db.models import Q
 from django.db.models.query import QuerySet
@@ -34,7 +35,6 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, ReleaseParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.constants import MAX_RELEASE_FILES_OFFSET
-from sentry.debug_files.release_files import maybe_renew_releasefiles
 from sentry.models.distribution import Distribution
 from sentry.models.files.file import File
 from sentry.models.project import Project
@@ -146,9 +146,6 @@ class ReleaseFilesMixin(BaseEndpointMixin):
                 data_sources.append(source)
 
         def on_results(release_files: list[ReleaseFile]) -> Any:
-            # this should filter out all the "pseudo-ReleaseFile"s
-            maybe_renew_releasefiles([rf for rf in release_files if rf.id])
-
             return serialize(load_dist(release_files), request.user)
 
         # NOTE: Returned release files are ordered by name within their block,
@@ -167,6 +164,9 @@ class ReleaseFilesMixin(BaseEndpointMixin):
             return Response({"detail": "Missing uploaded file"}, status=400)
 
         fileobj = request.data["file"]
+
+        if not isinstance(fileobj, UploadedFile):
+            return Response({"detail": "Missing uploaded file"}, status=400)
 
         full_name = request.data.get("name", fileobj.name)
         if not full_name or full_name == "file":

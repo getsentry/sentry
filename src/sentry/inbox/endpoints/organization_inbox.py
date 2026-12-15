@@ -11,9 +11,9 @@ from rest_framework.response import Response
 
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.serializers import serialize
 from sentry.apidocs import constants
+from sentry.apidocs.examples.inbox_examples import InboxExamples
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import require_user
@@ -32,49 +32,52 @@ from sentry.utils.cursors import StringCursor
 
 class InboxUpdateRequest(TypedDict, total=False):
     isRead: bool
+    isArchived: bool
     undoRemoval: bool
 
 
 class InboxUpdate(TypedDict, total=False):
     last_read_at: datetime | None
     status: int
+    is_archived: bool
 
 
 class InboxUpdateSerializer(serializers.Serializer[None, InboxUpdate]):
-    isRead = serializers.BooleanField(required=False)
+    isRead = serializers.BooleanField(
+        required=False,
+        help_text="Set to `true` to mark items as read, or `false` to mark them as unread.",
+    )
+    isArchived = serializers.BooleanField(
+        required=False,
+        help_text="Set to `true` to archive items, or `false` to return them to the inbox.",
+    )
     undoRemoval = serializers.BooleanField(
-        required=False, help_text="Set to true to cancel a pending removal."
+        required=False, help_text="Set to `true` to restore recently removed items."
     )
 
     def validate(self, attrs: InboxUpdateRequest) -> InboxUpdate:
         if not attrs:
-            raise serializers.ValidationError("Provide isRead or undoRemoval.")
+            raise serializers.ValidationError("Provide isRead, isArchived, or undoRemoval.")
         updates: InboxUpdate = {}
         if "isRead" in attrs:
             updates["last_read_at"] = timezone.now() if attrs["isRead"] else None
+        if "isArchived" in attrs:
+            updates["is_archived"] = attrs["isArchived"]
         if attrs.get("undoRemoval"):
             updates["status"] = ObjectStatus.ACTIVE
         return updates
-
-
-class OrganizationInboxIndexPermission(OrganizationPermission):
-    # Changing personal inbox state requires the same access as listing it.
-    scope_map = {
-        **OrganizationPermission.scope_map,
-        "PUT": OrganizationPermission.scope_map["GET"],
-        "DELETE": OrganizationPermission.scope_map["GET"],
-    }
 
 
 @cell_silo_endpoint
 @extend_schema(tags=["Organizations"])
 class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
     publish_status = {
-        "GET": ApiPublishStatus.EXPERIMENTAL,
-        "PUT": ApiPublishStatus.EXPERIMENTAL,
-        "DELETE": ApiPublishStatus.EXPERIMENTAL,
+        "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
+        "PUT": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
+        "DELETE": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
-    permission_classes = (OrganizationInboxIndexPermission,)
+    # Retries can mark newer activity read or remove newly matching items.
+    idempotent_methods = frozenset()
 
     @extend_schema(
         operation_id="List Personal Inbox Items",
@@ -90,11 +93,16 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
             403: constants.RESPONSE_FORBIDDEN,
             404: constants.RESPONSE_NOT_FOUND,
         },
+        examples=InboxExamples.LIST_ITEMS,
     )
     def get(
         self, request: AuthenticatedHttpRequest, organization: Organization
     ) -> Response[list[InboxItemResponse]]:
-        """List your active inbox items, newest activity first."""
+        """Return inbox items for the authenticated user, ordered by most recent activity.
+
+        Each item groups activity for an issue or investigation.
+        Use `is_archived=true` to list archived items.
+        """
         filters = InboxFilterSerializer(data=request.GET)
         if not filters.is_valid():
             raise ParseError({"detail": filters.errors})
@@ -111,7 +119,11 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
             cursor_cls=StringCursor,
             default_per_page=25,
             max_per_page=100,
-            on_results=lambda page: serialize(page, user, InboxItemSerializer()),
+            # Subject deletion removes its inbox items, so a missing subject is rare and
+            # short-lived. Drop it rather than filter every query.
+            on_results=lambda page: [
+                item for item in serialize(page, user, InboxItemSerializer()) if item is not None
+            ],
         )
 
     @extend_schema(
@@ -125,19 +137,23 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
             403: constants.RESPONSE_FORBIDDEN,
             404: constants.RESPONSE_NOT_FOUND,
         },
+        examples=InboxExamples.UPDATE_ITEMS,
     )
     def put(
         self, request: AuthenticatedHttpRequest, organization: Organization
     ) -> Response[InboxUpdateResponse]:
-        """Update read state or undo pending removal for matching inbox items.
+        """Update the read or archive state of inbox items, or undo a recent removal.
 
-        Omitting filters selects all items. Read-state updates only affect active items
-        unless restoring them. updatedCount includes items already in the requested state.
+        Updates select unarchived items by default. Unarchiving (`isArchived: false`)
+        selects archived items by default. Use `is_archived` to select either set explicitly.
+
+        Archiving preserves read state and event history. A new event for the same
+        subject returns the item to the inbox.
         """
         filters = InboxFilterSerializer(data=request.GET)
         if not filters.is_valid():
             raise ParseError({"detail": filters.errors})
-        serializer = InboxUpdateSerializer(data=request.data)
+        serializer = InboxUpdateSerializer(data=request.data, partial=True)
         if not serializer.is_valid():
             raise ParseError({"detail": serializer.errors})
         updates = serializer.validated_data
@@ -145,7 +161,10 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
             organization=organization,
             user_id=require_user(request).id,
         )
-        items = filter_inbox_items(items, filters.validated_data)
+        item_filters = filters.validated_data
+        if updates.get("is_archived") is False:
+            item_filters.setdefault("is_archived", "true")
+        items = filter_inbox_items(items, item_filters)
         if "status" in updates:
             items = items.filter(status__in=[ObjectStatus.ACTIVE, ObjectStatus.PENDING_DELETION])
         else:
@@ -167,10 +186,11 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
     def delete(
         self, request: AuthenticatedHttpRequest, organization: Organization
     ) -> Response[None]:
-        """Remove matching items immediately and schedule deletion one hour later.
+        """Remove inbox items from the authenticated user's inbox.
 
-        Omitting filters removes all active items. Restore items with PUT undoRemoval=true
-        before deletion runs. Repeated removal does not extend the pending deletion time.
+        By default, this removes matching unarchived items. Use `is_archived=true`
+        to remove archived items. To undo a removal within one hour, use the same
+        archive filter and set `undoRemoval` to `true`.
         """
         filters = InboxFilterSerializer(data=request.GET)
         if not filters.is_valid():

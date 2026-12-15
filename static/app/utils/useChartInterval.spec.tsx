@@ -1,3 +1,5 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
+
 import {act, render, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
@@ -40,12 +42,7 @@ describe('useChartInterval', () => {
 
     // Update page filters to change interval options
     act(() =>
-      PageFiltersStore.updateDateTime({
-        period: '1h',
-        start: null,
-        end: null,
-        utc: true,
-      })
+      PageFiltersStore.updateDateTime({period: '1h', start: null, end: null, utc: true})
     );
 
     expect(intervalOptions).toEqual([
@@ -145,9 +142,7 @@ describe('useChartInterval', () => {
     }
 
     render(<TestPage />, {
-      initialRouterConfig: {
-        location: {pathname: '/', query: {interval: '12h'}},
-      },
+      initialRouterConfig: {location: {pathname: '/', query: {interval: '12h'}}},
     });
 
     expect(chartInterval).toBe('12h');
@@ -172,18 +167,11 @@ describe('useChartInterval', () => {
     }
 
     render(<TestPage />, {
-      initialRouterConfig: {
-        location: {pathname: '/', query: {interval: '1d'}},
-      },
+      initialRouterConfig: {location: {pathname: '/', query: {interval: '1d'}}},
     });
 
     act(() =>
-      PageFiltersStore.updateDateTime({
-        period: '7d',
-        start: null,
-        end: null,
-        utc: true,
-      })
+      PageFiltersStore.updateDateTime({period: '7d', start: null, end: null, utc: true})
     );
 
     expect(chartInterval).toBe('1d');
@@ -202,9 +190,7 @@ describe('useChartInterval', () => {
     }
 
     render(<TestPage />, {
-      initialRouterConfig: {
-        location: {pathname: '/', query: {interval: '5m'}},
-      },
+      initialRouterConfig: {location: {pathname: '/', query: {interval: '5m'}}},
     });
 
     expect(chartInterval).toBe('1h');
@@ -243,15 +229,66 @@ describe('useChartInterval', () => {
     render(<TestPage />);
 
     act(() =>
-      PageFiltersStore.updateDateTime({
-        period: '1m',
-        start: null,
-        end: null,
-        utc: true,
-      })
+      PageFiltersStore.updateDateTime({period: '1m', start: null, end: null, utc: true})
     );
 
     expect(chartInterval).toBe('1m');
+  });
+});
+
+describe('useChartInterval with moreIntervals', () => {
+  beforeEach(() => {
+    PageFiltersStore.reset();
+    PageFiltersStore.init();
+  });
+
+  it('lists more intervals with the dev flag and query param', () => {
+    let intervalOptions!: ReturnType<typeof useChartInterval>[2];
+
+    function TestPage() {
+      [, , intervalOptions] = useChartInterval();
+      return null;
+    }
+
+    render(<TestPage />, {
+      organization: OrganizationFixture({features: ['explore-dev-features']}),
+      initialRouterConfig: {location: {pathname: '/', query: {moreIntervals: '1'}}},
+    });
+
+    act(() =>
+      PageFiltersStore.updateDateTime({period: '1h', start: null, end: null, utc: true})
+    );
+
+    expect(intervalOptions.map(o => o.value)).toEqual([
+      '15s',
+      '30s',
+      '1m',
+      '2m',
+      '5m',
+      '10m',
+      '15m',
+      '30m',
+    ]);
+  });
+
+  it('ignores more intervals without the dev flag', () => {
+    let chartInterval!: ReturnType<typeof useChartInterval>[0];
+    let intervalOptions!: ReturnType<typeof useChartInterval>[2];
+
+    function TestPage() {
+      [chartInterval, , intervalOptions] = useChartInterval();
+      return null;
+    }
+
+    render(<TestPage />, {
+      organization: OrganizationFixture({features: []}),
+      initialRouterConfig: {
+        location: {pathname: '/', query: {moreIntervals: '1', interval: '2m'}},
+      },
+    });
+
+    expect(chartInterval).toBe('1h');
+    expect(intervalOptions.map(o => o.value)).toEqual(['1h', '3h', '6h', '1d']);
   });
 });
 

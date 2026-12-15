@@ -7,10 +7,7 @@ describe('AdminSettings', () => {
     MockApiClient.addMockResponse({
       url: '/internal/options/',
       body: {
-        'system.support-email': {
-          field: {disabled: false},
-          value: 'original@example.com',
-        },
+        'system.support-email': {field: {disabled: false}, value: 'original@example.com'},
       },
     });
     const save = MockApiClient.addMockResponse({
@@ -79,6 +76,7 @@ describe('AdminSettings', () => {
 
   it.each([
     ['system.url-prefix', 'Root URL', 'not-a-url', 'Enter a valid HTTP or HTTPS URL'],
+    // URL and email inputs strip surrounding whitespace, so blank values are empty.
     ['system.url-prefix', 'Root URL', '   ', 'Enter a valid HTTP or HTTPS URL'],
     [
       'system.url-prefix',
@@ -92,46 +90,36 @@ describe('AdminSettings', () => {
       'not-an-email',
       'Enter a valid email address',
     ],
-    [
-      'system.support-email',
-      'Support Email',
-      '     ',
-      'Enter a valid email address',
-      false,
-    ],
     ['system.admin-email', 'Admin Email', '     ', 'Enter a valid email address'],
-  ])(
-    'does not save %s (%s) with %j',
-    async (name, label, value, message, required = true) => {
-      MockApiClient.addMockResponse({
-        url: '/internal/options/',
-        body: {
-          [name]: {
-            field: {disabled: false, required},
-            value:
-              name === 'system.url-prefix'
-                ? 'https://sentry.example.com'
-                : 'old@example.com',
-          },
+  ])('does not save %s (%s) with %j', async (name, label, value, message) => {
+    MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      body: {
+        [name]: {
+          field: {disabled: false, required: true},
+          value:
+            name === 'system.url-prefix'
+              ? 'https://sentry.example.com'
+              : 'old@example.com',
         },
-      });
-      const save = MockApiClient.addMockResponse({
-        url: '/internal/options/',
-        method: 'PUT',
-        body: {},
-      });
+      },
+    });
+    const save = MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      method: 'PUT',
+      body: {},
+    });
 
-      render(<AdminSettings />);
+    render(<AdminSettings />);
 
-      const input = await screen.findByRole('textbox', {name: label});
-      await userEvent.clear(input);
-      await userEvent.type(input, value);
-      await userEvent.tab();
+    const input = await screen.findByRole('textbox', {name: label});
+    await userEvent.clear(input);
+    await userEvent.type(input, value);
+    await userEvent.tab();
 
-      expect(await screen.findByText(message)).toBeInTheDocument();
-      expect(save).not.toHaveBeenCalled();
-    }
-  );
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+  });
 
   it('clears an optional email field', async () => {
     MockApiClient.addMockResponse({
@@ -182,12 +170,7 @@ describe('AdminSettings', () => {
   it('saves a boolean setting', async () => {
     MockApiClient.addMockResponse({
       url: '/internal/options/',
-      body: {
-        'auth.allow-registration': {
-          field: {disabled: false},
-          value: false,
-        },
-      },
+      body: {'auth.allow-registration': {field: {disabled: false}, value: false}},
     });
     const save = MockApiClient.addMockResponse({
       url: '/internal/options/',
@@ -223,12 +206,7 @@ describe('AdminSettings', () => {
   it('saves a radio setting', async () => {
     MockApiClient.addMockResponse({
       url: '/internal/options/',
-      body: {
-        'beacon.anonymous': {
-          field: {disabled: false},
-          value: false,
-        },
-      },
+      body: {'beacon.anonymous': {field: {disabled: false}, value: false}},
     });
     const save = MockApiClient.addMockResponse({
       url: '/internal/options/',
@@ -251,5 +229,23 @@ describe('AdminSettings', () => {
         expect.objectContaining({data: {'beacon.anonymous': 'true'}})
       )
     );
+  });
+
+  it('disables options defined in config.yml', async () => {
+    MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      body: {
+        'system.url-prefix': {
+          field: {disabled: true, disabledReason: 'diskPriority'},
+          value: 'https://sentry.example.com',
+        },
+        'system.admin-email': {field: {disabled: false}, value: 'admin@example.com'},
+      },
+    });
+
+    render(<AdminSettings />);
+
+    expect(await screen.findByRole('textbox', {name: 'Root URL'})).toBeDisabled();
+    expect(screen.getByRole('textbox', {name: 'Admin Email'})).toBeEnabled();
   });
 });

@@ -3,7 +3,7 @@ import {createLoader, parseAsString} from 'nuqs';
 
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {decodeScalar} from 'sentry/utils/queryString';
-import {parseAsRawList} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 
 // Every key normalizeDateTimeParams reads for start/end/statsPeriod, as lists so it can skip invalid repeats.
 export const traceDateTimeParsers = {

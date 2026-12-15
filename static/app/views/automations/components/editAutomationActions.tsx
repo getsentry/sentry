@@ -9,6 +9,10 @@ import {toast} from '@sentry/scraps/toast';
 import type {FormModel} from 'sentry/components/forms/model';
 import {t} from 'sentry/locale';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
+import {
+  makeAutomationBasePathname,
+  makeAutomationDetailsPathname,
+} from 'sentry/utils/url/automationPathnames';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
@@ -16,10 +20,6 @@ import {
   useUpdateAutomation,
 } from 'sentry/views/automations/hooks';
 import {useAutomationEditPermission} from 'sentry/views/automations/hooks/useCanEditAutomation';
-import {
-  makeAutomationBasePathname,
-  makeAutomationDetailsPathname,
-} from 'sentry/views/automations/pathnames';
 
 interface EditAutomationActionsProps {
   automation: Automation;
@@ -41,11 +41,7 @@ export function EditAutomationActions({automation, form}: EditAutomationActionsP
   const toggleDisabled = () => {
     const newEnabled = !automation.enabled;
     updateAutomation(
-      {
-        id: automation.id,
-        name: automation.name,
-        enabled: newEnabled,
-      },
+      {id: automation.id, name: automation.name, enabled: newEnabled},
       {
         onSuccess: data => {
           toast.success(data.enabled ? t('Alert enabled') : t('Alert disabled'));

@@ -6,7 +6,9 @@ import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLib
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {
   useQueryParamsFields,
+  useQueryParamsQuery,
   useSetQueryParamsFields,
+  useSetQueryParamsQuery,
 } from 'sentry/views/explore/queryParams/context';
 import {SpansQueryParamsProvider} from 'sentry/views/explore/spans/spansQueryParamsProvider';
 
@@ -20,11 +22,7 @@ function Wrapper({children}: {children: ReactNode}) {
 function useTestExploreSpansTable(query: string) {
   const fields = useQueryParamsFields();
   const setFields = useSetQueryParamsFields();
-  const spansTable = useExploreSpansTable({
-    query,
-    enabled: true,
-    limit: 10,
-  });
+  const spansTable = useExploreSpansTable({query, enabled: true, limit: 10});
 
   return {fields, setFields, spansTable};
 }
@@ -38,13 +36,7 @@ describe('useExploreSpansTable', () => {
   it('triggers the high accuracy request when there is no data and a partial scan', async () => {
     const mockNormalRequestUrl = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {
-        data: [],
-        meta: {
-          dataScanned: 'partial',
-          fields: {},
-        },
-      },
+      body: {data: [], meta: {dataScanned: 'partial', fields: {}}},
       method: 'GET',
       match: [
         function (_url: string, options: Record<string, any>) {
@@ -62,12 +54,7 @@ describe('useExploreSpansTable', () => {
       method: 'GET',
     });
     renderHookWithProviders(
-      () =>
-        useExploreSpansTable({
-          query: 'test value',
-          enabled: true,
-          limit: 10,
-        }),
+      () => useExploreSpansTable({query: 'test value', enabled: true, limit: 10}),
       {additionalWrapper: Wrapper}
     );
 
@@ -87,11 +74,7 @@ describe('useExploreSpansTable', () => {
     });
     expect(mockHighAccuracyRequest).toHaveBeenCalledWith(
       '/organizations/org-slug/events/',
-      expect.objectContaining({
-        query: expect.objectContaining({
-          query: 'test value',
-        }),
-      })
+      expect.objectContaining({query: expect.objectContaining({query: 'test value'})})
     );
     expect(mockHighAccuracyRequest).toHaveBeenCalledWith(
       '/organizations/org-slug/events/',
@@ -104,6 +87,49 @@ describe('useExploreSpansTable', () => {
     );
   });
 
+  it('starts a new search without the previous page cursor', async () => {
+    const request = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: [], meta: {dataScanned: 'full', fields: {}}},
+      method: 'GET',
+    });
+    const {result, router} = renderHookWithProviders(
+      () => {
+        const query = useQueryParamsQuery();
+        useExploreSpansTable({query, enabled: true, limit: 10});
+        return useSetQueryParamsQuery();
+      },
+      {
+        additionalWrapper: Wrapper,
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/explore/traces/',
+            query: {query: 'span.op:http', cursor: '0:100:0'},
+          },
+        },
+      }
+    );
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        '/organizations/org-slug/events/',
+        expect.objectContaining({
+          query: expect.objectContaining({query: 'span.op:http', cursor: '0:100:0'}),
+        })
+      )
+    );
+    act(() => result.current('span.op:db'));
+
+    await waitFor(() => expect(router.location.query).toEqual({query: 'span.op:db'}));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenLastCalledWith(
+      '/organizations/org-slug/events/',
+      expect.objectContaining({
+        query: expect.objectContaining({query: 'span.op:db', cursor: ''}),
+      })
+    );
+  });
+
   it('filters field-only refreshes to the current sample ids', async () => {
     const initialData = [{id: 'aaaaaaaaaaaaaaaa'}, {id: 'bbbbbbbbbbbbbbbb'}];
     const query = 'span.op:http OR span.op:db';
@@ -112,10 +138,7 @@ describe('useExploreSpansTable', () => {
     const originalPageLinks = 'original page links';
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {
-        data: initialData,
-        meta: {dataScanned: 'full', fields: {id: 'string'}},
-      },
+      body: {data: initialData, meta: {dataScanned: 'full', fields: {id: 'string'}}},
       headers: {Link: originalPageLinks},
       method: 'GET',
       match: [
@@ -128,10 +151,7 @@ describe('useExploreSpansTable', () => {
       url: '/organizations/org-slug/events/',
       body: {
         data: initialData.map(row => ({...row, 'span.custom': 'value'})),
-        meta: {
-          dataScanned: 'full',
-          fields: {id: 'string', 'span.custom': 'string'},
-        },
+        meta: {dataScanned: 'full', fields: {id: 'string', 'span.custom': 'string'}},
       },
       headers: {Link: 'filtered page links'},
       method: 'GET',
@@ -182,10 +202,7 @@ describe('useExploreSpansTable', () => {
     const refreshedData = [{id: 'cccccccccccccccc', 'span.custom': 'fresh value'}];
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {
-        data: initialData,
-        meta: {dataScanned: 'full', fields: {id: 'string'}},
-      },
+      body: {data: initialData, meta: {dataScanned: 'full', fields: {id: 'string'}}},
       method: 'GET',
       match: [
         function (_url: string, options: Record<string, any>) {
@@ -200,10 +217,7 @@ describe('useExploreSpansTable', () => {
       url: '/organizations/org-slug/events/',
       body: {
         data: [{...initialData[0], 'span.custom': 'value'}],
-        meta: {
-          dataScanned: 'full',
-          fields: {id: 'string', 'span.custom': 'string'},
-        },
+        meta: {dataScanned: 'full', fields: {id: 'string', 'span.custom': 'string'}},
       },
       method: 'GET',
       match: [
@@ -216,10 +230,7 @@ describe('useExploreSpansTable', () => {
       url: '/organizations/org-slug/events/',
       body: {
         data: [{id: 'bbbbbbbbbbbbbbbb', 'span.custom': 'other value'}],
-        meta: {
-          dataScanned: 'full',
-          fields: {id: 'string', 'span.custom': 'string'},
-        },
+        meta: {dataScanned: 'full', fields: {id: 'string', 'span.custom': 'string'}},
       },
       method: 'GET',
       match: [MockApiClient.matchQuery({query: 'span.op:db'})],
@@ -228,10 +239,7 @@ describe('useExploreSpansTable', () => {
       url: '/organizations/org-slug/events/',
       body: {
         data: refreshedData,
-        meta: {
-          dataScanned: 'full',
-          fields: {id: 'string', 'span.custom': 'string'},
-        },
+        meta: {dataScanned: 'full', fields: {id: 'string', 'span.custom': 'string'}},
       },
       method: 'GET',
       match: [
@@ -250,9 +258,7 @@ describe('useExploreSpansTable', () => {
         additionalWrapper: Wrapper,
         initialProps: {query: 'span.op:http'},
         initialRouterConfig: {
-          location: {
-            pathname: '/organizations/org-slug/explore/traces/',
-          },
+          location: {pathname: '/organizations/org-slug/explore/traces/'},
         },
       }
     );
@@ -296,20 +302,13 @@ describe('useExploreSpansTable', () => {
     });
 
     renderHookWithProviders(
-      () =>
-        useExploreSpansTable({
-          query: 'test value',
-          enabled: true,
-          limit: 10,
-        }),
+      () => useExploreSpansTable({query: 'test value', enabled: true, limit: 10}),
       {
         additionalWrapper: Wrapper,
         initialRouterConfig: {
           location: {
             pathname: '/organizations/org-slug/explore/traces/',
-            query: {
-              extrapolate: '0',
-            },
+            query: {extrapolate: '0'},
           },
         },
       }

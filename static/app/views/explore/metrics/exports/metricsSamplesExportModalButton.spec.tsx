@@ -15,6 +15,7 @@ import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
 import {MetricsQueryParamsProvider} from 'sentry/views/explore/metrics/metricsQueryParams';
 import {MultiMetricsQueryParamsProvider} from 'sentry/views/explore/metrics/multiMetricsQueryParams';
+import {webVitalScoreMetric} from 'sentry/views/explore/metrics/virtualMetrics';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {VisualizeFunction} from 'sentry/views/explore/queryParams/visualize';
@@ -43,10 +44,14 @@ describe('MetricsSamplesExportModalButton', () => {
     isError = false,
     isLoading = false,
     rows = tableData,
+    sortBys = [{field: 'timestamp', kind: 'desc'}],
+    traceMetric = TRACE_METRIC,
   }: {
     isError?: boolean;
     isLoading?: boolean;
     rows?: Array<Record<string, unknown>>;
+    sortBys?: Array<{field: string; kind: 'asc' | 'desc'}>;
+    traceMetric?: TraceMetric;
   } = {}) {
     const queryParams = new ReadableQueryParams({
       extrapolate: true,
@@ -54,7 +59,7 @@ describe('MetricsSamplesExportModalButton', () => {
       query: 'model:gpt-5',
       cursor: '',
       fields,
-      sortBys: [{field: 'timestamp', kind: 'desc'}],
+      sortBys,
       aggregateCursor: '',
       aggregateFields: [new VisualizeFunction(SUM_AGGREGATE)],
       aggregateSortBys: [{field: SUM_AGGREGATE, kind: 'desc'}],
@@ -64,7 +69,7 @@ describe('MetricsSamplesExportModalButton', () => {
       return (
         <MultiMetricsQueryParamsProvider>
           <MetricsQueryParamsProvider
-            traceMetric={TRACE_METRIC}
+            traceMetric={traceMetric}
             queryParams={queryParams}
             setQueryParams={() => {}}
             setTraceMetric={() => {}}
@@ -83,7 +88,7 @@ describe('MetricsSamplesExportModalButton', () => {
           isError={isError}
           isLoading={isLoading}
           tableData={rows}
-          traceMetric={TRACE_METRIC}
+          traceMetric={traceMetric}
         />
       </Wrapper>,
       {organization}
@@ -92,14 +97,14 @@ describe('MetricsSamplesExportModalButton', () => {
   }
 
   /** Renders, exports, and resolves with the `query_info` the server export received. */
-  async function submitExport() {
+  async function submitExport(options?: Parameters<typeof renderButton>[0]) {
     const exportRequest = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/data-export/`,
       method: 'POST',
       body: {},
     });
 
-    renderButton();
+    renderButton(options);
     await userEvent.click(screen.getByRole('button', {name: 'Export'}));
     await userEvent.click(
       within(await screen.findByRole('dialog')).getByRole('button', {name: 'Export'})
@@ -118,9 +123,7 @@ describe('MetricsSamplesExportModalButton', () => {
     MockApiClient.clearMockResponses();
     jest.clearAllMocks();
     PageFiltersStore.onInitializeUrlState(
-      PageFiltersFixture({
-        datetime: {start: null, end: null, period: '24h', utc: null},
-      })
+      PageFiltersFixture({datetime: {start: null, end: null, period: '24h', utc: null}})
     );
     eventsRequest = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/`,
@@ -193,6 +196,18 @@ describe('MetricsSamplesExportModalButton', () => {
     const queryInfo = await submitExport();
 
     expect(queryInfo.field).toEqual(expect.arrayContaining(fields));
+  });
+
+  it('exports and sorts by the score for a web vital score metric', async () => {
+    const scoreMetric = webVitalScoreMetric('lcp');
+    const queryInfo = await submitExport({
+      sortBys: [{field: 'value', kind: 'desc'}],
+      traceMetric: scoreMetric,
+    });
+
+    expect(queryInfo.field).toContain(scoreMetric.attribute);
+    expect(queryInfo.field).not.toContain('value');
+    expect(queryInfo.sort).toEqual([`-${scoreMetric.attribute}`]);
   });
 
   it('disables the button when the table has no rows', () => {

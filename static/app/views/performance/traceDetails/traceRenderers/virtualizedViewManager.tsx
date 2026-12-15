@@ -4,6 +4,7 @@ import {createSerializer, parseAsString} from 'nuqs';
 
 import {getDuration} from '@sentry/scraps/duration';
 
+import {formatTraceDuration} from 'sentry/utils/duration/formatTraceDuration';
 import {clamp} from 'sentry/utils/number/clamp';
 import {
   cancelAnimationTimeout,
@@ -24,6 +25,10 @@ import {
   getTraceIssueTimestamp,
   TRACE_ICON_WIDTH,
 } from 'sentry/views/performance/traceDetails/traceIssueUtils';
+import {
+  CLOCK_DRIFT_ICON_GAP_PX,
+  CLOCK_DRIFT_ICON_SIZE_PX,
+} from 'sentry/views/performance/traceDetails/traceModels/clockDriftCorrection';
 import {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 
@@ -45,6 +50,10 @@ import {
 
 const DIVIDER_WIDTH = 6;
 const COLLAPSED_GAP_MARKER_CLEARANCE_PX = 8;
+// The duration pill of a gap marker is centered on the gap and can be up to 56px wide, wider than
+// the gap itself.
+const COLLAPSED_GAP_MARKER_OVERHANG_PX = (56 - COLLAPSED_GAP_WIDTH_PX) / 2;
+const TEXT_PADDING = 3;
 const VITAL_ZOOM_PADDING_RATIO = 0.05;
 
 const serializeFovQueryParam = createSerializer({fov: parseAsString});
@@ -81,10 +90,7 @@ type ViewColumn = {
   width: number;
 };
 
-type VerticalIndicator = {
-  ref: HTMLElement | null;
-  timestamp: number | undefined;
-};
+type VerticalIndicator = {ref: HTMLElement | null; timestamp: number | undefined};
 type SpanTextPlacement = [inside: number, textTransform: number];
 
 /**
@@ -135,23 +141,20 @@ export class VirtualizedViewManager {
   span_bars: Array<
     {color: string; ref: HTMLElement; space: [number, number]} | undefined
   > = [];
-  span_patterns: Array<Array<{ref: HTMLElement; space: [number, number]} | undefined>> =
-    [];
   invisible_bars: Array<
     {kind: 'error' | 'autogroup'; ref: HTMLElement; space: [number, number]} | undefined
   > = [];
   span_arrows: Array<
-    | {
-        position: 0 | 1;
-        ref: HTMLElement;
-        space: [number, number];
-        visible: boolean;
-      }
+    | {position: 0 | 1; ref: HTMLElement; space: [number, number]; visible: boolean}
     | undefined
   > = [];
   span_text: Array<
     {ref: HTMLElement; space: [number, number]; text: string} | undefined
   > = [];
+  /**
+   * The recorded position of the selected span, if it was shifted to correct for clock drift.
+   */
+  clock_drift_ghost: RegisteredClockDriftGhost | null = null;
 
   row_depth_padding = 22;
 
@@ -192,27 +195,14 @@ export class VirtualizedViewManager {
   timeCompressionOptions: TraceTimeCompressionManagerOptions | null = null;
 
   constructor(
-    columns: {
-      list: Pick<ViewColumn, 'width'>;
-      span_list: Pick<ViewColumn, 'width'>;
-    },
+    columns: {list: Pick<ViewColumn, 'width'>; span_list: Pick<ViewColumn, 'width'>},
     trace_scheduler: TraceScheduler,
     trace_view: TraceView,
     theme: Theme
   ) {
     this.columns = {
-      attribute: {
-        width: 0,
-        column_nodes: [],
-        column_refs: [],
-        translate: [0, 0],
-      },
-      list: {
-        ...columns.list,
-        column_nodes: [],
-        column_refs: [],
-        translate: [0, 0],
-      },
+      attribute: {width: 0, column_nodes: [], column_refs: [], translate: [0, 0]},
+      list: {...columns.list, column_nodes: [], column_refs: [], translate: [0, 0]},
       span_list: {
         ...columns.span_list,
         column_nodes: [],
@@ -335,7 +325,22 @@ export class VirtualizedViewManager {
       TraceTimeCompression.FromVisibleItems({
         ...options,
         physicalWidth: this.view.trace_physical_space.width,
+        labelBufferPx: node => this.getDurationLabelBufferPx(node),
       })
+    );
+  }
+
+  /**
+   * The room the duration label of a node needs next to its bar, so it does not run into the
+   * marker of a collapsed gap and get placed outside of the view.
+   */
+  private getDurationLabelBufferPx(node: BaseNode): number {
+    const text_width = this.text_measurer.measure(formatTraceDuration(node.space[1]));
+    return (
+      TEXT_PADDING +
+      Math.ceil(text_width + getLabelIconWidthPx(node)) +
+      COLLAPSED_GAP_MARKER_CLEARANCE_PX +
+      COLLAPSED_GAP_MARKER_OVERHANG_PX
     );
   }
 
@@ -359,9 +364,7 @@ export class VirtualizedViewManager {
     document.body.style.userSelect = 'none';
 
     document.addEventListener('mouseup', this.onDividerMouseUp, {passive: true});
-    document.addEventListener('mousemove', this.onDividerMouseMove, {
-      passive: true,
-    });
+    document.addEventListener('mousemove', this.onDividerMouseMove, {passive: true});
   }
 
   onDividerMouseUp(event: MouseEvent) {
@@ -429,10 +432,7 @@ export class VirtualizedViewManager {
       width: this.view.trace_view.width,
     });
 
-    this.scheduler.dispatch('divider resize', {
-      list,
-      span_list,
-    });
+    this.scheduler.dispatch('divider resize', {list, span_list});
     this.previousDividerClientVec = [event.clientX, event.clientY];
   }
 
@@ -541,6 +541,17 @@ export class VirtualizedViewManager {
     }
   }
 
+  registerClockDriftGhost(ghost: RegisteredClockDriftGhost) {
+    this.clock_drift_ghost = ghost;
+    this.drawClockDriftGhost();
+  }
+
+  unregisterClockDriftGhost(ghost: RegisteredClockDriftGhost) {
+    if (this.clock_drift_ghost === ghost) {
+      this.clock_drift_ghost = null;
+    }
+  }
+
   registerArrowRef(ref: HTMLElement | null, space: [number, number], index: number) {
     if (ref) {
       this.span_arrows[index] = {ref, space, visible: false, position: 0};
@@ -556,6 +567,10 @@ export class VirtualizedViewManager {
     if (ref) {
       this.span_text[index] = {ref, text, space};
       this.drawSpanText(this.span_text[index], this.columns.list.column_nodes[index]);
+      // The ghost of the row registers before its duration label, and ends its connector there
+      if (this.clock_drift_ghost?.index === index) {
+        this.drawClockDriftGhost();
+      }
     }
   }
 
@@ -572,7 +587,7 @@ export class VirtualizedViewManager {
   }
 
   registerColumnRef(
-    column: string,
+    column: keyof VirtualizedViewManager['columns'],
     ref: HTMLElement | null,
     index: number,
     node: BaseNode
@@ -592,9 +607,7 @@ export class VirtualizedViewManager {
     }
 
     if (ref && node) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       this.columns[column].column_refs[index] = ref;
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       this.columns[column].column_nodes[index] = node;
     }
   }
@@ -762,17 +775,6 @@ export class VirtualizedViewManager {
     }
   }
 
-  animateViewTo(node_space: [number, number]) {
-    const start = node_space[0];
-    const width = node_space[1] > 0 ? node_space[1] : this.view.trace_view.width;
-    const margin = 0.2 * width;
-
-    this.scheduler.dispatch('set trace view', {
-      x: start - margin - this.view.to_origin,
-      width: width + margin * 2,
-    });
-  }
-
   onZoomToVital(timestamp: number, vital: string) {
     if (this.activeVital === vital) {
       return;
@@ -798,12 +800,7 @@ export class VirtualizedViewManager {
     this.activeVital = vital;
   }
 
-  onZoomIntoSpace(
-    space: [number, number],
-    options: {
-      padding?: boolean;
-    } = {}
-  ) {
+  onZoomIntoSpace(space: [number, number], options: {padding?: boolean} = {}) {
     this.activeVital = null;
 
     let final_x = space[0] - this.view.to_origin;
@@ -848,17 +845,11 @@ export class VirtualizedViewManager {
       if (progress <= 1) {
         const x = start_x + distance_x * eased;
         const width = start_width - distance_width * eased;
-        this.scheduler.dispatch('set trace view', {
-          x,
-          width,
-        });
+        this.scheduler.dispatch('set trace view', {x, width});
         this.timers.onZoomIntoSpace = window.requestAnimationFrame(rafCallback);
       } else {
         this.timers.onZoomIntoSpace = null;
-        this.scheduler.dispatch('set trace view', {
-          x: final_x,
-          width: final_width,
-        });
+        this.scheduler.dispatch('set trace view', {x: final_x, width: final_width});
       }
     };
 
@@ -1165,11 +1156,7 @@ export class VirtualizedViewManager {
     const left = this.time_compression.toCompressedOffset(start);
     const right = this.time_compression.toCompressedOffset(end);
 
-    return {
-      left,
-      right,
-      width: Math.max(right - left, Number.EPSILON),
-    };
+    return {left, right, width: Math.max(right - left, Number.EPSILON)};
   }
 
   getConfigSpaceCursor(cursor: {x: number; y: number}): [number, number] {
@@ -1483,14 +1470,12 @@ export class VirtualizedViewManager {
     span_space: [number, number],
     text: string
   ): SpanTextPlacement {
-    const TEXT_PADDING = 3;
-
     const text_anchor_left =
       this.time_compression.toCompressedOffset(span_space[0]) >
       this.time_compression.toCompressedOffset(
         this.view.to_origin + this.view.trace_space.width * 0.5
       );
-    const text_width = this.text_measurer.measure(text);
+    const text_width = this.text_measurer.measure(text) + getLabelIconWidthPx(node);
     const text_width_ceil = Math.ceil(text_width);
 
     const timestamps = getIconTimestamps(
@@ -1529,11 +1514,20 @@ export class VirtualizedViewManager {
       TEXT_PADDING;
 
     const choosePlacement = (placements: SpanTextPlacement[]): SpanTextPlacement => {
+      // A placement outside of the view is hidden behind the span list, which is worse than
+      // overlapping a collapsed gap marker.
+      const visible = placements.filter(
+        ([, text_transform]) =>
+          text_transform >= 0 &&
+          text_transform + text_width_ceil <= this.view.trace_physical_space.width
+      );
       return (
-        placements.find(
+        visible.find(
           ([, text_transform]) =>
             !this.spanTextOverlapsCollapsedGap(text_transform, text_width_ceil)
-        ) ?? placements[0]!
+        ) ??
+        visible[0] ??
+        placements[0]!
       );
     };
 
@@ -1717,10 +1711,7 @@ export class VirtualizedViewManager {
       options.list ?? this.activeDividerView?.list ?? this.columns.list.width;
     const span_list_width = options.span_list ?? this.currentSpanListWidth;
 
-    this.drawContainers(this.container, {
-      list_width,
-      span_list_width,
-    });
+    this.drawContainers(this.container, {list_width, span_list_width});
 
     // 60px error margin. ~52px is roughly the width of 500.00ms, we add a bit more, to be safe.
     const error_margin = 60 * this.getConfigSpacePerPx();
@@ -1747,9 +1738,12 @@ export class VirtualizedViewManager {
       }
 
       this.drawSpanBar(this.span_bars[i]);
+      this.drawIssueIcons(span.ref, this.columns.list.column_nodes[i]);
       this.drawSpanText(this.span_text[i], this.columns.list.column_nodes[i]);
       this.drawSpanArrow(this.span_arrows[i], false, 0);
     }
+
+    this.drawClockDriftGhost();
 
     this.drawInvisibleBars();
     this.drawVerticalIndicators();
@@ -1889,15 +1883,6 @@ export class VirtualizedViewManager {
     }
   }
 
-  hideSpanArrow(span_arrow: this['span_arrows'][0]) {
-    if (!span_arrow) {
-      return;
-    }
-    span_arrow.ref.className = 'TraceArrow';
-    span_arrow.visible = false;
-    span_arrow.ref.style.opacity = '0';
-  }
-
   drawSpanBar(span_bar: this['span_bars'][0]) {
     if (!span_bar) {
       return;
@@ -1908,9 +1893,133 @@ export class VirtualizedViewManager {
     const inverseScale = Math.round((1 / span_transform[0]) * 1e4) / 1e4;
     span_bar.ref.style.setProperty(
       '--inverse-span-scale',
-      // @ts-expect-error TS(2345): Argument of type 'number' is not assignable to par... Remove this comment to see the full error message
-      isNaN(inverseScale) ? 1 : inverseScale
+      String(isNaN(inverseScale) ? 1 : inverseScale)
     );
+  }
+
+  /**
+   * Draws the recorded position of a span shifted for clock drift, with a connector to where it is
+   * shown now. If the recorded position is out of view or inside a collapsed gap, where its position
+   * would be meaningless, only the connector is drawn. The connector is clamped to the view, so it
+   * runs from the edge the recorded position lies beyond.
+   */
+  drawClockDriftGhost() {
+    const ghost = this.clock_drift_ghost;
+    if (!ghost) {
+      return;
+    }
+
+    const recordedStart = ghost.space[0] - ghost.offsetMs;
+    const recordedEnd = recordedStart + ghost.space[1];
+    const width = this.view.trace_physical_space.width;
+    // The span was recorded earlier than it is shown if it was shifted right, and vice versa
+    const movedRight = ghost.offsetMs > 0;
+
+    const left = this.transformXFromTimestamp(recordedStart);
+    const right = this.transformXFromTimestamp(recordedEnd);
+    const [targetLeft, targetRight] = this.getClockDriftTargetBounds(ghost);
+
+    const outOfView = right < 0 || left > width;
+    const collapsed =
+      this.isTimestampInsideCollapsedGap(recordedStart) ||
+      this.isTimestampInsideCollapsedGap(recordedEnd);
+
+    if (outOfView || collapsed) {
+      ghost.ghostRef.style.display = 'none';
+    } else {
+      ghost.ghostRef.style.display = '';
+      ghost.ghostRef.style.transform = `translateX(${left}px)`;
+      ghost.ghostRef.style.width = `${Math.max(right - left, CLOCK_DRIFT_GHOST_MIN_WIDTH_PX)}px`;
+    }
+
+    // The view cannot scroll past the trace, so a recorded position outside of it is out of reach
+    const ghostTimestamp = movedRight ? recordedEnd : recordedStart;
+    const outsideTrace =
+      ghostTimestamp < this.view.to_origin ||
+      ghostTimestamp > this.view.to_origin + this.view.trace_space.width;
+
+    if (movedRight) {
+      this.drawClockDriftConnector(ghost, right, targetLeft, 'right', outsideTrace);
+    } else {
+      this.drawClockDriftConnector(ghost, left, targetRight, 'left', outsideTrace);
+    }
+  }
+
+  /**
+   * The horizontal bounds the clock drift connector should point at: the span bar, extended by its
+   * duration label if that sits outside of the bar, so the connector never runs through the label.
+   */
+  private getClockDriftTargetBounds(
+    ghost: RegisteredClockDriftGhost
+  ): [left: number, right: number] {
+    let left = this.transformXFromTimestamp(ghost.space[0]);
+    let right = this.transformXFromTimestamp(ghost.space[0] + ghost.space[1]);
+
+    const text = this.span_text[ghost.index];
+    const node = this.columns.list.column_nodes[ghost.index];
+    if (text && node) {
+      const [inside, textX] = this.computeSpanTextPlacement(node, text.space, text.text);
+      if (!inside && textX !== null) {
+        const textWidth =
+          Math.ceil(this.text_measurer.measure(text.text)) + getLabelIconWidthPx(node);
+        left = Math.min(left, textX - CLOCK_DRIFT_CONNECTOR_GAP_PX);
+        right = Math.max(right, textX + textWidth + CLOCK_DRIFT_CONNECTOR_GAP_PX);
+      }
+    }
+
+    return [left, right];
+  }
+
+  /**
+   * Draws the connector from the ghost to the span, both given as the edge facing the other. An end
+   * beyond the edge of the view fades out, and the span end loses its arrowhead, so it does not
+   * stick to the edge next to the arrow that scrolls to the span. If the ghost lies outside of the
+   * trace, its faded end explains why on hover.
+   */
+  private drawClockDriftConnector(
+    ghost: RegisteredClockDriftGhost,
+    ghostX: number,
+    targetX: number,
+    direction: 'left' | 'right',
+    outsideTrace: boolean
+  ) {
+    const {connectorRef: connector, hintRef: hint} = ghost;
+    const width = this.view.trace_physical_space.width;
+    const minX = CLOCK_DRIFT_EDGE_PADDING_PX;
+    const maxX = width - CLOCK_DRIFT_EDGE_PADDING_PX;
+
+    const ghostClipped = ghostX < minX || ghostX > maxX;
+    const targetClipped = targetX < minX || targetX > maxX;
+    ghostX = clamp(ghostX, minX, maxX);
+    targetX = clamp(targetX, minX, maxX);
+
+    const [from, to] = direction === 'right' ? [ghostX, targetX] : [targetX, ghostX];
+    const [fadeLeft, fadeRight] =
+      direction === 'right'
+        ? [ghostClipped, targetClipped]
+        : [targetClipped, ghostClipped];
+
+    if (to - from < CLOCK_DRIFT_CONNECTOR_MIN_WIDTH_PX) {
+      connector.style.display = 'none';
+      hint.style.display = 'none';
+      return;
+    }
+    connector.style.display = '';
+    connector.dataset.direction = direction;
+    connector.dataset.fade =
+      fadeLeft && fadeRight ? 'both' : fadeLeft ? 'left' : fadeRight ? 'right' : 'none';
+    connector.dataset.targetClipped = String(targetClipped);
+    connector.style.transform = `translateX(${from}px)`;
+    connector.style.width = `${to - from}px`;
+
+    if (!ghostClipped || !outsideTrace) {
+      hint.style.display = 'none';
+      return;
+    }
+    const hintWidth = Math.min(CLOCK_DRIFT_CONNECTOR_FADE_PX, to - from);
+    hint.style.display = '';
+    hint.style.transform = `translateX(${direction === 'right' ? from : to - hintWidth}px)`;
+    hint.style.width = `${hintWidth}px`;
   }
 
   drawSpanText(span_text: this['span_text'][0], node: BaseNode | undefined) {
@@ -2199,19 +2308,11 @@ export class VirtualizedViewManager {
     }
 
     if (this.last_list_column_width !== options.list_width) {
-      container.style.setProperty(
-        '--list-column-width',
-        // @ts-expect-error TS(2345): Argument of type 'number' is not assignable to par... Remove this comment to see the full error message
-        options.list_width
-      );
+      container.style.setProperty('--list-column-width', String(options.list_width));
       this.last_list_column_width = options.list_width;
     }
     if (this.last_span_column_width !== options.span_list_width) {
-      container.style.setProperty(
-        '--span-column-width',
-        // @ts-expect-error TS(2345): Argument of type 'number' is not assignable to par... Remove this comment to see the full error message
-        options.span_list_width
-      );
+      container.style.setProperty('--span-column-width', String(options.span_list_width));
       this.last_span_column_width = options.span_list_width;
     }
 
@@ -2265,8 +2366,7 @@ export class VirtualizedViewManager {
     const inverseScale = Math.round((1 / span_transform[0]) * 1e4) / 1e4;
     invisible_bar.ref.style.setProperty(
       '--inverse-span-scale',
-      // @ts-expect-error TS(2345): Argument of type 'number' is not assignable to par... Remove this comment to see the full error message
-      isNaN(inverseScale) ? 1 : inverseScale
+      String(isNaN(inverseScale) ? 1 : inverseScale)
     );
 
     if (invisible_bar.kind === 'error') {
@@ -2279,7 +2379,15 @@ export class VirtualizedViewManager {
     }
   }
 
-  private drawAutogroupIssueIcons(ref: HTMLElement, node: BaseNode) {
+  /**
+   * Icons are placed relative to the view when their row renders. Redraw them with the bars, so
+   * they stay in place while the user zooms or pans, as the duration label makes room for them.
+   */
+  private drawIssueIcons(ref: HTMLElement, node: BaseNode | undefined) {
+    if (!node || (!node.errors.size && !node.occurrences.size)) {
+      return;
+    }
+
     const icons = Array.from(ref.children).filter(
       (child): child is HTMLElement =>
         child instanceof HTMLElement &&
@@ -2310,7 +2418,7 @@ export class VirtualizedViewManager {
               this.text_measurer.measure(text)
             );
       const {edge, anchorTimestamp} = this.computeTraceIconPlacement(
-        getTraceIssueTimestamp(issue, node.space),
+        getTraceIssueTimestamp(issue, node.space, node.clockDriftOffsetMs),
         width,
         node.space
       );
@@ -2342,7 +2450,7 @@ export class VirtualizedViewManager {
             }%`;
             bar.style.width = `${this.computeRelativeWidth(space, node.space) * 100}%`;
           });
-          this.drawAutogroupIssueIcons(invisible_bar.ref, node);
+          this.drawIssueIcons(invisible_bar.ref, node);
         }
       }
 
@@ -2376,6 +2484,51 @@ export class VirtualizedViewManager {
   }
 }
 
+/**
+ * Space between the edge of the view and a connector starting there.
+ */
+const CLOCK_DRIFT_EDGE_PADDING_PX = 4;
+/**
+ * How far the end of a clock drift connector fades out, if it lies beyond the edge of the view.
+ */
+export const CLOCK_DRIFT_CONNECTOR_FADE_PX = 32;
+/**
+ * Space between the connector and the duration label it ends at.
+ */
+const CLOCK_DRIFT_CONNECTOR_GAP_PX = 4;
+const CLOCK_DRIFT_GHOST_MIN_WIDTH_PX = 2;
+/**
+ * Below this, the ghost and the bar are too close for a connector to say anything.
+ */
+const CLOCK_DRIFT_CONNECTOR_MIN_WIDTH_PX = 12;
+
+type RegisteredClockDriftGhost = {
+  connectorRef: HTMLElement;
+  ghostRef: HTMLElement;
+  /**
+   * Explains the faded ghost end of the connector, if the ghost lies outside of the trace.
+   */
+  hintRef: HTMLElement;
+  /**
+   * The virtualized index of the row.
+   */
+  index: number;
+  offsetMs: number;
+  /**
+   * Where the span is shown, after the correction.
+   */
+  space: [number, number];
+};
+
+/**
+ * The width of icons rendered inside the duration label, in addition to its text.
+ */
+function getLabelIconWidthPx(node: BaseNode): number {
+  return node.isClockDriftCorrectionRoot
+    ? CLOCK_DRIFT_ICON_SIZE_PX + CLOCK_DRIFT_ICON_GAP_PX
+    : 0;
+}
+
 // Computes a min and max icon timestamp. This effectively extends or reduces the hitbox
 // of the span to include the icon. We need this because when the icon is close to the edge
 // it can extend it and cause overlaps with duration labels
@@ -2404,7 +2557,7 @@ function getIconTimestamps(
       additionalIssueCount === undefined
         ? TRACE_ICON_WIDTH
         : getTraceIconGroupWidth(additionalIssueCount, measureText);
-    const timestamp = getTraceIssueTimestamp(issue, span_space);
+    const timestamp = getTraceIssueTimestamp(issue, span_space, node.clockDriftOffsetMs);
     const {bounds} = getTraceIconPlacement(timestamp, icon_width_px);
     const [icon_left, icon_right] = bounds;
 
@@ -2434,7 +2587,6 @@ export class VirtualizedList {
   container: HTMLElement | null = null;
 
   scrollHeight = 0;
-  scrollTop = 0;
 
   scrollToRow(index: number, anchor?: ViewManagerScrollAnchor) {
     if (!this.container) {

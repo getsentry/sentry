@@ -5,9 +5,8 @@ import {AlertLink} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {ExternalLink, Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TextCopyInput} from 'sentry/components/textCopyInput';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
@@ -73,9 +72,7 @@ export function OrganizationApiKeysList({
           `API keys grant access to the [api:developer web API].
           If you're looking to configure a Sentry client, you'll need a
           client key which is available in your project settings.`,
-          {
-            api: <ExternalLink href="https://docs.sentry.io/api/" />,
-          }
+          {api: <ExternalLink href="https://docs.sentry.io/api/" />}
         )}
       </TextBlock>
 
@@ -83,43 +80,41 @@ export function OrganizationApiKeysList({
         <AlertLink to="/settings/account/api/auth-tokens/" variant="info">
           {tct(
             'Until Sentry supports OAuth, you might want to switch to using [tokens:Personal Tokens] instead.',
-            {
-              tokens: <u />,
-            }
+            {tokens: <u />}
           )}
         </AlertLink>
       </AlertLink.Container>
-      <SimpleTable
+      <Table
         columns={API_KEY_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Name')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Key')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Actions')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Name')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Key')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Actions')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        {loading && <SimpleTable.Loading />}
+        {loading && <Table.Loading />}
         {!loading && !hasKeys && (
-          <SimpleTable.Empty>{t('No API keys for this organization')}</SimpleTable.Empty>
+          <Table.Empty>{t('No API keys for this organization')}</Table.Empty>
         )}
         {!loading &&
           keys?.map(({id, key, label}) => {
             return (
-              <SimpleTable.Row key={key}>
-                <SimpleTable.RowCell>
+              <Table.Row key={key}>
+                <Table.RowCell>
                   <Link to={`/settings/${organization.slug}/api-keys/${id}/`}>
                     {label}
                   </Link>
-                </SimpleTable.RowCell>
+                </Table.RowCell>
 
-                <SimpleTable.RowCell>
+                <Table.RowCell>
                   <TextCopyInput size="md" monospace>
                     {key}
                   </TextCopyInput>
-                </SimpleTable.RowCell>
+                </Table.RowCell>
 
-                <SimpleTable.RowCell>
+                <Table.RowCell>
                   <Confirm
                     onConfirm={() => onRemove(id)}
                     message={t('Are you sure you want to remove this API key?')}
@@ -128,11 +123,11 @@ export function OrganizationApiKeysList({
                       {t('Remove API Key')}
                     </Button>
                   </Confirm>
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
+                </Table.RowCell>
+              </Table.Row>
             );
           })}
-      </SimpleTable>
+      </Table>
     </div>
   );
 }

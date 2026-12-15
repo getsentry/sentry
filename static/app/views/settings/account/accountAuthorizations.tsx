@@ -34,7 +34,7 @@ const authorizationsOptions = apiOptions.as<Authorization[]>()('/api-authorizati
   staleTime: 0,
 });
 
-function AccountAuthorizations() {
+export default function AccountAuthorizations() {
   const api = useApi();
   const queryClient = useQueryClient();
 
@@ -78,9 +78,7 @@ function AccountAuthorizations() {
         title="Authorized Applications"
         subtitle={tct(
           'You can manage your own applications via the [link:API dashboard].',
-          {
-            link: <Link to="/settings/account/api/" />,
-          }
+          {link: <Link to="/settings/account/api/" />}
         )}
       />
 
@@ -131,8 +129,6 @@ function AccountAuthorizations() {
     </SentryDocumentTitle>
   );
 }
-
-export default AccountAuthorizations;
 
 const PanelItemCenter = styled(PanelItem)`
   align-items: center;

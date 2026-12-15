@@ -12,11 +12,13 @@ import type {
 import max from 'lodash/max';
 import min from 'lodash/min';
 
+import {useResolvedTheme} from '@sentry/scraps/theme';
+
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
 import {BarChart} from 'sentry/components/charts/barChart';
 import {BaseChart} from 'sentry/components/charts/baseChart';
-import ChartZoom, {type ZoomRenderProps} from 'sentry/components/charts/chartZoom';
+import {ChartZoom, type ZoomRenderProps} from 'sentry/components/charts/chartZoom';
 import type {FormatterOptions} from 'sentry/components/charts/components/tooltip';
 import {getFormatter} from 'sentry/components/charts/components/tooltip';
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
@@ -227,7 +229,7 @@ export function Chart({
   tooltipFormatterOptions = {},
   error,
 }: Props) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const pageFilters = usePageFilters();
   const {start, end, period, utc} = pageFilters.selection.datetime;
   const {projects, environments} = pageFilters.selection;
@@ -351,11 +353,7 @@ export function Chart({
   ];
 
   const xAxis: XAXisOption = disableXAxis
-    ? {
-        show: false,
-        axisLabel: {show: true, margin: 0},
-        axisLine: {show: false},
-      }
+    ? {show: false, axisLabel: {show: true, margin: 0}, axisLine: {show: false}}
     : {};
 
   const formatter: TooltipFormatterCallback<TopLevelFormatterParams> = (
@@ -369,19 +367,17 @@ export function Chart({
     }
     let deDupedParams = params;
     if (Array.isArray(params)) {
-      const uniqueSeries = new Set<string>();
+      const uniqueSeries = new Set<string | undefined>();
       deDupedParams = params.filter(param => {
         // Filter null values from tooltip
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+        // @ts-expect-error ECharts types `value` too loosely to index
         if (param.value[1] === null) {
           return false;
         }
 
-        // @ts-expect-error TS(2345): Argument of type 'string | undefined' is not assig... Remove this comment to see the full error message
         if (uniqueSeries.has(param.seriesName)) {
           return false;
         }
-        // @ts-expect-error TS(2345): Argument of type 'string | undefined' is not assig... Remove this comment to see the full error message
         uniqueSeries.add(param.seriesName);
         return true;
       });
@@ -402,18 +398,10 @@ export function Chart({
     })(deDupedParams, asyncTicket);
   };
 
-  const legend = isLegendVisible
-    ? {
-        top: 0,
-        right: 10,
-        truncate: true,
-      }
-    : undefined;
+  const legend = isLegendVisible ? {top: 0, right: 10, truncate: true} : undefined;
 
   const areaChartProps = {
-    seriesOptions: {
-      showSymbol: false,
-    },
+    seriesOptions: {showSymbol: false},
     grid,
     yAxes,
     utc,
@@ -423,10 +411,7 @@ export function Chart({
     tooltip: {
       formatter,
       trigger: 'axis',
-      axisPointer: {
-        type: 'cross',
-        label: {show: false},
-      },
+      axisPointer: {type: 'cross', label: {show: false}},
       valueFormatter: (value, seriesName) => {
         return tooltipFormatter(
           value,

@@ -127,7 +127,7 @@ describe('AutomationBuilderDrawerForm', () => {
 
     // Add an action
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Add action'}),
+      await screen.findByRole('combobox', {name: 'Add action'}),
       'Slack'
     );
     await userEvent.type(screen.getByRole('textbox', {name: 'Target'}), '#alerts');
@@ -148,6 +148,7 @@ describe('AutomationBuilderDrawerForm', () => {
           data: expect.objectContaining({
             name: 'My Test Alert',
             detectorIds: ['123'],
+            type: 'alert',
           }),
         })
       );

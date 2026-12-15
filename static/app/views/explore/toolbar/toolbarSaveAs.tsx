@@ -11,6 +11,7 @@ import {toast} from '@sentry/scraps/toast';
 import {openSaveQueryModal} from 'sentry/actionCreators/modal';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {dedupeArray} from 'sentry/utils/dedupeArray';
 import {defined} from 'sentry/utils/defined';
@@ -43,11 +44,11 @@ import {
   isVisualizeFunction,
   serializeVisualizes,
 } from 'sentry/views/explore/queryParams/visualize';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   hasConditionalAggregateFilter,
   withReadableConditionalFilter,
 } from 'sentry/views/explore/utils/conditionalAggregate';
+import {isFormulaAggregate} from 'sentry/views/explore/utils/formulaAggregate';
 import {isHeatMapAggregate} from 'sentry/views/explore/utils/heatMapAggregate';
 import {getSaveAsAlertMenuItem} from 'sentry/views/explore/utils/saveAsAlertMenuItem';
 import {getAlertsUrl} from 'sentry/views/insights/common/utils/getAlertsUrl';
@@ -103,7 +104,10 @@ export function ToolbarSaveAs() {
       // The monitor form has no way to express an `_if` filter and silently falls back
       // to its default aggregate when given one, so don't offer a monitor that would
       // not match the series.
-      disabled: hasConditionalAggregateFilter(yAxis) || isHeatMapAggregate(yAxis),
+      disabled:
+        hasConditionalAggregateFilter(yAxis) ||
+        isHeatMapAggregate(yAxis) ||
+        isFormulaAggregate(yAxis),
       to: getAlertsUrl({
         project,
         query,
@@ -169,11 +173,7 @@ export function ToolbarSaveAs() {
   });
 
   items.push({
-    ...getSaveAsAlertMenuItem({
-      alertsUrls,
-      submenu: true,
-      disabled: hasTransformations,
-    }),
+    ...getSaveAsAlertMenuItem({alertsUrls, submenu: true, disabled: hasTransformations}),
     details: alertCaseDetails,
   });
 

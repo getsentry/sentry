@@ -3,9 +3,8 @@ from __future__ import annotations
 import logging
 from collections.abc import Collection, Mapping, MutableMapping, Sequence
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Optional, TypedDict, cast
+from typing import TYPE_CHECKING, Any, TypedDict
 
-from sentry.issues.issue_occurrence import IssueOccurrence
 from sentry.tasks.post_process import post_process_group
 from sentry.utils.cache import cache_key_for_event
 from sentry.utils.services import Service
@@ -93,10 +92,10 @@ class EventStream(Service):
             )
 
     def _get_occurrence_data(self, event: Event | GroupEvent) -> MutableMapping[str, Any]:
-        occurrence = cast(Optional[IssueOccurrence], getattr(event, "occurrence", None))
+        occurrence = getattr(event, "occurrence", None)
         occurrence_data: MutableMapping[str, Any] = {}
         if occurrence:
-            occurrence_data = cast(MutableMapping[str, Any], occurrence.to_dict())
+            occurrence_data = occurrence.to_dict()
             del occurrence_data["evidence_data"]
             del occurrence_data["evidence_display"]
         return occurrence_data
@@ -142,16 +141,37 @@ class EventStream(Service):
     ) -> dict[str, Any]:
         raise NotImplementedError
 
-    def end_merge(self, state: Mapping[str, Any]) -> None:
-        pass
+    def end_merge(
+        self, state: Mapping[str, Any], *, cutoff: datetime | None = None
+    ) -> datetime | None:
+        """Ask Snuba to move historical events from the source issues to the destination.
+
+        Use the caller's saved cutoff when supplied. The move covers events received at or
+        before that time. Ingestion uses the updated group hashes for new events.
+        Merge tracking saves this time when it starts waiting for the sampled events
+        to appear in the destination.
+
+        The base implementation does nothing and returns None.
+        """
+        return None
 
     def start_unmerge(
         self, project_id: int, hashes: Collection[str], previous_group_id: int, new_group_id: int
     ) -> Mapping[str, Any] | None:
         pass
 
-    def end_unmerge(self, state: Mapping[str, Any]) -> None:
-        pass
+    def end_unmerge(
+        self, state: Mapping[str, Any], *, cutoff: datetime | None = None
+    ) -> datetime | None:
+        """Ask Snuba to move historical events with the selected hashes to the destination.
+
+        Use the supplied cutoff or the current time, and return the cutoff sent.
+        To check completion, look for matching events still on the source that were
+        received at or before that time.
+
+        The base implementation does nothing and returns None.
+        """
+        return None
 
     def start_delete_tag(self, project_id: int, tag: str) -> Mapping[str, Any]:
         raise NotImplementedError

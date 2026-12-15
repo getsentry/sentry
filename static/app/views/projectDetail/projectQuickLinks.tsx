@@ -12,6 +12,7 @@ import {extractSelectionParameters} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {useLocation} from 'sentry/utils/useLocation';
 import {BACKEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/backend/settings';
 import {FRONTEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/frontend/settings';
@@ -23,10 +24,7 @@ import {
 
 import {SidebarSection} from './styles';
 
-type Props = {
-  organization: Organization;
-  project?: Project;
-};
+type Props = {organization: Organization; project?: Project};
 
 export function ProjectQuickLinks({organization, project}: Props) {
   const domainView = project
@@ -59,9 +57,9 @@ export function ProjectQuickLinks({organization, project}: Props) {
         ]
       : []),
     {
-      title: t('User Feedback'),
+      title: t('Feedback'),
       to: {
-        pathname: `/organizations/${organization.slug}/issues/feedback/`,
+        pathname: makeFeedbackPathname({path: '/', organization}),
         query: {project: project?.id},
       },
     },

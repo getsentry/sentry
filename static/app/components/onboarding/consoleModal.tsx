@@ -123,7 +123,7 @@ export function ConsoleModal({
       <Header closeButton>
         <Flex align="center" gap="xl">
           <PlatformIcon size={32} format="lg" platform={selectedPlatform.key} alt="" />
-          <Heading as="h5">{t('Request Access for %s', selectedPlatform.name)}</Heading>
+          <Heading as="h4">{t('Request Access for %s', selectedPlatform.name)}</Heading>
         </Flex>
       </Header>
       <Body>{config}</Body>
@@ -133,11 +133,7 @@ export function ConsoleModal({
           onClick={() => {
             trackAnalytics(
               'gaming.partner_request_access_guidance_modal_button_got_it_clicked',
-              {
-                platform: selectedPlatform.key,
-                organization,
-                origin,
-              }
+              {platform: selectedPlatform.key, organization, origin}
             );
             closeModal();
           }}

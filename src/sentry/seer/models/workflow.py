@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Any, Literal
 
 from django.db import models
 from pydantic import BaseModel
 
-from sentry.backup.scopes import RelocationScope
+from sentry.backup.dependencies import NormalizedModelName, PrimaryKeyMap
+from sentry.backup.helpers import ImportFlags
+from sentry.backup.scopes import ImportScope, RelocationScope
 from sentry.db.models import (
     BoundedPositiveIntegerField,
     FlexibleForeignKey,
@@ -19,8 +22,8 @@ from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignK
 class SeerWorkflowStrategy(models.TextChoices):
     AGENTIC_TRIAGE = "agentic_triage"
     DUPLICATE_MONITORS = "duplicate_monitors"
-    AGENTIC_TRIAGE_V2 = "agentic_triage_v2"
     BREACHED_METRIC_INVESTIGATION = "breached_metric_investigation"
+    SCHEDULED_INVESTIGATION = "scheduled_investigation"
 
 
 # Strategies with one config per organization, found or created by get_or_create_for_strategy.
@@ -31,14 +34,30 @@ SEER_LEGACY_WORKFLOW_STRATEGIES = frozenset(
 
 # Strategies with any number of configs per organization. Each config is looked up by its id.
 SEER_CONFIGURABLE_WORKFLOW_STRATEGIES = frozenset(
-    {SeerWorkflowStrategy.AGENTIC_TRIAGE_V2, SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION}
+    {
+        SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+        SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+    }
 )
 
 # Soft bound on configs per organization. Actual count could go over a bit from concurrent writes.
 MAX_WORKFLOW_CONFIGS_PER_ORG = 50
 
 
+class SeerSkill(StrEnum):
+    """A prompt Seer maintains, which an investigation can run instead of a user's prompt."""
+
+    AGENTIC_TRIAGE = "agentic_triage"
+
+
+class WorkflowSlackDestination(BaseModel):
+    integration_id: int
+    channel_id: str
+    channel_name: str
+
+
 class SeerWorkflowConfigExtras(BaseModel):
+    slack_destination: WorkflowSlackDestination | None = None
     # The default strategy that seeded this config; unset for user-created configs.
     seeded_default: SeerWorkflowStrategy | None = None
     # The user who most recently updated this config through the API, or "bot" for
@@ -59,10 +78,6 @@ class SeerWorkflowFilters(BaseModel):
     environments: list[str] = []
 
 
-class SeerWorkflowSchedule(models.TextChoices):
-    DAILY = "daily"
-
-
 @cell_silo_model
 class SeerWorkflowConfig(DefaultFieldsModel):
     """A workflow's saved configuration.
@@ -73,6 +88,7 @@ class SeerWorkflowConfig(DefaultFieldsModel):
     """
 
     __relocation_scope__ = RelocationScope.Organization
+    __relocation_dependencies__ = {"sentry.integration"}
 
     organization = FlexibleForeignKey("sentry.Organization", on_delete=models.CASCADE)
     backing_workflow = models.OneToOneField(
@@ -90,9 +106,6 @@ class SeerWorkflowConfig(DefaultFieldsModel):
     # Deprecated and being removed: automations read and write their enabled state, name and
     # creator on `backing_workflow`.
     enabled = models.BooleanField(default=False)
-    schedule = models.CharField(
-        max_length=256, choices=SeerWorkflowSchedule.choices, default=SeerWorkflowSchedule.DAILY
-    )
     # Metadata in the shape of SeerWorkflowConfigExtras.
     extras = models.JSONField(db_default={}, default=dict)
     # Incremented on every saved change, so runs can record which configuration they used.
@@ -117,6 +130,20 @@ class SeerWorkflowConfig(DefaultFieldsModel):
         ]
 
     __repr__ = sane_repr("organization_id", "strategy", "enabled")
+
+    def normalize_before_relocation_import(
+        self, pk_map: PrimaryKeyMap, scope: ImportScope, flags: ImportFlags
+    ) -> int | None:
+        old_pk = super().normalize_before_relocation_import(pk_map, scope, flags)
+        if old_pk is not None and (destination := self.extras.get("slack_destination")):
+            mapped = pk_map.get_pk(
+                NormalizedModelName("sentry.integration"), destination["integration_id"]
+            )
+            if mapped is None:
+                del self.extras["slack_destination"]
+            else:
+                destination["integration_id"] = mapped
+        return old_pk
 
     @classmethod
     def get_or_create_for_strategy(
@@ -152,30 +179,18 @@ class SeerWorkflowConfigProject(DefaultFieldsModel):
     __repr__ = sane_repr("config_id", "project_id")
 
 
-@cell_silo_model
-class SeerWorkflowTriggerBinding(DefaultFieldsModel):
-    """Connect a WFE Action to an automation; a config may have multiple bindings."""
-
-    __relocation_scope__ = RelocationScope.Excluded
-
-    workflow_config = FlexibleForeignKey("seer.SeerWorkflowConfig", on_delete=models.CASCADE)
-    trigger_action = models.OneToOneField(
-        "workflow_engine.Action", on_delete=models.CASCADE, related_name="seer_workflow_binding"
-    )
-
-    class Meta:
-        app_label = "seer"
-        db_table = "seer_workflowtriggerbinding"
-
-    __repr__ = sane_repr("workflow_config_id", "trigger_action_id")
-
-
 class SeerWorkflowRunStatus(models.TextChoices):
     QUEUED = "queued"
     RUNNING = "running"
     COMPLETE = "complete"
     FAILED = "failed"
     REJECTED = "rejected"
+
+
+class SeerWorkflowRunSource(models.TextChoices):
+    CRON = "cron"
+    MANUAL = "manual"
+    EVENT = "event"
 
 
 class SeerWorkflowExecutionStatus(models.TextChoices):
@@ -191,6 +206,8 @@ class WorkflowSnapshotFilters(SeerWorkflowFilters):
 
 
 class WorkflowRunSnapshot(BaseModel):
+    slack_destination: WorkflowSlackDestination | None = None
+    automation_name: str | None = None
     config_version: int
     strategy: SeerWorkflowStrategy
     filters: WorkflowSnapshotFilters
@@ -243,6 +260,8 @@ class SeerWorkflowRun(DefaultFieldsModel):
     trigger_key = models.CharField(max_length=256, null=True, db_column="schedule_id")
     # Null for historical runs that have not adopted the shared lifecycle.
     status = models.CharField(max_length=256, choices=SeerWorkflowRunStatus.choices, null=True)
+    # Null for historical runs recorded before sources were tracked.
+    source = models.CharField(max_length=256, choices=SeerWorkflowRunSource.choices, null=True)
     date_completed = models.DateTimeField(null=True)
     # Shape: SeerWorkflowRunExtras.
     extras = models.JSONField(db_default={}, default=dict)

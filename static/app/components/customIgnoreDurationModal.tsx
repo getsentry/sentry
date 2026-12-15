@@ -1,21 +1,18 @@
 import {Fragment, useRef, useState} from 'react';
 import moment from 'moment-timezone';
-// @ts-expect-error TS(7016): Could not find a declaration file for module 'spri... Remove this comment to see the full error message
 import {sprintf} from 'sprintf-js';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
-import {Grid, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {IgnoredStatusDetails} from 'sentry/types/group';
 
-type Props = ModalRenderProps & {
-  onSelected: (details: IgnoredStatusDetails) => void;
-};
+type Props = ModalRenderProps & {onSelected: (details: IgnoredStatusDetails) => void};
 
 export function CustomIgnoreDurationModal(props: Props) {
   const [dateWarning, setDateWarning] = useState(false);
@@ -42,7 +39,7 @@ export function CustomIgnoreDurationModal(props: Props) {
     const minutes = selectedIgnoreMinutes();
 
     if (minutes <= 0) {
-      setDateWarning(minutes <= 0);
+      setDateWarning(true);
       return;
     }
 
@@ -72,7 +69,7 @@ export function CustomIgnoreDurationModal(props: Props) {
   return (
     <Fragment>
       <Header>
-        <h4>{t('Archive this issue until\u2026')}</h4>
+        <Heading as="h4">{t('Archive this issue until\u2026')}</Heading>
       </Header>
       <Body>
         <form>
@@ -126,14 +123,12 @@ export function CustomIgnoreDurationModal(props: Props) {
         </Alert.Container>
       )}
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <Button variant="secondary" onClick={closeModal}>
-            {t('Cancel')}
-          </Button>
-          <Button variant="primary" onClick={snoozeClicked}>
-            {t('Archive')}
-          </Button>
-        </Grid>
+        <Button variant="secondary" onClick={closeModal}>
+          {t('Cancel')}
+        </Button>
+        <Button variant="primary" onClick={snoozeClicked}>
+          {t('Archive')}
+        </Button>
       </Footer>
     </Fragment>
   );

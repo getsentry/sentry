@@ -1,18 +1,18 @@
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 
 import {Tag} from '@sentry/scraps/badge';
 import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import ChartZoom from 'sentry/components/charts/chartZoom';
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import type {LineChartProps} from 'sentry/components/charts/lineChart';
 import {LineChart} from 'sentry/components/charts/lineChart';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {NotAvailable} from 'sentry/components/notAvailable';
 import * as SidebarSection from 'sentry/components/sidebarSection';
@@ -20,12 +20,14 @@ import {t, tct} from 'sentry/locale';
 import type {SessionApiResponse} from 'sentry/types/organization';
 import {SessionFieldWithOperation} from 'sentry/types/organization';
 import type {ReleaseProject, ReleaseWithHealth} from 'sentry/types/release';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {getAdoptionSeries, getCount, getCountAtIndex} from 'sentry/utils/sessions';
 import {useLocation} from 'sentry/utils/useLocation';
 import {
   generateReleaseMarkLines,
   releaseMarkLinesLabels,
+  useReleasePageDateZoom,
 } from 'sentry/views/explore/releases/detail/utils';
 import {
   ADOPTION_STAGE_LABELS,
@@ -36,6 +38,7 @@ import {
 
 const sessionsAxisIndex = 0;
 const usersAxisIndex = 1;
+const zoomXAxisIndex = [sessionsAxisIndex, usersAxisIndex];
 const axisIndexToSessionsField = {
   [sessionsAxisIndex]: SessionFieldWithOperation.SESSIONS,
   [usersAxisIndex]: SessionFieldWithOperation.USERS,
@@ -63,7 +66,12 @@ export function ReleaseAdoption({
   errored,
 }: Props) {
   const location = useLocation();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
+  const handlePageDateZoom = useReleasePageDateZoom();
+  const zoomRenderProps = useChartZoom({
+    onZoom: handlePageDateZoom,
+    xAxisIndex: zoomXAxisIndex,
+  });
 
   const hasUsers = !!getCount(releaseSessions?.groups, SessionFieldWithOperation.USERS);
 
@@ -130,15 +138,9 @@ export function ReleaseAdoption({
 
   const axisLineConfig = {
     scale: true,
-    axisLine: {
-      show: false,
-    },
-    axisTick: {
-      show: false,
-    },
-    splitLine: {
-      show: false,
-    },
+    axisLine: {show: false},
+    axisTick: {show: false},
+    splitLine: {show: false},
     max: 100,
     axisLabel: {
       formatter: (value: number) => `${value}%`,
@@ -149,18 +151,8 @@ export function ReleaseAdoption({
   const chartOptions: Omit<LineChartProps, 'series' | 'ref'> = {
     height: hasUsers ? 280 : 140,
     grid: [
-      {
-        top: '40px',
-        left: '10px',
-        right: '10px',
-        height: '100px',
-      },
-      {
-        top: '180px',
-        left: '10px',
-        right: '10px',
-        height: '100px',
-      },
+      {top: '40px', left: '10px', right: '10px', height: '100px'},
+      {top: '180px', left: '10px', right: '10px', height: '100px'},
     ],
     axisPointer: {
       // Link each x-axis together.
@@ -172,14 +164,8 @@ export function ReleaseAdoption({
       show: false,
     })),
     yAxes: [
-      {
-        gridIndex: sessionsAxisIndex,
-        ...axisLineConfig,
-      },
-      {
-        gridIndex: usersAxisIndex,
-        ...axisLineConfig,
-      },
+      {gridIndex: sessionsAxisIndex, ...axisLineConfig},
+      {gridIndex: usersAxisIndex, ...axisLineConfig},
     ],
     // utc: utc === 'true', //TODO(release-comparison)
     isGroupedByDate: true,
@@ -192,8 +178,9 @@ export function ReleaseAdoption({
         const {axisIndex, dataIndex} = seriesParams || {};
         const absoluteCount = getCountAtIndex(
           releaseSessions?.groups,
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          axisIndexToSessionsField[axisIndex ?? 0],
+          axisIndexToSessionsField[
+            (axisIndex ?? 0) as keyof typeof axisIndexToSessionsField
+          ],
           dataIndex ?? 0
         );
 
@@ -222,10 +209,7 @@ export function ReleaseAdoption({
     start,
     end,
     utc,
-  } = getReleaseParams({
-    location,
-    releaseBounds: getReleaseBounds(release),
-  });
+  } = getReleaseParams({location, releaseBounds: getReleaseBounds(release)});
 
   const adoptionStage = release.adoptionStages?.[project.slug]?.stage;
   const adoptionStageLabel = adoptionStage ? ADOPTION_STAGE_LABELS[adoptionStage] : null;
@@ -311,23 +295,17 @@ export function ReleaseAdoption({
             ) : (
               <TransitionChart loading={loading} reloading={reloading} height="280px">
                 <TransparentLoadingMask visible={reloading} />
-                <ChartZoom
+                <LineChart
+                  {...chartOptions}
+                  {...zoomRenderProps}
                   period={period ?? undefined}
                   utc={utc === 'true'}
-                  start={start}
-                  end={end}
-                  usePageDate
-                  xAxisIndex={[sessionsAxisIndex, usersAxisIndex]}
-                >
-                  {zoomRenderProps => (
-                    <LineChart
-                      {...chartOptions}
-                      {...zoomRenderProps}
-                      series={getSeries()}
-                      transformSinglePointToLine
-                    />
-                  )}
-                </ChartZoom>
+                  start={start ? getUtcToLocalDateObject(start) : undefined}
+                  end={end ? getUtcToLocalDateObject(end) : undefined}
+                  showTimeInTooltip
+                  series={getSeries()}
+                  transformSinglePointToLine
+                />
               </TransitionChart>
             )}
           </ErrorBoundary>

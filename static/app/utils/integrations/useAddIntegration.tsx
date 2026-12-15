@@ -3,12 +3,16 @@ import {useCallback, useState} from 'react';
 import {toast} from '@sentry/scraps/toast';
 
 import type {MessagingIntegrationAnalyticsView} from 'sentry/components/messagingIntegrations/setupMessagingIntegrationButton';
-import {openPipelineModal} from 'sentry/components/pipeline/modal';
+import {
+  openPipelineModal,
+  type OpenPipelineModalOptions,
+} from 'sentry/components/pipeline/modal';
 import type {ProvidersByType} from 'sentry/components/pipeline/registry';
 import {t} from 'sentry/locale';
 import type {IntegrationProvider, IntegrationWithConfig} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
-import {isScmProvider, trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
+import {trackAnalytics} from 'sentry/utils/analytics';
+import {isScmProvider} from 'sentry/utils/integrationUtil';
 
 export interface AddIntegrationParams {
   onInstall: (data: IntegrationWithConfig) => void;
@@ -22,6 +26,8 @@ export interface AddIntegrationParams {
       | 'integrations_directory'
       | 'onboarding'
       | 'project_creation'
+      | 'seer_explorer_connect_scm'
+      | 'seer_explorer_connect_scm_link'
       | 'seer_onboarding_github'
       | 'test_analytics_onboarding'
       | 'test_analytics_org_selector';
@@ -30,11 +36,16 @@ export interface AddIntegrationParams {
     variant?: 'scm' | 'legacy';
   };
   /**
-   * Overrides for the install modal's copy. Passed straight through to
-   * `openPipelineModal`; this hook does not read them.
+   * Overrides for the install modal: its copy, which is passed straight through,
+   * and where it opens.
    */
   modalParams?: {
     description?: React.ReactNode;
+    /**
+     * Opens the install flow somewhere other than a modal of its own, such as
+     * inside a modal that's already open. Defaults to `openPipelineModal`.
+     */
+    openPipeline?: (options: OpenPipelineModalOptions<'integration'>) => void;
     title?: string;
   };
   onCancel?: () => void;
@@ -60,7 +71,8 @@ export type AddIntegrationState =
  * provider.
  *
  * Every first-party provider is API-driven: `startFlow` resolves the provider
- * to its registered pipeline and opens the API-driven pipeline modal. Invalid
+ * to its registered pipeline and opens the API-driven pipeline modal, or hands
+ * the flow to `modalParams.openPipeline` when the caller passes one. Invalid
  * flows are surfaced by `openPipelineModal`/the registry.
  */
 export function useAddIntegration() {
@@ -76,7 +88,7 @@ export function useAddIntegration() {
       analyticsParams,
       suppressSuccessMessage,
       urlParams,
-      modalParams,
+      modalParams: {openPipeline = openPipelineModal, ...modalCopy} = {},
     } = params;
 
     const is_scm = isScmProvider(provider);
@@ -91,7 +103,7 @@ export function useAddIntegration() {
 
     setState({status: 'installing', providerKey: provider.key});
 
-    trackIntegrationAnalytics('integrations.installation_start', {
+    trackAnalytics('integrations.installation_start', {
       integration: provider.key,
       integration_type: 'first_party',
       is_scm,
@@ -99,14 +111,14 @@ export function useAddIntegration() {
       ...analyticsParams,
     });
 
-    openPipelineModal({
+    openPipeline({
       type: 'integration',
       provider: provider.key as ProvidersByType['integration'],
       initialData: urlParams,
-      ...modalParams,
+      ...modalCopy,
       onComplete: data => {
         completed = true;
-        trackIntegrationAnalytics('integrations.installation_complete', {
+        trackAnalytics('integrations.installation_complete', {
           integration: provider.key,
           integration_type: 'first_party',
           is_scm,
@@ -125,7 +137,7 @@ export function useAddIntegration() {
         lastError = error;
         if (!failureReported) {
           failureReported = true;
-          trackIntegrationAnalytics('integrations.installation_failed', {
+          trackAnalytics('integrations.installation_failed', {
             integration: provider.key,
             integration_type: 'first_party',
             is_scm,
@@ -142,7 +154,7 @@ export function useAddIntegration() {
         cancelled = true;
         setState({status: 'cancelled', providerKey: provider.key, lastError});
         if (!failureReported) {
-          trackIntegrationAnalytics('integrations.installation_cancelled', {
+          trackAnalytics('integrations.installation_cancelled', {
             integration: provider.key,
             integration_type: 'first_party',
             is_scm,

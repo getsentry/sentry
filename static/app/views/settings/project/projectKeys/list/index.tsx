@@ -1,4 +1,5 @@
 import {Fragment, useState} from 'react';
+import {useLocation, useResolvedPath} from 'react-router';
 import {IconAdd} from '@sentry/icons/add';
 import {IconFlag} from '@sentry/icons/flag';
 import {useQuery, useMutation} from '@tanstack/react-query';
@@ -22,10 +23,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {projectKeysApiOptions} from 'sentry/utils/projectKeys';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
-import {useRoutes} from 'sentry/utils/useRoutes';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {RelayDsnOverrideAlert} from 'sentry/views/settings/project/projectKeys/relayDsnOverrideAlert';
 import {ProjectPermissionAlert} from 'sentry/views/settings/project/projectPermissionAlert';
@@ -34,13 +32,12 @@ import {useProjectSettingsOutlet} from 'sentry/views/settings/project/projectSet
 import {KeyRow} from './keyRow';
 
 export default function ProjectKeys() {
-  const params = useParams<{projectId: string}>();
-  const location = useLocation();
+  const {search, hash} = useLocation();
+  const {pathname: keysPath} = useResolvedPath('./');
   const [cursor] = useQueryState('cursor', parseAsString);
   const organization = useOrganization();
   const {project} = useProjectSettingsOutlet();
   const api = useApi({persistInFlight: true});
-  const routes = useRoutes();
 
   const [keyListState, setKeyListState] = useState<ProjectKey[] | undefined>(undefined);
 
@@ -53,10 +50,7 @@ export default function ProjectKeys() {
     ...projectKeysApiOptions({
       orgSlug: organization.slug,
       projSlug: project.slug,
-      query: {
-        cursor: cursor || undefined,
-        per_page: 5,
-      },
+      query: {cursor: cursor || undefined, per_page: 5},
     }),
     select: selectJsonWithHeaders,
   });
@@ -74,9 +68,7 @@ export default function ProjectKeys() {
             keyId: data.id,
           },
         }),
-        {
-          method: 'DELETE',
-        }
+        {method: 'DELETE'}
       );
     },
     onMutate: (data: ProjectKey) => {
@@ -102,10 +94,7 @@ export default function ProjectKeys() {
             keyId: data.id,
           },
         }),
-        {
-          method: 'PUT',
-          data: {isActive},
-        }
+        {method: 'PUT', data: {isActive}}
       );
     },
     onMutate: ({data}) => {
@@ -113,10 +102,7 @@ export default function ProjectKeys() {
       setKeyListState(
         keyList.map(key => {
           if (key.id === data.id) {
-            return {
-              ...key,
-              isActive: !data.isActive,
-            };
+            return {...key, isActive: !data.isActive};
           }
 
           return key;
@@ -136,10 +122,7 @@ export default function ProjectKeys() {
     mutationFn: () => {
       return api.requestPromise(
         getApiUrl('/projects/$organizationIdOrSlug/$projectIdOrSlug/keys/', {
-          path: {
-            organizationIdOrSlug: organization.slug,
-            projectIdOrSlug: project.slug,
-          },
+          path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
         }),
         {method: 'POST'}
       );
@@ -211,16 +194,13 @@ export default function ProjectKeys() {
             <KeyRow
               hasWriteAccess={hasAccess}
               key={key.id}
-              projectId={project.slug}
               project={project}
               data={key}
+              editTo={{pathname: `${keysPath}${key.id}/`, search, hash}}
               onToggle={(isActive, data) =>
                 handleToggleKeyMutation.mutate({isActive, data})
               }
               onRemove={data => handleRemoveKeyMutation.mutate(data)}
-              routes={routes}
-              location={location}
-              params={params}
             />
           ))}
           <Pagination {...getPaginationProps(keyListResponse.headers.Link)} />

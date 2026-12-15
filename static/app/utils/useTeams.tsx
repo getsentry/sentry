@@ -101,11 +101,7 @@ async function fetchTeams(
   orgId: string,
   {slugs, search, limit, lastSearch, cursor}: FetchTeamOptions = {}
 ) {
-  const query: {
-    cursor?: typeof cursor;
-    per_page?: number;
-    query?: string;
-  } = {};
+  const query: {cursor?: typeof cursor; per_page?: number; query?: string} = {};
 
   if (slugs !== undefined && slugs.length > 0) {
     query.query = slugs.map(slug => `slug:${slug}`).join(' ');
@@ -131,10 +127,7 @@ async function fetchTeams(
     getApiUrl('/organizations/$organizationIdOrSlug/teams/', {
       path: {organizationIdOrSlug: orgId},
     }),
-    {
-      includeAllArgs: true,
-      query,
-    }
+    {includeAllArgs: true, query}
   );
 
   const pageLinks = resp?.getResponseHeader('Link');
@@ -215,6 +208,7 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
         ...prev,
         fetching: false,
         initiallyLoaded: true,
+        // oxlint-disable-next-line react/invariant
         fetchError: err as RequestError,
       }));
     }
@@ -347,14 +341,12 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
   // Load specified team slugs
   useEffect(() => {
     if (shouldLoadByQuery) {
-      // oxlint-disable-next-line react/set-state-in-effect
       loadTeamsByQuery();
     }
   }, [shouldLoadByQuery, loadTeamsByQuery]);
 
   useEffect(() => {
     if (shouldLoadUserTeams) {
-      // oxlint-disable-next-line react/set-state-in-effect
       loadUserTeams();
     }
   }, [shouldLoadUserTeams, loadUserTeams]);

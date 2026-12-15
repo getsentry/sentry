@@ -27,6 +27,7 @@ class OrganizationIntegrationRepoSyncTest(APITestCase):
         mock_sync.apply_async.assert_called_once()
         kwargs = mock_sync.apply_async.call_args.kwargs["kwargs"]
         assert "organization_integration_id" in kwargs
+        assert kwargs["track_status"] is True
 
     @patch(
         "sentry.integrations.api.endpoints.organization_integration_repo_sync.sync_repos_for_org"

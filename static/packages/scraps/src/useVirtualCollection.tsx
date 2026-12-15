@@ -1,7 +1,7 @@
 import type * as React from 'react';
-import {Fragment, useEffect} from 'react';
+import {Fragment, useCallback, useEffect, useLayoutEffect} from 'react';
 import {getInteractionModality} from '@react-aria/interactions';
-import type {Key, Node} from '@react-types/shared';
+import type {Key, LayoutDelegate, Node} from '@react-types/shared';
 import {
   defaultRangeExtractor,
   observeElementRect,
@@ -64,6 +64,55 @@ const observeViewportCappedRect: VirtualizerOptions<
       height: Math.min(rect.height, instance.targetWindow?.innerHeight ?? rect.height),
     })
   );
+
+/** Finds a width candidate by label length. Actual width is measured after it mounts. */
+export function getWidestMenuItemKey(
+  items: Iterable<Pick<Node<unknown>, 'key' | 'textValue'>>
+): Key | undefined {
+  let widest: Pick<Node<unknown>, 'key' | 'textValue'> | undefined;
+  for (const item of items) {
+    if (!widest || item.textValue.length > widest.textValue.length) {
+      widest = item;
+    }
+  }
+  return widest?.key;
+}
+
+/** Measures a virtualized menu once its width candidate is mounted. */
+export function useVirtualMenuWidth({
+  enabled,
+  isWidthCandidateMounted,
+  isWidthLocked,
+  menuRef,
+  onLockWidth,
+}: {
+  enabled: boolean;
+  isWidthCandidateMounted: boolean;
+  isWidthLocked: boolean;
+  menuRef: React.RefObject<HTMLElement | null>;
+  onLockWidth: (width: number) => void;
+}) {
+  // A virtualized menu only mounts some of its rows, so its natural width would
+  // change as rows scroll in and out. Measure it once, when the width candidate
+  // has mounted, and keep that width until the menu closes, including while a
+  // search filters the items. A label that does not fit is truncated.
+  //
+  // The virtualizer mounts no rows on its first render, so measuring earlier
+  // would lock the width of an empty list. Measure the rows' own width
+  // (`max-content`) rather than the menu's current one, which its container
+  // may still be squeezing before the overlay is positioned.
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!enabled || !isWidthCandidateMounted || isWidthLocked || !menu) {
+      return;
+    }
+    const {width} = menu.style;
+    menu.style.width = 'max-content';
+    // Round up, so a fractional width does not cut off the widest label.
+    onLockWidth(Math.ceil(menu.getBoundingClientRect().width));
+    menu.style.width = width;
+  }, [enabled, isWidthCandidateMounted, isWidthLocked, menuRef, onLockWidth]);
+}
 
 /** Props for the element that renders a row. Spread them onto the row's root element. */
 export interface VirtualRowProps {
@@ -147,6 +196,9 @@ export interface VirtualCollection<T> {
   rows: Array<VirtualRow<T>>;
   /** Height of the unmounted rows after the last mounted one. */
   spaceAfter: number;
+  /** Scroll geometry for keyboard navigation over rows outside the viewport. */
+  layoutDelegate?: LayoutDelegate;
+  scrollToKey?: (key: Key) => void;
 }
 
 /**
@@ -245,6 +297,19 @@ export function useVirtualCollection<T>({
     observeElementRect: observeViewportCappedRect,
   });
 
+  const scrollToKey = useCallback(
+    (key: Key) => {
+      const {count, getItemKey} = virtualizer.options;
+      for (let index = 0; index < count; index++) {
+        if (getItemKey(index) === key) {
+          virtualizer.scrollToIndex(index, {align: 'auto'});
+          return;
+        }
+      }
+    },
+    [virtualizer]
+  );
+
   // Keyboard navigation can move focus to a row that is not mounted. Scroll it
   // into view so it mounts; React Aria then focuses it. Pointer focus follows
   // the hovered row, which is already visible, so scrolling would only fight it.
@@ -279,6 +344,34 @@ export function useVirtualCollection<T>({
   return {
     rows,
     spaceAfter: enabled ? Math.max(0, totalSize - (last?.end ?? listPadding)) : 0,
+    scrollToKey: enabled ? scrollToKey : undefined,
+    layoutDelegate: enabled
+      ? {
+          getItemRect(key) {
+            const item = virtualizer.measurementsCache.find(row => row.key === key);
+            return item
+              ? {
+                  x: 0,
+                  y: item.start,
+                  width: scrollRef.current?.clientWidth ?? 0,
+                  height: item.size,
+                }
+              : null;
+          },
+          getVisibleRect() {
+            const element = scrollRef.current;
+            return {
+              x: 0,
+              y: element?.scrollTop ?? 0,
+              width: element?.clientWidth ?? 0,
+              height: element?.clientHeight ?? 0,
+            };
+          },
+          getContentSize() {
+            return {width: scrollRef.current?.scrollWidth ?? 0, height: totalSize};
+          },
+        }
+      : undefined,
   };
 }
 

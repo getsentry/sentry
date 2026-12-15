@@ -170,12 +170,7 @@ export function BreadcrumbsTimeline({
   });
 
   return (
-    <div
-      style={{
-        height: totalSize,
-        position: 'relative',
-      }}
-    >
+    <div style={{height: totalSize, position: 'relative'}}>
       <VirtualOffset offset={virtualItems?.[0]?.start ?? 0}>
         <Timeline.Container>{items}</Timeline.Container>
       </VirtualOffset>
@@ -198,7 +193,7 @@ const TextBreak = styled('span')`
 
 const Subtitle = styled('p')`
   margin: 0;
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   font-size: ${p => p.theme.font.size.sm};
   display: inline;
 `;

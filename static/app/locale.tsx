@@ -1,18 +1,13 @@
 import {cloneElement, Fragment, isValidElement} from 'react';
-// @ts-expect-error TS(7016): Could not find a declaration file for module 'jed'... Remove this comment to see the full error message
-import Jed from 'jed';
-// @ts-expect-error TS(7016): Could not find a declaration file for module 'spri... Remove this comment to see the full error message
 import {sprintf} from 'sprintf-js';
 
 import type {Translation} from '@sentry/scraps/translation';
 
 import {toArray} from './utils/array/toArray';
+import {Gettext, type Catalog} from './utils/gettext';
 import {localStorageWrapper} from './utils/localStorage';
 
-const markerStyles = {
-  background: '#ff801790',
-  outline: '2px solid #ff801790',
-};
+const markerStyles = {background: '#ff801790', outline: '2px solid #ff801790'};
 
 const LOCALE_DEBUG = localStorageWrapper.getItem('localeDebug') === '1';
 
@@ -23,21 +18,13 @@ export function toggleLocaleDebug() {
 }
 
 export const DEFAULT_LOCALE_DATA = {
-  '': {
-    domain: 'sentry',
-    lang: 'en',
-    plural_forms: 'nplurals=2; plural=(n != 1);',
-  },
-};
+  '': {lang: 'en', plural_forms: 'nplurals=2; plural=(n != 1);'},
+} satisfies Catalog;
 
 /**
- * Global Jed locale object loaded with translations via setLocale
+ * Global message catalog loaded with translations via setLocale
  */
-let i18n: Jed = new Jed({
-  domain: 'sentry',
-  missing_key_callback: () => {},
-  locale_data: {sentry: DEFAULT_LOCALE_DATA},
-});
+let i18n = new Gettext(DEFAULT_LOCALE_DATA);
 const staticTranslations = new Set<string>();
 const localeListeners = new Set<() => void>();
 let localeSnapshot = createLocaleSnapshot(i18n, 'en');
@@ -58,25 +45,15 @@ export function getLocaleSnapshot() {
  * translation functions, as this mutates a singleton translation object used
  * to lookup translations at runtime.
  */
-export function setLocale(translations: any): Jed {
-  const client = new Jed({
-    domain: 'sentry',
-    missing_key_callback: () => {},
-    locale_data: {
-      sentry: translations,
-    },
-  });
+export function setLocale(catalog: Catalog) {
+  const client = new Gettext(catalog);
   i18n = client;
-  localeSnapshot = createLocaleSnapshot(
-    client,
-    (translations['']?.lang ?? translations['']?.language ?? 'en').replace('_', '-')
-  );
+  localeSnapshot = createLocaleSnapshot(client, catalog[''].lang.replace('_', '-'));
   localeListeners.forEach(onChange => onChange());
-  return client;
 }
 
 function createLocaleSnapshot(
-  client: Jed,
+  client: Gettext,
   locale: string
 ): {locale: string; messages: Translation} {
   return {
@@ -318,10 +295,7 @@ function mark<T extends React.ReactNode>(node: T): T {
     type: Symbol.for('react.fragment'),
     key: null,
     ref: null,
-    props: {
-      style: markerStyles,
-      children: toArray(node),
-    },
+    props: {style: markerStyles, children: toArray(node)},
     _owner: null,
     _store: {},
   };
@@ -345,7 +319,7 @@ function format(formatString: string, args: FormatArg[]): React.ReactNode {
     return formatForReact(formatString, args);
   }
 
-  return sprintf(formatString, ...args) as string;
+  return sprintf(formatString, ...args);
 }
 
 /**
@@ -356,7 +330,7 @@ function format(formatString: string, args: FormatArg[]): React.ReactNode {
  *
  * [0]: https://github.com/alexei/sprintf.js
  */
-function gettext(string: string, ...args: FormatArg[]): string {
+export function t(string: string, ...args: FormatArg[]): string {
   const val: string = i18n.gettext(string);
 
   if (args.length === 0) {
@@ -380,12 +354,18 @@ function gettext(string: string, ...args: FormatArg[]): string {
  *
  * [0]: https://github.com/alexei/sprintf.js
  */
-function ngettext(singular: string, plural: string, ...args: FormatArg[]): string {
+export function tn(singular: string, plural: string, ...args: FormatArg[]): string {
   return translatePlural(i18n, singular, plural, ...args);
 }
 
+/**
+ * Formats `tn` counts in the browser's default locale, as `toLocaleString()`
+ * does. Reusing one formatter avoids building a new one on every call.
+ */
+const countFormat = new Intl.NumberFormat();
+
 function translatePlural(
-  client: Jed,
+  client: Gettext,
   singular: string,
   plural: string,
   ...args: FormatArg[]
@@ -395,7 +375,7 @@ function translatePlural(
   if (args.length > 0) {
     countArg = Math.abs(args[0] as number) || 0;
 
-    // `toLocaleString` will render `999` as `"999"` but `9999` as `"9,999"`.
+    // `countFormat` will render `999` as `"999"` but `9999` as `"9,999"`.
     // This means that any call with `tn` or `ngettext` cannot use `%d` in the
     // codebase but has to use `%s`.
     //
@@ -409,7 +389,7 @@ function translatePlural(
       // eslint-disable-next-line no-console
       console.error(new Error('You should not use %d within tn(), use %s instead'));
     } else {
-      args = [countArg.toLocaleString(), ...args.slice(1)];
+      args = args.with(0, countFormat.format(countArg));
     }
   }
 
@@ -422,7 +402,7 @@ function translatePlural(
  * template strings.
  *
  * ```jsx
- * gettextComponentTemplate('Welcome. Click [link:here]', {
+ * tct('Welcome. Click [link:here]', {
  *   root: <p/>,
  *   link: <a href="#" />,
  * });
@@ -433,16 +413,9 @@ function translatePlural(
  *
  * You may recursively nest additional groups within the grouped string values.
  */
-function gettextComponentTemplate(
-  template: string,
-  components: ComponentMap
-): React.JSX.Element {
+export function tct(template: string, components: ComponentMap): React.JSX.Element {
   const parsedTemplate = parseComponentTemplate(i18n.gettext(template));
-  return mark(
-    renderTemplate(parsedTemplate, {
-      ...components,
-    })
-  );
+  return mark(renderTemplate(parsedTemplate, {...components}));
 }
 
 /**
@@ -450,18 +423,8 @@ function gettextComponentTemplate(
  * pre-extracted strings like attribute descriptions from @sentry/conventions/attributes/search.
  * This function is intentionally not included in the gettext extraction script.
  */
-function gettextDescription(string: string): string {
+export function td(string: string): string {
   const val: string = i18n.gettext(string);
   staticTranslations.add(val);
   return mark(val);
 }
-
-/**
- * Shorthand versions should primarily be used.
- */
-export {
-  gettext as t,
-  gettextComponentTemplate as tct,
-  ngettext as tn,
-  gettextDescription as td,
-};

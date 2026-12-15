@@ -1,8 +1,7 @@
 import type {LocationDescriptor} from 'history';
 
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 
 export type TagSort = 'date' | 'count';
@@ -25,32 +24,32 @@ export function TagDetailsTable({
   sort: TagSort;
 }) {
   return (
-    <SimpleTable
+    <Table
       aria-label={t('Tag values')}
       columns={COLUMNS}
       density="compressed"
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Value')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Value')}</Table.HeaderCell>
+          <Table.HeaderCell
             sort={sort === 'date' ? 'desc' : undefined}
             to={getSortLocation('date')}
           >
             {t('Last Seen')}
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell
+          </Table.HeaderCell>
+          <Table.HeaderCell
             align="right"
             sort={sort === 'count' ? 'desc' : undefined}
             to={getSortLocation('count')}
           >
             {t('Count')}
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell align="right">{t('Share')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell aria-label={t('Actions')} />
-        </SimpleTable.HeaderRow>
+          </Table.HeaderCell>
+          <Table.HeaderCell align="right">{t('Share')}</Table.HeaderCell>
+          <Table.HeaderCell aria-label={t('Actions')} />
+        </Table.HeaderRow>
       }
     >
       {children}
-    </SimpleTable>
+    </Table>
   );
 }

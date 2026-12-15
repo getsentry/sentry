@@ -19,9 +19,7 @@ type DeleteGroupEventAttachmentVariables = FetchGroupEventAttachmentsApiOptionsP
   projectSlug: string;
 };
 
-type DeleteGroupEventAttachmentContext = {
-  previous?: ApiResponse<IssueAttachment[]>;
-};
+type DeleteGroupEventAttachmentContext = {previous?: ApiResponse<IssueAttachment[]>};
 
 export function useDeleteGroupEventAttachment() {
   const queryClient = useQueryClient();
@@ -59,8 +57,13 @@ export function useDeleteGroupEventAttachment() {
           return oldData;
         }
 
+        const hits = oldData.headers['X-Hits'];
         return {
           ...oldData,
+          headers: {
+            ...oldData.headers,
+            'X-Hits': hits === undefined ? hits : Math.max(hits - 1, 0),
+          },
           json: oldData.json.filter(
             oldAttachment => oldAttachment.id !== variables.attachment.id
           ),

@@ -1,11 +1,11 @@
 import {useMemo} from 'react';
-import {useTheme} from '@emotion/react';
 
 import {useDateTimeFormatter} from '@sentry/scraps/dateTime';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {markLine as createMarkLine} from 'sentry/components/charts/components/markLine';
 import {t} from 'sentry/locale';
@@ -72,7 +72,7 @@ export function useCurrentEventMarklineSeries({
   unfilteredEventSeries,
   seriesType,
 }: UseEventMarklineSeriesProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const formatDateTime = useDateTimeFormatter();
   const eventView = useIssueDetailsEventView({group});
   const renderToString = useRenderToString();
@@ -102,16 +102,8 @@ export function useCurrentEventMarklineSeries({
     // Labels and colors based on series type, matching eventGraph.tsx bar chart series
     const isUserSeries = seriesType === 'user';
     const labels = isUserSeries
-      ? {
-          total: t('Total users'),
-          matching: t('Matching users'),
-          default: t('Users'),
-        }
-      : {
-          total: t('Total events'),
-          matching: t('Matching events'),
-          default: t('Events'),
-        };
+      ? {total: t('Total users'), matching: t('Matching users'), default: t('Users')}
+      : {total: t('Total events'), matching: t('Matching events'), default: t('Events')};
 
     // Colors match eventGraph.tsx series colors
     const colors = isUserSeries
@@ -128,24 +120,10 @@ export function useCurrentEventMarklineSeries({
 
     const markLine = createMarkLine({
       animation: false,
-      lineStyle: {
-        color: theme.tokens.graphics.promotion.vibrant,
-        type: 'solid',
-      },
-      label: {
-        show: false,
-      },
-      emphasis: {
-        label: {
-          show: false,
-        },
-      },
-      data: [
-        {
-          xAxis: closestEventSeries.name,
-          name: event.id,
-        },
-      ],
+      lineStyle: {color: theme.tokens.graphics.promotion.vibrant, type: 'solid'},
+      label: {show: false},
+      emphasis: {label: {show: false}},
+      data: [{xAxis: closestEventSeries.name, name: event.id}],
       tooltip: {
         trigger: 'item',
         formatter: () => {
@@ -212,12 +190,7 @@ export function useCurrentEventMarklineSeries({
       },
     });
 
-    return {
-      seriesName: 'Current Event',
-      data: [],
-      markLine,
-      type: 'line',
-    };
+    return {seriesName: 'Current Event', data: [], markLine, type: 'line'};
   }, [
     event,
     theme,

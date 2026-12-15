@@ -1,6 +1,7 @@
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {IconSearch} from '@sentry/icons/search';
 import {useQuery} from '@tanstack/react-query';
+import {useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {useDrawer} from '@sentry/scraps/drawer';
@@ -23,7 +24,6 @@ import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {splitIntoColumns} from 'sentry/utils/array/splitIntoColumns';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
@@ -44,11 +44,7 @@ export function EventFeatureFlagSection(props: EventFeatureFlagSectionProps) {
   );
 }
 
-type EventFeatureFlagSectionProps = {
-  event: Event;
-  group: Group;
-  project: Project;
-};
+type EventFeatureFlagSectionProps = {event: Event; group: Group; project: Project};
 
 function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSectionProps) {
   const organization = useOrganization();
@@ -68,7 +64,7 @@ function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSecti
       },
     })
   );
-  const location = useLocation();
+  const [sort] = useQueryState('sort');
 
   // issue list params we want to preserve in the search
   const queryParams = useMemo(
@@ -78,9 +74,9 @@ function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSecti
       statsPeriod: eventView.statsPeriod,
       project: eventView.project,
       environment: eventView.environment,
-      sort: location.query.sort,
+      sort: sort ?? undefined,
     }),
-    [location.query, eventView]
+    [sort, eventView]
   );
 
   const generateAction = useCallback(
@@ -90,10 +86,7 @@ function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSecti
 
       return {
         pathname: `/organizations/${organization.slug}/issues/`,
-        query: {
-          ...queryParams,
-          query: modifiedQuery.formatString(),
-        },
+        query: {...queryParams, query: modifiedQuery.formatString()},
       };
     },
     [organization, queryParams]
@@ -158,9 +151,7 @@ function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSecti
   }, [suspectFlagNames, eventFlags, generateAction]);
 
   const onViewAllFlags = (focusControl?: FlagControlOptions) => {
-    trackAnalytics('flags.view-all-clicked', {
-      organization,
-    });
+    trackAnalytics('flags.view-all-clicked', {organization});
     openDrawer(
       () => (
         <GroupIdProvider groupId={group.id}>
@@ -280,7 +271,7 @@ function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSecti
           </KeyValueColumns>
         </Container>
       ) : (
-        <Container width="100%" border="primary" radius="md">
+        <Container width="100%" borderColor="primary" radius="md">
           <EmptyStateWarning small>
             {t('No feature flags were found for this event')}
           </EmptyStateWarning>

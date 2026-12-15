@@ -9,8 +9,12 @@ import {
 } from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
 
+import {closeModal, GlobalModal, openModal} from '@sentry/scraps/modal';
+import {OverlayContextProvider} from '@sentry/scraps/overlayContext';
 import {lightTheme} from '@sentry/scraps/theme';
 import {toast, ToastProvider} from '@sentry/scraps/toast';
+
+import {isInert} from '../../test/inert';
 
 // jsdom does not implement pointer capture, which Sonner uses for swipe dismissal.
 HTMLElement.prototype.setPointerCapture ??= jest.fn();
@@ -58,6 +62,26 @@ describe('Toast', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Dismiss'}));
 
     await waitForElementToBeRemoved(() => screen.queryByRole('status'));
+  });
+
+  it('stays usable while a modal makes the app inert', async () => {
+    const app = document.body.appendChild(document.createElement('main'));
+    render(
+      <OverlayContextProvider value={{getAppElement: () => app}}>
+        <button>App action</button>
+        <GlobalModal />
+      </OverlayContextProvider>,
+      {wrapper: ToastTestProviders, container: app}
+    );
+    act(() => openModal(({Body}) => <Body>Sign in</Body>));
+    try {
+      act(() => void toast.error('Unable to sign in', {duration: Infinity}));
+
+      expect(isInert(await screen.findByRole('alert'))).toBe(false);
+      expect(isInert(screen.getByRole('button', {name: 'App action'}))).toBe(true);
+    } finally {
+      act(() => closeModal());
+    }
   });
 
   it('dismisses all toasts', async () => {

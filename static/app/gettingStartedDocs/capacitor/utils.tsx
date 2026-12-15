@@ -6,7 +6,7 @@ import type {
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {getFeedbackConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/feedbackOnboarding';
 import {getReplayConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 
 export enum SiblingOption {
   ANGULARV14 = 'angularV14',
@@ -22,33 +22,16 @@ export const platformOptions: PlatformOptions = {
   siblingOption: {
     label: t('Sibling Package'),
     items: [
-      {
-        label: t('Angular 14+'),
-        value: SiblingOption.ANGULARV14,
-      },
-      {
-        label: t('Angular 12 & 13'),
-        value: SiblingOption.ANGULARV12,
-      },
-      {
-        label: t('React'),
-        value: SiblingOption.REACT,
-      },
-      {
-        label: t('Vue'),
-        value: SiblingOption.VUE3,
-      },
-      {
-        label: t('Nuxt'),
-        value: SiblingOption.NUXT,
-      },
+      {label: t('Angular 14+'), value: SiblingOption.ANGULARV14},
+      {label: t('Angular 12 & 13'), value: SiblingOption.ANGULARV12},
+      {label: t('React'), value: SiblingOption.REACT},
+      {label: t('Vue'), value: SiblingOption.VUE3},
+      {label: t('Nuxt'), value: SiblingOption.NUXT},
     ],
   },
 };
 
-export type PlatformOptions = {
-  siblingOption: PlatformOption<SiblingOption>;
-};
+export type PlatformOptions = {siblingOption: PlatformOption<SiblingOption>};
 export type Params = DocsParams<PlatformOptions>;
 
 const isAngular = (siblingOption: string): boolean =>
@@ -175,11 +158,9 @@ const angularNgModuleAlwaysProviders = `{
 export function getSetupConfiguration({
   params,
   showExtraStep,
-  showDescription,
 }: {
   params: Params;
   showExtraStep: boolean;
-  showDescription?: boolean;
 }): ContentBlock[] {
   const siblingOption = params.platformOptions.siblingOption;
 
@@ -191,19 +172,6 @@ export function getSetupConfiguration({
   });
 
   const configuration: ContentBlock[] = [];
-
-  if (showDescription) {
-    configuration.push({
-      type: 'text',
-      text: tct(
-        'You should init the Sentry capacitor SDK in your [code:main.ts] file as soon as possible during application load up, before initializing Sentry [siblingName:]',
-        {
-          siblingName: getSiblingName(siblingOption),
-          code: <code />,
-        }
-      ),
-    });
-  }
 
   configuration.push({
     type: 'code',
@@ -259,7 +227,7 @@ export class AppModule {}`,
   return configuration;
 }
 
-export function getNpmPackage(siblingOption: string): string {
+export function getNpmPackage(siblingOption: SiblingOption): string {
   const packages: Record<SiblingOption, string> = {
     [SiblingOption.ANGULARV14]: '@sentry/angular',
     [SiblingOption.ANGULARV12]: '@sentry/angular-ivy',
@@ -269,7 +237,6 @@ export function getNpmPackage(siblingOption: string): string {
     [SiblingOption.VUE2]: '@sentry/vue',
     [SiblingOption.NUXT]: '@sentry/nuxt',
   };
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   return packages[siblingOption];
 }
 

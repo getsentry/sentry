@@ -151,14 +151,7 @@ describe('BackendJsonSubmitForm', () => {
     it('handles disabled fields', () => {
       render(
         <BackendJsonSubmitForm
-          fields={[
-            {
-              name: 'title',
-              type: 'string',
-              label: 'Title',
-              disabled: true,
-            },
-          ]}
+          fields={[{name: 'title', type: 'string', label: 'Title', disabled: true}]}
           onSubmit={onSubmit}
           submitLabel="Save"
         />,
@@ -172,11 +165,7 @@ describe('BackendJsonSubmitForm', () => {
       render(
         <BackendJsonSubmitForm
           fields={[
-            {
-              name: 'title',
-              type: 'string',
-              label: 'Title',
-            },
+            {name: 'title', type: 'string', label: 'Title'},
             {
               name: 'priority',
               type: 'select',
@@ -192,7 +181,7 @@ describe('BackendJsonSubmitForm', () => {
       );
 
       expect(screen.getByRole('textbox', {name: /title/i})).toBeDisabled();
-      expect(screen.getByRole('textbox', {name: 'Priority'})).toBeDisabled();
+      expect(screen.getByRole('combobox', {name: 'Priority'})).toBeDisabled();
       expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
     });
 
@@ -413,12 +402,7 @@ describe('BackendJsonSubmitForm', () => {
       render(
         <BackendJsonSubmitForm
           fields={[
-            {
-              name: 'title',
-              type: 'string',
-              label: 'Title',
-              default: 'Default Title',
-            },
+            {name: 'title', type: 'string', label: 'Title', default: 'Default Title'},
           ]}
           initialValues={{title: 'Overridden Title'}}
           onSubmit={onSubmit}
@@ -552,7 +536,7 @@ describe('BackendJsonSubmitForm', () => {
         }
 
         await selectEvent.select(
-          screen.getByRole('textbox', {name: 'Labels'}),
+          screen.getByRole('combobox', {name: 'Labels'}),
           'Feature'
         );
         await userEvent.click(screen.getByRole('button', {name: 'Create'}));
@@ -581,7 +565,7 @@ describe('BackendJsonSubmitForm', () => {
       );
 
       await selectEvent.select(
-        screen.getByRole('textbox', {name: 'Issue'}),
+        screen.getByRole('combobox', {name: 'Issue'}),
         '#25 Example issue'
       );
       await userEvent.click(screen.getByRole('button', {name: 'Link'}));
@@ -615,8 +599,8 @@ describe('BackendJsonSubmitForm', () => {
         {organization: org}
       );
 
-      await selectEvent.select(screen.getByRole('textbox', {name: 'Labels'}), 'bug');
-      await selectEvent.select(screen.getByRole('textbox', {name: 'Labels'}), 'feature');
+      await selectEvent.select(screen.getByRole('combobox', {name: 'Labels'}), 'bug');
+      await selectEvent.select(screen.getByRole('combobox', {name: 'Labels'}), 'feature');
 
       await userEvent.click(screen.getByRole('button', {name: 'Create'}));
 
@@ -649,16 +633,13 @@ describe('BackendJsonSubmitForm', () => {
       );
 
       // Open the select — static choices should be available
-      await userEvent.click(screen.getByRole('textbox', {name: 'Repository'}));
+      await userEvent.click(screen.getByRole('combobox', {name: 'Repository'}));
       expect(await screen.findByText('My Repo')).toBeInTheDocument();
       expect(screen.getByText('Other Repo')).toBeInTheDocument();
     });
 
     it('prefetches async select options and searches when the user types', async () => {
-      MockApiClient.addMockResponse({
-        url: '/search',
-        body: [],
-      });
+      MockApiClient.addMockResponse({url: '/search', body: []});
       const prefetchResponse = MockApiClient.addMockResponse({
         url: '/search',
         match: [MockApiClient.matchQuery({field: 'repo', query: ''})],
@@ -690,7 +671,7 @@ describe('BackendJsonSubmitForm', () => {
 
       await waitFor(() => expect(prefetchResponse).toHaveBeenCalled());
 
-      const textbox = screen.getByRole('textbox', {name: 'Repository'});
+      const textbox = screen.getByRole('combobox', {name: 'Repository'});
       await userEvent.click(textbox);
       expect(await screen.findByText('prefetched-repo')).toBeInTheDocument();
 
@@ -717,18 +698,8 @@ describe('BackendJsonSubmitForm', () => {
       render(
         <BackendJsonSubmitForm
           fields={[
-            {
-              name: 'repo',
-              type: 'select',
-              label: 'Repository',
-              updatesForm: true,
-            },
-            {
-              name: 'project',
-              type: 'select',
-              label: 'Project',
-              updatesForm: true,
-            },
+            {name: 'repo', type: 'select', label: 'Repository', updatesForm: true},
+            {name: 'project', type: 'select', label: 'Project', updatesForm: true},
             {
               name: 'labels',
               type: 'select',
@@ -750,10 +721,7 @@ describe('BackendJsonSubmitForm', () => {
 
     it('async select fetches from URL on search', async () => {
       // Catch-all for unmatched queries
-      MockApiClient.addMockResponse({
-        url: '/search',
-        body: [],
-      });
+      MockApiClient.addMockResponse({url: '/search', body: []});
       const searchResponse = MockApiClient.addMockResponse({
         url: '/search',
         match: [MockApiClient.matchQuery({field: 'repo', query: 'test'})],
@@ -777,7 +745,7 @@ describe('BackendJsonSubmitForm', () => {
         {organization: org}
       );
 
-      const textbox = screen.getByRole('textbox', {name: 'Repository'});
+      const textbox = screen.getByRole('combobox', {name: 'Repository'});
       await userEvent.click(textbox);
       await userEvent.type(textbox, 'test');
 
@@ -809,14 +777,14 @@ describe('BackendJsonSubmitForm', () => {
         {organization: org}
       );
 
-      const textbox = screen.getByRole('textbox', {name: 'Repository'});
+      const textbox = screen.getByRole('combobox', {name: 'Repository'});
       await userEvent.click(textbox);
       await userEvent.type(textbox, '123');
 
       // Should not crash — falls back to empty options
       await waitFor(() => {
         // The select should still be interactive (no crash)
-        expect(screen.getByRole('textbox', {name: 'Repository'})).toBeInTheDocument();
+        expect(screen.getByRole('combobox', {name: 'Repository'})).toBeInTheDocument();
       });
     });
   });
@@ -847,7 +815,7 @@ describe('BackendJsonSubmitForm', () => {
       );
 
       await selectEvent.select(
-        screen.getByRole('textbox', {name: 'Project'}),
+        screen.getByRole('combobox', {name: 'Project'}),
         'Project 1'
       );
 
@@ -874,12 +842,7 @@ describe('BackendJsonSubmitForm', () => {
         },
       ];
       const secondFields: JsonFormAdapterFieldConfig[] = [
-        {
-          name: 'title',
-          type: 'string',
-          label: 'Title',
-          default: 'Server title',
-        },
+        {name: 'title', type: 'string', label: 'Title', default: 'Server title'},
         {
           name: 'priority',
           type: 'select',
@@ -935,12 +898,7 @@ describe('BackendJsonSubmitForm', () => {
         },
       ];
       const secondFields: JsonFormAdapterFieldConfig[] = [
-        {
-          name: 'version',
-          type: 'select',
-          label: 'Version',
-          choices: [],
-        },
+        {name: 'version', type: 'select', label: 'Version', choices: []},
       ];
 
       const {rerender} = render(
@@ -1003,8 +961,8 @@ describe('BackendJsonSubmitForm', () => {
         {organization: org}
       );
 
-      await selectEvent.select(screen.getByRole('textbox', {name: 'Labels'}), 'Bug');
-      await selectEvent.select(screen.getByRole('textbox', {name: 'Labels'}), 'Feature');
+      await selectEvent.select(screen.getByRole('combobox', {name: 'Labels'}), 'Bug');
+      await selectEvent.select(screen.getByRole('combobox', {name: 'Labels'}), 'Feature');
 
       rerender(
         <BackendJsonSubmitForm
@@ -1056,7 +1014,7 @@ describe('BackendJsonSubmitForm', () => {
       );
 
       await selectEvent.select(
-        screen.getByRole('textbox', {name: 'Repository'}),
+        screen.getByRole('combobox', {name: 'Repository'}),
         'Async Repo'
       );
 
@@ -1137,10 +1095,7 @@ describe('BackendJsonSubmitForm', () => {
       render(
         <BackendJsonSubmitForm
           fields={[
-            {
-              ...tableField,
-              default: [{id: '1', service: 'Existing', key: 'xyz'}],
-            },
+            {...tableField, default: [{id: '1', service: 'Existing', key: 'xyz'}]},
           ]}
           onSubmit={onSubmit}
           submitLabel="Save"
@@ -1220,9 +1175,7 @@ describe('BackendJsonSubmitForm', () => {
 
       await waitFor(() => {
         expect(onSubmit).toHaveBeenCalledWith(
-          expect.objectContaining({
-            status_mapping: {repo1: {on_resolve: 'closed'}},
-          })
+          expect.objectContaining({status_mapping: {repo1: {on_resolve: 'closed'}}})
         );
       });
     });

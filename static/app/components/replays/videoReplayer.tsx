@@ -53,16 +53,16 @@ type TeardownVideo = () => void;
 export class VideoReplayer {
   private _attachments: VideoEvent[];
   private _callbacks: Record<string, (args?: any) => unknown>;
-  private _currentIndex: number | undefined;
+  protected _currentIndex: number | undefined;
   private _startTimestamp: number;
   private _timer = new Timer();
   private _trackList: Array<[ts: number, index: number]>;
-  private _isPlaying = false;
+  protected _isPlaying = false;
   /**
    * Maps attachment index to the video element.
    * Video elements in this dict are preloaded and ready to be played.
    */
-  private _videos: Map<any, HTMLVideoElement>;
+  protected _videos: Map<number, HTMLVideoElement>;
   /**
    * Maps attachment index to a function that fully tears down that video —
    * removes its event listeners, aborts its media resource, detaches it from
@@ -70,7 +70,7 @@ export class VideoReplayer {
    * both LRU eviction and `destroy()`, so the cleanup path is identical in
    * either case.
    */
-  private _videoListeners: Map<number, TeardownVideo>;
+  protected _videoListeners: Map<number, TeardownVideo>;
   /**
    * Upper bound on simultaneously-attached <video> elements. Long mobile
    * replays (>1000 segments) blow past the browser's decoder budget; once
@@ -83,7 +83,6 @@ export class VideoReplayer {
   private _durationMs: number;
   public config: VideoReplayerConfig;
   public wrapper: HTMLElement;
-  public iframe = {};
 
   constructor(
     attachments: VideoEvent[],
@@ -104,12 +103,8 @@ export class VideoReplayer {
     this._startTimestamp = start;
     this._trackList = [];
     this._videoApiPrefix = videoApiPrefix;
-    this._callbacks = {
-      onFinished,
-      onLoaded,
-      onBuffer,
-    };
-    this._videos = new Map<any, HTMLVideoElement>();
+    this._callbacks = {onFinished, onLoaded, onBuffer};
+    this._videos = new Map<number, HTMLVideoElement>();
     this._videoListeners = new Map<number, TeardownVideo>();
     this._maxVideoElements = Math.max(
       // The protected window (current + ±PRELOAD_BUFFER) must always fit, so
@@ -710,9 +705,7 @@ export class VideoReplayer {
     // edge case where we have a gap between start of replay and first segment
     // wait until timer reaches the first segment before starting
     if (segmentIndex === undefined && previousSegmentIndex === -1) {
-      await this.loadSegment(nextSegmentIndex, {
-        segmentOffsetMs: 0,
-      });
+      await this.loadSegment(nextSegmentIndex, {segmentOffsetMs: 0});
     }
     // It's possible video and segment don't exist, e.g. if we seek to a gap
     // between two replays. In this case, we load the previous segment index
@@ -811,10 +804,7 @@ export class VideoReplayer {
     this.pauseReplay(videoOffsetMs);
 
     // Preload videos before and after this index
-    this.preloadVideos({
-      low: index - PRELOAD_BUFFER,
-      high: index + PRELOAD_BUFFER,
-    });
+    this.preloadVideos({low: index - PRELOAD_BUFFER, high: index + PRELOAD_BUFFER});
 
     // Pause the old video
     const currentVideo = this.getVideo(index);
@@ -828,12 +818,12 @@ export class VideoReplayer {
    * Equivalent to rrweb's `setConfig()`, but here we only support the `speed` configuration
    */
   public setConfig(config: Partial<VideoReplayerConfig>): void {
-    Object.entries(config)
-      .filter(([, value]) => value !== undefined)
-      .forEach(([key, value]) => {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        this.config[key] = value;
-      });
+    Object.assign(
+      this.config,
+      Object.fromEntries(
+        Object.entries(config).filter(([, value]) => value !== undefined)
+      )
+    );
 
     if (config.speed !== undefined) {
       const currentVideo = this.getVideo(this._currentIndex);

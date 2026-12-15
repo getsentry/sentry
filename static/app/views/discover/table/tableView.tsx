@@ -396,17 +396,14 @@ export function TableView(props: TableViewProps) {
     column: TableColumn<keyof TableDataRow>,
     dataRow: TableDataRow
   ) {
-    return (action: Actions, value: string | number) => {
+    return (action: Actions, value: TableDataRow[string] | undefined) => {
       const {eventView, organization, location, tableData, isHomepage, queryDataset} =
         props;
 
       const query = new MutableSearch(eventView.query);
 
       let nextView = eventView.clone();
-      trackAnalytics('discover_v2.results.cellaction', {
-        organization,
-        action,
-      });
+      trackAnalytics('discover_v2.results.cellaction', {organization, action});
 
       switch (action) {
         case Actions.RELEASE: {
@@ -418,7 +415,7 @@ export function TableView(props: TableViewProps) {
             normalizeUrl({
               pathname: makeReleasesPathname({
                 organization,
-                path: `/${encodeURIComponent(value)}/`,
+                path: `/${encodeURIComponent(String(value))}/`,
               }),
               query: {
                 ...nextView.getPageFiltersQuery(),
@@ -432,9 +429,7 @@ export function TableView(props: TableViewProps) {
         }
         case Actions.DRILLDOWN: {
           // count_unique(column) drilldown
-          trackAnalytics('discover_v2.results.drilldown', {
-            organization,
-          });
+          trackAnalytics('discover_v2.results.drilldown', {organization});
 
           // Drilldown into each distinct value and get a count() for each value.
           nextView = getExpandedResults(nextView, {}, dataRow).withNewColumn({
@@ -461,11 +456,9 @@ export function TableView(props: TableViewProps) {
           const unit = tableData?.meta?.units?.[column.name];
           if (typeof cellValue === 'number' && unit) {
             if (Object.keys(SIZE_UNITS).includes(unit)) {
-              // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-              cellValue *= SIZE_UNITS[unit];
+              cellValue *= SIZE_UNITS[unit]!;
             } else if (Object.keys(DURATION_UNITS).includes(unit)) {
-              // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-              cellValue *= DURATION_UNITS[unit];
+              cellValue *= DURATION_UNITS[unit]!;
             }
           }
           updateQuery(query, action, column, cellValue);
@@ -488,9 +481,7 @@ export function TableView(props: TableViewProps) {
     const {organization, eventView, location, isHomepage, queryDataset} = props;
 
     // metrics
-    trackAnalytics('discover_v2.update_columns', {
-      organization,
-    });
+    trackAnalytics('discover_v2.update_columns', {organization});
 
     const nextView = eventView.withColumns(columns);
     const resultsViewUrlTarget = nextView.getResultsViewUrlTarget(
@@ -584,14 +575,9 @@ type EventTargetOptions = {
   organization: Organization;
 };
 
-type TraceEventDataRow = TableDataRow & {
-  timestamp: string | number;
-  trace: string;
-};
+type TraceEventDataRow = TableDataRow & {timestamp: string | number; trace: string};
 
-type IssueEventDataRow = TableDataRow & {
-  'issue.id': string | number;
-};
+type IssueEventDataRow = TableDataRow & {'issue.id': string | number};
 
 function getEventTarget({
   dataRow,
@@ -643,9 +629,7 @@ function getIssueEventTarget(
 ): LocationDescriptor {
   return normalizeUrl({
     pathname: `/organizations/${organization.slug}/issues/${dataRow['issue.id']}/events/${dataRow.id}/`,
-    query: {
-      referrer: 'discover-events-table',
-    },
+    query: {referrer: 'discover-events-table'},
   });
 }
 

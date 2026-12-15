@@ -1,10 +1,6 @@
 import type {Layout} from 'react-grid-layout';
-// @ts-expect-error TS(7016): Could not find a declaration file for module 'reac... Remove this comment to see the full error message
 import {compact} from 'react-grid-layout/build/utils';
 import * as Sentry from '@sentry/react';
-import pickBy from 'lodash/pickBy';
-import sortBy from 'lodash/sortBy';
-import zip from 'lodash/zip';
 
 import {defined} from 'sentry/utils/defined';
 import {uniqueId} from 'sentry/utils/guid';
@@ -44,10 +40,18 @@ export function getMobileLayout(desktopLayout: Layout[], widgets: Widget[]) {
     return [];
   }
 
-  const layoutWidgetPairs = zip(desktopLayout, widgets) as Array<[Layout, Widget]>;
+  const layoutWidgetPairs = Array.from(
+    {length: Math.max(desktopLayout.length, widgets.length)},
+    (_, i) => [desktopLayout[i], widgets[i]]
+  ) as Array<[Layout, Widget]>;
 
-  // Sort by y and then subsort by x
-  const sorted = sortBy(layoutWidgetPairs, ['0.y', '0.x']);
+  const sorted = layoutWidgetPairs.toSorted(([a], [b]) => {
+    // Pairs are padded with undefined when some widgets have no saved layout
+    if (!a || !b) {
+      return Number(!a) - Number(!b);
+    }
+    return a.y - b.y || a.x - b.x;
+  });
 
   const mobileLayout = sorted.map(([layout, widget], index) => ({
     ...layout,
@@ -63,7 +67,7 @@ export function getMobileLayout(desktopLayout: Layout[], widgets: Widget[]) {
 /**
  * Reads the layout from an array of widgets.
  */
-export function getDashboardLayout(widgets: Widget[]): Layout[] {
+export function getDashboardLayout(widgets: Widget[]): Array<Layout & WidgetLayout> {
   type WidgetWithDefinedLayout = Omit<Widget, 'layout'> & {layout: WidgetLayout};
   return widgets
     .filter((widget): widget is WidgetWithDefinedLayout => defined(widget.layout))
@@ -83,9 +87,10 @@ export function getDashboardLayout(widgets: Widget[]): Layout[] {
 
 export function pickDefinedStoreKeys(layout: Layout): WidgetLayout {
   // TODO(nar): Fix the types here
-  return pickBy(
-    layout,
-    (value, key) => defined(value) && STORE_KEYS.includes(key)
+  return Object.fromEntries(
+    Object.entries(layout).filter(
+      ([key, value]) => defined(value) && STORE_KEYS.includes(key)
+    )
   ) as WidgetLayout;
 }
 
@@ -186,12 +191,7 @@ export function assignDefaultLayout<T extends Pick<Widget, 'displayType' | 'layo
 
     return {
       ...widget,
-      layout: {
-        ...nextPosition,
-        h: height,
-        minH: height,
-        w: DEFAULT_WIDGET_WIDTH,
-      },
+      layout: {...nextPosition, h: height, minH: height, w: DEFAULT_WIDGET_WIDTH},
     };
   });
   return newWidgets;

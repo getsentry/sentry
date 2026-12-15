@@ -78,11 +78,7 @@ describe('useInfiniteLogsQuery', () => {
 
     const {result} = renderHookWithProviders(
       ({disabled}) => useInfiniteLogsQuery({disabled}),
-      {
-        additionalWrapper: createWrapper(),
-        initialProps: {disabled: true},
-        organization,
-      }
+      {additionalWrapper: createWrapper(), initialProps: {disabled: true}, organization}
     );
 
     expect(result.current.isPending).toBe(true);
@@ -227,7 +223,7 @@ describe('useInfiniteLogsQuery', () => {
 
     const queryCache = queryClient.getQueryCache();
     const queryKeys = queryCache.getAll().map(query => query.queryKey);
-    const infiniteQueryKey = queryKeys.find(key => safeParseQueryKey(key)?.isInfinite)!;
+    const infiniteQueryKey = queryKeys.find(key => safeParseQueryKey(key)?.infinite)!;
 
     // https://github.com/typescript-eslint/typescript-eslint/issues/10722
     // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
@@ -387,7 +383,7 @@ describe('useInfiniteLogsQuery', () => {
 
     const queryCache = queryClient.getQueryCache();
     const queryKeys = queryCache.getAll().map(query => query.queryKey);
-    const infiniteQueryKey = queryKeys.find(key => safeParseQueryKey(key)?.isInfinite)!;
+    const infiniteQueryKey = queryKeys.find(key => safeParseQueryKey(key)?.infinite)!;
 
     // https://github.com/typescript-eslint/typescript-eslint/issues/10722
     // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
@@ -419,13 +415,7 @@ describe('useInfiniteLogsQuery', () => {
   it('triggers the high accuracy request when there is no data and a partial scan', async () => {
     const mockNormalRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {
-        data: [],
-        meta: {
-          dataScanned: 'partial',
-          fields: {},
-        },
-      },
+      body: {data: [], meta: {dataScanned: 'partial', fields: {}}},
       method: 'GET',
       match: [
         function (_url: string, options: Record<string, any>) {
@@ -436,13 +426,7 @@ describe('useInfiniteLogsQuery', () => {
 
     const mockHighAccuracyRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {
-        data: [],
-        meta: {
-          dataScanned: 'full',
-          fields: {},
-        },
-      },
+      body: {data: [], meta: {dataScanned: 'full', fields: {}}},
       method: 'GET',
       match: [
         function (_url: string, options: Record<string, any>) {
@@ -686,7 +670,7 @@ describe('useInfiniteLogsQuery', () => {
       await waitFor(() => expect(result.current.logs.anchor?.id).toBe('5'));
 
       act(() => result.current.setQuery('a'));
-      await waitFor(() => expect(result.current.logs.anchor).toBeUndefined());
+      expect(result.current.logs.anchor).toBeUndefined();
       act(() => result.current.setQuery(''));
       await waitFor(() => expect(result.current.logs.data).toHaveLength(2));
 
@@ -973,6 +957,31 @@ describe('useInfiniteLogsQuery', () => {
         })
       );
     });
+
+    it('includes descendant span ids when frozen to a span with children', async () => {
+      const mockRequest = mockTraceLogsRequest();
+      const spanId = 'b'.repeat(16);
+      const childSpanId = 'c'.repeat(16);
+      const grandchildSpanId = 'd'.repeat(16);
+      const spanIds = `[${spanId},${childSpanId},${grandchildSpanId}]`;
+
+      renderHookWithProviders(() => useInfiniteLogsQuery(), {
+        additionalWrapper: createTraceWrapper({
+          span: {traceId, spanId, descendantSpanIds: [childSpanId, grandchildSpanId]},
+        }),
+        organization,
+      });
+
+      await waitFor(() => expect(mockRequest).toHaveBeenCalled());
+      expect(mockRequest).toHaveBeenCalledWith(
+        traceLogsEndpoint,
+        expect.objectContaining({
+          query: expect.objectContaining({
+            query: `trace:${traceId} ( span_id:${spanIds} OR trace.parent_span_id:${spanIds} )`,
+          }),
+        })
+      );
+    });
   });
 
   describe('high fidelity', () => {
@@ -1008,16 +1017,8 @@ describe('useInfiniteLogsQuery', () => {
     }) {
       return {
         url: '/organizations/org-slug/events/',
-        headers: {
-          Link: makeLinkHeader(nextCursor, hasNext),
-        },
-        body: {
-          data,
-          meta: {
-            dataScanned: 'full',
-            fields: {},
-          },
-        },
+        headers: {Link: makeLinkHeader(nextCursor, hasNext)},
+        body: {data, meta: {dataScanned: 'full', fields: {}}},
         match: [
           function (_url: string, options: Record<string, any>) {
             return (
@@ -1039,9 +1040,7 @@ describe('useInfiniteLogsQuery', () => {
 
       const {result} = renderHookWithProviders(
         () => useInfiniteLogsQuery({highFidelity: true}),
-        {
-          additionalWrapper: createWrapper(),
-        }
+        {additionalWrapper: createWrapper()}
       );
 
       // Within the default 15s budget the loop drains through all pages that
@@ -1093,9 +1092,7 @@ describe('useInfiniteLogsQuery', () => {
 
       const {result} = renderHookWithProviders(
         () => useInfiniteLogsQuery({highFidelity: true}),
-        {
-          additionalWrapper: createWrapper(),
-        }
+        {additionalWrapper: createWrapper()}
       );
 
       await waitForRequestToSettle(result);
@@ -1112,9 +1109,7 @@ describe('useInfiniteLogsQuery', () => {
 
       const {result} = renderHookWithProviders(
         () => useInfiniteLogsQuery({highFidelity: true}),
-        {
-          additionalWrapper: createWrapper(),
-        }
+        {additionalWrapper: createWrapper()}
       );
 
       await waitForRequestToSettle(result);
@@ -1133,9 +1128,7 @@ describe('useInfiniteLogsQuery', () => {
 
       const {result} = renderHookWithProviders(
         () => useInfiniteLogsQuery({highFidelity: true}),
-        {
-          additionalWrapper: createWrapper(),
-        }
+        {additionalWrapper: createWrapper()}
       );
 
       await waitForRequestToSettle(result);
@@ -1159,9 +1152,7 @@ describe('useInfiniteLogsQuery', () => {
 
       const {result} = renderHookWithProviders(
         () => useInfiniteLogsQuery({highFidelity: true}),
-        {
-          additionalWrapper: createWrapper(),
-        }
+        {additionalWrapper: createWrapper()}
       );
 
       await waitForRequestToSettle(result);
@@ -1218,9 +1209,7 @@ describe('useInfiniteLogsQuery', () => {
 
       const {result} = renderHookWithProviders(
         () => useInfiniteLogsQuery({highFidelity: true}),
-        {
-          additionalWrapper: createWrapper(),
-        }
+        {additionalWrapper: createWrapper()}
       );
 
       // the first 2 requests should have been called and stop because it totals 1000 results
@@ -1238,11 +1227,7 @@ describe('useInfiniteLogsQuery', () => {
 });
 
 function createMockLogsData(
-  rows: Array<{
-    id: string;
-    timestamp: string;
-    timestamp_precise: string;
-  }>
+  rows: Array<{id: string; timestamp: string; timestamp_precise: string}>
 ): EventsLogsResult {
   return {
     data: rows.map(row => ({
@@ -1327,11 +1312,7 @@ function createDescendingMocks(organization: Organization) {
     headers: linkHeaders,
   });
 
-  return {
-    initialMock,
-    previousPageMock,
-    nextPageMock,
-  };
+  return {initialMock, previousPageMock, nextPageMock};
 }
 
 function createAscendingMocks(organization: Organization) {
@@ -1400,11 +1381,7 @@ function createAscendingMocks(organization: Organization) {
     headers: linkHeaders,
   });
 
-  return {
-    initialMock,
-    previousPageMock,
-    nextPageMock,
-  };
+  return {initialMock, previousPageMock, nextPageMock};
 }
 
 // Virtual Streaming Tests

@@ -60,6 +60,21 @@ describe('traceProfilingLink', () => {
     );
   });
 
+  it('uses the recorded time of a span moved to correct for clock drift', () => {
+    const node = makeEapSpanNode({transaction_id: undefined});
+    node.space = [node.space[0] + 60_000, node.space[1]];
+    node.clockDriftOffsetMs = 60_000;
+
+    expect(makeTraceContinuousProfilingLink(node, 'profiler-id', options)).toEqual(
+      expect.objectContaining({
+        query: expect.objectContaining({
+          end: new Date(2100).toISOString(),
+          start: new Date(900).toISOString(),
+        }),
+      })
+    );
+  });
+
   it('uses the transaction span ID without a transaction event', () => {
     const node = makeEapSpanNode({
       transaction_id: 'transaction-event-id',
@@ -70,9 +85,7 @@ describe('traceProfilingLink', () => {
 
     expect(link).toEqual(
       expect.objectContaining({
-        query: expect.objectContaining({
-          transactionId: 'transaction-span-id',
-        }),
+        query: expect.objectContaining({transactionId: 'transaction-span-id'}),
       })
     );
     expect(link).toEqual(
@@ -87,9 +100,7 @@ describe('traceProfilingLink', () => {
 
     expect(makeTraceContinuousProfilingLink(node, 'profiler-id', options)).toEqual(
       expect.objectContaining({
-        query: expect.not.objectContaining({
-          transactionId: expect.anything(),
-        }),
+        query: expect.not.objectContaining({transactionId: expect.anything()}),
       })
     );
   });
@@ -124,11 +135,7 @@ describe('traceProfilingLink', () => {
     });
     const span = new EapSpanNode(
       parent,
-      makeEAPSpan({
-        event_id: 'child-span-id',
-        start_timestamp: 1.25,
-        end_timestamp: 1.5,
-      }),
+      makeEAPSpan({event_id: 'child-span-id', start_timestamp: 1.25, end_timestamp: 1.5}),
       {organization}
     );
 

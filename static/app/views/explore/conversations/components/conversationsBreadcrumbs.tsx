@@ -2,13 +2,11 @@ import {extractSelectionParameters} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {isUUID} from 'sentry/utils/string/isUUID';
+import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {
-  EXPLORE_AGENTS_SUB_PATH,
-  CONVERSATIONS_SIDEBAR_LABEL,
-} from 'sentry/views/explore/conversations/settings';
+import {CONVERSATIONS_SIDEBAR_LABEL} from 'sentry/views/explore/conversations/settings';
 import {getConversationDisplayId} from 'sentry/views/explore/conversations/utils/conversationDisplayId';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
@@ -52,9 +50,7 @@ export function ConversationsBreadcrumbs({
           label: COPY_ID_LABEL,
           tooltip: COPY_ID_LABEL,
           onCopy: () =>
-            trackAnalytics('conversations.detail.copy-conversation-id', {
-              organization,
-            }),
+            trackAnalytics('conversations.detail.copy-conversation-id', {organization}),
         },
       }}
       items={[

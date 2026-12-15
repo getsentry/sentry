@@ -18,11 +18,9 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
-type OnboardingCTAProps = {
-  platform: PlatformKey;
-  projectId: string;
-};
+type OnboardingCTAProps = {platform: PlatformKey; projectId: string};
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function ReplayInlineOnboardingPanel({
   platform,
   projectId,

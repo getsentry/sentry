@@ -112,12 +112,8 @@ export function PlanTable({
 
         <TableItem
           isTotal
-          prev={displayPriceWithCents({
-            cents: billedAmount,
-          })}
-          next={displayPriceWithCents({
-            cents: billedAmount,
-          })}
+          prev={displayPriceWithCents({cents: billedAmount})}
+          next={displayPriceWithCents({cents: billedAmount})}
         >
           {t('Total Due')}
         </TableItem>
@@ -180,7 +176,8 @@ const PlanLabel = styled('dt')<{hasChanged?: boolean; isTotal?: boolean}>`
   padding: ${p =>
     p.isTotal ? p.theme.space.md : `${p.theme.space.xs} ${p.theme.space.md}`};
 
-  font-weight: ${p => (p.hasChanged || p.isTotal ? 'bold' : 'normal')};
+  font-weight: ${p =>
+    p.hasChanged || p.isTotal ? 'bold' : p.theme.font.weight.sans.regular};
   background: ${p =>
     p.isTotal ? p.theme.tokens.background.transparent.accent.muted : 'transparent'};
 `;

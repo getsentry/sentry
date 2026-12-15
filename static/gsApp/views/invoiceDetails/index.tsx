@@ -28,8 +28,9 @@ import {getTaxFieldInfo} from 'getsentry/utils/salesTax';
 import {SubscriptionPageContainer} from 'getsentry/views/subscriptionPage/components/subscriptionPageContainer';
 
 import {InvoiceDetailsActions} from './actions';
+import {InvoiceDetailsUsage} from './usage';
 
-function InvoiceDetails() {
+export default function InvoiceDetails() {
   const {invoiceGuid} = useParams<{invoiceGuid: string}>();
 
   const organization = useOrganization();
@@ -97,6 +98,7 @@ function InvoiceDetails() {
       staleTime: Infinity,
     })
   );
+  const isReceiptLoading = isInvoiceLoading || isBillingDetailsLoading;
 
   if (isBillingDetailsError || isInvoiceError) {
     return (
@@ -123,7 +125,7 @@ function InvoiceDetails() {
         }
       />
       <Panel>
-        {isInvoiceLoading || isBillingDetailsLoading ? (
+        {isReceiptLoading ? (
           <PanelBody withPadding>
             <LoadingIndicator />
           </PanelBody>
@@ -185,14 +187,19 @@ function InvoiceDetails() {
           </PanelBody>
         )}
       </Panel>
+      {/* Not in the loaded branch: the usage request must not wait for the receipt. */}
+      {organization.features.includes('invoice-usage-downloads') && (
+        <InvoiceDetailsUsage
+          key={invoiceGuid}
+          invoiceId={invoiceGuid}
+          isReceiptLoading={isReceiptLoading}
+        />
+      )}
     </SubscriptionPageContainer>
   );
 }
 
-type AttributeProps = {
-  invoice: Invoice;
-  billingDetails?: BillingDetails;
-};
+type AttributeProps = {invoice: Invoice; billingDetails?: BillingDetails};
 
 function InvoiceAttributes({invoice, billingDetails}: AttributeProps) {
   let paymentStatus = InvoiceStatus.CLOSED;
@@ -248,10 +255,7 @@ function InvoiceAttributes({invoice, billingDetails}: AttributeProps) {
   );
 }
 
-type ContentsProps = {
-  invoice: Invoice;
-  billingDetails?: BillingDetails;
-};
+type ContentsProps = {invoice: Invoice; billingDetails?: BillingDetails};
 
 function InvoiceDetailsContents({billingDetails, invoice}: ContentsProps) {
   // If an Invoice has 'isReverseCharge: true', it should be noted in
@@ -336,8 +340,6 @@ function InvoiceDetailsContents({billingDetails, invoice}: ContentsProps) {
     </Fragment>
   );
 }
-
-export default InvoiceDetails;
 
 const SenderName = styled('h3')`
   display: flex;

@@ -8,7 +8,6 @@ import type {
   InvestigationListItem,
   InvestigationOrchestration,
   InvestigationQueryOutput,
-  InvestigationTitleGeneration,
   InvestigationTranscriptBlock,
   InvestigationVerificationStep,
 } from 'sentry/views/investigations/types';
@@ -32,7 +31,6 @@ export function InvestigationListItemFixture(
     // Manual by default: an agentic investigation carries a summary here, and
     // that is what gates the hypothesis row.
     orchestration: null,
-    titleGeneration: {status: null},
     ...overrides,
   };
 }
@@ -108,6 +106,7 @@ export function InvestigationCommentFixture(
       ip_address: '127.0.0.1',
     },
     body: 'A comment',
+    mentions: [],
     dateCreated: '2026-01-01T00:00:00Z',
     dateUpdated: '2026-01-01T00:00:00Z',
     ...overrides,
@@ -152,7 +151,6 @@ export function InvestigationDetailFixture(
     // Manual by default: an agentic investigation carries a summary here, and
     // that is what gates the hypothesis row.
     orchestration: null,
-    titleGeneration: {status: null},
     ...detailOverrides,
     blocks,
   };
@@ -206,16 +204,6 @@ export function InvestigationExecutionDetailFixture(
     pendingUserInput: null,
     partialMarkdown: null,
     error: null,
-    ...overrides,
-  };
-}
-
-export function InvestigationTitleGenerationFixture(
-  overrides: Partial<InvestigationTitleGeneration> = {}
-): InvestigationTitleGeneration {
-  return {
-    status: 'completed',
-    preview: null,
     ...overrides,
   };
 }
@@ -363,7 +351,6 @@ export function InvestigationRunningDetailFixture(
 ): InvestigationDetail & {blocks: InvestigationBlock[]} {
   return InvestigationDetailFixture({
     title: 'Untitled investigation',
-    titleGeneration: {status: 'running'},
     sourceType: 'metric_open_period',
     summary: null,
     summaryDescription: null,
@@ -467,10 +454,7 @@ export function InvestigationAwaitingInputExecutionFixture(
     status: 'awaiting_input',
     blocks: [
       InvestigationTranscriptBlockFixture({
-        message: {
-          role: 'assistant',
-          content: 'I need one more detail before finishing.',
-        },
+        message: {role: 'assistant', content: 'I need one more detail before finishing.'},
       }),
     ],
     pendingUserInput: {

@@ -128,9 +128,7 @@ export function BreadcrumbWebVital({
         size="xs"
         to={{
           pathname: `/organizations/${organization.slug}/insights/frontend/pageloads/`,
-          query: {
-            projectId: replayReader?.getReplay().project_id,
-          },
+          query: {projectId: replayReader?.getReplay().project_id},
         }}
       >
         {t('All Web Vitals')}
@@ -151,7 +149,7 @@ const ValueNull = styled('span')`
 const SelectorButton = styled(Button)`
   background: none;
   border: none;
-  padding: 0 2px;
+  padding: 0 ${p => p.theme.space['2xs']};
   border-radius: 2px;
   font-weight: ${p => p.theme.font.weight.sans.regular};
   box-shadow: none;

@@ -12,7 +12,6 @@ from sentry.apidocs.descriptions import ApiDescription
 from sentry.constants import ObjectStatus, ObjectStatusName
 from sentry.hybridcloud.rpc.service import RpcException
 from sentry.integrations.base import IntegrationProvider
-from sentry.integrations.constants import SlackScope
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.services.integration import (
@@ -280,18 +279,21 @@ class IntegrationSerializer(Serializer):
                         "github_permissions.stale_snapshot",
                         extra={"integration_id": obj.id},
                     )
-            case "slack":
-                out_of_date = SlackScope.APP_MENTIONS_READ not in (obj.metadata.get("scopes") or [])
-                missing_features = []
-                if out_of_date:
-                    missing_features.append(
-                        {
-                            "key": "seer_mentions",
-                            "description": (
-                                "Mention @Sentry in Slack to ask any questions and investigate issues."
-                            ),
-                        }
-                    )
+            case "slack" | "slack_staging":
+                from sentry.integrations.slack.scopes import (
+                    SLACK_SCOPE_FEATURES,
+                    get_missing_required_slack_scopes,
+                )
+
+                missing_scopes = get_missing_required_slack_scopes(
+                    provider_key=provider.key, granted_scopes=obj.metadata.get("scopes")
+                )
+                out_of_date = bool(missing_scopes)
+                missing_features = [
+                    {"key": feature.key, "description": feature.description}
+                    for scope, feature in SLACK_SCOPE_FEATURES.items()
+                    if scope in missing_scopes
+                ]
 
         return {
             "id": str(obj.id),
@@ -348,19 +350,16 @@ class IntegrationConfigSerializer(IntegrationSerializer):
 
         # TicketRuleModal only needs the ticket-creation form for this request.
         if self.params.get("action") == "create":
-            return cast(
-                "IntegrationConfigSerializerResponse",
-                {
-                    **base,
-                    "configOrganization": [],
-                    # This method comes from IssueBasicIntegration within the integration's installation class
-                    "createIssueConfig": installation.get_create_issue_config(  # type: ignore[attr-defined]
-                        None,
-                        user,
-                        params=self.params,
-                    ),
-                },
-            )
+            return {
+                **base,
+                "configOrganization": [],
+                # This method comes from IssueBasicIntegration within the integration's installation class
+                "createIssueConfig": installation.get_create_issue_config(  # type: ignore[attr-defined]
+                    None,
+                    user,
+                    params=self.params,
+                ),
+            }
 
         return cast(
             "IntegrationConfigSerializerResponse",
@@ -439,7 +438,7 @@ class OrganizationIntegrationSerializer(Serializer):
         organization_integration_fields = {
             "externalId": integration.external_id,
             "organizationId": obj.organization_id,
-            "organizationIntegrationStatus": cast(ObjectStatusName, obj.get_status_display()),
+            "organizationIntegrationStatus": obj.get_status_display(),
             "gracePeriodEnd": obj.grace_period_end,
         }
         if self.params.get("action") == "create":

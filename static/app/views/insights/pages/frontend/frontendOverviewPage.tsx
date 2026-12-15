@@ -32,10 +32,8 @@ function FrontendOverviewPage({datePageFilterProps}: FrontendOverviewPageProps) 
   return <Am1FrontendOverviewPage datePageFilterProps={datePageFilterProps} />;
 }
 
-function FrontendOverviewPageWithProviders() {
-  const maxPickableDays = useMaxPickableDays({
-    dataCategories: [DataCategory.SPANS],
-  });
+export default function FrontendOverviewPageWithProviders() {
+  const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.SPANS]});
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
 
   return (
@@ -44,5 +42,3 @@ function FrontendOverviewPageWithProviders() {
     </DomainOverviewPageProviders>
   );
 }
-
-export default FrontendOverviewPageWithProviders;

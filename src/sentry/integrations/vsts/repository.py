@@ -1,20 +1,23 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, MutableMapping, Sequence
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from typing import TYPE_CHECKING, Any, TypeVar
 
+from sentry.integrations.source_code_management.repository_reconciliation import RepositoryConfig
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import Organization
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.plugins.providers import IntegrationRepositoryProvider
-from sentry.plugins.providers.integration_repository import RepositoryConfig
+from sentry.shared_integrations.exceptions import ApiError
 
 if TYPE_CHECKING:
     from sentry.integrations.vsts.integration import VstsIntegration as VstsIntegrationType  # NOQA
 
 MAX_COMMIT_DATA_REQUESTS = 90
+
+_T = TypeVar("_T")
 
 logger = logging.getLogger(__name__)
 
@@ -77,10 +80,26 @@ class VstsRepositoryProvider(IntegrationRepositoryProvider["VstsIntegrationType"
 
         return file_changes
 
+    @staticmethod
+    def _get_if_found(
+        repo: Repository, commit: Mapping[str, Any], fetch: Callable[[], _T]
+    ) -> _T | None:
+        try:
+            return fetch()
+        except ApiError as e:
+            if e.code != 404:
+                raise
+            logger.warning(
+                "vsts.zip_commit_data.commit_not_found",
+                extra={"repository_id": repo.id, "commit_id": commit["commitId"]},
+            )
+            return None
+
     def zip_commit_data(
         self, repo: Repository, commit_list: list[dict[str, Any]], organization_id: int
     ) -> list[dict[str, Any]]:
         assert repo.external_id is not None
+        external_id = repo.external_id
         installation = self.get_installation(repo.integration_id, organization_id)
         client = installation.get_client()
         n = 0
@@ -89,13 +108,23 @@ class VstsRepositoryProvider(IntegrationRepositoryProvider["VstsIntegrationType"
             # We need to make an additional API call to get the full commit message.
             # This is important because issue refs could be anywhere in the commit
             # message.
+            # Azure DevOps can list a commit in a range and then answer 404 when asked for
+            # its details. Keep the commit with what we have rather than losing the whole
+            # release's commits.
             if commit.get("commentTruncated", False):
-                full_commit = client.get_commit(repo.external_id, commit["commitId"])
-                commit["comment"] = full_commit["comment"]
+                full_commit = self._get_if_found(
+                    repo, commit, lambda: client.get_commit(external_id, commit["commitId"])
+                )
+                if full_commit is not None:
+                    commit["comment"] = full_commit["comment"]
 
-            commit["patch_set"] = self.transform_changes(
-                client.get_commit_filechanges(repo.external_id, commit["commitId"])
+            changes = self._get_if_found(
+                repo,
+                commit,
+                lambda: client.get_commit_filechanges(external_id, commit["commitId"]),
             )
+            if changes is not None:
+                commit["patch_set"] = self.transform_changes(changes)
             # We only fetch patch data for 90 commits.
             n += 1
             if n > MAX_COMMIT_DATA_REQUESTS:

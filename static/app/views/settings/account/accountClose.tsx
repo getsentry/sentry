@@ -6,7 +6,7 @@ import {Flex, Grid} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {fetchOrganizations} from 'sentry/actionCreators/organizations';
@@ -40,7 +40,9 @@ const HookedCustomConfirmAccountClose = OverrideOrDefault({
 function GoodbyeModalContent({Header, Body, Footer}: ModalRenderProps) {
   return (
     <div>
-      <Header>{t('Closing Account')}</Header>
+      <Header>
+        <Heading as="h4">{t('Closing Account')}</Heading>
+      </Header>
       <Body>
         <TextBlock>
           {t('Your account has been deactivated and scheduled for removal.')}
@@ -56,12 +58,9 @@ function GoodbyeModalContent({Header, Body, Footer}: ModalRenderProps) {
   );
 }
 
-type OwnedOrg = {
-  organization: Organization;
-  singleOwner: boolean;
-};
+type OwnedOrg = {organization: Organization; singleOwner: boolean};
 
-function AccountClose() {
+export default function AccountClose() {
   const {openModal} = useModal();
   const user = useUser();
 
@@ -125,9 +124,7 @@ function AccountClose() {
     },
     onSuccess: () => {
       requestAnimationFrame(() => {
-        openModal(GoodbyeModalContent, {
-          onClose: leaveRedirect,
-        });
+        openModal(GoodbyeModalContent, {onClose: leaveRedirect});
       });
       // Redirect after 10 seconds
       window.clearTimeout(leaveRedirectTimeout.current);
@@ -210,5 +207,3 @@ function AccountClose() {
     </div>
   );
 }
-
-export default AccountClose;

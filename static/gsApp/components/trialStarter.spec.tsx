@@ -6,7 +6,7 @@ import {TeamFixture} from 'sentry-fixture/team';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {act, render, screen} from 'sentry-test/reactTestingLibrary';
 
-import TrialStarter from 'getsentry/components/trialStarter';
+import {TrialStarter} from 'getsentry/components/trialStarter';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 
 type RendererProps = Parameters<ComponentProps<typeof TrialStarter>['children']>[0];
@@ -20,10 +20,7 @@ describe('TrialStarter', () => {
     const handleTrialStarted = jest.fn();
     // eslint-disable-next-line no-empty-pattern
     const renderer = jest.fn(({}: RendererProps) => <div>render text</div>);
-    MockApiClient.addMockResponse({
-      url: `/organizations/${org.slug}/`,
-      body: org,
-    });
+    MockApiClient.addMockResponse({url: `/organizations/${org.slug}/`, body: org});
     MockApiClient.addMockResponse({
       url: `/organizations/${org.slug}/projects/`,
       body: [ProjectFixture()],

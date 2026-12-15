@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {Navigate, useLocation} from 'react-router';
 import styled from '@emotion/styled';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -18,6 +19,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {ExploreCaseInsensitivityDefault} from 'sentry/views/explore/caseInsensitivityDefault';
 import {ExploreSavedQueryBreadcrumbs} from 'sentry/views/explore/components/exploreSavedQueryBreadcrumbs';
 import {LogsPageDataProvider} from 'sentry/views/explore/contexts/logs/logsPageData';
+import {LOGS_QUERY_KEY} from 'sentry/views/explore/contexts/logs/logsPageParams';
 import {useGetSavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useVisitQuery} from 'sentry/views/explore/hooks/useVisitQuery';
 import {
@@ -32,10 +34,28 @@ import {LogsQueryParamsProvider} from './logsQueryParamsProvider';
 import {LogsTabContent} from './logsTab';
 
 export default function LogsContent() {
+  const location = useLocation();
+  const search = new URLSearchParams(location.search);
+  const fallbackQuery = search.get('query');
+
+  // Embedded logs views can't do this: there, `query` belongs to the host page.
+  if (fallbackQuery !== null && !search.has(LOGS_QUERY_KEY)) {
+    search.delete('query');
+    search.set(LOGS_QUERY_KEY, fallbackQuery);
+    return (
+      <Navigate
+        replace
+        to={{pathname: location.pathname, search: `?${search}`, hash: location.hash}}
+      />
+    );
+  }
+
+  return <LogsPageContent />;
+}
+
+function LogsPageContent() {
   const organization = useOrganization();
-  const maxPickableDays = useMaxPickableDays({
-    dataCategories: [DataCategory.LOG_BYTE],
-  });
+  const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.LOG_BYTE]});
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
 
   const onboardingProject = useOnboardingProject({property: 'hasLogs'});
@@ -95,10 +115,7 @@ const LogsPageStack = styled(Stack)`
 
 const logsFeedbackOptions = {
   messagePlaceholder: t('How can we make logs work better for you?'),
-  tags: {
-    'feedback.source': 'logs-listing',
-    'feedback.owner': 'performance',
-  },
+  tags: {'feedback.source': 'logs-listing', 'feedback.owner': 'performance'},
 };
 
 function LogsHeader() {
@@ -135,7 +152,7 @@ function LogsHeader() {
             type: 'page-title',
             label: title || t('Logs'),
             labelTooltip: (
-              <DocumentationHint docsUrl="https://docs.sentry.io/product/explore/logs/">
+              <DocumentationHint docsUrl="https://docs.sentry.io/product/logs/">
                 {t(
                   'Detailed structured logs, linked to errors and traces, for debugging and investigation.'
                 )}

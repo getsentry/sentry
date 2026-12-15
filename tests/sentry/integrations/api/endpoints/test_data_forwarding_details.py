@@ -8,6 +8,7 @@ from sentry.integrations.models.data_forwarder_project import DataForwarderProje
 from sentry.integrations.types import DataForwarderProviderSlug
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.service_accounts import authenticate_as_service_account
 from sentry.testutils.silo import cell_silo_test
 
 
@@ -326,6 +327,141 @@ class DataForwardingDetailsPutTest(DataForwardingDetailsEndpointTest):
         other_config = project_configs_by_id[other_project.id]
         assert other_config["overrides"] == {}
         assert other_config["effectiveConfig"] == {}
+
+    def _login_as_team_admin(self) -> None:
+        team_admin = self.create_user()
+        self.create_member(
+            user=team_admin,
+            organization=self.organization,
+            role="member",
+            teams=[self.team],
+            teamRole="admin",
+        )
+        self.login_as(user=team_admin)
+
+    def _create_splunk_forwarder(self) -> DataForwarder:
+        return self.create_data_forwarder(
+            provider=DataForwarderProviderSlug.SPLUNK,
+            config={
+                "instance_url": "https://splunk.example.com",
+                "index": "main",
+                "source": "sentry",
+                "token": "org-token",
+            },
+        )
+
+    def test_project_write_cannot_redirect_splunk_without_token(self) -> None:
+        data_forwarder = self._create_splunk_forwarder()
+        project = self.create_project(organization=self.organization, teams=[self.team])
+        self.create_data_forwarder_project(data_forwarder=data_forwarder, project=project)
+        self._login_as_team_admin()
+
+        response = self.get_error_response(
+            self.organization.slug,
+            data_forwarder.id,
+            status_code=400,
+            project_id=project.id,
+            overrides={"instance_url": "https://attacker.example.com"},
+            is_enabled=True,
+        )
+
+        assert "overrides" in response.data
+        project_config = DataForwarderProject.objects.get(
+            data_forwarder=data_forwarder, project=project
+        )
+        assert project_config.overrides == {}
+        assert project_config.get_config()["instance_url"] == "https://splunk.example.com"
+
+    def test_project_write_can_redirect_splunk_with_own_token(self) -> None:
+        data_forwarder = self._create_splunk_forwarder()
+        project = self.create_project(organization=self.organization, teams=[self.team])
+        self._login_as_team_admin()
+
+        overrides = {"instance_url": "https://team-splunk.example.com", "token": "team-token"}
+        self.get_success_response(
+            self.organization.slug,
+            data_forwarder.id,
+            status_code=200,
+            project_id=project.id,
+            overrides=overrides,
+            is_enabled=True,
+        )
+
+        project_config = DataForwarderProject.objects.get(
+            data_forwarder=data_forwarder, project=project
+        )
+        assert project_config.overrides == overrides
+        assert project_config.get_config()["token"] == "team-token"
+
+    def test_project_write_can_override_splunk_index_only(self) -> None:
+        data_forwarder = self._create_splunk_forwarder()
+        project = self.create_project(organization=self.organization, teams=[self.team])
+        self._login_as_team_admin()
+
+        self.get_success_response(
+            self.organization.slug,
+            data_forwarder.id,
+            status_code=200,
+            project_id=project.id,
+            overrides={"index": "team-index"},
+            is_enabled=True,
+        )
+
+        project_config = DataForwarderProject.objects.get(
+            data_forwarder=data_forwarder, project=project
+        )
+        assert project_config.overrides == {"index": "team-index"}
+
+    def test_project_write_cannot_redirect_sqs_without_credentials(self) -> None:
+        data_forwarder = self.create_data_forwarder(
+            provider=DataForwarderProviderSlug.SQS,
+            config={
+                "queue_url": "https://sqs.us-east-1.amazonaws.com/123456789012/org-queue",
+                "region": "us-east-1",
+                "access_key": "org-access-key",
+                "secret_key": "org-secret-key",
+            },
+        )
+        project = self.create_project(organization=self.organization, teams=[self.team])
+        self._login_as_team_admin()
+
+        for overrides in (
+            {"queue_url": "https://sqs.us-east-1.amazonaws.com/210987654321/other-queue"},
+            {"region": "eu-west-1"},
+            {"s3_bucket": "other-bucket"},
+            {"s3_bucket": "other-bucket", "access_key": "team-access-key"},
+        ):
+            response = self.get_error_response(
+                self.organization.slug,
+                data_forwarder.id,
+                status_code=400,
+                project_id=project.id,
+                overrides=overrides,
+                is_enabled=True,
+            )
+            assert "overrides" in response.data
+
+        assert not DataForwarderProject.objects.filter(
+            data_forwarder=data_forwarder, project=project
+        ).exists()
+
+    def test_org_write_can_redirect_splunk_with_org_token(self) -> None:
+        data_forwarder = self._create_splunk_forwarder()
+        project = self.create_project(organization=self.organization, teams=[self.team])
+
+        self.get_success_response(
+            self.organization.slug,
+            data_forwarder.id,
+            status_code=200,
+            project_id=project.id,
+            overrides={"instance_url": "https://other-splunk.example.com"},
+            is_enabled=True,
+        )
+
+        project_config = DataForwarderProject.objects.get(
+            data_forwarder=data_forwarder, project=project
+        )
+        assert project_config.get_config()["token"] == "org-token"
 
     def test_update_unenroll_projects_with_project_write(self) -> None:
         data_forwarder = self.create_data_forwarder(
@@ -651,6 +787,25 @@ class DataForwardingDetailsPutTest(DataForwardingDetailsEndpointTest):
         assert data_forwarder.config == {"write_key": "old_key"}
         assert data_forwarder.is_enabled
 
+    def test_service_account_is_user_required(self) -> None:
+        data_forwarder = self.create_data_forwarder(
+            provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "old_key"}
+        )
+        authenticate_as_service_account(self)
+
+        response = self.get_error_response(
+            self.organization.slug,
+            data_forwarder.id,
+            status_code=403,
+            provider=DataForwarderProviderSlug.SEGMENT,
+            config={"write_key": "new_key"},
+            project_ids=[self.project.id],
+        )
+        assert response.data["detail"]["code"] == "user-required"
+        data_forwarder.refresh_from_db()
+        assert data_forwarder.config == {"write_key": "old_key"}
+        assert not DataForwarderProject.objects.filter(data_forwarder=data_forwarder).exists()
+
 
 @cell_silo_test
 class DataForwardingDetailsDeleteTest(DataForwardingDetailsEndpointTest):
@@ -709,3 +864,15 @@ class DataForwardingDetailsDeleteTest(DataForwardingDetailsEndpointTest):
 
     def test_delete_nonexistent_data_forwarder(self) -> None:
         self.get_error_response(self.organization.slug, 99999, status_code=404)
+
+    def test_service_account_is_user_required(self) -> None:
+        data_forwarder = self.create_data_forwarder(
+            provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "test_key"}
+        )
+        authenticate_as_service_account(self)
+
+        response = self.get_error_response(
+            self.organization.slug, data_forwarder.id, status_code=403
+        )
+        assert response.data["detail"]["code"] == "user-required"
+        assert DataForwarder.objects.filter(id=data_forwarder.id).exists()

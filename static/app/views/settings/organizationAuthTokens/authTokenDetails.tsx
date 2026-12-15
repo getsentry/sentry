@@ -28,10 +28,7 @@ import {orgAuthTokensOptions} from 'sentry/views/settings/organizationAuthTokens
 
 import {tokenPreview} from './tokenUtils';
 
-type FetchOrgAuthTokenParameters = {
-  orgSlug: string;
-  tokenId: string;
-};
+type FetchOrgAuthTokenParameters = {orgSlug: string; tokenId: string};
 type FetchOrgAuthTokenResponse = OrgAuthToken;
 
 const orgAuthTokenOptions = ({orgSlug, tokenId}: FetchOrgAuthTokenParameters) =>
@@ -40,9 +37,7 @@ const orgAuthTokenOptions = ({orgSlug, tokenId}: FetchOrgAuthTokenParameters) =>
     {path: {organizationIdOrSlug: orgSlug, tokenId}, staleTime: Infinity}
   );
 
-const schema = z.object({
-  name: z.string().min(1, t('Name is required')),
-});
+const schema = z.object({name: z.string().min(1, t('Name is required'))});
 
 function AuthTokenDetailsForm({token}: {token: OrgAuthToken}) {
   const organization = useOrganization();
@@ -158,7 +153,7 @@ function AuthTokenDetailsForm({token}: {token: OrgAuthToken}) {
   );
 }
 
-function OrganizationAuthTokensDetails() {
+export default function OrganizationAuthTokensDetails() {
   const organization = useOrganization();
   const {tokenId} = useParams<{tokenId: string}>();
 
@@ -182,9 +177,7 @@ function OrganizationAuthTokensDetails() {
       <TextBlock>
         {tct(
           'For more information on how to use the web API, see our [link:documentation].',
-          {
-            link: <ExternalLink href="https://docs.sentry.io/api/" />,
-          }
+          {link: <ExternalLink href="https://docs.sentry.io/api/" />}
         )}
       </TextBlock>
 
@@ -201,5 +194,3 @@ function OrganizationAuthTokensDetails() {
     </div>
   );
 }
-
-export default OrganizationAuthTokensDetails;

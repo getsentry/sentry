@@ -3,8 +3,8 @@ import {z} from 'zod';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -19,9 +19,7 @@ interface RenameIssueViewModalProps extends ModalRenderProps {
   view: GroupSearchView;
 }
 
-const schema = z.object({
-  name: z.string().min(1, t('Name is required')),
-});
+const schema = z.object({name: z.string().min(1, t('Name is required'))});
 
 export function RenameIssueViewModal({
   Header,
@@ -57,7 +55,7 @@ export function RenameIssueViewModal({
   return (
     <form.AppForm form={form}>
       <Header>
-        <h4>{t('Rename Issue View')}</h4>
+        <Heading as="h4">{t('Rename Issue View')}</Heading>
       </Header>
 
       <Body>
@@ -83,10 +81,8 @@ export function RenameIssueViewModal({
       </Body>
 
       <Footer>
-        <Flex gap="sm" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

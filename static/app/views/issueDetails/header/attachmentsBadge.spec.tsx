@@ -56,14 +56,29 @@ describe('AttachmentsBadge', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders 50+ when there is a next page', async () => {
+  it('renders the total count across all pages', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/issues/${group.id}/attachments/`,
       body: [EventAttachmentFixture()],
-      headers: {
-        // Assumes there is more than 50 attachments if there is a next page
-        Link: '<https://sentry.io>; rel="previous"; results="false"; cursor="0:0:1", <https://sentry.io>; rel="next"; results="true"; cursor="0:20:0"',
-      },
+      headers: {'X-Hits': '25'},
+    });
+
+    render(
+      <GroupDataContextProvider group={group} project={group.project}>
+        <AttachmentsBadge group={group} />
+      </GroupDataContextProvider>
+    );
+
+    expect(
+      await screen.findByRole('button', {name: "View this issue's attachments"})
+    ).toHaveTextContent('25 Attachments');
+  });
+
+  it('renders 100+ when there are more than 100 attachments', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/attachments/`,
+      body: [EventAttachmentFixture()],
+      headers: {'X-Hits': '101'},
     });
 
     render(
@@ -75,7 +90,7 @@ describe('AttachmentsBadge', () => {
     const button = await screen.findByRole('button', {
       name: "View this issue's attachments",
     });
-    expect(button).toBeInTheDocument();
+    expect(button).toHaveTextContent('100+ Attachments');
     expect(button).toHaveAttribute('href', expect.stringContaining('/attachments/'));
   });
 });

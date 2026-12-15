@@ -186,21 +186,22 @@ describe('AutofixChatProvider', () => {
         writable: true,
         value: {
           window: null,
-          requestWindow: jest.fn().mockResolvedValue({
-            document: document.implementation.createHTMLDocument('pip'),
-            close: jest.fn(),
-            focus: jest.fn(),
-            addEventListener: jest.fn(),
-            removeEventListener: jest.fn(),
-            closed: false,
-          }),
+          requestWindow: jest
+            .fn()
+            .mockResolvedValue({
+              document: document.implementation.createHTMLDocument('pip'),
+              close: jest.fn(),
+              focus: jest.fn(),
+              addEventListener: jest.fn(),
+              removeEventListener: jest.fn(),
+              closed: false,
+            }),
         },
       });
     });
 
     afterEach(() => {
-      // @ts-expect-error - cleaning up the PiP stub
-      delete window.documentPictureInPicture;
+      delete (window as {documentPictureInPicture?: unknown}).documentPictureInPicture;
     });
 
     it('disables entry points rather than dropping their message', async () => {

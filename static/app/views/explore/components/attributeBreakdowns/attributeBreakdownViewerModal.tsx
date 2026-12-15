@@ -4,6 +4,7 @@ import styled from '@emotion/styled';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {closeModal, type ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
@@ -106,11 +107,7 @@ function distributionToTableData(
         [t('Count')]: 'integer',
         [t('Percentage')]: 'percentage',
       },
-      units: {
-        [t('Value')]: null,
-        [t('Count')]: null,
-        [t('Percentage')]: null,
-      },
+      units: {[t('Value')]: null, [t('Count')]: null, [t('Percentage')]: null},
     },
   };
 }
@@ -230,11 +227,7 @@ function computeComparisonModeData(
 }
 
 // Extract population indicator component
-type PopulationIndicatorProps = {
-  color: string;
-  percentage: number;
-  tooltipTitle: string;
-};
+type PopulationIndicatorProps = {color: string; percentage: number; tooltipTitle: string};
 
 function PopulationIndicatorComponent({
   color,
@@ -250,6 +243,7 @@ function PopulationIndicatorComponent({
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function AttributeBreakdownViewerModal(props: Props) {
   const {Header, Body, mode, query, caseInsensitive} = props;
   const {selection} = usePageFilters();
@@ -309,7 +303,7 @@ export default function AttributeBreakdownViewerModal(props: Props) {
     <Fragment>
       <Header closeButton>
         <Flex align="center" gap="xl">
-          <h3>{computedData.attributeName}</h3>
+          <Heading as="h4">{computedData.attributeName}</Heading>
           {computedData.mode === 'single' ? (
             <PopulationIndicatorComponent
               color={primaryColor}
@@ -431,7 +425,7 @@ export default function AttributeBreakdownViewerModal(props: Props) {
 const PopulationIndicator = styled(Flex)<{color?: string}>`
   align-items: center;
   font-size: ${p => p.theme.font.size.sm};
-  font-weight: 500;
+  font-weight: ${p => p.theme.font.weight.sans.medium};
   color: ${p => p.color || p.theme.colors.gray500};
 
   &::before {

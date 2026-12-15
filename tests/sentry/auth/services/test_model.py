@@ -42,8 +42,7 @@ def test_authenticated_token_translates_deprecated_scopes() -> None:
         "org:read",
         "saved_query:read",
         "saved_query:write",
-        "user_preference:read",
-        "user_preference:write",
+        "telemetry:read",
     ]
     assert token.get_stored_scopes() == ["org:read"]
     assert token.has_scope("dashboard:read")
@@ -51,9 +50,9 @@ def test_authenticated_token_translates_deprecated_scopes() -> None:
 
 @override_options({"auth.deprecated-scope-translation.enabled": True})
 def test_authenticated_token_without_deprecated_scopes() -> None:
-    token = AuthenticatedToken(kind="api_token", scopes=["project:read"])
+    token = AuthenticatedToken(kind="api_token", scopes=["event:read"])
 
-    assert token.get_scopes() == ["project:read"]
+    assert token.get_scopes() == ["event:read"]
     assert not token.has_scope("dashboard:read")
 
 

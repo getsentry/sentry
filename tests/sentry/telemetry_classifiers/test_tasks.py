@@ -16,6 +16,7 @@ from sentry.telemetry_classifiers.tasks import (
 )
 from sentry.telemetry_classifiers.types import (
     Dataset,
+    TelemetryClassifierOutputType,
     TelemetryClassifierStatus,
     TelemetryInput,
 )
@@ -23,6 +24,7 @@ from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import cell_silo_test
+from sentry.utils import json
 
 NOW = datetime(2020, 1, 1, 12, 7, 31, tzinfo=UTC)
 LATER = datetime(2020, 1, 1, 12, 12, 31, tzinfo=UTC)
@@ -153,6 +155,21 @@ class SelectEntitiesTest(ClassifierTaskTestCase):
 
         self.dataset.select.assert_not_called()
 
+    @patch("sentry.telemetry_classifiers.tasks.metrics.incr")
+    def test_skips_killswitched_organizations(self, mock_incr: MagicMock) -> None:
+        classifier = self.create_telemetry_classifier(project=self.project)
+
+        with override_options(
+            {"telemetry-classifiers.killswitch-organization-ids": [self.organization.id]}
+        ):
+            select_entities(classifier.id)
+
+        self.dataset.select.assert_not_called()
+        mock_incr.assert_any_call(
+            "telemetry_classifiers.select",
+            tags={"dataset": Dataset.CONVERSATION, "outcome": "org_killswitched"},
+        )
+
     def test_skips_invalid_filters(self) -> None:
         classifier = self.create_telemetry_classifier(project=self.project)
         self.dataset.select.side_effect = InvalidSearchQuery("invalid")
@@ -177,7 +194,17 @@ class ClassifyEntityTest(ClassifierTaskTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.source = TelemetryInput(
-            events=[{"role": "user", "content": "This is broken"}],
+            events=[
+                {
+                    "gen_ai.input.messages": json.dumps(
+                        [
+                            {"role": "user", "content": "This is broken"},
+                            {"role": "tool", "content": "No results"},
+                        ]
+                    ),
+                    "gen_ai.output.messages": None,
+                },
+            ],
             truncated=False,
             trace_id="a" * 32,
             timestamp=datetime(2020, 1, 1, 12, 0, tzinfo=UTC),
@@ -196,6 +223,7 @@ class ClassifyEntityTest(ClassifierTaskTestCase):
         self.dataset.load.assert_called_once_with(self.project, "conversation")
         self.classify.assert_called_once_with(
             resolve_prebuilt_definition("conversation_user_frustration", Dataset.CONVERSATION),
+            # The classifier's processor turns spans into messages and drops the tool message.
             ({"role": "user", "content": "This is broken"},),
             self.organization,
         )
@@ -214,9 +242,38 @@ class ClassifyEntityTest(ClassifierTaskTestCase):
 
         self.dataset.load.assert_not_called()
 
+    @patch("sentry.telemetry_classifiers.tasks.metrics.incr")
+    def test_skips_killswitched_organizations(self, mock_incr: MagicMock) -> None:
+        classifier = self.create_prebuilt_classifier()
+
+        with override_options(
+            {"telemetry-classifiers.killswitch-organization-ids": [self.organization.id]}
+        ):
+            classify_entity(classifier_id=classifier.id, entity_id="conversation")
+
+        self.dataset.load.assert_not_called()
+        self.classify.assert_not_called()
+        mock_incr.assert_any_call(
+            "telemetry_classifiers.classify",
+            tags={"dataset": Dataset.CONVERSATION, "outcome": "org_killswitched"},
+        )
+
     def test_skips_classifiers_that_cant_run(self) -> None:
         # Custom classifiers can't run yet.
-        classifier = self.create_telemetry_classifier(project=self.project)
+        classifier = self.create_telemetry_classifier(
+            project=self.project,
+            prebuilt_classifier_key=None,
+            natural_language_prompt="Is the user frustrated?",
+            compiled_prompt={
+                "runner": "seer_decision",
+                "version": 1,
+                "question": {
+                    "type": "predicate",
+                    "instructions": "Return yes when the user is frustrated.",
+                },
+            },
+            output_type=TelemetryClassifierOutputType.BINARY,
+        )
 
         classify_entity(classifier_id=classifier.id, entity_id="conversation")
 

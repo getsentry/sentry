@@ -3,14 +3,13 @@ import styled from '@emotion/styled';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconOpen} from '@sentry/icons/open';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 
 import {Badge, FeatureBadge} from '@sentry/scraps/badge';
 import {LinkButton} from '@sentry/scraps/button';
 import {Container, Stack} from '@sentry/scraps/layout';
 import {LinkTabs} from '@sentry/scraps/tabs';
 
-import {IdBadge} from 'sentry/components/idBadge';
+import {ProjectsBadge} from 'sentry/components/core/badge/projectsBadge';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {URL_PARAM} from 'sentry/components/pageFilters/constants';
 import {extractSelectionParameters} from 'sentry/components/pageFilters/parse';
@@ -19,6 +18,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Release, ReleaseMeta, ReleaseProject} from 'sentry/types/release';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
+import {pick} from 'sentry/utils/object/pick';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {isMobileRelease} from 'sentry/views/explore/releases/utils';
@@ -29,9 +29,7 @@ import {useReleaseMenuItems} from './useReleaseMenuItems';
 
 const releaseFeedbackOptions = {
   messagePlaceholder: t('How can we improve the Releases experience?'),
-  tags: {
-    'feedback.source': 'release-detail',
-  },
+  tags: {'feedback.source': 'release-detail'},
 };
 
 type Props = {
@@ -57,7 +55,7 @@ export function ReleaseHeader({
 
   const menuItems = useReleaseMenuItems({
     organization,
-    projectSlug: project.slug,
+    project,
     refetchData,
     release,
     releaseMeta,
@@ -174,7 +172,9 @@ export function ReleaseHeader({
           type: 'page-title',
           label: formatVersion(version),
           leadingGraphic: (
-            <IdBadge project={project} disableLink avatarSize={16} hideName />
+            <ProjectsBadge
+              projectPlatforms={project.platform ? [project.platform] : ['default']}
+            />
           ),
           pagination: {
             previous: {
@@ -237,7 +237,11 @@ export function ReleaseHeader({
       <TopBar.Slot name="feedback" feedbackOptions={releaseFeedbackOptions} />
       <Stack column="1 / -1">
         {tabsRootProps => (
-          <LinkTabs value={getActiveTabTo()} {...tabsRootProps}>
+          <LinkTabs
+            aria-label={t('Release details')}
+            value={getActiveTabTo()}
+            {...tabsRootProps}
+          >
             {({TabList}) => (
               <TabList>
                 {tabs.map(tab => (

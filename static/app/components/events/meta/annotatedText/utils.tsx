@@ -9,7 +9,7 @@ import type {DetailedProject} from 'sentry/types/project';
 import {convertRelayPiiConfig} from 'sentry/views/settings/components/dataScrubbing/convertRelayPiiConfig';
 import {getRuleDescription} from 'sentry/views/settings/components/dataScrubbing/utils';
 
-const REMARKS = {
+const REMARKS: Record<string, string> = {
   a: 'Annotated',
   x: 'Removed',
   s: 'Replaced',
@@ -18,7 +18,7 @@ const REMARKS = {
   e: 'Encrypted',
 };
 
-const NON_DATA_SCRUBBING_RULES = {
+const NON_DATA_SCRUBBING_RULES: Record<string, string> = {
   '!limit': 'size limits',
   '!raw': 'raw payload',
   '!config': 'SDK configuration',
@@ -39,14 +39,11 @@ export function getTooltipText({
   organization?: Organization;
   project?: DetailedProject;
 }) {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   const method = REMARKS[remark];
 
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   if (NON_DATA_SCRUBBING_RULES[rule_id]) {
     return tct('[method] because of [ruleDescription]', {
       method,
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       ruleDescription: NON_DATA_SCRUBBING_RULES[rule_id],
     });
   }
@@ -61,15 +58,13 @@ export function getTooltipText({
         <Wrapper>
           {tct(
             "[method] because of a data scrubbing rule in your organization's settings.",
-            {
-              method,
-            }
+            {method}
           )}
         </Wrapper>
       );
     }
 
-    const rules = convertRelayPiiConfig(organization?.relayPiiConfig);
+    const rules = convertRelayPiiConfig(organization.relayPiiConfig);
     const rule = rules.find(({id}) => String(id) === ruleId);
 
     if (rule && hideRuleDescription) {
@@ -104,7 +99,7 @@ export function getTooltipText({
                   <Link
                     to={`/settings/${organization.slug}/security-and-privacy/advanced-data-scrubbing/${ruleId}/`}
                   >
-                    {rule ? getRuleDescription(rule) : ruleId}
+                    {getRuleDescription(rule)}
                   </Link>
                 ),
                 orgSettingsLink: (
@@ -140,7 +135,7 @@ export function getTooltipText({
     );
   }
 
-  const rules = convertRelayPiiConfig(project?.relayPiiConfig);
+  const rules = convertRelayPiiConfig(project.relayPiiConfig);
   const rule = rules.find(({id}) => String(id) === ruleId);
 
   if (rule && hideRuleDescription) {
@@ -179,12 +174,12 @@ export function getTooltipText({
                 <Link
                   to={`/settings/${organization.slug}/projects/${project.slug}/security-and-privacy/advanced-data-scrubbing/${ruleId}/`}
                 >
-                  {rule ? getRuleDescription(rule) : ruleId}
+                  {getRuleDescription(rule)}
                 </Link>
               ),
               projectSlug: (
                 <Link
-                  to={`/settings/${organization.slug}/projects/${project?.slug}/security-and-privacy/`}
+                  to={`/settings/${organization.slug}/projects/${project.slug}/security-and-privacy/`}
                 >
                   {project.slug}
                 </Link>
@@ -197,7 +192,7 @@ export function getTooltipText({
               method,
               projectSlug: (
                 <Link
-                  to={`/settings/${organization.slug}/projects/${project?.slug}/security-and-privacy/`}
+                  to={`/settings/${organization.slug}/projects/${project.slug}/security-and-privacy/`}
                 >
                   {project.slug}
                 </Link>

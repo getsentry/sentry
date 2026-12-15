@@ -7,23 +7,19 @@ import {FormField} from 'sentry/components/forms/formField';
 import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useOrganization} from 'sentry/utils/useOrganization';
-
 import {
   providerDetails,
   type IntegrationChannel,
   type IssueAlertNotificationProps,
-} from './messagingIntegrationTypes';
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {useOrganization} from 'sentry/utils/useOrganization';
+
 import {useMessagingChannel} from './useMessagingChannel';
 
 /**
  * Shared data + handlers for the messaging-integration alert rule. Owns the
  * provider/integration option lists and change handlers; delegates channel
  * loading, validation, and option shaping to `useMessagingChannel`.
- *
- * The classic inline layout (`MessagingIntegrationAlertRule`) and the SCM
- * stacked layout (`ScmMessagingIntegrationAlertRule`) both call this hook so
- * their controls build channels through one code path and can never drift.
  */
 export function useMessagingIntegrationAlertRule(
   {
@@ -75,10 +71,7 @@ export function useMessagingIntegrationAlertRule(
   const integrationOptions = useMemo(
     () =>
       provider && providersToIntegrations[provider]
-        ? providersToIntegrations[provider]?.map(i => ({
-            value: i,
-            label: i.name,
-          }))
+        ? providersToIntegrations[provider]?.map(i => ({value: i, label: i.name}))
         : [],
     [providersToIntegrations, provider]
   );
@@ -176,8 +169,11 @@ export function ChannelSelect({
       isLoading={isLoading}
       disabled={disabled}
       value={value?.value ?? null}
-      onChange={onChange}
+      onChange={option =>
+        onChange(optionsWithSelectedValue?.find(channel => channel === option) ?? null)
+      }
       onCreateOption={onCreateOption}
+      blurInputOnSelect={false}
       clearable
       creatable
       formatCreateLabel={(inputValue: string) => inputValue}
@@ -185,88 +181,6 @@ export function ChannelSelect({
     />
   );
 }
-
-export function MessagingIntegrationAlertRule(props: IssueAlertNotificationProps) {
-  const {
-    provider,
-    integration,
-    channel,
-    providerOptions,
-    integrationOptions,
-    channelOptions,
-    isChannelLoading,
-    channelError,
-    providerDisabled,
-    integrationDisabled,
-    onProviderChange,
-    onIntegrationChange,
-    onChannelChange,
-    onCreateChannel,
-  } = useMessagingIntegrationAlertRule(props, 'legacy');
-
-  if (!provider) {
-    return null;
-  }
-
-  return (
-    <Rule>
-      {providerDetails[provider as keyof typeof providerDetails]?.makeSentence({
-        providerName: (
-          <InlineSelectControl
-            aria-label={t('provider')}
-            disabled={providerDisabled}
-            value={provider}
-            options={providerOptions}
-            onChange={onProviderChange}
-          />
-        ),
-        integrationName: (
-          <InlineSelectControl
-            aria-label={t('integration')}
-            disabled={integrationDisabled}
-            value={integration ?? null}
-            options={integrationOptions}
-            onChange={onIntegrationChange}
-          />
-        ),
-        target: (
-          <ChannelField name="channel" error={channelError} inline={false}>
-            {() => (
-              <InlineChannelSelect
-                provider={provider}
-                options={channelOptions}
-                value={channel}
-                isLoading={isChannelLoading}
-                disabled={!integration}
-                onChange={onChannelChange}
-                onCreateOption={onCreateChannel}
-              />
-            )}
-          </ChannelField>
-        ),
-      })}
-    </Rule>
-  );
-}
-
-const Rule = styled('div')`
-  padding: ${p => p.theme.space.md};
-  background-color: ${p => p.theme.tokens.background.secondary};
-  border-radius: ${p => p.theme.radius.md};
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: ${p => p.theme.space.md};
-`;
-
-const InlineSelectControl = styled(Select)`
-  width: 180px;
-` as typeof Select;
-
-// Preserves the classic inline channel-select width.
-const InlineChannelSelect = styled(ChannelSelect)`
-  min-width: 220px;
-`;
 
 /** @public Consumed by the SCM layout in a downstream PR. */
 export const ChannelField = styled(FormField)`

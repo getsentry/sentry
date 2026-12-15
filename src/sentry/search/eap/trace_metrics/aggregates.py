@@ -1,7 +1,11 @@
 from dataclasses import dataclass, field
 from typing import Callable
 
-from sentry_protos.snuba.v1.trace_item_attribute_pb2 import AttributeKey, Function
+from sentry_protos.snuba.v1.trace_item_attribute_pb2 import (
+    AttributeKey,
+    ExtrapolationMode,
+    Function,
+)
 
 from sentry.search.eap import constants
 from sentry.search.eap.aggregate_utils import apply_combinators, count_processor, if_query_validator
@@ -33,6 +37,7 @@ TRACE_METRIC_DEFAULT_ARGUMENTS = [
                 "counter",
                 "gauge",
                 "distribution",
+                "histogram",
             ]
         ),
         default_arg="",
@@ -65,6 +70,7 @@ TRACE_METRICS_AGGREGATE_DEFINITIONS: dict[str, AggregateDefinition] = {
                     "string",
                     "number",
                     "integer",
+                    "percentage",
                 },
             ),
             *TRACE_METRIC_DEFAULT_ARGUMENTS,
@@ -135,6 +141,19 @@ TRACE_METRICS_AGGREGATE_DEFINITIONS: dict[str, AggregateDefinition] = {
     "min": PercentileDefinition(
         internal_function=Function.FUNCTION_MIN,
     ),
+    "last": TraceMetricAggregateDefinition(
+        internal_function=Function.FUNCTION_LAST,
+        default_search_type="number",
+        arguments=[
+            NumericArgumentDefinition(),
+            *TRACE_METRIC_DEFAULT_ARGUMENTS,
+        ],
+        ranked_by=AttributeKey(name="sentry.timestamp", type=AttributeKey.Type.TYPE_DOUBLE),
+        # Snuba can't extrapolate ordered aggregates
+        extrapolation_mode_override=ExtrapolationMode.EXTRAPOLATION_MODE_NONE,
+        # Snuba rejects a default value on ordered aggregates, and equations always set one
+        valid_arithmetic=False,
+    ),
 }
 
 
@@ -149,6 +168,9 @@ def if_combinator(definition: AggregateDefinition) -> AggregateDefinition:
         internal_type=definition.internal_type,
         processor=definition.processor,
         private=definition.private,
+        ranked_by=definition.ranked_by
+        if isinstance(definition, TraceMetricAggregateDefinition)
+        else None,
         arguments=[
             ValueArgumentDefinition(argument_types={"query"}, validator=if_query_validator),
             *definition.arguments,

@@ -1,32 +1,29 @@
 import {Fragment, useEffect, useState} from 'react';
+import {createPath, useLocation} from 'react-router';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
-import {recreateRoute} from 'sentry/utils/recreateRoute';
+import {generateMatchedPath, useMatchedRoute} from 'sentry/router/useMatchedRoute';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useParams} from 'sentry/utils/useParams';
-import {useRoutes} from 'sentry/utils/useRoutes';
 
 interface Props extends ModalRenderProps {
   slug: string;
 }
 
-function RedirectToProjectModal({slug, Header, Body}: Props) {
-  const routes = useRoutes();
-  const params = useParams();
-  const location = useLocation();
+export function RedirectToProjectModal({slug, Header, Body}: Props) {
+  const {pattern, params} = useMatchedRoute();
+  const {search, hash} = useLocation();
 
   const [timer, setTimer] = useState(5);
 
-  const newPath = recreateRoute('', {
-    routes,
-    location,
-    params: {...params, projectId: slug},
+  const newPath = createPath({
+    pathname: generateMatchedPath(pattern, {...params, projectId: slug}),
+    search,
+    hash,
   });
 
   useEffect(() => {
@@ -43,7 +40,9 @@ function RedirectToProjectModal({slug, Header, Body}: Props) {
 
   return (
     <Fragment>
-      <Header>{t('Redirecting to New Project...')}</Header>
+      <Header>
+        <Heading as="h4">{t('Redirecting to New Project...')}</Heading>
+      </Header>
 
       <Body>
         <Stack gap="lg">
@@ -52,10 +51,7 @@ function RedirectToProjectModal({slug, Header, Body}: Props) {
             <Text variant="muted">
               {tct(
                 'You will be redirected to the new project [project] in [timer] seconds...',
-                {
-                  project: <strong>{slug}</strong>,
-                  timer,
-                }
+                {project: <strong>{slug}</strong>, timer}
               )}
             </Text>
           </Stack>
@@ -69,5 +65,3 @@ function RedirectToProjectModal({slug, Header, Body}: Props) {
     </Fragment>
   );
 }
-
-export {RedirectToProjectModal};

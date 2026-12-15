@@ -38,9 +38,7 @@ export default function TempestSettings() {
     setupInstructions: parseAsBoolean,
   });
   const {dismiss: dismissPS5Warning, isDismissed: isPS5WarningDismissed} =
-    useDismissAlert({
-      key: PS5_WARNING_DISMISS_KEY,
-    });
+    useDismissAlert({key: PS5_WARNING_DISMISS_KEY});
 
   const tab = tabParam ?? 'devkit-crashes';
 
@@ -106,7 +104,7 @@ export default function TempestSettings() {
       )}
 
       <Flex align="center" justify="between" style={{marginBottom: '1rem'}}>
-        <Tabs value={tab} onChange={handleTabChange}>
+        <Tabs aria-label={t('Tempest settings')} value={tab} onChange={handleTabChange}>
           {({TabList}) => (
             <TabList>
               {TABS.map(key => (

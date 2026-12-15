@@ -1,6 +1,5 @@
 import {useMemo} from 'react';
 import {keepPreviousData, queryOptions, useQueries} from '@tanstack/react-query';
-import cloneDeep from 'lodash/cloneDeep';
 
 import type {
   EventsStats,
@@ -150,11 +149,7 @@ export function useTransactionsSeriesQuery(
 
     if (!allHaveData || isFetching) {
       const loading = isFetching || !errorMessage;
-      return {
-        loading,
-        errorMessage,
-        rawData: EMPTY_ARRAY,
-      };
+      return {loading, errorMessage, rawData: EMPTY_ARRAY};
     }
 
     const timeseriesResults: WidgetTimeSeries[] = [];
@@ -180,12 +175,7 @@ export function useTransactionsSeriesQuery(
       timeseriesResults.push(...transformedResult);
     });
 
-    return {
-      loading: false,
-      errorMessage: undefined,
-      timeseriesResults,
-      rawData,
-    };
+    return {loading: false, errorMessage: undefined, timeseriesResults, rawData};
   })();
 
   return transformedData;
@@ -222,7 +212,7 @@ export function useTransactionsTableQuery(
   const {results: queryResults, data: rawData} = useQueries({
     queries: filteredWidget.queries.map(query => {
       // Clone the query to avoid mutating the original
-      const modifiedQuery = cloneDeep(query);
+      const modifiedQuery = structuredClone(query);
 
       // To generate the target url for TRACE ID links we always include a timestamp,
       // to speed up the trace endpoint. Adding timestamp for the non-aggregate case and
@@ -301,11 +291,7 @@ export function useTransactionsTableQuery(
 
     if (!allHaveData || isFetching) {
       const loading = isFetching || !errorMessage;
-      return {
-        loading,
-        errorMessage,
-        rawData: EMPTY_ARRAY,
-      };
+      return {loading, errorMessage, rawData: EMPTY_ARRAY};
     }
 
     const tableResults: TableDataWithTitle[] = [];

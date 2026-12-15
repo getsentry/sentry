@@ -1,22 +1,21 @@
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 
-import {withSubscription} from 'getsentry/components/withSubscription';
-import type {Subscription} from 'getsentry/types';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {displayPlanName} from 'getsentry/utils/billing';
 
-type Props = {
-  children: React.ReactNode;
-  subscription: Subscription;
-};
+type Props = {children: React.ReactNode};
 
-function DisabledMemberTooltip({subscription, children}: Props) {
+export function DisabledMemberTooltip({children}: Props) {
+  const subscription = useSubscription();
+
   // only disabling members for plans with exactly 1 member
-  const title = tct('Only 1 member allowed with [planName] Plan', {
-    planName: displayPlanName(subscription.planDetails),
-  });
+  const title = subscription
+    ? tct('Only 1 member allowed with [planName] Plan', {
+        planName: displayPlanName(subscription.planDetails),
+      })
+    : t('Only 1 member allowed with your current plan');
 
   return <Tooltip title={title}>{children}</Tooltip>;
 }
-export default withSubscription(DisabledMemberTooltip);

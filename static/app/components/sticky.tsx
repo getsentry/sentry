@@ -37,21 +37,17 @@ function TaggedSticky({
     relativeTo === 'topBar' ? Number.parseInt(pageContentTop, 10) || 0 : 0;
   const stickyTopOffset = baseTopOffset + topOffset;
 
-  const isStuck = useIsStuck(elementRef, {
-    offset: stickyTopOffset,
-  });
+  const isStuck = useIsStuck(elementRef, {offset: stickyTopOffset});
 
   const stuckProps = isStuck ? {'data-stuck': ''} : {};
 
   return <div ref={mergedRef} {...stuckProps} {...props} />;
 }
 
-const Sticky = styled(TaggedSticky)`
+export const Sticky = styled(TaggedSticky)`
   position: sticky;
   top: ${p =>
     p.relativeTo === 'scrollContainer'
       ? `${p.topOffset ?? 0}px`
       : `calc(var(${TOP_BAR_HEIGHT_CSS_VAR}, 0px) + ${p.topOffset ?? 0}px)`};
 `;
-
-export {Sticky};

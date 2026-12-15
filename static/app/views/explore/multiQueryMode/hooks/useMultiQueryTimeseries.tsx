@@ -1,6 +1,7 @@
 import {useCallback, useMemo} from 'react';
 
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
@@ -56,9 +57,7 @@ export function useMultiQueryTimeseries({
   return useProgressiveQuery<typeof useMultiQueryTimeseriesImpl>({
     queryHookImplementation: useMultiQueryTimeseriesImpl, // oxlint-disable-line react/hooks -- useProgressiveQuery takes the query hook as a value and calls it per accuracy tier.
     queryHookArgs: {enabled, index, queryExtras},
-    queryOptions: {
-      canTriggerHighAccuracy,
-    },
+    queryOptions: {canTriggerHighAccuracy},
   });
 }
 
@@ -108,8 +107,9 @@ function useMultiQueryTimeseriesImpl({
     };
   }, [query, yAxes, fields, orderby, interval, mode, enabled, queryExtras]);
 
+  const skipCache = useShouldSkipTimeseriesCache(DiscoverDatasets.SPANS);
   const timeseriesResult = useSortedTimeSeries(
-    options,
+    {...options, skipCache},
     'api.explore.spans-timeseries',
     DiscoverDatasets.SPANS
   );

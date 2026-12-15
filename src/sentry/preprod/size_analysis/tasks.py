@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Any, cast
+from typing import Any
 
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from sentry.preprod.models import PreprodArtifact, PreprodArtifactSizeMetrics
@@ -180,12 +181,27 @@ def _compare_with_commit_neighbours(
     comparisons.extend(comparisons_as_base)
     follow_up_artifact_ids.update(compared_head_artifact_ids)
 
+    commit_comparison = artifact.commit_comparison
+    if commit_comparison:
+        size_metrics = PreprodArtifactSizeMetrics.objects.filter(preprod_artifact_id=OuterRef("id"))
+        incomplete_size_metrics = size_metrics.exclude(
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED
+        )
+        analyzed_heads = artifact.get_head_artifacts_for_commit().filter(
+            Exists(size_metrics),
+            ~Exists(incomplete_size_metrics),
+            project_id=project_id,
+            build_configuration_id=artifact.build_configuration_id,
+            commit_comparison__head_repo_name=commit_comparison.head_repo_name,
+        )
+        follow_up_artifact_ids.update(analyzed_heads.values_list("id", flat=True))
+
     run_size_analysis_comparisons(org_id, comparisons, follow_up_artifact_ids)
 
 
 def _record_compare_duration(artifact: PreprodArtifact, triggered_at: str) -> None:
     try:
-        artifact_type = PreprodArtifact.ArtifactType(cast(int, artifact.artifact_type))
+        artifact_type = PreprodArtifact.ArtifactType(artifact.artifact_type)
         artifact_type_name = artifact_type.name.lower()
     except (ValueError, AttributeError, TypeError):
         artifact_type_name = "unknown"

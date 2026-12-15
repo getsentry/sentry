@@ -19,8 +19,9 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {t, tct} from 'sentry/locale';
+import {t, tct, tn} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {DemoTourElement, DemoTourStep} from 'sentry/utils/demoMode/demoTours';
 import type {EventView} from 'sentry/utils/discover/eventView';
@@ -36,7 +37,6 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {ReplayTrace} from 'sentry/views/explore/replays/detail/trace/useReplayTraces';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 import type {TraceQueryResult} from './traceApi/useTrace';
 import type {TraceMetaQueryResults} from './traceApi/useTraceMeta';
@@ -48,6 +48,7 @@ import type {BaseNode} from './traceModels/traceTreeNode/baseNode';
 import {
   searchInTraceTreeText,
   searchInTraceTreeTokens,
+  type TraceSearchResults,
 } from './traceSearch/traceSearchEvaluator';
 import {TraceSearchInput} from './traceSearch/traceSearchInput';
 import {parseTraceSearch} from './traceSearch/traceTokenConverter';
@@ -58,6 +59,7 @@ import {
 } from './traceState/traceStateProvider';
 import {Trace} from './trace';
 import {traceAnalytics} from './traceAnalytics';
+import {TraceExpandCollapseAllButtons} from './traceExpandCollapseAllButtons';
 import {TraceOpenInExploreButton} from './traceOpenInExploreButton';
 import {
   TracePinnedAttributeContext,
@@ -66,7 +68,7 @@ import {
 import {TracePreferencesDropdown} from './tracePreferencesDropdown';
 import {TraceResetZoomButton} from './traceResetZoomButton';
 import type {TraceReducer} from './traceState';
-import {TraceWaterfallState} from './traceWaterfallState';
+import {LARGE_TRACE_SPANS_COUNT, TraceWaterfallState} from './traceWaterfallState';
 import {traceGridCssVariables} from './traceWaterfallStyles';
 import {useDividerResizeSync} from './useDividerResizeSync';
 import {useTraceOnLoad} from './useTraceOnLoad';
@@ -108,8 +110,12 @@ export interface TraceWaterfallProps {
    * and pass `scrollToNode` to focus a span instead of relying on `?node=`.
    */
   disableUrlSync?: boolean;
-  // If set to true, the entire waterfall will not render if it is empty.
-  hideIfNoData?: boolean;
+  /**
+   * Whether the row that `scrollToNode` targets takes keyboard focus on load. Defaults to true.
+   * Embeds that share the page with other content set it to false, so loading the waterfall
+   * does not pull focus away from whatever the user is doing.
+   */
+  focusTargetOnLoad?: boolean;
   replayTraces?: ReplayTrace[];
   /**
    * Node to focus on load. Overrides the URL-derived target; must be referentially stable.
@@ -129,6 +135,7 @@ const zoomQueryParsers = {
 
 export function TraceWaterfall(props: TraceWaterfallProps) {
   const disableUrlSync = props.disableUrlSync ?? false;
+  const focusTargetOnLoad = props.focusTargetOnLoad ?? true;
   const api = useApi();
   const routerLocation = useLocation();
   const navigate = useNavigate();
@@ -142,6 +149,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const traceState = useTraceState();
 
   const traceStateRef = useRef(traceState);
+  // oxlint-disable-next-line react/refs
   traceStateRef.current = traceState;
 
   const {viewManager, traceScheduler, traceView} = useTraceWaterfallModels();
@@ -154,6 +162,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const [forceRender, rerender] = useReducer(x => (x + 1) % Number.MAX_SAFE_INTEGER, 0);
 
   const projectsRef = useRef(projects);
+  // oxlint-disable-next-line react/refs
   projectsRef.current = projects;
 
   const scrollQueueRef = useTraceScrollToPath({
@@ -192,15 +201,12 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     });
 
     return () => cleanup();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [props.tree, props.replayTraces]);
 
   // Initialize the tabs reducer when the tree initializes
   useLayoutEffect(() => {
-    return traceDispatch({
-      type: 'set roving count',
-      items: props.tree.list.length - 1,
-    });
+    return traceDispatch({type: 'set roving count', items: props.tree.list.length - 1});
   }, [props.tree.list.length, traceDispatch]);
 
   // Initialize the tabs reducer when the tree initializes
@@ -218,23 +224,26 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
       },
     });
     // We only want to update the tabs when the tree changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [props.tree]);
 
   const searchingRaf = useRef<{id: number | null} | null>(null);
+  const cancelTraceSearch = useCallback(() => {
+    if (searchingRaf.current?.id) {
+      window.cancelAnimationFrame(searchingRaf.current.id);
+      searchingRaf.current = null;
+    }
+  }, []);
+
   const onTraceSearch = useCallback(
     (
       query: string,
       activeNode: BaseNode | null,
       behavior: 'track result' | 'persist'
     ) => {
-      if (searchingRaf.current?.id) {
-        window.cancelAnimationFrame(searchingRaf.current.id);
-        searchingRaf.current = null;
-      }
+      cancelTraceSearch();
 
-      // @ts-expect-error TS(7031): Binding element 'matches' implicitly has an 'any' ... Remove this comment to see the full error message
-      function done([matches, lookup, activeNodeSearchResult]) {
+      function done([matches, lookup, activeNodeSearchResult]: TraceSearchResults) {
         // If the previous node is still in the results set, we want to keep it
         if (activeNodeSearchResult) {
           traceDispatch({
@@ -264,7 +273,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
 
         const resultIndex: number | undefined = matches?.[0]?.index;
         const resultIteratorIndex: number | undefined = matches?.[0] ? 0 : undefined;
-        const node: BaseNode | null = matches?.[0]?.value;
+        const node: BaseNode | null = matches?.[0]?.value ?? null;
 
         traceDispatch({
           type: 'set results',
@@ -290,7 +299,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
         searchingRaf.current = searchInTraceTreeText(props.tree, query, activeNode, done);
       }
     },
-    [traceDispatch, props.tree]
+    [traceDispatch, props.tree, cancelTraceSearch]
   );
 
   // We need to heavily debounce query string updates because the rest of the app is so slow
@@ -342,13 +351,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
           }
           const {eventId: _eventId, ...query} = qs.parse(location.search);
           navigate(
-            {
-              pathname: location.pathname,
-              query: {
-                ...query,
-                node: nextNodePath,
-              },
-            },
+            {pathname: location.pathname, query: {...query, node: nextNodePath}},
             {replace: true}
           );
           queryStringAnimationTimeoutRef.current = null;
@@ -375,12 +378,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const onRowClick = useCallback(
     (node: BaseNode, event: React.MouseEvent<HTMLElement>, index: number) => {
       if (!node.canShowDetails) {
-        traceDispatch({
-          type: 'set roving index',
-          action_source: 'click',
-          index,
-          node,
-        });
+        traceDispatch({type: 'set roving index', action_source: 'click', index, node});
         return;
       }
 
@@ -408,12 +406,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
         traceDispatch({type: 'clear search iterator index'});
       }
 
-      traceDispatch({
-        type: 'set roving index',
-        action_source: 'click',
-        index,
-        node,
-      });
+      traceDispatch({type: 'set roving index', action_source: 'click', index, node});
     },
     [setRowAsFocused, traceDispatch, organization, projects]
   );
@@ -529,15 +522,14 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
       viewManager.scrollToRow(index, 'center');
       viewManager.row_measurer.on('row measure end', onTargetRowMeasure);
       previouslyScrolledToNodeRef.current = node;
+      if (!focusTargetOnLoad) {
+        // Marking the row as already focused skips the focus call in its ref callback.
+        previouslyFocusedNodeRef.current = node;
+      }
 
       traceDispatch({type: 'minimize drawer', payload: false});
       setRowAsFocused(node, null, traceStateRef.current.search.resultsLookup, index);
-      traceDispatch({
-        type: 'set roving index',
-        node,
-        index,
-        action_source: 'load',
-      });
+      traceDispatch({type: 'set roving index', node, index, action_source: 'load'});
     });
   }, [
     disableUrlSync,
@@ -548,6 +540,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     traceScheduler,
     scrollQueueRef,
     props.tree,
+    focusTargetOnLoad,
   ]);
 
   // Setup the middleware for the trace reducer
@@ -611,6 +604,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     };
   }, [
     props.tree,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     onTraceSearch,
     traceStateEmitter,
     traceDispatch,
@@ -620,21 +614,15 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
 
   const [traceGridRef, setTraceGridRef] = useState<HTMLElement | null>(null);
 
-  useTraceTimelineChangeSync({
-    tree: props.tree,
-    traceScheduler,
-  });
+  useTraceTimelineChangeSync({tree: props.tree, traceScheduler});
 
-  useTraceSpaceListeners({
-    view: traceView,
-    viewManager,
-    traceScheduler,
-  });
+  useTraceSpaceListeners({view: traceView, viewManager, traceScheduler});
 
   useDividerResizeSync(traceScheduler);
 
   const onLoadScrollStatus = useTraceOnLoad({
     onTraceLoad,
+    // oxlint-disable-next-line react/refs
     pathToNodeOrEventId: scrollQueueRef.current,
     tree: props.tree,
   });
@@ -714,9 +702,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const traceQueryStateSync = useMemo(() => {
     return {search: traceState.search.query};
   }, [traceState.search.query]);
-  useTraceQueryParamStateSync(traceQueryStateSync, {
-    disabled: disableUrlSync,
-  });
+  useTraceQueryParamStateSync(traceQueryStateSync, {disabled: disableUrlSync});
 
   const onAutogroupChange = useCallback(() => {
     const value = !traceState.preferences.autogroup.parent;
@@ -750,10 +736,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
 
     traceAnalytics.trackAutogroupingPreferenceChange(props.organization, value);
     props.tree.rebuild();
-    traceDispatch({
-      type: 'set autogrouping',
-      payload: value,
-    });
+    traceDispatch({type: 'set autogrouping', payload: value});
   }, [traceDispatch, traceState.preferences.autogroup, props.tree, props.organization]);
 
   const onMissingInstrumentationChange = useCallback(() => {
@@ -766,9 +749,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
         missingInstrumentationCount > 0
           ? tct(
               'Missing instrumentation enabled, found [count] missing instrumentation spans',
-              {
-                count: missingInstrumentationCount,
-              }
+              {count: missingInstrumentationCount}
             )
           : t('Missing instrumentation enabled')
       );
@@ -778,9 +759,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
         removeCount > 0
           ? tct(
               'Missing instrumentation disabled, removed [count] missing instrumentation spans',
-              {
-                count: removeCount,
-              }
+              {count: removeCount}
             )
           : t('Missing instrumentation disabled')
       );
@@ -788,16 +767,37 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
 
     traceAnalytics.trackMissingInstrumentationPreferenceChange(props.organization, value);
     props.tree.rebuild();
-    traceDispatch({
-      type: 'set missing instrumentation',
-      payload: value,
-    });
+    traceDispatch({type: 'set missing instrumentation', payload: value});
   }, [
     traceDispatch,
     traceState.preferences.missing_instrumentation,
     props.tree,
     props.organization,
   ]);
+
+  const onClockDriftCorrectionChange = useCallback(() => {
+    const value = !traceState.preferences.clock_drift_correction;
+    const count = props.tree.setClockDriftCorrection(value, {
+      organization: props.organization,
+      preferences: traceState.preferences,
+    });
+
+    toast.success(
+      value
+        ? count > 0
+          ? tn(
+              'Clock drift correction enabled, adjusted %s span',
+              'Clock drift correction enabled, adjusted %s spans',
+              count
+            )
+          : t('Clock drift correction enabled')
+        : t('Clock drift correction disabled')
+    );
+
+    traceAnalytics.trackClockDriftCorrectionPreferenceChange(props.organization, value);
+    props.tree.rebuild();
+    traceDispatch({type: 'set clock drift correction', payload: value});
+  }, [traceDispatch, traceState.preferences, props.tree, props.organization]);
 
   const onCompressedTimelineChange = useCallback(() => {
     const value = !traceState.preferences.compressed_timeline;
@@ -806,15 +806,54 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
       value ? t('Compressed timeline enabled') : t('Compressed timeline disabled')
     );
     traceAnalytics.trackCompressedTimelinePreferenceChange(props.organization, value);
-    traceDispatch({
-      type: 'set compressed timeline',
-      payload: value,
-    });
+    traceDispatch({type: 'set compressed timeline', payload: value});
   }, [traceDispatch, traceState.preferences.compressed_timeline, props.organization]);
 
-  if (props.tree.type === 'empty' && props.hideIfNoData) {
-    return null;
-  }
+  const onExpandAll = useCallback(() => {
+    const changed = TraceTree.ExpandAll(props.tree);
+    traceAnalytics.trackExpandCollapseAll(props.organization, 'expand', changed);
+    if (!changed) {
+      return;
+    }
+    // Search results store list indices, which every expanded row shifts.
+    const {query, node} = traceStateRef.current.search;
+    if (query) {
+      onTraceSearch(query, node, 'persist');
+    }
+    rerender();
+  }, [props.tree, props.organization, onTraceSearch]);
+
+  const onCollapseAll = useCallback(() => {
+    const changed = TraceTree.CollapseAll(props.tree);
+    traceAnalytics.trackExpandCollapseAll(props.organization, 'collapse', changed);
+    if (!changed) {
+      return;
+    }
+    // Searching expands the rows of every match, which would undo the collapse,
+    // so clear the search instead of leaving results that point at hidden rows.
+    // A search still running from an earlier frame would expand them too.
+    cancelTraceSearch();
+    if (traceStateRef.current.search.query) {
+      traceDispatch({type: 'clear query'});
+    }
+    // Only the trace roots remain, so a deep scroll position would show no rows.
+    viewManager.scrollToRow(0, 'top');
+    viewManager.animateScrollColumnTo(0, 0);
+    // A focused row that is now hidden would leave arrow keys moving from a row
+    // that isn't on screen. This resets only the roving index, so the drawer
+    // keeps showing the selected span.
+    const rovingNode = traceStateRef.current.rovingTabIndex.node;
+    const firstRow = props.tree.list[0];
+    if (rovingNode && firstRow && !props.tree.list.includes(rovingNode)) {
+      traceDispatch({
+        type: 'initialize roving reducer',
+        index: 0,
+        node: firstRow,
+        items: props.tree.list.length - 1,
+      });
+    }
+    rerender();
+  }, [props.tree, props.organization, traceDispatch, viewManager, cancelTraceSearch]);
 
   let waterfallTraceId: string | undefined = props.traceSlug;
   if (props.source === 'replay') {
@@ -849,6 +888,20 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
             viewManager={viewManager}
             organization={props.organization}
           />
+          {props.source === 'performance' &&
+            props.tree.type === 'trace' &&
+            onLoadScrollStatus === 'success' && (
+              <TraceExpandCollapseAllButtons
+                disabled={
+                  Math.max(
+                    props.meta.data?.spansCount ?? 0,
+                    props.tree.eap_spans_count
+                  ) >= LARGE_TRACE_SPANS_COUNT
+                }
+                onExpandAll={onExpandAll}
+                onCollapseAll={onCollapseAll}
+              />
+            )}
           <TracePreferencesDropdown
             fallbackPlacements={
               props.source === 'seer_embed' ? SEER_EMBED_MENU_FALLBACKS : undefined
@@ -859,8 +912,11 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
               traceState.preferences.autogroup.sibling
             }
             compressedTimeline={traceState.preferences.compressed_timeline}
+            clockDriftCorrection={traceState.preferences.clock_drift_correction}
+            clockDriftCorrectionCount={props.tree.clock_drift_correction_count}
             missingInstrumentation={traceState.preferences.missing_instrumentation}
             onAutogroupChange={onAutogroupChange}
+            onClockDriftCorrectionChange={onClockDriftCorrectionChange}
             onCompressedTimelineChange={onCompressedTimelineChange}
             onMissingInstrumentationChange={onMissingInstrumentationChange}
           />
@@ -898,9 +954,16 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
           {props.tree.type === 'loading' || onLoadScrollStatus === 'pending' ? (
             <TraceWaterfallState.Loading trace={props.trace} />
           ) : props.tree.type === 'error' ? (
-            <TraceWaterfallState.Error trace={props.trace} />
+            <TraceWaterfallState.Error
+              trace={props.trace}
+              spansCount={
+                props.source === 'replay' ? undefined : props.meta.data?.spansCount
+              }
+            />
           ) : props.tree.type === 'empty' ? (
-            <TraceWaterfallState.Empty />
+            <TraceWaterfallState.Empty
+              showCrossEventHelp={props.source === 'performance'}
+            />
           ) : null}
 
           <TraceDrawer

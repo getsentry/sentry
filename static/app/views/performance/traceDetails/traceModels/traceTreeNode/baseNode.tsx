@@ -3,8 +3,8 @@ import type {Theme} from '@emotion/react';
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
 import type {Level, Measurement} from 'sentry/types/event';
 import type {Organization} from 'sentry/types/organization';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import {getAttributeValue} from 'sentry/utils/fields/getAttributeValue';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 import type {TraceMetaQueryResults} from 'sentry/views/performance/traceDetails/traceApi/useTraceMeta';
 import {isEAPSpanNode} from 'sentry/views/performance/traceDetails/traceGuards';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
@@ -78,6 +78,18 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
    * the second value is the duration in milliseconds.
    */
   space: [number, number] = [0, 0];
+
+  /**
+   * How far `space` was moved to correct for clock drift between a client and a server, in
+   * milliseconds. Raw timestamps (e.g. of issues) need this added to line up with `space`.
+   */
+  clockDriftOffsetMs = 0;
+
+  /**
+   * Whether the node is the root of a server subtree that was moved into the client span that made
+   * the request. Its children moved along with it, but are not roots themselves.
+   */
+  isClockDriftCorrectionRoot = false;
 
   /**
    * The children of the node.
@@ -265,16 +277,9 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
   }
 
   get visibleChildren(): BaseNode[] {
-    const queue: BaseNode[] = [];
+    const queue = this.directVisibleChildren.toReversed();
     const visibleChildren: BaseNode[] = [];
-    const visited = new Set<BaseNode>();
-    visited.add(this);
-
-    if (this.directVisibleChildren.length > 0) {
-      for (let i = this.directVisibleChildren.length - 1; i >= 0; i--) {
-        queue.push(this.directVisibleChildren[i]!);
-      }
-    }
+    const visited = new Set<BaseNode>([this]);
 
     while (queue.length > 0) {
       const node = queue.pop()!;
@@ -287,17 +292,22 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
 
       visibleChildren.push(node);
 
-      // iterate in reverse to ensure nodes are processed in order
-      if (node.directVisibleChildren.length > 0) {
-        for (let i = node.directVisibleChildren.length - 1; i >= 0; i--) {
-          queue.push(node.directVisibleChildren[i]!);
-        }
+      // A collapsed transaction computes this list by walking its subtree.
+      // Read it once and push in reverse to preserve display order.
+      const children = node.directVisibleChildren;
+      for (let i = children.length - 1; i >= 0; i--) {
+        queue.push(children[i]!);
       }
     }
 
     return visibleChildren;
   }
 
+  /**
+   * Called repeatedly in hot loops for tree traversal and row depth/connector lookups.
+   * Overrides should keep reads cheap: cache expensive computations and clear those
+   * caches in invalidateVisibleState().
+   */
   get directVisibleChildren(): BaseNode[] {
     if (!this.expanded) {
       return [];
@@ -412,10 +422,25 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
     return this.id === id || hasMatchingErrors || hasMatchingOccurrences;
   }
 
-  invalidate() {
+  /**
+   * Discards visible-tree caches stored on this node only. Does not update tree.list
+   * or invalidate other nodes whose visible state depends on this node.
+   */
+  invalidateVisibleState() {
     this.connectors = undefined;
     this.depth = undefined;
     this.visibleParent = undefined;
+  }
+
+  /**
+   * Discards visible-tree caches on this node and all descendants, including nodes
+   * hidden by collapsed transactions or autogroups. Does not update tree.list.
+   * Choose a subtree that contains all affected parent and sibling relationships;
+   * ancestors and siblings outside it are not invalidated.
+   */
+  invalidateSubtreeVisibleState() {
+    this.invalidateVisibleState();
+    this.forEachChild(child => child.invalidateVisibleState());
   }
 
   getNextTraversalNodes(): BaseNode[] {
@@ -527,6 +552,18 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
     );
   }
 
+  /**
+   * Sets the expanded state without updating `tree.list`, for bulk changes
+   * followed by one `tree.rebuild()`. Returns whether the state changed.
+   */
+  setExpanded(expanding: boolean): boolean {
+    if (expanding === this.expanded) {
+      return false;
+    }
+    this.expanded = expanding;
+    return true;
+  }
+
   expand(expanding: boolean, tree: TraceTree): boolean {
     const index = tree.list.indexOf(this);
 
@@ -546,8 +583,7 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
       this.expanded = expanding;
     }
 
-    this.invalidate();
-    this.forEachChild(child => child.invalidate());
+    this.invalidateSubtreeVisibleState();
     return true;
   }
 
@@ -587,10 +623,7 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
 
   abstract get drawerTabsTitle(): string;
 
-  abstract get traceHeaderTitle(): {
-    title: string;
-    subtitle?: string;
-  };
+  abstract get traceHeaderTitle(): {title: string; subtitle?: string};
 
   abstract analyticsName(): string;
 

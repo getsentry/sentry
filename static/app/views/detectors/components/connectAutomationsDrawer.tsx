@@ -1,8 +1,8 @@
 import {Fragment, useCallback, useState} from 'react';
-import styled from '@emotion/styled';
 import {useQueryClient} from '@tanstack/react-query';
 
 import {DrawerHeader} from '@sentry/scraps/drawer';
+import {Stack} from '@sentry/scraps/layout';
 
 import {DetailSection} from 'sentry/components/workflowEngine/ui/detailSection';
 import {t} from 'sentry/locale';
@@ -84,9 +84,7 @@ export function ConnectAutomationsDrawer({
   const toggleConnected = ({automation}: {automation: Automation}) => {
     const oldAutomationsData =
       queryClient.getQueryData(
-        automationsApiOptions(organization, {
-          ids: localWorkflowIds,
-        }).queryKey
+        automationsApiOptions(organization, {ids: localWorkflowIds}).queryKey
       )?.json ?? [];
 
     const newAutomations = (
@@ -108,7 +106,7 @@ export function ConnectAutomationsDrawer({
   return (
     <Fragment>
       <DrawerHeader hideBar />
-      <DrawerContent>
+      <Stack gap="xl" padding="xl 2xl">
         <ConnectedAutomations
           automationIds={localWorkflowIds}
           toggleConnected={toggleConnected}
@@ -117,14 +115,7 @@ export function ConnectAutomationsDrawer({
           automationIds={localWorkflowIds}
           toggleConnected={toggleConnected}
         />
-      </DrawerContent>
+      </Stack>
     </Fragment>
   );
 }
-
-const DrawerContent = styled('div')`
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space.xl};
-  padding: ${p => p.theme.space.xl} ${p => p.theme.space['2xl']};
-`;

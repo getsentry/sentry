@@ -109,6 +109,46 @@ describe('ThinkingBlock', () => {
     expect(screen.getByText('inner content')).not.toBeVisible();
   });
 
+  it('applies defaultExpanded only on mount for a completed block', () => {
+    const time = new Date();
+    const props = {title: 'Done', startTime: time, endTime: time, children: 'Details'};
+    const {rerender} = render(<ThinkingBlock {...props} defaultExpanded />);
+
+    const toggle = screen.getByRole('button', {name: /See thinking and tool calls/});
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    rerender(<ThinkingBlock {...props} defaultExpanded={false} />);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('starts closed while active with defaultExpanded={false}, and stays as the viewer left it', async () => {
+    jest.useRealTimers();
+    const start = new Date();
+
+    const {rerender} = render(
+      <ThinkingBlock title="Thinking" startTime={start} defaultExpanded={false}>
+        <div>inner content</div>
+      </ThinkingBlock>
+    );
+
+    expect(screen.getByText('inner content')).not.toBeVisible();
+    await userEvent.click(screen.getByText('Thinking'));
+    expect(screen.getByText('inner content')).toBeVisible();
+
+    rerender(
+      <ThinkingBlock
+        title="Thinking"
+        startTime={start}
+        endTime={new Date()}
+        defaultExpanded={false}
+      >
+        <div>inner content</div>
+      </ThinkingBlock>
+    );
+
+    expect(screen.getByText('inner content')).toBeVisible();
+  });
+
   it('can be manually toggled after collapsing', async () => {
     jest.useRealTimers();
     const start = new Date();

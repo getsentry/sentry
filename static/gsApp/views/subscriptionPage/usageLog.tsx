@@ -2,7 +2,6 @@ import {Fragment} from 'react';
 import {useTheme} from '@emotion/react';
 import {IconCircleFill} from '@sentry/icons/circleFill';
 import {useQuery} from '@tanstack/react-query';
-import upperFirst from 'lodash/upperFirst';
 import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -23,6 +22,7 @@ import type {AuditLog} from 'sentry/types/organization';
 import type {User} from 'sentry/types/user';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps} from 'sentry/utils/pagination';
+import {upperFirst} from 'sentry/utils/string/upperFirst';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useMemoWithPrevious} from 'sentry/utils/useMemoWithPrevious';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -126,10 +126,7 @@ export default function UsageLog() {
   };
 
   const eventNameOptions =
-    eventNames?.map(type => ({
-      label: formatEntryTitle(type),
-      value: type,
-    })) ?? [];
+    eventNames?.map(type => ({label: formatEntryTitle(type), value: type})) ?? [];
   const selectedEventName = selectedEvent || undefined;
 
   const usageLogContent = (

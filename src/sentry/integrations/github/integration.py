@@ -8,6 +8,7 @@ from enum import StrEnum
 from typing import Any, NotRequired, TypedDict
 from urllib.parse import parse_qsl
 
+from django.conf import settings
 from django.db.models import Count
 from django.http.request import HttpRequest
 from django.urls import reverse
@@ -15,7 +16,7 @@ from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 from rest_framework.serializers import CharField
 
-from sentry import features, options
+from sentry import features
 from sentry.api.serializers.rest_framework.base import CamelSnakeSerializer
 from sentry.constants import ObjectStatus
 from sentry.http import safe_urlopen, safe_urlread
@@ -44,6 +45,10 @@ from sentry.integrations.source_code_management.commit_context import (
     CommitContextIntegration,
     PRCommentWorkflow,
 )
+from sentry.integrations.source_code_management.repo_sync_status import (
+    RepoSyncTrigger,
+    record_sync_requested,
+)
 from sentry.integrations.source_code_management.repo_trees import RepoTreesIntegration
 from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
@@ -71,6 +76,7 @@ from sentry.shared_integrations.exceptions import (
     ApiInvalidRequestError,
     ApiPaginationTruncated,
     IntegrationError,
+    ProxiedApiAuthorizationError,
 )
 from sentry.snuba.referrer import Referrer
 from sentry.utils import metrics
@@ -182,6 +188,18 @@ class GithubInstallationInfo(TypedDict):
     count: NotRequired[int]
 
 
+def token_mint_status(exc: Exception) -> int | None:
+    """
+    The status GitHub answered a failed installation token mint with. In a cell, the mint runs
+    in the integration proxy, which passes the status along with the error.
+    """
+    if isinstance(exc, ProxiedApiAuthorizationError):
+        return exc.provider_status
+    if isinstance(exc, ApiError) and exc.url and exc.url.endswith("/access_tokens"):
+        return exc.code
+    return None
+
+
 def build_repository_query(metadata: Mapping[str, Any], name: str, query: str) -> bytes:
     """
     Builds a query for the GitHub Search API. Always includes both forks and original repositories.
@@ -239,12 +257,7 @@ class GitHubIntegration(
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
         # The app was uninstalled on GitHub's side, so the installation token
         # can't be minted anymore.
-        if (
-            isinstance(exc, ApiError)
-            and exc.code == 404
-            and exc.url
-            and exc.url.endswith("/access_tokens")
-        ):
+        if token_mint_status(exc) == 404:
             return "installation_not_found"
         if isinstance(exc, ApiForbiddenError):
             if self.is_rate_limited_error(exc):
@@ -761,6 +774,7 @@ class GitHubIntegrationProvider(IntegrationProvider):
                 }
             )
 
+        record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
         link_all_repos.apply_async(
             kwargs={
                 "integration_key": self.key,
@@ -841,8 +855,8 @@ class GitHubInstallationError(StrEnum):
 
 
 def get_install_app_url() -> str:
-    name = options.get("github-app.name")
-    return f"https://github.com/apps/{slugify(name)}"
+    name = settings.SENTRY_GITHUB_APP_NAME
+    return f"https://github.com/apps/{slugify(name)}/installations/new"
 
 
 def record_event(event: IntegrationPipelineViewType) -> IntegrationPipelineViewEvent:

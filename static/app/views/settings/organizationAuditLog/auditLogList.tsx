@@ -8,11 +8,10 @@ import {Link} from '@sentry/scraps/link';
 import type {CursorHandler} from '@sentry/scraps/pagination';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Select} from '@sentry/scraps/select';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ActivityAvatar} from 'sentry/components/activity/item/avatar';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {
   TimeRangeSelector,
   TimeRangeSelectTrigger,
@@ -35,11 +34,7 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 import {retentionPrioritiesLabels} from 'sentry/views/settings/projectPerformance';
 import {projectDetectorSettingsId} from 'sentry/views/settings/projectPerformance/detectors/detectorFieldGroups';
 
-const avatarStyle = {
-  width: 36,
-  height: 36,
-  marginRight: 8,
-};
+const avatarStyle = {width: 36, height: 36, marginRight: 8};
 
 const AUDIT_LOG_COLUMNS: TableColumnConfig[] = [
   {key: 'member', width: 'auto'},
@@ -98,21 +93,12 @@ const getEventOptions = (eventTypes: string[] | null) =>
       // to filter.
       // See https://github.com/getsentry/sentry/issues/46997
       if (type.startsWith('rule.')) {
-        return {
-          label: type.replace('rule.', 'issue-alert.'),
-          value: type,
-        };
+        return {label: type.replace('rule.', 'issue-alert.'), value: type};
       }
       if (type.startsWith('alertrule.')) {
-        return {
-          label: type.replace('alertrule.', 'metric-alert.'),
-          value: type,
-        };
+        return {label: type.replace('alertrule.', 'metric-alert.'), value: type};
       }
-      return {
-        label: type,
-        value: type,
-      };
+      return {label: type, value: type};
     })
     .sort((a, b) => a.label.localeCompare(b.label));
 
@@ -209,8 +195,10 @@ function AuditNote({
                 {entry.data.slug}
               </Link>
             ),
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            biasLabel: retentionPrioritiesLabels[entry.data.name],
+            biasLabel:
+              retentionPrioritiesLabels[
+                entry.data.name as keyof typeof retentionPrioritiesLabels
+              ],
           }
         )}
       </Note>
@@ -228,8 +216,10 @@ function AuditNote({
                 {entry.data.slug}
               </Link>
             ),
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            biasLabel: retentionPrioritiesLabels[entry.data.name],
+            biasLabel:
+              retentionPrioritiesLabels[
+                entry.data.name as keyof typeof retentionPrioritiesLabels
+              ],
           }
         )}
       </Note>
@@ -260,7 +250,7 @@ type Props = {
   isLoading: boolean;
   onCursor: CursorHandler;
   onDateSelect: (data: ChangeData) => void;
-  onEventSelect: (value: string) => void;
+  onEventSelect: (value: string | null) => void;
   pageLinks: string | null;
   statsPeriod: string | null;
   end?: DateString;
@@ -328,10 +318,7 @@ export function AuditLogList({
         end={end}
         relative={statsPeriod || allTime}
         onChange={onDateSelect}
-        relativeOptions={{
-          allTime,
-          ...arbitraryRelativePeriods,
-        }}
+        relativeOptions={{allTime, ...arbitraryRelativePeriods}}
         utc={utc}
         maxPickableDays={getDaysSinceDate(organization.dateCreated)}
         trigger={triggerProps => (
@@ -347,8 +334,8 @@ export function AuditLogList({
         value={eventType ?? null}
         placeholder={t('Select Action: ')}
         options={getEventOptions(eventTypes) ?? []}
-        onChange={(options: any) => {
-          onEventSelect(options?.value);
+        onChange={(option: {value: string} | null) => {
+          onEventSelect(option?.value ?? null);
         }}
       />
     </Grid>
@@ -357,20 +344,20 @@ export function AuditLogList({
   return (
     <div>
       <SettingsPageHeader title={t('Audit Log')} action={headerActions} />
-      <SimpleTable
+      <Table
         columns={AUDIT_LOG_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Member')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Action')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('IP')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Time')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Member')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Action')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('IP')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Time')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        {isLoading && <SimpleTable.Loading />}
+        {isLoading && <Table.Loading />}
         {!isLoading && !hasEntries && entries?.length === 0 && (
-          <SimpleTable.Empty>{t('No audit entries available')}</SimpleTable.Empty>
+          <Table.Empty>{t('No audit entries available')}</Table.Empty>
         )}
         {!isLoading &&
           (entries ?? []).map(entry => {
@@ -378,7 +365,7 @@ export function AuditLogList({
               return null;
             }
             return (
-              <SimpleTable.Row key={entry.id}>
+              <Table.Row key={entry.id}>
                 <UserInfo>
                   <div>{getAvatarDisplay(entry.actor)}</div>
                   <Stack justify="center">
@@ -386,10 +373,10 @@ export function AuditLogList({
                     <AuditNote entry={entry} orgSlug={organization.slug} />
                   </Stack>
                 </UserInfo>
-                <SimpleTable.RowCell>
+                <Table.RowCell>
                   <MonoDetail>{getTypeDisplay(entry.event)}</MonoDetail>
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   {entry.ipAddress && (
                     <IpAddressOverflow>
                       <Tooltip
@@ -400,15 +387,15 @@ export function AuditLogList({
                       </Tooltip>
                     </IpAddressOverflow>
                   )}
-                </SimpleTable.RowCell>
+                </Table.RowCell>
                 <TimestampInfo>
                   <DateTime date={entry.dateCreated} mode="date" />
                   <DateTime showTimezone date={entry.dateCreated} mode="time" />
                 </TimestampInfo>
-              </SimpleTable.Row>
+              </Table.Row>
             );
           })}
-      </SimpleTable>
+      </Table>
       {pageLinks && <Pagination {...getPaginationProps(pageLinks)} onCursor={onCursor} />}
     </div>
   );
@@ -426,10 +413,10 @@ const EventSelector = styled(Select)`
   width: 250px;
 ` as typeof Select;
 
-const UserInfo = styled(SimpleTable.RowCell)`
+const UserInfo = styled(Table.RowCell)`
   display: flex;
   align-items: center;
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   font-size: ${p => p.theme.font.size.sm};
   min-width: 250px;
 `;
@@ -454,7 +441,7 @@ const MonoDetail = styled('code')`
   white-space: no-wrap;
 `;
 
-const TimestampInfo = styled(SimpleTable.RowCell)`
+const TimestampInfo = styled(Table.RowCell)`
   display: grid;
   grid-template-rows: auto auto;
   gap: ${p => p.theme.space.md};

@@ -5,10 +5,10 @@ import {useMutation} from '@tanstack/react-query';
 import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {Input} from '@sentry/scraps/input';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
@@ -42,12 +42,7 @@ export function DatadogPatConnectModal({
         method: isReauth ? 'PUT' : 'POST',
         url: getApiUrl(
           '/organizations/$organizationIdOrSlug/monitoring-providers/$providerKey/',
-          {
-            path: {
-              organizationIdOrSlug: orgSlug,
-              providerKey: 'datadog_pat',
-            },
-          }
+          {path: {organizationIdOrSlug: orgSlug, providerKey: 'datadog_pat'}}
         ),
         data: isReauth ? {access_token: accessToken} : {access_token: accessToken, site},
       }),
@@ -74,11 +69,11 @@ export function DatadogPatConnectModal({
   return (
     <form onSubmit={handleSubmit}>
       <Header>
-        <h4>
+        <Heading as="h4">
           {isReauth
             ? t('Reconnect Datadog (Personal Access Token)')
             : t('Connect Datadog (Personal Access Token)')}
-        </h4>
+        </Heading>
       </Header>
       <Body>
         <Stack gap="md">
@@ -115,17 +110,15 @@ export function DatadogPatConnectModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="sm" align="center" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button
-            type="submit"
-            variant="primary"
-            busy={connectMutation.isPending}
-            disabled={!accessToken.trim()}
-          >
-            {t('Connect')}
-          </Button>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button
+          type="submit"
+          variant="primary"
+          busy={connectMutation.isPending}
+          disabled={!accessToken.trim()}
+        >
+          {t('Connect')}
+        </Button>
       </Footer>
     </form>
   );

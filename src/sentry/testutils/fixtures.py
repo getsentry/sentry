@@ -19,6 +19,7 @@ from sentry.grouping.grouptype import ErrorGroupType
 from sentry.incidents.models.alert_rule import AlertRule
 from sentry.integrations.models.gcp_service_account import GcpServiceAccount
 from sentry.integrations.models.integration import Integration
+from sentry.integrations.models.jira_connect_client_key import JiraConnectClientKey
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.services.integration import RpcIntegration
 from sentry.integrations.types import IntegrationProviderSlug
@@ -59,7 +60,7 @@ from sentry.preprod.models import (
     PreprodSnapshotMetrics,
 )
 from sentry.replays.models import ReplayDeletionJobModel
-from sentry.service_accounts.models import ServiceAccount
+from sentry.service_accounts.models import ServiceAccount, ServiceAccountToken
 from sentry.services.eventstore.models import Event
 from sentry.silo.base import SiloMode
 from sentry.telemetry_classifiers.models import TelemetryClassifier
@@ -118,7 +119,10 @@ if TYPE_CHECKING:
         InvestigationOrchestrationCommand,
         InvestigationOrchestrationEvent,
         InvestigationOrchestrationRun,
+        WorkflowNodeRun,
+        WorkflowRun,
     )
+    from sentry.issues.models.issuemergeoperation import IssueMergeOperation, IssueUnmergeOperation
     from sentry.models.apiapplication import ApiApplication
     from sentry.models.apidevicecode import ApiDeviceCode
     from sentry.models.apikey import ApiKey
@@ -164,6 +168,7 @@ if TYPE_CHECKING:
         NotebookFavoriteUser,
         NotebookProject,
         NotebookSeen,
+        NotebookWorkflowRun,
     )
     from sentry.notifications.models.inboxitem import InboxItem
     from sentry.notifications.models.inboxitemevent import InboxItemEvent
@@ -171,6 +176,7 @@ if TYPE_CHECKING:
     from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
     from sentry.notifications.models.notificationsettingprovider import NotificationSettingProvider
     from sentry.preprod.models import InstallablePreprodArtifact
+    from sentry.security.models.exposedtokenpartnerfinding import ExposedTokenPartnerFinding
     from sentry.seer.models.agent_write_grant import SeerAgentWriteGrant
     from sentry.seer.models.autofix_issue_data import SeerAutofixIssueData
     from sentry.seer.models.project_repository import SeerProjectRepository
@@ -348,6 +354,20 @@ class Fixtures:
     ) -> InvestigationOrchestrationRun:
         return Factories.create_investigation_orchestration_run(*args, **kwargs)
 
+    def create_legacy_investigation(
+        self, *args: Any, **kwargs: Any
+    ) -> tuple[Notebook, InvestigationOrchestrationRun]:
+        return Factories.create_legacy_investigation(*args, **kwargs)
+
+    def create_workflow_run(self, *args: Any, **kwargs: Any) -> WorkflowRun:
+        return Factories.create_workflow_run(*args, **kwargs)
+
+    def create_workflow_node_run(self, *args: Any, **kwargs: Any) -> WorkflowNodeRun:
+        return Factories.create_workflow_node_run(*args, **kwargs)
+
+    def create_notebook_workflow_run(self, *args: Any, **kwargs: Any) -> NotebookWorkflowRun:
+        return Factories.create_notebook_workflow_run(*args, **kwargs)
+
     def create_investigation_orchestration_event(
         self, *args: Any, **kwargs: Any
     ) -> InvestigationOrchestrationEvent:
@@ -385,6 +405,9 @@ class Fixtures:
 
     def create_org_auth_token(self, *args: Any, **kwargs: Any) -> OrgAuthToken:
         return Factories.create_org_auth_token(*args, **kwargs)
+
+    def create_exposed_token_partner_finding(self, **kwargs: Any) -> ExposedTokenPartnerFinding:
+        return Factories.create_exposed_token_partner_finding(**kwargs)
 
     def create_team_membership(self, *args: Any, **kwargs: Any) -> OrganizationMemberTeam:
         return Factories.create_team_membership(*args, **kwargs)
@@ -601,6 +624,34 @@ class Fixtures:
         if project is None:
             project = self.project
         return Factories.create_group(project, *args, **kwargs)
+
+    def create_issue_merge_operation(
+        self,
+        source_group_ids: list[int],
+        destination_group_id: int,
+        *,
+        project: Project | None = None,
+        **kwargs: Any,
+    ) -> IssueMergeOperation:
+        if project is None:
+            project = self.project
+        return Factories.create_issue_merge_operation(
+            project, source_group_ids, destination_group_id, **kwargs
+        )
+
+    def create_issue_unmerge_operation(
+        self,
+        source_group_id: int,
+        group_hashes: list[str],
+        *,
+        project: Project | None = None,
+        **kwargs: Any,
+    ) -> IssueUnmergeOperation:
+        if project is None:
+            project = self.project
+        return Factories.create_issue_unmerge_operation(
+            project, source_group_id, group_hashes, **kwargs
+        )
 
     def create_group_activity(
         self, group: Group | None = None, *args: Any, **kwargs: Any
@@ -932,11 +983,17 @@ class Fixtures:
         """Create an integration and add an organization."""
         return Factories.create_integration(organization, external_id, oi_params, **kwargs)
 
+    def create_jira_connect_client_key(self, *args: Any, **kwargs: Any) -> JiraConnectClientKey:
+        return Factories.create_jira_connect_client_key(*args, **kwargs)
+
     def create_gcp_service_account(self, *args: Any, **kwargs: Any) -> GcpServiceAccount:
         return Factories.create_gcp_service_account(*args, **kwargs)
 
     def create_service_account(self, *args: Any, **kwargs: Any) -> ServiceAccount:
         return Factories.create_service_account(*args, **kwargs)
+
+    def create_service_account_token(self, *args: Any, **kwargs: Any) -> ServiceAccountToken:
+        return Factories.create_service_account_token(*args, **kwargs)
 
     def create_organization_contributor(
         self,

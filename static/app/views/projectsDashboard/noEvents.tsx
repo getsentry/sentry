@@ -4,9 +4,7 @@ import {Container} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 
-type Props = {
-  seriesCount: number;
-};
+type Props = {seriesCount: number};
 
 export function NoEvents({seriesCount}: Props) {
   return (
@@ -20,8 +18,8 @@ const EmptyText = styled('div')<Props>`
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-left: 4px;
-  margin-right: 4px;
+  margin-left: ${p => p.theme.space.xs};
+  margin-right: ${p => p.theme.space.xs};
   height: ${p => (p.seriesCount > 1 ? '90px' : '150px')};
   color: ${p => p.theme.tokens.content.secondary};
 `;

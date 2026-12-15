@@ -1,5 +1,6 @@
-import styled from '@emotion/styled';
 import {parseAsBoolean, parseAsString, useQueryStates} from 'nuqs';
+
+import {Container} from '@sentry/scraps/layout';
 
 import * as Layout from 'sentry/components/layouts/thirds';
 import {
@@ -175,11 +176,7 @@ export function Am1MobileOverviewPage({datePageFilterProps}: Am1MobileOverviewPa
     trackAnalytics('performance.domains.mobile.search', {organization});
 
     setSearchParams(
-      {
-        cursor: null,
-        query: String(searchQuery).trim() || null,
-        isDefaultQuery: false,
-      },
+      {cursor: null, query: String(searchQuery).trim() || null, isDefaultQuery: false},
       {history: 'push'}
     );
   }
@@ -198,14 +195,19 @@ export function Am1MobileOverviewPage({datePageFilterProps}: Am1MobileOverviewPa
                 <DatePageFilter {...datePageFilterProps} />
               </PageFilterBar>
               {!showOnboarding && (
-                <StyledTransactionNameSearchBar
-                  organization={organization}
-                  eventView={searchBarEventView}
-                  onSearch={(query: string) => {
-                    handleSearch(query);
-                  }}
-                  query={getFreeTextFromQuery(derivedQuery) ?? ''}
-                />
+                <Container flex="2">
+                  {props => (
+                    <TransactionNameSearchBar
+                      {...props}
+                      organization={organization}
+                      eventView={searchBarEventView}
+                      onSearch={(query: string) => {
+                        handleSearch(query);
+                      }}
+                      query={getFreeTextFromQuery(derivedQuery) ?? ''}
+                    />
+                  )}
+                </Container>
               )}
             </ToolRibbon>
           </ModuleLayout.Full>
@@ -244,7 +246,3 @@ export function Am1MobileOverviewPage({datePageFilterProps}: Am1MobileOverviewPa
     </Layout.Body>
   );
 }
-
-const StyledTransactionNameSearchBar = styled(TransactionNameSearchBar)`
-  flex: 2;
-`;

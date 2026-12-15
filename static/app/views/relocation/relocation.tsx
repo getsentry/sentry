@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Stack} from '@sentry/scraps/layout';
@@ -30,35 +30,18 @@ import {UploadBackup} from './uploadBackup';
 
 function getRelocationOnboardingSteps(): StepDescriptor[] {
   return [
-    {
-      id: 'get-started',
-      title: t('Get Started'),
-      Component: GetStarted,
-      cornerVariant: 'top-left',
-    },
+    {id: 'get-started', title: t('Get Started'), Component: GetStarted},
     {
       id: 'public-key',
       title: t("Save Sentry's public key to your machine"),
       Component: PublicKey,
-      cornerVariant: 'top-left',
     },
-    {
-      id: 'encrypt-backup',
-      title: t('Encrypt backup'),
-      Component: EncryptBackup,
-      cornerVariant: 'top-left',
-    },
-    {
-      id: 'upload-backup',
-      title: t('Upload backup'),
-      Component: UploadBackup,
-      cornerVariant: 'top-left',
-    },
+    {id: 'encrypt-backup', title: t('Encrypt backup'), Component: EncryptBackup},
+    {id: 'upload-backup', title: t('Upload backup'), Component: UploadBackup},
     {
       id: 'in-progress',
       title: t('Your relocation is in progress'),
       Component: InProgress,
-      cornerVariant: 'top-left',
     },
   ];
 }
@@ -84,11 +67,7 @@ export function RelocationOnboarding() {
   const [publicKeysState, setPublicKeysState] = useState(LoadingState.FETCHING);
   const [relocationState, setRelocationState] = useSessionStorage(
     'relocationOnboarding',
-    {
-      orgSlugs: '',
-      localityName: '',
-      promoCode: '',
-    }
+    {orgSlugs: '', localityName: '', promoCode: ''}
   );
   const localityOptions = getSignupLocalities();
 
@@ -96,10 +75,7 @@ export function RelocationOnboarding() {
     setExistingRelocationState(LoadingState.FETCHING);
     return Promise.all(
       localityOptions.map(option => {
-        return api.requestPromise('/relocations/', {
-          method: 'GET',
-          host: option.url,
-        });
+        return api.requestPromise('/relocations/', {method: 'GET', host: option.url});
       })
     )
       .then(responses => {
@@ -144,18 +120,16 @@ export function RelocationOnboarding() {
       });
   }, [api, navigate, localityOptions, relocationState, stepId]);
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     fetchExistingRelocation();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const fetchPublicKeys = useCallback(() => {
     setPublicKeysState(LoadingState.FETCHING);
     return Promise.all(
       localityOptions.map(option =>
-        api.requestPromise('/publickeys/relocations/', {
-          method: 'GET',
-          host: option.url,
-        })
+        api.requestPromise('/publickeys/relocations/', {method: 'GET', host: option.url})
       )
     )
       .then(responses => {
@@ -175,21 +149,12 @@ export function RelocationOnboarding() {
       });
   }, [api, localityOptions]);
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     fetchPublicKeys();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
-  // Called onExitComplete
-  const updateAnimationState = () => {
-    if (!stepObj) {
-      return;
-    }
-  };
-
   const goToStep = (step: StepDescriptor) => {
-    if (!stepObj) {
-      return;
-    }
     navigate(normalizeUrl(`/relocation/${step.id}/`));
   };
 
@@ -200,7 +165,7 @@ export function RelocationOnboarding() {
     navigate(normalizeUrl(`/relocation/${nextStep.id}/`));
   };
 
-  if (!stepObj || stepIndex === -1) {
+  if (!stepObj) {
     return <Redirect to={normalizeUrl(`/relocation/${onboardingSteps[0]!.id}/`)} />;
   }
 
@@ -208,18 +173,15 @@ export function RelocationOnboarding() {
     stepId === 'in-progress' ? null : (
       <Header>
         <LogoSvg />
-        {stepIndex !== -1 && (
-          <Container display={{zero: 'none', md: 'block'}} justifySelf="center">
-            <Stepper
-              numSteps={onboardingSteps.length}
-              currentStepIndex={stepIndex}
-              onClick={i => {
-                // @ts-expect-error TS(2538): Type 'MouseEvent<HTMLDivElement, MouseEvent>' cann... Remove this comment to see the full error message
-                goToStep(onboardingSteps[i]);
-              }}
-            />
-          </Container>
-        )}
+        <Container display={{zero: 'none', md: 'block'}} justifySelf="center">
+          <Stepper
+            numSteps={onboardingSteps.length}
+            currentStepIndex={stepIndex}
+            onClick={i => {
+              goToStep(onboardingSteps[i]!);
+            }}
+          />
+        </Container>
       </Header>
     );
 
@@ -233,9 +195,7 @@ export function RelocationOnboarding() {
           visible: {
             opacity: 1,
             transition: {delay: 1},
-            transitionEnd: {
-              visibility: 'visible',
-            },
+            transitionEnd: {visibility: 'visible'},
           },
         }}
       >
@@ -255,39 +215,31 @@ export function RelocationOnboarding() {
   const contentView = isLoading ? (
     <LoadingIndicator />
   ) : (
-    <AnimatePresence mode="wait" onExitComplete={updateAnimationState}>
+    <AnimatePresence mode="wait">
       <OnboardingStep key={stepObj.id} data-test-id={`onboarding-step-${stepObj.id}`}>
-        {stepObj.Component && (
-          <stepObj.Component
-            data-test-id={`onboarding-step-${stepObj.id}`}
-            existingRelocationUUID={existingRelocation}
-            onUpdateRelocationState={({
-              orgSlugs,
-              localityName,
-              promoCode,
-            }: MaybeUpdateRelocationState) => {
-              setRelocationState({
-                orgSlugs: orgSlugs === undefined ? relocationState.orgSlugs : orgSlugs,
-                localityName:
-                  localityName === undefined
-                    ? relocationState.localityName
-                    : localityName,
-                promoCode:
-                  promoCode === undefined ? relocationState.promoCode : promoCode,
-              });
-            }}
-            onComplete={(uuid?) => {
-              if (uuid) {
-                setExistingRelocation(uuid);
-              }
-              if (stepObj) {
-                goNextStep(stepObj);
-              }
-            }}
-            publicKeys={publicKeys}
-            relocationState={relocationState}
-          />
-        )}
+        <stepObj.Component
+          existingRelocationUUID={existingRelocation}
+          onUpdateRelocationState={({
+            orgSlugs,
+            localityName,
+            promoCode,
+          }: MaybeUpdateRelocationState) => {
+            setRelocationState({
+              orgSlugs: orgSlugs === undefined ? relocationState.orgSlugs : orgSlugs,
+              localityName:
+                localityName === undefined ? relocationState.localityName : localityName,
+              promoCode: promoCode === undefined ? relocationState.promoCode : promoCode,
+            });
+          }}
+          onComplete={(uuid?) => {
+            if (uuid) {
+              setExistingRelocation(uuid);
+            }
+            goNextStep(stepObj);
+          }}
+          publicKeys={publicKeys}
+          relocationState={relocationState}
+        />
       </OnboardingStep>
     </AnimatePresence>
   );
@@ -339,7 +291,7 @@ const PageContainer = styled('div')`
   display: flex;
   flex-direction: column;
   position: relative;
-  background: #faf9fb;
+  background: ${p => p.theme.tokens.background.secondary};
   padding: calc(
       ${p => p.theme.space['3xl']} + ${p => p.theme.space['2xl']} +
         ${p => p.theme.space.xs}
@@ -382,9 +334,7 @@ const OnboardingStep = styled((props: React.ComponentProps<typeof motion.div>) =
     animate="animate"
     exit="exit"
     variants={{animate: {}}}
-    transition={{
-      staggerChildren: 0.2,
-    }}
+    transition={{staggerChildren: 0.2}}
     {...props}
   />
 ))`

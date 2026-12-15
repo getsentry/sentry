@@ -2,10 +2,9 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {
-  smartRound,
-  useMetricDetectorAnomalyThresholds,
-} from './useMetricDetectorAnomalyThresholds';
+import {smartRound} from 'sentry/views/detectors/utils/anomalyThresholdSeries';
+
+import {useMetricDetectorAnomalyThresholds} from './useMetricDetectorAnomalyThresholds';
 
 describe('smartRound', () => {
   it('rounds by magnitude while preserving small fractional values', () => {
@@ -33,12 +32,7 @@ describe('useMetricDetectorAnomalyThresholds', () => {
       body: {data: []},
     });
 
-    const series = [
-      {
-        seriesName: 'count()',
-        data: [{name: 1609459200000, value: 100}],
-      },
-    ];
+    const series = [{seriesName: 'count()', data: [{name: 1609459200000, value: 100}]}];
 
     renderHookWithProviders(
       () =>
@@ -73,12 +67,7 @@ describe('useMetricDetectorAnomalyThresholds', () => {
       body: {data: mockData},
     });
 
-    const series = [
-      {
-        seriesName: 'count()',
-        data: [{name: 1609459200000, value: 100}],
-      },
-    ];
+    const series = [{seriesName: 'count()', data: [{name: 1609459200000, value: 100}]}];
 
     renderHookWithProviders(
       () =>
@@ -105,12 +94,7 @@ describe('useMetricDetectorAnomalyThresholds', () => {
       body: {data: []},
     });
 
-    const series = [
-      {
-        seriesName: 'count()',
-        data: [{name: 1609459200000, value: 100}],
-      },
-    ];
+    const series = [{seriesName: 'count()', data: [{name: 1609459200000, value: 100}]}];
 
     renderHookWithProviders(
       () =>

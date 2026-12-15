@@ -7,12 +7,14 @@ import {Expression} from 'sentry/components/arithmeticBuilder/expression';
 import {isTokenFunction} from 'sentry/components/arithmeticBuilder/token';
 import {getTooltipText as getAnnotatedTooltipText} from 'sentry/components/events/meta/annotatedText/utils';
 import {normalizeDateTimeString} from 'sentry/components/pageFilters/parse';
+import type {QuerySpeed} from 'sentry/components/querySpeedMenu';
 import type {CaseInsensitive} from 'sentry/components/searchQueryBuilder/hooks';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {Tag, TagCollection} from 'sentry/types/group';
 import type {Confidence, Organization} from 'sentry/types/organization';
 import type {DetailedProject, Project} from 'sentry/types/project';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
 import {EventView} from 'sentry/utils/discover/eventView';
 import type {Sort} from 'sentry/utils/discover/fields';
@@ -24,9 +26,11 @@ import {
 } from 'sentry/utils/discover/fields';
 import {FieldValueType} from 'sentry/utils/fields';
 import {decodeSorts, encodeSort} from 'sentry/utils/queryString';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {determineTimeSeriesConfidence} from 'sentry/utils/timeSeries/determineSeriesConfidence';
 import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/determineSeriesSampleCount';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
@@ -39,7 +43,6 @@ import type {GroupBy} from './contexts/pageParamsContext/aggregateFields';
 import {isGroupBy} from './contexts/pageParamsContext/aggregateFields';
 import {Mode} from './contexts/pageParamsContext/mode';
 import type {BaseVisualize} from './contexts/pageParamsContext/visualizes';
-import {EXPLORE_AGENTS_SUB_PATH} from './conversations/settings';
 import type {
   SavedQuery,
   RawGroupBy,
@@ -67,11 +70,9 @@ import {
 } from './multiQueryMode/locationUtils';
 import type {CrossEvent} from './queryParams/crossEvent';
 import type {Visualize} from './queryParams/visualize';
-import {makeReplaysPathname} from './replays/pathnames';
 import {getTargetWithReadableQueryParams} from './spans/spansQueryParams';
 import {withReadableConditionalFilter} from './utils/conditionalAggregate';
 import {parseConditionalAggregate} from './utils/parseConditionalAggregate';
-import {TraceItemDataset} from './types';
 
 export interface GetExploreUrlArgs {
   organization: Organization;
@@ -86,10 +87,10 @@ export interface GetExploreUrlArgs {
   interval?: string;
   mode?: Mode;
   query?: string;
-  queryPriority?: 'normal' | 'faster';
+  queryPriority?: QuerySpeed;
   referrer?: string;
   selection?: PageFilters;
-  sort?: string;
+  sort?: string | string[];
   table?: 'trace' | 'attribute_breakdowns';
   title?: string;
   visualize?: BaseVisualize[];
@@ -153,10 +154,8 @@ export function getExploreUrl({
   };
 
   return (
-    makeTracesPathname({
-      organization,
-      path: '/',
-    }) + `?${qs.stringify(queryParams, {skipNull: true})}`
+    makeTracesPathname({organization, path: '/'}) +
+    `?${qs.stringify(queryParams, {skipNull: true})}`
   );
 }
 
@@ -171,6 +170,8 @@ function getExploreUrlFromSavedQueryUrl({
     return getExploreMultiQueryUrl({
       organization,
       ...savedQuery,
+      // Compare does not apply query speed, so a saved priority stays off this URL.
+      queryPriority: undefined,
       queries: savedQuery.query.map(q => {
         const groupBys: string[] | undefined =
           q.aggregateField
@@ -250,6 +251,7 @@ export function getExploreMultiQueryUrl({
   queries,
   title,
   id,
+  queryPriority,
   referrer,
 }: {
   interval: string;
@@ -257,6 +259,7 @@ export function getExploreMultiQueryUrl({
   queries: ReadableExploreQueryParts[];
   selection: PageFilters;
   id?: number;
+  queryPriority?: QuerySpeed;
   referrer?: string;
   title?: string;
 }) {
@@ -285,6 +288,7 @@ export function getExploreMultiQueryUrl({
     title,
     id,
     utc,
+    queryPriority,
     referrer,
   };
 

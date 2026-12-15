@@ -4,10 +4,10 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -34,10 +34,7 @@ type BillingConfig = {
   reason_codes: Record<string, string>;
 };
 
-type Props = {
-  onSuccess: () => void;
-  organization: Organization;
-};
+type Props = {onSuccess: () => void; organization: Organization};
 
 type ModalProps = Props & ModalRenderProps;
 
@@ -48,9 +45,7 @@ const formSchema = z.object({
     .refine(value => value !== null, 'Please select a data category.'),
 });
 
-const defaultValues: z.input<typeof formSchema> = {
-  dataCategory: null,
-};
+const defaultValues: z.input<typeof formSchema> = {dataCategory: null};
 
 function DeleteBillingMetricHistoryModal({
   onSuccess,
@@ -63,9 +58,7 @@ function DeleteBillingMetricHistoryModal({
   const orgSlug = organization.slug;
 
   const {data: billingConfig = null, isPending: isLoadingBillingConfig} = useQuery(
-    apiOptions.as<BillingConfig>()('/billing-config/', {
-      staleTime: Infinity,
-    })
+    apiOptions.as<BillingConfig>()('/billing-config/', {staleTime: Infinity})
   );
 
   const mutation = useMutation({
@@ -73,9 +66,7 @@ function DeleteBillingMetricHistoryModal({
       fetchMutation({
         url: getApiUrl(
           `/customers/$organizationIdOrSlug/delete-billing-metric-history/`,
-          {
-            path: {organizationIdOrSlug: orgSlug},
-          }
+          {path: {organizationIdOrSlug: orgSlug}}
         ),
         method: 'POST',
         data: {data_category: dataCategory},
@@ -107,7 +98,9 @@ function DeleteBillingMetricHistoryModal({
   if (isLoadingBillingConfig || !billingConfig) {
     return (
       <Fragment>
-        <Header closeButton>Delete Billing Metric History</Header>
+        <Header closeButton>
+          <Heading as="h4">Delete Billing Metric History</Heading>
+        </Header>
         <Body>
           <LoadingIndicator />
         </Body>
@@ -118,16 +111,15 @@ function DeleteBillingMetricHistoryModal({
   const dataCategoryOptions = Object.entries(billingConfig.category_info).map(
     ([key, value]) => {
       const billingMetric = Number(key);
-      return {
-        value: billingMetric,
-        label: `${value.display_name} (${billingMetric})`,
-      };
+      return {value: billingMetric, label: `${value.display_name} (${billingMetric})`};
     }
   );
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>Delete Billing Metric History</Header>
+      <Header closeButton>
+        <Heading as="h4">Delete Billing Metric History</Heading>
+      </Header>
       <Body>
         <Stack gap="lg">
           <Text as="p">Delete billing metric history for a specific data category.</Text>
@@ -149,10 +141,8 @@ function DeleteBillingMetricHistoryModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Delete</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Delete</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

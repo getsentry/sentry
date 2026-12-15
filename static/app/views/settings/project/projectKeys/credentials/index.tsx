@@ -14,6 +14,7 @@ import {selectText} from 'sentry/utils/selectText';
 import {useLocation} from 'sentry/utils/useLocation';
 import {FieldList} from 'sentry/views/settings/project/projectKeys/fieldList';
 
+import {HerokuTab} from './heroku';
 import {OtlpTab} from './otlp';
 import {VercelTab} from './vercel';
 
@@ -28,7 +29,14 @@ type Props = {
   showUnreal?: boolean;
 };
 
-type TabValue = 'otlp' | 'security' | 'minidump' | 'unreal' | 'vercel' | 'credentials';
+type TabValue =
+  | 'otlp'
+  | 'security'
+  | 'minidump'
+  | 'unreal'
+  | 'vercel'
+  | 'heroku'
+  | 'credentials';
 
 interface TabConfig {
   key: TabValue;
@@ -40,9 +48,7 @@ interface SecurityTabProps {
   securityEndpoint: string;
 }
 
-const securitySchema = z.object({
-  securityEndpoint: z.string(),
-});
+const securitySchema = z.object({securityEndpoint: z.string()});
 
 function SecurityTab({securityEndpoint}: SecurityTabProps) {
   const form = useScrapsForm({
@@ -88,9 +94,7 @@ interface MinidumpTabProps {
   minidumpEndpoint: string;
 }
 
-const minidumpSchema = z.object({
-  minidumpEndpoint: z.string(),
-});
+const minidumpSchema = z.object({minidumpEndpoint: z.string()});
 
 function MinidumpTab({minidumpEndpoint}: MinidumpTabProps) {
   const form = useScrapsForm({
@@ -136,9 +140,7 @@ interface UnrealTabProps {
   unrealEndpoint: string;
 }
 
-const unrealSchema = z.object({
-  unrealEndpoint: z.string(),
-});
+const unrealSchema = z.object({unrealEndpoint: z.string()});
 
 function UnrealTab({unrealEndpoint}: UnrealTabProps) {
   const form = useScrapsForm({
@@ -272,31 +274,12 @@ export function ProjectKeyCredentials({
         label: t('Credentials'),
         visible: showPublicKey && showSecretKey && showProjectId,
       },
-      {
-        key: 'otlp',
-        label: t('OpenTelemetry (OTLP)'),
-        visible: true,
-      },
-      {
-        key: 'security',
-        label: t('Security Header'),
-        visible: showSecurityEndpoint,
-      },
-      {
-        key: 'minidump',
-        label: t('Minidump'),
-        visible: showMinidump,
-      },
-      {
-        key: 'unreal',
-        label: t('Unreal Engine'),
-        visible: showUnreal,
-      },
-      {
-        key: 'vercel',
-        label: t('Vercel Drains'),
-        visible: true,
-      },
+      {key: 'otlp', label: t('OpenTelemetry (OTLP)'), visible: true},
+      {key: 'security', label: t('Security Header'), visible: showSecurityEndpoint},
+      {key: 'minidump', label: t('Minidump'), visible: showMinidump},
+      {key: 'unreal', label: t('Unreal Engine'), visible: showUnreal},
+      {key: 'vercel', label: t('Vercel Drains'), visible: true},
+      {key: 'heroku', label: t('Heroku Drains'), visible: true},
     ];
     return tabs.filter(tab => tab.visible);
   }, [
@@ -371,6 +354,10 @@ export function ProjectKeyCredentials({
             publicKey={data.public}
             tracesEndpoint={data.dsn.otlp_traces}
           />
+        );
+      case 'heroku':
+        return (
+          <HerokuTab integrationEndpoint={data.dsn.integration} publicKey={data.public} />
         );
       default:
         return;
@@ -459,7 +446,11 @@ export function ProjectKeyCredentials({
 
       {availableTabs.length > 0 && (
         <Fragment>
-          <Tabs value={activeTab} onChange={setActiveTab}>
+          <Tabs
+            aria-label={t('Client key settings')}
+            value={activeTab}
+            onChange={setActiveTab}
+          >
             {({TabList}) => (
               <TabList>
                 {availableTabs.map(tab => (

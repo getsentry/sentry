@@ -3,10 +3,10 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -15,15 +15,9 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 
 import type {Subscription} from 'getsentry/types';
 
-type Props = {
-  onSuccess: () => void;
-  subscription: Subscription;
-};
+type Props = {onSuccess: () => void; subscription: Subscription};
 
-type RefundVercelApiRequest = {
-  guid: string;
-  reason: string;
-};
+type RefundVercelApiRequest = {guid: string; reason: string};
 
 const schema = z.object({
   guid: z.string().trim().min(1, 'Invoice GUID is required'),
@@ -72,7 +66,9 @@ function RefundVercelRequestModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>Initiate Vercel Refund</Header>
+      <Header closeButton>
+        <Heading as="h4">Initiate Vercel Refund</Heading>
+      </Header>
       <Body>
         <Stack gap="xl">
           <Text>Send request to Vercel to initiate a refund for a given invoice.</Text>
@@ -101,10 +97,8 @@ function RefundVercelRequestModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Send Request</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Send Request</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

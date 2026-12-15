@@ -3,6 +3,7 @@ import {z} from 'zod';
 
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -18,9 +19,7 @@ type Props = ModalRenderProps & {
   onSuccess?: (relocation: Relocation) => void;
 };
 
-const schema = z.object({
-  atStep: z.string().min(1, 'Please select a step'),
-});
+const schema = z.object({atStep: z.string().min(1, 'Please select a step')});
 
 export function RelocationCancelModal({
   Body,
@@ -82,7 +81,9 @@ export function RelocationCancelModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>Cancel Relocation</Header>
+      <Header closeButton>
+        <Heading as="h4">Cancel Relocation</Heading>
+      </Header>
       <Body>
         <form.AppField name="atStep">
           {field => (

@@ -1,29 +1,28 @@
 import {IconFire} from '@sentry/icons/fire';
-import {IconMail} from '@sentry/icons/mail';
 import {useQuery} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type SortDirection, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Hovercard} from 'sentry/components/hovercard';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {ActionMetadata} from 'sentry/components/workflowEngine/ui/actionMetadata';
-import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
 import {GroupStatus} from 'sentry/types/group';
-import {ActionType} from 'sentry/types/workflowEngine/actions';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {automationsApiOptions} from 'sentry/views/automations/hooks';
 import {MetricDetectorDetailsDetect} from 'sentry/views/detectors/components/details/metric/detect';
 import {DetectorLink} from 'sentry/views/detectors/components/detectorLink';
+import {AUTO_REFRESH_INTERVAL} from 'sentry/views/seerWorkflows/utils';
+
+import {AlertTargetTag, type AlertTarget} from './alertTargetTag';
 
 const MAX_VISIBLE_TARGETS = 2;
 
@@ -34,18 +33,14 @@ const COLUMNS: TableColumnConfig[] = [
   {key: 'action', width: 'auto'},
 ];
 
-type AlertTarget = {label: string; type: ActionType};
-
 function useMonitorAlertTargets(monitorIds: string[]) {
   const organization = useOrganization();
 
   return useQuery({
-    ...automationsApiOptions(organization, {
-      detector: monitorIds.toSorted(),
-      limit: 100,
-    }),
+    ...automationsApiOptions(organization, {detector: monitorIds.toSorted(), limit: 100}),
     enabled: monitorIds.length > 0,
     select: ({json}) => getAlertTargetsByMonitor(json),
+    refetchInterval: AUTO_REFRESH_INTERVAL,
   });
 }
 
@@ -75,28 +70,6 @@ function getAlertTargetsByMonitor(alerts: Automation[]) {
     }
   }
   return targetsByMonitor;
-}
-
-function AlertTargetTag({target}: {target: AlertTarget}) {
-  return (
-    <Tag
-      variant="muted"
-      icon={
-        target.type === ActionType.EMAIL ? (
-          <IconMail />
-        ) : (
-          <PluginIcon
-            pluginId={
-              target.type === ActionType.SLACK_STAGING ? ActionType.SLACK : target.type
-            }
-            size={14}
-          />
-        )
-      }
-    >
-      {target.label}
-    </Tag>
-  );
 }
 
 function AlertTargets({
@@ -173,6 +146,10 @@ type Props = {
   renderAction: (monitor: MetricDetector) => React.ReactNode;
   emptyMessage?: string;
   isError?: boolean;
+  /**
+   * Makes the Last breach header sortable
+   */
+  lastBreachSort?: {direction: SortDirection; onSort: () => void};
   pendingRows?: number;
 };
 
@@ -181,50 +158,56 @@ export function MonitorTable({
   renderAction,
   emptyMessage,
   isError,
+  lastBreachSort,
   pendingRows = 0,
 }: Props) {
   const alertTargets = useMonitorAlertTargets(monitors.map(monitor => monitor.id));
 
   return (
-    <SimpleTable
+    <Table
       columns={COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Monitor')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Last breach')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Notifies')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell />
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Monitor')}</Table.HeaderCell>
+          <Table.HeaderCell
+            sort={lastBreachSort?.direction}
+            handleSortClick={lastBreachSort?.onSort}
+          >
+            {t('Last breach')}
+          </Table.HeaderCell>
+          <Table.HeaderCell>{t('Notifies')}</Table.HeaderCell>
+          <Table.HeaderCell />
+        </Table.HeaderRow>
       }
     >
-      {isError && <SimpleTable.Error />}
+      {isError && <Table.Error />}
       {!isError &&
         pendingRows > 0 &&
         Array.from({length: pendingRows}, (_, index) => (
-          <SimpleTable.Row key={index}>
-            <SimpleTable.RowCell>
+          <Table.Row key={index}>
+            <Table.RowCell>
               <Stack gap="xs" width="100%">
                 <Placeholder height="20px" width="50%" />
                 <Placeholder height="16px" width="70%" />
               </Stack>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Placeholder height="20px" />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Placeholder height="20px" />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell />
-          </SimpleTable.Row>
+            </Table.RowCell>
+            <Table.RowCell />
+          </Table.Row>
         ))}
       {!isError && pendingRows === 0 && monitors.length === 0 && (
-        <SimpleTable.Empty>{emptyMessage ?? t('No monitors found')}</SimpleTable.Empty>
+        <Table.Empty>{emptyMessage ?? t('No monitors found')}</Table.Empty>
       )}
       {!isError &&
         pendingRows === 0 &&
         monitors.map(monitor => (
-          <SimpleTable.Row key={monitor.id}>
-            <SimpleTable.RowCell>
+          <Table.Row key={monitor.id}>
+            <Table.RowCell>
               <Hovercard
                 header={monitor.name}
                 body={<MetricDetectorDetailsDetect detector={monitor} />}
@@ -234,22 +217,20 @@ export function MonitorTable({
               >
                 <DetectorLink detector={monitor} openInNewTab />
               </Hovercard>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <LastBreach monitor={monitor} />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <AlertTargets
                 targets={alertTargets.data?.get(monitor.id)}
                 isPending={alertTargets.isPending}
                 isError={alertTargets.isError}
               />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
-              {renderAction(monitor)}
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+            <Table.RowCell justify="end">{renderAction(monitor)}</Table.RowCell>
+          </Table.Row>
         ))}
-    </SimpleTable>
+    </Table>
   );
 }

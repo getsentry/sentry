@@ -5,7 +5,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -30,9 +30,15 @@ import {
 const schema = z.object({
   title: z.string().min(1, 'Title is required').max(64),
   message: z.string().min(1, 'Message is required').max(256),
-  link: z.string().min(1, 'Link is required').pipe(z.url('Invalid URL')),
+  link: z
+    .string()
+    .min(1, 'Link is required')
+    .pipe(z.url({protocol: /^https?$/, error: 'Invalid URL'})),
   organizations: z.string(),
-  mediaUrl: z.union([z.literal(''), z.url('Invalid image URL')]),
+  mediaUrl: z.union([
+    z.literal(''),
+    z.url({protocol: /^https?$/, error: 'Invalid image URL'}),
+  ]),
   category: z.string(),
   region: z.string(),
   platform: z.array(z.string()),
@@ -65,11 +71,7 @@ export function CreateBroadcastModal({
   const navigate = useNavigate();
   const mutation = useMutation({
     mutationFn: (data: CreateBroadcastPayload) =>
-      fetchMutation<Broadcast>({
-        url: getApiUrl('/broadcasts/'),
-        method: 'POST',
-        data,
-      }),
+      fetchMutation<Broadcast>({url: getApiUrl('/broadcasts/'), method: 'POST', data}),
     onSuccess: data => navigate(`/_admin/broadcasts/${data.id}/`),
     onError: error => {
       if (
@@ -126,7 +128,7 @@ export function CreateBroadcastModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h3">Add Broadcast</Heading>
+        <Heading as="h4">Add Broadcast</Heading>
       </Header>
       <form.AppForm form={form}>
         <Body>
@@ -320,10 +322,8 @@ export function CreateBroadcastModal({
           </Stack>
         </Body>
         <Footer>
-          <Flex gap="md" justify="end">
-            <Button onClick={closeModal}>Cancel</Button>
-            <form.SubmitButton>Save</form.SubmitButton>
-          </Flex>
+          <Button onClick={closeModal}>Cancel</Button>
+          <form.SubmitButton>Save</form.SubmitButton>
         </Footer>
       </form.AppForm>
     </Fragment>

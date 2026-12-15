@@ -5,12 +5,11 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {LinkButton} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {Access} from 'sentry/components/acl/access';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -26,12 +25,8 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 import {OrganizationAuthTokensAuthTokenRow} from './authTokenRow';
 
 type FetchOrgAuthTokensResponse = OrgAuthToken[];
-type FetchOrgAuthTokensParameters = {
-  orgSlug: string;
-};
-type RevokeTokenQueryVariables = {
-  token: OrgAuthToken;
-};
+type FetchOrgAuthTokensParameters = {orgSlug: string};
+type RevokeTokenQueryVariables = {token: OrgAuthToken};
 
 const TOKEN_COLUMNS: TableColumnConfig[] = [
   {key: 'token', width: 'minmax(0, 1fr)'},
@@ -68,10 +63,7 @@ function TokenList({
   const {data: projects, isPending: isLoadingProjects} = useQuery({
     ...apiOptions.as<Project[]>()('/organizations/$organizationIdOrSlug/projects/', {
       path: {organizationIdOrSlug: organization.slug},
-      query: {
-        query: idQueryParams,
-        collapse: ['latestDeploys', 'unusedFeatures'],
-      },
+      query: {query: idQueryParams, collapse: ['latestDeploys', 'unusedFeatures']},
       staleTime: 0,
     }),
     enabled: hasProjects,
@@ -99,7 +91,7 @@ function TokenList({
   );
 }
 
-function OrganizationAuthTokensIndex() {
+export default function OrganizationAuthTokensIndex() {
   const organization = useOrganization();
   const queryClient = useQueryClient();
 
@@ -180,37 +172,35 @@ function OrganizationAuthTokensIndex() {
                 <div>
                   {tct(
                     'For more information on how to use the web API, see our [link:documentation].',
-                    {
-                      link: <ExternalLink href="https://docs.sentry.io/api/" />,
-                    }
+                    {link: <ExternalLink href="https://docs.sentry.io/api/" />}
                   )}
                 </div>
               </Stack>
             }
           />
 
-          <SimpleTable
+          <Table
             columns={TOKEN_COLUMNS}
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>{t('Token')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Created')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Last access')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell />
-              </SimpleTable.HeaderRow>
+              <Table.HeaderRow>
+                <Table.HeaderCell>{t('Token')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Created')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Last access')}</Table.HeaderCell>
+                <Table.HeaderCell />
+              </Table.HeaderRow>
             }
           >
             {isError && (
-              <SimpleTable.Error
+              <Table.Error
                 message={t('Failed to load organization tokens.')}
                 onRetry={refetchTokenList}
               />
             )}
-            {!isError && isPending && <SimpleTable.Loading />}
+            {!isError && isPending && <Table.Loading />}
             {!isError && !isPending && !tokenList?.length && (
-              <SimpleTable.Empty>
+              <Table.Empty>
                 {t("You haven't created any authentication tokens yet.")}
-              </SimpleTable.Empty>
+              </Table.Empty>
             )}
             {!isError && !isPending && !!tokenList?.length && (
               <TokenList
@@ -220,11 +210,9 @@ function OrganizationAuthTokensIndex() {
                 revokeToken={hasAccess ? handleRevokeToken : undefined}
               />
             )}
-          </SimpleTable>
+          </Table>
         </Fragment>
       )}
     </Access>
   );
 }
-
-export default OrganizationAuthTokensIndex;

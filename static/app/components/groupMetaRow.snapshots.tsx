@@ -25,22 +25,21 @@ jest.mock('sentry/components/timeSince', () => ({
 jest.mock('sentry/components/group/issueReplayCount', () => ({
   IssueReplayCount: () => null,
 }));
-jest.mock('sentry/components/group/issueSeerBadge', () => ({
-  IssueSeerBadge: () => null,
-}));
+jest.mock('sentry/components/group/issueSeerBadge', () => ({IssueSeerBadge: () => null}));
 
 import {GroupMetaRow} from './groupMetaRow';
 
 const organization = OrganizationFixture();
 
-function SsrLink({to, children}: LinkProps) {
-  return <a href={typeof to === 'string' ? to : '#'}>{children}</a>;
+function SsrLink({to, children, className}: LinkProps) {
+  return (
+    <a href={typeof to === 'string' ? to : '#'} className={className}>
+      {children}
+    </a>
+  );
 }
 
-const ssrLinkBehavior = {
-  component: SsrLink,
-  behavior: (props: LinkProps) => props,
-};
+const ssrLinkBehavior = {component: SsrLink, behavior: (props: LinkProps) => props};
 
 const project = ProjectFixture({slug: 'javascript', platform: 'javascript'});
 

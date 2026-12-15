@@ -4,11 +4,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import pytest
 import responses
 from django.test import override_settings
 from responses import matchers
 
 from sentry.constants import ObjectStatus
+from sentry.db.models.fields.encryption import EncryptedJSONField
+from sentry.hybridcloud.models.outbox import ControlOutbox
 from sentry.integrations.base import IntegrationFeatures
 from sentry.integrations.linear.client import LINEAR_TOKEN_URL
 from sentry.integrations.models.integration import Integration
@@ -18,11 +21,18 @@ from sentry.integrations.services.integration import (
     RpcAccessToken,
     RpcIntegration,
     RpcOrganizationIntegration,
+    RpcScmRepoSyncState,
     integration_service,
 )
 from sentry.integrations.services.integration.serial import (
     serialize_integration,
     serialize_organization_integration,
+)
+from sentry.integrations.source_code_management.repo_sync_status import (
+    FEATURE,
+    RepoSyncTrigger,
+    record_sync_failed,
+    record_sync_requested,
 )
 from sentry.integrations.types import EventLifecycleOutcome, ExternalProviders
 from sentry.sentry_apps.models.sentry_app import SentryApp
@@ -31,6 +41,7 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_count_of_metric, assert_failure_metric
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import all_silo_test, assume_test_silo_mode
 from sentry.users.models.identity import Identity
 from sentry.utils.http import absolute_uri
@@ -195,6 +206,17 @@ class IntegrationServiceTest(BaseIntegrationServiceTest):
         )
         assert integration_service.get_gcp_service_account_email(organization_id=-1) is None
 
+    def test_get_jira_integration_by_client_key(self) -> None:
+        connect = self.create_provider_integration(provider="jira", external_id="client-key-1")
+        rekeyed = self.create_provider_integration(provider="jira", external_id="cloud-id-2")
+        self.create_jira_connect_client_key(integration=rekeyed, client_key="client-key-2")
+
+        result = integration_service.get_jira_integration_by_client_key(client_key="client-key-1")
+        assert result is not None and result.id == connect.id
+        result = integration_service.get_jira_integration_by_client_key(client_key="client-key-2")
+        assert result is not None and result.id == rekeyed.id
+        assert integration_service.get_jira_integration_by_client_key(client_key="unknown") is None
+
     def test_update_integrations(self) -> None:
         new_metadata = {"new": "data"}
         integrations = [self.integration1, self.integration3]
@@ -254,6 +276,22 @@ class OrganizationIntegrationServiceTest(BaseIntegrationServiceTest):
         self.verify_org_integration_result(
             result=rpc_org_integration1, expected=self.org_integration1
         )
+
+    def test_get_organization_integrations_does_not_decrypt_integration_metadata(self) -> None:
+        # The result carries no integration fields, so decrypting the integration's metadata for
+        # every listed row is wasted work on integrations installed in many organizations.
+        with patch.object(
+            EncryptedJSONField,
+            "from_db_value",
+            autospec=True,
+            side_effect=EncryptedJSONField.from_db_value,
+        ) as decrypt:
+            result = integration_service.get_organization_integrations(
+                integration_id=self.integration1.id
+            )
+
+        self.verify_result(result=result, expected=[self.org_integration1])
+        assert decrypt.call_count == 0
 
     def test_get_organization_integrations(self) -> None:
         # by ids
@@ -392,6 +430,67 @@ class OrganizationIntegrationServiceTest(BaseIntegrationServiceTest):
             result=result.organization_integration, expected=org_integration
         )
 
+    def test_update_if_config_matches(self) -> None:
+        oi = self.org_integration1
+        new_config = {"nested": {"value": 1}}
+        now = datetime.now(timezone.utc)
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            outboxes = ControlOutbox.objects.filter(
+                category=oi.category, shard_identifier=oi.organization_id, object_identifier=oi.id
+            )
+            outboxes.delete()  # Ignore installation outboxes.
+
+        result = integration_service.update_organization_integration(
+            org_integration_id=oi.id,
+            expected_config={},
+            config=new_config,
+            status=ObjectStatus.DISABLED,
+            grace_period_end=now,
+        )
+        assert result is not None
+        assert result.config == new_config
+        assert result.status == ObjectStatus.DISABLED
+        assert result.grace_period_end == now
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            assert outboxes.count() == 1
+
+        # Neither a stale write nor a matching read-only call should queue an outbox.
+        assert (
+            integration_service.update_organization_integration(
+                org_integration_id=oi.id, expected_config={}, config={"stale": True}
+            )
+            is None
+        )
+        assert (
+            integration_service.update_organization_integration(
+                org_integration_id=oi.id, expected_config=new_config
+            )
+            == result
+        )
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            assert outboxes.count() == 1
+
+        cleared = integration_service.update_organization_integration(
+            org_integration_id=oi.id, expected_config=new_config, set_grace_period_end_null=True
+        )
+        assert cleared is not None
+        assert cleared.config == new_config
+        assert cleared.status == ObjectStatus.DISABLED
+        assert cleared.grace_period_end is None
+
+    def test_conditional_update_rolls_back_on_outbox_failure(self) -> None:
+        oi = self.org_integration1
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            with (
+                patch.object(ControlOutbox, "save", side_effect=RuntimeError("outbox failure")),
+                pytest.raises(RuntimeError, match="outbox failure"),
+            ):
+                OrganizationIntegration.update_if_config_matches(
+                    org_integration_id=oi.id, expected_config={}, config={"updated": True}
+                )
+            oi.refresh_from_db()
+            assert oi.config == {}
+
     @freeze_time()
     def test_update_organization_integrations(self) -> None:
         now = datetime.now(timezone.utc)
@@ -443,6 +542,55 @@ class OrganizationIntegrationServiceTest(BaseIntegrationServiceTest):
         )
         assert_count_of_metric(
             mock_record=mock_record, outcome=EventLifecycleOutcome.FAILURE, outcome_count=1
+        )
+
+
+@all_silo_test
+@with_feature(FEATURE)
+class GetScmRepoSyncStateTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        with assume_test_silo_mode(SiloMode.CELL):
+            organization = self.organization
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration = self.create_integration(
+                organization=organization, provider="github", external_id="github:1"
+            )
+
+    def test_no_integration_from_these_providers(self) -> None:
+        state = integration_service.get_scm_repo_sync_state(
+            organization_id=self.organization.id, providers=["gitlab"]
+        )
+        assert state == RpcScmRepoSyncState(has_integration=False, syncing=False)
+
+    def test_syncing(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            record_sync_requested(
+                self.organization.id, self.integration.id, RepoSyncTrigger.INSTALL
+            )
+
+        state = integration_service.get_scm_repo_sync_state(
+            organization_id=self.organization.id, providers=["github"]
+        )
+        assert state == RpcScmRepoSyncState(has_integration=True, syncing=True)
+
+        excluded = integration_service.get_scm_repo_sync_state(
+            organization_id=self.organization.id, providers=["github"], sync_integration_ids=[]
+        )
+        assert excluded == RpcScmRepoSyncState(has_integration=True, syncing=False)
+
+    def test_a_failed_sync_is_not_syncing(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            record_sync_requested(
+                self.organization.id, self.integration.id, RepoSyncTrigger.INSTALL
+            )
+            record_sync_failed(self.organization.id, self.integration.id, "rate_limited")
+
+        state = integration_service.get_scm_repo_sync_state(
+            organization_id=self.organization.id, providers=["github"]
+        )
+        assert state == RpcScmRepoSyncState(
+            has_integration=True, syncing=False, failure_reason="rate_limited"
         )
 
 

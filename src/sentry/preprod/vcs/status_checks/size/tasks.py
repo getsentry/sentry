@@ -14,11 +14,13 @@ from sentry.integrations.source_code_management.status_check import (
 from sentry.models.commitcomparison import CommitComparison
 from sentry.models.project import Project
 from sentry.preprod.analytics import PreprodStatusCheckTriggeredRulePostedEvent
+from sentry.preprod.approvals import approval_matches, size_approval_result
 from sentry.preprod.models import (
     PreprodArtifact,
     PreprodArtifactSizeMetrics,
     PreprodComparisonApproval,
 )
+from sentry.preprod.size_analysis.webhooks import send_status_changed_webhook
 from sentry.preprod.url_utils import get_preprod_artifact_url
 from sentry.preprod.vcs.status_checks.size.rules import (
     PREPROD_ARTIFACT_SEARCH_CONFIG,
@@ -116,6 +118,8 @@ class SizeEvaluation(NamedTuple):
     # The filtered artifacts actually evaluated; empty when every artifact was
     # skipped or had no size metrics (i.e. there is no size data to report).
     evaluated_artifacts: list[PreprodArtifact]
+    rule_status: StatusCheckStatus | None = None
+    missing_base: bool = False
 
 
 def evaluate_size_and_format_messages(
@@ -152,7 +156,9 @@ def evaluate_size_and_format_messages(
             approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
         )
         for approval in approval_qs:
-            approvals_map[approval.preprod_artifact_id] = approval
+            result = size_approval_result(size_metrics_map.get(approval.preprod_artifact_id, []))
+            if approval_matches(approval, result):
+                approvals_map[approval.preprod_artifact_id] = approval
 
     # Filter out artifacts not in the size analysis pipeline (e.g., snapshot-only artifacts).
     # Symmetric with snapshots/tasks.py which filters to snapshot-only artifacts.
@@ -191,7 +197,7 @@ def evaluate_size_and_format_messages(
 
     base_artifact_map, base_size_metrics_map = _fetch_base_size_metrics(evaluated_artifacts)
 
-    status, triggered_rules = _compute_overall_status(
+    status, triggered_rules, missing_base = _compute_overall_status(
         evaluated_artifacts,
         size_metrics_map,
         rules=rules,
@@ -210,12 +216,23 @@ def evaluate_size_and_format_messages(
         triggered_rules,
     )
 
+    rule_status = status
+
     # When no rules are configured, always show neutral status.
     # When rules exist, show actual status (in_progress, failure, action_required, success).
     if not rules:
         status = StatusCheckStatus.NEUTRAL
 
-    return SizeEvaluation(status, triggered_rules, title, subtitle, summary, evaluated_artifacts)
+    return SizeEvaluation(
+        status,
+        triggered_rules,
+        title,
+        subtitle,
+        summary,
+        evaluated_artifacts,
+        rule_status,
+        missing_base,
+    )
 
 
 @instrumented_task(
@@ -282,6 +299,8 @@ def create_preprod_status_check_task(
             },
         )
         return
+
+    send_status_changed_webhook(preprod_artifact, feature_type="size")
 
     # Get all artifacts for this commit across all projects in the organization
     all_artifacts = list(preprod_artifact.get_sibling_artifacts_for_commit())
@@ -438,7 +457,9 @@ def _is_artifact_size_skipped(
         return False
 
     return all(
-        m.error_code == PreprodArtifactSizeMetrics.ErrorCode.SKIPPED for m in size_metrics_list
+        m.state == PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN
+        and m.error_code == PreprodArtifactSizeMetrics.ErrorCode.SKIPPED
+        for m in size_metrics_list
     )
 
 
@@ -448,7 +469,8 @@ def _has_no_quota_artifact(
 ) -> bool:
     """Check if any artifact has NO_QUOTA error."""
     return any(
-        m.error_code == PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA
+        m.state == PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN
+        and m.error_code == PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA
         for artifact in artifacts
         for m in size_metrics_map.get(artifact.id, [])
     )
@@ -638,8 +660,9 @@ def _compute_overall_status(
     base_artifact_map: dict[int, PreprodArtifact] | None = None,
     base_metrics_by_artifact: dict[int, list[PreprodArtifactSizeMetrics]] | None = None,
     approvals_map: dict[int, PreprodComparisonApproval] | None = None,
-) -> tuple[StatusCheckStatus, list[TriggeredRule]]:
+) -> tuple[StatusCheckStatus, list[TriggeredRule], bool]:
     triggered_rules: list[TriggeredRule] = []
+    missing_base = False
 
     if not artifacts:
         raise ValueError("Cannot compute status for empty artifact list")
@@ -647,23 +670,23 @@ def _compute_overall_status(
     states = {artifact.state for artifact in artifacts}
 
     if PreprodArtifact.ArtifactState.FAILED in states:
-        return StatusCheckStatus.FAILURE, []
+        return StatusCheckStatus.FAILURE, [], False
     elif (
         PreprodArtifact.ArtifactState.UPLOADING in states
         or PreprodArtifact.ArtifactState.UPLOADED in states
     ):
-        return StatusCheckStatus.IN_PROGRESS, []
+        return StatusCheckStatus.IN_PROGRESS, [], False
     elif all(state == PreprodArtifact.ArtifactState.PROCESSED for state in states):
         for artifact in artifacts:
             size_metrics_list = size_metrics_map.get(artifact.id, [])
             if size_metrics_list:
                 for size_metrics in size_metrics_list:
                     if size_metrics.state == PreprodArtifactSizeMetrics.SizeAnalysisState.FAILED:
-                        return StatusCheckStatus.FAILURE, []
+                        return StatusCheckStatus.FAILURE, [], False
                     elif (
                         size_metrics.state != PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED
                     ):
-                        return StatusCheckStatus.IN_PROGRESS, []
+                        return StatusCheckStatus.IN_PROGRESS, [], False
 
         if rules:
             for artifact in artifacts:
@@ -686,6 +709,12 @@ def _compute_overall_status(
                     candidate_metrics = _get_candidate_metrics_for_rule(rule, size_metrics_list)
                     for candidate_metric in candidate_metrics:
                         base_metric = _get_matching_base_metric(base_metrics_list, candidate_metric)
+                        if rule.measurement in ("absolute_diff", "relative_diff") and (
+                            base_metric is None
+                            or base_metric.state
+                            != PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED
+                        ):
+                            missing_base = True
                         if _evaluate_rule_threshold(rule, candidate_metric, base_metric):
                             logger.info(
                                 "preprod.status_checks.rule_triggered",
@@ -717,8 +746,8 @@ def _compute_overall_status(
                             )
 
         if triggered_rules:
-            return StatusCheckStatus.ACTION_REQUIRED, triggered_rules
+            return StatusCheckStatus.ACTION_REQUIRED, triggered_rules, missing_base
 
-        return StatusCheckStatus.SUCCESS, triggered_rules
+        return StatusCheckStatus.SUCCESS, triggered_rules, missing_base
     else:
-        return StatusCheckStatus.IN_PROGRESS, triggered_rules
+        return StatusCheckStatus.IN_PROGRESS, triggered_rules, False

@@ -1,7 +1,6 @@
 import {useState} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {useMutation, useQuery} from '@tanstack/react-query';
-import omit from 'lodash/omit';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
@@ -19,6 +18,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Relay, RelayActivity} from 'sentry/types/relay';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {omit} from 'sentry/utils/object/omit';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -31,9 +31,7 @@ import {List} from './list';
 
 const RELAY_DOCS_LINK = 'https://getsentry.github.io/relay/';
 
-const relaySchema = z.object({
-  ingestThroughTrustedRelaysOnly: z.boolean(),
-});
+const relaySchema = z.object({ingestThroughTrustedRelaysOnly: z.boolean()});
 
 const relayDsnEndpointSchema = z.object({
   relayDsnEndpoint: z

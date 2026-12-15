@@ -72,10 +72,7 @@ describe('ActivitySection', () => {
     jest.restoreAllMocks();
     TeamStore.reset();
     MockApiClient.clearMockResponses();
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/members/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/members/', body: []});
     localStorage.clear();
   });
 
@@ -180,10 +177,7 @@ describe('ActivitySection', () => {
       '/organizations/org-slug/issues/1337/comments/',
       expect.objectContaining({
         method: 'POST',
-        data: {
-          text: '**@Jane Doe** ',
-          mentions: ['user:42'],
-        },
+        data: {text: '**@Jane Doe** ', mentions: ['user:42']},
       })
     );
   });
@@ -202,10 +196,7 @@ describe('ActivitySection', () => {
       data: {},
       user,
     });
-    const deleteGroup = GroupFixture({
-      ...group,
-      activity: [note, resolution],
-    });
+    const deleteGroup = GroupFixture({...group, activity: [note, resolution]});
     const onActivityChange = jest.fn();
 
     const deleteMock = MockApiClient.addMockResponse({
@@ -403,6 +394,89 @@ describe('ActivitySection', () => {
     expect(screen.getByText(`${user.name} (${user.email})`)).toBeInTheDocument();
   });
 
+  it('renders messaging integration activity sources', async () => {
+    const activityGroup = GroupFixture({
+      id: '1338',
+      activity: [
+        {
+          type: GroupActivityType.SET_RESOLVED,
+          id: 'resolved-1',
+          data: {},
+          dateCreated: '2020-01-01T00:00:00',
+          source: 'slack',
+          user,
+        },
+        {
+          type: GroupActivityType.SET_IGNORED,
+          id: 'ignored-1',
+          data: {},
+          dateCreated: '2020-01-02T00:00:00',
+          source: 'discord',
+          user,
+        },
+        {
+          type: GroupActivityType.SET_UNRESOLVED,
+          id: 'unresolved-1',
+          data: {},
+          dateCreated: '2020-01-03T00:00:00',
+          source: 'msteams',
+          user,
+        },
+        {
+          type: GroupActivityType.SET_RESOLVED,
+          id: 'resolved-2',
+          data: {},
+          dateCreated: '2020-01-04T00:00:00',
+          source: 'seer:slack',
+          user,
+        },
+      ],
+      project,
+    });
+
+    render(
+      <GroupDataContextProvider group={activityGroup} project={activityGroup.project}>
+        <ActivitySection group={activityGroup} />
+      </GroupDataContextProvider>
+    );
+
+    expect(await screen.findByRole('img', {name: 'via Slack'})).toBeInTheDocument();
+    expect(screen.getByRole('img', {name: 'via Discord'})).toBeInTheDocument();
+    expect(screen.getByRole('img', {name: 'via Microsoft Teams'})).toBeInTheDocument();
+    expect(screen.getByRole('img', {name: 'Seer via Slack'})).toBeInTheDocument();
+    expect(screen.getAllByTestId('user-activity-actor')).toHaveLength(4);
+
+    await userEvent.hover(screen.getByRole('img', {name: 'via Slack'}));
+    expect(await screen.findByText('via Slack')).toBeInTheDocument();
+    expect(screen.getByText(`${user.name} (${user.email})`)).toBeInTheDocument();
+  });
+
+  it('renders Seer as the actor for Slack-sourced Seer activity without a user', async () => {
+    const activityGroup = GroupFixture({
+      id: '1338',
+      activity: [
+        {
+          type: GroupActivityType.SEER_RCA_STARTED,
+          id: 'seer-rca-1',
+          data: {},
+          dateCreated: '2020-01-01T00:00:00',
+          source: 'slack',
+          user: null,
+        },
+      ],
+      project,
+    });
+
+    render(
+      <GroupDataContextProvider group={activityGroup} project={activityGroup.project}>
+        <ActivitySection group={activityGroup} />
+      </GroupDataContextProvider>
+    );
+
+    expect(await screen.findByRole('img', {name: 'Seer activity'})).toBeInTheDocument();
+    expect(screen.queryByRole('img', {name: 'via Slack'})).not.toBeInTheDocument();
+  });
+
   it('renders provider-specific icon for create issue in activity line items', async () => {
     const createIssueGroup = GroupFixture({
       id: '1345',
@@ -502,10 +576,7 @@ describe('ActivitySection', () => {
           type: GroupActivityType.ASSIGNED,
           id: 'team-assignment-1',
           dateCreated: '2020-01-01T00:00:00',
-          data: {
-            assignee: team.id,
-            assigneeType: 'team',
-          },
+          data: {assignee: team.id, assigneeType: 'team'},
           user: assigningUser,
         },
       ],
@@ -551,11 +622,7 @@ describe('ActivitySection', () => {
           type: GroupActivityType.ASSIGNED,
           id: 'team-assignment-1',
           dateCreated: '2020-01-01T00:00:00',
-          data: {
-            assignee: team.id,
-            assigneeName: team.name,
-            assigneeType: 'team',
-          },
+          data: {assignee: team.id, assigneeName: team.name, assigneeType: 'team'},
           user,
         },
       ],
@@ -579,10 +646,7 @@ describe('ActivitySection', () => {
   });
 
   it('renders the stored name for a deleted team assignment', async () => {
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/teams/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/teams/', body: []});
     TeamStore.loadInitialData([]);
 
     const assignedGroup = GroupFixture({
@@ -592,11 +656,7 @@ describe('ActivitySection', () => {
           type: GroupActivityType.ASSIGNED,
           id: 'deleted-team-assignment',
           dateCreated: '2020-01-01T00:00:00',
-          data: {
-            assignee: '123',
-            assigneeName: 'frontend',
-            assigneeType: 'team',
-          },
+          data: {assignee: '123', assigneeName: 'frontend', assigneeType: 'team'},
           user,
         },
       ],
@@ -666,10 +726,7 @@ describe('ActivitySection', () => {
   });
 
   it('renders the stored name for a deleted user assignment', async () => {
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/members/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/members/', body: []});
 
     const assignedGroup = GroupFixture({
       id: '1347',
@@ -678,11 +735,7 @@ describe('ActivitySection', () => {
           type: GroupActivityType.ASSIGNED,
           id: 'deleted-user-assignment',
           dateCreated: '2020-01-01T00:00:00',
-          data: {
-            assignee: '123',
-            assigneeName: 'David Cramer',
-            assigneeType: 'user',
-          },
+          data: {assignee: '123', assigneeName: 'David Cramer', assigneeType: 'user'},
           user,
         },
       ],
@@ -929,19 +982,11 @@ describe('ActivitySection', () => {
       user,
     });
     const onActivityChange = jest.fn();
-    const editGroup = GroupFixture({
-      id: '1123',
-      activity: [note, resolution],
-      project,
-    });
+    const editGroup = GroupFixture({id: '1123', activity: [note, resolution], project});
     const editMock = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues/1123/comments/123/',
       method: 'PUT',
-      body: {
-        ...note,
-        id: '987',
-        data: {text: 'Group Test Updated'},
-      },
+      body: {...note, id: '987', data: {text: 'Group Test Updated'}},
     });
 
     render(
@@ -1200,8 +1245,8 @@ describe('ActivitySection', () => {
       {
         initialRouterConfig: {
           location: {
-            pathname: `/organizations/org-slug/issues/${updatedActivityGroup.id}/activity/`,
-            query: {filter: 'comments'},
+            pathname: `/organizations/org-slug/issues/${updatedActivityGroup.id}/`,
+            query: {drawer: 'activity', filter: 'comments'},
           },
         },
       }
@@ -1280,8 +1325,8 @@ describe('ActivitySection', () => {
       {
         initialRouterConfig: {
           location: {
-            pathname: `/organizations/org-slug/issues/${updatedActivityGroup.id}/activity/`,
-            query: {filter: 'comments'},
+            pathname: `/organizations/org-slug/issues/${updatedActivityGroup.id}/`,
+            query: {drawer: 'activity', filter: 'comments'},
           },
         },
       }
@@ -1452,11 +1497,7 @@ describe('ActivitySection', () => {
       expectedMarker: 'Seer activity',
     },
   ])('renders $name activity copy', async ({activity, expectedCopy, expectedMarker}) => {
-    const activityGroup = GroupFixture({
-      id: '1339',
-      activity: [activity],
-      project,
-    });
+    const activityGroup = GroupFixture({id: '1339', activity: [activity], project});
 
     render(
       <GroupDataContextProvider group={activityGroup} project={activityGroup.project}>
@@ -1657,9 +1698,7 @@ describe('ActivitySection', () => {
           type: GroupActivityType.SET_RESOLVED_IN_RELEASE,
           id: 'resolved-in-release-2',
           dateCreated: '2020-01-01T00:00:00',
-          data: {
-            version: 'frontend@1.0.0',
-          },
+          data: {version: 'frontend@1.0.0'},
           user,
         },
       ],
@@ -1772,11 +1811,7 @@ describe('ActivitySection', () => {
           type: GroupActivityType.REFERENCED_IN_COMMIT,
           id: 'referenced-in-commit-1',
           dateCreated: '2020-01-01T00:00:00',
-          data: {
-            commit: CommitFixture({
-              id: 'f7f395d14b2fe29a4e253bf1d3094d61e6ad4434',
-            }),
-          },
+          data: {commit: CommitFixture({id: 'f7f395d14b2fe29a4e253bf1d3094d61e6ad4434'})},
           user,
         },
       ],
@@ -2146,6 +2181,10 @@ describe('ActivitySection', () => {
         activity: [reference, comment, created, otherReference, ready],
         project,
       });
+      MockApiClient.addMockResponse({
+        url: `/organizations/org-slug/issues/${activityGroup.id}/pull-requests/`,
+        body: {pullRequests: []},
+      });
       render(
         <GroupDataContextProvider group={activityGroup} project={activityGroup.project}>
           <ActivitySection group={activityGroup} variant="standalone" />
@@ -2289,9 +2328,7 @@ describe('ActivitySection', () => {
           type: GroupActivityType.SET_RESOLVED_IN_COMMIT,
           id: 'resolved-commit-missing-commit',
           dateCreated: '2020-01-01T00:00:00',
-          data: {
-            commit: null,
-          },
+          data: {commit: null},
           user: null,
         },
       ],
@@ -2367,9 +2404,8 @@ describe('ActivitySection', () => {
       </GroupDataContextProvider>
     );
     expect(await screen.findByText('Seer stopped early')).toBeInTheDocument();
-    expect(
-      screen.getByText('The API key expired. Suggestion: Rotate the key.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('The API key expired.')).toBeInTheDocument();
+    expect(screen.queryByText(/Rotate the key/)).not.toBeInTheDocument();
   });
 
   it('collapses Seer activity pairs across other activity', async () => {
@@ -2575,11 +2611,7 @@ describe('ActivitySection', () => {
           type: GroupActivityType.SEER_ITERATION_STARTED,
           id: 'seer-iteration-1',
           dateCreated: '2020-01-01T00:00:00',
-          data: {
-            run_id: 456,
-            iteration_index: 1,
-            referrer: 'github.check_suite',
-          },
+          data: {run_id: 456, iteration_index: 1, referrer: 'github.check_suite'},
           user,
         },
       ],
@@ -2614,9 +2646,7 @@ describe('ActivitySection', () => {
           type: GroupActivityType.SET_RESOLVED_IN_PULL_REQUEST,
           id: 'pr-missing-1',
           dateCreated: '2020-01-01T00:00:00',
-          data: {
-            pullRequest: null,
-          },
+          data: {pullRequest: null},
           user: null,
         },
         {
@@ -2694,6 +2724,43 @@ describe('ActivitySection', () => {
               },
             ],
             sourceEventId: '7f4b9a95abc449a8a5afc3d1d2683a8b',
+            runUuid: null,
+            promptVersion: null,
+          },
+          user: null,
+        },
+      ],
+      project,
+    });
+
+    render(
+      <GroupDataContextProvider group={impactGroup} project={impactGroup.project}>
+        <ActivitySection group={impactGroup} />
+      </GroupDataContextProvider>,
+      {organization: OrganizationFixture({features: ['seer-impact-assessment']})}
+    );
+
+    const timeline = await screen.findByTestId('activity-timeline');
+    expect(timeline).toHaveTextContent('Impact assessed as High (73.5)');
+    expect(timeline).toHaveTextContent('Users cannot submit an order.');
+    expect(timeline).not.toHaveTextContent('Citations:');
+  });
+
+  it('hides Impact assessments without the impact assessment feature', async () => {
+    const impactGroup = GroupFixture({
+      activity: [
+        {
+          type: GroupActivityType.IMPACT_ASSESSMENT,
+          id: 'impact-1',
+          dateCreated: '2020-01-01T00:00:00',
+          data: {
+            score: 73.5,
+            level: 'high',
+            description: 'Users cannot submit an order.',
+            citations: [],
+            sourceEventId: '7f4b9a95abc449a8a5afc3d1d2683a8b',
+            runUuid: null,
+            promptVersion: null,
           },
           user: null,
         },
@@ -2709,8 +2776,50 @@ describe('ActivitySection', () => {
     );
 
     const timeline = await screen.findByTestId('activity-timeline');
-    expect(timeline).toHaveTextContent('Impact assessed as High (73.5)');
-    expect(timeline).toHaveTextContent('Users cannot submit an order.');
+    expect(timeline).not.toHaveTextContent('Impact assessed');
+    expect(timeline).not.toHaveTextContent('Users cannot submit an order.');
+  });
+
+  it('renders Impact assessment citations with the citations flag', async () => {
+    const impactGroup = GroupFixture({
+      activity: [
+        {
+          type: GroupActivityType.IMPACT_ASSESSMENT,
+          id: 'impact-1',
+          dateCreated: '2020-01-01T00:00:00',
+          data: {
+            score: 73.5,
+            level: 'high',
+            description: 'Users cannot submit an order.',
+            citations: [
+              {
+                source: 'event',
+                reference: 'entire-event:event-id',
+                claim: 'The request failed before order creation.',
+              },
+            ],
+            sourceEventId: '7f4b9a95abc449a8a5afc3d1d2683a8b',
+            runUuid: null,
+            promptVersion: null,
+          },
+          user: null,
+        },
+      ],
+      project,
+    });
+
+    render(
+      <GroupDataContextProvider group={impactGroup} project={impactGroup.project}>
+        <ActivitySection group={impactGroup} />
+      </GroupDataContextProvider>,
+      {
+        organization: OrganizationFixture({
+          features: ['seer-impact-assessment', 'seer-impact-assessment-citations'],
+        }),
+      }
+    );
+
+    const timeline = await screen.findByTestId('activity-timeline');
     expect(timeline).toHaveTextContent('Citations:');
     expect(screen.getByTestId('impact-activity-details')).toBeInTheDocument();
 
@@ -2832,5 +2941,166 @@ describe('ActivitySection', () => {
     expect(timeline).toHaveTextContent('Mentioned in a deleted investigation');
     expect(timeline).not.toHaveTextContent('Payment retries exhaust the pool');
     expect(screen.queryByRole('link', {name: /investigation/})).not.toBeInTheDocument();
+  });
+
+  describe('linked pull requests', () => {
+    const pullRequest = PullRequestFixture({title: 'Handle missing users'});
+    const referencedGroup = GroupFixture({
+      id: '1503',
+      activity: [
+        ActivityFeedFixture({
+          id: 'pr-reference',
+          type: GroupActivityType.SET_RESOLVED_IN_PULL_REQUEST,
+          data: {pullRequest},
+        }),
+      ],
+      project,
+    });
+
+    function mockLinkedPullRequests() {
+      return MockApiClient.addMockResponse({
+        url: `/organizations/org-slug/issues/${referencedGroup.id}/pull-requests/`,
+        match: [MockApiClient.matchQuery({expand: 'checksAndReview'})],
+        body: {
+          pullRequests: [
+            {
+              ...pullRequest,
+              checksStatus: null,
+              dateLinked: '2024-01-01T00:00:00Z',
+              reviewStatus: null,
+              status: 'open',
+            },
+          ],
+        },
+      });
+    }
+
+    it('shows the linked pull request below a pull request reference', async () => {
+      mockLinkedPullRequests();
+
+      render(
+        <GroupDataContextProvider
+          group={referencedGroup}
+          project={referencedGroup.project}
+        >
+          <ActivitySection group={referencedGroup} variant="standalone" />
+        </GroupDataContextProvider>
+      );
+
+      expect(await screen.findByTestId('loading-placeholder')).toBeInTheDocument();
+      const linkedPullRequests = await screen.findByRole('list', {
+        name: 'Linked pull requests',
+      });
+      expect(
+        within(linkedPullRequests).getByText('Handle missing users')
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId('loading-placeholder')).not.toBeInTheDocument();
+    });
+
+    it('does not show linked pull requests in the sidebar', async () => {
+      const request = mockLinkedPullRequests();
+
+      render(
+        <GroupDataContextProvider
+          group={referencedGroup}
+          project={referencedGroup.project}
+        >
+          <ActivitySection group={referencedGroup} />
+        </GroupDataContextProvider>
+      );
+
+      expect(await screen.findByTestId('activity-timeline')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('list', {name: 'Linked pull requests'})
+      ).not.toBeInTheDocument();
+      expect(request).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('started investigations', () => {
+    const startedGroup = GroupFixture({
+      activity: [
+        {
+          type: GroupActivityType.INVESTIGATION_STARTED,
+          id: 'investigation-started-1',
+          dateCreated: '2020-01-01T00:00:00',
+          data: {
+            investigation: {
+              id: '42',
+              title: 'Checkout latency',
+              status: 'active',
+              summary: 'Checkout retries increased',
+              summaryDescription: 'The connection pool was exhausted.',
+              suggestedActions: [
+                {
+                  id: '1',
+                  title: 'Widen the monitor interval',
+                  primary: true,
+                  kind: 'update_monitor',
+                  rationale: 'Retries usually recover within ten minutes.',
+                  impact: 'Fewer alerts during recovery.',
+                },
+              ],
+            },
+          },
+          source: 'system',
+          user: null,
+        },
+      ],
+      project,
+    });
+
+    it('shows findings and read-only suggestions in the full timeline', async () => {
+      render(
+        <GroupDataContextProvider group={startedGroup} project={project}>
+          <ActivitySection group={startedGroup} variant="standalone" />
+        </GroupDataContextProvider>
+      );
+
+      const preview = within(
+        await screen.findByRole('region', {name: 'Investigation details'})
+      );
+      expect(
+        preview.getByText(
+          'Checkout retries increased. The connection pool was exhausted.'
+        )
+      ).toBeVisible();
+      await userEvent.click(preview.getByRole('button', {name: 'Show more'}));
+      expect(preview.getByText('Widen the monitor interval.')).toBeVisible();
+      expect(
+        preview.getByText('Retries usually recover within ten minutes.')
+      ).toBeVisible();
+      expect(preview.getByText('Fewer alerts during recovery.')).toBeVisible();
+      expect(preview.getAllByRole('button')).toEqual([
+        preview.getByRole('button', {name: 'Show less'}),
+      ]);
+      expect(screen.getByRole('link', {name: 'Checkout latency'})).toHaveAttribute(
+        'href',
+        '/organizations/org-slug/seer/investigations/42/'
+      );
+    });
+
+    it('renders the Seer activity in the sidebar without the preview', async () => {
+      const captureMessage = jest.spyOn(Sentry, 'captureMessage');
+      render(
+        <GroupDataContextProvider group={startedGroup} project={startedGroup.project}>
+          <ActivitySection group={startedGroup} />
+        </GroupDataContextProvider>,
+        {organization: OrganizationFixture()}
+      );
+
+      const timeline = await screen.findByTestId('activity-timeline');
+      expect(timeline).toHaveTextContent('Started investigation Checkout latency');
+      expect(screen.getByRole('link', {name: 'Checkout latency'})).toHaveAttribute(
+        'href',
+        '/organizations/org-slug/seer/investigations/42/'
+      );
+      expect(screen.getByLabelText('Seer activity')).toBeInTheDocument();
+      expect(screen.queryByTestId('user-activity-actor')).not.toBeInTheDocument();
+      expect(captureMessage).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole('region', {name: 'Investigation details'})
+      ).not.toBeInTheDocument();
+    });
   });
 });

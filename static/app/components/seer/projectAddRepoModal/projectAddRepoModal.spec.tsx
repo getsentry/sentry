@@ -14,6 +14,7 @@ import {openModal} from '@sentry/scraps/modal';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {NON_GITHUB_HANDOFF_WARNING} from 'sentry/utils/seer/preferredAgent';
+import {NON_GITHUB_PR_ITERATION_WARNING} from 'sentry/utils/seer/prIteration';
 
 import {ProjectAddRepoModal} from './projectAddRepoModal';
 
@@ -50,9 +51,7 @@ describe('ProjectAddRepoModal', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/integrations/coding-agents/`,
       method: 'GET',
-      body: {
-        integrations: [{id: '123', provider: 'cursor', name: 'Cursor Cloud Agent'}],
-      },
+      body: {integrations: [{id: '123', provider: 'cursor', name: 'Cursor Cloud Agent'}]},
     });
   }
 
@@ -82,11 +81,11 @@ describe('ProjectAddRepoModal', () => {
   it('keeps the agent dropdown enabled for a GitHub repo', async () => {
     openAddRepoModal();
 
-    expect(await screen.findByRole('textbox', {name: 'Handoff to Agent'})).toBeEnabled();
+    expect(await screen.findByRole('combobox', {name: 'Handoff to Agent'})).toBeEnabled();
 
     await addRepository(/getsentry\/sentry/);
 
-    expect(screen.getByRole('textbox', {name: 'Handoff to Agent'})).toBeEnabled();
+    expect(screen.getByRole('combobox', {name: 'Handoff to Agent'})).toBeEnabled();
     expect(screen.queryByText(NON_GITHUB_HANDOFF_WARNING)).not.toBeInTheDocument();
   });
 
@@ -96,15 +95,15 @@ describe('ProjectAddRepoModal', () => {
     await addRepository(/gitlab-repo/);
 
     await waitFor(() =>
-      expect(screen.getByRole('textbox', {name: 'Handoff to Agent'})).toBeDisabled()
+      expect(screen.getByRole('combobox', {name: 'Handoff to Agent'})).toBeDisabled()
     );
     expect(screen.getByText(NON_GITHUB_HANDOFF_WARNING)).toBeInTheDocument();
   });
 
   async function selectCodingAgent() {
-    await userEvent.click(screen.getByRole('textbox', {name: 'Handoff to Agent'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'Handoff to Agent'}));
     await userEvent.click(
-      await screen.findByRole('menuitemradio', {name: 'Cursor Cloud Agent'})
+      await screen.findByRole('option', {name: 'Cursor Cloud Agent'})
     );
   }
 
@@ -112,14 +111,14 @@ describe('ProjectAddRepoModal', () => {
     openAddRepoModal();
 
     // The user picks a coding agent.
-    await screen.findByRole('textbox', {name: 'Handoff to Agent'});
+    await screen.findByRole('combobox', {name: 'Handoff to Agent'});
     await selectCodingAgent();
     expect(screen.getByText('Cursor Cloud Agent')).toBeInTheDocument();
 
     // Adding a GitLab repo forces the selection to Seer and disables it.
     await addRepository(/gitlab-repo/);
     await waitFor(() =>
-      expect(screen.getByRole('textbox', {name: 'Handoff to Agent'})).toBeDisabled()
+      expect(screen.getByRole('combobox', {name: 'Handoff to Agent'})).toBeDisabled()
     );
     expect(screen.getByText('Seer')).toBeInTheDocument();
     expect(screen.queryByText('Cursor Cloud Agent')).not.toBeInTheDocument();
@@ -128,7 +127,7 @@ describe('ProjectAddRepoModal', () => {
     // prior coding-agent selection is not restored (hard reset).
     await userEvent.click(screen.getByRole('button', {name: 'Remove repository'}));
     await waitFor(() =>
-      expect(screen.getByRole('textbox', {name: 'Handoff to Agent'})).toBeEnabled()
+      expect(screen.getByRole('combobox', {name: 'Handoff to Agent'})).toBeEnabled()
     );
     expect(screen.getByText('Seer')).toBeInTheDocument();
     expect(screen.queryByText('Cursor Cloud Agent')).not.toBeInTheDocument();
@@ -155,7 +154,7 @@ describe('ProjectAddRepoModal', () => {
 
     await addRepository(/gitlab-repo/);
     await waitFor(() =>
-      expect(screen.getByRole('textbox', {name: 'Handoff to Agent'})).toBeDisabled()
+      expect(screen.getByRole('combobox', {name: 'Handoff to Agent'})).toBeDisabled()
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Save Project'}));
@@ -165,10 +164,77 @@ describe('ProjectAddRepoModal', () => {
       `/projects/${organization.slug}/${project.slug}/seer/settings/`,
       expect.objectContaining({data: expect.objectContaining({agent: 'seer'})})
     );
+    // Auto-Iterate is only shown as off: the saved value is the user's choice.
+    expect(settingsPut).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({data: expect.objectContaining({prIteration: true})})
+    );
     // The reset must not carry the coding-agent integration id either.
     expect(settingsPut).not.toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({data: expect.objectContaining({integrationId: '123'})})
+    );
+  });
+
+  it('leaves automation settings alone when Automation Steps is hidden', async () => {
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/seer/repos/`,
+      method: 'PUT',
+    });
+    const settingsPut = MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/seer/settings/`,
+      method: 'PUT',
+      body: {},
+    });
+
+    openAddRepoModal(OrganizationFixture({features: ['token-billed-seer-enabled']}));
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Select Project'}));
+    await userEvent.click(await screen.findByRole('option', {name: /project-slug/}));
+    await addRepository(/getsentry\/sentry/);
+    expect(screen.queryByText('Automation Steps')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save Project'}));
+
+    await waitFor(() => expect(settingsPut).toHaveBeenCalled());
+    const {data} = settingsPut.mock.calls[0][1];
+    expect(data).toEqual(expect.objectContaining({agent: 'seer'}));
+    expect(data).not.toHaveProperty('automationTuning');
+    expect(data).not.toHaveProperty('stoppingPoint');
+    expect(data).not.toHaveProperty('autoCreatePr');
+  });
+
+  it('saves automation settings when Automation Steps is shown', async () => {
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/seer/repos/`,
+      method: 'PUT',
+    });
+    const settingsPut = MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/seer/settings/`,
+      method: 'PUT',
+      body: {},
+    });
+
+    openAddRepoModal(
+      OrganizationFixture({
+        features: ['token-billed-seer-enabled'],
+        agenticTriageCohort: 'seat',
+      })
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Select Project'}));
+    await userEvent.click(await screen.findByRole('option', {name: /project-slug/}));
+    await addRepository(/getsentry\/sentry/);
+    expect(screen.getByText('Automation Steps')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save Project'}));
+
+    await waitFor(() => expect(settingsPut).toHaveBeenCalled());
+    expect(settingsPut).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({automationTuning: 'medium'}),
+      })
     );
   });
 
@@ -204,5 +270,27 @@ describe('ProjectAddRepoModal', () => {
     expect(
       screen.queryByText(/Seer uses the repositories linked to your project/)
     ).not.toBeInTheDocument();
+  });
+
+  it('shows Auto-Iterate on PRs off and disabled until a github.com repo is added', async () => {
+    openAddRepoModal();
+
+    const getToggle = () => screen.getByRole('checkbox', {name: 'Auto-Iterate on PRs'});
+    expect(
+      await screen.findByRole('checkbox', {name: 'Auto-Iterate on PRs'})
+    ).toBeChecked();
+
+    await addRepository(/gitlab-repo/);
+
+    await waitFor(() => expect(getToggle()).toBeDisabled());
+    expect(getToggle()).not.toBeChecked();
+    await userEvent.hover(await screen.findByRole('img', {name: 'Disabled'}));
+    expect(await screen.findByText(NON_GITHUB_PR_ITERATION_WARNING)).toBeInTheDocument();
+
+    // The user's choice comes back once a github.com repo is added.
+    await addRepository(/getsentry\/sentry/);
+    await waitFor(() => expect(getToggle()).toBeEnabled());
+    expect(getToggle()).toBeChecked();
+    expect(screen.queryByRole('img', {name: 'Disabled'})).not.toBeInTheDocument();
   });
 });

@@ -8,8 +8,8 @@ import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import type {ExplorerAutofixState} from 'sentry/components/events/autofix/useExplorerAutofix';
-import {findBestThread} from 'sentry/components/events/interfaces/threads/threadSelector/findBestThread';
 import {Placeholder} from 'sentry/components/placeholder';
+import {findBestThread} from 'sentry/components/stackTrace/issueThreadStackTrace/threadSelector/findBestThread';
 import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
 import {EntryType, type Event, type Thread} from 'sentry/types/event';
@@ -82,9 +82,7 @@ function CopyAsMarkdownDropdown({
     if (trace) {
       markdown += `\n\n## In the trace\n\n${trace}`;
     }
-    void copy(markdown, {
-      successMessage: t('Copied issue to clipboard as Markdown'),
-    });
+    void copy(markdown, {successMessage: t('Copied issue to clipboard as Markdown')});
   }
 
   const analyticsParams = {

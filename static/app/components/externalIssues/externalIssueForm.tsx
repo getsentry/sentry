@@ -3,7 +3,7 @@ import type {Span} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Grid, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import type {SelectValue} from '@sentry/scraps/select';
 import {Tabs} from '@sentry/scraps/tabs';
@@ -70,10 +70,7 @@ const MESSAGES_BY_ACTION = {
   create: t('Successfully created issue.'),
 };
 
-const SUBMIT_LABEL_BY_ACTION = {
-  link: t('Link Issue'),
-  create: t('Create Issue'),
-};
+const SUBMIT_LABEL_BY_ACTION = {link: t('Link Issue'), create: t('Create Issue')};
 
 interface ExternalIssueFormProps extends ModalRenderProps {
   group: Group;
@@ -95,11 +92,7 @@ function makeIntegrationIssueConfigApiOptions({
   return apiOptions.as<IntegrationIssueConfig>()(
     '/organizations/$organizationIdOrSlug/issues/$issueId/integrations/$integrationId/',
     {
-      path: {
-        organizationIdOrSlug: orgSlug,
-        issueId: groupId,
-        integrationId,
-      },
+      path: {organizationIdOrSlug: orgSlug, issueId: groupId, integrationId},
       query: {action},
       staleTime: Infinity,
     }
@@ -347,10 +340,7 @@ export function ExternalIssueForm({
           c => !existingValues.has(String(c[0]))
         );
         if (missingChoices.length > 0) {
-          return {
-            ...field,
-            choices: [...(field.choices ?? []), ...missingChoices],
-          };
+          return {...field, choices: [...(field.choices ?? []), ...missingChoices]};
         }
       }
       return field;
@@ -361,10 +351,7 @@ export function ExternalIssueForm({
     (fieldName: string, value: unknown) => {
       if (Object.hasOwn(dynamicFieldValues, fieldName)) {
         setDynamicFieldValue(fieldName, value);
-        refetchWithDynamicFields({
-          ...dynamicFieldValues,
-          [fieldName]: value,
-        });
+        refetchWithDynamicFields({...dynamicFieldValues, [fieldName]: value});
       }
     },
     [dynamicFieldValues, refetchWithDynamicFields, setDynamicFieldValue]
@@ -390,11 +377,11 @@ export function ExternalIssueForm({
         areas={`"content close" "content loading"`}
         align="start"
         gap="0 md"
-        borderBottom="primary"
+        borderBottomColor="primary"
       >
         <Stack area="content" align="stretch" gap="lg" minWidth={0}>
           <Heading as="h2">{title}</Heading>
-          <Tabs value={action} onChange={handleClick}>
+          <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
             {({TabList}) => (
               <TabList>
                 <TabList.Item key="create">{t('Create')}</TabList.Item>
@@ -428,14 +415,12 @@ export function ExternalIssueForm({
             submitDisabled={hasFormErrors}
             footer={({SubmitButton, disabled}) => (
               <Footer>
-                <Flex align="center" gap="md">
-                  {isDynamicallyRefetching && (
-                    <LoadingIndicator size={20} style={{margin: 0}} />
-                  )}
-                  <SubmitButton disabled={disabled}>
-                    {SUBMIT_LABEL_BY_ACTION[action]}
-                  </SubmitButton>
-                </Flex>
+                {isDynamicallyRefetching && (
+                  <LoadingIndicator size={20} style={{margin: 0}} />
+                )}
+                <SubmitButton disabled={disabled}>
+                  {SUBMIT_LABEL_BY_ACTION[action]}
+                </SubmitButton>
               </Footer>
             )}
           />

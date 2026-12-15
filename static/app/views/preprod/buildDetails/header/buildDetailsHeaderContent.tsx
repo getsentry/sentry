@@ -12,7 +12,7 @@ import type {BreadcrumbListProps} from '@sentry/scraps/breadcrumbList';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 
 import {ConfirmDelete} from 'sentry/components/confirmDelete';
-import {IdBadge} from 'sentry/components/idBadge';
+import {ProjectsBadge} from 'sentry/components/core/badge/projectsBadge';
 import {t} from 'sentry/locale';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -20,6 +20,7 @@ import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {TopBar} from 'sentry/views/navigation/topBar';
+import {ApproveButton} from 'sentry/views/preprod/components/approveButton';
 import {BuildEntityHeader} from 'sentry/views/preprod/components/buildEntityHeader';
 import {getDistributionErrorTooltip} from 'sentry/views/preprod/components/installDetailsContent';
 import {openInstallModal} from 'sentry/views/preprod/components/installModal';
@@ -40,11 +41,7 @@ interface BuildDetailsHeaderContentProps {
   projectType: string | null;
 }
 
-const buildDetailsFeedbackOptions = {
-  tags: {
-    'feedback.source': 'preprod.buildDetails',
-  },
-};
+const buildDetailsFeedbackOptions = {tags: {'feedback.source': 'preprod.buildDetails'}};
 
 export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps) {
   const organization = useOrganization();
@@ -54,14 +51,13 @@ export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps)
   const {
     isDeletingArtifact,
     isRerunningStatusChecks,
+    isApprovingSize,
     handleDeleteArtifact,
     handleRerunAction,
     handleDownloadAction,
     handleRerunStatusChecksAction,
-  } = useBuildDetailsActions({
-    projectId: projectSlug,
-    artifactId,
-  });
+    approveSize,
+  } = useBuildDetailsActions({projectId: projectSlug, artifactId});
 
   const {
     data: buildDetailsData,
@@ -76,7 +72,11 @@ export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps)
   const pageTitle = {
     type: 'page-title',
     label: artifactId,
-    leadingGraphic: project && <IdBadge project={project} avatarSize={16} hideName />,
+    leadingGraphic: project && (
+      <ProjectsBadge
+        projectPlatforms={project.platform ? [project.platform] : ['default']}
+      />
+    ),
   } as const;
 
   const breadcrumbItems: BreadcrumbListProps['items'] | undefined = projectSlug
@@ -108,6 +108,10 @@ export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps)
   const areActionsEnabled = isSizeInfoCompleted(buildDetailsData.size_info);
   const canRerunStatusChecks =
     areActionsEnabled || isSizeInfoRetryable(buildDetailsData.size_info);
+  const sizeInfo = buildDetailsData.size_info;
+  const sizeApprovalStatus =
+    sizeInfo && 'approval_status' in sizeInfo ? sizeInfo.approval_status : null;
+  const needsSizeApproval = sizeApprovalStatus === 'requires_approval';
 
   const handleCompareClick = () => {
     if (!areActionsEnabled) {
@@ -245,12 +249,25 @@ export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps)
               name="breadcrumbs"
               title={{
                 ...pageTitle,
-                trailingActions: {
-                  type: 'menu',
-                  triggerLabel: t('Build Actions'),
-                  triggerIcon: <IconEllipsis />,
-                  items: menuItems,
-                },
+                trailingActions: [
+                  {
+                    type: 'menu',
+                    triggerLabel: t('Build Actions'),
+                    triggerIcon: <IconEllipsis />,
+                    items: menuItems,
+                  },
+                  needsSizeApproval
+                    ? {
+                        type: 'button',
+                        element: (
+                          <ApproveButton
+                            onApprove={() => approveSize()}
+                            disabled={isApprovingSize}
+                          />
+                        ),
+                      }
+                    : null,
+                ],
               }}
               items={breadcrumbItems}
             />

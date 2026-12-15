@@ -1,7 +1,11 @@
 import * as Sentry from '@sentry/react';
 import type {InfiniteData, InfiniteQueryObserverResult} from '@tanstack/react-query';
 import type {Location} from 'history';
+import type {Moment} from 'moment-timezone';
 
+import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+import type {QuerySpeed} from 'sentry/components/querySpeedMenu';
+import {CROSS_ATTRIBUTE_KEY} from 'sentry/components/searchSyntax/tokens';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {Event} from 'sentry/types/event';
@@ -9,6 +13,7 @@ import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
+import {getUtcDateString} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import {
@@ -160,7 +165,7 @@ export function severityLevelToText(level: SeverityLevel) {
 }
 
 export function getLogBodySearchTerms(search: MutableSearch): string[] {
-  return getBodySearchTerms(search, OurLogKnownFieldKey.MESSAGE);
+  return getBodySearchTerms(search, [OurLogKnownFieldKey.MESSAGE, CROSS_ATTRIBUTE_KEY]);
 }
 
 export function logsFieldAlignment(...args: Parameters<typeof fieldAlignment>) {
@@ -419,7 +424,7 @@ type BaseGetLogsUrlParams = {
   mode?: Mode;
   pinnedRowIds?: string[];
   query?: string;
-  queryPriority?: 'normal' | 'faster';
+  queryPriority?: QuerySpeed;
   referrer?: string;
   rowId?: string;
   selection?: PageFilters;
@@ -500,6 +505,31 @@ export function makeLogsPathname({
   path: string;
 }) {
   return normalizeUrl(`/organizations/${organizationSlug}/explore/logs${path}`);
+}
+
+export function getTraceLogsUrl({
+  organization,
+  timestamp,
+  traceId,
+}: {
+  organization: Organization;
+  timestamp: Moment;
+  traceId: string;
+}) {
+  return getLogsUrl({
+    organization,
+    selection: {
+      projects: [ALL_ACCESS_PROJECTS],
+      environments: [],
+      datetime: {
+        start: getUtcDateString(timestamp.clone().subtract(1, 'day')),
+        end: getUtcDateString(timestamp.clone().add(1, 'day')),
+        period: null,
+        utc: null,
+      },
+    },
+    query: `${OurLogKnownFieldKey.TRACE_ID}:${traceId}`,
+  });
 }
 
 export function getLogsUrlFromSavedQueryUrl({

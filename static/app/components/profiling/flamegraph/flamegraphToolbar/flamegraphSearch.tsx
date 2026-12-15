@@ -37,10 +37,7 @@ export function searchFrameFzf(
     return match;
   }
 
-  matches.set(getFlamegraphFrameSearchId(frame), {
-    frame,
-    match: match.matches,
-  });
+  matches.set(getFlamegraphFrameSearchId(frame), {frame, match: match.matches});
   return match;
 }
 
@@ -55,10 +52,7 @@ function searchSpanFzf(
     return match;
   }
 
-  matches.set(span.node.span[SpanFields.SPAN_ID], {
-    span,
-    match: match.matches,
-  });
+  matches.set(span.node.span[SpanFields.SPAN_ID], {span, match: match.matches});
   return match;
 }
 
@@ -81,10 +75,7 @@ export function searchFrameRegExp(
     return match;
   }
 
-  matches.set(getFlamegraphFrameSearchId(frame), {
-    frame,
-    match: [match],
-  });
+  matches.set(getFlamegraphFrameSearchId(frame), {frame, match: [match]});
   return match;
 }
 
@@ -107,10 +98,7 @@ function searchSpanRegExp(
     return match;
   }
 
-  matches.set(span.node.span[SpanFields.SPAN_ID], {
-    span,
-    match: [match],
-  });
+  matches.set(span.node.span[SpanFields.SPAN_ID], {span, match: [match]});
   return match;
 }
 
@@ -268,7 +256,7 @@ interface FlamegraphSearchProps {
   spans: SpanChart | SpanChart[];
 }
 
-function FlamegraphSearch({
+export function FlamegraphSearch({
   flamegraphs,
   canvasPoolManager,
   spans,
@@ -345,13 +333,7 @@ function FlamegraphSearch({
         allSpanChartNodes,
         allFlamegraphFrames,
         results => {
-          dispatch({
-            type: 'set search results',
-            payload: {
-              results,
-              query,
-            },
-          });
+          dispatch({type: 'set search results', payload: {results, query}});
         }
       );
     },
@@ -363,6 +345,7 @@ function FlamegraphSearch({
       return;
     }
 
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     if (!search.query) {
       return;
     }
@@ -456,5 +439,3 @@ const StyledSearchBar = styled(SearchBar)`
     gap: ${p => p.theme.space['2xs']};
   }
 `;
-
-export {FlamegraphSearch};

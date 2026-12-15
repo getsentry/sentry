@@ -14,6 +14,7 @@ import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {
   ChartIntervalUnspecifiedStrategy,
   useChartInterval,
@@ -28,6 +29,7 @@ import {
 } from 'sentry/views/explore/components/toolbar/toolbarVisualize/visualizeTransformations';
 import {EXPLORE_FIVE_MIN_STALE_TIME} from 'sentry/views/explore/constants';
 import {useMetricsPanelAnalytics} from 'sentry/views/explore/hooks/useAnalytics';
+import {useExploreQuerySpeed} from 'sentry/views/explore/hooks/useExploreQuerySpeed';
 import {useMetricOptions} from 'sentry/views/explore/hooks/useMetricOptions';
 import {useTopEvents} from 'sentry/views/explore/hooks/useTopEvents';
 import {
@@ -71,7 +73,6 @@ import {
   isVisualizeEquation,
   isVisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
 
 const RESULT_LIMIT = 50;
@@ -179,6 +180,7 @@ export function MetricPanel({
   });
 
   const areHeatMapsEnabled = canUseMetricsHeatMap(organization);
+  const {isReady: querySpeedReady, samplingMode} = useExploreQuerySpeed();
 
   const {result: timeseriesResult} = useMetricTimeseries({
     traceMetric,
@@ -189,15 +191,11 @@ export function MetricPanel({
   });
 
   const contentHeightRef = useRef<number | null>(null);
-  const chartContainerRef = useRef<HTMLDivElement>(null);
-  const {width: chartContainerWidth} = useDimensions({elementRef: chartContainerRef});
+  const {ref: chartContainerRef, width: chartContainerWidth} = useDimensions();
 
   const heatMapBucketDimensions = calculateHeatMapBucketDimensions(
     selection,
-    {
-      width: chartContainerWidth,
-      height: STACKED_GRAPH_HEIGHT,
-    },
+    {width: chartContainerWidth, height: STACKED_GRAPH_HEIGHT},
     intervalOptions.map(intervalOption => intervalOption.value)
   );
 
@@ -207,8 +205,9 @@ export function MetricPanel({
     traceMetric,
     query: userQuery,
     interval: heatMapBucketDimensions?.interval,
+    sampling: samplingMode,
     yBuckets: heatMapBucketDimensions?.yBuckets,
-    enabled: areHeatMapsEnabled && isHeatmap && !isMetricOptionsEmpty,
+    enabled: areHeatMapsEnabled && isHeatmap && !isMetricOptionsEmpty && querySpeedReady,
   });
 
   useMetricsPanelAnalytics({

@@ -53,12 +53,28 @@ class AnnotationScope(IntEnum):
         )
 
 
+class Severity(IntEnum):
+    LOW = 25
+    MEDIUM = 50
+    HIGH = 75
+
+    @classmethod
+    def as_choices(cls) -> tuple[tuple[int, str], ...]:
+        return (
+            (cls.LOW, "low"),
+            (cls.MEDIUM, "medium"),
+            (cls.HIGH, "high"),
+        )
+
+
 class AnnotationType(IntEnum):
     INBOUND_FILTER_CHANGE = 0
     INFRASTRUCTURE_CHANGE = 1
     SDK_UPDATE = 2
     SENTRY_OUTAGE = 3
     CUSTOM = 4
+    SDK_CONFIG_CHANGE_EXPERIMENTAL = 5
+    FEATURE_FLAG_CHANGE = 6
 
     @classmethod
     def as_choices(cls) -> tuple[tuple[int, str], ...]:
@@ -68,7 +84,12 @@ class AnnotationType(IntEnum):
             (cls.SDK_UPDATE, "sdk_update"),
             (cls.SENTRY_OUTAGE, "sentry_outage"),
             (cls.CUSTOM, "custom"),
+            (cls.SDK_CONFIG_CHANGE_EXPERIMENTAL, "sdk_config_change_experimental"),
+            (cls.FEATURE_FLAG_CHANGE, "feature_flag_change"),
         )
+
+
+TITLE_MAX_LENGTH = 200
 
 
 class TimeseriesAnnotationManager(BaseManager["TimeseriesAnnotation"]):
@@ -97,6 +118,7 @@ class TimeseriesAnnotation(DefaultFieldsModel):
 
     organization = FlexibleForeignKey("sentry.Organization", on_delete=models.CASCADE)
     project = FlexibleForeignKey("sentry.Project", null=True, on_delete=models.CASCADE)
+    environment = FlexibleForeignKey("sentry.Environment", null=True, on_delete=models.CASCADE)
 
     start_timestamp = models.DateTimeField()
     end_timestamp = models.DateTimeField(null=True)
@@ -108,7 +130,12 @@ class TimeseriesAnnotation(DefaultFieldsModel):
     scope = BoundedPositiveIntegerField(
         default=AnnotationScope.GLOBAL, choices=AnnotationScope.as_choices()
     )
+    severity = BoundedPositiveIntegerField(
+        default=Severity.LOW, db_default=Severity.LOW, choices=Severity.as_choices()
+    )
+    pinned = models.BooleanField(default=False, db_default=False)
 
+    title = models.CharField(max_length=TITLE_MAX_LENGTH, default="", db_default="")
     description = models.TextField()
     tags = models.JSONField(null=True)
 

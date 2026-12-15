@@ -236,18 +236,13 @@ function calculateNextFocusForFilter(
     part = 'key';
   }
 
-  return {
-    itemKey: `${Token.FILTER}:${numPreviousFilterItems}`,
-    part,
-  };
+  return {itemKey: `${Token.FILTER}:${numPreviousFilterItems}`, part};
 }
 
 function calculateNextFocusForInsertedToken(item: Node<ParseResultToken>): FocusOverride {
   const {index} = parseTokenKey(item.key.toString());
 
-  return {
-    itemKey: `${Token.FREE_TEXT}:${index + 1}`,
-  };
+  return {itemKey: `${Token.FREE_TEXT}:${index + 1}`};
 }
 
 function calculateNextFocusForCommittedCustomValue({
@@ -272,9 +267,7 @@ function calculateNextFocusForCommittedCustomValue({
     return undefined;
   }
 
-  return {
-    itemKey: `${tokenType}:${index + diff}`,
-  };
+  return {itemKey: `${tokenType}:${index + diff}`};
 }
 
 function shouldHideInvalidTooltip({
@@ -370,6 +363,7 @@ function SearchQueryBuilderInputInternal({
   const restoreFocusAfterBlurRef = useRef(false);
   const trimmedTokenValue = token.text.trim();
   const [isOpen, setIsOpen] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
   const [inputValue, setInputValue] = useState(trimmedTokenValue);
   const [selectionIndex, setSelectionIndex] = useState(0);
 
@@ -384,7 +378,7 @@ function SearchQueryBuilderInputInternal({
 
   const filterValue = getWordAtCursorPosition(inputValue, selectionIndex);
 
-  const {query, dispatch, handleSearch} = useSearchQueryBuilderState();
+  const {committedQuery, query, dispatch, handleSearch} = useSearchQueryBuilderState();
   const {
     filterKeys,
     getFieldDefinition,
@@ -409,15 +403,25 @@ function SearchQueryBuilderInputInternal({
     updateSelectionIndex();
   }, [trimmedTokenValue, updateSelectionIndex]);
 
+  // Keep the trailing input ready for the next filter. The gaps between
+  // filters only need suggestions while focused or showing their menu.
+  const showSuggestions =
+    isOpen || isFocused || state.collection.getLastKey() === item.key;
   const {customMenu, sectionItems, maxOptions, onKeyDownCapture} = useFilterKeyListBox({
+    enabled: showSuggestions,
     filterValue,
   });
-  const {items: sortedFilteredItems, isLoading: isLoadingFilterKeys} =
-    useSortedFilterKeyItems({
-      filterValue,
-      inputValue,
-      includeSuggestions: true,
-    });
+  const {
+    items: sortedFilteredItems,
+    isLoading: isLoadingFilterKeys,
+    hiddenTags,
+  } = useSortedFilterKeyItems({
+    enabled: showSuggestions,
+    filterValue,
+    inputValue,
+    includeSuggestions: true,
+    maxOptions,
+  });
 
   const humanizedEsqSuggestion = useHumanizedEsqSuggestion(filterKeys, inputValue);
 
@@ -724,6 +728,7 @@ function SearchQueryBuilderInputInternal({
             value,
           });
           if (event) {
+            setIsFocused(false);
             restoreFocusAfterBlurRef.current = Boolean(
               replaceRawSearchKeys?.length &&
               !focusOverride &&
@@ -754,7 +759,11 @@ function SearchQueryBuilderInputInternal({
 
           // if we haven't changed anything, just search
           if (value.trim() === trimmedTokenValue) {
-            handleSearch(query);
+            if (query === committedQuery) {
+              handleSearch(query);
+            } else {
+              dispatch({type: 'COMMIT_QUERY'});
+            }
             return;
           }
 
@@ -888,6 +897,7 @@ function SearchQueryBuilderInputInternal({
               filterKeys,
               getSuggestedFilterKey,
               loadedItems: sortedFilteredItems,
+              hiddenTags,
             });
             const key = Object.hasOwn(filterKeys, filterKey)
               ? filterKeys[filterKey]
@@ -931,6 +941,7 @@ function SearchQueryBuilderInputInternal({
         onSearchQueryClear={() => setInputValue('')}
         openOnFocus={shouldReopenDropdownOnFocus}
         onFocus={() => {
+          setIsFocused(true);
           if (shouldReopenDropdownOnFocus) {
             consumeReopenDropdownOnQueryClear();
           }

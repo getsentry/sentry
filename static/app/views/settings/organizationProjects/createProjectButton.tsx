@@ -3,9 +3,9 @@ import {IconAdd} from '@sentry/icons/add';
 import {LinkButton} from '@sentry/scraps/button';
 
 import {t} from 'sentry/locale';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 export function CreateProjectButton() {
   const organization = useOrganization();
@@ -21,10 +21,7 @@ export function CreateProjectButton() {
           ? undefined
           : t('You do not have permission to create projects'),
       }}
-      to={makeProjectsPathname({
-        path: '/new/',
-        organization,
-      })}
+      to={makeProjectsPathname({path: '/new/', organization})}
       icon={<IconAdd />}
     >
       {t('Create Project')}

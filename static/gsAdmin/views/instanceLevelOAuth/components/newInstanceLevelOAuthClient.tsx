@@ -24,14 +24,12 @@ type ClientFormValues = {
   termsUrl: string;
 };
 
-type ClientResponse = {
-  clientID: string;
-  clientSecret: string;
-};
+type ClientResponse = {clientID: string; clientSecret: string};
 
-const urlValidation = z.url('Enter a valid URL');
-
-const optionalUrlValidation = urlValidation.or(z.literal(''));
+const optionalUrlValidation = z.union([
+  z.literal(''),
+  z.url({protocol: /^https?$/, error: 'Enter a valid http or https URL'}),
+]);
 
 function spaceSeparatedUrls(requiredMessage: string, invalidMessage: string) {
   return z
@@ -42,7 +40,7 @@ function spaceSeparatedUrls(requiredMessage: string, invalidMessage: string) {
       value =>
         value === '' ||
         (!value.includes(',') &&
-          value.split(/\s+/).every(url => urlValidation.safeParse(url).success)),
+          value.split(/\s+/).every(url => z.url().safeParse(url).success)),
       invalidMessage
     );
 }
@@ -55,7 +53,7 @@ function optionalSpaceSeparatedUrls(invalidMessage: string) {
       value =>
         value === '' ||
         (!value.includes(',') &&
-          value.split(/\s+/).every(url => urlValidation.safeParse(url).success)),
+          value.split(/\s+/).every(url => z.url().safeParse(url).success)),
       invalidMessage
     );
 }

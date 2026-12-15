@@ -36,19 +36,11 @@ jest.mock('lodash/debounce', () =>
       callback();
     });
 
-    // @ts-expect-error mock lodash debounce
-    debounced.cancel = cancel;
-    // @ts-expect-error mock lodash debounce
-    debounced.flush = flush;
-    return debounced;
+    return Object.assign(debounced, {cancel, flush});
   })
 );
 
-type EventWithTime = {
-  data: any;
-  timestamp: number;
-  type: number;
-};
+type EventWithTime = {data: any; timestamp: number; type: number};
 
 jest.useFakeTimers();
 
@@ -87,9 +79,7 @@ function createCanvasEvent(id: number, timestamp: number): EventWithTime {
 function createReplayer(getNodeImpl: (id: number) => Node | null) {
   return {
     getMirror() {
-      return {
-        getNode: getNodeImpl,
-      };
+      return {getNode: getNodeImpl};
     },
   } as Replayer;
 }

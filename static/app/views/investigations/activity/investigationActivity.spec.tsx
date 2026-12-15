@@ -1,4 +1,7 @@
+import {MemberFixture} from 'sentry-fixture/member';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {TeamFixture} from 'sentry-fixture/team';
+import {UserFixture} from 'sentry-fixture/user';
 
 import {
   render,
@@ -9,6 +12,7 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
+import {TeamStore} from 'sentry/stores/teamStore';
 import InvestigationDetailView from 'sentry/views/investigations/detail';
 import {
   InvestigationCommentFixture,
@@ -23,9 +27,7 @@ const organization = OrganizationFixture({
 const detailUrl = '/organizations/org-slug/notebooks/investigation-1/';
 const commentsUrl = `${detailUrl}comments/`;
 const initialRouterConfig = {
-  location: {
-    pathname: '/organizations/org-slug/seer/investigations/investigation-1/',
-  },
+  location: {pathname: '/organizations/org-slug/seer/investigations/investigation-1/'},
   route: '/organizations/:orgId/seer/investigations/:investigationId/',
 };
 
@@ -46,6 +48,8 @@ async function findEditor(name: string) {
 
 describe('InvestigationActivity', () => {
   beforeEach(() => {
+    // jsdom has no scrollIntoView. A fresh mock per test keeps a test's calls from reaching the next one.
+    Element.prototype.scrollIntoView = jest.fn();
     MockApiClient.addMockResponse({url: detailUrl, body: InvestigationDetailFixture()});
     MockApiClient.addMockResponse({url: `${detailUrl}comment-counts/`, body: {}});
     MockApiClient.addMockResponse({
@@ -382,23 +386,38 @@ describe('InvestigationActivity', () => {
     ).toBeInTheDocument();
   });
 
-  it('posts a comment with Enter', async () => {
+  it('posts user and team mentions with Enter', async () => {
+    TeamStore.loadInitialData([TeamFixture({id: '2', slug: 'frontend'})]);
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/members/',
+      body: [MemberFixture({user: UserFixture({id: '1', name: 'Alice Example'})})],
+    });
     MockApiClient.addMockResponse({url: commentsUrl, body: []});
     const request = MockApiClient.addMockResponse({
       url: commentsUrl,
       method: 'POST',
-      body: InvestigationCommentFixture({body: 'Looks like the deploy'}),
+      body: InvestigationCommentFixture(),
     });
     renderPage();
 
     const input = await findEditor('Add a comment');
-    await userEvent.type(input, '  Looks like the deploy  {Enter}');
+    await userEvent.type(input, '  Thanks @ali');
+    await userEvent.click(await screen.findByRole('option', {name: /Alice Example/}));
+    await userEvent.type(input, 'and #front');
+    await userEvent.keyboard('{Enter}');
+    expect(request).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Enter}');
 
+    await waitFor(() => expect(input).toHaveTextContent(/^$/));
     expect(request).toHaveBeenCalledWith(
       commentsUrl,
-      expect.objectContaining({data: {body: 'Looks like the deploy'}})
+      expect.objectContaining({
+        data: {
+          body: 'Thanks **@Alice Example** and **#frontend**',
+          mentions: ['user:1', 'team:2'],
+        },
+      })
     );
-    await waitFor(() => expect(input).toHaveTextContent(/^$/));
   });
 
   it('hides the composer and comment actions on an archived investigation', async () => {
@@ -432,7 +451,71 @@ describe('InvestigationActivity', () => {
     });
     renderPage();
 
-    expect(await screen.findByRole('button', {name: '1 comment'})).toBeEnabled();
+    expect(
+      await within(
+        await screen.findByRole('list', {name: 'Investigation stats'})
+      ).findByRole('link', {name: '1'})
+    ).toBeInTheDocument();
+  });
+
+  it('holds the comment count as a skeleton until the comments arrive', async () => {
+    let releaseComments!: () => void;
+    MockApiClient.addMockResponse({
+      url: commentsUrl,
+      body: [InvestigationCommentFixture()],
+      asyncDelay: new Promise<void>(resolve => {
+        releaseComments = resolve;
+      }),
+    });
+    renderPage();
+
+    const stats = await screen.findByRole('list', {name: 'Investigation stats'});
+    expect(within(stats).queryByText('Comments')).not.toBeInTheDocument();
+    expect(within(stats).queryByRole('link', {name: '0'})).not.toBeInTheDocument();
+
+    releaseComments();
+    expect(await within(stats).findByRole('link', {name: '1'})).toBeInTheDocument();
+  });
+
+  it('shows no comment count when the comments fail to load', async () => {
+    MockApiClient.addMockResponse({
+      url: commentsUrl,
+      statusCode: 500,
+      body: {detail: 'Internal Error'},
+    });
+    renderPage();
+
+    const stats = await screen.findByRole('list', {name: 'Investigation stats'});
+    expect(await within(stats).findByText('Comments')).toBeInTheDocument();
+    expect(within(stats).getByText('No data')).toBeInTheDocument();
+    expect(within(stats).queryByRole('link', {name: '0'})).not.toBeInTheDocument();
+  });
+
+  it('scrolls to the activity of an archived investigation from the comment count', async () => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({status: 'archived'}),
+    });
+    MockApiClient.addMockResponse({
+      url: commentsUrl,
+      body: [InvestigationCommentFixture()],
+    });
+    const scrollIntoView = jest.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const {router} = renderPage();
+
+    await userEvent.click(
+      await within(
+        await screen.findByRole('list', {name: 'Investigation stats'})
+      ).findByRole('link', {name: '1'})
+    );
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith({behavior: 'smooth', block: 'start'});
+    const activity = scrollIntoView.mock.contexts[0] as HTMLElement;
+    expect(activity).toHaveAttribute('id', 'investigation-activity');
+    expect(activity.style.scrollMarginTop).toContain('16px');
+    expect(router.location.hash).toBe('');
   });
 
   it('hides the comment count on an archived investigation without comments', async () => {
@@ -444,7 +527,9 @@ describe('InvestigationActivity', () => {
     renderPage();
 
     await findActivity();
-    expect(screen.queryByRole('button', {name: 'Comment'})).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('banner')).queryByText('Comments')
+    ).not.toBeInTheDocument();
   });
 
   it('edits your own comment', async () => {
@@ -517,6 +602,7 @@ describe('InvestigationActivity', () => {
       within(activity).getByRole('button', {name: 'Comment actions'})
     );
     await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Delete'}));
+    MockApiClient.addMockResponse({url: commentsUrl, body: []});
     await userEvent.click(
       within(await screen.findByRole('dialog')).getByRole('button', {name: 'Delete'})
     );
@@ -525,6 +611,25 @@ describe('InvestigationActivity', () => {
     await waitFor(() =>
       expect(screen.getByRole('combobox', {name: 'Add a comment'})).toHaveFocus()
     );
+  });
+
+  it('returns focus to the comment actions when deletion is canceled', async () => {
+    MockApiClient.addMockResponse({
+      url: commentsUrl,
+      body: [InvestigationCommentFixture()],
+    });
+    renderPage();
+    renderGlobalModal();
+
+    const activity = await findActivity();
+    const actions = within(activity).getByRole('button', {name: 'Comment actions'});
+    await userEvent.click(actions);
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Delete'}));
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {name: 'Cancel'})
+    );
+
+    await waitFor(() => expect(actions).toHaveFocus());
   });
 
   it('marks a comment edited right after posting', async () => {
@@ -603,7 +708,11 @@ describe('InvestigationActivity', () => {
     });
     renderPage();
 
-    await userEvent.click(await screen.findByRole('button', {name: '2 comments'}));
+    await userEvent.click(
+      await within(
+        await screen.findByRole('list', {name: 'Investigation stats'})
+      ).findByRole('link', {name: '2'})
+    );
     expect(screen.getByRole('combobox', {name: 'Add a comment'})).toHaveFocus();
   });
 });

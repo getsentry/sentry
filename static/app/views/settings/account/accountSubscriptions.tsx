@@ -23,9 +23,7 @@ import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
 const ENDPOINT = getApiUrl('/users/$userId/subscriptions/', {path: {userId: 'me'}});
 
-const subscriptionSchema = z.object({
-  subscribed: z.boolean(),
-});
+const subscriptionSchema = z.object({subscribed: z.boolean()});
 
 export type Subscription = {
   email: string;
@@ -42,7 +40,7 @@ const subscriptionsOptions = apiOptions.as<Subscription[]>()(
   {path: {userId: 'me'}, staleTime: 2 * 60 * 1000}
 );
 
-function AccountSubscriptions() {
+export default function AccountSubscriptions() {
   const {
     data: subscriptions = [],
     isPending,
@@ -208,5 +206,3 @@ function AccountSubscriptions() {
     </div>
   );
 }
-
-export default AccountSubscriptions;

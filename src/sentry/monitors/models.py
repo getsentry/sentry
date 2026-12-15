@@ -4,9 +4,9 @@ import logging
 import uuid
 import zoneinfo
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import cache
-from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, override
 from uuid import uuid4
 
 import jsonschema
@@ -32,6 +32,7 @@ from sentry.db.models import (
     cell_silo_model,
     sane_repr,
 )
+from sentry.db.models.creator_reference import CreatorReferenceModel, single_creator_constraint
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 from sentry.db.models.fields.slug import DEFAULT_SLUG_MAX_LENGTH, SentrySlugField
 from sentry.db.models.manager.base import BaseManager
@@ -72,10 +73,7 @@ MONITOR_CONFIG = {
 
 @cache
 def get_monitor_config_validator() -> jsonschema.protocols.Validator:
-    validator_cls = cast(
-        "type[jsonschema.protocols.Validator]",
-        jsonschema.validators.validator_for(MONITOR_CONFIG),
-    )
+    validator_cls = jsonschema.validators.validator_for(MONITOR_CONFIG)
     validator_cls.check_schema(MONITOR_CONFIG)
     return validator_cls(MONITOR_CONFIG)
 
@@ -220,7 +218,7 @@ class ScheduleType:
 
 
 @cell_silo_model
-class Monitor(Model):
+class Monitor(CreatorReferenceModel, Model):
     __relocation_scope__ = RelocationScope.Organization
 
     date_added = models.DateTimeField(default=timezone.now)
@@ -287,7 +285,8 @@ class Monitor(Model):
                     | models.Q(owner_team_id__isnull=True, owner_user_id__isnull=True)
                 ),
                 name="monitor_owner_team_or_user_check",
-            )
+            ),
+            single_creator_constraint("monitor_single_creator"),
         ]
 
     __repr__ = sane_repr("guid", "project_id", "name")
@@ -372,7 +371,8 @@ class Monitor(Model):
         """
         from sentry.monitors.utils import get_checkin_margin
 
-        next_checkin = self.get_next_expected_checkin(last_checkin)
+        # Add the margin in UTC: local wall-clock arithmetic drops the DST fold
+        next_checkin = self.get_next_expected_checkin(last_checkin).astimezone(UTC)
         return next_checkin + get_checkin_margin(self.config.get("checkin_margin"))
 
     def update_config(
@@ -556,6 +556,7 @@ class MonitorCheckIn(Model):
         on_delete=models.PROTECT,
         # Nothing looks up check-ins by config, and config rows are never deleted
         db_index=False,
+        db_constraint=False,
     )
     """
     References the MonitorCheckInConfig holding a snapshot of the monitor
@@ -582,9 +583,6 @@ class MonitorCheckIn(Model):
                 condition=Q(status=CheckInStatus.IN_PROGRESS),
                 name="consumer_latest",
             ),
-            # Note: If we remove all indexes that start with `monitor_environment`, we need to add the index back on the
-            # column
-            models.Index(fields=["monitor_environment", "status", "date_added"]),
             # used for timeout task
             models.Index(
                 fields=["timeout_at"],
@@ -733,9 +731,6 @@ class MonitorEnvironment(Model):
         app_label = "monitors"
         db_table = "sentry_monitorenvironment"
         unique_together = (("monitor", "environment_id"),)
-        indexes = [
-            models.Index(fields=["status", "next_checkin_latest"]),
-        ]
 
     __repr__ = sane_repr("monitor_id", "environment_id")
 
@@ -748,13 +743,6 @@ class MonitorEnvironment(Model):
             "status": self.status,
             "monitor": self.monitor.name,
         }
-
-    def get_last_successful_checkin(self) -> MonitorCheckIn | None:
-        return (
-            MonitorCheckIn.objects.filter(monitor_environment=self, status=CheckInStatus.OK)
-            .order_by("-date_added")
-            .first()
-        )
 
     @property
     def active_incident(self) -> MonitorIncident | None:

@@ -10,7 +10,6 @@ import sentry_sdk
 from django.contrib.auth.models import AnonymousUser
 from django.db.models import prefetch_related_objects
 
-from sentry import features
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.discover.arithmetic import get_equation_alias_index, is_equation, is_equation_alias
@@ -649,7 +648,8 @@ class DashboardFiltersMixin:
         dashboard_filters = obj.get_filters()
         page_filters: PageFilters = {
             "projects": dashboard_filters.get("projects", []),
-            "environment": dashboard_filters.get("environment", []),
+            # Saved filters can hold an explicit null environment.
+            "environment": dashboard_filters.get("environment") or [],
             "expired": dashboard_filters.get("expired", False),
         }
         start, end, period = (
@@ -684,20 +684,13 @@ class DashboardListSerializer(Serializer, DashboardFiltersMixin):
         item_dict = {i.id: i for i in item_list}
         prefetch_related_objects(item_list, "projects__organization")
 
-        context = cast("Mapping[str, Any]", kwargs.get("context") or {})
-        organization = context.get("organization")
-        use_user_last_visited = organization is not None and features.has(
-            "organizations:dashboards-user-last-visited", organization, actor=user
-        )
-        user_last_visited_map: dict[int, datetime] = {}
-        if use_user_last_visited:
-            user_last_visited_map = {
-                dlv.dashboard_id: dlv.last_visited
-                for dlv in DashboardLastVisited.objects.filter(
-                    user_id=cast("str | int", user.id),
-                    dashboard_id__in=item_dict.keys(),
-                )
-            }
+        user_last_visited_map: dict[int, datetime] = {
+            dlv.dashboard_id: dlv.last_visited
+            for dlv in DashboardLastVisited.objects.filter(
+                user_id=cast("str | int", user.id),
+                dashboard_id__in=item_dict.keys(),
+            )
+        }
 
         widgets = DashboardWidget.objects.filter(dashboard_id__in=item_dict.keys()).order_by("id")
 
@@ -762,12 +755,7 @@ class DashboardListSerializer(Serializer, DashboardFiltersMixin):
             result[dashboard]["permissions"] = serialize(permission)
 
         for dashboard in item_dict.values():
-            # TODO: Only keep the last_visited per user logic once `dashboards-user-last-visited` is fully rolled out
-            if use_user_last_visited:
-                result[dashboard]["last_visited"] = user_last_visited_map.get(dashboard.id)
-            else:
-                result[dashboard]["last_visited"] = dashboard.last_visited
-
+            result[dashboard]["last_visited"] = user_last_visited_map.get(dashboard.id)
             result[dashboard]["created_by"] = serialized_users.get(str(dashboard.created_by_id))
             result[dashboard]["is_favorited"] = dashboard.id in favorited_dashboard_ids
 
@@ -890,25 +878,20 @@ class DashboardDetailsModelSerializer(Serializer, DashboardFiltersMixin):
     ) -> dict[Dashboard, dict[str, object]]:
         result: dict[Dashboard, dict[str, object]] = {}
 
-        widgets = cast(
-            "list[DashboardWidgetResponse]",
-            serialize(
-                list(
-                    DashboardWidget.objects.filter(
-                        dashboard_id__in=[i.id for i in item_list]
-                    ).order_by("id")
-                ),
-                user=user,
+        widgets = serialize(
+            list(
+                DashboardWidget.objects.filter(dashboard_id__in=[i.id for i in item_list]).order_by(
+                    "id"
+                )
             ),
+            user=user,
         )
 
         creator_ids = [d.created_by_id for d in item_list if d.created_by_id is not None]
         serialized_creators = (
             user_service.serialize_many(filter={"user_ids": creator_ids}) if creator_ids else []
         )
-        serialized_users = {
-            u["id"]: u for u in cast("list[dict[str, object]]", serialized_creators)
-        }
+        serialized_users = {u["id"]: u for u in serialized_creators}
 
         for dashboard in item_list:
             dashboard_widgets = [w for w in widgets if w and w["dashboardId"] == str(dashboard.id)]
@@ -977,7 +960,7 @@ class DashboardRevisionResponse(TypedDict):
     source: Annotated[
         str,
         ApiDescription(
-            "Change that recorded the revision, which holds the dashboard as it was just before that change: edit (a dashboard edit), edit-with-agent (an edit the client marked as made by an AI agent) or pre-restore (a restore of another revision)"
+            "Change that recorded the revision, which holds the dashboard as it was just before that change: edit (a dashboard edit), edit-with-agent (an edit the client marked as made by an AI agent), edit-with-mcp (an edit the Sentry MCP server made for the user in createdBy), edit-with-api (an edit made with an API token or another client that isn't the Sentry UI, Seer or the Sentry MCP server) or pre-restore (a restore of another revision)"
         ),
     ]
 
@@ -992,11 +975,7 @@ class DashboardRevisionSerializer(Serializer[DashboardRevisionResponse]):
     ) -> dict[DashboardRevision, dict[str, object]]:
         user_ids = [r.created_by_id for r in item_list if r.created_by_id is not None]
         users_by_id = {
-            u["id"]: u
-            for u in cast(
-                "list[dict[str, object]]",
-                user_service.serialize_many(filter={"user_ids": user_ids}),
-            )
+            u["id"]: u for u in user_service.serialize_many(filter={"user_ids": user_ids})
         }
         result: dict[DashboardRevision, dict[str, object]] = {
             revision: {"created_by": users_by_id.get(str(revision.created_by_id))}

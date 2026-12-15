@@ -186,6 +186,93 @@ describe('FieldRenderer tests', () => {
         `/organizations/org-slug/explore/traces/?mode=samples&project=1&query=${queryString}&referrer=partial-trace&statsPeriod=24h`
       );
     });
+
+    it('keeps the current fields, sort, and aggregates in the similar spans link', async () => {
+      render(
+        <Wrapper>
+          <FieldRenderer
+            column={eventView.getColumns()[0]}
+            data={mockedEventData}
+            meta={{}}
+            similarEventsQueryParams={{
+              query: 'span.op:http.server',
+              field: ['id', 'span.duration'],
+              sort: ['-span.duration', 'timestamp'],
+              aggregateField: [{groupBy: 'span.op'}],
+            }}
+          />
+        </Wrapper>,
+        {organization}
+      );
+
+      await userEvent.hover(screen.getByText('spanId'));
+
+      const href = (await screen.findByRole('link')).getAttribute('href')!;
+      const params = new URL(href, 'https://sentry.io').searchParams;
+      expect(params.get('query')).toBe(
+        'span.name:"HTTP GET /foo" span.description:"GET /foo"'
+      );
+      expect(params.getAll('field')).toEqual(['id', 'span.duration']);
+      expect(params.getAll('sort')).toEqual(['-span.duration', 'timestamp']);
+      expect(params.getAll('aggregateField')).toEqual([
+        JSON.stringify({groupBy: 'span.op'}),
+      ]);
+      expect(params.get('statsPeriod')).toBe('24h');
+    });
+
+    it('falls back to the current query when the span has no name or description', async () => {
+      const {
+        'span.name': _name,
+        'span.description': _description,
+        ...data
+      } = mockedEventData;
+
+      render(
+        <Wrapper>
+          <FieldRenderer
+            column={eventView.getColumns()[0]}
+            data={data}
+            meta={{}}
+            similarEventsQueryParams={{query: 'span.op:http.server'}}
+          />
+        </Wrapper>,
+        {organization}
+      );
+
+      await userEvent.hover(screen.getByText('spanId'));
+
+      const href = (await screen.findByRole('link')).getAttribute('href')!;
+      expect(new URL(href, 'https://sentry.io').searchParams.get('query')).toBe(
+        '( span.op:http.server )'
+      );
+    });
+
+    it('keeps the transaction filter outside an OR in the fallback query', async () => {
+      const {
+        'span.name': _name,
+        'span.description': _description,
+        ...data
+      } = mockedEventData;
+
+      render(
+        <Wrapper>
+          <FieldRenderer
+            column={eventView.getColumns()[4]}
+            data={data}
+            meta={{}}
+            similarEventsQueryParams={{query: 'span.op:http.server OR span.op:db'}}
+          />
+        </Wrapper>,
+        {organization}
+      );
+
+      await userEvent.hover(screen.getByText('transactionId'));
+
+      const href = (await screen.findByRole('link')).getAttribute('href')!;
+      expect(new URL(href, 'https://sentry.io').searchParams.get('query')).toBe(
+        '( span.op:http.server OR span.op:db ) is_transaction:true'
+      );
+    });
   });
 
   describe('transaction timestamp is less than 30 days', () => {
@@ -385,10 +472,7 @@ describe('FieldRenderer tests', () => {
         <Wrapper>
           <FieldRenderer
             column={eventView.getColumns()[columnIndex]}
-            data={{
-              ...mockedEventData,
-              [field]: wildcardUrl,
-            }}
+            data={{...mockedEventData, [field]: wildcardUrl}}
             meta={{}}
           />
         </Wrapper>,
@@ -420,10 +504,7 @@ describe('FieldRenderer tests', () => {
         <Wrapper>
           <FieldRenderer
             column={eventView.getColumns()[columnIndex]}
-            data={{
-              ...mockedEventData,
-              [field]: fullUrl,
-            }}
+            data={{...mockedEventData, [field]: fullUrl}}
             meta={{}}
           />
         </Wrapper>,

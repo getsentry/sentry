@@ -4,7 +4,7 @@ import {useMutation} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {Container, Grid} from '@sentry/scraps/layout';
+import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -32,10 +32,7 @@ import {
 function getBudgetSaveError(plan: Plan) {
   return t(
     'Unable to save your %s',
-    displayBudgetName(plan, {
-      pluralOndemand: true,
-      withBudget: true,
-    })
+    displayBudgetName(plan, {pluralOndemand: true, withBudget: true})
   );
 }
 
@@ -48,10 +45,7 @@ function getBudgetExceededInvoicedLimitError(plan: Plan) {
 
 type UpdateError = undefined | Error | string | Record<string, string[]>;
 
-type Props = {
-  organization: Organization;
-  subscription: Subscription;
-} & ModalRenderProps;
+type Props = {organization: Organization; subscription: Subscription} & ModalRenderProps;
 
 function BudgetUpdateError({error, plan}: {error: UpdateError; plan: Plan}) {
   if (!error) {
@@ -198,12 +192,10 @@ export function SpendLimitsEditModal({
         </Container>
       </Container>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <Button onClick={() => closeModal()}>{t('Cancel')}</Button>
-          <Button variant="primary" onClick={handleSave}>
-            {t('Save')}
-          </Button>
-        </Grid>
+        <Button onClick={() => closeModal()}>{t('Cancel')}</Button>
+        <Button variant="primary" onClick={handleSave}>
+          {t('Save')}
+        </Button>
       </Footer>
     </Fragment>
   );

@@ -3,14 +3,13 @@ import {IconCalendar} from '@sentry/icons/calendar';
 import {PlatformIcon} from 'platformicons';
 
 import {Tag} from '@sentry/scraps/badge';
-import {DateTime} from '@sentry/scraps/dateTime';
 import {EntityHeader} from '@sentry/scraps/entityHeader';
 import type {EntityHeaderProps} from '@sentry/scraps/entityHeader';
 
 import {ReplayLoadingState} from 'sentry/components/replays/player/replayLoadingState';
 import {useLiveBadge} from 'sentry/components/replays/replayLiveIndicator';
-import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {escapeDoubleQuotes} from 'sentry/utils';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
@@ -18,11 +17,10 @@ import {generatePlatformIconName} from 'sentry/utils/replays/generatePlatformIco
 import {TabKey} from 'sentry/utils/replays/hooks/useActiveReplayTab';
 import type {useLoadReplayReader} from 'sentry/utils/replays/hooks/useLoadReplayReader';
 import {useReplayViewers} from 'sentry/utils/replays/hooks/useReplayViewers';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {useReplayPrefs} from 'sentry/utils/replays/playback/providers/replayPreferencesContext';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {ReplayErrorsTooltip} from './replayErrorsTooltip';
 
@@ -63,10 +61,7 @@ export function ReplayDetailsEntityHeader({readerResult}: Props) {
     },
   };
 
-  const errorsTab = {
-    ...location,
-    query: {...location.query, t_main: TabKey.ERRORS},
-  };
+  const errorsTab = {...location, query: {...location.query, t_main: TabKey.ERRORS}};
 
   const userSearchQuery = replayRecord ? getUserSearchQuery(replayRecord.user) : null;
   const replaysIndexUrl =
@@ -124,11 +119,7 @@ export function ReplayDetailsEntityHeader({readerResult}: Props) {
       title: replaysIndexUrl
         ? {...title, type: 'link' as const, to: replaysIndexUrl}
         : {...title, type: 'text' as const},
-      people: {
-        users: viewers.users,
-        label: t('Viewed by'),
-        isLoading: viewers.isPending,
-      },
+      people: {users: viewers.users, label: t('Viewed by'), isLoading: viewers.isPending},
       stats: {
         label: t('Replay stats'),
         items: [
@@ -166,13 +157,9 @@ export function ReplayDetailsEntityHeader({readerResult}: Props) {
             ? {
                 leadingGraphic: <IconCalendar size="md" variant="muted" />,
                 label: t('Started at'),
-                type: 'text',
-                value:
-                  prefs.timestampType === 'absolute' ? (
-                    <DateTime date={replayRecord.started_at} year="always" showTimezone />
-                  ) : (
-                    <TimeSince date={replayRecord.started_at} />
-                  ),
+                type: 'date',
+                date: replayRecord.started_at,
+                format: prefs.timestampType,
               }
             : null,
           replayRecord?.browser.name
@@ -223,11 +210,7 @@ export function ReplayDetailsEntityHeader({readerResult}: Props) {
       readerResult={readerResult}
       renderArchived={() => (
         <EntityHeader
-          title={{
-            type: 'text',
-            label: t('Session replay'),
-            value: t('Deleted Replay'),
-          }}
+          title={{type: 'text', label: t('Session replay'), value: t('Deleted Replay')}}
         />
       )}
       renderError={() => null}

@@ -7,11 +7,11 @@ import type {Location, LocationDescriptor} from 'history';
 import groupBy from 'lodash/groupBy';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {InfoTip} from '@sentry/scraps/info';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {DataGrid} from 'sentry/components/tables/dataGrid';
 import {t, tct} from 'sentry/locale';
 import type {IssueAttachment} from 'sentry/types/group';
@@ -41,7 +41,6 @@ import {
   useEventViewTable,
   type RenderCellOptions,
 } from 'sentry/views/discover/table/useEventViewTable';
-import {COLUMN_TITLES} from 'sentry/views/performance/data';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {
   generateProfileLink,
@@ -70,7 +69,7 @@ function shouldRenderColumn(containsSpanOpsBreakdown: boolean, col: string): boo
   return true;
 }
 
-function makeCustomColumn(name: 'attachments' | 'minidump'): TableColumn<string> {
+function makeCustomColumn(name: 'minidump'): TableColumn<string> {
   return {
     isSortable: false,
     key: name,
@@ -84,7 +83,7 @@ function OperationTitle({onClick}: TitleProps) {
   return (
     <div onClick={onClick}>
       <span>{t('Operation duration')}</span>
-      <StyledIconQuestion
+      <StyledInfoTip
         size="xs"
         position="top"
         title={t(
@@ -96,13 +95,13 @@ function OperationTitle({onClick}: TitleProps) {
 }
 
 type Props = {
+  columnTitles: string[];
   eventView: EventView;
   location: Location;
   organization: Organization;
   transactionName: string;
   applyEnvironmentFilter?: boolean;
-  columnTitles?: string[];
-  customColumns?: Array<'attachments' | 'minidump'>;
+  customColumns?: Array<'minidump'>;
   excludedTags?: string[];
   hidePagination?: boolean;
   issueId?: string;
@@ -132,7 +131,7 @@ export function EventsTable({
   setError,
   transactionName,
   applyEnvironmentFilter,
-  columnTitles: initialColumnTitles,
+  columnTitles,
   customColumns,
   excludedTags,
   hidePagination,
@@ -153,7 +152,7 @@ export function EventsTable({
 
   const handleCellAction = useCallback(
     (column: TableColumn<keyof TableDataRow>) => {
-      return (action: Actions, value: string | number) => {
+      return (action: Actions, value: TableDataRow[string] | undefined) => {
         trackAnalytics('performance_views.transactionEvents.cellaction', {
           organization,
           action,
@@ -182,11 +181,7 @@ export function EventsTable({
 
           navigate({
             pathname: location.pathname,
-            query: {
-              ...location.query,
-              cursor: undefined,
-              environment: newEnvs,
-            },
+            query: {...location.query, cursor: undefined, environment: newEnvs},
           });
           return;
         }
@@ -205,7 +200,7 @@ export function EventsTable({
   );
 
   function renderCell({dataRow, field, rendered, wrap}: RenderCellOptions) {
-    if (['attachments', 'minidump'].includes(field)) {
+    if (field === 'minidump') {
       return rendered;
     }
 
@@ -331,11 +326,10 @@ export function EventsTable({
 
   const renderHeadCellWithMeta = useCallback(
     (tableMeta: TableData['meta']) => {
-      const columnTitles = initialColumnTitles ?? COLUMN_TITLES;
       return (column: TableColumn<keyof TableDataRow>, index: number): React.ReactNode =>
         renderHeadCell(tableMeta, column, columnTitles[index]);
     },
-    [renderHeadCell, initialColumnTitles]
+    [renderHeadCell, columnTitles]
   );
 
   const joinCustomData = useCallback(
@@ -354,11 +348,9 @@ export function EventsTable({
   const fetchAttachments = useCallback(
     async (tableData: TableData, cursor: string) => {
       const eventIds = tableData.data.map(value => value.id);
-      const fetchOnlyMinidumps = !customColumns?.includes('attachments');
-
       const queries = [
         'per_page=50',
-        ...(fetchOnlyMinidumps ? ['types=event.minidump'] : []),
+        'types=event.minidump',
         ...eventIds.map(eventId => `event_id=${eventId}`),
       ].join('&');
 
@@ -378,7 +370,7 @@ export function EventsTable({
       setAttachments(res);
       setHasMinidumps(newHasMinidumps);
     },
-    [api, customColumns, issueId, organization.slug]
+    [api, issueId, organization.slug]
   );
 
   const totalEventsView = eventView.clone();
@@ -387,9 +379,6 @@ export function EventsTable({
 
   const columnOrder = [
     ...eventViewColumnOrder,
-    ...(customColumns?.includes('attachments') && attachments.length
-      ? [makeCustomColumn('attachments')]
-      : []),
     ...(customColumns?.includes('minidump') && hasMinidumps
       ? [makeCustomColumn('minidump')]
       : []),
@@ -406,7 +395,8 @@ export function EventsTable({
         cursor="0:0:0"
       >
         {({isLoading: isTotalEventsLoading, tableData: table, error: countError}) => {
-          const totalEventsCount = table?.data[0]?.['count()'] ?? 0;
+          const count = table?.data[0]?.['count()'];
+          const totalEventsCount = typeof count === 'number' ? count : 0;
 
           return (
             <DiscoverQuery
@@ -489,7 +479,7 @@ export function EventsTable({
   );
 }
 
-const StyledIconQuestion = styled(QuestionTooltip)`
+const StyledInfoTip = styled(InfoTip)`
   position: relative;
   top: 1px;
   left: 4px;

@@ -26,8 +26,39 @@ def test_translate_org_read_adds_granular_scopes() -> None:
     assert translate_deprecated_scopes(["org:read"]) == {"org:read"} | ORG_READ_GRANULAR_SCOPES
 
 
-def test_translate_member_read_adds_user_preference_scopes() -> None:
-    assert translate_deprecated_scopes(["member:read"]) == {"member:read"} | USER_PREFERENCE_SCOPES
+def test_translate_org_read_adds_telemetry_read() -> None:
+    assert "telemetry:read" in translate_deprecated_scopes(["org:read"])
+
+
+def test_translate_member_read_adds_granular_scopes() -> None:
+    assert translate_deprecated_scopes(["member:read"]) == {"member:read", "membership:read"}
+
+
+@pytest.mark.parametrize(
+    ("member_scope", "membership_scopes"),
+    [
+        ("member:invite", {"membership:invite"}),
+        ("member:write", {"membership:read", "membership:invite", "membership:write"}),
+        (
+            "member:admin",
+            {"membership:read", "membership:invite", "membership:write", "membership:admin"},
+        ),
+    ],
+)
+def test_translate_member_scope_adds_membership_scopes(
+    member_scope: str, membership_scopes: set[str]
+) -> None:
+    # Membership scopes don't imply each other, so a member scope gets the membership scope
+    # of every method it's accepted on.
+    translated = translate_deprecated_scopes([member_scope])
+    assert member_scope in translated
+    assert {scope for scope in translated if scope.startswith("membership:")} == membership_scopes
+
+
+@pytest.mark.parametrize("deprecated_scope", sorted(settings.DEPRECATED_SCOPE_TRANSLATIONS))
+def test_no_deprecated_scope_translates_to_user_preference(deprecated_scope: str) -> None:
+    # Roles grant user_preference directly, and its endpoints don't accept deprecated scopes.
+    assert not USER_PREFERENCE_SCOPES & translate_deprecated_scopes([deprecated_scope])
 
 
 def test_translate_org_read_keeps_org_read() -> None:
@@ -44,10 +75,14 @@ def test_translate_replaces_deprecated_scope() -> None:
 
 
 def test_translate_keeps_untranslated_scopes() -> None:
-    assert translate_deprecated_scopes(["project:read", "event:write"]) == {
-        "project:read",
+    assert translate_deprecated_scopes(["event:read", "event:write"]) == {
+        "event:read",
         "event:write",
     }
+
+
+def test_translate_project_read_adds_attachment_read() -> None:
+    assert translate_deprecated_scopes(["project:read"]) == {"project:read", "attachment:read"}
 
 
 def test_translate_empty() -> None:
@@ -72,13 +107,8 @@ def test_get_deprecated_scope_translations_skips_scopes_already_held() -> None:
     assert get_deprecated_scope_translations(["org:read", *ORG_READ_GRANULAR_SCOPES]) == {}
 
 
-def test_deprecated_scope_without_replacements_is_unchanged() -> None:
-    assert translate_deprecated_scopes(["project:read"]) == {"project:read"}
-    assert get_deprecated_scope_translations(["project:read"]) == {}
-
-
 def test_get_deprecated_scope_translations_without_deprecated_scopes() -> None:
-    assert get_deprecated_scope_translations(["project:read"]) == {}
+    assert get_deprecated_scope_translations(["event:read"]) == {}
 
 
 @patch("sentry.auth.deprecated_scope_translation.sentry_sdk.metrics")
@@ -95,7 +125,7 @@ def test_record_deprecated_scope_translation(mock_metrics: MagicMock) -> None:
 def test_record_deprecated_scope_translation_noop_without_added_scopes(
     mock_metrics: MagicMock,
 ) -> None:
-    record_deprecated_scope_translation(["project:read"], tags={"endpoint": "SomeEndpoint"})
+    record_deprecated_scope_translation(["event:read"], tags={"endpoint": "SomeEndpoint"})
     mock_metrics.count.assert_not_called()
 
 

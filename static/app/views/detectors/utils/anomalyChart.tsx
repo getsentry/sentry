@@ -4,6 +4,10 @@ import moment from 'moment-timezone';
 
 import type {AreaChartSeries} from 'sentry/components/charts/areaChart';
 import {markLine} from 'sentry/components/charts/components/markLine';
+import {
+  ANOMALY_AREA_COLOR,
+  ANOMALY_AREA_OPACITY,
+} from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
 import type {Anomaly} from 'sentry/views/alerts/types';
 import {AnomalyType} from 'sentry/views/alerts/types';
 
@@ -58,14 +62,7 @@ export function getAnomalyMarkerSeries(
       } else {
         if (start && end) {
           // If we've hit a non-anomaly type, push the block
-          anomalyBlocks.push([
-            {
-              xAxis: start,
-            },
-            {
-              xAxis: end,
-            },
-          ]);
+          anomalyBlocks.push([{xAxis: start}, {xAxis: end}]);
           // Create a marker line for the start of the anomaly
           series.push(
             createAnomalyMarkerSeries(opts.theme.tokens.dataviz.semantic.accent, start)
@@ -82,14 +79,7 @@ export function getAnomalyMarkerSeries(
     series.push(
       createAnomalyMarkerSeries(opts.theme.tokens.dataviz.semantic.accent, start)
     );
-    anomalyBlocks.push([
-      {
-        xAxis: start,
-      },
-      {
-        xAxis: end,
-      },
-    ]);
+    anomalyBlocks.push([{xAxis: start}, {xAxis: end}]);
   }
 
   // NOTE: if timerange is too small - highlighted area will not be visible
@@ -101,9 +91,7 @@ export function getAnomalyMarkerSeries(
     smooth: true,
     data: [],
     markArea: {
-      itemStyle: {
-        color: 'rgba(255, 173, 177, 0.4)',
-      },
+      itemStyle: {color: ANOMALY_AREA_COLOR, opacity: ANOMALY_AREA_OPACITY},
       silent: true, // potentially don't make this silent if we want to render the `anomaly detected` in the tooltip
       data: anomalyBlocks,
     },
@@ -132,25 +120,12 @@ function createAnomalyMarkerSeries(
     markLine: markLine({
       silent: false,
       lineStyle: {color: lineColor, type: 'dashed'},
-      label: {
-        silent: true,
-        show: false,
-      },
-      data: [
-        {
-          xAxis: timestamp,
-        },
-      ],
-      tooltip: {
-        formatter,
-      },
+      label: {silent: true, show: false},
+      data: [{xAxis: timestamp}],
+      tooltip: {formatter},
     }),
     data: [],
-    tooltip: {
-      trigger: 'item',
-      alwaysShowContent: true,
-      formatter,
-    },
+    tooltip: {trigger: 'item', alwaysShowContent: true, formatter},
   };
 }
 

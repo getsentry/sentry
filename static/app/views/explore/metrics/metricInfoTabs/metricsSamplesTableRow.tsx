@@ -25,7 +25,10 @@ import {Actions} from 'sentry/views/discover/table/cellAction';
 import type {TableColumn} from 'sentry/views/discover/table/types';
 import {ALLOWED_CELL_ACTIONS} from 'sentry/views/explore/components/cellActions';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
-import {DEFAULT_YAXIS_BY_TYPE} from 'sentry/views/explore/metrics/constants';
+import {
+  DEFAULT_YAXIS_BY_TYPE,
+  EXEMPLAR_METRIC_TYPE,
+} from 'sentry/views/explore/metrics/constants';
 import {
   defaultAggregateSortBys,
   defaultMetricQuery,
@@ -104,7 +107,8 @@ const getExtraMenuItems = ({
   const metricUnit = row[TraceMetricKnownFieldKey.METRIC_UNIT];
   const metric = {
     name: metricName,
-    type: metricType,
+    // Samples of an OTLP metric are exemplar rows, which the row type doesn't model
+    type: (metricType as string) === EXEMPLAR_METRIC_TYPE ? 'histogram' : metricType,
     unit: metricUnit?.length > 0 ? metricUnit : undefined,
   };
   const aggregateFields = [
@@ -126,20 +130,9 @@ const getExtraMenuItems = ({
         referrer: VIEW_CONNECTED_TRACES_REFERRER,
         selection: {
           ...selection,
-          datetime: {
-            period: '24h',
-            start: null,
-            end: null,
-            utc: selection.datetime.utc,
-          },
+          datetime: {period: '24h', start: null, end: null, utc: selection.datetime.utc},
         },
-        crossEvents: [
-          {
-            type: 'metrics',
-            query: '',
-            metric,
-          },
-        ],
+        crossEvents: [{type: 'metrics', query: '', metric}],
       }),
     },
     {
@@ -170,6 +163,7 @@ interface SampleTableRowProps {
   ref?: RefObject<HTMLTableRowElement | null>;
   routingHint?: string;
   source?: MetricsSamplesTableSource;
+  valueFilterKey?: string;
 }
 
 function FieldCellWrapper({
@@ -226,6 +220,7 @@ function MetricDefaultCell({
   row,
   selection,
   source,
+  valueFilterKey,
 }: {
   field: SampleTableColumnKey;
   meta: EventsMetaType;
@@ -233,6 +228,7 @@ function MetricDefaultCell({
   row: TraceMetricEventsResponseItem;
   selection: PageFilters;
   source: MetricsSamplesTableSource;
+  valueFilterKey?: string;
 }) {
   // For the metric value column, keep column.type as 'number' so that
   // CellAction/updateQuery adds the raw numeric value to the filter
@@ -241,11 +237,8 @@ function MetricDefaultCell({
   const isMetricValue = field === TraceMetricKnownFieldKey.METRIC_VALUE;
   const shouldRemoveAddFilter = source === 'issueDetails';
   const discoverColumn: TableColumn<keyof TableDataRow> = {
-    column: {
-      field,
-      kind: 'field',
-    },
-    name: field,
+    column: {field, kind: 'field'},
+    name: isMetricValue && valueFilterKey ? valueFilterKey : field,
     key: field,
     isSortable: true,
     type: isMetricValue
@@ -262,13 +255,7 @@ function MetricDefaultCell({
       tooltipTitle={
         isMetricValue ? String(row[TraceMetricKnownFieldKey.METRIC_VALUE]) : undefined
       }
-      extraMenuItems={getExtraMenuItems({
-        field,
-        organization,
-        row,
-        selection,
-        source,
-      })}
+      extraMenuItems={getExtraMenuItems({field, organization, row, selection, source})}
       allowActions={shouldRemoveAddFilter ? ISSUE_DETAILS_CELL_ACTIONS : undefined}
     />
   );
@@ -316,6 +303,7 @@ export const SampleTableRow = memo(function SampleTableRow({
   columns,
   meta,
   source = DEFAULT_METRICS_SAMPLES_TABLE_SOURCE,
+  valueFilterKey,
   ref,
 }: SampleTableRowProps) {
   const organization = useOrganization();
@@ -385,6 +373,7 @@ export const SampleTableRow = memo(function SampleTableRow({
         row={row}
         selection={selection}
         source={source}
+        valueFilterKey={valueFilterKey}
       />
     );
   };

@@ -1,13 +1,9 @@
 import {skipToken} from '@tanstack/react-query';
 
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import type {IntegrationChannel} from 'sentry/utils/integrations/messagingIntegrationTypes';
 
-import type {IntegrationChannel} from './messagingIntegrationTypes';
-
-type Response = {
-  valid: boolean;
-  detail?: string;
-};
+type Response = {valid: boolean; detail?: string};
 
 /**
  * Returns the query options for checking whether a manually entered integration

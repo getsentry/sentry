@@ -106,9 +106,7 @@ export function PolicyFormModal({
         .mutateAsync({
           url: isNewPolicy
             ? getApiUrl('/policies/')
-            : getApiUrl('/policies/$policySlug/revisions/', {
-                path: {policySlug},
-              }),
+            : getApiUrl('/policies/$policySlug/revisions/', {path: {policySlug}}),
           method: 'POST',
           data: isNewPolicy
             ? {
@@ -133,7 +131,7 @@ export function PolicyFormModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h3">{title}</Heading>
+        <Heading as="h4">{title}</Heading>
       </Header>
       <Body>
         <Stack gap="lg">
@@ -295,10 +293,8 @@ export function PolicyFormModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Save Changes</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Save Changes</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

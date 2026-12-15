@@ -9,10 +9,10 @@ import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {openModal} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
 
-import {openImportDashboardFromFileModal} from 'sentry/actionCreators/modal';
 import {Feature} from 'sentry/components/acl/feature';
 import {DocumentationHint} from 'sentry/components/documentationHint';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
@@ -44,18 +44,15 @@ import {
 } from 'sentry/views/dashboards/utils/prebuiltConfigs';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {RouteError} from 'sentry/views/routeError';
+import {useAutoOpenSeerExplorer} from 'sentry/views/seerExplorer/hooks/useAutoOpenSeerExplorer';
 
 import {getIsOnlyPrebuilt} from './utils/getIsOnlyPrebuilt';
 import {DashboardTable} from './dashboardTable';
-import {DASHBOARD_TABLE_NUM_ROWS, DEFAULT_PREBUILT_SORT} from './settings';
+import {DASHBOARD_TABLE_NUM_ROWS, DEFAULT_SORT} from './settings';
 
-function getSortOptions({
-  isOnlyPrebuilt,
-  hasUserLastVisited,
-}: {
-  hasUserLastVisited: boolean;
-  isOnlyPrebuilt: boolean;
-}) {
+const loadImportDashboardFromFileModal = () => import('./importDashboardFromFileModal');
+
+function getSortOptions({isOnlyPrebuilt}: {isOnlyPrebuilt: boolean}) {
   const options = [];
 
   if (!isOnlyPrebuilt) {
@@ -65,7 +62,7 @@ function getSortOptions({
     {label: t('Dashboard Name (A-Z)'), value: 'title'},
     {label: t('Dashboard Name (Z-A)'), value: '-title'}
   );
-  if (!hasUserLastVisited || !isOnlyPrebuilt) {
+  if (!isOnlyPrebuilt) {
     options.push(
       {label: t('Date Created (Newest)'), value: '-dateCreated'},
       {label: t('Date Created (Oldest)'), value: 'dateCreated'}
@@ -79,22 +76,9 @@ function getSortOptions({
   return options;
 }
 
-function getDefaultSort({
-  isOnlyPrebuilt,
-  hasUserLastVisited,
-}: {
-  hasUserLastVisited: boolean;
-  isOnlyPrebuilt: boolean;
-}) {
-  if (isOnlyPrebuilt && !hasUserLastVisited) {
-    return DEFAULT_PREBUILT_SORT;
-  }
-
-  return hasUserLastVisited ? 'recentlyViewed' : 'mydashboards';
-}
-
-function ManageDashboards() {
+export default function ManageDashboards() {
   const organization = useOrganization();
+  useAutoOpenSeerExplorer();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -125,10 +109,7 @@ function ManageDashboards() {
 
   const {hasProjectAccess, projectsLoaded} = useHasProjectAccess();
 
-  const hasUserLastVisited = organization.features.includes(
-    'dashboards-user-last-visited'
-  );
-  const sortOptions = getSortOptions({isOnlyPrebuilt, hasUserLastVisited});
+  const sortOptions = getSortOptions({isOnlyPrebuilt});
 
   const {
     data: dashboardsResponse,
@@ -183,66 +164,45 @@ function ManageDashboards() {
   const dashboardsPageLinks = dashboardsResponse?.headers.Link ?? '';
 
   useEffect(() => {
-    const defaultSort = getDefaultSort({isOnlyPrebuilt, hasUserLastVisited});
     if (urlSort && !sortOptions.some(option => option.value === urlSort)) {
       // The sort option is not valid, so we need to set the default sort
       // in the URL
-      setQueryParams({sort: defaultSort});
+      setQueryParams({sort: DEFAULT_SORT});
     }
-  }, [
-    isOnlyPrebuilt,
-    urlSort,
-    setQueryParams,
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-    organization,
-    sortOptions,
-    hasUserLastVisited,
-  ]);
+  }, [urlSort, setQueryParams, sortOptions]);
 
   function getActiveSort() {
-    const defaultSort = getDefaultSort({isOnlyPrebuilt, hasUserLastVisited});
-    const activeUrlSort = urlSort || defaultSort;
+    const activeUrlSort = urlSort || DEFAULT_SORT;
 
-    if (activeUrlSort) {
-      // Check if the URL sort is valid
-      const foundSort = sortOptions.find(item => item.value === activeUrlSort);
-      if (foundSort) {
-        return foundSort;
-      }
+    // Check if the URL sort is valid
+    const foundSort = sortOptions.find(item => item.value === activeUrlSort);
+    if (foundSort) {
+      return foundSort;
     }
 
     // If it is not valid, try the default sort, and only if that is not valid, use the first option
-    return sortOptions.find(item => item.value === defaultSort) || sortOptions[0];
+    return sortOptions.find(item => item.value === DEFAULT_SORT) || sortOptions[0];
   }
 
   function handleSearch(query: string) {
-    trackAnalytics('dashboards_manage.search', {
-      organization,
-    });
+    trackAnalytics('dashboards_manage.search', {organization});
 
     setQueryParams({cursor: null, query});
   }
 
   const handleSortChange = (value: string) => {
-    trackAnalytics('dashboards_manage.change_sort', {
-      organization,
-      sort: value,
-    });
+    trackAnalytics('dashboards_manage.change_sort', {organization, sort: value});
     setQueryParams({cursor: null, sort: value});
   };
 
   function onCreate() {
-    trackAnalytics('dashboards_manage.create.start', {
-      organization,
-    });
+    trackAnalytics('dashboards_manage.create.start', {organization});
 
     navigate(normalizeUrl(`/organizations/${organization.slug}/dashboards/new/`));
   }
 
   function onGenerateDashboard() {
-    trackAnalytics('dashboards_manage.generate.start', {
-      organization,
-    });
+    trackAnalytics('dashboards_manage.generate.start', {organization});
     navigate(
       normalizeUrl({
         pathname: `/organizations/${organization.slug}/dashboards/new/from-seer/`,
@@ -332,9 +292,7 @@ function ManageDashboards() {
               variant="primary"
               icon={<IconAdd />}
               disabled={hasReachedDashboardLimit || isLoadingDashboardsLimit}
-              tooltipProps={{
-                title: limitMessage,
-              }}
+              tooltipProps={{title: limitMessage}}
             >
               {t('Create Dashboard')}
             </Button>
@@ -402,12 +360,21 @@ function ManageDashboards() {
               <TopBar.Slot name="actions">
                 <Feature features="dashboards-import">
                   <Button
-                    onClick={() => {
-                      openImportDashboardFromFileModal({
-                        organization,
-                        api,
-                        location,
-                      });
+                    onClick={async () => {
+                      const {ImportDashboardFromFileModal, modalCss} =
+                        await loadImportDashboardFromFileModal();
+
+                      openModal(
+                        props => (
+                          <ImportDashboardFromFileModal
+                            {...props}
+                            organization={organization}
+                            api={api}
+                            location={location}
+                          />
+                        ),
+                        {closeEvents: 'escape-key', modalCss}
+                      );
                     }}
                     variant="primary"
                     icon={<IconAdd />}
@@ -434,5 +401,3 @@ function ManageDashboards() {
 const PaginationRow = styled(Pagination)`
   margin-bottom: ${p => p.theme.space['2xl']};
 `;
-
-export default ManageDashboards;

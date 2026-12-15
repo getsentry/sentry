@@ -8,7 +8,7 @@ import type {Project} from 'sentry/types/project';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {useCreateNotificationAction} from 'sentry/views/projectInstall/issueAlertNotificationOptions';
+import type {useScmNotificationAction} from 'sentry/views/projectInstall/issueAlertNotificationOptions';
 import type {RequestDataFragment} from 'sentry/views/projectInstall/issueAlertOptions';
 
 import {useCreateProject} from './useCreateProject';
@@ -21,7 +21,7 @@ const MUTATION_KEY = 'create-project-and-rules';
 type Variables = {
   alertRuleConfig: Partial<RequestDataFragment>;
   getIntegrationAction: ReturnType<
-    typeof useCreateNotificationAction
+    typeof useScmNotificationAction
   >['getIntegrationAction'];
   platform: OnboardingSelectedSDK;
   projectName: string;
@@ -40,9 +40,7 @@ function useRollbackProject() {
 
   return useCallback(
     async (project: Project) => {
-      Sentry.logger.error('Rolling back project', {
-        projectToRollback: project,
-      });
+      Sentry.logger.error('Rolling back project', {projectToRollback: project});
 
       try {
         // Rolling back the project also deletes its associated alert rules
@@ -55,6 +53,7 @@ function useRollbackProject() {
         });
       } catch (err) {
         Sentry.withScope(scope => {
+          // oxlint-disable-next-line react/invariant
           scope.setExtra('error', err);
           Sentry.captureMessage('Failed to rollback project');
         });

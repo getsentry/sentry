@@ -6,90 +6,41 @@ import type {SVGIconProps} from '@sentry/icons/svgIcon';
 import {t} from 'sentry/locale';
 
 import {
+  DEFAULT_INBOX_RECIPIENT,
+  INBOX_EVENT_TYPES,
   INBOX_SUBJECT_TYPES,
   type InboxEventType,
-  type InboxFilters,
-  type InboxRecipient,
-  type InboxSubject,
   type InboxSubjectType,
 } from './types';
+import type {InboxFilters} from './useInboxFilters';
 
 interface InboxSubjectConfig {
   icon: ComponentType<SVGIconProps>;
   label: string;
-  /**
-   * URL segment for the subject within the inbox, e.g. `/inbox/{pathSegment}/{subjectId}/`.
-   * Must match the inbox child routes in `routes.tsx`.
-   */
-  pathSegment: string;
 }
 
 export const INBOX_SUBJECT_CONFIG: Record<InboxSubjectType, InboxSubjectConfig> = {
-  issue: {
-    icon: IconIssues,
-    label: t('Issue'),
-    pathSegment: 'issue',
-  },
-  notebook: {
-    icon: IconSeer,
-    label: t('Investigation'),
-    pathSegment: 'notebook',
-  },
+  issue: {icon: IconIssues, label: t('Issue')},
+  notebook: {icon: IconSeer, label: t('Investigation')},
 };
 
-interface InboxEventTypeConfig {
-  label: string;
-  subjectType: InboxSubjectType;
-}
-
-export const INBOX_EVENT_TYPE_CONFIG: Record<InboxEventType, InboxEventTypeConfig> = {
-  'issue.user_assigned': {label: t('Issue assigned to you'), subjectType: 'issue'},
-  'issue.team_assigned': {label: t('Issue assigned to your team'), subjectType: 'issue'},
-  'issue.user_mentioned': {label: t('Issue mentioned you'), subjectType: 'issue'},
-  'issue.team_mentioned': {label: t('Issue mentioned your team'), subjectType: 'issue'},
-  'issue.pr_ready_for_review': {
-    label: t('Issue pull request ready for review'),
-    subjectType: 'issue',
-  },
-  'notebook.completed': {label: t('Investigation completed'), subjectType: 'notebook'},
-  'notebook.user_mentioned': {
-    label: t('Investigation mentioned you'),
-    subjectType: 'notebook',
-  },
-  'notebook.team_mentioned': {
-    label: t('Investigation mentioned your team'),
-    subjectType: 'notebook',
-  },
-  'notebook.participant_added': {
-    label: t('Investigation added as participant'),
-    subjectType: 'notebook',
-  },
-};
-
-export const INBOX_RECIPIENT_LABELS: Record<InboxRecipient, string> = {
-  team: t('Team'),
-  user: t('User'),
-};
+export const INBOX_EVENT_GROUP = {
+  'issue.user_assigned': 'assignedOrAdded',
+  'issue.team_assigned': 'assignedOrAdded',
+  'issue.user_mentioned': 'mentioned',
+  'issue.team_mentioned': 'mentioned',
+  'issue.pr_ready_for_review': 'prReady',
+  'notebook.completed': 'completed',
+  'notebook.user_mentioned': 'mentioned',
+  'notebook.team_mentioned': 'mentioned',
+  'notebook.participant_added': 'assignedOrAdded',
+} as const satisfies Record<InboxEventType, string>;
 
 export function hasInboxFilters(filters: InboxFilters) {
   return (
-    filters.subjectType.length > 0 ||
-    filters.eventType.length > 0 ||
-    filters.recipient.length > 0
+    filters.subjectType.length !== INBOX_SUBJECT_TYPES.length ||
+    filters.eventType.length !== INBOX_EVENT_TYPES.length ||
+    filters.recipient !== DEFAULT_INBOX_RECIPIENT ||
+    filters.status === 'unread'
   );
-}
-
-export function getInboxSubjectFromPath(
-  pathname: string,
-  subjectId: string | undefined
-): InboxSubject | null {
-  if (!subjectId) {
-    return null;
-  }
-
-  const subjectType = INBOX_SUBJECT_TYPES.find(type =>
-    pathname.includes(`/inbox/${INBOX_SUBJECT_CONFIG[type].pathSegment}/`)
-  );
-
-  return subjectType ? {subjectType, subjectId} : null;
 }

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from enum import IntEnum, StrEnum
-from typing import ClassVar, Self, TypedDict, assert_never, cast
+from typing import ClassVar, Self, TypedDict, assert_never
 
 from django.db import models
 from django.db.models import BooleanField, Case, IntegerField, OuterRef, Subquery, Sum, Value, When
@@ -239,6 +239,11 @@ class PreprodArtifact(DefaultFieldsModel):
         choices=InstallableAppErrorCode.as_choices(), null=True
     )
     installable_app_error_message = models.TextField(null=True)
+    # Null only on artifacts created before the column existed that are not backfilled yet.
+    date_expires = models.DateTimeField(null=True)
+    # Always null on snapshot artifacts, which have no size analysis, and null on builds
+    # created before the column existed that are not backfilled yet.
+    date_size_analysis_expires = models.DateTimeField(null=True)
 
     def get_mobile_app_info(self) -> PreprodArtifactMobileAppInfo | None:
         """Safely access the related mobile_app_info without raising RelatedObjectDoesNotExist."""
@@ -506,6 +511,7 @@ class PreprodArtifact(DefaultFieldsModel):
         db_table = "sentry_preprodartifact"
         indexes = [
             models.Index(fields=["project", "date_added"]),
+            models.Index(fields=["date_expires"]),
         ]
 
 
@@ -786,7 +792,7 @@ class PreprodArtifactMobileAppInfo(DefaultFieldsModel):
         parts: list[str] = []
         if self.build_version:
             parts.append(self.build_version)
-        extras = cast(PreprodArtifactMobileAppInfoExtras, self.extras) if self.extras else None
+        extras = self.extras if self.extras else None
         build_number_raw = extras.get("build_number_raw") if extras else None
         if build_number_raw:
             parts.append(f"({build_number_raw})")

@@ -8,9 +8,9 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
-import {useTheme} from '@emotion/react';
 
 import {formatDateTime} from '@sentry/scraps/dateTime';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps, AreaChartSeries} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
@@ -94,14 +94,7 @@ export function MemoryChart({
 
     const echarts = chartRef.current.getEchartsInstance();
     echarts.setOption({
-      series: [
-        {
-          id: 'currentTime',
-          markLine: {
-            data: [{xAxis: currentTime}],
-          },
-        },
-      ],
+      series: [{id: 'currentTime', markLine: {data: [{xAxis: currentTime}]}}],
     });
   }, [currentTime]);
 
@@ -115,9 +108,7 @@ export function MemoryChart({
       series: [
         {
           id: 'hoverTime',
-          markLine: {
-            data: currentHoverTime ? [{xAxis: currentHoverTime}] : [],
-          },
+          markLine: {data: currentHoverTime ? [{xAxis: currentHoverTime}] : []},
         },
       ],
     });
@@ -139,16 +130,13 @@ const MemoryChartSeries = memo(function MemoryChartSeriesComponent({
   memoryFrames,
   startTimestampMs,
 }: MemoryChartSeriesProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const chartId = useId();
   const chartOptions: Omit<AreaChartProps, 'series'> = useMemo(
     () => ({
       autoHeightResize: true,
       height: 'auto',
-      grid: createGridOptions({
-        left: theme.space.md,
-        right: theme.space.md,
-      }),
+      grid: createGridOptions({left: theme.space.md, right: theme.space.md}),
       tooltip: computeChartTooltip(
         {
           appendToBody: true,
@@ -190,11 +178,7 @@ const MemoryChartSeries = memo(function MemoryChartSeriesComponent({
         type: 'time',
         axisLabel: {
           formatter: (time: number) =>
-            formatDuration({
-              duration: [time, 'ms'],
-              precision: 'sec',
-              style: 'hh:mm:ss',
-            }),
+            formatDuration({duration: [time, 'ms'], precision: 'sec', style: 'hh:mm:ss'}),
         },
         theme,
       }),
@@ -217,11 +201,10 @@ const MemoryChartSeries = memo(function MemoryChartSeriesComponent({
       {
         id: 'usedMemory',
         seriesName: t('Used Heap Memory'),
-        data: memoryFrames.flatMap(frame =>
-          frame.data
-            ? [{value: frame.data.memory.usedJSHeapSize, name: frame.offsetMs}]
-            : []
-        ),
+        data: memoryFrames.map(frame => ({
+          value: frame.data.memory.usedJSHeapSize,
+          name: frame.offsetMs,
+        })),
         emphasis: {disabled: true},
         stack: 'heap-memory',
         triggerLineEvent: true,

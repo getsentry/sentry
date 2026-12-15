@@ -2,13 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 
-from sentry.digests.notifications import (
-    Digest,
-    DigestInfo,
-    build_digest,
-    event_to_record,
-    get_rules_from_workflows,
-)
+from sentry.digests.notifications import Digest, DigestInfo, build_digest, event_to_record
 from sentry.digests.types import Record
 from sentry.digests.utils import (
     get_event_from_groups_in_digest,
@@ -23,9 +17,7 @@ from sentry.notifications.types import ActionTargetType, FallthroughChoiceType, 
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now
-from sentry.testutils.helpers.notifications import create_workflow_notification_origin_for_rule
 from sentry.types.actor import ActorType
-from sentry.workflow_engine.models import Workflow
 
 
 def as_group_event(event: Event | GroupEvent) -> GroupEvent:
@@ -108,50 +100,6 @@ class UtilitiesHelpersTestCase(TestCase, SnubaTestCase):
         assert len(records) == 1
         record = records[0]
         assert record.value.rules == [workflow_id]
-
-    def test_get_rules_from_workflows_uses_workflow_environment_for_linked_rule(self) -> None:
-        project = self.create_project(fire_project_created=True)
-        development = self.create_environment(project=project, name="development")
-        production = self.create_environment(project=project, name="production")
-        rule = self.create_project_rule(project=project, environment_id=development.id)
-        workflow_id = create_workflow_notification_origin_for_rule(rule).workflow_id
-        assert workflow_id is not None
-        workflow = Workflow.objects.get(id=workflow_id)
-        workflow.update(name="Renamed workflow", environment_id=production.id)
-
-        rendered_rule = get_rules_from_workflows(project, {workflow_id})[workflow_id]
-
-        assert rendered_rule.legacy_rule_id == rule.id
-        assert rendered_rule.workflow_id == workflow_id
-        assert rendered_rule.label == "Renamed workflow"
-        assert rendered_rule.environment_id == production.id
-
-    def test_get_rules_from_workflows_uses_unset_workflow_environment(self) -> None:
-        project = self.create_project(fire_project_created=True)
-        environment = self.create_environment(project=project)
-        rule = self.create_project_rule(project=project, environment_id=environment.id)
-        workflow_id = create_workflow_notification_origin_for_rule(rule).workflow_id
-        assert workflow_id is not None
-        Workflow.objects.filter(id=workflow_id).update(environment_id=None)
-
-        rendered_rule = get_rules_from_workflows(project, {workflow_id})[workflow_id]
-
-        assert rendered_rule.legacy_rule_id == rule.id
-        assert rendered_rule.workflow_id == workflow_id
-        assert rendered_rule.environment_id is None
-
-    def test_get_rules_from_workflows_uses_workflow_environment_for_synthetic_rule(self) -> None:
-        project = self.create_project(fire_project_created=True)
-        environment = self.create_environment(project=project)
-        workflow = self.create_workflow(
-            organization=project.organization, environment_id=environment.id
-        )
-
-        rendered_rule = get_rules_from_workflows(project, {workflow.id})[workflow.id]
-
-        assert rendered_rule.legacy_rule_id is None
-        assert rendered_rule.workflow_id == workflow.id
-        assert rendered_rule.environment_id == environment.id
 
 
 def assert_rule_ids(digest: Digest, expected_rule_ids: list[int]) -> None:

@@ -8,13 +8,12 @@ import {Confirm} from '@sentry/scraps/confirm';
 import {InfoTip} from '@sentry/scraps/info';
 import {Flex} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {NotificationActionManager} from 'sentry/components/notificationActions/notificationActionManager';
 import {SearchBar} from 'sentry/components/searchBar';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import type {
@@ -29,7 +28,6 @@ import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {ProjectBadge} from 'sentry/views/organizationStats/teamInsights/styles';
 
-import {withSubscription} from 'getsentry/components/withSubscription';
 import type {Subscription} from 'getsentry/types';
 import {
   SpendVisibilityEvents,
@@ -39,8 +37,9 @@ import {
   SPIKE_PROTECTION_ERROR_MESSAGE,
   SPIKE_PROTECTION_OPTION_DISABLED,
 } from 'getsentry/views/spikeProtection/constants';
-import SpikeProtectionProjectToggle, {
+import {
   isSpikeProtectionEnabled,
+  SpikeProtectionProjectToggle,
 } from 'getsentry/views/spikeProtection/spikeProtectionProjectToggle';
 
 import {AccordionRow} from './components/accordionRow';
@@ -102,7 +101,7 @@ function AccordionTitle({project}: {project: ProjectSummaryWithOptions}) {
   );
 }
 
-function SpikeProtectionProjects({subscription}: Props) {
+export function SpikeProtectionProjects({subscription}: Props) {
   const [projects, setProjects] = useState([] as ProjectSummaryWithOptions[]);
   const [pageLinks, setPageLinks] = useState<string | null>();
   const [currentCursor, setCurrentCursor] = useState<string | undefined>('');
@@ -212,10 +211,7 @@ function SpikeProtectionProjects({subscription}: Props) {
         `${getApiUrl('/organizations/$organizationIdOrSlug/spike-protections/', {
           path: {organizationIdOrSlug: organization.slug},
         })}?projectSlug=$all`,
-        {
-          method: isEnabling ? 'POST' : 'DELETE',
-          data: {projects: []},
-        }
+        {method: isEnabling ? 'POST' : 'DELETE', data: {projects: []}}
       );
       const newProjects = projects.map(p => ({
         ...p,
@@ -284,19 +280,19 @@ function SpikeProtectionProjects({subscription}: Props) {
       <StyledSimpleTable
         columns={PROJECT_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>
+          <Table.HeaderRow>
+            <Table.HeaderCell>
               <Flex gap="xs" align="center">
                 <Text variant="muted">{t('Projects')}</Text>
                 <InfoTip title={t('Expand a project to add a notification action')} />
               </Flex>
-            </SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+            </Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        {(isLoading || isFetchingProjects) && <SimpleTable.Loading />}
+        {(isLoading || isFetchingProjects) && <Table.Loading />}
         {!isLoading && !isFetchingProjects && !projects.length && (
-          <SimpleTable.Empty>There are no items to display</SimpleTable.Empty>
+          <Table.Empty>There are no items to display</Table.Empty>
         )}
         {projects?.map(project => {
           const hasProjectWrite = project.access.includes('project:write');
@@ -315,8 +311,8 @@ function SpikeProtectionProjects({subscription}: Props) {
           const isAccordionDisabled = !isSpikeProtectionEnabled(project);
 
           return (
-            <SimpleTable.Row key={project.id}>
-              <SimpleTable.RowCell
+            <Table.Row key={project.id}>
+              <Table.RowCell
                 gap="xl"
                 padding="xl"
                 overflow="visible"
@@ -339,8 +335,8 @@ function SpikeProtectionProjects({subscription}: Props) {
                     fetchProjectNotificationActions(project, notificationActionsById)
                   }
                 />
-              </SimpleTable.RowCell>
-            </SimpleTable.Row>
+              </Table.RowCell>
+            </Table.Row>
           );
         })}
       </StyledSimpleTable>
@@ -351,13 +347,11 @@ function SpikeProtectionProjects({subscription}: Props) {
   );
 }
 
-export default withSubscription(SpikeProtectionProjects);
-
 const StyledSearch = styled(SearchBar)`
   flex: 1;
 `;
 
-const StyledSimpleTable = styled(SimpleTable)`
+const StyledSimpleTable = styled(Table)`
   align-items: center;
   overflow: visible;
 `;

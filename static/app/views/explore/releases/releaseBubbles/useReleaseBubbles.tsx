@@ -1,5 +1,5 @@
 import {useCallback, useMemo, useRef, useState} from 'react';
-import {useTheme, type Theme} from '@emotion/react';
+import type {Theme} from '@emotion/react';
 import {debounce} from '@tanstack/react-pacer';
 import type {
   CustomSeriesOption,
@@ -11,6 +11,7 @@ import type {
 
 import {useDateTimeFormatter} from '@sentry/scraps/dateTime';
 import {closeModal} from '@sentry/scraps/modal';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {isChartHovered} from 'sentry/components/charts/utils';
 import type {RawFlag} from 'sentry/components/featureFlags/utils';
@@ -43,14 +44,9 @@ interface LegendSelectChangedParams {
   selected: Record<string, boolean>;
 }
 
-const DEFAULT_BUBBLE_X_AXIS = {
-  axisLine: {onZero: true},
-  offset: 0,
-};
+const DEFAULT_BUBBLE_X_AXIS = {axisLine: {onZero: true}, offset: 0};
 
-const DEFAULT_BUBBLE_GRID = {
-  bottom: 0,
-};
+const DEFAULT_BUBBLE_GRID = {bottom: 0};
 
 const RELEASE_BUBBLE_Y_AXIS = {
   type: 'value' as const,
@@ -220,13 +216,8 @@ function createReleaseBubbleSeries({
             width: Math.max(clippedHighlightEndX - clippedHighlightStartX, 0),
             height: coordinateSystem.height ?? 0,
           },
-          style: {
-            fill: theme.tokens.graphics.accent.vibrant,
-            opacity: 0,
-          },
-          emphasis: {
-            style: {opacity: 0.1},
-          },
+          style: {fill: theme.tokens.graphics.accent.vibrant, opacity: 0},
+          emphasis: {style: {opacity: 0.1}},
         },
         {
           type: 'rect',
@@ -260,15 +251,8 @@ function createReleaseBubbleSeries({
     markLine: {
       silent: true,
       symbol: 'none',
-      label: {
-        show: false,
-      },
-      lineStyle: {
-        color: theme.colors.gray400,
-        opacity: 0.5,
-        type: 'solid',
-        width: 1,
-      },
+      label: {show: false},
+      lineStyle: {color: theme.colors.gray400, opacity: 0.5, type: 'solid', width: 1},
       data: [{yAxis: 0}],
     },
     tooltip: {
@@ -375,7 +359,7 @@ export function useReleaseBubbles({
   const formatDateTime = useDateTimeFormatter();
   const navigate = useNavigate();
   const location = useLocation();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const {options} = useUser();
   const {selection} = usePageFilters();
   // `maxTime` refers to the max time on x-axis for charts.

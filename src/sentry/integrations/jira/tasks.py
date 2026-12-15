@@ -1,17 +1,26 @@
-import orjson
-from django.db import router, transaction
+import logging
+
 from taskbroker_client.retry import Retry
 
 from sentry import options
+from sentry.integrations.atlassian_forge.installation import (
+    FORGE_INSTALLATION_PAYLOAD_TTL,
+    decrypt_installation_payload,
+    report_stale_forge_tokens,
+    store_forge_installation,
+    was_uninstalled_after,
+)
+from sentry.integrations.atlassian_forge.installation import (
+    record_forge_uninstall as record_atlassian_forge_uninstall,
+)
 from sentry.integrations.jira.forge.client import ForgeInstallationClient
 from sentry.integrations.models.integration import Integration
 from sentry.shared_integrations.exceptions import ApiError, IntegrationError
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import integrations_control_tasks
-from sentry.utils.security.encrypted_field_key_store import FernetKeyStore
 
-FORGE_INSTALLATION_PAYLOAD_TTL = 15 * 60
+logger = logging.getLogger(__name__)
 
 
 @instrumented_task(
@@ -45,12 +54,12 @@ def sync_metadata(integration_id: int) -> None:
 )
 def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
     """Record a site's Forge installation and system token on its Jira integration."""
-    payload = orjson.loads(
-        FernetKeyStore.get_fernet_for_key_id(key_id).decrypt(
-            encrypted_payload.encode(), ttl=FORGE_INSTALLATION_PAYLOAD_TTL
-        )
-    )
+    payload = decrypt_installation_payload(key_id, encrypted_payload)
     cloud_id = payload["cloud_id"]
+    if was_uninstalled_after(
+        "jira", payload["installation_id"], payload["system_token_expires_at"]
+    ):
+        return
     api_base_url = payload["api_base_url"]
     system_token = payload["system_token"]
     client = ForgeInstallationClient(api_base_url, system_token)
@@ -79,20 +88,45 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
             },
         )
 
-    forge = {
-        "cloud_id": cloud_id,
-        "installation_id": payload["installation_id"],
-        "api_base_url": api_base_url,
-        "system_token": system_token,
-        "system_token_expires_at": payload["system_token_expires_at"],
-    }
-    with transaction.atomic(using=router.db_for_write(Integration)):
-        integration = Integration.objects.select_for_update().get(id=integration.id)
-        existing = integration.metadata.get("forge") or {}
-        if existing.get("cloud_id", cloud_id) != cloud_id:
-            raise ValueError("Forge cloud ID does not match the existing integration")
-        # A delayed retry can arrive after a newer token was stored.
-        if existing.get("system_token_expires_at", 0) > forge["system_token_expires_at"]:
-            return
-        if existing != forge:
-            integration.update(metadata={**integration.metadata, "forge": forge})
+    store_forge_installation(
+        integration,
+        provider="jira",
+        forge={
+            "cloud_id": cloud_id,
+            "installation_id": payload["installation_id"],
+            "api_base_url": api_base_url,
+            "system_token": system_token,
+            "system_token_expires_at": payload["system_token_expires_at"],
+        },
+        identity_key="cloud_id",
+    )
+
+
+def record_forge_uninstall(*, cloud_id: str, installation_id: str) -> None:
+    """
+    Handles Forge's preUninstall call for a Jira site, the way the Connect `uninstalled`
+    webhook does.
+
+    Only integrations keyed by cloud ID are found here. Sites that moved from Connect stay
+    keyed by clientKey until they're rekeyed; until then the Connect `uninstalled` webhook,
+    which they still get, disables them.
+    """
+    record_atlassian_forge_uninstall(
+        provider="jira", external_id=cloud_id, installation_id=installation_id
+    )
+
+
+@instrumented_task(
+    name="sentry.integrations.jira.tasks.find_stale_forge_tokens",
+    namespace=integrations_control_tasks,
+    silo_mode=SiloMode.CONTROL,
+    processing_deadline_duration=15 * 60,
+)
+def find_stale_forge_tokens() -> None:
+    """
+    Counts active Jira integrations whose Forge token expired more than a day ago. Forge
+    doesn't promise an uninstall event, so a site that stopped sending hourly tokens has
+    most likely uninstalled the app. It isn't proof, though: Forge doesn't retry a failed
+    trigger, so an outage on our side looks the same. This only reports them for now.
+    """
+    report_stale_forge_tokens("jira")

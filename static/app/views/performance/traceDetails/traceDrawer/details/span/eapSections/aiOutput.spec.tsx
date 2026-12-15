@@ -9,10 +9,7 @@ function makeAiNodeWithAttributes(
 ): ComponentProps<typeof AIOutputSection>['node'] {
   return {
     id: 'span-id',
-    attributes: {
-      'gen_ai.operation.type': 'chat',
-      ...attributes,
-    },
+    attributes: {'gen_ai.operation.type': 'chat', ...attributes},
     value: {},
   } as unknown as ComponentProps<typeof AIOutputSection>['node'];
 }
@@ -20,9 +17,7 @@ function makeAiNodeWithAttributes(
 function makeAiNode(
   messages: Array<{role: string; content?: unknown; parts?: unknown[]}>
 ): ComponentProps<typeof AIOutputSection>['node'] {
-  return makeAiNodeWithAttributes({
-    'gen_ai.output.messages': JSON.stringify(messages),
-  });
+  return makeAiNodeWithAttributes({'gen_ai.output.messages': JSON.stringify(messages)});
 }
 
 describe('AIOutputSection', () => {
@@ -75,10 +70,7 @@ describe('AIOutputSection', () => {
     render(
       <AIOutputSection
         node={makeAiNode([
-          {
-            role: 'assistant',
-            parts: [{type: 'reasoning', content: 'Thinking only...'}],
-          },
+          {role: 'assistant', parts: [{type: 'reasoning', content: 'Thinking only...'}]},
         ])}
       />
     );
@@ -97,6 +89,32 @@ describe('AIOutputSection', () => {
 
     expect(screen.getByText('Just a response')).toBeVisible();
     expect(screen.queryByText('Thinking')).not.toBeInTheDocument();
+  });
+
+  it('renders tool results and other parts next to the gen_ai.response.text fallback', () => {
+    render(
+      <AIOutputSection
+        node={makeAiNodeWithAttributes({
+          'gen_ai.output.messages': JSON.stringify([
+            {
+              role: 'assistant',
+              parts: [
+                {type: 'tool_call_response', id: 'call_1', response: 'sunny and warm'},
+                {type: 'compaction', id: 'compact_1'},
+              ],
+            },
+          ]),
+          'gen_ai.response.text': 'The answer is 42',
+        })}
+      />
+    );
+
+    expect(screen.getByText('Response')).toBeInTheDocument();
+    expect(screen.getByText('The answer is 42')).toBeVisible();
+    expect(screen.getByText('Tool Results')).toBeInTheDocument();
+    expect(screen.getByText(/sunny and warm/)).toBeInTheDocument();
+    expect(screen.getByText('Other Parts')).toBeInTheDocument();
+    expect(screen.getByText(/compact_1/)).toBeInTheDocument();
   });
 
   it('renders only the output from an input/output result envelope', () => {

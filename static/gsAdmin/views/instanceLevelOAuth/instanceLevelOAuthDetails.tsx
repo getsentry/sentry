@@ -46,7 +46,10 @@ type ClientDetailsResponse = {
   termsUrl: string | null;
 };
 
-const optionalUrlValidation = z.url('Enter a valid URL').or(z.literal(''));
+const optionalUrlValidation = z.union([
+  z.literal(''),
+  z.url({protocol: /^https?$/, error: 'Enter a valid http or https URL'}),
+]);
 
 const clientSchema = z.object({
   clientID: z.string(),
@@ -80,10 +83,7 @@ const clientSchema = z.object({
 function clientDetailsQueryOptions(clientID: string) {
   return apiOptions.as<ClientDetailsResponse>()(
     '/_admin/instance-level-oauth/$clientId/',
-    {
-      path: {clientId: clientID},
-      staleTime: 0,
-    }
+    {path: {clientId: clientID}, staleTime: 0}
   );
 }
 

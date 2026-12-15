@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
 import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
@@ -21,6 +20,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import type {Release} from 'sentry/types/release';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {pick} from 'sentry/utils/object/pick';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 
 import {MissingReleasesButtons} from './missingFeatureButtons/missingReleasesButtons';
@@ -69,11 +69,7 @@ function useHasOlderReleases({
       '/organizations/$organizationIdOrSlug/releases/stats/',
       {
         path: {organizationIdOrSlug: organization.slug},
-        query: {
-          statsPeriod: '90d',
-          project: project?.id,
-          per_page: 1,
-        },
+        query: {statsPeriod: '90d', project: project?.id, per_page: 1},
         staleTime: 0,
       }
     ),
@@ -168,10 +164,7 @@ export function ProjectLatestReleases({
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/releases/',
       {
         path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: projectSlug},
-        query: {
-          ...pick(location.query, Object.values(URL_PARAM)),
-          per_page: 5,
-        },
+        query: {...pick(location.query, Object.values(URL_PARAM)), per_page: 5},
         staleTime: 0,
       }
     ),
@@ -184,10 +177,7 @@ export function ProjectLatestReleases({
         <SectionHeading>{t('Latest Releases')}</SectionHeading>
         <StyledLink
           to={{
-            pathname: makeReleasesPathname({
-              organization,
-              path: '/',
-            }),
+            pathname: makeReleasesPathname({organization, path: '/'}),
             query: {
               ...extractSelectionParameters(location.query),
               statsPeriod: undefined,

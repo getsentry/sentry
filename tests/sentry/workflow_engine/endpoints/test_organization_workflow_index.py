@@ -4,6 +4,7 @@ from unittest import mock
 
 import responses
 from django.test import override_settings
+from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from sentry import audit_log
@@ -31,7 +32,21 @@ from sentry.workflow_engine.models import (
     WorkflowFireHistory,
 )
 from sentry.workflow_engine.models.data_condition import Condition
+from sentry.workflow_engine.registry import condition_handler_registry
+from sentry.workflow_engine.types import (
+    FeatureGate,
+    WorkflowEngineAPIOperation,
+    WorkflowSettings,
+    WorkflowType,
+)
 from sentry.workflow_engine.typings.notification_action import ActionTarget, ActionType
+from tests.sentry.workflow_engine.endpoints.test_helpers import (
+    GATE_FEATURE,
+    GET_AND_PUT_ONLY_AVAILABILITY,
+    assert_querysets_unchanged,
+    override_workflow_api_availability,
+    override_workflow_creation_limit,
+)
 from tests.sentry.workflow_engine.test_base import (
     BaseWorkflowTest,
     MockActionValidatorTranslator,
@@ -670,47 +685,13 @@ class OrganizationWorkflowIndexBaseTest(OrganizationWorkflowAPITestCase):
         )
         assert len(response.data) == 0
 
-    def test_hidden_workflows_are_not_returned_by_default(self) -> None:
-        hidden_workflow = self.create_workflow(
-            organization_id=self.organization.id, name="Hidden Workflow", type=Workflow.Type.INBOX
-        )
-
-        response = self.get_success_response(self.organization.slug, qs_params={"project": "-1"})
-
-        assert str(hidden_workflow.id) not in {w["id"] for w in response.data}
-
-        assert int(response["X-Hits"]) == 3
-
-    def test_filter_by_visible_workflow_types(self) -> None:
-        self.create_workflow(
-            organization_id=self.organization.id, name="Hidden Workflow", type=Workflow.Type.INBOX
-        )
-
-        response = self.get_success_response(
-            self.organization.slug, qs_params={"project": "-1", "type": "alert"}
-        )
-
-        assert {w["id"] for w in response.data} == {
-            str(self.workflow.id),
-            str(self.workflow_two.id),
-            str(self.workflow_three.id),
-        }
-
-    def test_filter_by_hidden_workflow_type_returns_error(self) -> None:
-        self.create_workflow(
-            organization_id=self.organization.id, name="Hidden Workflow", type=Workflow.Type.INBOX
-        )
-
-        response = self.get_error_response(
-            self.organization.slug, qs_params={"type": "inbox"}, status_code=400
-        )
-
-        assert "Invalid workflow type" in str(response.data)
-
-    def test_filter_with_multiple_types_including_hidden_type_returns_error(self) -> None:
-        response = self.get_error_response(
-            self.organization.slug, qs_params={"type": ["alert", "inbox"]}, status_code=400
-        )
+    def test_filter_with_multiple_types_including_type_closed_for_list_returns_error(
+        self,
+    ) -> None:
+        with override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY):
+            response = self.get_error_response(
+                self.organization.slug, qs_params={"type": ["alert", "inbox"]}, status_code=400
+            )
 
         assert "inbox" in str(response.data)
 
@@ -720,6 +701,62 @@ class OrganizationWorkflowIndexBaseTest(OrganizationWorkflowAPITestCase):
         )
 
         assert "Invalid workflow type" in str(response.data)
+
+    def test_readable_type_closed_for_list_is_not_returned(self) -> None:
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, name="Inbox Workflow", type=WorkflowType.INBOX
+        )
+
+        with override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY):
+            response = self.get_success_response(
+                self.organization.slug, qs_params={"project": "-1"}
+            )
+
+        assert str(inbox_workflow.id) not in {w["id"] for w in response.data}
+
+    def test_type_open_for_list_is_returned(self) -> None:
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, name="Inbox Workflow", type=WorkflowType.INBOX
+        )
+
+        with override_workflow_api_availability(
+            WorkflowType.INBOX, WorkflowSettings.DEFAULT_API_AVAILABILITY
+        ):
+            response = self.get_success_response(
+                self.organization.slug, qs_params={"project": "-1", "type": "inbox"}
+            )
+
+        assert [w["id"] for w in response.data] == [str(inbox_workflow.id)]
+
+    def test_list_feature_gate_off_rejects_filtering_by_the_type(self) -> None:
+        with (
+            self.feature({GATE_FEATURE: False}),
+            override_workflow_api_availability(
+                WorkflowType.ALERT, {WorkflowEngineAPIOperation.LIST: FeatureGate(GATE_FEATURE)}
+            ),
+        ):
+            response = self.get_error_response(
+                self.organization.slug, qs_params={"type": "alert"}, status_code=400
+            )
+
+        assert "Invalid workflow type" in str(response.data)
+
+    def test_list_feature_gate_on_returns_the_type(self) -> None:
+        with (
+            self.feature({GATE_FEATURE: True}),
+            override_workflow_api_availability(
+                WorkflowType.ALERT, {WorkflowEngineAPIOperation.LIST: FeatureGate(GATE_FEATURE)}
+            ),
+        ):
+            response = self.get_success_response(
+                self.organization.slug, qs_params={"project": "-1"}
+            )
+
+        assert {w["id"] for w in response.data} == {
+            str(self.workflow.id),
+            str(self.workflow_two.id),
+            str(self.workflow_three.id),
+        }
 
 
 @cell_silo_test
@@ -754,8 +791,8 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
         )
         self.basic_condition = [
             {
-                "type": Condition.EQUAL.value,
-                "comparison": 1,
+                "type": Condition.ISSUE_OCCURRENCES.value,
+                "comparison": {"value": 1},
                 "conditionResult": True,
             }
         ]
@@ -799,13 +836,13 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
 
     def _assert_create_rejected_without_writes(
         self, data: dict[str, Any], status_code: int = 403
-    ) -> None:
+    ) -> Response:
         model_counts = self._workflow_creation_model_counts()
         workflow_data = {
             **self.valid_workflow,
             "triggers": {
-                "logicType": "any",
-                "conditions": self.basic_condition,
+                "logicType": "any-short",
+                "conditions": self.basic_trigger,
             },
             "actionFilters": [
                 {
@@ -823,13 +860,14 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
             **data,
         }
 
-        self.get_error_response(
+        response = self.get_error_response(
             self.organization.slug,
             raw_data=workflow_data,
             status_code=status_code,
         )
 
         assert self._workflow_creation_model_counts() == model_counts
+        return response
 
     def test_create_rejects_client_action_id(self) -> None:
         self._assert_create_rejected_without_writes(
@@ -851,6 +889,40 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
             },
             status_code=400,
         )
+
+    def test_create_rejects_internal_trigger(self) -> None:
+        handler = condition_handler_registry.get(Condition.FIRST_SEEN_EVENT)
+        with mock.patch.object(handler, "is_internal", True):
+            self._assert_create_rejected_without_writes(
+                {"triggers": {"logicType": "any-short", "conditions": self.basic_trigger}},
+                status_code=400,
+            )
+
+    def test_create_rejects_internal_action_filter(self) -> None:
+        handler = condition_handler_registry.get(Condition.ISSUE_OCCURRENCES)
+        with mock.patch.object(handler, "is_internal", True):
+            response = self._assert_create_rejected_without_writes(
+                {
+                    "actionFilters": [
+                        {"logicType": "any", "conditions": self.basic_condition, "actions": []}
+                    ]
+                },
+                status_code=400,
+            )
+        assert "Internal conditions cannot be configured through the API." in str(
+            response.data["actionFilters"]
+        )
+
+    def test_create_rejects_internal_group_reference(self) -> None:
+        group = self.create_data_condition_group()
+        self.create_data_condition(
+            condition_group=group, type=Condition.FIRST_SEEN_EVENT, comparison=True
+        )
+        handler = condition_handler_registry.get(Condition.FIRST_SEEN_EVENT)
+        with mock.patch.object(handler, "is_internal", True):
+            self._assert_create_rejected_without_writes(
+                {"triggers": {"id": group.id, "logicType": "any-short"}}, status_code=400
+            )
 
     @mock.patch("sentry.workflow_engine.endpoints.validators.base.workflow.create_audit_entry")
     def test_create_workflow__basic(self, mock_audit: mock.MagicMock) -> None:
@@ -919,22 +991,133 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
         new_workflow = Workflow.objects.get(id=response.data["id"])
         assert response.data == serialize(new_workflow)
 
-    def test_create_workflow__with_triggers(self) -> None:
-        # TODO: the basic condition is not actually a trigger, it's an actionFilter
-        # we should restrict the Condition types to be passed through a trigger
+    def test_create_without_type_creates_an_alert(self) -> None:
+        response = self.get_success_response(self.organization.slug, raw_data=self.valid_workflow)
+
+        assert response.data["type"] == "alert"
+
+        assert Workflow.objects.get(id=response.data["id"]).type == WorkflowType.ALERT
+
+    def test_create_rejects_type_closed_for_post(self) -> None:
+        with assert_querysets_unchanged(workflows=Workflow.objects.all()):
+            response = self.get_error_response(
+                self.organization.slug,
+                raw_data={**self.valid_workflow, "type": "inbox"},
+                status_code=400,
+            )
+
+        assert response.data == {"type": ["Invalid workflow type: inbox"]}
+
+    def test_create_rejects_unknown_type(self) -> None:
+        with assert_querysets_unchanged(workflows=Workflow.objects.all()):
+            response = self.get_error_response(
+                self.organization.slug,
+                raw_data={**self.valid_workflow, "type": "bogus"},
+                status_code=400,
+            )
+
+        assert response.data == {"type": ["Invalid workflow type: bogus"]}
+
+    def test_create_with_type_open_for_post_creates_that_type(self) -> None:
+        with override_workflow_api_availability(
+            WorkflowType.INBOX, WorkflowSettings.DEFAULT_API_AVAILABILITY
+        ):
+            response = self.get_success_response(
+                self.organization.slug, raw_data={**self.valid_workflow, "type": "inbox"}
+            )
+
+        assert response.data["type"] == "inbox"
+
+        assert Workflow.objects.get(id=response.data["id"]).type == WorkflowType.INBOX
+
+    def test_create_is_rejected_when_post_feature_gate_is_off(self) -> None:
+        with (
+            self.feature({GATE_FEATURE: False}),
+            override_workflow_api_availability(
+                WorkflowType.ALERT, {WorkflowEngineAPIOperation.POST: FeatureGate(GATE_FEATURE)}
+            ),
+            assert_querysets_unchanged(workflows=Workflow.objects.all()),
+        ):
+            response = self.get_error_response(
+                self.organization.slug, raw_data=self.valid_workflow, status_code=400
+            )
+
+        assert response.data == {"type": ["Invalid workflow type: alert"]}
+
+    def test_create_over_creation_limit_returns_400(self) -> None:
+        self.create_workflow(organization_id=self.organization.id)
+
+        with (
+            override_workflow_creation_limit(WorkflowType.ALERT, 1),
+            assert_querysets_unchanged(workflows=Workflow.objects.all()),
+        ):
+            response = self.get_error_response(
+                self.organization.slug, raw_data=self.valid_workflow, status_code=400
+            )
+
+        assert response.data == ["You may not exceed 1 alert workflows per organization."]
+
+    def test_create_workflow__rejects_action_filter_in_triggers(self) -> None:
         self.valid_workflow["triggers"] = {
-            "logicType": "any",
+            "logicType": "any-short",
             "conditions": self.basic_condition,
         }
 
-        response = self.get_success_response(
-            self.organization.slug,
-            raw_data=self.valid_workflow,
+        response = self.get_error_response(
+            self.organization.slug, raw_data=self.valid_workflow, status_code=400
         )
+        assert "is not a valid workflow_trigger condition" in str(response.data)
+        assert response.data["code"] == "invalid_trigger_condition"
 
-        assert response.status_code == 201
-        new_workflow = Workflow.objects.get(id=response.data["id"])
-        assert response.data == serialize(new_workflow)
+    def test_create_workflow__rejects_operator_condition_in_triggers(self) -> None:
+        self.valid_workflow["triggers"] = {
+            "logicType": "any-short",
+            "conditions": [
+                {
+                    "type": Condition.GREATER.value,
+                    "comparison": 0,
+                    "conditionResult": 75,
+                }
+            ],
+        }
+
+        response = self.get_error_response(
+            self.organization.slug, raw_data=self.valid_workflow, status_code=400
+        )
+        assert "is not a valid workflow_trigger condition" in str(response.data)
+        assert response.data["code"] == "invalid_trigger_condition"
+        assert not Workflow.objects.filter(name=self.valid_workflow["name"]).exists()
+
+    def test_create_workflow__rejects_operator_condition_in_action_filters(self) -> None:
+        self.valid_workflow["actionFilters"] = [
+            {
+                "logicType": "any",
+                "conditions": [
+                    {
+                        "type": Condition.EQUAL.value,
+                        "comparison": 1,
+                        "conditionResult": True,
+                    }
+                ],
+                "actions": [],
+            }
+        ]
+
+        response = self.get_error_response(
+            self.organization.slug, raw_data=self.valid_workflow, status_code=400
+        )
+        assert "is not a valid action_filter condition" in str(response.data)
+        assert response.data["code"] == "invalid_filter_condition"
+
+    def test_create_workflow__unknown_environment(self) -> None:
+        self.valid_workflow["environment"] = "no-such-environment"
+
+        response = self.get_error_response(
+            self.organization.slug, raw_data=self.valid_workflow, status_code=400
+        )
+        assert response.data["environment"] == ["Environment is not part of this organization"]
+        assert response.data["code"] == "environment_not_found"
+        assert list(response.data)[-1] == "code"
 
     def test_create_workflow__with_triggers_valid_logic_type(self) -> None:
         self.valid_workflow["triggers"] = {
@@ -976,6 +1159,39 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
 
         assert response.data["triggers"]["conditions"][0]["conditionResult"] is True
         assert response.data["actionFilters"][0]["conditions"][0]["conditionResult"] is True
+
+    def test_create_workflow__rejects_object_condition_result_in_triggers(self) -> None:
+        self.valid_workflow["triggers"] = {
+            "logicType": "any-short",
+            "conditions": [
+                {"type": Condition.EVERY_EVENT.value, "comparison": True, "conditionResult": {}}
+            ],
+        }
+        counts_before = self._workflow_creation_model_counts()
+
+        response = self.get_error_response(
+            self.organization.slug, raw_data=self.valid_workflow, status_code=400
+        )
+
+        assert "must be a boolean" in str(response.data)
+        assert self._workflow_creation_model_counts() == counts_before
+
+    def test_create_workflow__rejects_object_condition_result_in_action_filters(self) -> None:
+        self.valid_workflow["actionFilters"] = [
+            {
+                "logicType": "any",
+                "conditions": [{**self.basic_condition[0], "conditionResult": {}}],
+                "actions": [],
+            }
+        ]
+        counts_before = self._workflow_creation_model_counts()
+
+        response = self.get_error_response(
+            self.organization.slug, raw_data=self.valid_workflow, status_code=400
+        )
+
+        assert "must be a boolean" in str(response.data)
+        assert self._workflow_creation_model_counts() == counts_before
 
     def test_create_workflow__with_triggers_invalid_logic_type(self) -> None:
         self.valid_workflow["triggers"] = {
@@ -1708,8 +1924,8 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
                     "conditions": [
                         {
                             "conditionGroupId": other_dcg.id,
-                            "type": "first_seen_event",
-                            "comparison": True,
+                            "type": "issue_occurrences",
+                            "comparison": {"value": 1},
                             "conditionResult": True,
                         }
                     ],
@@ -2196,45 +2412,74 @@ class OrganizationWorkflowPutTest(OrganizationWorkflowAPITestCase):
         assert self.workflow_two.enabled is False
         assert self.workflow_three.enabled is False
 
-    def test_bulk_update_by_query_skips_hidden_workflow(self) -> None:
-        hidden_workflow = self.create_workflow(
+    def test_bulk_update_by_query_skips_type_closed_for_put(self) -> None:
+        inbox_workflow = self.create_workflow(
             organization_id=self.organization.id,
-            name="Hidden Workflow",
+            name="Inbox Workflow",
             enabled=False,
-            type=Workflow.Type.INBOX,
+            type=WorkflowType.INBOX,
         )
 
-        self.get_success_response(
-            self.organization.slug,
-            qs_params={"project": "-1", "query": "Workflow"},
-            raw_data={"enabled": True},
-        )
+        with override_workflow_api_availability(
+            WorkflowType.INBOX,
+            {**WorkflowSettings.DEFAULT_API_AVAILABILITY, WorkflowEngineAPIOperation.PUT: False},
+        ):
+            self.get_success_response(
+                self.organization.slug,
+                qs_params={"project": "-1", "query": "Workflow"},
+                raw_data={"enabled": True},
+            )
 
-        hidden_workflow.refresh_from_db()
+        inbox_workflow.refresh_from_db()
+
         self.workflow.refresh_from_db()
 
-        assert hidden_workflow.enabled is False
+        assert inbox_workflow.enabled is False
+
         assert self.workflow.enabled is True
 
-    def test_bulk_update_by_id_skips_hidden_workflow(self) -> None:
-        hidden_workflow = self.create_workflow(
+    def test_bulk_update_by_id_skips_type_closed_for_put(self) -> None:
+        inbox_workflow = self.create_workflow(
             organization_id=self.organization.id,
-            name="Hidden Workflow",
+            name="Inbox Workflow",
             enabled=False,
-            type=Workflow.Type.INBOX,
+            type=WorkflowType.INBOX,
         )
 
-        response = self.get_success_response(
-            self.organization.slug,
-            qs_params={"id": str(hidden_workflow.id)},
-            raw_data={"enabled": True},
-        )
+        with override_workflow_api_availability(
+            WorkflowType.INBOX,
+            {**WorkflowSettings.DEFAULT_API_AVAILABILITY, WorkflowEngineAPIOperation.PUT: False},
+        ):
+            response = self.get_success_response(
+                self.organization.slug,
+                qs_params={"id": str(inbox_workflow.id)},
+                raw_data={"enabled": True},
+            )
 
         assert response.data == {"detail": "No workflows found."}
 
-        hidden_workflow.refresh_from_db()
+        inbox_workflow.refresh_from_db()
 
-        assert hidden_workflow.enabled is False
+        assert inbox_workflow.enabled is False
+
+    def test_bulk_update_by_query_updates_type_open_for_put(self) -> None:
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id,
+            name="Inbox Workflow",
+            enabled=False,
+            type=WorkflowType.INBOX,
+        )
+
+        with override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY):
+            self.get_success_response(
+                self.organization.slug,
+                qs_params={"project": "-1", "query": "Workflow"},
+                raw_data={"enabled": True},
+            )
+
+        inbox_workflow.refresh_from_db()
+
+        assert inbox_workflow.enabled is True
 
 
 @cell_silo_test
@@ -2527,36 +2772,49 @@ class OrganizationWorkflowDeleteTest(OrganizationWorkflowAPITestCase):
             actor=self.user,
         )
 
-    def test_bulk_delete_by_query_skips_hidden_workflow(self) -> None:
-        hidden_workflow = self.create_workflow(
-            organization_id=self.organization.id, name="Hidden Workflow", type=Workflow.Type.INBOX
+    def test_bulk_delete_by_id_skips_type_closed_for_delete(self) -> None:
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, name="Inbox Workflow", type=WorkflowType.INBOX
         )
 
-        with outbox_runner():
+        with override_workflow_api_availability(
+            WorkflowType.INBOX,
+            {**WorkflowSettings.DEFAULT_API_AVAILABILITY, WorkflowEngineAPIOperation.DELETE: False},
+        ):
+            response = self.get_success_response(
+                self.organization.slug, qs_params={"id": str(inbox_workflow.id)}, status_code=200
+            )
+
+        assert response.data == {"detail": "No workflows found."}
+
+        self.assert_unaffected_workflows([inbox_workflow])
+
+    def test_bulk_delete_by_query_skips_type_closed_for_delete(self) -> None:
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, name="Inbox Workflow", type=WorkflowType.INBOX
+        )
+
+        with (
+            override_workflow_api_availability(
+                WorkflowType.INBOX,
+                {
+                    **WorkflowSettings.DEFAULT_API_AVAILABILITY,
+                    WorkflowEngineAPIOperation.DELETE: False,
+                },
+            ),
+            outbox_runner(),
+        ):
             self.get_success_response(
                 self.organization.slug,
                 qs_params={"project": "-1", "query": "Workflow"},
                 status_code=204,
             )
 
-        self.assert_unaffected_workflows([hidden_workflow])
+        self.assert_unaffected_workflows([inbox_workflow])
 
         self.workflow.refresh_from_db()
 
         assert self.workflow.status == ObjectStatus.PENDING_DELETION
-
-    def test_bulk_delete_by_id_skips_hidden_workflow(self) -> None:
-        hidden_workflow = self.create_workflow(
-            organization_id=self.organization.id, name="Hidden Workflow", type=Workflow.Type.INBOX
-        )
-
-        response = self.get_success_response(
-            self.organization.slug, qs_params={"id": str(hidden_workflow.id)}, status_code=200
-        )
-
-        assert response.data == {"detail": "No workflows found."}
-
-        self.assert_unaffected_workflows([hidden_workflow])
 
 
 @cell_silo_test

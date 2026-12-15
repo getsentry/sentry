@@ -7,6 +7,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -253,7 +254,53 @@ exec {binroot}/node-env/bin/pnpm "$@"
     )
 
 
+def getsentry_root(reporoot: str) -> str | None:
+    """The ../getsentry checkout that uses this checkout as ../sentry, if there is one."""
+    getsentry = os.path.realpath(f"{reporoot}/../getsentry")
+    if not os.path.isfile(f"{getsentry}/devenv/sync.py"):
+        return None
+    # A worktree's ../getsentry would sync the main checkout's venv, not this one.
+    if os.path.realpath(f"{getsentry}/../sentry") != os.path.realpath(reporoot):
+        return None
+    return getsentry
+
+
+def sync_repo(reporoot: str) -> int:
+    """Run a checkout's devenv sync with its root given explicitly, bypassing git discovery."""
+    from devenv.lib.context import Context
+    from devenv.lib.repository import Repository
+
+    from devenv.sync import main as devenv_sync
+
+    repo = Repository(reporoot)
+    context: Context = {
+        "config_path": f"{constants.home}/.config/sentry-devenv/config.ini",
+        "code_root": os.path.dirname(reporoot),
+        "repo": repo,
+    }
+    return int(devenv_sync(context, None) or 0)
+
+
+def sync_getsentry(getsentry: str) -> int:
+    print(f"\n⏳ getsentry sync ({getsentry})\n")
+    sys.stdout.flush()
+    return subprocess.run(
+        (sys.executable, "-P", os.path.abspath(__file__), getsentry), cwd=getsentry
+    ).returncode
+
+
 def main(context: dict[str, str]) -> int:
+    rc = sync_sentry(context)
+    if rc != 0:
+        return rc
+
+    getsentry = getsentry_root(context["reporoot"])
+    if getsentry is None:
+        return 0
+    return sync_getsentry(getsentry)
+
+
+def sync_sentry(context: dict[str, str]) -> int:
     reporoot = context["reporoot"]
     cfg = config.get_repo(reporoot)
 
@@ -441,3 +488,7 @@ def main(context: dict[str, str]) -> int:
     stamp(reporoot, "migrations", migrated_with)
 
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(sync_repo(sys.argv[1]))

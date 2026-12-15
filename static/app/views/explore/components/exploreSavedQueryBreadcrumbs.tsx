@@ -17,15 +17,14 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {unreachable} from 'sentry/utils/unreachable';
+import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {
-  CONVERSATIONS_SIDEBAR_LABEL,
-  EXPLORE_AGENTS_SUB_PATH,
-} from 'sentry/views/explore/conversations/settings';
+import {CONVERSATIONS_SIDEBAR_LABEL} from 'sentry/views/explore/conversations/settings';
 import {useDeleteQuery} from 'sentry/views/explore/hooks/useDeleteQuery';
 import {
   getSavedQueryTraceItemDataset,
@@ -37,7 +36,6 @@ import {useFromSavedQuery} from 'sentry/views/explore/hooks/useSaveQuery';
 import {useStarSavedQuery} from 'sentry/views/explore/hooks/useStarSavedQuery';
 import {makeLogsPathname} from 'sentry/views/explore/logs/utils';
 import {makeMetricsPathname} from 'sentry/views/explore/metrics/utils';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 import {confirmDeleteSavedQuery} from 'sentry/views/explore/utils';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {makeTracesPathname} from 'sentry/views/traces/pathnames';
@@ -167,10 +165,7 @@ function useSavedQueryMenuItems({
     onAction: async () => {
       toast.loading(t('Duplicating query...'));
       try {
-        await saveQueryFromSavedQuery({
-          ...savedQuery,
-          name: `${savedQuery.name} (Copy)`,
-        });
+        await saveQueryFromSavedQuery({...savedQuery, name: `${savedQuery.name} (Copy)`});
         toast.success(t('Query duplicated'));
       } catch (error) {
         toast.error(t('Unable to duplicate query'));
@@ -238,10 +233,7 @@ function useSavedQueryMenuItems({
         handleDelete: async () => {
           toast.loading(t('Deleting query...'));
           try {
-            await deleteQuery({
-              queryId: savedQuery.id,
-              queryType: savedQuery.queryType,
-            });
+            await deleteQuery({queryId: savedQuery.id, queryType: savedQuery.queryType});
             toast.success(t('Query deleted'));
           } catch (error) {
             toast.error(t('Unable to delete query'));

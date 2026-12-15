@@ -4,7 +4,6 @@ import {IconPlay} from '@sentry/icons/play';
 import * as Sentry from '@sentry/react';
 import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex} from '@sentry/scraps/layout';
@@ -12,9 +11,9 @@ import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Duration} from 'sentry/components/duration/duration';
-import {useStacktraceLink} from 'sentry/components/events/interfaces/frame/useStacktraceLink';
 import {ALL_DATE_TIME_QUERY_KEYS} from 'sentry/components/pageFilters/constants';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
+import {useStacktraceLink} from 'sentry/components/stackTrace/frame/useStacktraceLink';
 import {Version} from 'sentry/components/version';
 import {tct} from 'sentry/locale';
 import type {PageFilterDatetime} from 'sentry/types/core';
@@ -28,7 +27,9 @@ import {type ColumnValueType} from 'sentry/utils/discover/fields';
 import {VersionContainer} from 'sentry/utils/discover/styles';
 import {ViewReplayLink} from 'sentry/utils/discover/viewReplayLink';
 import {getShortEventId} from 'sentry/utils/events';
+import {omit} from 'sentry/utils/object/omit';
 import {releaseApiOptions} from 'sentry/utils/releaseApiOptions';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {QuickContextHoverWrapper} from 'sentry/views/discover/table/quickContext/quickContextWrapper';
 import {ContextType} from 'sentry/views/discover/table/quickContext/utils';
@@ -39,7 +40,6 @@ import type {
   TraceItemDetailsResponse,
   TraceItemResponseAttribute,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 import {TraceItemMetaInfo} from 'sentry/views/explore/utils';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
@@ -250,10 +250,7 @@ function CodePathRenderer(props: LogFieldRendererProps) {
   const sdkVersion = props.extra.attributes?.[OurLogKnownFieldKey.SDK_VERSION];
   const sdk =
     typeof sdkVersion === 'string' && typeof sdkName === 'string'
-      ? {
-          name: sdkName,
-          version: sdkVersion,
-        }
+      ? {name: sdkName, version: sdkVersion}
       : undefined;
   const filename = props.item.value;
 
@@ -267,10 +264,7 @@ function CodePathRenderer(props: LogFieldRendererProps) {
   });
   const {data: codeLink} = useStacktraceLink(
     {
-      event: {
-        release,
-        sdk,
-      },
+      event: {release, sdk},
       frame: {
         function: typeof codeFunctionName === 'string' ? codeFunctionName : undefined,
         lineNo: codeLineNumber ? +codeLineNumber : undefined,
@@ -279,9 +273,7 @@ function CodePathRenderer(props: LogFieldRendererProps) {
       orgSlug: props.extra.organization.slug,
       projectSlug: props.extra.projectSlug ?? '',
     },
-    {
-      enabled: shouldLoad && !!props.extra.projectSlug && !!release,
-    }
+    {enabled: shouldLoad && !!props.extra.projectSlug && !!release}
   );
 
   return (
@@ -335,10 +327,7 @@ function useLazyLoadAttributeOnHover(hoverTimeout: number, props: LogFieldRender
   }, []);
 
   return {
-    wrapperProps: {
-      onMouseEnter: handleMouseEnter,
-      onMouseLeave: handleMouseLeave,
-    },
+    wrapperProps: {onMouseEnter: handleMouseEnter, onMouseLeave: handleMouseLeave},
     shouldLoad,
   };
 }
@@ -656,9 +645,7 @@ function BasicDiscoverRenderer(props: LogFieldRendererProps) {
   return (
     <LogBasicRendererContainer align={align}>
       {basicRenderer(
-        {
-          [props.item.fieldKey]: castValue,
-        },
+        {[props.item.fieldKey]: castValue},
         {
           unit: logMeta.units[props.item.fieldKey] ?? undefined,
           ...props.extra,
@@ -727,9 +714,7 @@ const fullFieldToExistingField: Record<OurLogFieldKey, string> = {
 
 // Meta returned from TraceItemDetails is empty, in which case we can provide our own meta to map known fields to their types to get the basic rendering working.
 const logFieldBasicMetas: EventsMetaType = {
-  fields: {
-    [OurLogKnownFieldKey.PAYLOAD_SIZE]: 'size',
-  },
+  fields: {[OurLogKnownFieldKey.PAYLOAD_SIZE]: 'size'},
   units: {
     [OurLogKnownFieldKey.PAYLOAD_SIZE]: 'byte', // SIZE_UNITS
   },

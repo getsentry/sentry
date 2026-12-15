@@ -5,12 +5,12 @@ import moment from 'moment-timezone';
 import {Tag} from '@sentry/scraps/badge';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {DateTime} from '@sentry/scraps/dateTime';
+import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Duration} from 'sentry/components/duration';
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {ShortId} from 'sentry/components/shortId';
 import {
   StatusIndicator,
@@ -218,10 +218,7 @@ export function CheckInCell({cellKey, project, checkIn}: CheckInRowProps) {
       <Stack>
         {groups.map(({id: groupId, shortId}) => (
           <QuickContextHovercard
-            dataRow={{
-              'issue.id': groupId,
-              issue: shortId,
-            }}
+            dataRow={{'issue.id': groupId, issue: shortId}}
             contextType={ContextType.ISSUE}
             organization={organization}
             key={groupId}
@@ -485,7 +482,7 @@ function ProcessingLatencyIndicator({checkIn}: ProcessingLatencyProps) {
         'This check-in was incorrectly marked as timed-out. The check-in was processed late due to abnormal system latency in Sentry.'
       );
 
-  return <QuestionTooltip size="sm" title={tooltipMessage} />;
+  return <InfoTip size="sm" title={tooltipMessage} />;
 }
 
 const TimestampContainer = styled('div')`

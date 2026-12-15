@@ -1,12 +1,12 @@
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import type {Organization} from 'sentry/types/organization';
-import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {uniq} from 'sentry/utils/array/uniq';
 import {
   REPLAY_LIST_FIELDS,
   type ReplayListQueryReferrer,
   type ReplayListRecord,
-} from 'sentry/views/explore/replays/types';
+} from 'sentry/types/replay';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {uniq} from 'sentry/utils/array/uniq';
 
 interface QueryOptions {
   cursor?: string;
@@ -27,10 +27,7 @@ interface Props {
   queryReferrer: ReplayListQueryReferrer;
 }
 
-type ReplaysListResponse = {
-  data: ReplayListRecord[];
-  enabled: boolean;
-};
+type ReplaysListResponse = {data: ReplayListRecord[]; enabled: boolean};
 
 function getQueryForReplaysList({
   options,
@@ -57,13 +54,7 @@ function getQueryForReplaysList({
     Object.entries(options.query).filter(([_key, val]) => val !== '')
   );
 
-  return {
-    per_page: 50,
-    ...query,
-    field: fields,
-    project,
-    queryReferrer,
-  };
+  return {per_page: 50, ...query, field: fields, project, queryReferrer};
 }
 
 export function replayListApiOptions(props: Props) {
@@ -71,11 +62,7 @@ export function replayListApiOptions(props: Props) {
 
   return apiOptions.as<ReplaysListResponse>()(
     '/organizations/$organizationIdOrSlug/replays/',
-    {
-      path: {organizationIdOrSlug: props.organization.slug},
-      query,
-      staleTime: 0,
-    }
+    {path: {organizationIdOrSlug: props.organization.slug}, query, staleTime: 0}
   );
 }
 
@@ -85,10 +72,6 @@ export function replayListInfiniteApiOptions(props: Props) {
 
   return apiOptions.asInfinite<{data: ReplayListRecord[]}>()(
     '/organizations/$organizationIdOrSlug/replays/',
-    {
-      path: {organizationIdOrSlug: props.organization.slug},
-      query,
-      staleTime: 0,
-    }
+    {path: {organizationIdOrSlug: props.organization.slug}, query, staleTime: 0}
   );
 }

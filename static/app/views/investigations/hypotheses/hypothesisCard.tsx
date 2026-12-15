@@ -39,6 +39,7 @@ type HypothesisCardProps = {
    * landed; this says which one the report is built around.
    */
   isPrimary?: boolean;
+  showFindings?: boolean;
 };
 
 /**
@@ -52,6 +53,7 @@ type HypothesisCardProps = {
 export function HypothesisCard({
   actions,
   hypothesis,
+  showFindings,
   isPrimary = false,
 }: HypothesisCardProps) {
   const theme = useTheme();
@@ -136,6 +138,12 @@ export function HypothesisCard({
         </Text>
       ) : null}
 
+      {showFindings && hypothesis.agentVerdict?.rationale && (
+        <Text as="p" size="sm">
+          {hypothesis.agentVerdict.rationale}
+        </Text>
+      )}
+
       {steps.length > 0 ? (
         <EvidenceList as="ol" aria-label={t('Verification steps')}>
           {isCollapsible ? (
@@ -204,7 +212,11 @@ export function HypothesisCard({
                       : step.title}
                   </StepTitle>
                 }
-              />
+              >
+                {showFindings && step.result ? (
+                  <Timeline.Text>{step.result}</Timeline.Text>
+                ) : null}
+              </Timeline.Item>
             );
           })}
         </EvidenceList>
@@ -226,7 +238,7 @@ const HypothesisNumber = styled(Text)`
 
 const HypothesisTitle = styled(Heading)`
   color: ${p => p.theme.tokens.content.headings};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const HypothesisDescription = styled(Text)`
@@ -235,9 +247,9 @@ const HypothesisDescription = styled(Text)`
 
 /**
  * The card border carries the verdict, which is why it is CSS rather than the
- * `border` prop: `getBorder` only ever emits `1px solid`, and a hypothesis that
- * has not been established needs a broken edge. The colors still come from
- * border tokens.
+ * border props: they only draw solid borders, and a hypothesis that has not
+ * been established needs a broken edge. The colors still come from border
+ * tokens.
  *
  * Both variants are driven by data attributes because `Stack` forwards props it
  * does not recognize to the DOM, where a bare `isPrimary` would land as an
@@ -249,7 +261,7 @@ const Card = styled(Stack)`
 
   /* The explanation that stands. */
   &[data-border='accent'] {
-    border-width: 2px;
+    border-width: ${p => p.theme.border.xl};
     border-bottom-width: 3px;
     border-color: ${p => p.theme.tokens.border.accent.vibrant};
   }

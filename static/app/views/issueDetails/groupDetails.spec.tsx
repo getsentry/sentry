@@ -1,3 +1,4 @@
+import {ActivityFeedFixture} from 'sentry-fixture/activityFeed';
 import {AutofixSetupFixture} from 'sentry-fixture/autofixSetupFixture';
 import {ConfigFixture} from 'sentry-fixture/config';
 import {EnvironmentsFixture} from 'sentry-fixture/environments';
@@ -16,11 +17,12 @@ import {setWindowLocation} from 'sentry-test/utils';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {DocumentTitleManager} from 'sentry/components/sentryDocumentTitle/documentTitleManager';
+import {translateSentryRoute} from 'sentry/router/translateSentryRoute';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {GroupStore} from 'sentry/stores/groupStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {IssueCategory} from 'sentry/types/group';
+import {GroupSubstatus, IssueCategory} from 'sentry/types/group';
 
 import GroupDetails from './groupDetails';
 import * as GroupDetailsLayoutModule from './groupDetailsLayout';
@@ -35,31 +37,20 @@ describe('groupDetails', () => {
   let hasSeenMock!: jest.Mock;
 
   const initialRouterConfig = {
-    location: {
-      pathname: `/organizations/org-slug/issues/${group.id}/`,
-    },
+    location: {pathname: `/organizations/org-slug/issues/${group.id}/`},
     route: '/organizations/:orgId/issues/:groupId/',
   };
 
   const defaultInit = initializeOrg<{groupId: string}>({});
 
   const recommendedUser = UserFixture({
-    options: {
-      ...UserFixture().options,
-      defaultIssueEvent: 'recommended',
-    },
+    options: {...UserFixture().options, defaultIssueEvent: 'recommended'},
   });
   const latestUser = UserFixture({
-    options: {
-      ...UserFixture().options,
-      defaultIssueEvent: 'latest',
-    },
+    options: {...UserFixture().options, defaultIssueEvent: 'latest'},
   });
   const oldestUser = UserFixture({
-    options: {
-      ...UserFixture().options,
-      defaultIssueEvent: 'oldest',
-    },
+    options: {...UserFixture().options, defaultIssueEvent: 'oldest'},
   });
 
   function MockComponent() {
@@ -72,15 +63,7 @@ describe('groupDetails', () => {
   ) => {
     // Add project id to the url to skip over the _allp redirect
     setWindowLocation(`http://localhost/?project=${group.project.id}`);
-    return render(
-      <GroupDetails>
-        <MockComponent />
-      </GroupDetails>,
-      {
-        organization,
-        initialRouterConfig: routerConfig,
-      }
-    );
+    return render(<GroupDetails />, {organization, initialRouterConfig: routerConfig});
   };
 
   beforeEach(() => {
@@ -89,14 +72,8 @@ describe('groupDetails', () => {
     OrganizationStore.onUpdate(defaultInit.organization);
     act(() => ProjectsStore.loadInitialData(defaultInit.projects));
 
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/members/',
-      body: [],
-    });
-    MockApiClient.addMockResponse({
-      url: '/assistant/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/members/', body: []});
+    MockApiClient.addMockResponse({url: '/assistant/', body: []});
     MockApiClient.addMockResponse({
       url: `/organizations/${defaultInit.organization.slug}/issues/${group.id}/`,
       body: {...group},
@@ -104,9 +81,7 @@ describe('groupDetails', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${defaultInit.organization.slug}/issues/${group.id}/events/recommended/`,
       statusCode: 200,
-      body: {
-        ...event,
-      },
+      body: {...event},
     });
     hasSeenMock = MockApiClient.addMockResponse({
       url: `/projects/org-slug/${project.slug}/issues/`,
@@ -114,9 +89,7 @@ describe('groupDetails', () => {
       // The endpoint echoes the update. Responding with `hasSeen: false` flips the
       // group back to unseen, which re-triggers markEventSeen and re-renders the
       // whole page in a loop until the test ends.
-      body: {
-        hasSeen: true,
-      },
+      body: {hasSeen: true},
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/projects/',
@@ -129,13 +102,7 @@ describe('groupDetails', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${defaultInit.organization.slug}/events/`,
       statusCode: 200,
-      body: {
-        data: [
-          {
-            'count()': 1,
-          },
-        ],
-      },
+      body: {data: [{'count()': 1}]},
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${defaultInit.organization.slug}/environments/`,
@@ -220,10 +187,7 @@ describe('groupDetails', () => {
     });
     MockApiClient.addMockResponse({
       url: `/projects/${defaultInit.organization.slug}/${project.slug}/events/${event.id}/owners/`,
-      body: {
-        owners: [],
-        rules: [],
-      },
+      body: {owners: [], rules: []},
     });
     MockApiClient.addMockResponse({
       url: `/projects/${defaultInit.organization.slug}/${project.slug}/events/${event.id}/actionable-items/`,
@@ -238,6 +202,20 @@ describe('groupDetails', () => {
     jest.restoreAllMocks();
   });
 
+  it('renders the active Events tab from the matched route pattern', async () => {
+    setWindowLocation(`http://localhost/?project=${group.project.id}`);
+    render(<GroupDetails />, {
+      organization: defaultInit.organization,
+      initialRouterConfig: {
+        ...initialRouterConfig,
+        location: {pathname: `${initialRouterConfig.location.pathname}events/`},
+        children: [translateSentryRoute({path: 'events/', component: MockComponent})],
+      },
+    });
+
+    expect(await screen.findByText('Group Details Mock')).toBeInTheDocument();
+  });
+
   it.each(['button', 'Escape'])(
     'keeps the Seer drawer closed after closing with %s',
     async close => {
@@ -245,10 +223,7 @@ describe('groupDetails', () => {
       jest
         .spyOn(GroupDetailsLayoutModule, 'GroupDetailsLayout')
         .mockImplementation(MockComponent);
-      const organization = {
-        ...defaultInit.organization,
-        hideAiFeatures: false,
-      };
+      const organization = {...defaultInit.organization, hideAiFeatures: false};
       const query = {
         project: group.project.id,
         statsPeriod: '14d',
@@ -301,6 +276,80 @@ describe('groupDetails', () => {
     }
   );
 
+  it('opens the drawer named in the drawer query param and removes it on close', async () => {
+    jest
+      .spyOn(GroupDetailsLayoutModule, 'GroupDetailsLayout')
+      .mockImplementation(MockComponent);
+    const {router} = createWrapper({
+      ...initialRouterConfig,
+      location: LocationFixture({
+        ...initialRouterConfig.location,
+        query: {project: group.project.id, drawer: 'activity', filter: 'comments'},
+      }),
+    });
+
+    expect(
+      await screen.findByRole('complementary', {name: 'Issue Activity'})
+    ).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Close Drawer'}));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('complementary', {name: 'Issue Activity'})
+      ).not.toBeInTheDocument();
+    });
+    expect(router.location.pathname).toBe(initialRouterConfig.location.pathname);
+    expect(router.location.query).toEqual({project: group.project.id});
+  });
+
+  it('reopens the drawer for the new issue when moving to another issue', async () => {
+    jest
+      .spyOn(GroupDetailsLayoutModule, 'GroupDetailsLayout')
+      .mockImplementation(MockComponent);
+    const otherGroup = GroupFixture({
+      id: '2',
+      issueCategory: IssueCategory.ERROR,
+      numComments: 3,
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${defaultInit.organization.slug}/issues/${otherGroup.id}/`,
+      body: otherGroup,
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${defaultInit.organization.slug}/issues/${otherGroup.id}/events/recommended/`,
+      body: event,
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${defaultInit.organization.slug}/issues/${otherGroup.id}/tags/`,
+      body: [],
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${defaultInit.organization.slug}/issues/${otherGroup.id}/autofix/setup/`,
+      body: AutofixSetupFixture({}),
+    });
+    const {router} = createWrapper({
+      ...initialRouterConfig,
+      location: LocationFixture({
+        ...initialRouterConfig.location,
+        query: {project: group.project.id, drawer: 'activity'},
+      }),
+    });
+
+    expect(
+      await screen.findByRole('complementary', {name: 'Issue Activity'})
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('3 comments')).not.toBeInTheDocument();
+
+    act(() =>
+      router.navigate(
+        `/organizations/org-slug/issues/${otherGroup.id}/?project=${group.project.id}&drawer=activity`
+      )
+    );
+
+    expect(await screen.findByLabelText('3 comments')).toBeInTheDocument();
+  });
+
   it('redirects legacy seerDrawer links to the autofix tab', async () => {
     jest
       .spyOn(GroupDetailsLayoutModule, 'GroupDetailsLayout')
@@ -317,6 +366,7 @@ describe('groupDetails', () => {
           ...initialRouterConfig.location,
           query: {
             project: group.project.id,
+            extra: ['z', '', 'a b'],
             seerDrawer: 'true',
             seerDrawerAction: 'retry_code_changes',
           },
@@ -332,6 +382,7 @@ describe('groupDetails', () => {
     });
     expect(router.location.query).toEqual({
       project: group.project.id,
+      extra: ['z', '', 'a b'],
       seerDrawerAction: 'retry_code_changes',
     });
     expect(router.historyAction).toBe('REPLACE');
@@ -457,24 +508,47 @@ describe('groupDetails', () => {
           query: {
             collapse: ['release', 'tags', 'stats'],
             environment: ['staging'],
-            expand: ['inbox', 'owners'],
+            expand: ['owners'],
           },
         })
       )
     );
   });
 
-  it('renders substatus badge', async () => {
+  it('shows Ongoing after posting a comment on a New issue', async () => {
+    const url = `/organizations/${defaultInit.organization.slug}/issues/${group.id}/`;
+    const text = 'Investigating';
+    const note = ActivityFeedFixture({data: {text}});
+    MockApiClient.addMockResponse({url, body: {...group, substatus: GroupSubstatus.NEW}});
     MockApiClient.addMockResponse({
-      url: `/organizations/${defaultInit.organization.slug}/issues/${group.id}/`,
+      url: `${url}comments/`,
+      method: 'POST',
+      match: [MockApiClient.matchData({text})],
+      body: note,
+    });
+
+    setWindowLocation(`http://localhost/?project=${group.project.id}`);
+    render(<GroupDetails />, {
+      organization: defaultInit.organization,
+      initialRouterConfig,
+    });
+    expect(await screen.findByText('New')).toBeInTheDocument();
+
+    MockApiClient.addMockResponse({
+      url,
       body: {
         ...group,
-        inbox: null,
-        status: 'unresolved',
-        substatus: 'ongoing',
+        substatus: GroupSubstatus.ONGOING,
+        numComments: 1,
+        activity: [note],
       },
     });
-    createWrapper();
+    const editor = screen.getByRole('combobox', {name: 'Add a comment'});
+    // user-event does not yet recognize contenteditable="plaintext-only".
+    editor.setAttribute('contenteditable', 'true');
+    await userEvent.type(editor, text);
+    await userEvent.click(screen.getByRole('button', {name: 'Submit comment'}));
+
     expect(await screen.findByText('Ongoing')).toBeInTheDocument();
   });
 
@@ -565,19 +639,12 @@ describe('groupDetails', () => {
   });
 
   it('does not send hasSeen request when user is not a project member', async () => {
-    const nonMemberProject = ProjectFixture({
-      teams: [TeamFixture()],
-      isMember: false,
-    });
+    const nonMemberProject = ProjectFixture({teams: [TeamFixture()], isMember: false});
 
     // Mock the group to belong to the non-member project
     MockApiClient.addMockResponse({
       url: `/organizations/${defaultInit.organization.slug}/issues/${group.id}/`,
-      body: {
-        ...group,
-        project: nonMemberProject,
-        hasSeen: false,
-      },
+      body: {...group, project: nonMemberProject, hasSeen: false},
     });
 
     act(() => ProjectsStore.loadInitialData([nonMemberProject]));
@@ -603,14 +670,9 @@ describe('groupDetails', () => {
     setWindowLocation(`http://localhost/?project=${group.project.id}`);
     render(
       <DocumentTitleManager>
-        <GroupDetails>
-          <MockComponent />
-        </GroupDetails>
+        <GroupDetails />
       </DocumentTitleManager>,
-      {
-        organization: defaultInit.organization,
-        initialRouterConfig,
-      }
+      {organization: defaultInit.organization, initialRouterConfig}
     );
 
     await waitFor(() =>

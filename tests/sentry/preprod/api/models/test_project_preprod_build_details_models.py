@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import cast
 
 import pytest
 from django.utils import timezone
@@ -14,6 +13,7 @@ from sentry.preprod.api.models.project_preprod_build_details_models import (
     SizeInfoProcessing,
     to_size_info,
     to_snapshot_comparison_info,
+    transform_preprod_artifact_to_build_details,
 )
 from sentry.preprod.models import (
     PreprodArtifact,
@@ -218,8 +218,8 @@ class TestToSizeInfo(TestCase):
         size_metrics = PreprodArtifactSizeMetrics(
             state=PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED,
             metrics_artifact_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
-            max_install_size=cast("int", None),
-            max_download_size=cast("int", None),
+            max_install_size=None,
+            max_download_size=None,
         )
 
         with pytest.raises(
@@ -231,7 +231,7 @@ class TestToSizeInfo(TestCase):
         """Test to_size_info raises ValueError when FAILED state has only error_code."""
         size_metrics = PreprodArtifactSizeMetrics(
             state=PreprodArtifactSizeMetrics.SizeAnalysisState.FAILED,
-            error_code=cast("int", None),
+            error_code=None,
             error_message="Processing failed",
         )
 
@@ -331,6 +331,40 @@ class TestToSnapshotComparisonInfoApprovalStatus(TestCase):
 
         assert result is not None
         assert result.approval_status == "approved"
+
+
+@cell_silo_test
+class TestBuildDetailsSizeApprovalStatus(TestCase):
+    def _size_approval_status(self, artifact: PreprodArtifact) -> str | None:
+        size_info = transform_preprod_artifact_to_build_details(artifact).size_info
+        assert isinstance(size_info, SizeInfoCompleted)
+        return size_info.approval_status
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.artifact = self.create_preprod_artifact(project=self.project)
+        self.create_preprod_artifact_size_metrics(self.artifact)
+
+    def test_no_size_approval_returns_none(self) -> None:
+        assert self._size_approval_status(self.artifact) is None
+
+    def test_approved_size_approval_returns_approved(self) -> None:
+        self.create_preprod_comparison_approval(
+            preprod_artifact=self.artifact,
+            preprod_feature_type=PreprodComparisonApproval.FeatureType.SIZE,
+            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+        )
+
+        assert self._size_approval_status(self.artifact) == "approved"
+
+    def test_snapshot_approval_does_not_set_size_approval_status(self) -> None:
+        self.create_preprod_comparison_approval(
+            preprod_artifact=self.artifact,
+            preprod_feature_type=PreprodComparisonApproval.FeatureType.SNAPSHOTS,
+            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+        )
+
+        assert self._size_approval_status(self.artifact) is None
 
 
 @cell_silo_test

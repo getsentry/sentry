@@ -8,6 +8,10 @@ import {Tabs} from '@sentry/scraps/tabs';
 
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {t} from 'sentry/locale';
+import {
+  EXPLORE_AGENTS_SUB_PATH,
+  CONVERSATIONS_DETAIL_SUB_PATH,
+} from 'sentry/utils/url/conversationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -26,10 +30,6 @@ import {
 } from 'sentry/views/explore/conversations/components/messagesPanel';
 import {useConversation} from 'sentry/views/explore/conversations/hooks/useConversation';
 import {useConversationSelection} from 'sentry/views/explore/conversations/hooks/useConversationSelection';
-import {
-  EXPLORE_AGENTS_SUB_PATH,
-  CONVERSATIONS_DETAIL_SUB_PATH,
-} from 'sentry/views/explore/conversations/settings';
 import {getConversationDisplayId} from 'sentry/views/explore/conversations/utils/conversationDisplayId';
 import {getTimeBoundsFromNodes} from 'sentry/views/explore/conversations/utils/timeBounds';
 import {getStringAttr} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
@@ -112,10 +112,7 @@ function TraceAiConversationsContent({
     nodeTraceMap: conversationNodeTraceMap,
     isLoading: isConversationLoading,
     error,
-  } = useConversation({
-    conversationId: activeConversationId,
-    ...traceTimeBounds,
-  });
+  } = useConversation({conversationId: activeConversationId, ...traceTimeBounds});
 
   const localNodeTraceMap = useMemo(
     () => new Map(allAiNodes.map(node => [node.id, traceSlug])),
@@ -163,11 +160,16 @@ function TraceAiConversationsContent({
     : null;
 
   return (
-    <Container flex="1" minHeight="0" border="primary" radius="md" overflow="hidden">
+    <Container flex="1" minHeight="0" borderColor="primary" radius="md" overflow="hidden">
       <Stack height="100%">
         <Stack minHeight="0" flex="1">
           {tabsRootProps => (
-            <Tabs value={activeSubTab} onChange={handleTabChange} {...tabsRootProps}>
+            <Tabs
+              aria-label={t('AI conversation spans')}
+              value={activeSubTab}
+              onChange={handleTabChange}
+              {...tabsRootProps}
+            >
               {({TabList, TabPanels}) => (
                 <Fragment>
                   <Flex
@@ -176,7 +178,7 @@ function TraceAiConversationsContent({
                     align="center"
                     gap="md"
                     padding="0 lg"
-                    borderBottom="primary"
+                    borderBottomColor="primary"
                   >
                     <Flex align="center" gap="md" minWidth="0" flex="1">
                       {(activeSubTab === 'timeline'
@@ -278,7 +280,7 @@ function TraceConversationHeader({
   nodes: AITraceSpanNode[];
 }) {
   return (
-    <Container padding="md lg" borderBottom="primary">
+    <Container padding="md lg" borderBottomColor="primary">
       <ConversationAggregatesBar
         nodes={nodes}
         conversationId={conversationId}

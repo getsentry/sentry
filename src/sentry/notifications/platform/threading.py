@@ -18,6 +18,9 @@ from sentry.utils import json
 
 logger = logging.getLogger(__name__)
 
+# key_data key that marks a thread as an Inbox thread for an issue, not an issue alert thread.
+INBOX_GROUP_THREAD_KEY = "inbox_group_id"
+
 
 class ThreadKey(pydantic.BaseModel):
     """Identifies a specific thread — the notification source and the associations to look up."""

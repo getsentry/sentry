@@ -51,10 +51,7 @@ export const defaultFormOptions = formOptions({
 
     InvalidInput?.focus();
   },
-  validationLogic: revalidateLogic({
-    mode: 'submit',
-    modeAfterSubmission: 'change',
-  }),
+  validationLogic: revalidateLogic({mode: 'submit', modeAfterSubmission: 'change'}),
 });
 
 const fieldComponents = {
@@ -77,14 +74,13 @@ const fieldComponents = {
 
 export type BoundFieldComponents = typeof fieldComponents;
 
-const {useAppForm, withFieldGroup, withForm} = createFormHook({
+export const {
+  useAppForm: useScrapsForm,
+  withFieldGroup,
+  withForm,
+} = createFormHook({
   fieldComponents,
-  formComponents: {
-    FieldGroup,
-    SubmitButton,
-    ResetButton,
-    AppForm,
-  },
+  formComponents: {FieldGroup, SubmitButton, ResetButton, AppForm},
   fieldContext,
   formContext,
 });
@@ -153,9 +149,8 @@ function FormWrapper({children}: {children: React.ReactNode}) {
   );
 }
 
-export const useScrapsForm = useAppForm;
 /** @public */
-export {formOptions, withFieldGroup, withForm};
+export {formOptions} from '@tanstack/react-form'; // eslint-disable-line no-restricted-imports
 
 /**
  * Type for field errors that can be set after form submission (e.g., from backend validation).
@@ -191,10 +186,6 @@ export function setFieldErrors<
     return false;
   }
 
-  formApi.setErrorMap({
-    onSubmit: {
-      fields: errors,
-    },
-  });
+  formApi.setErrorMap({onSubmit: {fields: errors}});
   return true;
 }

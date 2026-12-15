@@ -1,8 +1,8 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 import {IconPlay} from '@sentry/icons/play';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tn} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
@@ -17,14 +17,10 @@ import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRou
 export function ReplayBadge({group, project}: {group: Group; project: Project}) {
   const {baseUrl} = useGroupDetailsRoute();
   const issueTypeConfig = getConfigForIssueType(group, project);
-  const {getReplayCountForIssue} = useReplayCountForIssues({
-    statsPeriod: '90d',
-  });
+  const {getReplayCountForIssue} = useReplayCountForIssues({statsPeriod: '90d'});
   const replaysCount = getReplayCountForIssue(group.id, group.issueCategory) ?? 0;
 
-  useRouteAnalyticsParams({
-    group_has_replay: replaysCount > 0,
-  });
+  useRouteAnalyticsParams({group_has_replay: replaysCount > 0});
 
   if (!issueTypeConfig.pages.replays.enabled || replaysCount <= 0) {
     return null;
@@ -33,26 +29,20 @@ export function ReplayBadge({group, project}: {group: Group; project: Project}) 
   return (
     <Fragment>
       <Divider />
-      <ReplayButton
+      <LinkButton
         type="button"
         variant="link"
-        icon={<IconPlay size="xs" />}
-        to={{
-          pathname: `${baseUrl}${TabPaths[Tab.REPLAYS]}`,
-        }}
+        icon={<IconPlay size="xs" variant="muted" />}
+        to={{pathname: `${baseUrl}${TabPaths[Tab.REPLAYS]}`}}
         replace
         aria-label={t("View this issue's replays")}
       >
-        {replaysCount > 50
-          ? t('50+ Replays')
-          : tn('%s Replay', '%s Replays', replaysCount)}
-      </ReplayButton>
+        <Text variant="muted" underline="dotted">
+          {replaysCount > 50
+            ? t('50+ Replays')
+            : tn('%s Replay', '%s Replays', replaysCount)}
+        </Text>
+      </LinkButton>
     </Fragment>
   );
 }
-
-const ReplayButton = styled(LinkButton)`
-  color: ${p => p.theme.tokens.content.secondary};
-  text-decoration: underline;
-  text-decoration-style: dotted;
-`;

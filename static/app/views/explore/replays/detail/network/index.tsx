@@ -2,6 +2,7 @@ import {useCallback, useMemo, useRef} from 'react';
 
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {TABLE_HEADER_ROW_HEIGHT, Table} from '@sentry/scraps/table';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {JumpButtons} from 'sentry/components/replays/jumpButtons';
@@ -14,10 +15,6 @@ import {GridTable} from 'sentry/components/replays/virtualizedGrid/gridTable';
 import {OverflowHidden} from 'sentry/components/replays/virtualizedGrid/overflowHidden';
 import {SplitPanel} from 'sentry/components/replays/virtualizedGrid/splitPanel';
 import {useDetailsSplit} from 'sentry/components/replays/virtualizedGrid/useDetailsSplit';
-import {
-  SIMPLE_TABLE_HEADER_ROW_HEIGHT,
-  SimpleTable,
-} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useCrumbHandlers} from 'sentry/utils/replays/hooks/useCrumbHandlers';
@@ -161,8 +158,8 @@ export function NetworkList() {
                 ref={scrollContainerRef}
                 scrollable
               >
-                <SimpleTable.Head sticky>
-                  <SimpleTable.HeaderRow>
+                <Table.Head sticky>
+                  <Table.HeaderRow>
                     {TABLE_COLUMNS.map((_, columnIndex) => (
                       <NetworkHeaderCell
                         key={columnIndex}
@@ -171,11 +168,11 @@ export function NetworkList() {
                         sortConfig={sortConfig}
                       />
                     ))}
-                  </SimpleTable.HeaderRow>
-                </SimpleTable.Head>
+                  </Table.HeaderRow>
+                </Table.Head>
                 {items.length === 0 ? (
-                  <SimpleTable.Body>
-                    <SimpleTable.Empty>
+                  <Table.Body>
+                    <Table.Empty>
                       <NoRowRenderer
                         unfilteredItems={networkFrames}
                         clearSearchTerm={clearSearchTerm}
@@ -194,10 +191,10 @@ export function NetworkList() {
                             )
                           : t('No network requests recorded')}
                       </NoRowRenderer>
-                    </SimpleTable.Empty>
-                  </SimpleTable.Body>
+                    </Table.Empty>
+                  </Table.Body>
                 ) : (
-                  <SimpleTable.Body style={{paddingBottom, paddingTop}}>
+                  <Table.Body style={{paddingBottom, paddingTop}}>
                     {virtualRows.map(virtualRow => {
                       const network = items[virtualRow.index];
                       if (!network) {
@@ -246,14 +243,14 @@ export function NetworkList() {
                         </VirtualTable.BodyRow>
                       );
                     })}
-                  </SimpleTable.Body>
+                  </Table.Body>
                 )}
               </VirtualTable.Table>
               {sortConfig.by === 'startTimestamp' && items.length ? (
                 <JumpButtons
                   jump={showJumpUpButton ? 'up' : showJumpDownButton ? 'down' : undefined}
                   onClick={onClickToJump}
-                  tableHeaderHeight={SIMPLE_TABLE_HEADER_ROW_HEIGHT.compressed}
+                  tableHeaderHeight={TABLE_HEADER_ROW_HEIGHT.compressed}
                 />
               ) : null}
             </OverflowHidden>

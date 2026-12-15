@@ -1,6 +1,5 @@
 import type {PageFilters} from 'sentry/types/core';
 import type {EventsTableData, TableData} from 'sentry/utils/discover/discoverQuery';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import type {EventsTimeSeriesResponse} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {LogsConfig} from 'sentry/views/dashboards/datasetConfig/logs';
 import type {DashboardFilters, Widget} from 'sentry/views/dashboards/types';
@@ -52,8 +51,5 @@ export function LogsWidgetQueries({
     widgetInterval,
   });
 
-  return getDynamicText({
-    value: children(props),
-    fixed: <div />,
-  });
+  return children(props);
 }

@@ -10,7 +10,7 @@ import {
  * Main container for a page.
  */
 export function Page(props: {children: React.ReactNode}) {
-  return <Stack as="main" flex="1" background="primary" {...props} />;
+  return <Stack as="main" flex="1" {...props} />;
 }
 
 /**
@@ -42,7 +42,7 @@ export function Header({noActionWrap, unified, ...props}: HeaderProps) {
         '3xl': 'minmax(0, 1fr) auto',
       }}
       padding={{xl: 'md lg 0 lg', '3xl': 'lg xl 0 xl'}}
-      borderBottom={unified ? 'none' : 'primary'}
+      borderBottomColor={unified ? 'none' : 'primary'}
       {...props}
     />
   );
@@ -86,7 +86,6 @@ export function Body({noRowGap, ...props}: BodyProps) {
       columns={{zero: 'minmax(0, 1fr)', '4xl': 'minmax(100px, auto) 325px'}}
       alignContent="start"
       gap={noRowGap ? '0 2xl' : '2xl'}
-      background="primary"
       padding={{xl: 'lg', '3xl': 'lg xl'}}
       {...props}
     />
@@ -113,10 +112,7 @@ export function Main({children, width = 'twothirds', ...props}: MainProps) {
   // If we apply the max width directly the right end of the page background will be missing
   return (
     <Container
-      column={{
-        zero: '1 / -1',
-        '4xl': width === 'twothirds' ? '1/2' : '1/3',
-      }}
+      column={{zero: '1 / -1', '4xl': width === 'twothirds' ? '1/2' : '1/3'}}
       as="section"
       width="100%"
       {...props}

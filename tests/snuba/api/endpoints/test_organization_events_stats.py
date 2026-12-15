@@ -15,6 +15,10 @@ from snuba_sdk.column import Column
 from snuba_sdk.conditions import Condition, Op
 from snuba_sdk.function import Function
 
+from sentry.api.bases.organization_events import (
+    LEGACY_DATASETS_DEPRECATION_DATE,
+    LEGACY_DATASETS_GONE_MESSAGE,
+)
 from sentry.constants import MAX_TOP_EVENTS
 from sentry.issues.grouptype import ProfileFileIOGroupType
 from sentry.models.group import Group
@@ -22,9 +26,10 @@ from sentry.models.project import Project
 from sentry.models.transaction_threshold import ProjectTransactionThreshold, TransactionMetric
 from sentry.snuba.discover import OTHER_KEY
 from sentry.testutils.cases import APITestCase, OurLogTestCase, ProfilesSnubaTestCase, SnubaTestCase
-from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.utils.samples import load_data
 from tests.sentry.issues.test_utils import SearchIssueTestMixin
+from tests.sentry.search.events.builder.test_discover import reject_column_resolution
 
 pytestmark = pytest.mark.sentry_metrics
 
@@ -597,6 +602,37 @@ class OrganizationEventsStatsEndpointTest(APITestCase, SnubaTestCase, SearchIssu
             },
         )
         assert response.status_code == 400, response.content
+
+    def test_aggregate_invalid_expression(self) -> None:
+        with reject_column_resolution("count() as invalid_alias"):
+            response = self.do_request(
+                data={
+                    "start": self.day_ago,
+                    "end": self.day_ago + timedelta(hours=2),
+                    "interval": "1h",
+                    "yAxis": "count() as invalid_alias",
+                },
+            )
+        assert response.status_code == 400, response.content
+        assert response.data["detail"] == 'Invalid field "count() as invalid_alias": invalid alias'
+
+    def test_uptime_results_timeseries_unsupported(self) -> None:
+        response = self.do_request(
+            data={
+                "start": self.day_ago,
+                "end": self.day_ago + timedelta(hours=2),
+                "interval": "1h",
+                "yAxis": "count()",
+                "project": self.project.id,
+                "dataset": "uptime_results",
+            },
+        )
+        assert response.status_code == 400, response.content
+        assert response.data["detail"] == (
+            "Timeseries queries are not supported for dataset uptime_results. "
+            "Use the events endpoint for table queries on this dataset, "
+            "or choose a dataset that supports timeseries."
+        )
 
     def test_throughput_meta(self) -> None:
         project = self.create_project()
@@ -1385,6 +1421,152 @@ class OrganizationEventsStatsEndpointTest(APITestCase, SnubaTestCase, SearchIssu
             attrs[0]["count"] for _time, attrs in response.data["data"] if attrs[0]["count"] > 0
         )
         assert total == 3
+
+    def _api_token_request(self, data: dict[str, Any], features: dict[str, bool]) -> Response:
+        api_key = self.create_api_key(organization=self.organization, scope_list=["org:read"])
+        with self.feature(features):
+            response: Response = self.client.get(
+                self.url,
+                data=data,
+                format="json",
+                HTTP_AUTHORIZATION=self.create_basic_auth_header(api_key.key),
+            )
+            return response
+
+    @mock.patch("sentry.api.endpoints.organization_events_stats.sdk_logger")
+    def test_legacy_dataset_log_fires_for_discover(self, mock_sdk_logger: mock.MagicMock) -> None:
+        data = {
+            "start": self.day_ago,
+            "end": self.day_ago + timedelta(hours=2),
+            "interval": "1h",
+            "project": [self.project.id],
+        }
+        self._api_token_request(
+            data,
+            features={
+                "organizations:discover-basic": True,
+                "organizations:events-endpoint-transactions-discover-blocked": True,
+            },
+        )
+
+        mock_sdk_logger.warning.assert_called_once()
+        _, kwargs = mock_sdk_logger.warning.call_args
+        assert kwargs["attributes"] == {
+            "org_id": self.organization.id,
+            "org_slug": self.organization.slug,
+            "is_blocked": True,
+            # no dataset param was passed, so the requested value is empty
+            "requested_dataset": "",
+            # but the default dataset is used
+            "effective_dataset": "discover",
+            "endpoint_name": "organization-events-stats",
+        }
+
+    @mock.patch("sentry.api.endpoints.organization_events_stats.sdk_logger")
+    def test_legacy_dataset_log_fires_for_transactions(
+        self, mock_sdk_logger: mock.MagicMock
+    ) -> None:
+        data = {
+            "start": self.day_ago,
+            "end": self.day_ago + timedelta(hours=2),
+            "interval": "1h",
+            "project": [self.project.id],
+            "dataset": "transactions",
+        }
+        self._api_token_request(
+            data,
+            features={
+                "organizations:discover-basic": True,
+                "organizations:events-endpoint-transactions-discover-blocked": True,
+            },
+        )
+
+        mock_sdk_logger.warning.assert_called_once()
+        _, kwargs = mock_sdk_logger.warning.call_args
+        assert kwargs["attributes"]["effective_dataset"] == "transactions"
+        assert kwargs["attributes"]["requested_dataset"] == "transactions"
+
+    @mock.patch("sentry.api.endpoints.organization_events_stats.sdk_logger")
+    def test_legacy_dataset_log_fires_for_allowlisted_org(
+        self, mock_sdk_logger: mock.MagicMock
+    ) -> None:
+        data = {
+            "start": self.day_ago,
+            "end": self.day_ago + timedelta(hours=2),
+            "interval": "1h",
+            "project": [self.project.id],
+        }
+        self._api_token_request(
+            data,
+            features={
+                "organizations:discover-basic": True,
+                "organizations:events-endpoint-transactions-discover-blocked": False,
+            },
+        )
+
+        mock_sdk_logger.warning.assert_called_once()
+        _, kwargs = mock_sdk_logger.warning.call_args
+        assert kwargs["attributes"]["is_blocked"] is False
+
+    @mock.patch("sentry.api.endpoints.organization_events_stats.sdk_logger")
+    def test_legacy_dataset_log_not_fired_for_non_external_request(
+        self, mock_sdk_logger: mock.MagicMock
+    ) -> None:
+        data = {
+            "start": self.day_ago,
+            "end": self.day_ago + timedelta(hours=2),
+            "interval": "1h",
+            "project": [self.project.id],
+        }
+        # do_request uses a session login, not an API token
+        self.do_request(
+            data,
+            features={
+                "organizations:discover-basic": True,
+                "organizations:events-endpoint-transactions-discover-blocked": True,
+            },
+        )
+
+        mock_sdk_logger.warning.assert_not_called()
+
+    @mock.patch("sentry.api.endpoints.organization_events_stats.sdk_logger")
+    def test_legacy_dataset_log_not_fired_for_non_legacy_dataset(
+        self, mock_sdk_logger: mock.MagicMock
+    ) -> None:
+        data = {
+            "start": self.day_ago,
+            "end": self.day_ago + timedelta(hours=2),
+            "interval": "1h",
+            "project": [self.project.id],
+            "dataset": "errors",
+        }
+        self._api_token_request(
+            data,
+            features={
+                "organizations:discover-basic": True,
+                "organizations:events-endpoint-transactions-discover-blocked": True,
+            },
+        )
+
+        mock_sdk_logger.warning.assert_not_called()
+
+    def test_legacy_dataset_brownout(self) -> None:
+        data = {"interval": "1h", "statsPeriod": "1d", "project": [self.project.id]}
+        brownout = LEGACY_DATASETS_DEPRECATION_DATE.replace(hour=12)
+        with (
+            self.settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True),
+            freeze_time(brownout),
+        ):
+            response = self._api_token_request(
+                data,
+                features={
+                    "organizations:discover-basic": True,
+                    "organizations:legacy-datasets-api-brownout": True,
+                },
+            )
+
+        assert response.status_code == 410
+        assert response.data == {"message": LEGACY_DATASETS_GONE_MESSAGE}
 
 
 class OrganizationEventsStatsTopNEventsSpans(APITestCase, SnubaTestCase):

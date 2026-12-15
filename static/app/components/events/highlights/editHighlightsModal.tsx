@@ -12,6 +12,7 @@ import type {InputProps} from '@sentry/scraps/input';
 import {InputGroup} from '@sentry/scraps/input';
 import {Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {ContextCardContent} from 'sentry/components/events/contexts/contextCard';
@@ -82,11 +83,7 @@ function EditPreviewHighlightSection({
             meta={meta}
             item={item}
             alias={alias}
-            config={{
-              includeAliasInSubject: true,
-              disableErrors: true,
-              disableLink: true,
-            }}
+            config={{includeAliasInSubject: true, disableErrors: true, disableLink: true}}
             data-test-id="highlights-preview-ctx"
           />
         </Fragment>
@@ -229,9 +226,8 @@ function EditContextHighlightSection({
     }),
     {}
   );
-  const ctxData: Record<string, string[]> = getOrderedContextItems(event).reduce(
+  const ctxData = getOrderedContextItems(event).reduce<Record<string, string[]>>(
     (acc, {alias, value}) => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       acc[alias] = Object.keys(value).filter(k => k !== 'type');
       return acc;
     },
@@ -324,7 +320,7 @@ export function EditHighlightsModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Title>{t('Edit Event Highlights')}</Title>
+        <Heading as="h4">{t('Edit Event Highlights')}</Heading>
       </Header>
       <Body css={modalBodyCss(theme)}>
         <EditPreviewHighlightSection
@@ -345,10 +341,7 @@ export function EditHighlightsModal({
               delete newHighlightContext[contextType];
               return newHighlightContextKeys.length === 0
                 ? newHighlightContext
-                : {
-                    ...newHighlightContext,
-                    [contextType]: newHighlightContextKeys,
-                  };
+                : {...newHighlightContext, [contextType]: newHighlightContextKeys};
             });
           }}
           project={project}
@@ -462,10 +455,6 @@ const modalBodyCss = (theme: Theme) => css`
   overflow-y: auto;
 `;
 
-const Title = styled('h3')`
-  font-size: ${p => p.theme.font.size.lg};
-`;
-
 const Subtitle = styled('div')`
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
   margin-bottom: ${p => p.theme.space.lg};
@@ -490,7 +479,7 @@ const FooterInfo = styled('div')`
 
 const EditHighlightPreview = styled('div')`
   border: 1px dashed ${p => p.theme.tokens.border.primary};
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
   padding: ${p => p.theme.space.md};
   margin: 0 -${p => p.theme.space.md};
   font-size: ${p => p.theme.font.size.sm};

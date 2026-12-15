@@ -1,7 +1,6 @@
 import {Fragment} from 'react';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -19,25 +18,21 @@ export function AutofixCursorGithubAccessModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h3">{t('Grant Cursor GitHub Access')}</Heading>
+        <Heading as="h4">{t('Grant Cursor GitHub Access')}</Heading>
       </Header>
       <Body>
         <Text as="p">
           {tct(
             'Cursor does not have access to this repository. To use Cursor as a coding agent, you need to install the [link:Cursor GitHub App] and grant it access to your repository.',
-            {
-              link: <ExternalLink href={CURSOR_GITHUB_APP_URL} />,
-            }
+            {link: <ExternalLink href={CURSOR_GITHUB_APP_URL} />}
           )}
         </Text>
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <Button onClick={closeModal}>{t('Remind me later')}</Button>
-          <LinkButton href={CURSOR_GITHUB_APP_URL} external variant="primary">
-            {t('Install Cursor GitHub App')}
-          </LinkButton>
-        </Grid>
+        <Button onClick={closeModal}>{t('Remind me later')}</Button>
+        <LinkButton href={CURSOR_GITHUB_APP_URL} external variant="primary">
+          {t('Install Cursor GitHub App')}
+        </LinkButton>
       </Footer>
     </Fragment>
   );

@@ -6,7 +6,7 @@ import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {Input} from '@sentry/scraps/input';
 import {Container} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -15,7 +15,6 @@ import {ListItem} from 'sentry/components/list/listItem';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {AvatarUser} from 'sentry/types/user';
@@ -56,7 +55,7 @@ const mergeAccountsOptions = apiOptions.as<UserWithOrganizations[]>()(
   {staleTime: 0}
 );
 
-function MergeAccounts() {
+export default function MergeAccounts() {
   const {data: users = [], isPending, isError, refetch} = useQuery(mergeAccountsOptions);
   const user = useUser();
   const queryClient = useQueryClient();
@@ -85,11 +84,7 @@ function MergeAccounts() {
       return fetchMutation({
         url: ENDPOINT,
         method: 'POST',
-        data: {
-          idsToMerge,
-          idsToDelete,
-          verificationCode,
-        },
+        data: {idsToMerge, idsToDelete, verificationCode},
       });
     },
     onSuccess: data => {
@@ -114,11 +109,7 @@ function MergeAccounts() {
 
   const {mutate: postVerificationCode} = useMutation({
     mutationFn: () => {
-      return fetchMutation({
-        url: VERIFICATION_CODE_ENDPOINT,
-        method: 'POST',
-        data: {},
-      });
+      return fetchMutation({url: VERIFICATION_CODE_ENDPOINT, method: 'POST', data: {}});
     },
     onSuccess: () => {
       toast.success(t('Verification code posted!'));
@@ -217,8 +208,6 @@ function MergeAccounts() {
   );
 }
 
-export default MergeAccounts;
-
 type AccountSelectionProps = {
   onSelect: (newUserId: string) => void;
   selectedUsers: string[];
@@ -240,57 +229,55 @@ function AccountSelection({users, onSelect, selectedUsers}: AccountSelectionProp
         {tct(
           `Select the accounts that you want to merge into your currently active account,
           then confirm and merge. [strong:The accounts that you do not select will be deleted!]`,
-          {
-            strong: <strong />,
-          }
+          {strong: <strong />}
         )}
       </TextBlock>
       <TextBlock id={currentAccountLabelId}>
         {t('Your currently active account:')}
       </TextBlock>
       <Container marginBottom="xl">
-        <SimpleTable
+        <Table
           aria-labelledby={currentAccountLabelId}
           columns={CURRENT_ACCOUNT_COLUMNS}
           flexibleLastColumn={false}
           scrollable
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>{t('Name')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Last Active')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Organizations')}</SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('Name')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Last Active')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Organizations')}</Table.HeaderCell>
+            </Table.HeaderRow>
           }
         >
           {currentAccount.map(user => (
-            <SimpleTable.Row key={user.id}>
+            <Table.Row key={user.id}>
               <NameCell user={user} />
-              <SimpleTable.RowCell>{t('Currently active')}</SimpleTable.RowCell>
+              <Table.RowCell>{t('Currently active')}</Table.RowCell>
               <OrganizationsCell user={user} />
-            </SimpleTable.Row>
+            </Table.Row>
           ))}
-        </SimpleTable>
+        </Table>
       </Container>
       <TextBlock id={otherAccountsLabelId}>{t('Your other accounts:')}</TextBlock>
       <Container marginBottom="xl">
-        <SimpleTable
+        <Table
           aria-labelledby={otherAccountsLabelId}
           columns={OTHER_ACCOUNT_COLUMNS}
           flexibleLastColumn={false}
           scrollable
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>{t('Name')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Last Active')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Organizations')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Merge')}</SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('Name')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Last Active')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Organizations')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Merge')}</Table.HeaderCell>
+            </Table.HeaderRow>
           }
         >
           {otherAccounts.map(user => (
-            <SimpleTable.Row key={user.id}>
+            <Table.Row key={user.id}>
               <NameCell user={user} />
-              <SimpleTable.RowCell>
+              <Table.RowCell>
                 {user.lastActive === '' ? (
                   t('Never')
                 ) : (
@@ -298,18 +285,18 @@ function AccountSelection({users, onSelect, selectedUsers}: AccountSelectionProp
                     <TimeSince date={user.lastActive} />
                   </Text>
                 )}
-              </SimpleTable.RowCell>
+              </Table.RowCell>
               <OrganizationsCell user={user} />
-              <SimpleTable.RowCell>
+              <Table.RowCell>
                 <Checkbox
                   aria-label={t('Merge %s', user.name)}
                   onChange={() => onSelect(user.id)}
                   checked={selectedUsers.includes(user.id)}
                 />
-              </SimpleTable.RowCell>
-            </SimpleTable.Row>
+              </Table.RowCell>
+            </Table.Row>
           ))}
-        </SimpleTable>
+        </Table>
       </Container>
     </Fragment>
   );
@@ -317,19 +304,19 @@ function AccountSelection({users, onSelect, selectedUsers}: AccountSelectionProp
 
 function NameCell({user}: {user: UserWithOrganizations}) {
   return (
-    <SimpleTable.RowCell>
+    <Table.RowCell>
       <Text bold wordBreak="break-word">
         {user.name}
       </Text>
-    </SimpleTable.RowCell>
+    </Table.RowCell>
   );
 }
 
 function OrganizationsCell({user}: {user: UserWithOrganizations}) {
   return (
-    <SimpleTable.RowCell>
+    <Table.RowCell>
       <Text wordBreak="break-word">{user.organizations.join(', ')}</Text>
-    </SimpleTable.RowCell>
+    </Table.RowCell>
   );
 }
 

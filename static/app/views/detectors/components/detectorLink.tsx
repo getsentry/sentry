@@ -1,7 +1,6 @@
 import {Fragment} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import pick from 'lodash/pick';
 
 import {getDuration} from '@sentry/scraps/duration';
 
@@ -24,6 +23,7 @@ import type {
   UptimeDetector,
 } from 'sentry/types/workflowEngine/detectors';
 import {defined} from 'sentry/utils/defined';
+import {pick} from 'sentry/utils/object/pick';
 import {middleEllipsis} from 'sentry/utils/string/middleEllipsis';
 import {unreachable} from 'sentry/utils/unreachable';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -38,11 +38,7 @@ import {getMetricDetectorSuffix} from 'sentry/views/detectors/utils/metricDetect
 import {percentThresholdAbsoluteToDelta} from 'sentry/views/detectors/utils/percentThreshold';
 import {scheduleAsText} from 'sentry/views/insights/crons/utils/scheduleAsText';
 
-type DetectorLinkProps = {
-  detector: Detector;
-  className?: string;
-  openInNewTab?: boolean;
-};
+type DetectorLinkProps = {detector: Detector; className?: string; openInNewTab?: boolean};
 
 function formatConditionType(condition: MetricCondition) {
   switch (condition.type) {
@@ -267,10 +263,7 @@ export function DetectorLink({detector, className, openInNewTab}: DetectorLinkPr
   const detectorLink =
     detector.type === 'issue_stream'
       ? null
-      : {
-          pathname: makeMonitorDetailsPathname(org.slug, detector.id),
-          query,
-        };
+      : {pathname: makeMonitorDetailsPathname(org.slug, detector.id), query};
 
   return (
     <TitleCell

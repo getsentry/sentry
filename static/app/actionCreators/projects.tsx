@@ -9,69 +9,7 @@ import type {Team} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
-
-export function transferProject(
-  api: Client,
-  orgId: string,
-  project: Project,
-  email: string
-) {
-  const endpoint = getApiUrl(
-    '/projects/$organizationIdOrSlug/$projectIdOrSlug/transfer/',
-    {
-      path: {organizationIdOrSlug: orgId, projectIdOrSlug: project.slug},
-    }
-  );
-
-  return api
-    .requestPromise(endpoint, {
-      method: 'POST',
-      data: {
-        email,
-      },
-    })
-    .then(
-      () => {
-        toast.success(
-          tct('A request was sent to move [project] to a different organization', {
-            project: project.slug,
-          })
-        );
-      },
-      (err: RequestError) => {
-        let message = '';
-        const detail = err.responseJSON?.detail;
-        // Handle errors with known failures
-        if (
-          err.status &&
-          err.status >= 400 &&
-          err.status < 500 &&
-          typeof detail === 'string'
-        ) {
-          message = detail;
-        }
-
-        if (message) {
-          toast.error(
-            tct('Error transferring [project]. [message]', {
-              project: project.slug,
-              message,
-            })
-          );
-        } else {
-          toast.error(
-            tct('Error transferring [project]', {
-              project: project.slug,
-            })
-          );
-        }
-
-        throw err;
-      }
-    );
-}
 
 /**
  *  Adds a team to a project
@@ -95,31 +33,27 @@ export function addTeamToProject(
 
   toast.loading(t('Saving changes...'));
 
-  return api
-    .requestPromise(endpoint, {
-      method: 'POST',
-    })
-    .then(
-      project => {
-        toast.success(
-          tct('[team] has been added to the [project] project', {
-            team: `#${team.slug}`,
-            project: projectSlug,
-          })
-        );
-        ProjectsStore.onAddTeam(team, projectSlug);
-        ProjectsStore.onUpdateSuccess(project);
-      },
-      err => {
-        toast.error(
-          tct('Unable to add [team] to the [project] project', {
-            team: `#${team.slug}`,
-            project: projectSlug,
-          })
-        );
-        throw err;
-      }
-    );
+  return api.requestPromise(endpoint, {method: 'POST'}).then(
+    project => {
+      toast.success(
+        tct('[team] has been added to the [project] project', {
+          team: `#${team.slug}`,
+          project: projectSlug,
+        })
+      );
+      ProjectsStore.onAddTeam(team, projectSlug);
+      ProjectsStore.onUpdateSuccess(project);
+    },
+    err => {
+      toast.error(
+        tct('Unable to add [team] to the [project] project', {
+          team: `#${team.slug}`,
+          project: projectSlug,
+        })
+      );
+      throw err;
+    }
+  );
 }
 
 /**
@@ -144,31 +78,27 @@ function removeTeamFromProject(
 
   toast.loading(t('Saving changes...'));
 
-  return api
-    .requestPromise(endpoint, {
-      method: 'DELETE',
-    })
-    .then(
-      project => {
-        toast.success(
-          tct('[team] has been removed from the [project] project', {
-            team: `#${teamSlug}`,
-            project: projectSlug,
-          })
-        );
-        ProjectsStore.onRemoveTeam(teamSlug, projectSlug);
-        ProjectsStore.onUpdateSuccess(project);
-      },
-      err => {
-        toast.error(
-          tct('Unable to remove [team] from the [project] project', {
-            team: `#${teamSlug}`,
-            project: projectSlug,
-          })
-        );
-        throw err;
-      }
-    );
+  return api.requestPromise(endpoint, {method: 'DELETE'}).then(
+    project => {
+      toast.success(
+        tct('[team] has been removed from the [project] project', {
+          team: `#${teamSlug}`,
+          project: projectSlug,
+        })
+      );
+      ProjectsStore.onRemoveTeam(teamSlug, projectSlug);
+      ProjectsStore.onUpdateSuccess(project);
+    },
+    err => {
+      toast.error(
+        tct('Unable to remove [team] from the [project] project', {
+          team: `#${teamSlug}`,
+          project: projectSlug,
+        })
+      );
+      throw err;
+    }
+  );
 }
 
 /**
@@ -196,10 +126,7 @@ export async function removeProject({
     getApiUrl('/projects/$organizationIdOrSlug/$projectIdOrSlug/', {
       path: {organizationIdOrSlug: orgSlug, projectIdOrSlug: projectSlug},
     }),
-    {
-      method: 'DELETE',
-      data: {origin},
-    }
+    {method: 'DELETE', data: {origin}}
   );
   ProjectsStore.onDeleteProject(projectSlug);
 

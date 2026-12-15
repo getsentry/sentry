@@ -9,13 +9,15 @@ import {
   useRef,
   useState,
 } from 'react';
-import {AnimatePresence} from 'framer-motion';
+import {AnimatePresence} from 'motion/react';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {useHotkeys} from '@sentry/scraps/hotkey';
 import {useOverlayContext, type OverlayLocation} from '@sentry/scraps/overlayContext';
 import {useOnClickOutside} from '@sentry/scraps/useOnClickOutside';
 import {useScrollLock} from '@sentry/scraps/useScrollLock';
+
+import {warnMissingOverlayHost} from '../overlayHosts';
 
 import {DrawerComponents} from './components';
 
@@ -104,7 +106,7 @@ interface DrawerContextType {
 }
 
 const DrawerContext = createContext<DrawerContextType>({
-  openDrawer: () => {},
+  openDrawer: () => warnMissingOverlayHost('GlobalDrawer', 'useDrawer().openDrawer()'),
   activeDrawerId: null,
   closeDrawer: () => {},
   panelRef: {current: null},
@@ -229,9 +231,7 @@ export function GlobalDrawer({children}: GlobalDrawerProps) {
   ]);
 
   const renderedChild = currentDrawerConfig?.renderer
-    ? currentDrawerConfig.renderer({
-        closeDrawer: handleClose,
-      })
+    ? currentDrawerConfig.renderer({closeDrawer: handleClose})
     : null;
 
   return (

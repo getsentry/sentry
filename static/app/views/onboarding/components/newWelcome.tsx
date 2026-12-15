@@ -8,7 +8,7 @@ import {IconSpan} from '@sentry/icons/span';
 import {IconTerminal} from '@sentry/icons/terminal';
 import {IconTimer} from '@sentry/icons/timer';
 import {IconWarning} from '@sentry/icons/warning';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -16,6 +16,8 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {SCM_STEP_CONTENT_WIDTH} from 'sentry/components/onboarding/consts';
+import {useOnboardingContext} from 'sentry/components/onboarding/onboardingContext';
+import {PeekingBug} from 'sentry/components/peekingBug/peekingBug';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -129,6 +131,7 @@ function getAgentHeading({
 
 export function NewWelcomeUI(props: StepProps) {
   const organization = useOrganization();
+  const {discardOnboardingSession} = useOnboardingContext();
   const showAgentSetup = organization.features.includes('onboarding-agentic-setup');
   const {
     run,
@@ -218,6 +221,7 @@ export function NewWelcomeUI(props: StepProps) {
                 <WelcomeAgentSetup
                   hasInitFailed={hasInitFailed}
                   hasProgressFailed={hasProgressFailed}
+                  hasRunFailed={hasRunFailed}
                   onRefresh={() => void refreshRun()}
                   isAgentConnected={isAgentConnected}
                   onCopyCommand={handleCopyCommand}
@@ -238,6 +242,32 @@ export function NewWelcomeUI(props: StepProps) {
                     )
                   }
                 />
+                {isSetupComplete ? (
+                  <Flex justify="center" paddingTop="3xl">
+                    <LinkButton
+                      variant="primary"
+                      to={`/organizations/${organization.slug}/issues/?referrer=onboarding-agent-setup-complete`}
+                      analyticsEventKey="onboarding.scm_welcome_agent_go_to_sentry_clicked"
+                      analyticsEventName="Onboarding: SCM Welcome Agent Go to Sentry Clicked"
+                      analyticsParams={{run_id: run?.runId}}
+                      onClick={event => {
+                        // A modified click opens a new tab and leaves this one in
+                        // onboarding, so only a plain click ends the session.
+                        if (
+                          event.metaKey ||
+                          event.altKey ||
+                          event.ctrlKey ||
+                          event.shiftKey
+                        ) {
+                          return;
+                        }
+                        discardOnboardingSession();
+                      }}
+                    >
+                      {t('Go to Sentry')}
+                    </LinkButton>
+                  </Flex>
+                ) : null}
               </MotionContainer>
             ) : (
               <MotionStack key="products" gap="3xl" width="100%" {...ONBOARDING_STAGGER}>
@@ -246,7 +276,7 @@ export function NewWelcomeUI(props: StepProps) {
                   gap="3xl"
                   width="100%"
                   {...ONBOARDING_ENTER}
-                  border="primary"
+                  borderColor="primary"
                   background="primary"
                   radius="xl"
                   padding="xl"
@@ -257,13 +287,15 @@ export function NewWelcomeUI(props: StepProps) {
                 </MotionGrid>
 
                 <MotionFlex {...ONBOARDING_ENTER} width="100%" justify="center">
-                  <Button
-                    variant="primary"
-                    onClick={handleComplete}
-                    data-test-id="onboarding-welcome-start"
-                  >
-                    {t('Let’s get started')}
-                  </Button>
+                  <PeekingBug>
+                    <Button
+                      variant="primary"
+                      onClick={handleComplete}
+                      data-test-id="onboarding-welcome-start"
+                    >
+                      {t('Let’s get started')}
+                    </Button>
+                  </PeekingBug>
                 </MotionFlex>
               </MotionStack>
             )}

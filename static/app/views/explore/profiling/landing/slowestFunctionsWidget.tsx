@@ -6,7 +6,7 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconWarning} from '@sentry/icons/warning';
 import {useQuery} from '@tanstack/react-query';
-import omit from 'lodash/omit';
+import {parseAsString, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -16,10 +16,11 @@ import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import ChartZoom from 'sentry/components/charts/chartZoom';
 import {LineChart} from 'sentry/components/charts/lineChart';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {Count} from 'sentry/components/count';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
 import {IdBadge} from 'sentry/components/idBadge';
@@ -33,6 +34,7 @@ import {t, tct} from 'sentry/locale';
 import type {Series} from 'sentry/types/echarts';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {axisLabelFormatter, tooltipFormatter} from 'sentry/utils/discover/charts';
 import {getShortEventId} from 'sentry/utils/events';
@@ -45,9 +47,6 @@ import {
 } from 'sentry/utils/profiling/hooks/useProfileFunctions';
 import {useProfileTopEventsStats} from 'sentry/utils/profiling/hooks/useProfileTopEventsStats';
 import {generateProfileRouteFromProfileReference} from 'sentry/utils/profiling/routes';
-import {decodeScalar} from 'sentry/utils/queryString';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {DataState} from 'sentry/views/explore/profiling/useLandingAnalytics';
@@ -89,8 +88,6 @@ export function SlowestFunctionsWidget<F extends BreakdownFunction>({
   widgetHeight,
   onDataState,
 }: SlowestFunctionsWidgetProps<F>) {
-  const navigate = useNavigate();
-  const location = useLocation();
   const organization = useOrganization();
 
   const [sortFunction, setSortFunction] = useState<SortOption>(DEFAULT_SORTING_OPTION);
@@ -113,20 +110,13 @@ export function SlowestFunctionsWidget<F extends BreakdownFunction>({
     breakdownFunction,
   ]);
 
-  const slowFnCursor = useMemo(
-    () => decodeScalar(location.query[cursorName]),
-    [cursorName, location.query]
-  );
+  const [slowFnCursor, setSlowFnCursor] = useQueryState(cursorName, parseAsString);
 
   const handleCursor = useCallback(
     (cursor: string | undefined) => {
-      const {pathname, query} = location;
-      navigate({
-        pathname,
-        query: {...query, [cursorName]: cursor},
-      });
+      setSlowFnCursor(cursor ?? null, {history: 'push'});
     },
-    [cursorName, location, navigate]
+    [setSlowFnCursor]
   );
 
   const paginationAnalyticsEvent = (direction: string) => {
@@ -142,13 +132,10 @@ export function SlowestFunctionsWidget<F extends BreakdownFunction>({
       ? functionsFields
       : [...functionsFields, sortFunction],
     referrer: 'api.profiling.suspect-functions.list',
-    sort: {
-      key: sortFunction,
-      order: 'desc',
-    },
+    sort: {key: sortFunction, order: 'desc'},
     query: userQuery,
     limit: MAX_FUNCTIONS,
-    cursor: slowFnCursor,
+    cursor: slowFnCursor || undefined,
   });
   const functionsQuery = useQuery({
     ...functionsQueryOptions,
@@ -175,10 +162,7 @@ export function SlowestFunctionsWidget<F extends BreakdownFunction>({
   const totalsQuery = useProfileFunctions<TotalsField>({
     fields: totalsFields,
     referrer: 'api.profiling.suspect-functions.totals',
-    sort: {
-      key: 'sum()',
-      order: 'desc',
-    },
+    sort: {key: 'sum()', order: 'desc'},
     query: userQuery,
     limit: MAX_FUNCTIONS,
     projects,
@@ -228,14 +212,7 @@ export function SlowestFunctionsWidget<F extends BreakdownFunction>({
                   onChange={option => {
                     setSortFunction(option.value as SortOption);
                     setExpandedIndex(0);
-                    const newQuery = omit(location.query, [cursorName]);
-                    navigate(
-                      {
-                        pathname: location.pathname,
-                        query: newQuery,
-                      },
-                      {replace: true}
-                    );
+                    setSlowFnCursor(null);
                   }}
                   trigger={triggerProps => (
                     <OverlayTrigger.Button
@@ -340,15 +317,11 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
 
   const score = Math.ceil((((func['sum()'] as number) ?? 0) / totalDuration) * BARS);
   const colors = theme.chart.getColorPalette(0);
-  const palette = Array.from<[string]>({length: BARS}).fill([colors[0]]);
+  const palette = Array.from<string>({length: BARS}).fill(colors[0]);
 
   const frame = useMemo(() => {
     return new Frame(
-      {
-        key: 0,
-        name: func.function as string,
-        package: func.package as string,
-      },
+      {key: 0, name: func.function as string, package: func.package as string},
       // Ensures that the frame runs through the normalization code path
       project?.platform && /node|javascript/.test(project.platform)
         ? project.platform
@@ -425,13 +398,7 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
             ),
           })}
         >
-          <ScoreBar
-            score={score}
-            // @ts-expect-error -- TODO: resolve this types mismatch
-            palette={palette}
-            size={20}
-            radius={0}
-          />
+          <ScoreBar score={score} palette={palette} size={20} radius={0} />
         </Tooltip>
         <DropdownMenu
           position="bottom-end"
@@ -481,8 +448,9 @@ function FunctionChart<F extends BreakdownFunction>({
   func,
   stats,
 }: FunctionChartProps<F>) {
-  const {selection} = usePageFilters();
-  const theme = useTheme();
+  const {start, end, period, utc} = usePageFilters().selection.datetime;
+  const theme = useResolvedTheme();
+  const zoomRenderProps = useChartZoom({});
 
   const series: Series[] = useMemo(() => {
     const timestamps = stats?.data?.timestamps ?? [];
@@ -497,10 +465,7 @@ function FunctionChart<F extends BreakdownFunction>({
     return [
       {
         data: timestamps.map((timestamp, i) => {
-          return {
-            name: timestamp * 1000,
-            value: rawData.values[i]!,
-          };
+          return {name: timestamp * 1000, value: rawData.values[i]!};
         }),
         seriesName: breakdownFunction,
       },
@@ -510,24 +475,15 @@ function FunctionChart<F extends BreakdownFunction>({
   const chartOptions = useMemo(() => {
     return {
       height: 150,
-      grid: {
-        top: '10px',
-        bottom: '10px',
-        left: '10px',
-        right: '10px',
-      },
+      grid: {top: '10px', bottom: '10px', left: '10px', right: '10px'},
       yAxis: {
         axisLabel: {
           color: theme.tokens.content.secondary,
           formatter: (value: number) => axisLabelFormatter(value, 'duration'),
         },
       },
-      xAxis: {
-        type: 'time' as const,
-      },
-      tooltip: {
-        valueFormatter: (value: number) => tooltipFormatter(value, 'duration'),
-      },
+      xAxis: {type: 'time' as const},
+      tooltip: {valueFormatter: (value: number) => tooltipFormatter(value, 'duration')},
     };
   }, [theme.tokens.content.secondary]);
 
@@ -548,16 +504,17 @@ function FunctionChart<F extends BreakdownFunction>({
   }
 
   return (
-    <ChartZoom {...selection.datetime}>
-      {zoomRenderProps => (
-        <LineChart
-          data-test-id="function-chart"
-          {...zoomRenderProps}
-          {...chartOptions}
-          series={series}
-        />
-      )}
-    </ChartZoom>
+    <LineChart
+      data-test-id="function-chart"
+      {...zoomRenderProps}
+      period={period}
+      start={start ? getUtcToLocalDateObject(start) : undefined}
+      end={end ? getUtcToLocalDateObject(end) : undefined}
+      utc={utc ?? undefined}
+      showTimeInTooltip
+      {...chartOptions}
+      series={series}
+    />
   );
 }
 
@@ -577,30 +534,12 @@ const totalsFields = ['project.id', 'sum()'] as const;
 type TotalsField = (typeof totalsFields)[number];
 
 const WIDGET_SORTING_OPTIONS: Array<SelectOption<SortOption>> = [
-  {
-    label: t('total self time spent'),
-    value: 'sum()' as const,
-  },
-  {
-    label: t('average self time spent'),
-    value: 'avg()' as const,
-  },
-  {
-    label: t('p50 self time spent'),
-    value: 'p50()' as const,
-  },
-  {
-    label: t('p75 self time spent'),
-    value: 'p75()' as const,
-  },
-  {
-    label: t('p95 self time spent'),
-    value: 'p95()' as const,
-  },
-  {
-    label: t('p99 self time spent'),
-    value: 'p99()' as const,
-  },
+  {label: t('total self time spent'), value: 'sum()' as const},
+  {label: t('average self time spent'), value: 'avg()' as const},
+  {label: t('p50 self time spent'), value: 'p50()' as const},
+  {label: t('p75 self time spent'), value: 'p75()' as const},
+  {label: t('p95 self time spent'), value: 'p95()' as const},
+  {label: t('p99 self time spent'), value: 'p99()' as const},
 ];
 
 const StyledPagination = styled(Pagination)`

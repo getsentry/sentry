@@ -3,7 +3,7 @@ import threading
 import time
 from unittest.mock import MagicMock, Mock, call, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
@@ -1311,6 +1311,18 @@ class TestIsGroupEligibleForAutomation(APITestCase, SnubaTestCase):
             seer_run_state_id=1,
         )
         self.create_seer_agent_run(run, source="autofix", group=self.group)
+        assert is_group_eligible_for_automation(self.group) is False
+
+        mock_fixability.assert_not_called()
+
+    @patch("sentry.seer.autofix.issue_summary.get_and_update_group_fixability_score")
+    def test_returns_false_when_live_single_run_exists(self, mock_fixability: MagicMock) -> None:
+        run = self.create_seer_run(
+            organization=self.organization,
+            mirror_status="live",
+            seer_run_state_id=1,
+        )
+        self.create_seer_agent_run(run, source="autofix_single_run", group=self.group)
         assert is_group_eligible_for_automation(self.group) is False
 
         mock_fixability.assert_not_called()

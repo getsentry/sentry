@@ -19,13 +19,13 @@ import type {EventsMetaType, EventView} from 'sentry/utils/discover/eventView';
 import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {decodeScalar} from 'sentry/utils/queryString';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useLocation} from 'sentry/utils/useLocation';
 import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 import {getAlignment} from 'sentry/views/insights/common/components/tableCells/renderHeadCell';
 import {SpanIdCell} from 'sentry/views/insights/common/components/tableCells/spanIdCell';
 import {ModuleName, SpanFields} from 'sentry/views/insights/types';
@@ -94,18 +94,12 @@ export function SegmentSpansTable({
   const consolidatedData = tableData?.map(row => {
     const user =
       row['user.username'] || row['user.email'] || row['user.ip'] || row['user.id'];
-    return {
-      ...row,
-      'user.display': user,
-    };
+    return {...row, 'user.display': user};
   });
 
   const handleCursor: CursorHandler = _cursor => {
     const {pathname, query: cursorQuery} = location;
-    navigate({
-      pathname,
-      query: {...cursorQuery, [SEGMENT_SPANS_CURSOR]: _cursor},
-    });
+    navigate({pathname, query: {...cursorQuery, [SEGMENT_SPANS_CURSOR]: _cursor}});
   };
 
   const handleViewSampledEvents = () => {
@@ -209,9 +203,7 @@ function renderBodyCell(
           icon={<IconProfiling size="xs" />}
           to={{
             pathname: `/organizations/${organization.slug}/profiling/profile/${projectSlug}/${row['profile.id']}/flamegraph/`,
-            query: {
-              referrer: 'performance',
-            },
+            query: {referrer: 'performance'},
           }}
           aria-label={t('View Profile')}
           disabled={!row['profile.id']}
@@ -227,13 +219,8 @@ function renderBodyCell(
           size="xs"
           icon={<IconPlay size="xs" />}
           to={{
-            pathname: makeReplaysPathname({
-              path: `/${row.replayId}/`,
-              organization,
-            }),
-            query: {
-              referrer: 'performance',
-            },
+            pathname: makeReplaysPathname({path: `/${row.replayId}/`, organization}),
+            query: {referrer: 'performance'},
           }}
           disabled={!row.replayId}
           aria-label={t('View Replay')}

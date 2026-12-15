@@ -14,6 +14,7 @@ import type {FieldDefinitionGetter} from 'sentry/components/searchQueryBuilder/t
 import {stripArrayMembershipOperator} from 'sentry/components/searchSyntax/utils';
 import {t, tct} from 'sentry/locale';
 import {SavedSearchType, type TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {AggregationKey} from 'sentry/utils/fields';
 import {
   ATTRIBUTE_SEARCH_SECONDARY_ALIASES,
@@ -26,7 +27,6 @@ import {useGetTraceItemAttributeTagKeys} from 'sentry/views/explore/hooks/useGet
 import {useGetTraceItemAttributeValues} from 'sentry/views/explore/hooks/useGetTraceItemAttributeValues';
 import {LOGS_FILTER_KEY_SECTIONS} from 'sentry/views/explore/logs/constants';
 import {TRACEMETRICS_FILTER_KEY_SECTIONS} from 'sentry/views/explore/metrics/constants';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {SPANS_FILTER_KEY_SECTIONS} from 'sentry/views/insights/constants';
 
 export type TraceItemSearchQueryBuilderProps = {
@@ -37,9 +37,12 @@ export type TraceItemSearchQueryBuilderProps = {
   numberSecondaryAliases: TagCollection;
   stringAttributes: TagCollection;
   stringSecondaryAliases: TagCollection;
+  allowCrossAttribute?: boolean;
   allowedAttributeKeys?: string[];
   arrayAttributes?: TagCollection;
   arraySecondaryAliases?: TagCollection;
+  // Scopes key suggestions only, values stay unscoped
+  attributeKeyQuery?: string;
   attributeQuery?: string;
   caseInsensitive?: CaseInsensitive;
   defaultToAskSeerOnFreeTextSearch?: SearchQueryBuilderProps['defaultToAskSeerOnFreeTextSearch'];
@@ -67,11 +70,7 @@ const getFunctionTags = (supportedAggregates?: AggregationKey[]) => {
   }
 
   return supportedAggregates.reduce<TagCollection>((acc, item) => {
-    acc[item] = {
-      key: item,
-      name: item,
-      kind: FieldKind.FUNCTION,
-    };
+    acc[item] = {key: item, name: item, kind: FieldKind.FUNCTION};
     return acc;
   }, {});
 };
@@ -167,8 +166,10 @@ export function useTraceItemSearchQueryBuilderProps({
   disableRecentSearches,
   disabled,
   defaultToAskSeerOnFreeTextSearch,
+  attributeKeyQuery,
   attributeQuery,
   hiddenAttributeKeys,
+  allowCrossAttribute,
   allowedAttributeKeys,
   placeholder,
   invalidFilterKeys,
@@ -206,11 +207,12 @@ export function useTraceItemSearchQueryBuilderProps({
     arrayAttributes,
   });
 
+  const keyQuery = attributeKeyQuery ?? attributeQuery;
   const dynamicTagKeys = useGetTraceItemAttributeTagKeys({
     itemType,
     projects,
     extraTags: functionTags,
-    query: attributeQuery,
+    query: keyQuery,
     hiddenKeys: hiddenAttributeKeys,
     datetime,
   });
@@ -225,13 +227,13 @@ export function useTraceItemSearchQueryBuilderProps({
       effectiveProjects,
       selection.environments,
       effectiveDatetime,
-      attributeQuery,
+      keyQuery,
       hiddenAttributeKeys,
       allowedAttributeKeys,
     ],
     [
       allowedAttributeKeys,
-      attributeQuery,
+      keyQuery,
       effectiveDatetime,
       effectiveProjects,
       hiddenAttributeKeys,
@@ -251,6 +253,7 @@ export function useTraceItemSearchQueryBuilderProps({
   return useMemo(
     () => ({
       placeholder: placeholderText,
+      allowCrossAttribute,
       allowRegexOperators,
       asyncFilterKeyRegistryQueryKey,
       filterKeys: filterTags,
@@ -296,6 +299,7 @@ export function useTraceItemSearchQueryBuilderProps({
       invalidMessages,
     }),
     [
+      allowCrossAttribute,
       allowRegexOperators,
       asyncFilterKeyRegistryQueryKey,
       booleanSecondaryAliases,
@@ -366,8 +370,10 @@ export function TraceItemSearchQueryBuilder({
   disallowLogicalOperators,
   disallowNegation,
   disableRecentSearches,
+  attributeKeyQuery,
   attributeQuery,
   hiddenAttributeKeys,
+  allowCrossAttribute,
   allowedAttributeKeys,
   placeholder,
   invalidFilterKeys,
@@ -408,8 +414,10 @@ export function TraceItemSearchQueryBuilder({
     disableRecentSearches,
     disabled,
     defaultToAskSeerOnFreeTextSearch,
+    attributeKeyQuery,
     attributeQuery,
     hiddenAttributeKeys,
+    allowCrossAttribute,
     allowedAttributeKeys,
     datetime,
     invalidFilterKeys,

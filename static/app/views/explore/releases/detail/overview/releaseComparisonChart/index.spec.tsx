@@ -1,3 +1,4 @@
+import type {OnUrlUpdateFunction} from 'nuqs/adapters/testing';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ReleaseFixture} from 'sentry-fixture/release';
@@ -62,10 +63,7 @@ describe('Releases > Detail > Overview > ReleaseComparison', () => {
         api={api}
         hasHealthData
       />,
-      {
-        organization,
-        initialRouterConfig,
-      }
+      {organization, initialRouterConfig}
     );
 
     await waitFor(() =>
@@ -88,6 +86,10 @@ describe('Releases > Detail > Overview > ReleaseComparison', () => {
   });
 
   it('can change chart by clicking on a row', async () => {
+    const onNuqsUrlUpdate = jest.fn<
+      ReturnType<OnUrlUpdateFunction>,
+      Parameters<OnUrlUpdateFunction>
+    >();
     const {router} = render(
       <ReleaseComparisonChart
         release={release}
@@ -100,16 +102,18 @@ describe('Releases > Detail > Overview > ReleaseComparison', () => {
         api={api}
         hasHealthData
       />,
-      {
-        organization,
-        initialRouterConfig,
-      }
+      {organization, initialRouterConfig, onNuqsUrlUpdate}
     );
 
     await userEvent.click(screen.getByLabelText(/crash free user rate/i));
 
-    expect(router.location.query).toEqual(
-      expect.objectContaining({chart: 'crashFreeUsers'})
+    await waitFor(() =>
+      expect(router.location.query).toEqual(
+        expect.objectContaining({chart: 'crashFreeUsers'})
+      )
+    );
+    expect(onNuqsUrlUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({options: expect.objectContaining({history: 'push'})})
     );
 
     expect(screen.getByLabelText('Chart Title')).toHaveTextContent(
@@ -131,10 +135,7 @@ describe('Releases > Detail > Overview > ReleaseComparison', () => {
         api={api}
         hasHealthData
       />,
-      {
-        organization,
-        initialRouterConfig,
-      }
+      {organization, initialRouterConfig}
     );
 
     for (const toggle of screen.getAllByLabelText(/toggle chart/i)) {
@@ -189,10 +190,7 @@ describe('Releases > Detail > Overview > ReleaseComparison', () => {
         api={api}
         hasHealthData={false}
       />,
-      {
-        organization: noHealthDataOrganization,
-        initialRouterConfig,
-      }
+      {organization: noHealthDataOrganization, initialRouterConfig}
     );
 
     expect(await screen.findAllByRole('radio')).toHaveLength(3);
@@ -233,10 +231,7 @@ describe('Releases > Detail > Overview > ReleaseComparison', () => {
         api={api}
         hasHealthData
       />,
-      {
-        organization: performanceOrganization,
-        initialRouterConfig,
-      }
+      {organization: performanceOrganization, initialRouterConfig}
     );
 
     await waitFor(() => {
@@ -270,10 +265,7 @@ describe('Releases > Detail > Overview > ReleaseComparison', () => {
         diff={null}
         period="14d"
       />,
-      {
-        organization,
-        initialRouterConfig,
-      }
+      {organization, initialRouterConfig}
     );
 
     await waitFor(() => {

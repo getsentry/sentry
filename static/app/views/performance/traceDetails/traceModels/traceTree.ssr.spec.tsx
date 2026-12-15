@@ -60,5 +60,25 @@ describe('server side rendering', () => {
 
       expect(tree.build().serialize()).toMatchSnapshot();
     });
+
+    it('reparents server handler under browser request span on expand all', () => {
+      const tree = TraceTree.FromTrace(ssrEAPTrace, traceMetadata).build();
+
+      const pageload = tree.root.children[0]!.children[0]!;
+      const serverHandler = pageload.children.find(c => c.op === 'http.server')!;
+      TraceTree.ExpandAll(tree);
+
+      expect(serverHandler.parent?.op).toBe('browser.request');
+    });
+
+    it('does not reparent server handler on collapse all', () => {
+      const tree = TraceTree.FromTrace(ssrEAPTrace, traceMetadata).build();
+
+      const pageload = tree.root.children[0]!.children[0]!;
+      const serverHandler = pageload.children.find(c => c.op === 'http.server')!;
+      TraceTree.CollapseAll(tree);
+
+      expect(serverHandler.parent).toBe(pageload);
+    });
   });
 });

@@ -1,18 +1,16 @@
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 import {parseAsString} from 'nuqs';
 
 import type {LinkProps} from '@sentry/scraps/link';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
+import {omit} from 'sentry/utils/object/omit';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
-import {
-  loadQueryParamsFromLocation,
-  parseAsSingleScalar,
-} from 'sentry/views/explore/queryParams/parsers';
-import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 import type {
   RoutableModuleNames,
   URLBuilder,
@@ -111,9 +109,7 @@ function getPerformanceBreadCrumbs(
     });
   } else {
     if (!organization.features.includes('insights-to-dashboards-ui-rollout')) {
-      crumbs.push({
-        label: DOMAIN_VIEW_BASE_TITLE,
-      });
+      crumbs.push({label: DOMAIN_VIEW_BASE_TITLE});
     }
   }
 
@@ -214,9 +210,7 @@ function getInsightsModuleBreadcrumbs(
     });
   } else {
     if (!organization.features.includes('insights-to-dashboards-ui-rollout')) {
-      crumbs.push({
-        label: DOMAIN_VIEW_BASE_TITLE,
-      });
+      crumbs.push({label: DOMAIN_VIEW_BASE_TITLE});
     }
   }
 
@@ -246,9 +240,7 @@ function getInsightsModuleBreadcrumbs(
           ),
         });
       } else {
-        crumbs.push({
-          label: t('Query Summary'),
-        });
+        crumbs.push({label: t('Query Summary')});
       }
       break;
     case ModuleName.RESOURCE:
@@ -263,9 +255,7 @@ function getInsightsModuleBreadcrumbs(
           ),
         });
       } else {
-        crumbs.push({
-          label: t('Asset Summary'),
-        });
+        crumbs.push({label: t('Asset Summary')});
       }
       break;
     case ModuleName.APP_START:
@@ -377,7 +367,7 @@ function getKnownSourceParentCrumbs({
     case TraceViewSources.FEEDBACK_DETAILS:
       return [
         {
-          label: t('User Feedback'),
+          label: t('Feedback'),
           to: getBreadCrumbTarget(
             makeFeedbackPathname({path: '/', organization}),
             location.query

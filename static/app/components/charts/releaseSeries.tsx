@@ -1,10 +1,10 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import type {Query} from 'history';
 import memoize from 'lodash/memoize';
 import partition from 'lodash/partition';
 
 import {formatDateTime} from '@sentry/scraps/dateTime';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Client} from 'sentry/api';
@@ -26,10 +26,7 @@ import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathname
 
 import {markLine as createMarkLine} from './components/markLine';
 
-type ReleaseMetaBasic = {
-  date: string;
-  version: string;
-};
+type ReleaseMetaBasic = {date: string; version: string};
 
 type ReleaseConditions = {
   end: DateString;
@@ -63,11 +60,7 @@ function getOrganizationReleases(
     getApiUrl('/organizations/$organizationIdOrSlug/releases/stats/', {
       path: {organizationIdOrSlug: organization.slug},
     }),
-    {
-      includeAllArgs: true,
-      method: 'GET',
-      query,
-    }
+    {includeAllArgs: true, method: 'GET', query}
   ) as Promise<[ReleaseMetaBasic[], any, ResponseMeta]>;
 }
 
@@ -96,10 +89,7 @@ interface UseReleaseSeriesProps {
   utc?: boolean | null;
 }
 
-type ReleaseSeriesState = {
-  releaseSeries: Series[];
-  releases: ReleaseMetaBasic[] | null;
-};
+type ReleaseSeriesState = {releaseSeries: Series[]; releases: ReleaseMetaBasic[] | null};
 
 function buildReleaseSeries({
   releases,
@@ -119,23 +109,14 @@ function buildReleaseSeries({
   function makeOneSeries(items: ReleaseMetaBasic[], lineStyle = {}): Series {
     const markLine = createMarkLine({
       animation: false,
-      lineStyle: {
-        color,
-        opacity: 0.3,
-        type: 'solid',
-        ...lineStyle,
-      },
-      label: {
-        show: false,
-      },
+      lineStyle: {color, opacity: 0.3, type: 'solid', ...lineStyle},
+      label: {show: false},
       data: items.map(release => ({
         xAxis: +new Date(release.date),
         name: formatVersion(release.version, true),
         value: formatVersion(release.version, true),
         onClick: () => onReleaseClick(release.version),
-        label: {
-          formatter: () => formatVersion(release.version, true),
-        },
+        label: {formatter: () => formatVersion(release.version, true)},
       })),
       tooltip: tooltip || {
         trigger: 'item',
@@ -165,13 +146,7 @@ function buildReleaseSeries({
       },
     });
 
-    return {
-      id: 'release-lines',
-      seriesName: 'Releases',
-      color,
-      data: [],
-      markLine,
-    };
+    return {id: 'release-lines', seriesName: 'Releases', color, data: [], markLine};
   }
 
   if (!emphasizeReleases?.length) {
@@ -213,7 +188,7 @@ export function useReleaseSeries({
 }: UseReleaseSeriesProps): ReleaseSeriesState {
   const api = useApi();
   const organization = useOrganization();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -275,7 +250,8 @@ export function useReleaseSeries({
   const releaseSeries = useMemo(
     () =>
       releases
-        ? buildReleaseSeries({
+        ? // oxlint-disable-next-line react/refs
+          buildReleaseSeries({
             releases,
             emphasizeReleases,
             color: theme.tokens.dataviz.semantic.release,
@@ -311,6 +287,7 @@ export function useReleaseSeries({
           const getReleases = memoized
             ? getOrganizationReleasesMemoized
             : getOrganizationReleases;
+          // oxlint-disable-next-line react/exhaustive-effect-dependencies
           const [newReleases, , resp] = await getReleases(api, organization, conditions);
           allReleases.push(...newReleases);
           if (!cancelled) {

@@ -1,4 +1,4 @@
-import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconChat} from '@sentry/icons/chat';
 import {IconClose} from '@sentry/icons/close';
@@ -8,6 +8,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
+import {ThinkingBlock} from '@sentry/scraps/chat';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
@@ -18,15 +19,11 @@ import {
   type MarkdownTableColumn,
 } from '@sentry/scraps/markdown';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Table} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {Duration} from 'sentry/components/duration';
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
-import {ChartContent} from 'sentry/components/seer/markdown/embeds/components/chart';
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
-import {ALL_SEER_EMBED_SCHEMAS} from 'sentry/components/seer/markdown/embeds/schemas';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {COLUMN_ALIGN_JUSTIFY} from 'sentry/components/tables/sortableHeaderCell';
 import {t, tn} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -42,6 +39,7 @@ import {
   getInvestigationReference,
   useInvestigationAskSeer,
 } from 'sentry/views/investigations/investigationLLMContext';
+import {ToolCallGroup} from 'sentry/views/investigations/toolCallGroup';
 import type {
   InvestigationBlock,
   InvestigationBlockKind,
@@ -51,16 +49,35 @@ import type {
   InvestigationQueryOutput,
   InvestigationTranscriptBlock,
 } from 'sentry/views/investigations/types';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
+import {ChartContent} from 'sentry/views/seer/markdown/embeds/components/chart';
+import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
+import {ALL_SEER_EMBED_SCHEMAS} from 'sentry/views/seer/markdown/embeds/schemas';
 import {visibleCallRecords} from 'sentry/views/seerExplorer/callRecords';
 import {AskUserQuestionBlock} from 'sentry/views/seerExplorer/components/askUserQuestionBlock';
 import {BlockComponent} from 'sentry/views/seerExplorer/components/chat';
-import {MessagePlaceholder} from 'sentry/views/seerExplorer/components/chat/shared';
+import {
+  ThinkingProse,
+  deriveThinkingTitle,
+} from 'sentry/views/seerExplorer/components/chat/responseGroup';
+import {
+  MessagePlaceholder,
+  hasValidContent,
+} from 'sentry/views/seerExplorer/components/chat/shared';
+import {
+  ToolCallList,
+  blockRendersToolContent,
+  countToolCallRows,
+  findLatestTodos,
+  type LatestTodos,
+} from 'sentry/views/seerExplorer/components/chat/toolUse';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import {usePendingUserInput} from 'sentry/views/seerExplorer/hooks/usePendingUserInput';
 import type {Block} from 'sentry/views/seerExplorer/types';
 
 import {InvestigationBlockPlaceholder} from './blockPlaceholder';
+import {NotebookEmbed} from './notebookEmbed';
 
 type InvestigationNotebookBlockProps = {
   block: InvestigationBlock;
@@ -197,10 +214,7 @@ function InvestigationNotebookBlockInner({
           priority: 'danger',
           confirmText: t('Delete'),
           onConfirm: () =>
-            deleteMutation.mutate({
-              block,
-              notebookVersion: investigation.version,
-            }),
+            deleteMutation.mutate({block, notebookVersion: investigation.version}),
         }),
     },
   ];
@@ -231,7 +245,12 @@ function InvestigationNotebookBlockInner({
       padding="0"
       data-test-id={`investigation-block-${block.id}`}
     >
-      {block.kind === 'query' ? (
+      {block.kind === 'embed' ? (
+        <SavedEmbedBlock
+          block={block}
+          actions={<BlockActionButtons {...actionButtonProps} size="zero" />}
+        />
+      ) : block.kind === 'query' ? (
         <Fragment>
           <QueryResult
             actions={<BlockActionButtons {...actionButtonProps} size="zero" />}
@@ -313,14 +332,39 @@ function BlockActionButtons({
                 : t('Comment on %s', displayTitle)
             }
             data-block-comments-trigger
-            tooltipProps={{
-              title: hasComments ? t('View comments') : t('Add a comment'),
-            }}
+            tooltipProps={{title: hasComments ? t('View comments') : t('Add a comment')}}
             onClick={onComment}
           />
         </BlockActions>
       ) : null}
     </Flex>
+  );
+}
+
+// Widgets with a card claim the actions for their header. Other widgets leave
+// the actions beside the notebook content, including when validation fails.
+function useEmbedActions() {
+  const [actionsInEmbed, setActionsInEmbed] = useState(false);
+  const claimActions = useCallback(() => {
+    setActionsInEmbed(true);
+    return () => setActionsInEmbed(false);
+  }, []);
+  return {actionsInEmbed, claimActions};
+}
+
+function SavedEmbedBlock({
+  block,
+  actions,
+}: {
+  actions: React.ReactNode;
+  block: InvestigationBlock;
+}) {
+  const {actionsInEmbed, claimActions} = useEmbedActions();
+  return (
+    <BlockHoverSurface>
+      {!actionsInEmbed && <Flex justify="end">{actions}</Flex>}
+      <NotebookEmbed block={block} hostActions={{actions, onClaim: claimActions}} />
+    </BlockHoverSurface>
   );
 }
 
@@ -343,15 +387,7 @@ function BlockResult({
     () => splitFirstMarkdownBlock(markdown ?? ''),
     [markdown]
   );
-  // An embed the markdown opens with takes the actions into its card's header,
-  // so the card can run the block's full width. Until one claims them -- or if
-  // that embed renders no card -- they sit beside the first line.
-  const [actionsInEmbed, setActionsInEmbed] = useState(false);
-  // Stable, so a re-render (each streamed chunk) doesn't release and reclaim them.
-  const claimActions = useCallback(() => {
-    setActionsInEmbed(true);
-    return () => setActionsInEmbed(false);
-  }, []);
+  const {actionsInEmbed, claimActions} = useEmbedActions();
   const actionsBesideFirstLine = actionsInEmbed ? null : (
     <Grid area="1 / 2">
       {/* A hidden line of text, so the actions sit on the content's first line. */}
@@ -584,6 +620,9 @@ export function shouldDisplayInvestigationBlock(block: InvestigationBlock) {
   // Seer names a block before it fills it, so a block it has started can be shown
   // right away. A block that is only queued stays hidden — it may never produce
   // anything.
+  if (block.kind === 'embed') {
+    return Boolean(block.embed || block.embedSummary || block.embedSource);
+  }
   if (isBlockWorking(block) && block.title.trim()) {
     return true;
   }
@@ -606,7 +645,7 @@ export function shouldPollInvestigationBlocks(blocks: InvestigationBlock[]) {
 
 /**
  * A query's results arrive as a Markdown table but render through
- * `SimpleTable`, the same table the query embeds use, so the two can't drift
+ * `Table`, the same table the query embeds use, so the two can't drift
  * apart. The default widths are only a guess at what the agent wrote, so every
  * column can be dragged to the split the reader actually needs.
  */
@@ -635,28 +674,28 @@ function QueryResultTable({
       header={
         <QueryResultHeaderRow>
           {header.map((cell, index) => (
-            <SimpleTable.HeaderCell
+            <Table.HeaderCell
               key={index}
               align={columns[index]?.align}
               columnIndex={index}
             >
               {cell}
-            </SimpleTable.HeaderCell>
+            </Table.HeaderCell>
           ))}
         </QueryResultHeaderRow>
       }
     >
       {rows.map((row, rowIndex) => (
-        <SimpleTable.Row key={rowIndex}>
+        <Table.Row key={rowIndex}>
           {row.map((cell, cellIndex) => (
-            <SimpleTable.RowCell
+            <Table.RowCell
               key={cellIndex}
               justify={COLUMN_ALIGN_JUSTIFY[columns[cellIndex]?.align ?? 'left']}
             >
               {cell}
-            </SimpleTable.RowCell>
+            </Table.RowCell>
           ))}
-        </SimpleTable.Row>
+        </Table.Row>
       ))}
     </FlushSimpleTable>
   );
@@ -686,9 +725,7 @@ function AgentActivityPanel({
   const stopMutation = useStopInvestigationExecutionMutation(
     organizationSlug,
     investigation.id,
-    {
-      onError: () => toast.error(t('Unable to stop this Seer run.')),
-    }
+    {onError: () => toast.error(t('Unable to stop this Seer run.'))}
   );
   const resumeMutation = useResumeInvestigationExecutionMutation(
     organizationSlug,
@@ -874,6 +911,31 @@ function PendingInvestigationQuestion({
   );
 }
 
+type TranscriptItem =
+  | {index: number; kind: 'entry'}
+  | {blocks: Block[]; indices: number[]; kind: 'group'};
+
+/**
+ * Folds each run of the agent's tool steps (its reasoning and its calls) into
+ * one group, and leaves everything else (what it said, what it was asked) as
+ * its own row.
+ */
+function layoutTranscript(blocks: Block[]): TranscriptItem[] {
+  const items: TranscriptItem[] = [];
+  blocks.forEach((block, index) => {
+    const last = items.at(-1);
+    if (block.message.role !== 'tool_use') {
+      items.push({kind: 'entry', index});
+    } else if (last?.kind === 'group') {
+      last.indices.push(index);
+      last.blocks.push(block);
+    } else {
+      items.push({kind: 'group', indices: [index], blocks: [block]});
+    }
+  });
+  return items;
+}
+
 function Transcript({
   active,
   blockKind,
@@ -897,6 +959,8 @@ function Transcript({
     () => visibleBlocks.map(adaptTranscriptBlock),
     [visibleBlocks]
   );
+  const items = useMemo(() => layoutTranscript(explorerBlocks), [explorerBlocks]);
+  const latestTodos = useMemo(() => findLatestTodos(explorerBlocks), [explorerBlocks]);
 
   if (visibleBlocks.length === 0) {
     return <Text variant="muted">{active ? t('Starting Seer…') : t('No steps')}</Text>;
@@ -910,14 +974,41 @@ function Transcript({
       radius="lg"
       data-test-id="investigation-transcript"
     >
-      {explorerBlocks.map((block, index) => {
-        const currentVisibleBlock = visibleBlocks[index];
-        if (!currentVisibleBlock) {
+      {items.map((item, itemIndex) => {
+        const first = item.kind === 'entry' ? item.index : item.indices[0]!;
+        const last = item.kind === 'entry' ? item.index : item.indices.at(-1)!;
+        const block = explorerBlocks[first];
+        const currentVisibleBlock = visibleBlocks[first];
+        if (!block || !currentVisibleBlock) {
           return null;
         }
         const end =
-          visibleBlocks[index + 1]?.timestamp ?? completedAt ?? (active ? now : null);
+          visibleBlocks[last + 1]?.timestamp ?? completedAt ?? (active ? now : null);
         const duration = getElapsedMilliseconds(block.timestamp, end);
+        const elapsed =
+          duration === null ? null : <ElapsedDuration milliseconds={duration} />;
+
+        if (item.kind === 'group') {
+          // Only the last group can still be moving: anything after it means the
+          // agent has moved on. A finished group with nothing after it in a run
+          // that has stopped ends at its own last step.
+          const working = active && itemIndex === items.length - 1;
+          const endedAt = end ?? item.blocks.at(-1)!.timestamp;
+          return (
+            <ThinkingBlock
+              key={block.id}
+              title={deriveThinkingTitle(item.blocks)}
+              startTime={new Date(block.timestamp)}
+              endTime={working ? undefined : new Date(endedAt)}
+              // The panel's own Seer already shows the run at work.
+              showIcon={false}
+              defaultExpanded={false}
+            >
+              <TranscriptSteps blocks={item.blocks} latestTodos={latestTodos} />
+            </ThinkingBlock>
+          );
+        }
+
         // Still streaming in: the raw JSON is unreadable as prose, so this row is rendered as a
         // plain loading placeholder instead of routing it through `BlockComponent`, which would
         // otherwise show it as assistant markdown. `isRenderableTranscriptBlock` drops the row
@@ -932,19 +1023,93 @@ function Transcript({
             ) : (
               <BlockComponent
                 block={block}
-                blockIndex={index}
+                blockIndex={first}
                 blocks={explorerBlocks}
                 readOnly
                 showThinking
               />
             )}
-            {duration === null ? null : <ElapsedDuration milliseconds={duration} />}
+            {elapsed}
           </Grid>
         );
       })}
     </TraceSurface>
   );
 }
+
+type StepSegment = {block: Block; kind: 'thought'} | {blocks: Block[]; kind: 'calls'};
+
+/**
+ * A group's steps as the reasoning, with the calls of consecutive steps that no
+ * reasoning separates gathered into one segment.
+ */
+function segmentSteps(blocks: Block[], latestTodos: LatestTodos | null): StepSegment[] {
+  const segments: StepSegment[] = [];
+  for (const block of blocks) {
+    if (hasValidContent(block.message.thinking_content)) {
+      segments.push({kind: 'thought', block});
+    }
+    if (!blockRendersToolContent(block, latestTodos)) {
+      continue;
+    }
+    const last = segments.at(-1);
+    if (last?.kind === 'calls') {
+      last.blocks.push(block);
+    } else {
+      segments.push({kind: 'calls', blocks: [block]});
+    }
+  }
+  return segments;
+}
+
+/**
+ * The inside of a group of tool steps: the agent's reasoning, with each run of
+ * calls between two thoughts folded behind a line that counts them.
+ */
+const TranscriptSteps = memo(function TranscriptSteps({
+  blocks,
+  latestTodos,
+}: {
+  blocks: Block[];
+  latestTodos: LatestTodos | null;
+}) {
+  const segments = segmentSteps(blocks, latestTodos);
+  const isCalls = (segment: StepSegment) => segment.kind === 'calls';
+  return (
+    <Stack gap="xs">
+      {segments.map((segment, index) =>
+        segment.kind === 'thought' ? (
+          // Reasoning between two runs of calls is set apart, as in the Seer
+          // agent's thinking block; at either end it stays tight against the edge.
+          <ThinkingProse
+            key={`${segment.block.id}-thought`}
+            data-spaced={
+              segments.slice(0, index).some(isCalls) &&
+              segments.slice(index + 1).some(isCalls)
+            }
+          >
+            <SeerMarkdown raw={segment.block.message.thinking_content!} />
+          </ThinkingProse>
+        ) : (
+          // Keyed by its first step, which stays put as later steps join it.
+          <ToolCallGroup
+            key={`${segment.blocks[0]!.id}-calls`}
+            calls={segment.blocks.reduce((sum, step) => sum + countToolCallRows(step), 0)}
+          >
+            {segment.blocks.map(step => (
+              <ToolCallList
+                key={step.id}
+                block={step}
+                latestTodos={latestTodos}
+                compact
+              />
+            ))}
+          </ToolCallGroup>
+        )
+      )}
+    </Stack>
+  );
+});
 
 function isInternalPromptBlock(block: InvestigationTranscriptBlock, index: number) {
   return (
@@ -995,7 +1160,12 @@ function isRenderableTranscriptBlock(
     return true;
   }
 
-  const codeModeFunctions = new Set(['sentry_api_execute', 'sentry_api_search']);
+  const codeModeFunctions = new Set([
+    'sentry_api_execute',
+    'sentry_api_search',
+    'execute',
+    'search',
+  ]);
   if (block.message.tool_calls?.some(call => !codeModeFunctions.has(call.function))) {
     return true;
   }
@@ -1199,15 +1369,22 @@ function getChartMetadata(chart: ReturnType<typeof getRenderableChart>) {
     return null;
   }
 
-  const values = chart.series.flatMap(series => series.data.map(point => point.y));
+  // Filled and smoothed values are derived, so summing them would count
+  // events that were never observed.
+  const values = chart.series.flatMap(series =>
+    series.data.flatMap(point =>
+      point.y === null || point.filled || point.smoothed ? [] : [point.y]
+    )
+  );
   const total = values.reduce((sum, value) => sum + value, 0);
   const firstSeries = chart.series[0];
   const seriesName = firstSeries ? getSeriesName(firstSeries) : null;
-  const totalMetadata = Number.isFinite(total)
-    ? seriesName
-      ? t('%s total %s', new Intl.NumberFormat().format(total), seriesName)
-      : t('%s total', new Intl.NumberFormat().format(total))
-    : null;
+  const totalMetadata =
+    values.length > 0 && Number.isFinite(total)
+      ? seriesName
+        ? t('%s total %s', new Intl.NumberFormat().format(total), seriesName)
+        : t('%s total', new Intl.NumberFormat().format(total))
+      : null;
 
   if (chart.x_axis !== 'time') {
     return totalMetadata;
@@ -1220,10 +1397,7 @@ function getChartMetadata(chart: ReturnType<typeof getRenderableChart>) {
     return totalMetadata;
   }
 
-  const formatter = new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-  });
+  const formatter = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric'});
   const start = formatter.format(new Date(Math.min(...timestamps)));
   const end = formatter.format(new Date(Math.max(...timestamps)));
   const range = start === end ? start : `${start}–${end}`;
@@ -1261,17 +1435,17 @@ const BlockHoverSurface = styled(Stack)`
 
 /**
  * The table runs edge to edge in the query card, whose own border already
- * frames it, so `SimpleTable`'s border and rounding would draw a second box
+ * frames it, so `Table`'s border and rounding would draw a second box
  * inside the first. Only the top rule stays, dividing the header from the
  * card's header band or the content inset above it, plus a bottom rule when
  * prose follows the table, since the card's border no longer closes it off.
  */
-const FlushSimpleTable = styled(SimpleTable)`
-  border-width: 1px 0 0;
+const FlushSimpleTable = styled(Table)`
+  border-width: ${p => p.theme.border.md} 0 0;
   border-radius: 0;
 
   &:not(:last-child) {
-    border-bottom-width: 1px;
+    border-bottom-width: ${p => p.theme.border.md};
   }
 `;
 
@@ -1296,9 +1470,9 @@ const QueryResultMarkdown = styled('div')<{insetTop: boolean}>`
 
 /**
  * Square corners to sit flush with the table, and a slimmer row than
- * SimpleTable's own header, per the query card design.
+ * Table's own header, per the query card design.
  */
-const QueryResultHeaderRow = styled(SimpleTable.HeaderRow)`
+const QueryResultHeaderRow = styled(Table.HeaderRow)`
   border-radius: 0;
   min-height: ${p => p.theme.space['3xl']};
 `;

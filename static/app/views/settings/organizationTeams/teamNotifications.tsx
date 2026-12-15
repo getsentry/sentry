@@ -189,13 +189,7 @@ export default function TeamNotificationSettings() {
       fetchMutation({
         url: getApiUrl(
           '/teams/$organizationIdOrSlug/$teamIdOrSlug/external-teams/$externalTeamId/',
-          {
-            path: {
-              organizationIdOrSlug: organization.slug,
-              teamIdOrSlug,
-              externalTeamId,
-            },
-          }
+          {path: {organizationIdOrSlug: organization.slug, teamIdOrSlug, externalTeamId}}
         ),
         method: 'DELETE',
       }),
@@ -267,7 +261,7 @@ const NotDisabledText = styled('div')`
 const NotDisabledSubText = styled('div')`
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.sm};
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   margin-top: ${p => p.theme.space.md};
 `;
 const StyledFormField = styled(TextField)`

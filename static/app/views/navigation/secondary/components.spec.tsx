@@ -31,28 +31,20 @@ function setupMocks() {
   ConfigStore.set('user', UserFixture());
   ConfigStore.set('customerDomain', null);
 
-  MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/broadcasts/',
-    body: [],
-  });
-  MockApiClient.addMockResponse({
-    url: '/assistant/',
-    body: [],
-  });
+  MockApiClient.addMockResponse({url: '/organizations/org-slug/broadcasts/', body: []});
+  MockApiClient.addMockResponse({url: '/assistant/', body: []});
   MockApiClient.addMockResponse({
     url: '/organizations/org-slug/group-search-views/starred/',
     body: [GroupSearchViewFixture({name: 'Starred View 1'})],
   });
-  MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/issues-count/',
-    body: {},
-  });
+  MockApiClient.addMockResponse({url: '/organizations/org-slug/issues-count/', body: {}});
   MockApiClient.addMockResponse({
     url: '/organizations/org-slug/explore/all-queries/',
     body: [],
   });
+  MockApiClient.addMockResponse({url: '/organizations/org-slug/dashboards/', body: []});
   MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/dashboards/',
+    url: '/organizations/org-slug/dashboards/starred/',
     body: [],
   });
 }
@@ -60,32 +52,27 @@ function setupMocks() {
 describe('SecondarySidebar', () => {
   beforeEach(setupMocks);
 
-  it.each([false, true])(
-    'gates link layouts behind settings-v3 (%s)',
-    async settingsV3 => {
-      render(
-        <SecondaryNavigationContextProvider>
-          <Navigation />
-        </SecondaryNavigationContextProvider>,
-        {
-          organization: OrganizationFixture({
-            features: [...ALL_AVAILABLE_FEATURES, ...(settingsV3 ? ['settings-v3'] : [])],
-          }),
-          initialRouterConfig: {location: {pathname: '/organizations/org-slug/issues/'}},
-        }
-      );
+  it('reserves a leading slot in link layouts', async () => {
+    render(
+      <SecondaryNavigationContextProvider>
+        <Navigation />
+      </SecondaryNavigationContextProvider>,
+      {
+        organization: OrganizationFixture({features: ALL_AVAILABLE_FEATURES}),
+        initialRouterConfig: {location: {pathname: '/organizations/org-slug/issues/'}},
+      }
+    );
 
-      const navigation = within(
-        screen.getByRole('navigation', {name: 'Secondary Navigation'})
-      );
-      const feed = navigation.getByRole('link', {name: 'Feed'});
-      const starredView = await navigation.findByRole('link', {name: 'Starred View 1'});
-      // The new layout reserves an icon slot even for links without an icon.
-      expect(feed.children).toHaveLength(settingsV3 ? 2 : 1);
-      // Reorderable links wrap the label and trailing actions only in settings v3.
-      expect(starredView.children).toHaveLength(settingsV3 ? 2 : 3);
-    }
-  );
+    const navigation = within(
+      screen.getByRole('navigation', {name: 'Secondary Navigation'})
+    );
+    const feed = navigation.getByRole('link', {name: 'Feed'});
+    const starredView = await navigation.findByRole('link', {name: 'Starred View 1'});
+    // Links reserve an icon slot even when they have no icon.
+    expect(feed.children).toHaveLength(2);
+    // Reorderable links wrap the label and trailing actions after the icon slot.
+    expect(starredView.children).toHaveLength(2);
+  });
 
   it('keeps the reorderable list live region outside the secondary navigation', async () => {
     render(

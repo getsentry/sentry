@@ -6,6 +6,8 @@ import {resetMockDate, setMockDate} from 'sentry-test/utils';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 
+import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
+
 import {QuotaExceededAlert} from './quotaExceededAlert';
 
 describe('Renders QuotaExceededAlert correctly for spans', () => {
@@ -27,16 +29,10 @@ describe('Renders QuotaExceededAlert correctly for spans', () => {
     return SubscriptionFixture({
       organization,
       onDemandPeriodEnd: '2024-12-30',
-      onDemandBudgets: {
-        enabled: true,
-      } as any,
+      onDemandBudgets: {enabled: true} as any,
       categories: {
-        spans: {
-          usageExceeded: spansUsageExceeded,
-        },
-        logBytes: {
-          usageExceeded: logsUsageExceeded,
-        },
+        spans: {usageExceeded: spansUsageExceeded},
+        logBytes: {usageExceeded: logsUsageExceeded},
       } as any,
     });
   };
@@ -45,12 +41,7 @@ describe('Renders QuotaExceededAlert correctly for spans', () => {
     PageFiltersStore.onInitializeUrlState({
       projects: [2],
       environments: [],
-      datetime: {
-        period: '7d',
-        start: null,
-        end: null,
-        utc: false,
-      },
+      datetime: {period: '7d', start: null, end: null, utc: false},
     });
   });
 
@@ -65,33 +56,19 @@ describe('Renders QuotaExceededAlert correctly for spans', () => {
       url: `/organizations/${organization.slug}/stats_v2/`,
       method: 'GET',
       body: {
-        groups: [
-          {
-            by: {
-              reason: 'span_usage_exceeded',
-            },
-            totals: {
-              'sum(quantity)': 1000,
-            },
-          },
-        ],
+        groups: [{by: {reason: 'span_usage_exceeded'}, totals: {'sum(quantity)': 1000}}],
       },
     });
 
-    render(
-      <QuotaExceededAlert
-        subscription={getSubscription({
-          logsUsageExceeded: false,
-          spansUsageExceeded: true,
-        })}
-        traceItemDataset="spans"
-        referrer="trace-view"
-      />,
-      {
-        organization,
-        initialRouterConfig,
-      }
+    SubscriptionStore.set(
+      organization.slug,
+      getSubscription({logsUsageExceeded: false, spansUsageExceeded: true})
     );
+
+    render(<QuotaExceededAlert traceItemDataset="spans" referrer="trace-view" />, {
+      organization,
+      initialRouterConfig,
+    });
 
     expect(await screen.findByText(/You['\u2019]ve exceeded your/i)).toBeInTheDocument();
 
@@ -119,32 +96,20 @@ describe('Renders QuotaExceededAlert correctly for spans', () => {
       method: 'GET',
       body: {
         groups: [
-          {
-            by: {
-              reason: 'log_bytes_usage_exceeded',
-            },
-            totals: {
-              'sum(quantity)': 1000,
-            },
-          },
+          {by: {reason: 'log_bytes_usage_exceeded'}, totals: {'sum(quantity)': 1000}},
         ],
       },
     });
 
-    render(
-      <QuotaExceededAlert
-        subscription={getSubscription({
-          logsUsageExceeded: true,
-          spansUsageExceeded: false,
-        })}
-        traceItemDataset="logs"
-        referrer="trace-view"
-      />,
-      {
-        organization,
-        initialRouterConfig,
-      }
+    SubscriptionStore.set(
+      organization.slug,
+      getSubscription({logsUsageExceeded: true, spansUsageExceeded: false})
     );
+
+    render(<QuotaExceededAlert traceItemDataset="logs" referrer="trace-view" />, {
+      organization,
+      initialRouterConfig,
+    });
 
     expect(await screen.findByText(/You['\u2019]ve exceeded your/i)).toBeInTheDocument();
 

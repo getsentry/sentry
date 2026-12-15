@@ -1,5 +1,4 @@
 import {useImperativeHandle, useRef} from 'react';
-import classNames from 'classnames';
 
 import {selectText} from 'sentry/utils/selectText';
 
@@ -10,9 +9,7 @@ type Props = {
   style?: React.CSSProperties;
 };
 
-type AutoSelectHandle = {
-  selectText: () => void;
-};
+type AutoSelectHandle = {selectText: () => void};
 
 export function AutoSelectText({children, className, ref, ...props}: Props) {
   const element = useRef<HTMLSpanElement>(null);
@@ -26,9 +23,7 @@ export function AutoSelectText({children, className, ref, ...props}: Props) {
 
   // We need to expose a selectText method to parent components
   // and need an imperative ref handle.
-  useImperativeHandle(ref, () => ({
-    selectText: () => handleClick(),
-  }));
+  useImperativeHandle(ref, () => ({selectText: () => handleClick()}));
 
   // use an inner span here for the selection as otherwise the selectText
   // function will create a range that includes the entire part of the
@@ -38,7 +33,7 @@ export function AutoSelectText({children, className, ref, ...props}: Props) {
     <div
       {...props}
       onClick={handleClick}
-      className={classNames('auto-select-text', className)}
+      className={['auto-select-text', className].filter(Boolean).join(' ')}
     >
       <span ref={element}>{children}</span>
     </div>

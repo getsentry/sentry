@@ -1,4 +1,3 @@
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconMegaphone} from '@sentry/icons/megaphone';
@@ -10,8 +9,10 @@ import type {BarSeriesOption} from 'echarts';
 import {Button, ButtonBar} from '@sentry/scraps/button';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart, type TooltipOption} from 'sentry/components/charts/baseChart';
+import {FeedbackButton as BaseFeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {SearchBar as BaseSearchBar} from 'sentry/components/searchBar';
 import {t, tct} from 'sentry/locale';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
@@ -22,28 +23,18 @@ import {CHART_AXIS_LABEL_FONT_SIZE, CHARTS_COLUMN_COUNT} from './constants';
 import {formatChartXAxisLabel, percentageFormatter} from './utils';
 
 function FeedbackButton() {
-  const openForm = useFeedbackForm();
-
-  if (!openForm) {
-    return null;
-  }
-
   return (
     <StyledFeedbackButton
+      variant="secondary"
       size="xs"
       aria-label="attribute-breakdowns-feedback"
       icon={<IconMegaphone size="xs" />}
-      onClick={() =>
-        openForm?.({
-          messagePlaceholder: t(
-            'How can we make attribute breakdowns work better for you?'
-          ),
-          tags: {
-            'feedback.source': 'attribute-breakdowns',
-            'feedback.owner': 'ml-ai',
-          },
-        })
-      }
+      feedbackOptions={{
+        messagePlaceholder: t(
+          'How can we make attribute breakdowns work better for you?'
+        ),
+        tags: {'feedback.source': 'attribute-breakdowns', 'feedback.owner': 'ml-ai'},
+      }}
     >
       {t('Feedback')}
     </StyledFeedbackButton>
@@ -82,28 +73,20 @@ const StyledIconTimer = styled(IconTimer)`
 
 const ERROR_STATE_CONFIG: Record<
   number | 'default',
-  {
-    icon: React.ReactNode;
-    subtitle: React.ReactNode;
-    title: string;
-  }
+  {icon: React.ReactNode; subtitle: React.ReactNode; title: string}
 > = {
   504: {
     title: t('Query timed out'),
     icon: <StyledIconTimer size="xl" />,
     subtitle: tct(
       'You can try narrowing the time range. Seeing this often? [feedbackLink]',
-      {
-        feedbackLink: <FeedbackLink />,
-      }
+      {feedbackLink: <FeedbackLink />}
     ),
   },
   default: {
     title: t('Failed to load attribute breakdowns'),
     icon: <StyledIconWarning size="xl" />,
-    subtitle: tct('Seeing this often? [feedbackLink]', {
-      feedbackLink: <FeedbackLink />,
-    }),
+    subtitle: tct('Seeing this often? [feedbackLink]', {feedbackLink: <FeedbackLink />}),
   },
 };
 
@@ -132,9 +115,7 @@ function EmptySearchState() {
         {t('No matching attributes found')}
       </Text>
       <Text size="md" variant="muted">
-        {tct('Expecting results? [feedbackLink]', {
-          feedbackLink: <FeedbackLink />,
-        })}
+        {tct('Expecting results? [feedbackLink]', {feedbackLink: <FeedbackLink />})}
       </Text>
     </Stack>
   );
@@ -174,7 +155,7 @@ const ChartTitle = styled('div')`
 const PopulationIndicator = styled(Flex)<{color?: string}>`
   align-items: center;
   font-size: ${p => p.theme.font.size.sm};
-  font-weight: 500;
+  font-weight: ${p => p.theme.font.weight.sans.medium};
   color: ${p => p.color || p.theme.colors.gray500};
 
   &::before {
@@ -196,7 +177,7 @@ const StyledBaseSearchBar = styled(BaseSearchBar)`
   flex: 1;
 `;
 
-const StyledFeedbackButton = styled(Button)`
+const StyledFeedbackButton = styled(BaseFeedbackButton)`
   height: 31px !important;
 `;
 
@@ -256,19 +237,14 @@ function Chart({
   chartWidth,
   chartRef,
 }: ChartProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return (
     <BaseChart
       ref={chartRef}
       autoHeightResize
       tooltip={tooltip}
-      grid={{
-        left: 2,
-        right: 8,
-        bottom: 40,
-        containLabel: false,
-      }}
+      grid={{left: 2, right: 8, bottom: 40, containLabel: false}}
       xAxis={{
         show: true,
         type: 'category',
@@ -276,9 +252,7 @@ function Chart({
         truncate: 14,
         axisLabel:
           xAxisData.length > 20
-            ? {
-                show: false,
-              }
+            ? {show: false}
             : {
                 hideOverlap: false,
                 showMaxLabel: false,

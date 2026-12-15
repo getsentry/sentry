@@ -1,15 +1,26 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TypedDict
 
-from sentry.inbox.event_data import InboxEventData
+from sentry.inbox.event_data import (
+    InboxEventData,
+    NotebookCompletedDataResponse,
+    NotebookMentionedDataResponse,
+    NotebookParticipantAddedDataResponse,
+)
 from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_type_registry
-from sentry.inbox.types import InboxEventSummary, InboxEventType, InboxItemType
+from sentry.inbox.response_types import InboxNotebookSubjectResponse
+from sentry.inbox.types import InboxEventType, InboxItemType, InboxSubject
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.notebooks.access import NOTEBOOK_SCOPES, has_notebooks_access
 from sentry.notebooks.models import Notebook
 from sentry.notifications.types import NotificationSettingEnum
+
+
+@dataclass(frozen=True, kw_only=True)
+class NotebookSubject(InboxSubject):
+    def serialize(self) -> InboxNotebookSubjectResponse:
+        return {"id": str(self.id), "type": "notebook", "title": self.title, "metadata": {}}
 
 
 class NotebookItemType(InboxItemType[Notebook]):
@@ -21,12 +32,15 @@ class NotebookItemType(InboxItemType[Notebook]):
     def get_organization_id(self, subject: Notebook) -> int:
         return subject.organization_id
 
-    def get_titles(
+    def get_subjects(
         self, *, organization: Organization, subject_ids: Sequence[str]
-    ) -> dict[str, str]:
+    ) -> dict[str, NotebookSubject]:
         ids = [int(subject_id) for subject_id in subject_ids if subject_id.isdecimal()]
         notebooks = Notebook.objects.filter(organization=organization, id__in=ids)
-        return {str(notebook.id): notebook.title for notebook in notebooks}
+        return {
+            str(notebook.id): NotebookSubject(id=notebook.id, title=notebook.title)
+            for notebook in notebooks
+        }
 
     def get_url(self, *, organization: Organization, subject_id: str) -> str:
         return organization.absolute_url(
@@ -46,11 +60,6 @@ class NotebookItemType(InboxItemType[Notebook]):
         ]
 
 
-class NotebookCompletedDataResponse(TypedDict):
-    seerRunId: str
-    generation: int
-
-
 @dataclass(frozen=True, kw_only=True)
 class NotebookCompletedData(InboxEventData):
     seer_run_id: int  # Seer DbRunState ID, matching issue inbox events.
@@ -58,11 +67,6 @@ class NotebookCompletedData(InboxEventData):
 
     def serialize(self) -> NotebookCompletedDataResponse:
         return {"seerRunId": str(self.seer_run_id), "generation": self.generation}
-
-
-class NotebookMentionedDataResponse(TypedDict):
-    commentId: str
-    blockId: str | None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -79,38 +83,58 @@ class NotebookMentionedData(InboxEventData):
 
 @dataclass(frozen=True, kw_only=True)
 class NotebookParticipantAddedData(InboxEventData):
-    def serialize(self) -> dict[str, object]:
+    investigation_run_uuid: str  # investigations.WorkflowRun.uuid
+
+    def serialize(self) -> NotebookParticipantAddedDataResponse:
         return {}
+
+
+@dataclass(frozen=True, kw_only=True)
+class NotebookCompletedEventType(InboxEventType[Notebook, NotebookCompletedData]):
+    def get_summary(self, *, data: NotebookCompletedData, actor_name: str | None) -> str:
+        return "Seer completed the investigation"
+
+
+@dataclass(frozen=True, kw_only=True)
+class NotebookMentionedEventType(InboxEventType[Notebook, NotebookMentionedData]):
+    def get_summary(self, *, data: NotebookMentionedData, actor_name: str | None) -> str:
+        recipient = "your team" if self.recipient == "team" else "you"
+        action = f"{actor_name} mentioned" if actor_name else "Mentioned"
+        return f"{action} {recipient}"
+
+
+@dataclass(frozen=True, kw_only=True)
+class NotebookParticipantAddedEventType(InboxEventType[Notebook, NotebookParticipantAddedData]):
+    def get_summary(self, *, data: NotebookParticipantAddedData, actor_name: str | None) -> str:
+        if actor_name:
+            return f"{actor_name} added you to the investigation"
+        return "Added you to the investigation"
 
 
 NOTEBOOK = NotebookItemType()
 inbox_item_type_registry.register(NOTEBOOK.subject_type)(NOTEBOOK)
 
-NOTEBOOK_COMPLETED = InboxEventType(
+NOTEBOOK_COMPLETED = NotebookCompletedEventType(
     event_type="notebook.completed",
-    summary=InboxEventSummary.NOTEBOOK_COMPLETED,
     item_type=NOTEBOOK,
     data_class=NotebookCompletedData,
     notification_setting=NotificationSettingEnum.INBOX_COMPLETION_STATUS,
 )
-NOTEBOOK_USER_MENTIONED = InboxEventType(
+NOTEBOOK_USER_MENTIONED = NotebookMentionedEventType(
     event_type="notebook.user_mentioned",
-    summary=InboxEventSummary.NOTEBOOK_USER_MENTIONED,
     item_type=NOTEBOOK,
     data_class=NotebookMentionedData,
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
 )
-NOTEBOOK_TEAM_MENTIONED = InboxEventType(
+NOTEBOOK_TEAM_MENTIONED = NotebookMentionedEventType(
     recipient="team",
     event_type="notebook.team_mentioned",
-    summary=InboxEventSummary.NOTEBOOK_TEAM_MENTIONED,
     item_type=NOTEBOOK,
     data_class=NotebookMentionedData,
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
 )
-NOTEBOOK_PARTICIPANT_ADDED = InboxEventType(
+NOTEBOOK_PARTICIPANT_ADDED = NotebookParticipantAddedEventType(
     event_type="notebook.participant_added",
-    summary=InboxEventSummary.NOTEBOOK_PARTICIPANT_ADDED,
     item_type=NOTEBOOK,
     data_class=NotebookParticipantAddedData,
     notification_setting=NotificationSettingEnum.INBOX_ASSIGNMENTS,

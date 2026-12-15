@@ -110,10 +110,9 @@ export const GuideStore = {
   },
 
   fetchSucceeded(data: GuidesServerData) {
-    // It's possible we can get empty responses (seems to be Firefox specific)
-    // Do nothing if `data` is empty
-    // also, temporarily check data is in the correct format from the updated
-    // assistant endpoint
+    // It's possible we can get empty responses (seems to be Firefox specific).
+    // The API client also passes the raw response text through when the
+    // response isn't labeled as JSON, so do nothing unless `data` is an array.
     if (!data || !Array.isArray(data)) {
       return;
     }
@@ -123,10 +122,7 @@ export const GuideStore = {
     const guides = guidesContent.reduce((acc: Guide[], content) => {
       const serverGuide = data.find(guide => guide.guide === content.guide);
       if (serverGuide) {
-        acc.push({
-          ...content,
-          ...serverGuide,
-        });
+        acc.push({...content, ...serverGuide});
       }
       return acc;
     }, []);
@@ -145,10 +141,7 @@ export const GuideStore = {
         guide.guide === currentGuide?.guide ||
         (currentGuide?.markOthersAsSeen && dismissed)
       ) {
-        return {
-          ...guide,
-          seen: true,
-        };
+        return {...guide, seen: true};
       }
 
       return guide;
@@ -185,10 +178,7 @@ export const GuideStore = {
       return;
     }
 
-    trackAnalytics('assistant.guide_cued', {
-      organization: store.getState().orgId,
-      guide,
-    });
+    trackAnalytics('assistant.guide_cued', {organization: store.getState().orgId, guide});
   },
 
   /**

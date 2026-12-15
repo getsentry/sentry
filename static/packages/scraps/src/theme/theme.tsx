@@ -9,14 +9,17 @@
  */
 import type {CSSProperties} from 'react';
 import {css} from '@emotion/react';
-import {spring, type Transition} from 'framer-motion';
+import {spring, type Transition} from 'motion/react';
 
 import {color, typography} from '@sentry/scraps/tokens';
 
+import {ashTheme as baseAshTheme} from './ash';
 import {darkTheme as baseDarkTheme} from './dark';
 import {lightTheme as baseLightTheme} from './light';
+import {midnightTheme as baseMidnightTheme} from './midnight';
 import {makeSwatch, type Swatch} from './swatch';
 import type {MotionDuration, MotionEasing} from './types';
+import {themeVariables} from './variables';
 
 type MotionDefinition = Record<MotionDuration, string>;
 
@@ -57,21 +60,9 @@ const motionCurveWithDuration = (
 
 const motionTransitions: Record<'spring', Record<MotionDuration, Transition>> = {
   spring: {
-    fast: {
-      type: 'spring',
-      stiffness: 1400,
-      damping: 50,
-    },
-    moderate: {
-      type: 'spring',
-      stiffness: 1000,
-      damping: 50,
-    },
-    slow: {
-      type: 'spring',
-      stiffness: 600,
-      damping: 50,
-    },
+    fast: {type: 'spring', stiffness: 1400, damping: 50},
+    moderate: {type: 'spring', stiffness: 1000, damping: 50},
+    slow: {type: 'spring', stiffness: 600, damping: 50},
   },
 };
 
@@ -79,18 +70,9 @@ const motionTransitionWithDuration = (
   transitionDefinitions: Record<MotionDuration, Transition>
 ): [MotionDefinition, Record<MotionDuration, Transition>] => {
   const motion = {
-    fast: `${spring({
-      keyframes: [0, 1],
-      ...transitionDefinitions.fast,
-    })}`,
-    moderate: `${spring({
-      keyframes: [0, 1],
-      ...transitionDefinitions.moderate,
-    })}`,
-    slow: `${spring({
-      keyframes: [0, 1],
-      ...transitionDefinitions.slow,
-    })}`,
+    fast: `${spring({keyframes: [0, 1], ...transitionDefinitions.fast})}`,
+    moderate: `${spring({keyframes: [0, 1], ...transitionDefinitions.moderate})}`,
+    slow: `${spring({keyframes: [0, 1], ...transitionDefinitions.slow})}`,
   };
 
   return [motion, transitionDefinitions];
@@ -166,6 +148,7 @@ const commonTheme = {
     truncationFullValue: 10,
 
     header: 1000,
+    dragHandle: 1000,
     dropdown: 1001,
     stickyHeader: 1002,
 
@@ -230,18 +213,36 @@ const commonTheme = {
   ...typography,
 } as const;
 
-type ScrapsTheme = {
-  [Key in keyof typeof baseLightTheme]:
-    | (typeof baseLightTheme)[Key]
-    | (typeof baseDarkTheme)[Key];
-};
+const font = {
+  ...typography.font,
+  family: {
+    sans: "Rubik, 'scraps-fallback-sans', 'Avenir Next', sans-serif",
+    mono: "'Roboto Mono', 'scraps-fallback-mono', Monaco, Consolas, 'Courier New', monospace",
+  },
+} as const;
+
+type ScrapsTheme = Omit<
+  {
+    [Key in keyof typeof baseLightTheme]:
+      | (typeof baseLightTheme)[Key]
+      | (typeof baseDarkTheme)[Key]
+      | (typeof baseAshTheme)[Key]
+      | (typeof baseMidnightTheme)[Key]
+      | (Key extends keyof typeof themeVariables ? (typeof themeVariables)[Key] : never);
+  },
+  'font'
+>;
 
 export interface SentryTheme
   extends ScrapsTheme, Omit<typeof lightThemeDefinition, keyof ScrapsTheme | 'chart'> {
-  chart: {
-    getColorPalette: ReturnType<typeof makeChartColorPalette>;
-  };
+  chart: {getColorPalette: ReturnType<typeof makeChartColorPalette>};
   swatch: Swatch;
+  /**
+   * The user's `data-theme-dark` variant, so `resolveTheme` and `useInvertedTheme`
+   * can return its literal dark colors. Light themes carry it for inverted dark
+   * sections. Undefined means the default dark theme.
+   */
+  themeDark?: 'ash' | 'midnight';
 }
 
 const ccl = color.categorical.light;
@@ -770,28 +771,32 @@ const darkColors: Colors = {
   },
 };
 
+function makeFocusRing(tokens: {
+  background: {primary: string};
+  focus: {default: string};
+}) {
+  return (baseShadow = `0 0 0 0 ${tokens.background.primary}`) => ({
+    outline: 'none',
+    boxShadow: `${baseShadow}, 0 0 0 2px ${tokens.focus.default}`,
+  });
+}
+
 const lightThemeDefinition = {
   type: 'light' as 'light' | 'dark',
   // @TODO: color theme contains some colors (like chart color palette, diff, tag and level)
   ...commonTheme,
   ...baseLightTheme,
-  focusRing: (baseShadow = `0 0 0 0 ${baseLightTheme.tokens.background.primary}`) => ({
-    outline: 'none',
-    boxShadow: `${baseShadow}, 0 0 0 2px ${baseLightTheme.tokens.focus.default}`,
-  }),
+  font,
+  focusRing: makeFocusRing(baseLightTheme.tokens),
 
   ...generateThemeUtils(),
 
   /**
    * @deprecated do not use this.
    */
-  level: {
-    orange: ccl.orange,
-  },
+  level: {orange: ccl.orange},
 
-  chart: {
-    getColorPalette: makeChartColorPalette(CHART_PALETTE_LIGHT),
-  },
+  chart: {getColorPalette: makeChartColorPalette(CHART_PALETTE_LIGHT)},
 
   swatch: makeSwatch(
     (({lime: _lime, ...rest}) => rest)(color.categorical.light),
@@ -814,25 +819,17 @@ export const darkTheme: SentryTheme = {
   // @TODO: color theme contains some colors (like chart color palette, diff, tag and level)
   ...commonTheme,
   ...baseDarkTheme,
-  // This sems to be a bug in the rule. baseShadow is optional.
-  // eslint-disable-next-line @typescript-eslint/no-useless-default-assignment
-  focusRing: (baseShadow = `0 0 0 0 ${baseDarkTheme.tokens.background.primary}`) => ({
-    outline: 'none',
-    boxShadow: `${baseShadow}, 0 0 0 2px ${baseDarkTheme.tokens.focus.default}`,
-  }),
+  font,
+  focusRing: makeFocusRing(baseDarkTheme.tokens),
 
   ...generateThemeUtils(),
 
   /**
    * @deprecated do not use this.
    */
-  level: {
-    orange: ccd.orange,
-  },
+  level: {orange: ccd.orange},
 
-  chart: {
-    getColorPalette: makeChartColorPalette(CHART_PALETTE_DARK),
-  },
+  chart: {getColorPalette: makeChartColorPalette(CHART_PALETTE_DARK)},
 
   swatch: makeSwatch(
     (({lime: _lime, ...rest}) => rest)(color.categorical.dark),
@@ -841,6 +838,54 @@ export const darkTheme: SentryTheme = {
 
   colors: darkColors,
 };
+
+function makeDarkVariantTheme(
+  themeDark: NonNullable<SentryTheme['themeDark']>,
+  {tokens, shadow}: typeof baseAshTheme | typeof baseMidnightTheme
+): SentryTheme {
+  return {...darkTheme, themeDark, tokens, shadow, focusRing: makeFocusRing(tokens)};
+}
+
+/**
+ * @deprecated use useTheme hook instead of directly importing the theme. If you require a theme for your tests, use ThemeFixture.
+ */
+export const darkAshTheme = makeDarkVariantTheme('ash', baseAshTheme);
+
+/**
+ * @deprecated use useTheme hook instead of directly importing the theme. If you require a theme for your tests, use ThemeFixture.
+ */
+export const darkMidnightTheme = makeDarkVariantTheme('midnight', baseMidnightTheme);
+
+export const darkThemes = {
+  default: darkTheme,
+  ash: darkAshTheme,
+  midnight: darkMidnightTheme,
+} as const;
+
+/**
+ * Returns `theme` with `tokens` and `shadow` as `var(--scraps-*)` references, so
+ * theme.css picks the colors for the active color scheme and theme variant.
+ *
+ * Only tokens and shadows become variables. Fields that JavaScript reads as
+ * values, such as `type`, chart palettes, `swatch`, `colors`, and `level`, stay
+ * literal for the theme's mode.
+ */
+function withThemeVariables(theme: SentryTheme): SentryTheme {
+  return {...theme, ...themeVariables, focusRing: makeFocusRing(themeVariables.tokens)};
+}
+
+/**
+ * `lightTheme` with tokens that read the theme.css variables. Use it only where
+ * theme.css has loaded, and resolve it with `resolveTheme` wherever a value
+ * leaves a stylesheet.
+ */
+export const lightVariableTheme = withThemeVariables(lightTheme);
+
+/**
+ * `darkTheme` with tokens that read the theme.css variables. See
+ * `lightVariableTheme`.
+ */
+export const darkVariableTheme = withThemeVariables(darkTheme);
 
 declare module '@emotion/react' {
   /**

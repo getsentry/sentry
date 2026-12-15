@@ -1,17 +1,17 @@
-{% load sentry_helpers %}
-Seems like your team could use some new tools. {{ requester_name|sanitize_periods }} from {{ organization_name|sanitize_periods }} requested {{ requested|sanitize_periods }}.
+{% load sentry_helpers %}{% autoescape off %}
+{% if repo_access %}Seems like Seer could use one more repo. {{ requester_name|sanitize_periods }} from {{ organization_name|sanitize_periods }} asked Seer about {{ repo_name|sanitize_periods }}, but Sentry can't access it yet. Source control is already connected, so it only needs access to this repo, and then they can pick up their chat where it stopped.
+{% else %}Seems like your team could use some new tools. {{ requester_name|sanitize_periods }} from {{ organization_name|sanitize_periods }} requested {{ requested|sanitize_periods }}.
 {% if message %}
 They’ve included some additional context:
     {{ message|sanitize_periods }}
-{% endif %}
+{% endif %}{% endif %}
 {{ install_label|sanitize_periods }} by clicking the link below:
 
     {{ integration_link|safe }}
 
-If you're not up for installation, you can change {{ requester_name|sanitize_periods }}'s role to organization owner, manager, or admin here: {{ requester_link }}.
-You can learn more about the wonderful world of permissions in our docs: https://docs.sentry.io/accounts/membership/.
+If you're not up for {% if repo_access %}it{% else %}installation{% endif %}, you can change {{ requester_name|sanitize_periods }}'s role to organization owner, manager, or admin here: {{ requester_link }}.
+You can learn more about the wonderful world of permissions in our docs: https://docs.sentry.io/organization/membership/.
 
-Let’s get integrated.
+{% if repo_access %}Let’s get that repo connected.{% else %}Let’s get integrated.{% endif %}
 
-You are receiving this email because you’re listed as an organization Owner or Manager.
-Requests to join your organization can be disabled in Organization Settings: {{ settings_link }}.
+You are receiving this email because you’re listed as an organization Owner or Manager.{% endautoescape %}

@@ -20,7 +20,7 @@ import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useParams} from 'sentry/utils/useParams';
 
-function OrganizationRestore() {
+export default function OrganizationRestore() {
   const params = useParams<{orgId: string}>();
   return (
     <SentryDocumentTitle title={t('Restore Organization')}>
@@ -36,9 +36,7 @@ function OrganizationRestore() {
   );
 }
 
-type BodyProps = {
-  orgSlug: string;
-};
+type BodyProps = {orgSlug: string};
 
 function OrganizationRestoreBody({orgSlug}: BodyProps) {
   const {isPending, isError, data, error, refetch} = useQuery(
@@ -77,10 +75,7 @@ function OrganizationRestoreBody({orgSlug}: BodyProps) {
   );
 }
 
-type RestoreFormProps = {
-  orgSlug: string;
-  organization: Organization;
-};
+type RestoreFormProps = {orgSlug: string; organization: Organization};
 
 function RestoreForm({organization, orgSlug}: RestoreFormProps) {
   const endpoint = getApiUrl('/organizations/$organizationIdOrSlug/', {
@@ -134,7 +129,7 @@ function RestoreForm({organization, orgSlug}: RestoreFormProps) {
           <Flex
             width="100%"
             justify="end"
-            borderTop="secondary"
+            borderTopColor="secondary"
             paddingTop="xl"
             paddingBottom="xl"
           >
@@ -150,5 +145,3 @@ function RestoreForm({organization, orgSlug}: RestoreFormProps) {
     </Stack>
   );
 }
-
-export default OrganizationRestore;

@@ -25,6 +25,7 @@ import {
   SESSIONS_FIELDS,
   SESSIONS_OPERATIONS,
 } from 'sentry/views/dashboards/widgetBuilder/releaseWidget/fields';
+import {findVirtualTraceMetricName} from 'sentry/views/explore/metrics/virtualMetricNames';
 import {STARFISH_FIELDS} from 'sentry/views/insights/common/utils/constants';
 import {STARFISH_AGGREGATION_FIELDS} from 'sentry/views/insights/constants';
 import {SpanFields} from 'sentry/views/insights/types';
@@ -33,10 +34,7 @@ import {CONDITIONS_ARGUMENTS, DiscoverDatasets, WEB_VITALS_QUALITY} from './type
 
 export type SortKind = 'asc' | 'desc';
 
-export type Sort = {
-  field: string;
-  kind: SortKind;
-};
+export type Sort = {field: string; kind: SortKind};
 
 // Contains the URL field value & the related table column width.
 // Can be parsed into a Column using explodeField()
@@ -101,21 +99,9 @@ export type AggregationRefinement = string | undefined;
 // This type can be converted into a Field.field using generateFieldAsString()
 // When an alias is defined for a field, it will be shown as a column name in the table visualization.
 export type QueryFieldValue =
-  | {
-      field: string;
-      kind: 'field';
-      alias?: string;
-    }
-  | {
-      field: string;
-      kind: 'calculatedField';
-      alias?: string;
-    }
-  | {
-      field: string;
-      kind: 'equation';
-      alias?: string;
-    }
+  | {field: string; kind: 'field'; alias?: string}
+  | {field: string; kind: 'calculatedField'; alias?: string}
+  | {field: string; kind: 'equation'; alias?: string}
   | {
       function: [AggregationKeyWithAlias, string, ...AggregationRefinement[]];
       kind: 'function';
@@ -276,7 +262,11 @@ const getDocsAndOutputType = (key: AggregationKey) => {
 // Try to keep functions logically sorted, ie. all the count functions are grouped together
 // When dealing with errors or transactions datasets, use getAggregations() instead because
 // there are dataset-specific overrides
-export const AGGREGATIONS = {
+export const AGGREGATIONS: Record<
+  Exclude<AggregationKey, AggregationKey.AVG_IF>,
+  Aggregation
+> &
+  Record<string, Aggregation> = {
   [AggregationKey.COUNT]: {
     ...getDocsAndOutputType(AggregationKey.COUNT),
     parameters: [],
@@ -302,9 +292,7 @@ export const AGGREGATIONS = {
       if (parameter.kind === 'column') {
         return {defaultValue: 'user'};
       }
-      return {
-        defaultValue: parameter.defaultValue,
-      };
+      return {defaultValue: parameter.defaultValue};
     },
     parameters: [
       {
@@ -313,12 +301,7 @@ export const AGGREGATIONS = {
         defaultValue: 'user',
         required: true,
       },
-      {
-        kind: 'value',
-        dataType: 'number',
-        defaultValue: '300',
-        required: true,
-      },
+      {kind: 'value', dataType: 'number', defaultValue: '300', required: true},
     ],
     isSortable: true,
     multiPlotType: 'area',
@@ -342,12 +325,7 @@ export const AGGREGATIONS = {
         defaultValue: CONDITIONS_ARGUMENTS[0]!.value,
         required: true,
       },
-      {
-        kind: 'value',
-        dataType: 'string',
-        defaultValue: '300',
-        required: true,
-      },
+      {kind: 'value', dataType: 'string', defaultValue: '300', required: true},
     ],
     isSortable: true,
     multiPlotType: 'area',
@@ -526,7 +504,6 @@ export const AGGREGATIONS = {
         required: false,
       },
     ],
-    type: [],
     isSortable: true,
     multiPlotType: 'line',
   },
@@ -565,12 +542,7 @@ export const AGGREGATIONS = {
         defaultValue: 'transaction.duration',
         required: true,
       },
-      {
-        kind: 'value',
-        dataType: 'number',
-        defaultValue: '0.5',
-        required: true,
-      },
+      {kind: 'value', dataType: 'number', defaultValue: '0.5', required: true},
     ],
     isSortable: true,
     multiPlotType: 'line',
@@ -591,12 +563,7 @@ export const AGGREGATIONS = {
   [AggregationKey.APDEX]: {
     ...getDocsAndOutputType(AggregationKey.APDEX),
     parameters: [
-      {
-        kind: 'value',
-        dataType: 'number',
-        defaultValue: '300',
-        required: true,
-      },
+      {kind: 'value', dataType: 'number', defaultValue: '300', required: true},
     ],
     isSortable: true,
     multiPlotType: 'line',
@@ -604,12 +571,7 @@ export const AGGREGATIONS = {
   [AggregationKey.USER_MISERY]: {
     ...getDocsAndOutputType(AggregationKey.USER_MISERY),
     parameters: [
-      {
-        kind: 'value',
-        dataType: 'number',
-        defaultValue: '300',
-        required: true,
-      },
+      {kind: 'value', dataType: 'number', defaultValue: '300', required: true},
     ],
     isSortable: true,
     multiPlotType: 'line',
@@ -662,14 +624,16 @@ export const AGGREGATIONS = {
 } as const;
 
 // TPM and TPS are aliases that are only used in Performance
-const ALIASES = {
+type AggregationAlias = 'tpm' | 'tps';
+
+const ALIASES: Record<string, AggregationKey> = {
   tpm: AggregationKey.EPM,
   tps: AggregationKey.EPS,
-};
+} satisfies Record<AggregationAlias, AggregationKey>;
 
 assert(AGGREGATIONS);
 
-export type AggregationKeyWithAlias = `${AggregationKey}` | keyof typeof ALIASES | '';
+export type AggregationKeyWithAlias = `${AggregationKey}` | AggregationAlias | '';
 
 export type AggregationOutputType = Extract<
   ColumnType,
@@ -686,9 +650,7 @@ export type AggregationOutputType = Extract<
 
 export type PlotType = 'bar' | 'line' | 'area';
 
-type DefaultValueInputs = {
-  parameter: AggregateParameter;
-};
+type DefaultValueInputs = {parameter: AggregateParameter; organization?: Organization};
 
 export type Aggregation = {
   /**
@@ -724,10 +686,7 @@ export const SEMVER_TAGS = {
     key: FieldKey.RELEASE_VERSION,
     name: FieldKey.RELEASE_VERSION,
   },
-  [FieldKey.RELEASE_BUILD]: {
-    key: FieldKey.RELEASE_BUILD,
-    name: FieldKey.RELEASE_BUILD,
-  },
+  [FieldKey.RELEASE_BUILD]: {key: FieldKey.RELEASE_BUILD, name: FieldKey.RELEASE_BUILD},
   [FieldKey.RELEASE_PACKAGE]: {
     key: FieldKey.RELEASE_PACKAGE,
     name: FieldKey.RELEASE_PACKAGE,
@@ -773,7 +732,7 @@ export function isSpanOperationBreakdownField(field: string) {
 }
 
 // Returns the AGGREGATIONS object with the expected defaults for the given dataset
-export function getAggregations(dataset: DiscoverDatasets) {
+export function getAggregations(dataset: DiscoverDatasets): Record<string, Aggregation> {
   if (dataset === DiscoverDatasets.DISCOVER) {
     return AGGREGATIONS;
   }
@@ -942,9 +901,12 @@ export function isMeasurement(field: string): boolean {
   return MEASUREMENT_PATTERN.test(field);
 }
 
+function isMeasurementField(field: string): field is keyof typeof MEASUREMENT_FIELDS {
+  return Object.hasOwn(MEASUREMENT_FIELDS, field);
+}
+
 export function measurementType(field: string): MeasurementType {
-  if (Object.hasOwn(MEASUREMENT_FIELDS, field)) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+  if (isMeasurementField(field)) {
     return MEASUREMENT_FIELDS[field].valueType as MeasurementType;
   }
 
@@ -1004,16 +966,9 @@ export function parseFunction(field: string): ParsedFunction | null {
     const args = parseArguments(results[2]!);
     const firstArgument = args[0];
     if (isSearchFilterArgument(firstArgument ?? '') && name.endsWith(IF_SUFFIX)) {
-      return {
-        name,
-        arguments: args,
-        filter: firstArgument!.slice(1, -1),
-      };
+      return {name, arguments: args, filter: firstArgument!.slice(1, -1)};
     }
-    return {
-      name,
-      arguments: args,
-    };
+    return {name, arguments: args};
   }
 
   return null;
@@ -1153,25 +1108,19 @@ export function generateAggregateFields(
   organization: Organization,
   eventFields: readonly Field[] | Field[]
 ): Field[] {
-  const functions = Object.keys(AGGREGATIONS);
   const fields = Object.values(eventFields).map(field => field.field);
-  functions.forEach(func => {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    const parameters = AGGREGATIONS[func].parameters.map((param: any) => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      const overrides = AGGREGATIONS[func].getFieldOverrides;
+  Object.entries(AGGREGATIONS).forEach(([func, aggregation]) => {
+    const parameters = aggregation.parameters.map(param => {
+      const overrides = aggregation.getFieldOverrides;
       if (overrides === undefined) {
         return param;
       }
-      return {
-        ...param,
-        ...overrides({parameter: param, organization}),
-      };
+      return {...param, ...overrides({parameter: param, organization})};
     });
 
-    if (parameters.every((param: any) => param.defaultValue !== undefined)) {
+    if (parameters.every(param => param.defaultValue !== undefined)) {
       const newField = `${func}(${parameters
-        .map((param: any) => param.defaultValue)
+        .map(param => param.defaultValue)
         .join(',')})`;
       if (!fields.includes(newField)) {
         fields.push(newField);
@@ -1285,7 +1234,9 @@ export function getAggregateAlias(field: string): string {
     return field;
   }
 
-  const {name, arguments: args} = getBaseAggregateFromParsedFunction(result);
+  // Keep the search filter in the alias. Dropping it makes every count_if on the
+  // same column share count(span.duration)'s orderby.
+  const {name, arguments: args} = result;
 
   let alias = name;
 
@@ -1372,7 +1323,6 @@ export function aggregateFunctionOutputType(
   firstArg: string | undefined
 ): AggregationOutputType | null {
   const aggregate =
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     AGGREGATIONS[ALIASES[funcName] || funcName] ?? SESSIONS_OPERATIONS[funcName];
 
   // Attempt to use the function's outputType.
@@ -1383,23 +1333,20 @@ export function aggregateFunctionOutputType(
   // If the first argument is undefined and it is not required,
   // then we attempt to get the default value.
   if (!firstArg && aggregate?.parameters?.[0]) {
-    if (aggregate.parameters[0].required === false) {
+    if (!aggregate.parameters[0].required) {
       firstArg = aggregate.parameters[0].defaultValue;
     }
   }
 
   if (firstArg && Object.hasOwn(SESSIONS_FIELDS, firstArg)) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    return SESSIONS_FIELDS[firstArg].type as AggregationOutputType;
+    return SESSIONS_FIELDS[firstArg]!.type as AggregationOutputType;
   }
 
   if (firstArg && STARFISH_FIELDS[firstArg]) {
     return STARFISH_FIELDS[firstArg]!.outputType;
   }
 
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   if (STARFISH_AGGREGATION_FIELDS[funcName]) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     return STARFISH_AGGREGATION_FIELDS[funcName].defaultOutputType;
   }
 
@@ -1426,7 +1373,6 @@ export function eventsAggregateFunctionOutputType(
   funcName: string,
   firstArg: string | undefined
 ): AggregationOutputType | null {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   const aggregate = AGGREGATIONS[ALIASES[funcName] || funcName];
 
   // Attempt to use the function's outputType.
@@ -1437,7 +1383,7 @@ export function eventsAggregateFunctionOutputType(
   // If the first argument is undefined and it is not required,
   // then we attempt to get the default value.
   if (!firstArg && aggregate?.parameters?.[0]) {
-    if (aggregate.parameters[0].required === false) {
+    if (!aggregate.parameters[0].required) {
       firstArg = aggregate.parameters[0].defaultValue;
     }
   }
@@ -1464,7 +1410,7 @@ export function eventsAggregateFunctionOutputType(
 /**
  * Get the multi-series chart type for an aggregate function.
  */
-export function aggregateMultiPlotType(field: string): PlotType {
+export function aggregateMultiPlotType(field: string): PlotType | undefined {
   if (isEquation(field)) {
     return 'line';
   }
@@ -1477,8 +1423,7 @@ export function aggregateMultiPlotType(field: string): PlotType {
   if (!Object.hasOwn(AGGREGATIONS, name)) {
     return 'area';
   }
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  return AGGREGATIONS[name].multiPlotType;
+  return AGGREGATIONS[name]!.multiPlotType;
 }
 
 function validateForNumericAggregate(
@@ -1817,10 +1762,23 @@ export function prettifyParsedFunction(func: ParsedFunction) {
   }
 
   // special case for trace metrics format: function(value,metricName,metricType,unit)
-  // display as function(metricName)
-  if (func.arguments.length === 4 && func.arguments[0] === 'value') {
-    const metricName = func.arguments[1];
-    return `${func.name}(${prettifyTagKey(metricName ?? '')})`;
+  // display as function(metricName). `_if` aggregates keep their leading filter.
+  const filterArg = func.filter === undefined ? undefined : func.arguments[0];
+  const metricArgs = filterArg === undefined ? func.arguments : func.arguments.slice(1);
+  if (metricArgs.length === 4) {
+    const [attribute = '', metricName = ''] = metricArgs;
+    const filter =
+      filterArg === undefined ? '' : `${prettifyFunctionArgument(filterArg)},`;
+    if (attribute === 'value') {
+      return `${func.name}(${filter}${prettifyTagKey(metricName)})`;
+    }
+    // aggregates that read a virtual metric's attribute, e.g.
+    // avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond),
+    // display as function(virtualMetricName)
+    const virtualMetricName = findVirtualTraceMetricName(attribute, metricName);
+    if (virtualMetricName) {
+      return `${func.name}(${filter}${virtualMetricName})`;
+    }
   }
 
   const args = func.arguments.map(prettifyFunctionArgument);

@@ -2,7 +2,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm, useStore} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -69,9 +69,7 @@ export function ExploreExportModal({
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues,
-    validators: {
-      onDynamic: exportModalFormSchema,
-    },
+    validators: {onDynamic: exportModalFormSchema},
     onSubmit: async ({value}) => {
       const isAllColumns =
         config.supportsAllColumns && value.columns === ModalColumnValue.ALL;
@@ -131,7 +129,7 @@ export function ExploreExportModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h2">{title}</Heading>
+        <Heading as="h4">{title}</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -194,18 +192,16 @@ export function ExploreExportModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="xl" justify="end">
-          <Button
-            variant="secondary"
-            onClick={() => {
-              onCancel?.();
-              closeModal();
-            }}
-          >
-            {t('Cancel')}
-          </Button>
-          <form.SubmitButton variant="primary">{t('Export')}</form.SubmitButton>
-        </Flex>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            onCancel?.();
+            closeModal();
+          }}
+        >
+          {t('Cancel')}
+        </Button>
+        <form.SubmitButton variant="primary">{t('Export')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

@@ -1,9 +1,6 @@
-import {css} from '@emotion/react';
 import {IconChevron} from '@sentry/icons/chevron';
-import {IconOpen} from '@sentry/icons/open';
 
-import {Alert} from '@sentry/scraps/alert';
-import {Button, LinkButton} from '@sentry/scraps/button';
+import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -82,40 +79,13 @@ function OnboardingSkipModal({
             )}
           </Text>
         </Stack>
-        <Alert
-          variant="info"
-          showIcon={false}
-          css={css`
-            /* Modal widths fall below the alert's breakpoint for inline actions. */
-            > div:last-child {
-              grid-area: auto;
-              align-self: center;
-            }
-          `}
-          trailingItems={
-            <LinkButton
-              href="https://sandbox.sentry.io"
-              external
-              icon={<IconOpen />}
-              size="xs"
-              variant="primary"
-              analyticsEventKey="growth.clicked_enter_sandbox"
-              analyticsEventName="Growth: Clicked Enter Sandbox"
-              analyticsParams={{source: 'onboarding_skip', step}}
-            >
-              {t('Explore Sandbox')}
-            </LinkButton>
-          }
-        >
-          {t('Want to check out how Sentry works first?')}
-        </Alert>
       </Stack>
       <Stack gap="lg">
         <Heading as="h4" size="md">
           {t('Select an option to skip')}
         </Heading>
         <Stack
-          border="primary"
+          borderColor="primary"
           radius="md"
           overflow="hidden"
           role="group"
@@ -125,7 +95,7 @@ function OnboardingSkipModal({
             <Container
               key={option.value}
               position="relative"
-              borderBottom={index < reasons.length - 1 ? 'primary' : undefined}
+              borderBottomColor={index < reasons.length - 1 ? 'primary' : undefined}
             >
               <Container
                 position="absolute"
@@ -202,11 +172,7 @@ export function openOnboardingSkipModal({
       {...modalProps}
       step={step}
       onConfirm={reason => {
-        trackAnalytics('onboarding.skip_reason_submitted', {
-          organization,
-          step,
-          reason,
-        });
+        trackAnalytics('onboarding.skip_reason_submitted', {organization, step, reason});
         onSkip();
       }}
     />
