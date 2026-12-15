@@ -72,7 +72,8 @@ describe('ScreenDetailsPage', () => {
               tab: 'app_start',
               sort: '-count()',
               'span.op': 'ui.load',
-              project: '1',
+              project: ['1', '2'],
+              environment: ['prod', 'test'],
             },
           },
         },
@@ -80,15 +81,23 @@ describe('ScreenDetailsPage', () => {
 
       await userEvent.click(await screen.findByRole('tab', {name: 'Screen Load'}));
       await waitFor(() => expect(router.location.query.tab).toBe('screen_load'));
+      expect(router.historyAction).toBe('PUSH');
+      expect(
+        screen.getByRole('tab', {name: 'Screen Load', selected: true})
+      ).toBeVisible();
       const queryAfterClick = router.location.query;
       router.navigate(-1);
 
       expect(queryAfterClick).toEqual({
         transaction: 'MainActivity',
         tab: 'screen_load',
-        project: '1',
+        project: ['1', '2'],
+        environment: ['prod', 'test'],
       });
       await waitFor(() => expect(router.location.query.tab).toBe('app_start'));
+      expect(
+        await screen.findByRole('tab', {name: 'App Start', selected: true})
+      ).toBeVisible();
     });
   });
 });

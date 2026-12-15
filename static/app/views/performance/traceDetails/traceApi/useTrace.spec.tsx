@@ -2,6 +2,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {setWindowLocation} from 'sentry-test/utils';
 
 import {useTrace} from './useTrace';
 
@@ -13,6 +14,28 @@ describe('useTrace', () => {
     queryClient.clear();
     jest.clearAllMocks();
     MockApiClient.clearMockResponses();
+  });
+
+  afterEach(() => setWindowLocation('http://localhost/'));
+
+  it('requests the absolute range from a trace link without widening it', async () => {
+    const start = '2026-01-01T00:00:00.000';
+    const end = '2026-01-02T00:00:00.000';
+    setWindowLocation(`http://localhost/?pageStart=${start}&pageEnd=${end}`);
+    const request = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace/range-id/',
+      body: [],
+    });
+
+    const {result} = renderHookWithProviders(useTrace, {
+      initialProps: {traceSlug: 'range-id'},
+    });
+    await waitFor(() => expect(result.current.status).toBe('success'));
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0]![1].query).toEqual(
+      expect.objectContaining({start, end})
+    );
+    expect(request.mock.calls[0]![1].query).not.toHaveProperty('statsPeriod');
   });
 
   describe('retry with wider period', () => {
