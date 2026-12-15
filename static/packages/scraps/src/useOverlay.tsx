@@ -45,7 +45,7 @@ import {
  * overflowing. Based on
  * https://github.com/atomiks/popper.js/blob/master/src/modifiers/maxSize.js
  */
-export function maxSize(options: DetectOverflowOptions): Middleware {
+function maxSize(options: DetectOverflowOptions): Middleware {
   return {
     name: 'maxSize',
     options,
@@ -59,11 +59,6 @@ export function maxSize(options: DetectOverflowOptions): Middleware {
       const {width, height} = state.rects.floating;
       const [basePlacement] = state.placement.split('-');
 
-      // Flipping moves the overlay past the trigger and the offset gap on both sides
-      const gap = state.middlewareData.offset ?? {x: 0, y: 0};
-      const flippedHeightLoss = state.rects.reference.height + 2 * Math.abs(gap.y);
-      const flippedWidthLoss = state.rects.reference.width + 2 * Math.abs(gap.x);
-
       const widthSide = basePlacement === 'left' ? 'left' : 'right';
       const heightSide = basePlacement === 'top' ? 'top' : 'bottom';
 
@@ -76,10 +71,7 @@ export function maxSize(options: DetectOverflowOptions): Middleware {
             height - overflow.top - overflow.bottom
           : // Otherwise, set max height unless there is enough space on the other side to
             // flip the overlay to
-            Math.max(
-              height - overflow[heightSide] - y,
-              -overflow[flippedHeightSide] - flippedHeightLoss
-            );
+            Math.max(height - overflow[heightSide] - y, -overflow[flippedHeightSide]);
 
       // If there is enough space on the other side, then allow the overlay to flip
       // without constraining its size
@@ -89,10 +81,7 @@ export function maxSize(options: DetectOverflowOptions): Middleware {
             width - overflow.left - overflow.right
           : // Otherwise, set max width unless there is enough space on the other side to
             // flip the overlay to
-            Math.max(
-              width - overflow[widthSide] - x,
-              -overflow[flippedWidthSide] - flippedWidthLoss
-            );
+            Math.max(width - overflow[widthSide] - x, -overflow[flippedWidthSide]);
 
       return {data: {width: maxWidth, height: maxHeight}};
     },
