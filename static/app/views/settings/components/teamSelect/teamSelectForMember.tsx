@@ -3,10 +3,9 @@ import {IconSubtract} from '@sentry/icons/subtract';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {TeamBadge} from 'sentry/components/idBadge/teamBadge';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TeamRoleSelect} from 'sentry/components/teamRoleSelect';
 import {TeamRoleColumnLabel} from 'sentry/components/teamRoleUtils';
 import {t} from 'sentry/locale';
@@ -69,16 +68,16 @@ export function TeamSelect({
           teamRoleList={organization.teamRoleList}
         />
       )}
-      <SimpleTable
+      <Table
         aria-label={t('Teams')}
         columns={COLUMNS}
         scrollable
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Team')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Team')}</Table.HeaderCell>
+            <Table.HeaderCell>
               <TeamRoleColumnLabel />
-            </SimpleTable.HeaderCell>
+            </Table.HeaderCell>
             <Flex as="th" role="columnheader" align="center" justify="end" padding="0 xl">
               <DropdownAddTeam
                 disabled={disabled}
@@ -92,11 +91,11 @@ export function TeamSelect({
                 teams={teams}
               />
             </Flex>
-          </SimpleTable.HeaderRow>
+          </Table.HeaderRow>
         }
       >
         {loadingTeams ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : (
           <TeamSelectBody
             disabled={disabled}
@@ -109,7 +108,7 @@ export function TeamSelect({
             selectedTeams={selectedTeams}
           />
         )}
-      </SimpleTable>
+      </Table>
     </Stack>
   );
 }
@@ -136,7 +135,7 @@ function TeamSelectBody({
   selectedTeams,
 }: TeamSelectBodyProps) {
   if (selectedTeams.length === 0) {
-    return <SimpleTable.Empty>{t('No Teams assigned')}</SimpleTable.Empty>;
+    return <Table.Empty>{t('No Teams assigned')}</Table.Empty>;
   }
 
   return selectedTeams.map(team => (
@@ -173,16 +172,16 @@ function TeamRow({
   const buttonHelpText = getButtonHelpText(isIdpProvisioned);
 
   return (
-    <SimpleTable.Row data-test-id="team-row-for-member">
-      <SimpleTable.RowCell>
+    <Table.Row data-test-id="team-row-for-member">
+      <Table.RowCell>
         <Container minWidth={0}>
           <Link to={`/settings/${organization.slug}/teams/${team.slug}/`}>
             <TeamBadge team={team} />
           </Link>
         </Container>
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         <Container flex="1" minWidth={0}>
           <TeamRoleSelect
             disabled={disabled}
@@ -191,13 +190,12 @@ function TeamRow({
             team={team}
             member={member}
             onChangeTeamRole={newRole => onChangeTeamRole(team.slug, newRole)}
-            keepMenuInViewport
             menuPortalTarget={document.body}
           />
         </Container>
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell justify="end">
+      <Table.RowCell justify="end">
         <Button
           size="xs"
           icon={<IconSubtract />}
@@ -207,7 +205,7 @@ function TeamRow({
         >
           {t('Remove')}
         </Button>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

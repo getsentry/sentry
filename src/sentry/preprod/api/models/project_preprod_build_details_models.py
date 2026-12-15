@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, Literal
 
 from django.utils import timezone
 from pydantic import BaseModel, Field
@@ -12,6 +12,11 @@ from sentry.preprod.api.models.snapshots.snapshot_status import (
     SnapshotStatusInput,
     derive_snapshot_status,
 )
+from sentry.preprod.approvals import (
+    approval_matches,
+    size_approval_result,
+    snapshot_approval_result,
+)
 from sentry.preprod.build_distribution_utils import (
     get_download_count_for_artifact,
     is_installable_artifact,
@@ -19,7 +24,6 @@ from sentry.preprod.build_distribution_utils import (
 from sentry.preprod.models import (
     Platform,
     PreprodArtifact,
-    PreprodArtifactMobileAppInfoExtras,
     PreprodArtifactSizeMetrics,
     PreprodComparisonApproval,
 )
@@ -141,6 +145,7 @@ class SizeInfoCompleted(BaseModel):
     download_size_bytes: int
     size_metrics: list[SizeInfoSizeMetric]
     base_size_metrics: list[SizeInfoSizeMetric]
+    approval_status: ApprovalStatusLiteral | None = None
 
 
 class SizeInfoFailed(BaseModel):
@@ -157,6 +162,7 @@ class SizeInfoNotRan(BaseModel):
     )
     error_code: int
     error_message: str
+    approval_status: ApprovalStatusLiteral | None = None
 
 
 SizeInfo = Annotated[
@@ -213,7 +219,7 @@ def create_build_details_app_info(artifact: PreprodArtifact) -> BuildDetailsAppI
         version=(mobile_app_info.build_version if mobile_app_info else None),
         build_number=(mobile_app_info.build_number if mobile_app_info else None),
         build_number_raw=(
-            cast(PreprodArtifactMobileAppInfoExtras, mobile_app_info.extras).get("build_number_raw")
+            mobile_app_info.extras.get("build_number_raw")
             if mobile_app_info and mobile_app_info.extras
             else None
         ),
@@ -332,10 +338,15 @@ def to_snapshot_comparison_info(head_artifact: PreprodArtifact) -> SnapshotCompa
                 is not None
             )
 
+    approval_result = snapshot_approval_result(comparison)
     approvals = [
         a
         for a in head_artifact.preprodcomparisonapproval_set.all()
         if a.preprod_feature_type == PreprodComparisonApproval.FeatureType.SNAPSHOTS
+        and (
+            a.approval_status != PreprodComparisonApproval.ApprovalStatus.APPROVED
+            or approval_matches(a, approval_result)
+        )
     ]
     approvals.sort(key=lambda a: a.id, reverse=True)
 
@@ -393,6 +404,14 @@ def transform_preprod_artifact_to_build_details(
         base_build_info = create_build_details_app_info(base_artifact)
 
     size_info = to_size_info(size_metrics_list, base_size_metrics_list)
+    size_approval = size_approval_result(size_metrics_list)
+    if isinstance(size_info, (SizeInfoCompleted, SizeInfoNotRan)) and any(
+        a.preprod_feature_type == PreprodComparisonApproval.FeatureType.SIZE
+        and a.approval_status == PreprodComparisonApproval.ApprovalStatus.APPROVED
+        and approval_matches(a, size_approval)
+        for a in artifact.preprodcomparisonapproval_set.all()
+    ):
+        size_info.approval_status = "approved"
 
     app_info = create_build_details_app_info(artifact)
     is_installable = is_installable_artifact(artifact)

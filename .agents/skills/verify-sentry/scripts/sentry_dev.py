@@ -45,11 +45,8 @@ HANDOFF_CLIENT_ID = "verify-sentry-agent-cli"
 
 FLAGS = {
     "agentic": "organizations:onboarding-agentic-setup",
-    "messaging": "organizations:onboarding-scm-messaging-experiment",
-    "scm-project-creation": "organizations:onboarding-scm-project-creation",
-    "scm": "organizations:onboarding-scm",
 }
-DEFAULT_FLAGS = "agentic,scm-project-creation"
+DEFAULT_FLAGS = "agentic"
 # SaaS plans grant these. Without them the onboarding product toggles render disabled.
 PRODUCT_FEATURES = (
     "organizations:session-replay",

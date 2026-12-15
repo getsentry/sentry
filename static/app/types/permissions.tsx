@@ -9,7 +9,9 @@ export type Permissions = {
   Team: PermissionValue;
   Alerts?: PermissionValue;
   Distribution?: PermissionValue;
+  Seer?: PermissionValue;
   ServiceAccount?: PermissionValue;
+  UserPreference?: PermissionValue;
 };
 
 export type PermissionResource = keyof Permissions;

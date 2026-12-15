@@ -21,7 +21,7 @@ describe('TabList', () => {
         'horizontal',
         () => (
           <Wrapper>
-            <Tabs size={size} defaultValue="activity">
+            <Tabs aria-label="Issue details" size={size} defaultValue="activity">
               {({TabList}) => (
                 <TabList variant={variant}>
                   {TABS.map(tab => (
@@ -42,7 +42,7 @@ describe('TabList', () => {
       'vertical',
       () => (
         <Wrapper>
-          <Tabs orientation="vertical" defaultValue="activity">
+          <Tabs aria-label="Issue details" orientation="vertical" defaultValue="activity">
             {({TabList}) => (
               <TabList variant={variant}>
                 {TABS.map(tab => (
@@ -61,7 +61,7 @@ describe('TabList', () => {
     'disabled',
     () => (
       <Wrapper>
-        <Tabs disabled defaultValue="activity">
+        <Tabs aria-label="Issue details" disabled defaultValue="activity">
           {({TabList}) => (
             <TabList>
               {TABS.map(tab => (
@@ -79,7 +79,7 @@ describe('TabList', () => {
     'single disabled tab',
     () => (
       <Wrapper>
-        <Tabs defaultValue="details">
+        <Tabs aria-label="Issue details" defaultValue="details">
           {({TabList}) => (
             <TabList>
               {TABS.map(tab => (

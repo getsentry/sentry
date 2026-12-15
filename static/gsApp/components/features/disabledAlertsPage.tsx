@@ -7,27 +7,21 @@ import {ListItem} from 'sentry/components/list/listItem';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 
-import {withSubscription} from 'getsentry/components/withSubscription';
-import type {Subscription} from 'getsentry/types';
-import {displayPlanName, hasPerformance} from 'getsentry/utils/billing';
+import {displayPlanName} from 'getsentry/utils/billing';
 
 import {AlertsBackground} from './illustrations/alertsBackground';
-import PageUpsellOverlay from './pageUpsellOverlay';
-import PlanFeature from './planFeature';
+import {PageUpsellOverlay} from './pageUpsellOverlay';
+import {PlanFeature} from './planFeature';
 
-type Props = React.PropsWithChildren<{
-  features: string[];
-  organization: Organization;
-  subscription: Subscription;
-}>;
+type Props = React.PropsWithChildren<{features: string[]; organization: Organization}>;
 
 const TextWrapper = styled('div')`
   width: 550px;
 `;
 
-function DisabledAlertsPage({
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
+export default function DisabledAlertsPage({
   organization,
-  subscription,
   features,
   children: _children,
   ...props
@@ -63,9 +57,7 @@ function DisabledAlertsPage({
   return (
     <PageUpsellOverlay
       name={t('Choose your alerts')}
-      source={
-        hasPerformance(subscription.planDetails) ? 'incidents' : 'incidents-performance'
-      }
+      source="incidents"
       description={description}
       data-test-id="mock-incidents-page"
       organization={organization}
@@ -95,5 +87,3 @@ const FeatureList = styled(List)`
   display: grid;
   grid-template-columns: 1fr 1fr;
 `;
-
-export default withSubscription(DisabledAlertsPage);

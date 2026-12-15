@@ -7,10 +7,13 @@ import {
   useSeerCreditCheck,
   type SeerCreditOperation,
 } from 'sentry/utils/seer/useSeerCreditCheck';
+import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {getAutofixNextStep, type AutofixNextStep} from './getAutofixNextStep';
+import {hasCreatedPullRequests} from './pullRequests';
 import {
   getAutofixArtifactFromSection,
+  hasSingleRunOutOfCreditsRetry,
   isPullRequestsSection,
   isSingleRunAutofix,
   type AutofixSection,
@@ -43,11 +46,19 @@ export function useAutofixCreditCheck(
   action: AutofixAction | null | undefined,
   {billingFeature, enabled = true}: AutofixCreditCheckOptions = {}
 ) {
+  const organization = useOrganization();
   // The endpoint's default prices new runs as web Autofix. For an existing
   // run with null or UNSPECIFIED attribution, let the backend use its fallback.
   const isUnattributed = billingFeature === null || billingFeature === 0;
+  const startsSingleRunWithCode =
+    action === 'root_cause' &&
+    billingFeature === undefined &&
+    organization.features.includes('autofix-single-run') &&
+    organization.enableSeerCoding !== false;
   const creditCheck = useSeerCreditCheck(
-    AUTOFIX_CREDIT_OPERATIONS[action ?? 'root_cause'],
+    startsSingleRunWithCode
+      ? 'autofix_single_run'
+      : AUTOFIX_CREDIT_OPERATIONS[action ?? 'root_cause'],
     {
       billingFeature: isUnattributed ? undefined : billingFeature,
       enabled: enabled && defined(action) && !isUnattributed,
@@ -96,9 +107,21 @@ export function getAutofixContinueAction({
   const section = sections.at(-1);
   const nextStep = getAutofixNextStep({sections, runState});
 
-  // A single run offers no next step; its only follow-up is opening the chat.
-  if (!defined(section) || isSingleRunAutofix(runState)) {
+  if (!defined(section)) {
     return null;
+  }
+
+  // A single run offers no next step; its follow-ups go through the chat. One
+  // that stopped for credits is retried from its card with a new run, which
+  // starts at the root cause, even after a PR opened from its partial fix. Its
+  // PR and coding agent sections come after the one it stopped in, so every
+  // section is checked, not just the last. Otherwise, like a multi-step run's,
+  // an open PR takes feedback even while a run is going.
+  if (isSingleRunAutofix(runState)) {
+    if (sections.some(stopped => hasSingleRunOutOfCreditsRetry(stopped, runState))) {
+      return 'root_cause';
+    }
+    return hasCreatedPullRequests(runState?.repo_pr_states) ? 'pr_iteration' : null;
   }
 
   // An open PR takes feedback even while a run is going, and a failed create is

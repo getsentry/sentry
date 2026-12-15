@@ -163,9 +163,7 @@ describe('ConversationsOverviewPage', () => {
 
     await userEvent.click(screen.getByRole('tab', {name: 'LLM Calls'}));
     expect(
-      await screen.findByPlaceholderText(
-        'Search by model, provider, tokens, or operation'
-      )
+      await screen.findByRole('row', {name: 'has:gen_ai.output.messages'})
     ).toBeInTheDocument();
     expect(conversationsRequest).not.toHaveBeenCalled();
 
@@ -175,6 +173,55 @@ describe('ConversationsOverviewPage', () => {
     await userEvent.click(screen.getByRole('tab', {name: 'Traces'}));
     await userEvent.click(screen.getByRole('tab', {name: 'LLM Calls'}));
     expect(conversationsRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets people remove the pre-filled LLM Calls filter', async () => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+    const spansRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {data: []},
+      match: [
+        MockApiClient.matchQuery({
+          query: LLM_QUERY,
+          referrer: 'api.explore.spans-samples-table',
+        }),
+      ],
+    });
+    render(<ConversationsOverviewPage />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/explore/agents/`,
+          query: {table: 'spans'},
+        },
+      },
+    });
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Remove filter: has'})
+    );
+    await waitFor(() => expect(spansRequest).toHaveBeenCalled());
+  });
+
+  it('keeps the pre-filled LLM Calls filter after switching tabs', async () => {
+    render(<ConversationsOverviewPage />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/explore/agents/`,
+          query: {table: 'spans'},
+        },
+      },
+    });
+
+    expect(
+      await screen.findByRole('row', {name: 'has:gen_ai.output.messages'})
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', {name: 'Traces'}));
+    await userEvent.click(screen.getByRole('tab', {name: 'LLM Calls'}));
+    expect(
+      await screen.findByRole('row', {name: 'has:gen_ai.output.messages'})
+    ).toBeInTheDocument();
   });
 
   it('filters conversations to those with errors', async () => {
@@ -231,7 +278,7 @@ describe('ConversationsOverviewPage', () => {
     expect(screen.queryByRole('checkbox', {name: 'Errors only'})).not.toBeInTheDocument();
   });
 
-  it('tailors the search placeholder to the selected table', async () => {
+  it('tailors the search bar to the selected table', async () => {
     render(<ConversationsOverviewPage />, {organization});
 
     expect(
@@ -249,9 +296,7 @@ describe('ConversationsOverviewPage', () => {
 
     await userEvent.click(screen.getByRole('tab', {name: 'LLM Calls'}));
     expect(
-      await screen.findByPlaceholderText(
-        'Search by model, provider, tokens, or operation'
-      )
+      await screen.findByRole('row', {name: 'has:gen_ai.output.messages'})
     ).toBeInTheDocument();
   });
 
@@ -458,48 +503,6 @@ describe('ConversationsOverviewPage', () => {
     );
   });
 
-  it('does not open a pasted conversation ID on the Traces tab', async () => {
-    const {router} = render(<ConversationsOverviewPage />, {organization});
-
-    await userEvent.click(await screen.findByRole('tab', {name: 'Traces'}));
-
-    const conversationsRequest = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/agents/conversations/`,
-      body: [
-        {
-          conversationId: 'abcdef12',
-          endTimestamp: 2000,
-          errors: 0,
-          firstInput: null,
-          generationDuration: 500,
-          inputTokens: 0,
-          lastOutput: null,
-          llmCalls: 1,
-          outputTokens: 0,
-          projectId: null,
-          startTimestamp: 1000,
-          timeSpan: 1000,
-          toolCalls: 0,
-          toolErrors: 0,
-          toolNames: [],
-          totalCost: null,
-          totalTokens: 100,
-          traceCount: 1,
-          traceIds: ['trace-id'],
-          user: null,
-        },
-      ],
-      headers: {'X-Sentry-Direct-Hit': '1'},
-    });
-
-    await userEvent.click(screen.getByRole('combobox', {name: 'Add a search term'}));
-    await userEvent.keyboard('abcdef12{Enter}');
-
-    await waitFor(() => expect(router.location.query.query).toBe('abcdef12'));
-    expect(router.location.pathname).not.toContain('/conversations/abcdef12/');
-    expect(conversationsRequest).not.toHaveBeenCalled();
-  });
-
   it('shows conversation onboarding without data tabs when there are no gen AI spans', async () => {
     localStorage.clear();
     PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
@@ -518,6 +521,27 @@ describe('ConversationsOverviewPage', () => {
       'conversations.onboarding.page-view',
       expect.objectContaining({empty_state: 'no_agent_spans'})
     );
+  });
+
+  it('offers to switch to other projects that send AI data', async () => {
+    localStorage.clear();
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [1]}));
+    ProjectsStore.loadInitialData([
+      ProjectFixture({id: '1', hasInsightsAgentMonitoring: false}),
+      ProjectFixture({id: '2', slug: 'ai-project', hasInsightsAgentMonitoring: true}),
+    ]);
+
+    render(<ConversationsOverviewPage />, {organization});
+
+    expect(
+      await screen.findByText('AI data was found in 1 other project.')
+    ).toBeInTheDocument();
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'conversations.onboarding.page-view',
+      expect.objectContaining({other_projects_with_data: 1})
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'View AI data'}));
+    expect(PageFiltersStore.getState().selection.projects).toEqual([2]);
   });
 
   it('shows agent data without the project flag or conversation IDs', async () => {

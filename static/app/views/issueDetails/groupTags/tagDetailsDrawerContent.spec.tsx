@@ -25,8 +25,11 @@ const pageLinks =
   '<https://sentry.io/api/0/organizations/sentry/user-feedback/?statsPeriod=14d&cursor=0:100:0>; rel="next"; results="true"; cursor="0:100:0"';
 
 const makeInitialRouterConfig = (tagKey: string) => ({
-  location: {pathname: `/organizations/org-slug/issues/1/tags/${tagKey}/`, query: {}},
-  route: '/organizations/:orgId/issues/:groupId/tags/:tagKey/',
+  location: {
+    pathname: '/organizations/org-slug/issues/1/',
+    query: {drawer: 'distributions', tagKey},
+  },
+  route: '/organizations/:orgId/issues/:groupId/',
 });
 
 // The testing adapter briefly re-reads the pre-write cursor and refetches both pages, so a late fetch can outlive the mocks.
@@ -101,6 +104,12 @@ describe('TagDetailsDrawerContent', () => {
       headers: {Link: pageLinks},
       match: [MockApiClient.matchQuery({cursor: '0:100:0'})],
     });
+    // The production adapter reads the query from the window location.
+    window.history.replaceState(
+      null,
+      '',
+      '/organizations/org-slug/issues/1/?drawer=distributions&tagKey=user'
+    );
     const {router} = render(<TagDetailsDrawerContent group={group} />, {
       initialRouterConfig: makeInitialRouterConfig('user'),
       additionalWrapper: ProductionNuqsAdapter,
@@ -164,8 +173,10 @@ describe('TagDetailsDrawerContent', () => {
       initialRouterConfig: {
         ...makeInitialRouterConfig('user'),
         location: {
-          pathname: '/organizations/org-slug/issues/1/tags/user/',
+          pathname: '/organizations/org-slug/issues/1/',
           query: {
+            drawer: 'distributions',
+            tagKey: 'user',
             cursor: '1:0:0',
             page: '2',
             tagDrawerCursor: '0:100:0',
@@ -179,7 +190,7 @@ describe('TagDetailsDrawerContent', () => {
 
     expect(screen.getByRole('link', {name: 'Last Seen'})).toHaveAttribute(
       'href',
-      '/organizations/org-slug/issues/1/tags/user/?statsPeriod=7d&tagDrawerSort=date'
+      '/organizations/org-slug/issues/1/?drawer=distributions&statsPeriod=7d&tagDrawerSort=date&tagKey=user'
     );
   });
 
@@ -242,6 +253,8 @@ describe('TagDetailsDrawerContent', () => {
       '/organizations/org-slug/issues/1/events/recommended/'
     );
     expect(router.location.query.query).toBe('tags[project_id]:"custom-project"');
+    expect(router.location.query.drawer).toBeUndefined();
+    expect(router.location.query.tagKey).toBeUndefined();
   });
 
   it('escapes quotes in tag values when clicking a tag value', async () => {
@@ -308,7 +321,6 @@ describe('TagDetailsDrawerContent', () => {
     expect(discoverQueryParams).toEqual({
       dataset: 'errors',
       field: ['title', 'release', 'environment', 'user.display', 'timestamp'],
-      interval: '1m',
       name: 'RequestError: GET /issues/ 404',
       project: '2',
       query: 'issue.id:1 (user.username:david)',

@@ -113,10 +113,6 @@ export type ProjectCreationEventParameters = {
     team: string;
     variant?: ProjectCreationVariant;
   };
-  'project_creation.select_framework_modal_close_button_clicked': {
-    platform: string;
-    variant?: ProjectCreationVariant;
-  };
   'project_creation.select_framework_modal_configure_sdk_button_clicked': {
     framework: string;
     platform: string;
@@ -164,8 +160,6 @@ export const projectCreationEventMap: Record<
     'Project Creation: Agent Setup Manual Clicked',
   'project_creation.agent_setup_snippet_selected':
     'Project Creation: Agent Setup Snippet Selected',
-  'project_creation.select_framework_modal_close_button_clicked':
-    'Project Creation: Framework Modal Close Button Clicked',
   'project_creation.select_framework_modal_configure_sdk_button_clicked':
     'Project Creation: Framework Modal Configure SDK Button Clicked',
   'project_creation.select_framework_modal_rendered':

@@ -67,41 +67,32 @@ describe('IssuesSecondaryNavigation', () => {
     expect(await screen.findByText('99+')).toBeInTheDocument();
   });
 
-  it('does not render Inbox or request its count without the inbox feature', async () => {
+  it.each([
+    {when: 'the issue inbox is disabled', features: ['seat-based-seer-enabled']},
+    {
+      when: 'the universal inbox is enabled',
+      features: [...organization.features, 'universal-inbox'],
+    },
+  ])('hides Inbox and skips its count when $when', async ({features}) => {
     const request = mockInboxCount({});
-    const organizationWithoutAutofix = OrganizationFixture({
-      features: ['seat-based-seer-enabled'],
-    });
 
-    renderNavigation(organizationWithoutAutofix);
+    renderNavigation(OrganizationFixture({features}));
 
     expect(await screen.findByRole('link', {name: 'Feed'})).toBeInTheDocument();
     expect(screen.queryByRole('link', {name: /Inbox/})).not.toBeInTheDocument();
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('renders the Autofix Overview link when the org has seer-night-shift-ui', async () => {
+  it('renders the Autofix Overview link', async () => {
     mockInboxCount({});
-    const organizationWithOverview = OrganizationFixture({
-      features: ['issue-inbox', 'seat-based-seer-enabled', 'seer-night-shift-ui'],
-    });
 
-    renderNavigation(organizationWithOverview);
+    renderNavigation();
 
     const overviewLink = await screen.findByRole('link', {name: /Overview/});
     expect(overviewLink).toHaveAttribute(
       'href',
       '/organizations/org-slug/issues/autofix/'
     );
-  });
-
-  it('does not render the Autofix Overview link without seer-night-shift-ui', async () => {
-    mockInboxCount({});
-
-    renderNavigation();
-
-    expect(await screen.findByRole('link', {name: 'Feed'})).toBeInTheDocument();
-    expect(screen.queryByRole('link', {name: /Overview/})).not.toBeInTheDocument();
   });
 
   describe('LLM context', () => {

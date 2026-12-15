@@ -1,24 +1,17 @@
 import {Fragment} from 'react';
-import * as Sentry from '@sentry/react';
 import {parseAsStringEnum, useQueryState} from 'nuqs';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {t} from 'sentry/locale';
-import type {Project} from 'sentry/types/project';
-import {defined} from 'sentry/utils/defined';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useProjects} from 'sentry/utils/useProjects';
-import {useUser} from 'sentry/utils/useUser';
 import {useGetStarredDashboards} from 'sentry/views/dashboards/hooks/useGetStarredDashboards';
-import {DEFAULT_PREBUILT_SORT} from 'sentry/views/dashboards/manage/settings';
 import {getIsOnlyPrebuilt} from 'sentry/views/dashboards/manage/utils/getIsOnlyPrebuilt';
 import {
   CUSTOM_DASHBOARD_LABEL,
   DashboardFilter,
   PREBUILT_DASHBOARD_LABEL,
 } from 'sentry/views/dashboards/types';
-import type {DashboardListItem} from 'sentry/views/dashboards/types';
 import {isPrimaryNavigationLinkActive} from 'sentry/views/navigation/primary/components';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
@@ -29,16 +22,11 @@ import {DashboardsNavigationItems} from './dashboardsNavigationItems';
 function DashboardsSecondaryNavigationImpl() {
   const organization = useOrganization();
   const baseUrl = `/organizations/${organization.slug}/dashboards`;
-  const {projects} = useProjects();
-  const user = useUser();
 
   const location = useLocation();
   const {data: starredDashboards = []} = useGetStarredDashboards();
   const hasPrebuiltDashboards = organization.features.includes(
     'dashboards-prebuilt-insights-dashboards'
-  );
-  const hasUserLastVisited = organization.features.includes(
-    'dashboards-user-last-visited'
   );
   const [urlFilter] = useQueryState(
     'filter',
@@ -63,14 +51,16 @@ function DashboardsSecondaryNavigationImpl() {
     })),
   });
 
-  return (
-    <Fragment>
-      <SecondaryNavigation.Header>
-        <SecondaryNavigation.HeaderTitle>
-          {t('Dashboards')}
-        </SecondaryNavigation.HeaderTitle>
-      </SecondaryNavigation.Header>
-      <SecondaryNavigation.Body>
+  const header = (
+    <SecondaryNavigation.Header>
+      <SecondaryNavigation.HeaderTitle>{t('Dashboards')}</SecondaryNavigation.HeaderTitle>
+    </SecondaryNavigation.Header>
+  );
+  const tabs = [
+    {
+      id: 'dashboards-all',
+      label: t('Dashboards'),
+      content: (
         <SecondaryNavigation.Section id="dashboards-all">
           <SecondaryNavigation.List>
             <SecondaryNavigation.ListItem>
@@ -86,11 +76,7 @@ function DashboardsSecondaryNavigationImpl() {
             {hasPrebuiltDashboards ? (
               <SecondaryNavigation.ListItem>
                 <SecondaryNavigation.Link
-                  to={
-                    hasUserLastVisited
-                      ? `${baseUrl}/?filter=${DashboardFilter.ONLY_PREBUILT}`
-                      : `${baseUrl}/?filter=${DashboardFilter.ONLY_PREBUILT}&sort=${DEFAULT_PREBUILT_SORT}`
-                  }
+                  to={`${baseUrl}/?filter=${DashboardFilter.ONLY_PREBUILT}`}
                   isActive={isOnDashboardsList && isOnlyPrebuilt}
                   analyticsItemName="dashboards_sentry_built"
                 >
@@ -111,30 +97,28 @@ function DashboardsSecondaryNavigationImpl() {
             ) : null}
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        {starredDashboards.length > 0 ? (
-          <Fragment>
-            <SecondaryNavigation.Separator />
-            <SecondaryNavigation.Section
-              id="dashboards-starred"
-              title={t('Starred Dashboards')}
-            >
-              <ErrorBoundary mini>
-                {organization.features.includes('dashboards-starred') ? (
-                  <DashboardsNavigationItems dashboards={starredDashboards} />
-                ) : (
-                  <StarredDashboardItems
-                    dashboards={starredDashboards}
-                    projects={projects}
-                    organizationSlug={organization.slug}
-                    organizationId={organization.id}
-                    userId={user.id}
-                  />
-                )}
-              </ErrorBoundary>
-            </SecondaryNavigation.Section>
-          </Fragment>
-        ) : null}
-      </SecondaryNavigation.Body>
+      ),
+    },
+    starredDashboards.length > 0 && {
+      id: 'dashboards-starred',
+      label: t('Starred Dashboards'),
+      content: (
+        <SecondaryNavigation.Section
+          id="dashboards-starred"
+          title={t('Starred Dashboards')}
+        >
+          <ErrorBoundary mini>
+            <DashboardsNavigationItems dashboards={starredDashboards} />
+          </ErrorBoundary>
+        </SecondaryNavigation.Section>
+      ),
+    },
+  ];
+
+  return (
+    <Fragment>
+      {header}
+      <SecondaryNavigation.Body tabs={tabs} />
     </Fragment>
   );
 }
@@ -143,56 +127,3 @@ export const DashboardsSecondaryNavigation = registerLLMContext(
   'navigation',
   DashboardsSecondaryNavigationImpl
 );
-
-function StarredDashboardItems({
-  dashboards,
-  projects,
-  organizationSlug,
-  organizationId,
-  userId,
-}: {
-  dashboards: DashboardListItem[];
-  organizationId: string;
-  organizationSlug: string;
-  projects: Project[];
-  userId: string;
-}) {
-  return (
-    <SecondaryNavigation.List>
-      {dashboards.map(dashboard => {
-        const dashboardProjects = new Set((dashboard?.projects ?? []).map(String));
-        if (!defined(dashboard?.projects)) {
-          Sentry.setTag('organization', organizationId);
-          Sentry.setTag('dashboard.id', dashboard.id);
-          Sentry.setTag('user.id', userId);
-          Sentry.captureMessage('dashboard.projects is undefined in starred sidebar', {
-            level: 'warning',
-          });
-        }
-        const dashboardProjectPlatforms = projects
-          .filter(p => dashboardProjects.has(p.id))
-          .map(p => p.platform)
-          .filter(defined);
-
-        return (
-          <SecondaryNavigation.ListItem key={dashboard.id}>
-            <SecondaryNavigation.Link
-              to={`/organizations/${organizationSlug}/dashboard/${dashboard.id}/`}
-              analyticsItemName="dashboard_starred_item"
-              leadingItems={
-                <SecondaryNavigation.ProjectIcon
-                  projectPlatforms={dashboardProjectPlatforms}
-                  allProjects={
-                    dashboard.projects?.length === 1 && dashboard.projects[0] === -1
-                  }
-                />
-              }
-            >
-              {dashboard.title}
-            </SecondaryNavigation.Link>
-          </SecondaryNavigation.ListItem>
-        );
-      })}
-    </SecondaryNavigation.List>
-  );
-}

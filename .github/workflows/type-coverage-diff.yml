@@ -86,37 +86,14 @@ jobs:
           COVERAGE_OUTCOME: ${{ steps.coverage.outcome }}
         run: node .github/workflows/scripts/format-type-coverage-comment.ts
 
-      - name: Find existing comment
+      - name: Sync type coverage comment
         if: steps.merge_base.outputs.skip != 'true'
-        uses: peter-evans/find-comment@a54c31d7fa095754bfef525c0c8e5e5674c4b4b1 # v2.4.0
-        id: fc
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          COMMENT_BODY: ${{ steps.comment.outputs.body }}
         with:
-          issue-number: ${{ github.event.pull_request.number }}
-          comment-author: 'github-actions[bot]'
-          body-includes: '<!-- TYPE_COVERAGE_DIFF -->'
-
-      - name: Create or update comment
-        if: steps.merge_base.outputs.skip != 'true' && steps.comment.outputs.body
-        uses: peter-evans/create-or-update-comment@b95e16d2859ad843a14218d1028da5b2c4cbc4b4
-        with:
-          comment-id: ${{ steps.fc.outputs.comment-id }}
-          issue-number: ${{ github.event.pull_request.number }}
-          body: ${{ steps.comment.outputs.body }}
-          edit-mode: replace
-
-      - name: Update existing comment when clean
-        if: >
-          steps.merge_base.outputs.skip != 'true' &&
-          steps.comment.outputs.body == '' &&
-          steps.fc.outputs.comment-id != '' &&
-          steps.fc.outputs.comment-id != '0'
-        uses: peter-evans/create-or-update-comment@b95e16d2859ad843a14218d1028da5b2c4cbc4b4
-        with:
-          comment-id: ${{ steps.fc.outputs.comment-id }}
-          issue-number: ${{ github.event.pull_request.number }}
-          body: |
-            <!-- TYPE_COVERAGE_DIFF -->
-            ## 📊 Type Coverage Diff
-
-            ✅ no issues found
-          edit-mode: replace
+          script: |
+            const {syncTypeCoverageComment} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/type-coverage-comment.ts`
+            );
+            await syncTypeCoverageComment({github, context, core, body: process.env.COMMENT_BODY});

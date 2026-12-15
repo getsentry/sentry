@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
 from unittest.mock import ANY, MagicMock, call, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from objectstore_client import RequestError
 
@@ -339,7 +339,7 @@ class ProcessChunkTest(TestCase):
             base_snapshot_metrics=base,
             state=PreprodSnapshotComparison.State.PROCESSING,
         )
-        comparison.chunks_total = cast("int", chunks_total)
+        comparison.chunks_total = chunks_total
         if done_indices is not None:
             comparison.chunks_done_indices = done_indices
         comparison.save()
@@ -593,7 +593,7 @@ class FinalizeSnapshotComparisonTest(TestCase):
         comparison = self.create_preprod_snapshot_comparison(
             head_snapshot_metrics=head, base_snapshot_metrics=base, state=state
         )
-        comparison.chunks_total = cast("int", chunks_total)
+        comparison.chunks_total = chunks_total
         if done_indices is not None:
             comparison.chunks_done_indices = done_indices
         comparison.save()
@@ -930,7 +930,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         return head_artifact, base_artifact
 
     def test_orchestrator_dispatches_and_sets_total(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.tasks import compare_snapshots
@@ -976,7 +976,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert dispatch.call_count == 1
 
     def test_orchestrator_records_sibling_in_plan(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import (
             ComparisonImageResult,
@@ -1066,7 +1066,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert called_session is session
 
     def test_orchestrator_finalizes_when_no_diff_chunks(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.tasks import compare_snapshots
@@ -1113,7 +1113,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert finalize.called
 
     def test_orchestrator_resumes_stuck_processing_row(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.models import (
@@ -1130,7 +1130,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
             base_snapshot_metrics=base_metrics,
             state=PreprodSnapshotComparison.State.PROCESSING,
         )
-        assert cast("object", comparison.chunks_total) is None
+        assert comparison.chunks_total is None
 
         head_manifest = SnapshotManifest(
             images={"changed.png": ImageMetadata(content_hash="h1", width=100, height=100)},
@@ -1169,7 +1169,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert dispatch.call_count == 1
 
     def test_orchestrator_finalizes_when_chunks_already_done(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.models import (
@@ -1226,7 +1226,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert finalize.called
 
     def test_resume_of_failed_row_preserves_completed_chunks(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.models import (
@@ -1483,7 +1483,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         return a_pr2, a_pr1, a_main
 
     def test_compare_against_selective_base_reconstructs_and_processes(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.tasks import compare_snapshots
@@ -1532,7 +1532,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert comparison.chunks_total == 1
 
     def test_reconstruction_gated_on_manifest_not_db_flag(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.models import PreprodSnapshotMetrics
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
@@ -1589,7 +1589,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert comparison.chunks_total == 1
 
     def _complete_chain_manifests(self) -> dict[str, bytes]:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
 
@@ -1669,7 +1669,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert len(start_calls) == 1
 
     def test_incomplete_chain_within_window_defers_to_pending(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.tasks import compare_snapshots
@@ -1717,7 +1717,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
     def test_old_head_with_fresh_comparison_within_window_defers(self) -> None:
         from datetime import timedelta
 
-        import orjson
+        import meteorjson as orjson
         from django.utils import timezone
 
         from sentry.preprod.models import PreprodArtifact
@@ -1770,7 +1770,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
     def test_incomplete_chain_past_window_fails(self) -> None:
         from datetime import timedelta
 
-        import orjson
+        import meteorjson as orjson
         from django.utils import timezone
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
@@ -1828,7 +1828,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert len(failure_calls) == 1  # failure posted
 
     def test_corrupt_ancestor_fails_immediately_not_deferred(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.tasks import compare_snapshots

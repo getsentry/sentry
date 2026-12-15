@@ -15,6 +15,8 @@ from sentry.notifications.notification_action.group_type_notification_registry i
 from sentry.notifications.notification_action.issue_alert_registry import (
     PagerDutyIssueAlertHandler,
 )
+from sentry.notifications.platform.types import NotificationProviderKey
+from sentry.notifications.types import TEST_NOTIFICATION_ID
 from sentry.shared_integrations.exceptions import IntegrationFormError
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
@@ -391,12 +393,10 @@ class TestFireActionsEndpointTest(APITestCase, BaseWorkflowTest):
             }
         }
 
-    @mock.patch(
-        "sentry.notifications.notification_action.types.BaseIssueAlertHandler.send_test_notification"
-    )
+    @mock.patch("sentry.notifications.notification_action.platform_dispatch.send_issue_alert")
     @mock.patch("sentry.integrations.slack.actions.form.get_channel_id")
     def test_updates_action_with_validated_data(
-        self, mock_get_channel_id: mock.MagicMock, mock_send_test_notification: mock.MagicMock
+        self, mock_get_channel_id: mock.MagicMock, mock_send_issue_alert: mock.MagicMock
     ) -> None:
         self.integration, self.org_integration = self.create_provider_integration_for(
             provider="slack",
@@ -420,4 +420,8 @@ class TestFireActionsEndpointTest(APITestCase, BaseWorkflowTest):
         )
 
         self.get_success_response(self.organization.slug, actions=action_data)
-        assert mock_send_test_notification.call_count == 1
+        assert mock_send_issue_alert.call_count == 1
+        invocation, provider = mock_send_issue_alert.call_args.args
+        assert invocation.action.id == TEST_NOTIFICATION_ID
+        assert invocation.action.config["target_identifier"] == "C1234567890"
+        assert provider == NotificationProviderKey.SLACK

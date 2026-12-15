@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Generator
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 import zstandard
 

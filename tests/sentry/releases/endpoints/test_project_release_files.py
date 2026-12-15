@@ -335,6 +335,27 @@ class ReleaseFileCreateTest(APITestCase):
 
         assert response.status_code == 400, response.content
 
+    def test_file_not_a_file(self) -> None:
+        project = self.create_project(name="foo")
+
+        release = Release.objects.create(organization_id=project.organization_id, version="1")
+        release.add_project(project)
+
+        url = reverse(
+            "sentry-api-0-project-release-files",
+            kwargs={
+                "organization_id_or_slug": project.organization.slug,
+                "project_id_or_slug": project.slug,
+                "version": release.version,
+            },
+        )
+
+        self.login_as(user=self.user)
+
+        response = self.client.post(url, {"file": "not-an-uploaded-file"}, format="multipart")
+
+        assert response.status_code == 400, response.content
+
     def test_missing_name(self) -> None:
         project = self.create_project(name="foo")
 

@@ -62,7 +62,7 @@ export function RangeSlider({
   );
 
   useEffect(() => {
-    // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state, react/exhaustive-effect-dependencies
     updateSliderValue();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);

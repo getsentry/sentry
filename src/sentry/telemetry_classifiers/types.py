@@ -5,6 +5,8 @@ from typing import Any
 
 from django.db import models
 
+from sentry.telemetry_classifiers.processors import Processor
+
 
 class Dataset(models.TextChoices):
     CONVERSATION = "conversation", "Conversation"
@@ -36,6 +38,8 @@ class PrebuiltClassifier:
     description: str
     # Suggested result attribute name, without RESULT_ATTRIBUTE_PREFIX. Customers can change it.
     result_attribute: str
+    # Turns loaded spans into what the model sees. See processors.py.
+    processor: Processor
     # Only set for binary classifiers.
     binary_threshold: float | None = None
 
@@ -48,6 +52,8 @@ class ResolvedDefinition:
     key: str
     dataset: Dataset
     output_type: TelemetryClassifierOutputType
+    binary_threshold: float | None
+    processor: Processor
 
 
 # A JSON-serializable telemetry item to classify. Datasets decide what it contains.
@@ -67,7 +73,7 @@ class PreparedInput:
 class TelemetryInput:
     """One entity's telemetry, loaded for classification."""
 
-    # Oldest first.
+    # Oldest first. A processor turns them into the model's input.
     events: list[Event]
     # Loading hit its limits, so some telemetry is missing or shortened.
     truncated: bool

@@ -5,7 +5,7 @@ from rest_framework.response import Response
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
+from sentry.api.base import DEFAULT_DURATION_BUDGET, READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
 from sentry.api.utils import to_valid_int_id
 from sentry.auth.principal import require_user
@@ -14,13 +14,11 @@ from sentry.models.groupsearchviewlastvisited import GroupSearchViewLastVisited
 from sentry.models.organization import Organization
 
 
-class MemberPermission(OrganizationPermission):
-    scope_map = {
-        "POST": ["member:read", "user_preference:write"],
-    }
-
-    # user_preference:write replaces member:read in orgs with granular scopes.
-    rejects_deprecated_scopes = True
+class GroupSearchViewVisitPermission(OrganizationPermission):
+    # Anyone who can read an issue view can record a visit to it. A visit only updates
+    # metadata (the requesting user's last visited time), not the view itself. Only the UI
+    # records visits, so the endpoint accepts saved_query:read alone; every role grants it.
+    scope_map = {"POST": ["saved_query:read"]}
 
 
 @cell_silo_endpoint
@@ -30,7 +28,8 @@ class OrganizationGroupSearchViewVisitEndpoint(OrganizationEndpoint):
     }
     owner = ApiOwner.ISSUES
     max_acceptable_duration = DEFAULT_DURATION_BUDGET
-    permission_classes = (MemberPermission,)
+    permission_classes = (GroupSearchViewVisitPermission,)
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     def post(self, request: Request, organization: Organization, view_id: str) -> Response:
         """

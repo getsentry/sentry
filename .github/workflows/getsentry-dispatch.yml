@@ -11,11 +11,7 @@ on:
     types: [labeled, opened, reopened, synchronize]
 
 # disable all other special privileges
-permissions:
-  # needed for `actions/checkout` to clone the code
-  contents: read
-  # needed to remove the pull-request label
-  pull-requests: write
+permissions: {}
 
 jobs:
   dispatch:
@@ -26,6 +22,11 @@ jobs:
       group: getsentry-dispatch-${{ github.event.number }}
       cancel-in-progress: true
     runs-on: ubuntu-24.04
+    permissions:
+      # needed for `actions/checkout` to clone the code
+      contents: read
+      # needed to remove the pull-request label
+      pull-requests: write
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
@@ -59,9 +60,8 @@ jobs:
         id: changed-files
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api repos/${{ github.repository }}/pulls/${{ github.event.number }}/files \
-            --paginate | python3 .github/workflows/scripts/parse-pr-files.py >> "$GITHUB_OUTPUT"
+          PR_NUMBER: ${{ github.event.number }}
+        run: python3 .github/workflows/scripts/list-pr-files.py
 
       - name: getsentry token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0

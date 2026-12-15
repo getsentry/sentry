@@ -7,6 +7,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
+from sentry_sdk import traces
 from snuba_sdk import Column, Condition, Limit, Op, Query, Storage
 from snuba_sdk import Request as SnqlRequest
 
@@ -238,7 +239,10 @@ class OrganizationProfilingChunksEndpoint(OrganizationProfilingBaseEndpoint):
             return Response(status=404)
 
         # We disable the date quantizing here because we need the timestamps to be precise.
-        snuba_params = self.get_snuba_params(request, organization, quantize_date_params=False)
+        try:
+            snuba_params = self.get_snuba_params(request, organization, quantize_date_params=False)
+        except NoProjects:
+            return Response(status=404)
 
         project_ids = snuba_params.project_ids
         if project_ids is None or len(project_ids) != 1:
@@ -250,6 +254,10 @@ class OrganizationProfilingChunksEndpoint(OrganizationProfilingBaseEndpoint):
         profiler_id = serializer.validated_data["profiler_id"].hex
 
         chunk_ids = get_chunk_ids(snuba_params, profiler_id, project_ids[0])
+
+        span = traces.get_current_span()
+        if span:
+            span.set_attribute("profiling.chunks.count", len(chunk_ids))
 
         # Vroom fails with "no chunks found to merge" when given no chunk IDs, which the UI
         # shows as "Failed to fetch profiles". Log it so we can track how often a span
@@ -340,7 +348,10 @@ class OrganizationProfilingChunkAttachmentsEndpoint(OrganizationProfilingBaseEnd
 
         # We disable date quantizing here because we need the timestamps to be
         # precise enough to resolve the exact chunks in view.
-        snuba_params = self.get_snuba_params(request, organization, quantize_date_params=False)
+        try:
+            snuba_params = self.get_snuba_params(request, organization, quantize_date_params=False)
+        except NoProjects:
+            return Response(status=404)
 
         project_ids = snuba_params.project_ids
         if project_ids is None or len(project_ids) != 1:
@@ -381,7 +392,10 @@ class OrganizationProfilingHasChunksEndpoint(OrganizationProfilingBaseEndpoint):
         if not features.has("organizations:profiling", organization, actor=request.user):
             return Response(status=404)
 
-        snuba_params = self.get_snuba_params(request, organization)
+        try:
+            snuba_params = self.get_snuba_params(request, organization)
+        except NoProjects:
+            return Response(status=404)
 
         with handle_query_errors():
             # We just need to query to see if any chunks exists in that time range.

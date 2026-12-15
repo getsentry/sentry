@@ -10,6 +10,7 @@ from requests import Response
 from requests.adapters import RetryError
 from requests.exceptions import RequestException
 
+from sentry.silo.util import PROXY_ERROR_HEADER, PROXY_PROVIDER_STATUS_HEADER, ProxyErrorType
 from sentry.utils import json
 
 __all__ = (
@@ -82,6 +83,26 @@ class ApiError(Exception):
 
     @classmethod
     def from_response(cls, response: Response, url: str | None = None) -> ApiError:
+        # The integration proxy couldn't get an answer from the provider. Name the provider,
+        # not the proxy, which is the host this response came from.
+        proxy_error = response.headers.get(PROXY_ERROR_HEADER)
+        host = urlparse(url or "").netloc
+        if proxy_error == ProxyErrorType.HOST_UNREACHABLE:
+            return ProxiedApiHostError(
+                f"Unable to reach host: {host} (via integration proxy)", url=url
+            )
+        elif proxy_error == ProxyErrorType.HOST_TIMEOUT:
+            return ProxiedApiTimeoutError(
+                f"Timed out attempting to reach host: {host} (via integration proxy)", url=url
+            )
+        elif proxy_error == ProxyErrorType.AUTHORIZATION_FAILED:
+            provider_status = response.headers.get(PROXY_PROVIDER_STATUS_HEADER, "")
+            return ProxiedApiAuthorizationError(
+                f"Unable to authorize the request to host: {host} (via integration proxy)",
+                url=url,
+                provider_status=int(provider_status) if provider_status.isdigit() else None,
+            )
+
         if response.status_code == 401:
             return ApiUnauthorized(response.text, url=url)
         elif response.status_code == 429:
@@ -117,6 +138,10 @@ class ApiHostError(ApiError):
         return cls(f"Unable to reach host: {host}", url=request.url)
 
 
+class ProxiedApiHostError(ApiHostError):
+    """The integration proxy couldn't reach the provider."""
+
+
 class UnknownHostError(ApiError):
     code = 500
 
@@ -144,6 +169,25 @@ class ApiTimeoutError(ApiError):
     def from_request(cls, request: _RequestHasUrl) -> ApiTimeoutError:
         host = urlparse(request.url).netloc
         return cls(f"Timed out attempting to reach host: {host}", url=request.url)
+
+
+class ProxiedApiTimeoutError(ApiTimeoutError):
+    """The integration proxy reached the provider, but the provider didn't answer in time."""
+
+
+class ProxiedApiAuthorizationError(ApiError):
+    """
+    The integration proxy couldn't get credentials from the provider to authorize the request,
+    e.g. the provider refused to mint an installation token.
+    """
+
+    code = 502
+
+    def __init__(
+        self, text: str, url: str | None = None, provider_status: int | None = None
+    ) -> None:
+        super().__init__(text, url=url)
+        self.provider_status = provider_status
 
 
 class ApiUnauthorized(ApiError):

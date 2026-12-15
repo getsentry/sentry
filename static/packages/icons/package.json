@@ -1,6 +1,6 @@
 {
   "name": "@sentry/icons",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/getsentry/sentry.git",
@@ -153,6 +153,7 @@
     "./sliders": "./src/iconSliders.tsx",
     "./sort": "./src/iconSort.tsx",
     "./span": "./src/iconSpan.tsx",
+    "./square": "./src/iconSquare.tsx",
     "./stack": "./src/iconStack.tsx",
     "./star": "./src/iconStar.tsx",
     "./stats": "./src/iconStats.tsx",
@@ -750,6 +751,10 @@
         "types": "./dist/iconSpan.d.ts",
         "import": "./dist/iconSpan.js"
       },
+      "./square": {
+        "types": "./dist/iconSquare.d.ts",
+        "import": "./dist/iconSquare.js"
+      },
       "./stack": {
         "types": "./dist/iconStack.d.ts",
         "import": "./dist/iconStack.js"
@@ -868,17 +873,17 @@
   },
   "dependencies": {
     "@emotion/styled": "^11.14.0",
-    "framer-motion": "12.38.0"
+    "motion": "12.38.0"
   },
   "devDependencies": {
     "@jest/environment": "30.5.1",
     "@jest/environment-jsdom-abstract": "30.5.1",
     "@rsbuild/plugin-react": "2.1.1",
-    "@rslib/core": "1.0.6",
+    "@rslib/core": "1.0.7",
     "@swc/core": "1.16.22",
     "@swc/jest": "0.2.39",
     "@testing-library/dom": "10.4.1",
-    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.2",
     "@types/jest": "30.0.0",
     "@types/node": "26.6.4",
@@ -887,7 +892,7 @@
     "expect-type": "1.4.0",
     "jest": "30.5.1",
     "jsdom": "30.1.1",
-    "oxlint": "1.94.0",
+    "oxlint": "1.96.0",
     "react-dom": "19.3.0",
     "stylelint": "16.26.1",
     "typescript": "npm:@typescript/typescript6@6.0.2"

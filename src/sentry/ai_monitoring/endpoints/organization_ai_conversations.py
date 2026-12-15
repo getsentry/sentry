@@ -373,9 +373,15 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         ai_client_filter = "gen_ai.operation.type:ai_client"
         # Some SDKs put messages on the agent span instead of its generation spans.
         agent_filter = "gen_ai.operation.type:agent"
+        conversation_filter = build_escaped_term_filter("gen_ai.conversation.id", conversation_ids)
+        # The first_if/last_if/min_if/max_if columns order by `timestamp`, which has
+        # whole-second precision but is in the table's sort key, so it is cheap to read.
+        # Ordering by `precise.start_ts` would read the attributes map instead. Agent calls
+        # are usually more than a second apart. Spans in the same second tie, and come back
+        # in any order.
         results = Spans.run_table_query(
             params=snuba_params,
-            query_string=build_escaped_term_filter("gen_ai.conversation.id", conversation_ids),
+            query_string=f"{conversation_filter} {operation_filter}",
             selected_columns=[
                 "gen_ai.conversation.id",
                 *CONVERSATION_AGGREGATE_COLUMNS,

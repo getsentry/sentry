@@ -57,36 +57,42 @@ describe('SeerOutOfCreditsCta', () => {
 
     expect(
       await screen.findByText(
-        'Your organization does not have enough credits left for you to message Seer. Adjust your spend and turn on auto-reload.'
+        'Your organization does not have enough credit left for you to message Seer. Adjust your spend and turn on auto-reload.'
       )
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Turn on auto-reload'}));
     expect(
-      await screen.findByRole('heading', {name: 'Auto-reload credits'})
+      await screen.findByRole('heading', {name: 'Auto-reload credit'})
     ).toBeInTheDocument();
-    expect(screen.getByRole('radiogroup', {name: 'Credit amount'})).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', {name: 'Auto-reload enabled'})).not.toBeChecked();
     expect(screen.queryByRole('button', {name: 'Contact Admin'})).not.toBeInTheDocument();
   });
 
-  it('tells billing members with auto-reload on that the org hit its daily usage limit', async () => {
+  it('does not blame the daily usage limit when billing members run out with auto-reload on', async () => {
     const organization = OrganizationFixture({access: ['org:read', 'org:billing']});
     act(() =>
       SubscriptionStore.set(organization.slug, SubscriptionFixture({organization}))
     );
+    // A daily usage limit is set, but auto-reload doesn't stop at it, so only
+    // `daily_cap_exceeded` says the org hit it.
     mockAutoTopUp(organization, true);
 
-    render(<SeerOutOfCreditsCta reason="agent-chat" denialReason={null} />, {
-      organization,
-    });
+    render(
+      <SeerOutOfCreditsCta reason="agent-chat" denialReason="not_enough_credits" />,
+      {organization}
+    );
 
     // Nothing shows until the setting loads, so the "off" copy never flashes.
     expect(screen.queryByTestId('seer-out-of-credits')).not.toBeInTheDocument();
-    // Auto-reload tops the org up until the daily usage limit stops it.
+    // Auto-reload is already on, so the copy doesn't ask to turn it on either.
     expect(
       await screen.findByText(
-        'Your organization hit its daily usage limit, so you cannot continue messaging Seer.'
+        'Your organization does not have enough credit left for you to message Seer.'
       )
     ).toBeInTheDocument();
+    expect(screen.getByTestId('seer-out-of-credits')).not.toHaveTextContent(
+      'This will reset at'
+    );
     expect(
       screen.getByRole('button', {name: 'Configure auto-reload'})
     ).toBeInTheDocument();
@@ -117,7 +123,7 @@ describe('SeerOutOfCreditsCta', () => {
       'This will reset at 12:00 AM UTC.'
     );
     expect(
-      screen.getByRole('button', {name: 'Configure auto-reload'})
+      screen.getByRole('button', {name: 'Configure daily usage limit'})
     ).toBeInTheDocument();
   });
 
@@ -222,11 +228,11 @@ describe('SeerOutOfCreditsCta', () => {
   it.each([
     [
       'autofix-start',
-      'You do not have enough credits to start an Autofix run. Set up auto-reload to keep your flow uninterrupted.',
+      'You do not have enough credit to start an Autofix run. Set up auto-reload to keep your flow uninterrupted.',
     ],
     [
       'autofix-continue',
-      'Your organization does not have enough credits to continue your Autofix run. Set up auto-reload to keep your flow uninterrupted.',
+      'Your organization does not have enough credit to continue your Autofix run. Set up auto-reload to keep your flow uninterrupted.',
     ],
   ] as const)('uses the %s copy', async (reason, copy) => {
     const organization = OrganizationFixture({access: ['org:read', 'org:billing']});
@@ -275,7 +281,7 @@ describe('SeerOutOfCreditsCta', () => {
 
     expect(
       await screen.findByText(
-        'Your organization does not have enough credits left for you to message Seer.'
+        'Your organization does not have enough credit left for you to message Seer.'
       )
     ).toBeInTheDocument();
     expect(
@@ -299,11 +305,11 @@ describe('SeerOutOfCreditsCta', () => {
   it.each([
     [
       'autofix-start',
-      'Your organization does not have enough credits to start an Autofix run. Ask your admin to increase your daily usage limit or set up auto-reload.',
+      'Your organization does not have enough credit to start an Autofix run. Ask your admin to increase your daily usage limit or set up auto-reload.',
     ],
     [
       'autofix-continue',
-      'Your organization does not have enough credits to continue your Autofix run. Ask your admin to increase your daily usage limit or set up auto-reload.',
+      'Your organization does not have enough credit to continue your Autofix run. Ask your admin to increase your daily usage limit or set up auto-reload.',
     ],
   ] as const)('uses the member %s copy', async (reason, copy) => {
     const organization = OrganizationFixture({access: ['org:read']});

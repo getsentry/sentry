@@ -38,7 +38,7 @@ export function FeedbackSetupPanel() {
             )}
           />
         }
-        title={t('Set Up User Feedback')}
+        title={t('Set Up Feedback')}
         description={t(
           'Allow your users to create bug reports so they can let you know about these sneaky issues right away. Every report will automatically include related replays, tags, and errors, making fixing the issue dead simple.'
         )}

@@ -1,4 +1,3 @@
-import {useEffect} from 'react';
 import {IconInfo} from '@sentry/icons/info';
 import {IconPause} from '@sentry/icons/pause';
 import {IconSeer} from '@sentry/icons/seer';
@@ -15,32 +14,27 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 
+import {displayPrice, displayPriceWithCents} from 'getsentry/utils/billing';
 import {SubscriptionHeaderCard} from 'getsentry/views/subscriptionPage/headerCards/subscriptionHeaderCard';
 import {openSeerAutoTopUpModal} from 'getsentry/views/subscriptionPage/seerWallet/autoTopUpModal';
 import {
-  SEER_AUTO_RELOAD_MODAL_HASH,
   seerWalletAutoTopUpOptions,
   seerWalletBalanceOptions,
   type SeerWalletAutoTopUp,
   type SeerWalletBalance,
 } from 'getsentry/views/subscriptionPage/seerWallet/seerWalletOptions';
 
+/**
+ * The card shows credits as dollars at one cent per credit. Members without
+ * `org:billing` don't get the credit price, so it can't come from the wallet.
+ */
+function creditsToCents(credits: number) {
+  return credits;
+}
+
 export function SeerWalletCard({organization}: {organization: Organization}) {
   const balanceQuery = useQuery(seerWalletBalanceOptions(organization));
   const autoTopUpQuery = useQuery(seerWalletAutoTopUpOptions(organization));
-
-  useEffect(() => {
-    if (window.location.hash === SEER_AUTO_RELOAD_MODAL_HASH) {
-      openSeerAutoTopUpModal({organization});
-
-      // Clear the hash so a refresh doesn't open the modal again.
-      window.history.replaceState(
-        null,
-        '',
-        window.location.pathname + window.location.search
-      );
-    }
-  }, [organization]);
 
   if (balanceQuery.isError || autoTopUpQuery.isError) {
     return <SeerWalletError />;
@@ -57,7 +51,8 @@ export function SeerWalletCard({organization}: {organization: Organization}) {
   // just the month's included credits, so the card counts against those.
   const hasPurchasedCredits = wallet.purchased.remaining > 0 || autoTopUp.enabled;
 
-  const openModal = () => openSeerAutoTopUpModal({organization});
+  const openModal = () =>
+    openSeerAutoTopUpModal({organization, source: 'subscription_page'});
 
   return (
     <SubscriptionHeaderCard
@@ -68,12 +63,12 @@ export function SeerWalletCard({organization}: {organization: Organization}) {
         </Flex>,
         <Stack key="balance" gap="xs">
           <Text size="xl" density="compressed" bold>
-            {Math.max(wallet.balance, 0).toLocaleString()}
+            {displayPriceWithCents({cents: creditsToCents(wallet.balance)})}
           </Text>
           {hasPurchasedCredits ? (
             <Flex align="center" gap="xs">
               <Text size="sm" variant="muted">
-                {t('credits remaining')}
+                {t('remaining')}
               </Text>
               <Tooltip maxWidth={240} title={<CreditBreakdown wallet={wallet} />}>
                 <Flex align="center" aria-label={t('Credit breakdown')}>
@@ -84,12 +79,12 @@ export function SeerWalletCard({organization}: {organization: Organization}) {
           ) : (
             <Text size="sm" variant="muted">
               {wallet.included.resetsAt
-                ? tct('of [total] credits remaining • Resets [date]', {
-                    total: wallet.included.total.toLocaleString(),
+                ? tct('of [total] remaining • Resets [date]', {
+                    total: displayPrice({cents: creditsToCents(wallet.included.total)}),
                     date: moment(wallet.included.resetsAt).format('MMM D'),
                   })
-                : tct('of [total] credits remaining', {
-                    total: wallet.included.total.toLocaleString(),
+                : tct('of [total] remaining', {
+                    total: displayPrice({cents: creditsToCents(wallet.included.total)}),
                   })}
             </Text>
           )}
@@ -101,7 +96,7 @@ export function SeerWalletCard({organization}: {organization: Organization}) {
           gap="lg"
           width="100%"
           paddingTop="lg"
-          borderTop="secondary"
+          borderTopColor="secondary"
         >
           <Stack gap="2xs">
             <Text size="xs" bold>
@@ -109,11 +104,13 @@ export function SeerWalletCard({organization}: {organization: Organization}) {
             </Text>
             <Text size="xs" variant="muted">
               {autoTopUp.enabled
-                ? tct('Adds [credits] credits when at or below [threshold]', {
-                    credits: autoTopUp.topUpCredits.toLocaleString(),
-                    threshold: autoTopUp.thresholdCredits.toLocaleString(),
+                ? tct('Adds [amount] when at or below [threshold]', {
+                    amount: displayPrice({cents: creditsToCents(autoTopUp.topUpCredits)}),
+                    threshold: displayPrice({
+                      cents: creditsToCents(autoTopUp.thresholdCredits),
+                    }),
                   })
-                : t('Buy more credits when you run low')}
+                : t('Buy more credit when you run low')}
             </Text>
           </Stack>
           {autoTopUp.enabled ? (
@@ -141,7 +138,7 @@ function SeerWalletError() {
       sections={[
         <SeerTitle key="title" />,
         <Text key="error" variant="muted">
-          {t('Unable to load your Seer credits.')}
+          {t('Unable to load your Seer credit.')}
         </Text>,
       ]}
     />
@@ -186,14 +183,14 @@ function CreditBreakdown({wallet}: {wallet: SeerWalletBalance}) {
     <Stack gap="lg">
       <Stack gap="xs">
         <Text size="sm" align="left" bold>
-          {tct('[remaining] included credits remaining', {
-            remaining: Math.max(included.remaining, 0).toLocaleString(),
+          {tct('[remaining] of included credit remaining', {
+            remaining: displayPriceWithCents({cents: creditsToCents(included.remaining)}),
           })}
         </Text>
         {included.resetsAt && (
           <Text size="sm" align="left" variant="muted">
             {tct('Resets to [total] on [date]', {
-              total: included.total.toLocaleString(),
+              total: displayPrice({cents: creditsToCents(included.total)}),
               date: moment(included.resetsAt).format('MMM D'),
             })}
           </Text>
@@ -201,8 +198,10 @@ function CreditBreakdown({wallet}: {wallet: SeerWalletBalance}) {
       </Stack>
       <Stack gap="xs">
         <Text size="sm" align="left" bold>
-          {tct('[remaining] purchased credits remaining', {
-            remaining: Math.max(purchased.remaining, 0).toLocaleString(),
+          {tct('[remaining] of purchased credit remaining', {
+            remaining: displayPriceWithCents({
+              cents: creditsToCents(purchased.remaining),
+            }),
           })}
         </Text>
         {purchased.expiresAt && (

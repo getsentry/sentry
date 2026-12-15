@@ -29,7 +29,6 @@ from sentry.web.frontend import csrf_failure, generic
 from sentry.web.frontend.auth_channel_login import AuthChannelLoginView
 from sentry.web.frontend.auth_close import AuthCloseView
 from sentry.web.frontend.auth_login import AuthPageView
-from sentry.web.frontend.auth_logout import AuthLogoutView
 from sentry.web.frontend.auth_organization_login import AuthOrganizationLoginView
 from sentry.web.frontend.auth_provider_login import AuthProviderLoginView
 from sentry.web.frontend.cli import get_cli, get_cli_download_url
@@ -42,6 +41,7 @@ from sentry.web.frontend.home import HomeView
 from sentry.web.frontend.idp_email_verification import AccountConfirmationView
 from sentry.web.frontend.js_sdk_loader import JavaScriptSdkLoader
 from sentry.web.frontend.mailgun_inbound_webhook import MailgunInboundWebhookView
+from sentry.web.frontend.oauth_authorize import OAuthAuthorizePageView
 from sentry.web.frontend.oauth_device_authorization import OAuthDeviceAuthorizationView
 from sentry.web.frontend.oauth_token import OAuthTokenView
 from sentry.web.frontend.organization_auth_settings import OrganizationAuthSettingsView
@@ -52,7 +52,6 @@ from sentry.web.frontend.project_event import ProjectEventRedirect
 from sentry.web.frontend.react_page import GenericReactPageView, ReactPageView
 from sentry.web.frontend.reactivate_account import ReactivateAccountView
 from sentry.web.frontend.release_webhook import ReleaseWebhookView
-from sentry.web.frontend.setup_wizard import SetupWizardView
 from sentry.web.frontend.shared_group_details import SharedGroupDetailsView
 from sentry.web.frontend.signup_verification_pending import SignupVerificationPendingView
 from sentry.web.frontend.sso_signup_verification import SSOSignupVerificationView
@@ -65,7 +64,7 @@ from social_auth.views import complete
 
 # Only create one instance of the ReactPageView since it's duplicated everywhere
 generic_react_page_view = GenericReactPageView.as_view()
-public_oauth_react_page_view = never_cache(
+public_react_page_view = never_cache(
     require_safe(GenericReactPageView.as_view(auth_required=False))
 )
 react_page_view = ReactPageView.as_view()
@@ -211,7 +210,7 @@ urlpatterns += [
             [
                 re_path(
                     r"^authorize/$",
-                    public_oauth_react_page_view,
+                    never_cache(require_safe(OAuthAuthorizePageView.as_view())),
                     name="sentry-oauth-authorize",
                 ),
                 re_path(
@@ -232,7 +231,7 @@ urlpatterns += [
                 ),
                 re_path(
                     r"^device/$",
-                    public_oauth_react_page_view,
+                    public_react_page_view,
                     name="sentry-oauth-device",
                 ),
             ]
@@ -303,7 +302,7 @@ urlpatterns += [
                 ),  # OAuth Pipeline for SSO redirect URI
                 re_path(
                     r"^logout/$",
-                    AuthLogoutView.as_view(),
+                    public_react_page_view,
                     name="sentry-logout",
                 ),
                 re_path(
@@ -456,7 +455,7 @@ urlpatterns += [
                 # Project Wizard
                 re_path(
                     r"^settings/wizard/(?P<wizard_hash>[^/]+)/$",
-                    SetupWizardView.as_view(),
+                    GenericReactPageView.as_view(auth_required=False),
                     name="sentry-project-wizard-fetch",
                 ),
                 # Compatibility
@@ -737,6 +736,11 @@ urlpatterns += [
                     name="sentry-customer-domain-auth-token-settings",
                 ),
                 re_path(
+                    r"^service-accounts/",
+                    react_page_view,
+                    name="sentry-customer-domain-service-accounts-settings",
+                ),
+                re_path(
                     r"^document-integrations/",
                     react_page_view,
                     name="sentry-customer-domain-document-integrations-settings",
@@ -991,11 +995,6 @@ urlpatterns += [
         r"^releases/",
         react_page_view,
         name="releases",
-    ),
-    re_path(
-        r"^release-thresholds/",
-        react_page_view,
-        name="release-thresholds",
     ),
     # User Feedback
     re_path(

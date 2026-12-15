@@ -224,6 +224,7 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
         ...prev,
         fetching: false,
         initiallyLoaded: !store.loading,
+        // oxlint-disable-next-line react/invariant
         fetchError: err as RequestError,
       }));
     }

@@ -59,6 +59,8 @@ const steps = [
   "generate-error-results",
   // Error codes and their `extra` keys, from the spec's SentryApiErrorBody component.
   "generate-error-codes",
+  // Every token scope, from the spec's SentryApiScope component.
+  "generate-scopes",
   "generate-query-enum-types",
   // A type-only map from path and method to each operation's types.
   "generate-api-routes",
@@ -94,6 +96,8 @@ appendFileSync(
     "export type { AuthChallengeDecision, AuthChallengeHandler, SentryAuthChallenge } from './auth-challenges.ts';",
     "export { parseSentryLinkHeader, parseSentryLinks, readSentryResponseHeaders, unwrapResult, unwrapPaginatedResult, fetchPage, paginateAll, paginateUpTo, consumePage } from './sentry-pagination.ts';",
     "export type { SentryLink, SentryResponseHeaders, UnwrappedResult, PaginatedResponse, PaginatedCollection, PaginateAllOptions, PaginateUpToOptions, PageFetcher, BudgetedPageFetcher, CollectionPage, CollectionPageFetcher, PagePosition, PaginationContinuation } from './sentry-pagination.ts';",
+    "export { SENTRY_SCOPES } from './scopes.gen.ts';",
+    "export type { SentryScope } from './scopes.gen.ts';",
     "export * from './error-results.gen.ts';",
     "export type * from './query-enums.gen.ts';",
     "export type { ApiRoutes } from './api-routes.gen.ts';",
@@ -140,7 +144,7 @@ await Promise.all([
   bundle("zod", { external: ["zod"] }),
   bundle("browser"),
   // Keep the package entries external so consumers share the root error classes.
-  bundle("api-client/index", { external: ["@sentry/api", "http-cache-semantics", "p-limit"] }),
+  bundle("api-client/index", { external: ["@sentry/api", "p-limit"] }),
   bundle("api-client/endpoints/index", { external: ["@sentry/api", "@sentry/api/client"] }),
   bundle("operations"),
   bundle("docs"),

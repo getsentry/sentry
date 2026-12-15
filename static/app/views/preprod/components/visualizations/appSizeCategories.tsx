@@ -1,5 +1,6 @@
-import {useTheme} from '@emotion/react';
 import type {PieSeriesOption} from 'echarts';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart, type TooltipOption} from 'sentry/components/charts/baseChart';
 import {formatBytesBase10} from 'sentry/utils/bytes/formatBytesBase10';
@@ -12,7 +13,7 @@ interface AppSizeCategoriesProps {
 }
 
 export function AppSizeCategories(props: AppSizeCategoriesProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const {treemapData} = props;
   const appSizeCategoryInfo = getAppSizeCategoryInfo(theme);
 

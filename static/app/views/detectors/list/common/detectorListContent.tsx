@@ -8,9 +8,9 @@ import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {getPaginationProps, useGetPaginationCaption} from 'sentry/utils/pagination';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {VisuallyCompleteWithData} from 'sentry/utils/performanceForSentry';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useProjects} from 'sentry/utils/useProjects';
 import {DetectorListTable} from 'sentry/views/detectors/components/detectorListTable';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {
   LLM_CONTEXT_MAX_ROWS,
   useLLMContext,

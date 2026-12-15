@@ -558,6 +558,13 @@ export const platforms: PlatformIntegration[] = [
     link: 'https://docs.sentry.io/platforms/php/',
   },
   {
+    id: 'php-bref',
+    name: 'Bref',
+    type: 'framework',
+    language: 'php',
+    link: 'https://docs.sentry.io/platforms/php/guides/bref/',
+  },
+  {
     id: 'php-laravel',
     name: 'Laravel',
     type: 'framework',
@@ -789,6 +796,13 @@ export const platforms: PlatformIntegration[] = [
     type: 'language',
     language: 'rust',
     link: 'https://docs.sentry.io/platforms/rust/',
+  },
+  {
+    id: 'rust-laravel',
+    name: 'Laravel Rust',
+    type: 'framework',
+    language: 'rust',
+    link: 'https://docs.sentry.io/platforms/rust/guides/laravel-rust/',
   },
   {
     id: 'unity',

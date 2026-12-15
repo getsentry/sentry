@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from rest_framework.response import Response
 
 from sentry.testutils.cases import APITestCase

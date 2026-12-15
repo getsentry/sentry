@@ -47,9 +47,13 @@ class CompatibleSpan(SpanEvent, total=True):
 
 
 def attribute_value(span: Mapping[str, Any], key: str, *, default: Any | None = None) -> Any:
-    attributes = span.get("attributes") or {}
-    attr = get_attribute(attributes, key) or {}
+    attr: Any = get_attribute_from_span(span, key) or {}
     return attr.get("value", default)
+
+
+def get_attribute_from_span(span: Mapping[str, Any], attribute_name: str) -> Attribute | None:
+    attributes = span.get("attributes") or {}
+    return get_attribute(attributes, attribute_name)
 
 
 def is_gen_ai_span(span: SpanEvent) -> bool:

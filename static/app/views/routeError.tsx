@@ -48,6 +48,7 @@ export function RouteError({error}: RouteErrorProps) {
       //
       // See https://github.com/getsentry/sentry/issues/16314 for more details.
       try {
+        // oxlint-disable-next-line react/immutability
         error.message = `${error.message}: ${route}`;
       } catch (e) {
         Sentry.withScope(scope => {
@@ -71,7 +72,7 @@ export function RouteError({error}: RouteErrorProps) {
     return function cleanup() {
       window.clearTimeout(reportDialogTimeout);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [error]);
 
   // Remove the report dialog on unmount
@@ -146,6 +147,6 @@ export function RouteError({error}: RouteErrorProps) {
 
 const Heading = styled('h1')`
   font-size: ${p => p.theme.font.size.lg};
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   margin-bottom: ${p => p.theme.space.md};
 `;

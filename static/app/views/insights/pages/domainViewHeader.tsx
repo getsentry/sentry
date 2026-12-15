@@ -1,5 +1,4 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 import {IconBusiness} from '@sentry/icons/business';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
@@ -7,7 +6,7 @@ import type {
   BreadcrumbListProps,
   BreadcrumbTitleItem,
 } from '@sentry/scraps/breadcrumbList';
-import {Container} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {
   LinkTabs,
   Tabs,
@@ -148,11 +147,20 @@ export function DomainViewHeader<T extends string = string>({
         <Container column="1 / -1">
           {tabsRootProps =>
             hideDefaultTabs && tabs ? (
-              <Tabs value={tabs.value} onChange={tabs.onTabChange} {...tabsRootProps}>
+              <Tabs
+                aria-label={domainTitle}
+                value={tabs.value}
+                onChange={tabs.onTabChange}
+                {...tabsRootProps}
+              >
                 {({TabList}) => tabs.renderTabList(TabList)}
               </Tabs>
             ) : (
-              <LinkTabs value={selectedModule ?? OVERVIEW_PAGE_TITLE} {...tabsRootProps}>
+              <LinkTabs
+                aria-label={domainTitle}
+                value={selectedModule ?? OVERVIEW_PAGE_TITLE}
+                {...tabsRootProps}
+              >
                 {({TabList}) =>
                   !hideDefaultTabs && (
                     <TabList>
@@ -185,21 +193,14 @@ function TabLabel({moduleName}: TabLabelProps) {
 
   if (hasTrailingBadge) {
     return (
-      <TabContainer>
+      <Flex display="inline-flex" align="center" gap="md">
         {moduleTitles[moduleName]}
         {isModuleConsideredNew(moduleName) && <FeatureBadge type="new" />}
         {isModuleInBeta(moduleName) && <FeatureBadge type="beta" />}
         {showBusinessIcon && <IconBusiness />}
-      </TabContainer>
+      </Flex>
     );
   }
 
   return moduleTitles[moduleName];
 }
-
-const TabContainer = styled('div')`
-  display: inline-flex;
-  align-items: center;
-  text-align: left;
-  gap: ${p => p.theme.space.md};
-`;

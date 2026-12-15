@@ -5,7 +5,7 @@ import {DateTime} from '@sentry/scraps/dateTime';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import {Heading} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import * as Layout from 'sentry/components/layouts/thirds';
@@ -59,25 +59,13 @@ function OverflowValue({value}: {value: string}) {
   );
 }
 
-function useClassifierTypeLabel(classifier: TelemetryClassifier) {
-  const prebuiltKey = classifier.prebuiltClassifierKey;
-  const {data: prebuiltClassifiers, isPending} = usePrebuiltClassifiers(
-    classifier.dataset,
-    {enabled: prebuiltKey !== null}
-  );
-
-  if (prebuiltKey === null) {
-    return {isPending: false, label: t('Custom')};
-  }
-  const prebuilt = prebuiltClassifiers?.find(({key}) => key === prebuiltKey);
-  return {isPending, label: prebuilt?.name ?? prebuiltKey};
-}
-
 function ClassifierDetails({
   classifier,
   typeLabel,
+  description,
 }: {
   classifier: TelemetryClassifier;
+  description: string | undefined;
   typeLabel: string;
 }) {
   const project = useProjectFromId({project_id: classifier.projectId});
@@ -88,6 +76,17 @@ function ClassifierDetails({
       <Heading as="h3" size="md">
         {t('Details')}
       </Heading>
+      {description && (
+        <Text
+          variant="muted"
+          density="comfortable"
+          wrap="pre-wrap"
+          wordBreak="break-word"
+          trim={false}
+        >
+          {description}
+        </Text>
+      )}
       <DescriptionList striped columns="min-content auto">
         <DescriptionList.Term>{t('Type')}</DescriptionList.Term>
         <DescriptionList.Details>
@@ -134,14 +133,10 @@ function ClassifierDetails({
             align="right"
           />
         </DescriptionList.Details>
-        {classifier.outputType && (
-          <Fragment>
-            <DescriptionList.Term>{t('Output type')}</DescriptionList.Term>
-            <DescriptionList.Details>
-              {getOutputTypeLabel(classifier.outputType)}
-            </DescriptionList.Details>
-          </Fragment>
-        )}
+        <DescriptionList.Term>{t('Output type')}</DescriptionList.Term>
+        <DescriptionList.Details>
+          {getOutputTypeLabel(classifier.outputType)}
+        </DescriptionList.Details>
         {classifier.createdBy && (
           <Fragment>
             <DescriptionList.Term>{t('Created by')}</DescriptionList.Term>
@@ -180,15 +175,26 @@ function ClassifierSidebarSkeleton() {
 }
 
 function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
-  const type = useClassifierTypeLabel(classifier);
+  const prebuiltKey = classifier.prebuiltClassifierKey;
+  const {data: prebuiltClassifiers, isPending} = usePrebuiltClassifiers(
+    classifier.dataset,
+    {enabled: prebuiltKey !== null}
+  );
+  const prebuilt = prebuiltClassifiers?.find(({key}) => key === prebuiltKey);
+  const description =
+    prebuilt?.description?.trim() || classifier.naturalLanguagePrompt?.trim();
 
-  if (type.isPending) {
+  if (prebuiltKey !== null && isPending) {
     return <ClassifierSidebarSkeleton />;
   }
 
   return (
     <Stack gap="2xl">
-      <ClassifierDetails classifier={classifier} typeLabel={type.label} />
+      <ClassifierDetails
+        classifier={classifier}
+        typeLabel={prebuilt?.name ?? prebuiltKey ?? t('Custom')}
+        description={description}
+      />
       <ClassifierFilters classifier={classifier} />
     </Stack>
   );

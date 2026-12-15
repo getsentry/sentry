@@ -85,7 +85,7 @@ export const Flex = styled(Container, {
     )};
 
   ${p =>
-    rc('align-items', p.align, p.theme, (value, _breakpoint, _theme) => {
+    rc('align-items', p.align, p.theme, value => {
       switch (value) {
         case 'start':
           return 'flex-start';

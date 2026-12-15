@@ -57,6 +57,8 @@ const ESM_NODE_MODULES = [
   'marked',
   '@sentry\\+sqlish',
   '@tanstack\\+(?:react-)?hotkeys@',
+  // Lets svgTransform turn platformicons' SVGs into data URLs.
+  'platformicons@',
 ];
 
 const config: Config.InitialOptions = {
@@ -92,6 +94,7 @@ const config: Config.InitialOptions = {
     },
   },
 
+  globalSetup: '<rootDir>/tests/js/sentry-test/snapshots/buildAppStylesheet.ts',
   setupFiles: ['<rootDir>/tests/js/sentry-test/snapshots/snapshot-setup.ts'],
   setupFilesAfterEnv: ['<rootDir>/tests/js/sentry-test/snapshots/snapshot-framework.ts'],
 
@@ -107,6 +110,9 @@ const config: Config.InitialOptions = {
       '<rootDir>/static/app/components/core/$1',
     ],
     '^sentry-locale/(.*)': '<rootDir>/src/sentry/locale/$1',
+    '^sentry-images/(.*\\.svg)$': '<rootDir>/static/images/$1',
+    // platformicons requires its icons by relative path and renders them in <img>.
+    '^\\.\\./(svg(?:_80x80)?/.+\\.svg)$': '<rootDir>/node_modules/platformicons/$1',
     '\\.(svg)$': '<rootDir>/tests/js/sentry-test/mocks/svgMock.js',
     '^echarts/(.*)': '<rootDir>/tests/js/sentry-test/mocks/echartsMock.js',
     '^zrender/(.*)': '<rootDir>/tests/js/sentry-test/mocks/echartsMock.js',
@@ -118,6 +124,7 @@ const config: Config.InitialOptions = {
   },
 
   transform: {
+    '\\.svg$': '<rootDir>/tests/js/sentry-test/snapshots/svgTransform.js',
     '^.+\\.[mc]?[jt]sx?$': [fileURLToPath(import.meta.resolve('@swc/jest')), swcConfig],
     '^.+\\.pegjs?$': '<rootDir>/tests/js/jest-pegjs-transform.js',
   },

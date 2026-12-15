@@ -7,10 +7,10 @@ from __future__ import annotations
 from collections.abc import Collection, Generator, Mapping
 from contextlib import contextmanager
 from datetime import datetime, timedelta
-from typing import Any, cast
+from typing import Any
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 from django.http.response import HttpResponseBase
 from django.test import override_settings
 
@@ -131,21 +131,18 @@ class GitHubWebhookTestCase(APITestCase):
 
         # The DRF APIClient stubs can misinterpret **extra headers as a positional arg
         client: Any = self.client
-        return cast(
-            "HttpResponseBase",
-            client.post(
-                self.github_webhook_url,
-                data=event_data,
-                content_type="application/json",
-                **headers,
-            ),
+        return client.post(
+            self.github_webhook_url,
+            data=event_data,
+            content_type="application/json",
+            **headers,
         )
 
 
 @override_settings(SENTRY_SELF_HOSTED=False)
 class GitHubWebhookCodeReviewTestCase(GitHubWebhookTestCase):
     # Code review features are org features as set in options automator
-    CODE_REVIEW_FEATURES = {"organizations:code-review-beta"}
+    CODE_REVIEW_FEATURES = {"organizations:seat-based-seer-enabled"}
     # Options to set are regional options as set in options automator
     OPTIONS_TO_SET: dict[str, Any] = {}
     # Org options are org options as set via OrganizationOption.objects.set_value

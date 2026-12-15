@@ -8,6 +8,10 @@ export default defineConfig({
       index: ['./src/**', '!src/**/*.spec.tsx', '!src/**/*.spec.ts', '!src/**/*.mdx'],
     },
   },
-  output: {target: 'web'},
+  output: {
+    target: 'web',
+    // Ship component docs next to their code.
+    copy: [{from: '**/*.mdx', context: 'src'}],
+  },
   plugins: [pluginReact({swcReactOptions: {importSource: '@emotion/react'}})],
 });

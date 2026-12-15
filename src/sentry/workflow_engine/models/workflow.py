@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
-from enum import StrEnum
 from typing import Any, ClassVar, TypedDict
 
 from django.conf import settings
@@ -11,6 +10,7 @@ from django.db import models
 from sentry.backup.scopes import RelocationScope
 from sentry.constants import ObjectStatus
 from sentry.db.models import DefaultFieldsModel, FlexibleForeignKey, cell_silo_model, sane_repr
+from sentry.db.models.creator_reference import CreatorReferenceModel, single_creator_constraint
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 from sentry.db.models.manager.base import BaseManager
 from sentry.db.models.manager.base_query_set import BaseQuerySet
@@ -21,7 +21,7 @@ from sentry.workflow_engine.models.data_condition_group import (
     DataConditionGroupSnapshot,
 )
 from sentry.workflow_engine.processors.evaluations import DataConditionGroupEvaluation
-from sentry.workflow_engine.types import ConditionError, WorkflowEventData
+from sentry.workflow_engine.types import ConditionError, WorkflowEventData, WorkflowType
 
 from .json_config import JSONConfigBase
 
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 class WorkflowSnapshot(TypedDict):
     id: int
-    type: Workflow.Type
+    type: WorkflowType
     enabled: bool
     environment_id: int | None
     status: int
@@ -47,15 +47,15 @@ class WorkflowManager(BaseManager["Workflow"]):
 
 
 @cell_silo_model
-class Workflow(DefaultFieldsModel, OwnerModel, JSONConfigBase):
+class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfigBase):
     """
     A workflow is a way to execute actions in a specified order.
 
     Workflows are triggered by other systems. For example, alert workflows are triggered
     after detectors have been processed.
 
-    Not every workflow is user-facing. The `type` field says what the workflow is for, and the public
-    API only exposes workflows with a type in `VISIBLE_WORKFLOW_TYPES`
+    Not every workflow is user-facing. The `type` field says what the workflow is for, and
+    the `workflow_settings_registry` indicates the API availability for that type.
     """
 
     __relocation_scope__ = RelocationScope.Organization
@@ -63,24 +63,14 @@ class Workflow(DefaultFieldsModel, OwnerModel, JSONConfigBase):
     objects: ClassVar[WorkflowManager] = WorkflowManager()
     objects_for_deletion: ClassVar[BaseManager[Workflow]] = BaseManager()
 
-    class Type(StrEnum):
-        # A user-configured alert
-        ALERT = "alert"
-
-        # A hidden workflow to support inbox notifications
-        INBOX = "inbox"
-
-        # A Seer automation's workflow, managed through the Seer automations API instead of Alerts
-        SEER_INVESTIGATION = "seer_investigation"
-
     name = models.CharField(max_length=256)
     organization = FlexibleForeignKey("sentry.Organization")
 
     type = models.CharField(
         max_length=256,
-        choices=[(t.value, t.value) for t in Type],
-        default=Type.ALERT,
-        db_default=Type.ALERT,
+        choices=[(t.value, t.value) for t in WorkflowType],
+        default=WorkflowType.ALERT,
+        db_default=WorkflowType.ALERT,
     )
 
     # If the workflow is not enabled, it will not be evaluated / invoke actions. This is how we "snooze" a workflow
@@ -96,8 +86,15 @@ class Workflow(DefaultFieldsModel, OwnerModel, JSONConfigBase):
 
     environment = FlexibleForeignKey("sentry.Environment", null=True, blank=True)
 
+    # Redeclared only to keep blank=True, which the shared fields don't set.
     created_by_id = HybridCloudForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete="SET_NULL"
+    )
+    created_by_service_account_id = HybridCloudForeignKey(
+        "service_accounts.ServiceAccount", null=True, blank=True, on_delete="SET_NULL"
+    )
+    created_by_org_auth_token_id = HybridCloudForeignKey(
+        "sentry.OrgAuthToken", null=True, blank=True, on_delete="SET_NULL"
     )
 
     DEFAULT_FREQUENCY = 30
@@ -126,6 +123,7 @@ class Workflow(DefaultFieldsModel, OwnerModel, JSONConfigBase):
                 fields=["when_condition_group_id"],
                 name="workflow_engine_workflow_when_condition_group_id_11d9ba05_uniq",
             ),
+            single_creator_constraint("workflow_engine_workflow_single_creator"),
         ]
         indexes = [
             models.Index(fields=["type", "organization"], name="workflow_type_org_idx"),
@@ -145,7 +143,7 @@ class Workflow(DefaultFieldsModel, OwnerModel, JSONConfigBase):
 
         return {
             "id": self.id,
-            "type": Workflow.Type(self.type),
+            "type": WorkflowType(self.type),
             "enabled": self.enabled,
             "environment_id": environment_id,
             "status": self.status,
@@ -215,9 +213,6 @@ class Workflow(DefaultFieldsModel, OwnerModel, JSONConfigBase):
             group, workflow_event_data, when_data_conditions
         )
         return group_evaluation, remaining_conditions
-
-
-VISIBLE_WORKFLOW_TYPES = frozenset({Workflow.Type.ALERT})
 
 
 def get_slow_conditions(workflow: Workflow) -> list[DataCondition]:

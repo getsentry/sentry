@@ -41,21 +41,28 @@ describe('normalizeToMessages', () => {
       expect(messages).toEqual([{role: 'user', content: 'First part.\nSecond part.'}]);
     });
 
-    it('redacts file parts with a placeholder', () => {
+    it('renders file, uri, and blob parts as placeholders', () => {
       const input = JSON.stringify([
         {
           role: 'user',
           parts: [
             {type: 'text', text: 'See attached:'},
             {type: 'file', mime_type: 'image/png'},
+            {type: 'file', modality: 'document', file_id: 'file_123'},
+            {type: 'uri', modality: 'image', uri: 'https://example.com/photo.jpg'},
+            {type: 'blob', modality: 'audio'},
           ],
         },
       ]);
 
       const {messages} = normalizeToMessages(input, {defaultRole: 'user'});
 
-      expect(messages?.[0]?.content).toContain('See attached:');
-      expect(messages?.[0]?.content).toContain('[redacted content of type "image/png"]');
+      const content = messages?.[0]?.content;
+      expect(content).toContain('See attached:');
+      expect(content).toContain('[redacted content of type "image/png"]');
+      expect(content).toContain('[document: file_123]');
+      expect(content).toContain('[image: https://example.com/photo.jpg]');
+      expect(content).toContain('[redacted content of type "audio"]');
     });
 
     it('falls back to object parts when no text is present', () => {
@@ -73,32 +80,74 @@ describe('normalizeToMessages', () => {
       });
     });
 
-    it('falls back to tool_calls when no text or object parts exist', () => {
+    it('falls back to tool calls, then reasoning, then other parts when no text or object parts exist', () => {
+      const toolCall = {type: 'tool_call', name: 'lookup', arguments: {q: 'foo'}};
+      const serverToolCall = {
+        type: 'server_tool_call',
+        name: 'web_search',
+        server_tool_call: {type: 'search', query: 'foo'},
+      };
+      const otherParts = [
+        {type: 'compaction', id: 'compact_1'},
+        {type: 'openai.mcp_list_tools', server_label: 'test-server'},
+      ];
       const input = JSON.stringify([
         {
           role: 'assistant',
-          parts: [{type: 'tool_call', name: 'lookup', arguments: {q: 'foo'}}],
+          parts: [{type: 'reasoning', content: 'Hmm.'}, toolCall, serverToolCall],
         },
+        {role: 'assistant', parts: [{type: 'reasoning', content: 'Thinking it over.'}]},
+        {role: 'assistant', parts: otherParts},
       ]);
 
       const {messages} = normalizeToMessages(input, {defaultRole: 'assistant'});
 
-      expect(messages?.[0]?.content).toEqual([
-        {type: 'tool_call', name: 'lookup', arguments: {q: 'foo'}},
+      expect(messages).toEqual([
+        {role: 'assistant', content: [toolCall, serverToolCall]},
+        {role: 'assistant', content: 'Thinking it over.'},
+        {role: 'assistant', content: otherParts},
       ]);
     });
 
-    it('reads the response field of tool_call_response parts', () => {
+    it('reads the response of tool_call_response and server_tool_call_response parts', () => {
       const input = JSON.stringify([
         {
           role: 'tool',
           parts: [{type: 'tool_call_response', id: 'tc1', response: 'rainy, 57°F'}],
         },
+        {
+          role: 'tool',
+          parts: [{type: 'tool_call_response', id: 'tc2', response: {temp: '57°F'}}],
+        },
+        {role: 'tool', parts: [{type: 'tool_call_response', id: 'tc3', response: null}]},
+        {
+          role: 'tool',
+          parts: [
+            {
+              type: 'server_tool_call_response',
+              id: 'tc4',
+              server_tool_call_response: {type: 'apply_patch', output: 'patched'},
+            },
+          ],
+        },
+        {
+          role: 'tool',
+          parts: [
+            {type: 'tool_call_response', id: 'tc5', response: 'sunny'},
+            {type: 'tool_call_response', id: 'tc6', response: {temp: '72°F'}},
+          ],
+        },
       ]);
 
       const {messages} = normalizeToMessages(input, {defaultRole: 'user'});
 
-      expect(messages).toEqual([{role: 'tool', content: 'rainy, 57°F'}]);
+      expect(messages).toEqual([
+        {role: 'tool', content: 'rainy, 57°F'},
+        {role: 'tool', content: {temp: '57°F'}},
+        {role: 'tool', content: EMPTY_TEXT_CONTENT},
+        {role: 'tool', content: {type: 'apply_patch', output: 'patched'}},
+        {role: 'tool', content: ['sunny', {temp: '72°F'}]},
+      ]);
     });
 
     it('falls back to the result field of tool_call_response parts', () => {
@@ -282,20 +331,6 @@ describe('normalizeToMessages', () => {
       ]);
     });
 
-    it('expands {system, messages} into system + inner messages', () => {
-      const input = JSON.stringify({
-        system: 'sys',
-        messages: [{role: 'user', content: 'hi'}],
-      });
-
-      const {messages} = normalizeToMessages(input, {defaultRole: 'user'});
-
-      expect(messages).toEqual([
-        {role: 'system', content: 'sys'},
-        {role: 'user', content: 'hi'},
-      ]);
-    });
-
     it('yields a single user message when only prompt is provided', () => {
       const input = JSON.stringify({prompt: 'do the thing'});
 
@@ -385,48 +420,38 @@ describe('normalizeToMessages', () => {
       expect(messages).toBeNull();
     });
   });
-
-  describe('cross-format tolerance', () => {
-    it('accepts parts format on a field that traditionally held content format', () => {
-      // Simulates: gen_ai.request.messages carrying the new parts shape.
-      const input = JSON.stringify([{role: 'user', parts: [{type: 'text', text: 'hi'}]}]);
-
-      const {messages} = normalizeToMessages(input, {defaultRole: 'user'});
-
-      expect(messages).toEqual([{role: 'user', content: 'hi'}]);
-    });
-
-    it('accepts {system, prompt} legacy shape on a modern field', () => {
-      // Simulates: gen_ai.request.messages carrying the legacy {system, prompt}.
-      const input = JSON.stringify({system: 'sys', prompt: 'ask'});
-
-      const {messages} = normalizeToMessages(input, {defaultRole: 'user'});
-
-      expect(messages).toEqual([
-        {role: 'system', content: 'sys'},
-        {role: 'user', content: 'ask'},
-      ]);
-    });
-
-    it('accepts plain string on a modern field', () => {
-      const {messages} = normalizeToMessages('just a string', {defaultRole: 'user'});
-
-      expect(messages).toEqual([{role: 'user', content: 'just a string'}]);
-    });
-  });
 });
 
 describe('extractAssistantOutput', () => {
   describe('parts-format array', () => {
-    it('splits text, tool_calls, and object parts', () => {
+    it('splits text, tool calls, tool results, object, and other parts', () => {
+      const toolCall = {type: 'tool_call', name: 'search', arguments: {q: 'x'}};
+      const serverToolCall = {
+        type: 'server_tool_call',
+        name: 'web_search',
+        server_tool_call: {type: 'search', query: 'x'},
+      };
+      const toolResponse = {type: 'tool_call_response', id: 'tc1', response: {k: 'v'}};
+      const serverToolResponse = {
+        type: 'server_tool_call_response',
+        id: 'tc2',
+        server_tool_call_response: {type: 'tool_search'},
+      };
+      const program = {type: 'openai.program', code: 'return 42'};
+      const compaction = {type: 'compaction', id: 'compact_1'};
       const input = JSON.stringify([
         {role: 'user', parts: [{type: 'text', text: 'q'}]},
         {
           role: 'assistant',
           parts: [
             {type: 'text', content: 'Here is the result.'},
-            {type: 'tool_call', name: 'search', arguments: {q: 'x'}},
+            toolCall,
+            serverToolCall,
+            toolResponse,
+            serverToolResponse,
             {type: 'object', data: {k: 'v'}},
+            program,
+            compaction,
           ],
         },
       ]);
@@ -434,13 +459,13 @@ describe('extractAssistantOutput', () => {
       const result = extractAssistantOutput(input, {defaultRole: 'assistant'});
 
       expect(result.responseText).toBe('Here is the result.');
-      expect(JSON.parse(result.toolCalls!)).toEqual([
-        {type: 'tool_call', name: 'search', arguments: {q: 'x'}},
-      ]);
+      expect(JSON.parse(result.toolCalls!)).toEqual([toolCall, serverToolCall]);
+      expect(JSON.parse(result.toolResults!)).toEqual([toolResponse, serverToolResponse]);
       expect(JSON.parse(result.responseObject!)).toEqual({
         type: 'object',
         data: {k: 'v'},
       });
+      expect(JSON.parse(result.otherParts!)).toEqual([program, compaction]);
     });
 
     it('returns the placeholder when the only text part has no usable text', () => {
@@ -623,16 +648,6 @@ describe('extractAssistantOutput', () => {
       expect(responseText).toBe('last');
     });
 
-    it('treats defaultRole-only messages as having no explicit role (last wins)', () => {
-      // Bare content-only items get defaultRole='assistant' assigned in detection,
-      // but selection should still treat them as role-less and take the last one.
-      const input = JSON.stringify([{content: 'A'}, {content: 'B'}]);
-
-      const {responseText} = extractAssistantOutput(input, {defaultRole: 'assistant'});
-
-      expect(responseText).toBe('B');
-    });
-
     it('treats declared defaultRole values as explicit roles', () => {
       const input = JSON.stringify([
         {role: 'assistant', content: 'A'},
@@ -697,6 +712,8 @@ describe('extractAssistantOutput', () => {
       expect(result.responseText).toBeNull();
       expect(result.responseObject).toBeNull();
       expect(result.toolCalls).toBeNull();
+      expect(result.toolResults).toBeNull();
+      expect(result.otherParts).toBeNull();
     });
 
     it('does not throw on malformed JSON', () => {
@@ -707,17 +724,6 @@ describe('extractAssistantOutput', () => {
   });
 
   describe('cross-format tolerance', () => {
-    it('accepts parts format on a field that typically held plain text', () => {
-      // Simulates: gen_ai.response.text carrying a parts-format payload.
-      const input = JSON.stringify([
-        {role: 'assistant', parts: [{type: 'text', text: 'weird but ok'}]},
-      ]);
-
-      const {responseText} = extractAssistantOutput(input, {defaultRole: 'assistant'});
-
-      expect(responseText).toBe('weird but ok');
-    });
-
     it('accepts {messages: [...]} wrapper on an output field', () => {
       const input = JSON.stringify({messages: [{role: 'assistant', content: 'wrapped'}]});
 

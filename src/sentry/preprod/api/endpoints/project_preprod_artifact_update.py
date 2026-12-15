@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 from django.utils import timezone
 from rest_framework.request import Request
 from rest_framework.response import Response

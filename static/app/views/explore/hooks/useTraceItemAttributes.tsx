@@ -4,7 +4,9 @@ import {hashKey, useQuery} from '@tanstack/react-query';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TagCollection} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
+import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {FieldKind} from 'sentry/utils/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
@@ -22,7 +24,6 @@ import {
   SENTRY_TRACEMETRIC_NUMBER_TAGS,
   SENTRY_TRACEMETRIC_STRING_TAGS,
 } from 'sentry/views/explore/constants';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {removeHiddenKeys} from 'sentry/views/explore/utils';
 import {
   selectTraceItemTagCollection,
@@ -75,10 +76,11 @@ function isProjectArray(
   return projects.length > 0 && typeof projects[0] === 'object';
 }
 
-function getAttributeScopeHash([url, options]: ApiQueryKey) {
+function getAttributeScopeHash(queryKey: ApiQueryKey) {
+  const {url, options} = parseQueryKey(queryKey);
   return hashKey([
     url,
-    {...options, query: {...options?.query, substringMatch: undefined}},
+    {...options, query: {...options.query, substringMatch: undefined}},
   ]);
 }
 

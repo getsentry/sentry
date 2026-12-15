@@ -1,7 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
@@ -367,44 +366,44 @@ export function SelectRow({
     return columnOptionsWithSearched;
   }, [columnValue, columnOptionsWithSearched]);
 
-  const applySpansConditionalFilter = useCallback(
-    (nextField: QueryFieldValue, nextAggregateName: string): QueryFieldValue => {
-      if (!isSpansDataset || nextField.kind !== FieldValueKind.FUNCTION) {
-        return nextField;
-      }
-      const existingFilter = conditionalAggregate?.filter;
-      const filter = supportsConditionalAggregateFilter(nextAggregateName)
-        ? (existingFilter ?? '')
-        : '';
-      if (!filter && existingFilter === undefined) {
-        return nextField;
-      }
-      // Rebuild from the base aggregate so we do not keep a leftover `_if` name
-      // or a search-filter argument in the column slot.
-      const baseField: QueryFieldValue = {
-        kind: FieldValueKind.FUNCTION,
-        function: [
-          nextAggregateName as AggregationKeyWithAlias,
-          nextField.function[1] ?? '',
-          nextField.function[2],
-          nextField.function[3],
-        ],
-        alias: nextField.alias,
-      };
-      return explodeFieldString(
-        applyConditionalFilter(generateFieldAsString(baseField), filter),
-        nextField.alias
-      );
-    },
-    [conditionalAggregate?.filter, isSpansDataset]
-  );
+  const applySpansConditionalFilter = (
+    nextField: QueryFieldValue,
+    nextAggregateName: string
+  ): QueryFieldValue => {
+    if (!isSpansDataset || nextField.kind !== FieldValueKind.FUNCTION) {
+      return nextField;
+    }
+    const existingFilter = conditionalAggregate?.filter;
+    const filter = supportsConditionalAggregateFilter(nextAggregateName)
+      ? (existingFilter ?? '')
+      : '';
+    if (!filter && existingFilter === undefined) {
+      return nextField;
+    }
+    // Rebuild from the base aggregate so we do not keep a leftover `_if` name
+    // or a search-filter argument in the column slot.
+    const baseField: QueryFieldValue = {
+      kind: FieldValueKind.FUNCTION,
+      function: [
+        nextAggregateName as AggregationKeyWithAlias,
+        nextField.function[1] ?? '',
+        nextField.function[2],
+        nextField.function[3],
+      ],
+      alias: nextField.alias,
+    };
+    return explodeFieldString(
+      applyConditionalFilter(generateFieldAsString(baseField), filter),
+      nextField.alias
+    );
+  };
 
   const handleFilterSearch = useCallback(
     (filter: string) => {
       if (!parsedFunction || field.kind !== FieldValueKind.FUNCTION) {
         return;
       }
-      const newFields = cloneDeep(fields);
+      const newFields = structuredClone(fields);
       newFields[index] = explodeFieldString(
         buildConditionalAggregate({
           name: parsedFunction.name,
@@ -450,7 +449,7 @@ export function SelectRow({
       return;
     }
 
-    const newFields = cloneDeep(fields);
+    const newFields = structuredClone(fields);
     newFields[index] = {kind: FieldValueKind.FIELD, field: firstColumn.value};
     hasAutoSelectedFirstColumn.current = true;
     dispatch({type: updateAction, payload: newFields});
@@ -485,7 +484,7 @@ export function SelectRow({
             onOpenChange={setAggregateMenuOpen}
             onChange={dropdownSelection => {
               const isNone = dropdownSelection.value === NONE;
-              let newFields = cloneDeep(fields);
+              let newFields = structuredClone(fields);
               // Normalize Explore-style `_if` fields to the base aggregate before
               // updating, so column/parameter logic does not treat the search filter
               // as the column argument.
@@ -791,7 +790,7 @@ export function SelectRow({
               options={sortSelectedFirst(columnValue, columnOptionsWithSelected)}
               value={columnValue}
               onChange={newField => {
-                const newFields = cloneDeep(fields);
+                const newFields = structuredClone(fields);
                 const currentField = newFields[index]!;
                 if (currentField.kind === FieldValueKind.FUNCTION) {
                   if (isSpansDataset) {

@@ -1,17 +1,12 @@
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useUser} from 'sentry/utils/useUser';
 
 /**
- * Returns true if the user has access to replay data based on the organization's replay permissions settings.
+ * Returns true if the user has access to replay data. The backend removes the
+ * `replay:read` scope from members that the organization's replay permissions exclude.
  */
 export function useHasReplayAccess() {
   const organization = useOrganization();
-  const user = useUser();
 
-  if (isActiveSuperuser() || !organization.hasGranularReplayPermissions) {
-    return true;
-  }
-
-  return organization.replayAccessMembers.includes(parseInt(user.id, 10));
+  return isActiveSuperuser() || organization.access.includes('replay:read');
 }

@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.core.exceptions import ValidationError
 from slack_sdk.errors import SlackApiError

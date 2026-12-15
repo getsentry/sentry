@@ -1,7 +1,6 @@
 import {Fragment, useEffect} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {useQuery} from '@tanstack/react-query';
 import {createSerializer, parseAsInteger, parseAsString, useQueryState} from 'nuqs';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
@@ -65,14 +64,14 @@ import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useApi} from 'sentry/utils/useApi';
-import {useEventWaiter} from 'sentry/utils/useEventWaiter';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {Tab} from 'sentry/views/explore/hooks/useTab';
-import {useTracesApiOptions} from 'sentry/views/explore/hooks/useTraces';
 
 import {traceAnalytics} from './traceDetails/traceAnalytics';
+import {useFirstTrace} from './useFirstTrace';
+import {useTrackTracingOnboardingViewed} from './useTrackTracingOnboardingViewed';
 
 const performanceSetupUrl =
   'https://docs.sentry.io/performance-monitoring/getting-started/';
@@ -282,6 +281,7 @@ function OnboardingPanel({
       organization,
       platform: project.platform ?? 'unknown',
       product: 'traces',
+      project_id: project.id,
       source,
     });
   };
@@ -407,7 +407,13 @@ const serializeTraceRedirect = createSerializer({
   guidedStep: parseAsInteger,
 });
 
-export function Onboarding({organization, project}: OnboardingProps) {
+type TraceOnboardingProps = OnboardingProps & {onFirstTraceReady?: () => void};
+
+export function Onboarding({
+  organization,
+  project,
+  onFirstTraceReady,
+}: TraceOnboardingProps) {
   const theme = useTheme();
   const api = useApi();
   const [guidedStep, setGuidedStep] = useQueryState('guidedStep', parseAsInteger);
@@ -418,23 +424,12 @@ export function Onboarding({organization, project}: OnboardingProps) {
 
   const noPerformanceSupport = doesNotSupportPerformance(project);
 
-  const firstIssue = useEventWaiter({
-    eventType: 'transaction',
+  const {received, traceId} = useFirstTrace({
     organization,
     project,
     disabled: noPerformanceSupport,
+    onReady: onFirstTraceReady,
   });
-  const received = !!firstIssue;
-
-  const tracesQuery = useQuery({
-    ...useTracesApiOptions({limit: 1, sort: 'timestamp'}),
-    enabled: received,
-    refetchInterval: query => {
-      const trace = query.state.data?.json?.data?.[0]?.trace;
-      return trace ? false : 5000; // 5s
-    },
-  });
-  const traceId = tracesQuery.data?.data[0]?.trace;
 
   const currentPlatform = project.platform
     ? platforms.find(p => p.id === project.platform)
@@ -450,18 +445,14 @@ export function Onboarding({organization, project}: OnboardingProps) {
   const {isPending: isLoadingRegistry, data: registryData} =
     useSourcePackageRegistries(organization);
 
-  useEffect(() => {
-    if (isLoading || !currentPlatform || !dsn || !projectKeyId) {
-      return;
-    }
-
-    traceAnalytics.trackTracingOnboarding(
-      organization,
-      currentPlatform.id,
-      !noPerformanceSupport,
-      withPerformanceOnboarding.has(currentPlatform.id)
-    );
-  }, [currentPlatform, isLoading, dsn, projectKeyId, organization, noPerformanceSupport]);
+  useTrackTracingOnboardingViewed({
+    currentPlatform,
+    isReady: !isLoading && !!dsn && !!projectKeyId,
+    organization,
+    project,
+    supportsPerformance: !noPerformanceSupport,
+    variant: 'legacy',
+  });
 
   const performanceDocs = docs?.performanceOnboarding;
 
@@ -485,10 +476,11 @@ export function Onboarding({organization, project}: OnboardingProps) {
             href="https://docs.sentry.io/platforms/"
             external
             onClick={() => {
-              traceAnalytics.trackPlatformDocsViewed(
-                organization,
-                currentPlatform?.id ?? project.platform ?? 'unknown'
-              );
+              traceAnalytics.trackPlatformDocsViewed(organization, {
+                platform: currentPlatform?.id ?? project.platform ?? 'unknown',
+                project_id: project.id,
+                variant: 'legacy',
+              });
             }}
           >
             {t('Go to Documentation')}
@@ -513,10 +505,11 @@ export function Onboarding({organization, project}: OnboardingProps) {
             href="https://docs.sentry.io/product/trace-explorer/"
             external
             onClick={() => {
-              traceAnalytics.trackPerformanceSetupDocsViewed(
-                organization,
-                currentPlatform?.id ?? project.platform ?? 'unknown'
-              );
+              traceAnalytics.trackPerformanceSetupDocsViewed(organization, {
+                platform: currentPlatform?.id ?? project.platform ?? 'unknown',
+                project_id: project.id,
+                variant: 'legacy',
+              });
             }}
           >
             {t('Go to Documentation')}
@@ -574,6 +567,7 @@ export function Onboarding({organization, project}: OnboardingProps) {
                     borderless
                     steps={steps}
                     source="performance_onboarding"
+                    projectId={project.id}
                   />
                 ) : undefined
               }

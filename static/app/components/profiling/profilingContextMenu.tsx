@@ -11,7 +11,7 @@ interface MenuProps extends React.DetailedHTMLProps<
   ref?: React.Ref<HTMLDivElement>;
 }
 
-const Menu = styled(({ref, ...props}: MenuProps) => {
+export const ProfilingContextMenu = styled(({ref, ...props}: MenuProps) => {
   return <div ref={ref} role="menu" {...props} />;
 })`
   position: absolute;
@@ -26,8 +26,6 @@ const Menu = styled(({ref, ...props}: MenuProps) => {
   overflow: auto;
   padding-bottom: ${p => p.theme.space.xs};
 `;
-
-export {Menu as ProfilingContextMenu};
 
 const MenuContentContainer = styled('div')`
   cursor: pointer;
@@ -66,7 +64,7 @@ interface MenuItemCheckboxProps extends React.DetailedHTMLProps<
   ref?: React.Ref<HTMLDivElement>;
 }
 
-function MenuItemCheckbox({ref, ...props}: MenuItemCheckboxProps) {
+export function ProfilingContextMenuItemCheckbox({ref, ...props}: MenuItemCheckboxProps) {
   const {children, checked, ...rest} = props;
 
   return (
@@ -84,8 +82,6 @@ function MenuItemCheckbox({ref, ...props}: MenuItemCheckboxProps) {
   );
 }
 
-export {MenuItemCheckbox as ProfilingContextMenuItemCheckbox};
-
 interface MenuItemButtonProps extends React.DetailedHTMLProps<
   React.HTMLAttributes<HTMLButtonElement>,
   HTMLButtonElement
@@ -96,7 +92,7 @@ interface MenuItemButtonProps extends React.DetailedHTMLProps<
   tooltip?: string;
 }
 
-function MenuItemButton({ref, ...props}: MenuItemButtonProps) {
+export function ProfilingContextMenuItemButton({ref, ...props}: MenuItemButtonProps) {
   const {children, tooltip, ...rest} = props;
   return (
     <MenuContentOuterContainer>
@@ -109,8 +105,6 @@ function MenuItemButton({ref, ...props}: MenuItemButtonProps) {
     </MenuContentOuterContainer>
   );
 }
-
-export {MenuItemButton as ProfilingContextMenuItemButton};
 
 const MenuButton = styled('button')`
   border: none;
@@ -159,7 +153,7 @@ const MenuContent = styled('div')`
   text-transform: capitalize;
 
   margin-bottom: 0;
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -195,7 +189,7 @@ interface MenuItemProps extends React.DetailedHTMLProps<
   ref?: React.Ref<HTMLDivElement>;
 }
 
-const MenuItem = styled(({ref, ...props}: MenuItemProps) => {
+export const ProfilingContextMenuItem = styled(({ref, ...props}: MenuItemProps) => {
   const {children, ...rest} = props;
   return (
     <MenuContentOuterContainer>
@@ -219,8 +213,6 @@ const MenuItem = styled(({ref, ...props}: MenuItemProps) => {
   }
 `;
 
-export {MenuItem as ProfilingContextMenuItem};
-
 const MenuContentOuterContainer = styled('div')`
   padding: 0 ${p => p.theme.space.xs};
   display: flex;
@@ -236,7 +228,7 @@ const MenuContentOuterContainer = styled('div')`
   }
 `;
 
-const MenuGroup = styled('div')`
+export const ProfilingContextMenuGroup = styled('div')`
   padding-top: 0;
   padding-bottom: ${p => p.theme.space.md};
 
@@ -245,8 +237,6 @@ const MenuGroup = styled('div')`
   }
 `;
 
-export {MenuGroup as ProfilingContextMenuGroup};
-
 interface MenuHeadingProps extends React.DetailedHTMLProps<
   React.HTMLAttributes<HTMLDivElement>,
   HTMLDivElement
@@ -254,7 +244,7 @@ interface MenuHeadingProps extends React.DetailedHTMLProps<
   children: React.ReactNode;
 }
 
-const MenuHeading = styled((props: MenuHeadingProps) => {
+export const ProfilingContextMenuHeading = styled((props: MenuHeadingProps) => {
   const {children, ...rest} = props;
   return <div {...rest}>{children}</div>;
 })`
@@ -268,9 +258,7 @@ const MenuHeading = styled((props: MenuHeadingProps) => {
   padding: ${p => p.theme.space.xs} ${p => p.theme.space.lg};
 `;
 
-export {MenuHeading as ProfilingContextMenuHeading};
-
-const Layer = styled('div')`
+export const ProfilingContextMenuLayer = styled('div')`
   width: 100%;
   height: 100%;
   position: absolute;
@@ -278,5 +266,3 @@ const Layer = styled('div')`
   top: 0;
   z-index: ${p => p.theme.zIndex.dropdown - 1};
 `;
-
-export {Layer as ProfilingContextMenuLayer};

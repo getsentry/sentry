@@ -3,12 +3,13 @@
 import '@testing-library/jest-dom';
 
 import {webcrypto} from 'node:crypto';
+import {clearImmediate, setImmediate} from 'node:timers';
 import {TextDecoder, TextEncoder} from 'node:util';
 
 import React, {type ReactElement} from 'react';
 import {act, configure as configureRtl} from '@testing-library/react'; // eslint-disable-line no-restricted-imports
-import {MotionGlobalConfig} from 'framer-motion';
 import {enableFetchMocks} from 'jest-fetch-mock';
+import {MotionGlobalConfig} from 'motion/react';
 import {ConfigFixture} from 'sentry-fixture/config';
 
 import {MockResizeObserver, resetResizeObservers} from 'sentry-test/resizeObserver';
@@ -31,10 +32,10 @@ setLocale(DEFAULT_LOCALE_DATA);
  */
 enableFetchMocks();
 
-// @ts-expect-error XXX(epurkhiser): Gross hack to fix a bug in jsdom which makes testing of
+// XXX(epurkhiser): Gross hack to fix a bug in jsdom which makes testing of
 // framer-motion SVG components fail
 // See https://github.com/jsdom/jsdom/issues/1330
-SVGElement.prototype.getTotalLength ??= () => 1;
+(SVGElement.prototype as Partial<SVGGeometryElement>).getTotalLength ??= () => 1;
 
 /**
  * Skip all framer-motion animations in tests so components render immediately
@@ -123,7 +124,6 @@ jest.mock('@tanstack/react-pacer', () => ({
   useDebouncedCallback: <TFn>(fn: TFn) => fn,
   useDebouncedValue: <T>(value: T) => [value, {state: {isPending: false}}] as const,
 }));
-jest.mock('sentry/utils/recreateRoute');
 jest.mock('sentry/api');
 jest
   .spyOn(performanceForSentry, 'VisuallyCompleteWithData')
@@ -191,6 +191,7 @@ jest.mock('@sentry/react', function sentryReact() {
     addBreadcrumb: jest.fn(),
     captureMessage: jest.fn(),
     captureException: jest.fn(),
+    captureFeedback: jest.fn(),
     showReportDialog: jest.fn(),
     getDefaultIntegrations: jest.spyOn(SentryReact, 'getDefaultIntegrations'),
     startSpan: jest.spyOn(SentryReact, 'startSpan'),
@@ -199,7 +200,6 @@ jest.mock('@sentry/react', function sentryReact() {
     getClient: jest.spyOn(SentryReact, 'getClient'),
     getCurrentScope: jest.spyOn(SentryReact, 'getCurrentScope'),
     withScope: jest.spyOn(SentryReact, 'withScope'),
-    withProfiler: SentryReact.withProfiler,
     metrics: {
       count: jest.fn(),
       increment: jest.fn(),
@@ -335,6 +335,8 @@ window.IntersectionObserver = class IntersectionObserver {
 };
 
 HTMLElement.prototype.setPointerCapture ??= jest.fn();
+// jsdom does no layout, so it leaves out Range#getBoundingClientRect entirely.
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 
 window.ResizeObserver = MockResizeObserver;
 
@@ -342,18 +344,12 @@ window.ResizeObserver = MockResizeObserver;
 Object.defineProperty(global.self, 'crypto', {value: {subtle: webcrypto.subtle}});
 
 if (typeof globalThis.structuredClone !== 'function') {
-  const nodeUtil = require('node:util') as {
-    structuredClone?: typeof globalThis.structuredClone;
-  };
-  globalThis.structuredClone =
-    nodeUtil.structuredClone ?? ((value: unknown) => JSON.parse(JSON.stringify(value)));
+  globalThis.structuredClone = (value: unknown) => JSON.parse(JSON.stringify(value));
 }
 
 if (globalThis.setImmediate === undefined) {
-  // @ts-expect-error setImmediate is not defined in jsdom, but we can use setTimeout as a polyfill
-  globalThis.setImmediate = setTimeout;
-  // @ts-expect-error clearImmediate is not defined in jsdom, but we can use clearTimeout as a polyfill
-  globalThis.clearImmediate = clearTimeout;
+  globalThis.setImmediate = setImmediate;
+  globalThis.clearImmediate = clearImmediate;
 }
 
 /**

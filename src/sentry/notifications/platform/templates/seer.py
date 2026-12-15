@@ -20,6 +20,7 @@ from sentry.organizations.services.organization.service import organization_serv
 from sentry.seer.agent.client_models import RepoPRState
 from sentry.seer.autofix.issue_summary import STOPPING_POINT_HIERARCHY
 from sentry.seer.autofix.utils import AutofixStoppingPoint, CodingAgentProviderType
+from sentry.seer.credits import SeerCreditDenialReason
 
 # Inverted hierarchy for looking up stopping point by rank
 _RANK_TO_STOPPING_POINT = {rank: point for point, rank in STOPPING_POINT_HIERARCHY.items()}
@@ -82,24 +83,30 @@ class SeerAutofixStoppedTemplate(NotificationTemplate[SeerAutofixStopped]):
         )
 
 
-# NO_RELOADS is for billing members whose auto-reload is already on.
-AUTOFIX_OUT_OF_CREDITS_MEMBER_MESSAGE = "Your organization does not have enough credits to continue your Autofix run. Ask your admin to increase your daily token limit or set up auto-reload."
-AUTOFIX_OUT_OF_CREDITS_BILLING_MESSAGE = "Your organization does not have enough credits to continue your Autofix run. Set up auto-reload to keep your flow uninterrupted."
-AUTOFIX_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credits to continue your Autofix run, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
+# NO_RELOADS is for when auto-reload is already on.
+AUTOFIX_OUT_OF_CREDITS_MESSAGE = "Your organization does not have enough credit to run Autofix. Set up auto-reload to keep your flow uninterrupted."
+AUTOFIX_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credit to run Autofix, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
+AUTOFIX_DAILY_LIMIT_MESSAGE = (
+    "Your organization hit its daily usage limit, so you cannot run Autofix."
+)
 
 
 class SeerAutofixOutOfCredits(NotificationData):
     source: NotificationSource = NotificationSource.SEER_AUTOFIX_OUT_OF_CREDITS
-    has_billing_access: bool = False
     auto_reload_enabled: bool = False
+    denial_reason: SeerCreditDenialReason | None = None
+
+    @property
+    def is_daily_limit_reached(self) -> bool:
+        return self.denial_reason == "daily_cap_exceeded"
 
     @property
     def message(self) -> str:
-        if not self.has_billing_access:
-            return AUTOFIX_OUT_OF_CREDITS_MEMBER_MESSAGE
+        if self.is_daily_limit_reached:
+            return AUTOFIX_DAILY_LIMIT_MESSAGE
         if self.auto_reload_enabled:
             return AUTOFIX_OUT_OF_CREDITS_NO_RELOADS_MESSAGE
-        return AUTOFIX_OUT_OF_CREDITS_BILLING_MESSAGE
+        return AUTOFIX_OUT_OF_CREDITS_MESSAGE
 
 
 @template_registry.register(NotificationSource.SEER_AUTOFIX_OUT_OF_CREDITS)
@@ -144,10 +151,15 @@ class SeerAutofixUpdate(NotificationData):
     pull_requests: list[SeerAutofixPullRequest] = Field(default_factory=list)
     summary: str | None = None
     handoff_target: CodingAgentProviderType | None = None
+    hide_next_trigger: bool = False
+    earlier_stages: list[SeerAutofixUpdate] = Field(default_factory=list)
+    ending: SeerAutofixError | SeerAutofixStopped | SeerAutofixOutOfCredits | None = None
     source: NotificationSource = NotificationSource.SEER_AUTOFIX_UPDATE
 
     @property
     def has_next_trigger(self) -> bool:
+        if self.hide_next_trigger:
+            return False
         match self.current_point:
             case AutofixStoppingPoint.ROOT_CAUSE:
                 return True
@@ -252,23 +264,29 @@ class SeerAgentErrorTemplate(NotificationTemplate[SeerAgentError]):
         )
 
 
-AGENT_OUT_OF_CREDITS_MEMBER_MESSAGE = "Your organization does not have enough credits left for you to message Seer. Ask your admin to set up auto-reload."
-AGENT_OUT_OF_CREDITS_BILLING_MESSAGE = "Your organization does not have enough credits left for you to message Seer. Adjust your spend and turn on auto-reload."
-AGENT_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credits left for you to message Seer, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
+AGENT_OUT_OF_CREDITS_MESSAGE = "Your organization does not have enough credit left for you to message Seer. Adjust your spend and turn on auto-reload."
+AGENT_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credit left for you to message Seer, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
+AGENT_DAILY_LIMIT_MESSAGE = (
+    "Your organization hit its daily usage limit, so you cannot continue messaging Seer."
+)
 
 
 class SeerAgentOutOfCredits(NotificationData):
     source: NotificationSource = NotificationSource.SEER_AGENT_OUT_OF_CREDITS
-    has_billing_access: bool = False
     auto_reload_enabled: bool = False
+    denial_reason: SeerCreditDenialReason | None = None
+
+    @property
+    def is_daily_limit_reached(self) -> bool:
+        return self.denial_reason == "daily_cap_exceeded"
 
     @property
     def message(self) -> str:
-        if not self.has_billing_access:
-            return AGENT_OUT_OF_CREDITS_MEMBER_MESSAGE
+        if self.is_daily_limit_reached:
+            return AGENT_DAILY_LIMIT_MESSAGE
         if self.auto_reload_enabled:
             return AGENT_OUT_OF_CREDITS_NO_RELOADS_MESSAGE
-        return AGENT_OUT_OF_CREDITS_BILLING_MESSAGE
+        return AGENT_OUT_OF_CREDITS_MESSAGE
 
 
 @template_registry.register(NotificationSource.SEER_AGENT_OUT_OF_CREDITS)
@@ -328,6 +346,30 @@ class SeerAgentWriteApprovalTemplate(NotificationTemplate[SeerAgentWriteApproval
 
     def render(self, data: SeerAgentWriteApproval) -> NotificationRenderedTemplate:
         return NotificationRenderedTemplate(subject="Seer Agent Write Approval", body=[])
+
+
+class SeerAutomationRunStarted(NotificationData):
+    automation_name: str
+    runs_url: str
+    source: NotificationSource = NotificationSource.SEER_AUTOMATION_RUN_STARTED
+
+
+@template_registry.register(NotificationSource.SEER_AUTOMATION_RUN_STARTED)
+class SeerAutomationRunStartedTemplate(NotificationTemplate[SeerAutomationRunStarted]):
+    category = NotificationCategory.SEER
+    example_data = SeerAutomationRunStarted(
+        organization_id=1,
+        automation_name="Latency investigation",
+        runs_url="https://example.sentry.io/seer/automations/1/runs/",
+    )
+    hide_from_debugger = True
+
+    def render(self, data: SeerAutomationRunStarted) -> NotificationRenderedTemplate:
+        return NotificationRenderedTemplate(
+            subject=f"{data.automation_name} started a run",
+            body=[],
+            actions=[NotificationRenderedAction(label="View runs", link=data.runs_url)],
+        )
 
 
 class SeerInvestigationStarted(NotificationData):
@@ -451,6 +493,39 @@ class SeerInvestigationStatusTemplate(NotificationTemplate[SeerInvestigationStat
                 NotificationRenderedAction(
                     label="View full investigation", link=data.investigation_url
                 )
+            ],
+        )
+
+
+class SeerInvestigationNextSteps(NotificationData):
+    """The steps Seer suggests after an investigation, posted in its alert's Slack thread."""
+
+    next_steps: list[SeerInvestigationNextStep]
+    source: NotificationSource = NotificationSource.SEER_INVESTIGATION_NEXT_STEPS
+
+
+@template_registry.register(NotificationSource.SEER_INVESTIGATION_NEXT_STEPS)
+class SeerInvestigationNextStepsTemplate(NotificationTemplate[SeerInvestigationNextSteps]):
+    category = NotificationCategory.SEER
+    example_data = SeerInvestigationNextSteps(
+        organization_id=1,
+        next_steps=[
+            SeerInvestigationNextStep(
+                title="Preload the font file",
+                rationale="Preloading lets the browser fetch the font without blocking the first paint.",
+            ),
+        ],
+    )
+    hide_from_debugger = True
+
+    def render(self, data: SeerInvestigationNextSteps) -> NotificationRenderedTemplate:
+        return NotificationRenderedTemplate(
+            subject="Here's what you should do next:",
+            body=[
+                ParagraphSection(
+                    blocks=[PlainTextBlock(text=f"{step['title']}: {step['rationale']}")]
+                )
+                for step in data.next_steps
             ],
         )
 

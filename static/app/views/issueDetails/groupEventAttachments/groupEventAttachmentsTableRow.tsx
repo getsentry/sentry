@@ -3,11 +3,11 @@ import styled from '@emotion/styled';
 
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {EventAttachmentActions} from 'sentry/components/events/eventAttachmentActions';
 import {FileSize} from 'sentry/components/fileSize';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {IssueAttachment} from 'sentry/types/group';
 import {getShortEventId} from 'sentry/utils/events';
@@ -18,6 +18,7 @@ import {InlineEventAttachment} from './inlineEventAttachment';
 const friendlyAttachmentType: Record<string, string> = {
   'event.minidump': t('Minidump'),
   'event.applecrashreport': t('Apple Crash Report'),
+  'playstation.prosperodump': t('Prosperodump'),
   'event.attachment': t('Other'),
 };
 
@@ -45,8 +46,8 @@ export function GroupEventAttachmentsTableRow({
 
   return (
     <Fragment>
-      <SimpleTable.Row className={sharedClassName}>
-        <SimpleTable.RowCell className={sharedClassName} whiteSpace="nowrap">
+      <Table.Row className={sharedClassName}>
+        <Table.RowCell className={sharedClassName} whiteSpace="nowrap">
           <div>
             <AttachmentName>{attachment.name}</AttachmentName>
             <div>
@@ -60,14 +61,14 @@ export function GroupEventAttachmentsTableRow({
               </Link>
             </div>
           </div>
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell className={sharedClassName} whiteSpace="nowrap">
+        </Table.RowCell>
+        <Table.RowCell className={sharedClassName} whiteSpace="nowrap">
           {friendlyAttachmentType[attachment.type] ?? t('Other')}
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell className={sharedClassName} whiteSpace="nowrap">
+        </Table.RowCell>
+        <Table.RowCell className={sharedClassName} whiteSpace="nowrap">
           <FileSize bytes={attachment.size} />
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell className={sharedClassName} whiteSpace="nowrap">
+        </Table.RowCell>
+        <Table.RowCell className={sharedClassName} whiteSpace="nowrap">
           <EventAttachmentActions
             withPreviewButton
             attachment={attachment}
@@ -76,18 +77,18 @@ export function GroupEventAttachmentsTableRow({
             previewIsOpen={previewIsOpen}
             projectSlug={projectSlug}
           />
-        </SimpleTable.RowCell>
-      </SimpleTable.Row>
+        </Table.RowCell>
+      </Table.Row>
       {previewIsOpen && (
-        <SimpleTable.Row>
-          <SimpleTable.FullWidthCell className="preview">
+        <Table.Row>
+          <Table.FullWidthCell className="preview">
             <InlineEventAttachment
               attachment={attachment}
               projectSlug={projectSlug}
               eventId={attachment.event_id}
             />
-          </SimpleTable.FullWidthCell>
-        </SimpleTable.Row>
+          </Table.FullWidthCell>
+        </Table.Row>
       )}
     </Fragment>
   );

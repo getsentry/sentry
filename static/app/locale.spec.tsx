@@ -110,6 +110,21 @@ describe('locale snapshot contextual translations', () => {
 
     expect(result).toBe('m');
   });
+
+  it('should keep the current locale when a catalog has a malformed plural rule', () => {
+    setLocale({...DEFAULT_LOCALE_DATA, Members: ['Участники проекта']});
+    const snapshot = getLocaleSnapshot();
+
+    expect(() =>
+      setLocale({
+        ...DEFAULT_LOCALE_DATA,
+        '': {lang: 'ru', plural_forms: 'nplurals=2; plural=n !== 1;'},
+        Members: ['Участники'],
+      })
+    ).toThrow(SyntaxError);
+    expect(t('Members')).toBe('Участники проекта');
+    expect(getLocaleSnapshot()).toBe(snapshot);
+  });
 });
 
 describe('shared formatter translations', () => {
@@ -184,7 +199,7 @@ describe('shared formatter translations', () => {
         '': {...DEFAULT_LOCALE_DATA[''], lang: 'fr'},
         second: ['seconde', 'secondes'],
         '%s ago': ['il y a %s'],
-        'in %s': ['dans %s'],
+        in: ['dans'],
       });
     });
     expect(screen.getByText('il y a 2 secondes')).toBeInTheDocument();

@@ -1,4 +1,4 @@
-import {displayRawContent as rawStacktraceContent} from 'sentry/components/events/interfaces/crashContent/stackTrace/rawContent';
+import {displayRawContent as rawStacktraceContent} from 'sentry/components/stackTrace/rawContent';
 import type {Event} from 'sentry/types/event';
 
 import {stripAnsi} from './ansiEscapeCodes';

@@ -38,9 +38,11 @@ NON_CUSTOMER_DOMAIN_URL_NAMES = [
 # primary-domain-only when customer domains are enabled.
 MULTI_REGION_NON_CUSTOMER_DOMAIN_URL_NAMES = [
     "sentry-login",
+    "sentry-logout",
     "sentry-auth-organization",
     "sentry-oauth-authorize",
     "sentry-oauth-device",
+    "sentry-project-wizard-fetch",
 ]
 
 
@@ -121,6 +123,8 @@ class ReactMixin:
             "org_context": org_context,
             "react_config": react_config,
             "user_theme": user_theme,
+            "color_scheme": react_config["colorScheme"],
+            "theme_dark": react_config["themeDark"],
         }
 
         # Force a new CSRF token to be generated and set in user's

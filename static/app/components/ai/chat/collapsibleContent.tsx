@@ -1,11 +1,36 @@
 import type {ReactNode} from 'react';
-import {useState} from 'react';
+import {createContext, useContext, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 
 import {Container, Flex} from '@sentry/scraps/layout';
 
 import {TURN_META_WIDTH} from './turnMeta';
+
+export interface CollapsibleExpandAll {
+  open: boolean;
+  requestId: symbol;
+}
+
+/**
+ * Opens or closes every collapsible section below it, e.g. a transcript's expand
+ * all. A section toggled by hand keeps its state until the next expand or collapse
+ * all.
+ */
+export const CollapsibleExpandAllContext = createContext<CollapsibleExpandAll | null>(
+  null
+);
+
+export function useCollapsibleOpenState(defaultOpen: boolean) {
+  const expandAll = useContext(CollapsibleExpandAllContext);
+  const [isOpen, setIsOpen] = useState(expandAll?.open ?? defaultOpen);
+  const [requestId, setRequestId] = useState(expandAll?.requestId);
+  if (expandAll?.requestId !== requestId) {
+    setRequestId(expandAll?.requestId);
+    setIsOpen(expandAll?.open ?? defaultOpen);
+  }
+  return [isOpen, setIsOpen] as const;
+}
 
 interface CollapsibleContentProps {
   /** The rendered content revealed when expanded (markdown, nested blocks, etc.). */
@@ -26,11 +51,6 @@ interface CollapsibleContentProps {
    * Without it the section keeps its own state, starting from `defaultOpen`.
    */
   open?: boolean;
-  /**
-   * Show the leading caret. Turn it off for a title that shows its own open
-   * state. Defaults to shown.
-   */
-  showCaret?: boolean;
 }
 
 /**
@@ -45,10 +65,9 @@ export function CollapsibleContent({
   className,
   defaultOpen = false,
   open,
-  showCaret = true,
   onOpenChange,
 }: CollapsibleContentProps) {
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const [uncontrolledOpen, setUncontrolledOpen] = useCollapsibleOpenState(defaultOpen);
   const isOpen = open ?? uncontrolledOpen;
 
   return (
@@ -74,9 +93,7 @@ export function CollapsibleContent({
         cursor="pointer"
         onClick={e => e.stopPropagation()}
       >
-        {showCaret && (
-          <IconChevron direction={isOpen ? 'down' : 'right'} size="sm" variant="muted" />
-        )}
+        <IconChevron direction={isOpen ? 'down' : 'right'} size="sm" variant="muted" />
         {typeof title === 'function' ? title(isOpen) : title}
       </Flex>
       {children}

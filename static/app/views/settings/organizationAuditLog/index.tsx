@@ -18,7 +18,7 @@ import {AuditLogList} from './auditLogList';
 
 type AuditLogResponse = {options: string[]; rows: AuditLog[]};
 
-function OrganizationAuditLog() {
+export default function OrganizationAuditLog() {
   const organization = useOrganization();
 
   const hasPermission = organization.access.includes('org:write') || isActiveSuperuser();
@@ -65,7 +65,7 @@ function OrganizationAuditLog() {
     setQueryParams({cursor: resultsCursor ?? null});
   };
 
-  const handleEventSelect = (value: string) => {
+  const handleEventSelect = (value: string | null) => {
     setQueryParams({event: value, cursor: null});
   };
 
@@ -118,5 +118,3 @@ function OrganizationAuditLog() {
     </Fragment>
   );
 }
-
-export default OrganizationAuditLog;

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from rest_framework import status
 
 from sentry.integrations.slack.requests.base import SlackRequest, SlackRequestError

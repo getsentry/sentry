@@ -65,8 +65,11 @@ describe('Issues Similar View', () => {
 
   const group = GroupFixture({project});
   const initialRouterConfig = {
-    location: {pathname: `/organizations/org-slug/issues/${group.id}/similar/`},
-    route: '/organizations/:orgId/issues/:groupId/similar/',
+    location: {
+      pathname: `/organizations/org-slug/issues/${group.id}/`,
+      query: {drawer: 'similar'},
+    },
+    route: '/organizations/:orgId/issues/:groupId/',
   };
 
   const scores = [
@@ -154,10 +157,9 @@ describe('Issues Similar View', () => {
     });
 
     await waitFor(() => {
-      expect(router.location.pathname).toBe(
-        '/organizations/org-slug/issues/321/similar/'
-      );
+      expect(router.location.pathname).toBe('/organizations/org-slug/issues/321/');
     });
+    expect(router.location.query).toEqual({drawer: 'similar'});
   });
 
   it('toggles selection when item is clicked', async () => {
@@ -200,8 +202,11 @@ describe('Issues Similar Embeddings View', () => {
   const group = GroupFixture({project});
 
   const initialRouterConfig = {
-    location: {pathname: `/organizations/org-slug/issues/${group.id}/similar/`},
-    route: '/organizations/:orgId/issues/:groupId/similar/',
+    location: {
+      pathname: `/organizations/org-slug/issues/${group.id}/`,
+      query: {drawer: 'similar'},
+    },
+    route: '/organizations/:orgId/issues/:groupId/',
   };
 
   const scores = [0.99, 0.95, 0.9, 0.85];
@@ -288,10 +293,9 @@ describe('Issues Similar Embeddings View', () => {
     });
 
     await waitFor(() => {
-      expect(router.location.pathname).toBe(
-        '/organizations/org-slug/issues/321/similar/'
-      );
+      expect(router.location.pathname).toBe('/organizations/org-slug/issues/321/');
     });
+    expect(router.location.query).toEqual({drawer: 'similar'});
   });
 
   it('toggles selection when item is clicked', async () => {

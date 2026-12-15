@@ -145,16 +145,16 @@ function SidebarContent() {
     }
 
     // if it's a list of projects, pick the first one that's supported
-    const supportedProjectsById = supportedProjects.reduce((mapping, project) => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      mapping[project.id] = project;
-      return mapping;
-    }, {});
+    const supportedProjectsById = supportedProjects.reduce<Record<string, Project>>(
+      (mapping, project) => {
+        mapping[project.id] = project;
+        return mapping;
+      },
+      {}
+    );
 
     for (const projectId of pageFilters.selection.projects) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       if (supportedProjectsById[String(projectId)]) {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
         setCurrentProject(supportedProjectsById[String(projectId)]);
         return;
       }
@@ -281,8 +281,9 @@ function ProfilingOnboardingContent(props: ProfilingOnboardingContentProps) {
     return (
       <LoadingError
         message={t(
-          'We encountered an issue while loading the getting started documentation for this platform.'
+          'We encountered an issue while loading Client Keys for this getting started documentation.'
         )}
+        onRetry={refetch}
       />
     );
   }
@@ -402,7 +403,7 @@ const Heading = styled('div')`
   font-size: ${p => p.theme.font.size.xs};
   text-transform: uppercase;
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   margin-top: ${p => p.theme.space['2xl']};
 `;
 

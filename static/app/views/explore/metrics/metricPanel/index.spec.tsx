@@ -26,6 +26,7 @@ import {
   TraceMetricKnownFieldKey,
   type TraceMetricEventsResponseItem,
 } from 'sentry/views/explore/metrics/types';
+import {webVitalScoreMetric} from 'sentry/views/explore/metrics/virtualMetrics';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {
@@ -314,7 +315,7 @@ describe('MetricPanel', () => {
     ).toBeInTheDocument();
   });
 
-  describe('dropped data layer', () => {
+  describe('dropped data', () => {
     function mockDroppedData() {
       return MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events-dropped/`,
@@ -330,8 +331,8 @@ describe('MetricPanel', () => {
       });
     }
 
-    it('shows the Layers control when metrics were dropped', async () => {
-      mockDroppedData();
+    it('requests dropped metrics with the feature flag', async () => {
+      const droppedDataMock = mockDroppedData();
       setupEventsMock(
         createTraceMetricFixtures(organization, project, new Date()).detailedFixtures,
         [MockApiClient.matchQuery({referrer: 'api.explore.metric-options'})]
@@ -345,10 +346,10 @@ describe('MetricPanel', () => {
         additionalWrapper: createWrapper({queryParams, traceMetric}),
       });
 
-      expect(await screen.findByLabelText('Chart layers')).toBeInTheDocument();
+      await waitFor(() => expect(droppedDataMock).toHaveBeenCalled());
     });
 
-    it('hides the Layers control without the feature flag', async () => {
+    it('requests no dropped data without the feature flag', async () => {
       const droppedDataMock = mockDroppedData();
 
       render(<MetricPanel traceMetric={traceMetric} queryIndex={0} queryLabel="A" />, {
@@ -360,7 +361,6 @@ describe('MetricPanel', () => {
         await screen.findByTestId('metric-panel-chart-type-select')
       ).toBeInTheDocument();
       expect(droppedDataMock).not.toHaveBeenCalled();
-      expect(screen.queryByLabelText('Chart layers')).not.toBeInTheDocument();
     });
   });
 
@@ -500,6 +500,41 @@ describe('MetricPanel', () => {
 
     expect(await screen.findByText(project.slug)).toBeInTheDocument();
     expect(screen.getAllByText(/ago$/).length).toBeGreaterThan(0);
+  });
+
+  it('filters by the score from a web vital score sample', async () => {
+    const scoreMetric = webVitalScoreMetric('lcp');
+    const metricFixtures = createTraceMetricFixtures(organization, project, new Date());
+    setupEventsMock(
+      [{...metricFixtures.detailedFixtures[0]!, [scoreMetric.attribute]: 0.85}],
+      [MockApiClient.matchQuery({referrer: 'api.explore.metric-samples-table'})]
+    );
+    const setQueryParams = jest.fn();
+
+    render(
+      <MultiMetricsQueryParamsProvider>
+        <MetricsQueryParamsProvider
+          traceMetric={scoreMetric}
+          queryParams={queryParams}
+          setQueryParams={setQueryParams}
+          setTraceMetric={() => {}}
+          removeMetric={() => {}}
+        >
+          <MetricsSamplesTable traceMetric={scoreMetric} />
+        </MetricsQueryParamsProvider>
+      </MultiMetricsQueryParamsProvider>,
+      {organization}
+    );
+
+    const valueCell = await screen.findByRole('cell', {name: /85%/});
+    await userEvent.click(within(valueCell).getByRole('button', {name: 'Actions'}));
+    await userEvent.click(
+      screen.getByRole('menuitemradio', {name: 'Show values less than'})
+    );
+
+    expect(setQueryParams).toHaveBeenCalledWith(
+      expect.objectContaining({query: 'tags[score.ratio.lcp,number]:<0.85'})
+    );
   });
 
   it('adds trace waterfall metric-name actions for connected traces and explore', async () => {

@@ -4,7 +4,7 @@ import logging
 from collections.abc import Mapping
 from typing import Any, cast
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 
 from sentry.auth.exceptions import IdentityNotValid

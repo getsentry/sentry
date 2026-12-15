@@ -116,6 +116,7 @@ class RepositoryProjectPathConfigSerializer(CamelSnakeModelSerializer[Repository
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         query = RepositoryProjectPathConfig.objects.filter(
             project_repository__project_id=cast("str | int", attrs.get("project_id")),
+            project_repository__repository_id=attrs["repository_id"],
             stack_root=attrs.get("stack_root"),
             source_root=attrs.get("source_root"),
         )
@@ -123,7 +124,7 @@ class RepositoryProjectPathConfigSerializer(CamelSnakeModelSerializer[Repository
             query = query.exclude(id=self.instance.id)
         if query.exists():
             raise serializers.ValidationError(
-                "Code path config already exists with this project, stack trace root, and source root"
+                "Code path config already exists with this project, repository, stack trace root, and source root"
             )
         return attrs
 
@@ -217,7 +218,7 @@ class OrganizationIntegrationMixin:
         self, organization: Organization, integration_id: object
     ) -> RpcOrganizationIntegration:
         org_integration = integration_service.get_organization_integration(
-            integration_id=cast(int, integration_id), organization_id=organization.id
+            integration_id=integration_id, organization_id=organization.id
         )
         if not org_integration:
             raise Http404
@@ -239,6 +240,7 @@ class OrganizationCodeMappingsEndpoint(OrganizationEndpoint, OrganizationIntegra
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
     permission_classes = (OrganizationIntegrationsLoosePermission,)
 

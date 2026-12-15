@@ -78,12 +78,10 @@ function RemoveUserModal({user, onRemove, closeModal, Footer}: RemoveModalProps)
         ]}
       />
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button variant="danger" onClick={handleRemove}>
-            {deleteType === 'delete' ? t('Permanently Delete User') : t('Disable User')}
-          </Button>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button variant="danger" onClick={handleRemove}>
+          {deleteType === 'delete' ? t('Permanently Delete User') : t('Disable User')}
+        </Button>
       </Footer>
     </Fragment>
   );
@@ -261,7 +259,7 @@ function AdminUserEditForm({
   );
 }
 
-function AdminUserEdit() {
+export default function AdminUserEdit() {
   const {id} = useParams<{id: string}>();
   const userEndpoint = getApiUrl('/users/$userId/', {path: {userId: id}});
   const queryClient = useQueryClient();
@@ -277,7 +275,7 @@ function AdminUserEdit() {
     ...userDetailsQueryOptions(id),
     placeholderData: () => {
       const found = queryClient
-        .getQueriesData<ApiResponse<User[]>>({queryKey: [getApiUrl('/users/')]})
+        .getQueriesData<ApiResponse<User[]>>(apiOptions.queryFilter('/users/'))
         .flatMap(([, data]) => data?.json ?? [])
         .find(candidate => candidate.id === id);
       return found ? {json: found, headers: {}} : undefined;
@@ -305,5 +303,3 @@ function AdminUserEdit() {
     </Fragment>
   );
 }
-
-export default AdminUserEdit;

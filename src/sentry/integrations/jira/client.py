@@ -1,10 +1,10 @@
 import datetime
 import logging
 from collections.abc import Mapping
-from typing import Any, cast
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from requests import PreparedRequest
+from requests import PreparedRequest, Response
 
 from sentry import options
 from sentry.integrations.client import ApiClient
@@ -108,6 +108,24 @@ class JiraCloudClient(ApiClient):
             logging_context=logging_context,
         )
 
+    def track_response_data(
+        self,
+        code: str | int,
+        error: Exception | None = None,
+        resp: Response | None = None,
+        extra: Mapping[str, str | int] | None = None,
+    ) -> None:
+        # Moving integrations to the Forge token needs its failures told apart from the
+        # Connect JWT's, since both reach the same handlers. The base class's
+        # `integrations.http_response` counts the same responses without this tag. A
+        # Forge-only integration with no usable token never sends a request, so it isn't
+        # counted here; `jira.forge.token_expired` covers that.
+        auth = "forge" if self.forge_token is not None else "connect"
+        super().track_response_data(code, error, resp, {**(extra or {}), "auth": auth})
+        metrics.incr(
+            "jira.client.http_response", sample_rate=1.0, tags={"auth": auth, "status": code}
+        )
+
     def finalize_request(self, prepared_request: PreparedRequest) -> PreparedRequest:
         assert prepared_request.url is not None
         assert prepared_request.method is not None
@@ -208,7 +226,7 @@ class JiraCloudClient(ApiClient):
             raise ApiError(f"More than one project found matching {project}.")
 
         try:
-            return cast(MappingApiResponse, metas["projects"][0])
+            return metas["projects"][0]
         except IndexError:
             logger.info(
                 "jira.get-create-meta.key-error",
@@ -249,9 +267,7 @@ class JiraCloudClient(ApiClient):
         return self.get_cached_sequence(self.STATUS_URL)
 
     def get_transitions(self, issue_key: str) -> SequenceApiResponse:
-        return cast(
-            SequenceApiResponse, self.get_mapping(self.TRANSITION_URL % issue_key)["transitions"]
-        )
+        return self.get_mapping(self.TRANSITION_URL % issue_key)["transitions"]
 
     def transition_issue(self, issue_key: str, transition_id: str) -> MappingApiResponse:
         return self.post_mapping(

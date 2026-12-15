@@ -8,11 +8,11 @@ import {LinkButton} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 
 import type {DateTimeObject} from 'sentry/components/charts/utils';
 import {COLLAPSE_COUNT, CollapsePanel} from 'sentry/components/collapsePanel';
 import {LoadingError} from 'sentry/components/loadingError';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Organization, SavedQueryVersions} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -83,27 +83,25 @@ function TeamMisery({
         <Fragment>
           <StyledSimpleTable
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>
+              <Table.HeaderRow>
+                <Table.HeaderCell>
                   <Flex align="center">
                     <StyledIconStar isSolid variant="warning" /> {t('Key transaction')}
                   </Flex>
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Project')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>
-                  {tct('Last [period]', {period})}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Last 7 Days')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>
+                </Table.HeaderCell>
+                <Table.HeaderCell>{t('Project')}</Table.HeaderCell>
+                <Table.HeaderCell>{tct('Last [period]', {period})}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Last 7 Days')}</Table.HeaderCell>
+                <Table.HeaderCell>
                   <RightAligned>{t('Change')}</RightAligned>
-                </SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
+                </Table.HeaderCell>
+              </Table.HeaderRow>
             }
           >
-            {isLoading && <SimpleTable.Loading />}
+            {isLoading && <Table.Loading />}
             {!isLoading &&
               (projects.length === 0 || periodTableData?.data?.length === 0) && (
-                <SimpleTable.Empty>
+                <Table.Empty>
                   <EmptyState
                     title={t('No key transactions starred by this team')}
                     action={
@@ -116,7 +114,7 @@ function TeamMisery({
                       </LinkButton>
                     }
                   />
-                </SimpleTable.Empty>
+                </Table.Empty>
               )}
             {!isLoading &&
               groupedData.map((dataRow, idx) => {
@@ -146,8 +144,8 @@ function TeamMisery({
                 }
 
                 return (
-                  <SimpleTable.Row key={idx}>
-                    <SimpleTable.RowCell>
+                  <Table.Row key={idx}>
+                    <Table.RowCell>
                       <KeyTransactionTitleWrapper>
                         <div>
                           <StyledIconStar isSolid variant="warning" />
@@ -165,15 +163,15 @@ function TeamMisery({
                           </Link>
                         </TransactionWrapper>
                       </KeyTransactionTitleWrapper>
-                    </SimpleTable.RowCell>
-                    <SimpleTable.RowCell>
+                    </Table.RowCell>
+                    <Table.RowCell>
                       <ProjectBadgeContainer>
                         {project && <ProjectBadge avatarSize={18} project={project} />}
                       </ProjectBadgeContainer>
-                    </SimpleTable.RowCell>
-                    <SimpleTable.RowCell>{periodMisery}</SimpleTable.RowCell>
-                    <SimpleTable.RowCell>{weekMisery ?? '\u2014'}</SimpleTable.RowCell>
-                    <SimpleTable.RowCell justify="end">
+                    </Table.RowCell>
+                    <Table.RowCell>{periodMisery}</Table.RowCell>
+                    <Table.RowCell>{weekMisery ?? '\u2014'}</Table.RowCell>
+                    <Table.RowCell justify="end">
                       {trendValue === 0 ? (
                         <SubText>
                           {'0\u0025 '}
@@ -191,8 +189,8 @@ function TeamMisery({
                           {trend >= 0 ? t('better') : t('worse')}
                         </TrendText>
                       )}
-                    </SimpleTable.RowCell>
-                  </SimpleTable.Row>
+                    </Table.RowCell>
+                  </Table.Row>
                 );
               })}
           </StyledSimpleTable>

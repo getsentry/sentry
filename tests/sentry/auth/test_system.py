@@ -1,5 +1,7 @@
 from unittest.mock import patch
 
+from django.test import override_settings
+
 from sentry import options
 from sentry.auth.system import SystemToken, get_system_token, is_system_auth
 from sentry.testutils.cases import TestCase
@@ -49,3 +51,26 @@ def test_system_token_preserves_existing_value() -> None:
         assert row.value == "existing-system-token"
     finally:
         options.delete("sentry:system-token")
+
+
+@django_db_all
+@control_silo_test
+def test_configured_system_token_replaces_stored_token() -> None:
+    options.set("sentry:system-token", "stored-token", channel=options.UpdateChannel.APPLICATION)
+    try:
+        with override_settings(SENTRY_SYSTEM_TOKEN="configured-token"):
+            assert get_system_token() == "configured-token"
+    finally:
+        options.delete("sentry:system-token")
+
+
+@django_db_all
+@control_silo_test
+def test_configured_system_token_does_not_create_stored_token() -> None:
+    options.delete("sentry:system-token")
+    with (
+        override_settings(SENTRY_SYSTEM_TOKEN="configured-token"),
+        patch("sentry.auth.system.secrets.token_hex", side_effect=AssertionError),
+    ):
+        assert get_system_token() == "configured-token"
+    assert not options.default_store.model.objects.filter(key="sentry:system-token").exists()

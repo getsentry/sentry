@@ -1,21 +1,13 @@
 __all__ = [
     "OpsgenieMetricAlertHandler",
     "PagerDutyMetricAlertHandler",
-    "MSTeamsMetricAlertHandler",
-    "DiscordMetricAlertHandler",
-    "SlackMetricAlertHandler",
-    "SlackStagingMetricAlertHandler",
     "SentryAppMetricAlertHandler",
     "EmailMetricAlertHandler",
 ]
 
-from .handlers.discord_metric_alert_handler import DiscordMetricAlertHandler
+# Imported to register the Slack, Discord, and Teams handlers.
+from .handlers import notification_platform_metric_alert_handler  # noqa: F401
 from .handlers.email_metric_alert_handler import EmailMetricAlertHandler
-from .handlers.msteams_metric_alert_handler import MSTeamsMetricAlertHandler
 from .handlers.opsgenie_metric_alert_handler import OpsgenieMetricAlertHandler
 from .handlers.pagerduty_metric_alert_handler import PagerDutyMetricAlertHandler
 from .handlers.sentry_app_metric_alert_handler import SentryAppMetricAlertHandler
-from .handlers.slack_metric_alert_handler import (
-    SlackMetricAlertHandler,
-    SlackStagingMetricAlertHandler,
-)

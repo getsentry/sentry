@@ -299,13 +299,14 @@ export function Projects({
   // Equivalent of componentDidMount: perform the initial load once
   useEffect(() => {
     if (slugs?.length) {
+      // oxlint-disable-next-line react/set-state-in-effect
       loadSpecificProjects();
     } else if (projectIds?.length) {
       loadSpecificProjectsFromIds();
     } else {
       loadAllProjects();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   // Equivalent of componentDidUpdate: update projects when the store emits updates
@@ -317,6 +318,7 @@ export function Projects({
     prevProjectsRef.current = projects;
 
     if (allProjects) {
+      // oxlint-disable-next-line react/set-state-in-effect
       setState({fetchedProjects: projects});
       return;
     }
@@ -327,7 +329,7 @@ export function Projects({
       const projectsFromStore = slugs.map(slug => projectsMap.get(slug)).filter(defined);
       setState({projectsFromStore});
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [projects]);
 
   /**

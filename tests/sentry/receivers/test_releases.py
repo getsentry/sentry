@@ -25,7 +25,6 @@ from sentry.models.commitauthor import CommitAuthor
 from sentry.models.group import Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.grouphistory import GroupHistory, GroupHistoryStatus
-from sentry.models.groupinbox import GroupInbox, GroupInboxReason, add_group_to_inbox
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupresolution import GroupResolution
 from sentry.models.groupsubscription import GroupSubscription
@@ -204,8 +203,6 @@ class ResolvedInCommitTest(TestCase):
         ).exists()
         # Issue should NOT be resolved immediately - resolution happens via releases
         assert not Group.objects.filter(id=group.id, status=GroupStatus.RESOLVED).exists()
-        # Inbox should NOT be modified
-        assert GroupInbox.objects.filter(group=group).exists()
 
     def assertNotLinkedFromCommit(self, group: Group, commit: Commit) -> None:
         """Assert that no GroupLink exists for this commit."""
@@ -213,13 +210,11 @@ class ResolvedInCommitTest(TestCase):
             group_id=group.id, linked_type=GroupLink.LinkedType.commit, linked_id=commit.id
         ).exists()
         assert not Group.objects.filter(id=group.id, status=GroupStatus.RESOLVED).exists()
-        assert GroupInbox.objects.filter(group=group).exists()
 
     @receivers_raise_on_send()
     def test_simple_no_author(self) -> None:
         """Commits create links but don't resolve issues."""
         group = self.create_group()
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
 
         repo = Repository.objects.create(name="example", organization_id=self.group.organization.id)
 
@@ -236,7 +231,6 @@ class ResolvedInCommitTest(TestCase):
     def test_updating_commit(self) -> None:
         """Updating a commit message creates links but doesn't resolve."""
         group = self.create_group()
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
 
         repo = Repository.objects.create(name="example", organization_id=self.group.organization.id)
 
@@ -257,7 +251,6 @@ class ResolvedInCommitTest(TestCase):
     def test_updating_commit_with_existing_grouplink(self) -> None:
         """Updating commit with existing link keeps deferred state."""
         group = self.create_group()
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
 
         repo = Repository.objects.create(name="example", organization_id=self.group.organization.id)
 
@@ -278,7 +271,6 @@ class ResolvedInCommitTest(TestCase):
     @receivers_raise_on_send()
     def test_removes_group_link_when_message_changes(self) -> None:
         group = self.create_group()
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
 
         repo = Repository.objects.create(name="example", organization_id=self.group.organization.id)
 
@@ -315,7 +307,6 @@ class ResolvedInCommitTest(TestCase):
     def test_matching_author_with_assignment(self) -> None:
         """Commits assign users but don't resolve issues."""
         group = self.create_group()
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
         user = self.create_user(name="Foo Bar", email="foo@example.com", is_active=True)
         with assume_test_silo_mode(SiloMode.CONTROL):
             email = UserEmail.objects.get_primary_email(user=user)
@@ -382,7 +373,6 @@ class ResolvedInCommitTest(TestCase):
     def test_matching_author_without_assignment(self) -> None:
         """Commits subscribe users but don't resolve issues."""
         group = self.create_group()
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
         user = self.create_user(name="Foo Bar", email="foo@example.com", is_active=True)
         with assume_test_silo_mode(SiloMode.CONTROL):
             email = UserEmail.objects.get_primary_email(user=user)

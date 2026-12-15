@@ -1,5 +1,4 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconSubtract} from '@sentry/icons/subtract';
@@ -7,6 +6,7 @@ import {mat3, vec2} from 'gl-matrix';
 
 import {Button} from '@sentry/scraps/button';
 import {Container} from '@sentry/scraps/layout';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {ViewHierarchyWindow} from 'sentry/components/events/viewHierarchy';
 import {t} from 'sentry/locale';
@@ -36,14 +36,14 @@ type WireframeProps = {
   selectedNode?: ViewHierarchyWindow;
 };
 
-function Wireframe({
+export function Wireframe({
   hierarchy,
   selectedNode,
   onNodeSelect,
   positioning,
   platform,
 }: WireframeProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const [canvasRef, setCanvasRef] = useState<HTMLCanvasElement | null>(null);
   const [overlayRef, setOverlayRef] = useState<HTMLCanvasElement | null>(null);
   const [zoomIn, setZoomIn] = useState<HTMLElement | null>(null);
@@ -350,8 +350,6 @@ function Wireframe({
     </Container>
   );
 }
-
-export {Wireframe};
 
 const InteractionContainer = styled('div')`
   position: absolute;

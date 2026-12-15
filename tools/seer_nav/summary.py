@@ -82,7 +82,8 @@ def summarize_nav(frontend_dir: str) -> NavSummary:
     ]
     summary = NavSummary(
         sections={
-            section: labels
+            # A label can repeat in a section file, e.g. a heading that matches a link.
+            section: list(dict.fromkeys(labels))
             for section, content in sections.items()
             if (labels := _NAV_LABEL_RE.findall(content))
         },

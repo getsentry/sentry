@@ -111,12 +111,15 @@ export function useResizableDrawer(options: UseResizableDrawerOptions): {
   // invoke the onResize callback with the previously stored dimensions.
   useLayoutEffect(() => {
     const clamped = clampSize(options.initialSize ?? 0, options.min, options.max);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     options.onResize?.(clamped, size, false);
+    // oxlint-disable-next-line react/set-state-in-effect
     setSize(clamped);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.direction]);
 
   const sizeRef = useRef(size);
+  // oxlint-disable-next-line react/refs, react/immutability
   sizeRef.current = size;
 
   const onDragMove = useCallback(
@@ -168,6 +171,7 @@ export function useResizableDrawer(options: UseResizableDrawerOptions): {
   const onDragEnd = useCallback(() => {
     setDocumentDragging(null);
     document.removeEventListener('mousemove', onDragMove);
+    // oxlint-disable-next-line react/immutability
     document.removeEventListener('mouseup', onDragEnd);
     document.removeEventListener('pointermove', onDragMove);
     document.removeEventListener('pointerup', onDragEnd);
@@ -180,6 +184,7 @@ export function useResizableDrawer(options: UseResizableDrawerOptions): {
       });
       dragStartSizeRef.current = null;
     }
+    // oxlint-disable-next-line react/memo-dependencies
   }, [onDragMove, options]);
 
   const startDrag = useCallback((clientX: number, clientY: number) => {
@@ -191,6 +196,7 @@ export function useResizableDrawer(options: UseResizableDrawerOptions): {
     const clamped = clampSize(sizeRef.current, min, max);
     // Raw state setter (not updateSize): keep the returned size in sync without
     // firing onResize/persisting on mere drag-start. No-ops when already in range.
+    // oxlint-disable-next-line react/immutability
     sizeRef.current = clamped;
     setSize(clamped);
     setIsHeld(true);

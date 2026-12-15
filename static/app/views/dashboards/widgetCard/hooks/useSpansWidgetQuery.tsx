@@ -1,9 +1,9 @@
 import {useCallback, useMemo} from 'react';
 import {queryOptions, useQueries, type UseQueryResult} from '@tanstack/react-query';
-import trimStart from 'lodash/trimStart';
 
 import {apiFetch, type ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {toArray} from 'sentry/utils/array/toArray';
 import {defined} from 'sentry/utils/defined';
 import type {
@@ -20,6 +20,7 @@ import type {DiscoverQueryRequestParams} from 'sentry/utils/discover/genericDisc
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {encodeSort} from 'sentry/utils/queryString';
 import type {EventsTimeSeriesResponse} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
+import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import type {WidgetQueryParams} from 'sentry/views/dashboards/datasetConfig/base';
 import {getTimeseriesRequestQuery} from 'sentry/views/dashboards/datasetConfig/utils/getSeriesRequestData';
 import {spansResponseTransforms} from 'sentry/views/dashboards/datasetConfig/utils/spansResponseTransforms';
@@ -41,8 +42,8 @@ import {
   getValidAggregatesForRequest,
   hasNoValidAggregatesForRequest,
 } from 'sentry/views/explore/utils/conditionalAggregate';
-import {STARRED_SEGMENT_TABLE_QUERY_KEY} from 'sentry/views/insights/common/components/tableCells/starredSegmentCell';
 import {getRetryDelay} from 'sentry/views/insights/common/utils/retryHandlers';
+import {STARRED_SEGMENT_TABLE_QUERY_KEY} from 'sentry/views/insights/common/utils/useStarredSegment';
 import {SpanFields} from 'sentry/views/insights/types';
 
 import {
@@ -68,7 +69,7 @@ function isOrderbyValidForAggregates(
   validAggregates: readonly string[],
   columns: readonly string[]
 ): boolean {
-  const orderbyField = trimStart(orderby, '-');
+  const orderbyField = orderby.replace(/^-+/, '');
   if (!orderbyField) {
     return true;
   }
@@ -187,6 +188,7 @@ export function useSpansSeriesQuery(
   } = params;
 
   const {queue} = useWidgetQueryQueue();
+  const skipCache = useShouldSkipTimeseriesCache(DiscoverDatasets.SPANS);
 
   // Apply dashboard filters
   const filteredWidget = useMemo(
@@ -219,6 +221,7 @@ export function useSpansSeriesQuery(
         referrer: getReferrer(filteredWidget.displayType),
         widgetInterval,
         sampling: samplingMode,
+        skipCache,
       }
     );
 
@@ -401,9 +404,9 @@ export function useSpansTableQuery(
 
       let orderBy = query.orderby;
       if (orderBy) {
-        if (isEquationAlias(trimStart(orderBy, '-'))) {
+        if (isEquationAlias(orderBy.replace(/^-+/, ''))) {
           const equations = query.fields?.filter(isEquation) ?? [];
-          const equationIndex = getEquationAliasIndex(trimStart(orderBy, '-'));
+          const equationIndex = getEquationAliasIndex(orderBy.replace(/^-+/, ''));
 
           const orderby = equations[equationIndex];
           if (orderby) {
@@ -444,27 +447,27 @@ export function useSpansTableQuery(
         }
       );
 
-      // eslint-disable-next-line @tanstack/query/exhaustive-deps
+      const baseQueryKey: ApiQueryKey = baseOptions.queryKey;
+
+      // eslint-disable-next-line @tanstack/query/exhaustive-deps -- The queue schedules the request without changing its result.
       return queryOptions({
         ...baseOptions,
-        queryKey: [...STARRED_SEGMENT_TABLE_QUERY_KEY, ...baseOptions.queryKey] as never,
+        // Keep queued Spans requests separate from Transactions widgets.
+        queryKey: [
+          ...baseQueryKey,
+          hasStarredField ? STARRED_SEGMENT_TABLE_QUERY_KEY : 'dashboard-spans-table',
+        ] as const,
         queryFn: (context): Promise<ApiResponse<SpansTableResponse>> => {
-          const modifiedContext = {
-            ...context,
-            // remove the STARRED_SEGMENT_TABLE_QUERY_KEY prefix, it's only used for the cache key, not the api call
-            queryKey: baseOptions.queryKey,
-          };
-
           if (queue) {
             return new Promise((resolve, reject) => {
               const fetchFnRef = {
                 current: () =>
-                  apiFetch<SpansTableResponse>(modifiedContext).then(resolve, reject),
+                  apiFetch<SpansTableResponse>(context).then(resolve, reject),
               };
               queue.addItem({fetchDataRef: fetchFnRef});
             });
           }
-          return apiFetch<SpansTableResponse>(modifiedContext);
+          return apiFetch<SpansTableResponse>(context);
         },
         enabled: enabled && !skippedForInvalidConditionalFilter,
         retry: false,

@@ -29,18 +29,23 @@ from sentry.workflow_engine.endpoints.organization_detector_index import (
 from sentry.workflow_engine.endpoints.organization_workflow_index import (
     OrganizationWorkflowIndexEndpoint,
 )
+from sentry.workflow_engine.types import FeatureGate, WorkflowEngineAPIOperation, WorkflowType
 from tests.sentry.apidocs import generate_schema
+from tests.sentry.workflow_engine.endpoints.test_helpers import (
+    GATE_FEATURE,
+    override_workflow_api_availability,
+)
 
 
 @pytest.mark.parametrize(
-    ("view", "method", "component", "has_default"),
+    ("view", "method", "component", "is_invite"),
     [
         (OrganizationMemberIndexEndpoint, "post", "OrganizationMemberRequest", True),
         (OrganizationMemberDetailsEndpoint, "put", "UpdateOrgMemberRoles", False),
     ],
 )
 def test_member_team_role_request_schema(
-    view: type[Endpoint], method: str, component: str, has_default: bool
+    view: type[Endpoint], method: str, component: str, is_invite: bool
 ) -> None:
     route = "organizations/<str:organization_id_or_slug>/members/"
     schema = generate_schema(route, view=view)
@@ -49,9 +54,13 @@ def test_member_team_role_request_schema(
         "$ref": f"#/components/schemas/{component}"
     }
     components = schema["components"]["schemas"]
-    team_roles = components[component]["properties"]["teamRoles"]
+    properties = components[component]["properties"]
+    assert ("referrer" in properties) is is_invite
+    query_parameters = {p["name"] for p in operation["parameters"] if p["in"] == "query"}
+    assert ("referrer" in query_parameters) is is_invite
+    team_roles = properties["teamRoles"]
     assert team_roles["type"] == "array"
-    assert ("default" in team_roles) is has_default
+    assert ("default" in team_roles) is is_invite
     assert not team_roles.get("nullable", False)
     assert team_roles["items"] == {"$ref": "#/components/schemas/TeamRoleAssignment"}
     assignment = components["TeamRoleAssignment"]
@@ -219,6 +228,32 @@ def test_public_endpoint_query_parameters(
     assert expected_names <= query_parameters.keys()
     for name in array_names:
         assert query_parameters[name]["schema"]["type"] == "array"
+
+
+def test_workflow_type_parameter_documents_types_some_organizations_can_query() -> None:
+    path = "/api/0/organizations/{organization_id_or_slug}/workflows/"
+
+    route = path.removeprefix("/").replace(
+        "{organization_id_or_slug}", "<str:organization_id_or_slug>"
+    )
+
+    feature_gated_availability = {WorkflowEngineAPIOperation.LIST: FeatureGate(GATE_FEATURE)}
+
+    with override_workflow_api_availability(
+        WorkflowType.SEER_INVESTIGATION, feature_gated_availability
+    ):
+        schema = generate_schema(route, view=OrganizationWorkflowIndexEndpoint)
+
+    (type_parameter,) = [
+        parameter
+        for parameter in schema["paths"][path]["get"]["parameters"]
+        if parameter["name"] == "type"
+    ]
+
+    assert type_parameter["schema"]["items"]["enum"] == [
+        WorkflowType.ALERT,
+        WorkflowType.SEER_INVESTIGATION,
+    ]
 
 
 def test_trace_item_attributes_expand_is_experimental() -> None:

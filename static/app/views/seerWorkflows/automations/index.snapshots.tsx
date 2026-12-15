@@ -79,7 +79,7 @@ const CONFIGS: Record<string, AutomationConfig[]> = {
       monitorIds: [11],
       createdBy: creator.id,
     }),
-    SeerWorkflowConfigFixture({id: '4', schedule: 'hourly', projects: [-1]}),
+    SeerWorkflowConfigFixture({id: '4', nextFireAt: null, projects: [-1]}),
   ],
   'long-and-unknown-content': [
     SeerWorkflowConfigFixture({
@@ -116,7 +116,7 @@ function renderList(width: number, result: Partial<ReturnType<typeof useFetchCon
   const queryClient = makeSnapshotQueryClient([
     [
       apiOptions.as<User>()('/organizations/$organizationIdOrSlug/users/$userId/', {
-        path: {organizationIdOrSlug: snapshotOrganization.slug, userId: 7},
+        path: {organizationIdOrSlug: snapshotOrganization.slug, userId: '7'},
         staleTime: Infinity,
       }).queryKey,
       {json: creator, headers: {}},

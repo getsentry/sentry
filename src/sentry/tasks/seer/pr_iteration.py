@@ -114,9 +114,16 @@ from sentry.seer.autofix.pr_iteration.nudge import (
     queue_not_requested_nudge,
 )
 from sentry.seer.autofix.pr_iteration.out_of_credits import (
+    feedback_prompt,
     get_out_of_credits,
     mark_out_of_credits,
+    stopped_mid_turn_for_credits,
     take_out_of_credits,
+)
+from sentry.seer.autofix.pr_iteration.out_of_credits_comment import (
+    clear_out_of_credits_comment,
+    post_out_of_credits_comment,
+    queue_out_of_credits_comment,
 )
 from sentry.seer.autofix.pr_iteration.pause import (
     PauseReason,
@@ -471,6 +478,36 @@ def nudge_not_requested_feedback(
 
 
 @instrumented_task(
+    name="sentry.tasks.autofix.comment_on_out_of_credits",
+    namespace=seer_tasks,
+    processing_deadline_duration=60,
+)
+def comment_on_out_of_credits(
+    run_id: int,
+    organization_id: int,
+    pr_numbers_by_repo: dict[str, int],
+    denial_reason: str | None,
+    *args: Any,
+    **kwargs: Any,
+) -> None:
+    """Post the comment saying PR iteration stopped for Seer credits, once per credit stop.
+
+    Split out of the refusal so the GitHub call never runs inside a webhook task's
+    deadline or the completion hook. See ``pr_iteration.out_of_credits_comment``.
+    """
+    organization = _organization_for_gate(run_id, organization_id)
+    if organization is None:
+        return
+
+    post_out_of_credits_comment(
+        organization=organization,
+        run_id=run_id,
+        pr_numbers_by_repo=pr_numbers_by_repo,
+        denial_reason=denial_reason,
+    )
+
+
+@instrumented_task(
     name="sentry.tasks.autofix.consume_queued_feedback",
     namespace=seer_tasks,
     processing_deadline_duration=60,
@@ -727,10 +764,18 @@ def _drain_queued_autofix_feedback(
     stranded_action = out_of_credits.stranded_action if out_of_credits else None
     if stranded_action is not None:
         take_out_of_credits(run_id=run_id, organization_id=organization_id)
+        if all_changes_pushed:
+            # Something else already did it, e.g. Retry PR in the UI. Work resumed, so the
+            # next credit stop gets its own comment.
+            clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
     if stranded_action is not None and not all_changes_pushed:
         from sentry.seer.autofix.pr_iteration.completion import redo_stranded_action
 
         redo_stranded_action(log_ctx, group, run_id, state, stranded_action)
+        # A redo refused for credits marks the run again. Otherwise work resumed, so the next
+        # credit stop gets its own comment.
+        if get_out_of_credits(run_id=run_id, organization_id=organization_id) is None:
+            clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
         log_ctx.info(
             "autofix.pr_iteration.consume_feedback.drain",
             outcome="redo_stranded_action",
@@ -904,6 +949,7 @@ def _drain_queued_autofix_feedback(
         feedback_ids=[item.feedback.feedback_id for item in consumable_items],
         referrer=referrer.value,
         actor_user_id=actor_user_id,
+        finishes_stopped_turn=stopped_mid_turn_for_credits(state),
     )
 
     if iteration_id is not None:
@@ -923,6 +969,10 @@ def _drain_queued_autofix_feedback(
 
     if out_of_credits is not None:
         take_out_of_credits(run_id=run_id, organization_id=organization_id)
+
+    # A turn that credits stopped partway took its feedback off the queue, so the prompt asks
+    # the agent to finish it first.
+    prompt = feedback_prompt(state, feedback_text(feedback_items))
 
     # a drain (from the log above) with no trigger autofix agent below it means this call never came back.
     try:
@@ -945,6 +995,7 @@ def _drain_queued_autofix_feedback(
             continue_single_run_from_pr_feedback(
                 agent_run,
                 group,
+                reply=prompt,
                 feedback=feedback_items,
                 iteration_index=get_open_iteration_index(state),
                 iteration_id=iteration_id,
@@ -959,7 +1010,7 @@ def _drain_queued_autofix_feedback(
                 referrer=referrer,
                 billing_feature=get_run_billing_feature(state),
                 run_id=run_id,
-                user_context=feedback_text(feedback_items),
+                user_context=prompt,
                 feedback=feedback_items,
                 actor_user_id=actor_user_id,
                 commit_author=commit_author,
@@ -1017,6 +1068,8 @@ def _drain_queued_autofix_feedback(
         _record_drain_outcome("failed", trigger_source)
         raise
 
+    # Work resumed, so the next credit stop gets its own comment.
+    clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
     log_ctx.info(
         "autofix.pr_iteration.consume_feedback.trigger_agent",
         outcome="started",
@@ -1053,6 +1106,9 @@ def _hold_for_credits(
         reason=PrIterationOutcome.SENTRY_OUT_OF_CREDITS.value,
     )
     mark_out_of_credits(run_id=run_id, organization_id=organization_id, denial_reason=denial_reason)
+    queue_out_of_credits_comment(
+        run_id=run_id, organization_id=organization_id, state=state, denial_reason=denial_reason
+    )
 
 
 def _stop_after_drain_failure(

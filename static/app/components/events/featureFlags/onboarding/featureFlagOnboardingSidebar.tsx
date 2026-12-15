@@ -288,7 +288,7 @@ function OnboardingContent({currentProject}: {currentProject: Project}) {
           'Tracking flag evaluations is not supported for [platform] yet. It is currently available for Python, JavaScript, and Node.js projects through the Feature Flags SDK. You can [link:read the docs] to learn more.',
           {
             link: (
-              <ExternalLink href="https://docs.sentry.io/product/explore/feature-flags/" />
+              <ExternalLink href="https://docs.sentry.io/product/issues/issue-details/feature-flags/" />
             ),
             platform: currentPlatform?.name || currentProject.slug,
           }
@@ -369,7 +369,7 @@ const Heading = styled('div')`
   font-size: ${p => p.theme.font.size.xs};
   text-transform: uppercase;
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   margin-top: ${p => p.theme.space['2xl']};
 `;
 

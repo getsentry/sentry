@@ -2,6 +2,7 @@ import {
   queryOptions,
   useMutation,
   useQueryClient,
+  type QueryClient,
   type UseMutationOptions,
 } from '@tanstack/react-query';
 import {z} from 'zod';
@@ -22,9 +23,6 @@ import type {
   InvestigationExecutionDetail,
   InvestigationListItem,
   InvestigationOrchestration,
-  InvestigationOrchestrationCommandResponse,
-  InvestigationOrchestrationCommandVariables,
-  InvestigationTitleGeneration,
   InvestigationViewer,
   ManualInvestigationSource,
   MetricOpenPeriodInvestigationSource,
@@ -47,6 +45,16 @@ export function investigationListQueryOptions({
   );
 }
 
+export function workflowPollInterval(detail?: InvestigationDetail): number | false {
+  if (detail?.workflowReport?.active) {
+    return detail.workflowReport.status === 'awaiting_input' ? 30_000 : 2_000;
+  }
+  if (detail?.workflowLaunch?.status === 'starting') {
+    return 2_000;
+  }
+  return detail?.workflowLaunch?.status === 'unconfirmed' ? 30_000 : false;
+}
+
 export function getInvestigationDetailQueryOptions(
   organizationSlug: string,
   investigationId: string
@@ -60,7 +68,45 @@ export function getInvestigationDetailQueryOptions(
   );
 }
 
+/** Updates the investigation in the detail cache and in every cached list page. */
+export function updateInvestigationCache(
+  queryClient: QueryClient,
+  organizationSlug: string,
+  investigationId: string,
+  update: <T extends InvestigationListItem>(current: T) => T
+) {
+  queryClient.setQueryData(
+    getInvestigationDetailQueryOptions(organizationSlug, investigationId).queryKey,
+    previous => previous && {...previous, json: update(previous.json)}
+  );
+  queryClient.setQueriesData(
+    apiOptions.queryFilter('/organizations/$organizationIdOrSlug/notebooks/', {
+      path: {organizationIdOrSlug: organizationSlug},
+    }),
+    (previous: ApiResponse<InvestigationListItem[]> | undefined) =>
+      previous && {
+        ...previous,
+        json: previous.json.map(item =>
+          item.id === investigationId ? update(item) : item
+        ),
+      }
+  );
+}
+
 export const INVESTIGATION_COMMENTS_PAGE_SIZE = 100;
+
+function allInvestigationCommentsFilter({
+  organizationSlug,
+  investigationId,
+}: {
+  investigationId: string;
+  organizationSlug: string;
+}) {
+  return apiOptions.queryFilter(
+    '/organizations/$organizationIdOrSlug/notebooks/$notebookId/comments/',
+    {path: {organizationIdOrSlug: organizationSlug, notebookId: investigationId}}
+  );
+}
 
 /** Newest first. Without `blockId`, page-level and block comments together. */
 export function investigationCommentsQueryOptions({
@@ -86,12 +132,11 @@ export function investigationCommentsQueryOptions({
 export function useCreateInvestigationCommentMutation(
   organizationSlug: string,
   investigationId: string,
-  options?: MutationOptions<InvestigationComment, {body: string; blockId?: string}>
+  options?: MutationOptions<
+    InvestigationComment,
+    {body: string; blockId?: string; mentions?: string[]}
+  >
 ) {
-  const [commentsUrl] = investigationCommentsQueryOptions({
-    organizationSlug,
-    investigationId,
-  }).queryKey;
   const invalidateComments = useInvalidateInvestigationComments(
     organizationSlug,
     investigationId
@@ -99,11 +144,14 @@ export function useCreateInvestigationCommentMutation(
 
   return useMutation({
     ...options,
-    mutationFn: ({body, blockId}) =>
+    mutationFn: ({body, blockId, mentions}) =>
       fetchMutation<InvestigationComment>({
-        url: commentsUrl,
+        url: getApiUrl(
+          '/organizations/$organizationIdOrSlug/notebooks/$notebookId/comments/',
+          {path: {organizationIdOrSlug: organizationSlug, notebookId: investigationId}}
+        ),
         method: 'POST',
-        data: blockId === undefined ? {body} : {body, blockId},
+        data: {body, blockId, mentions},
       }),
     onSuccess: async (comment, variables, onMutateResult, context) => {
       await invalidateComments();
@@ -134,13 +182,11 @@ function useInvalidateInvestigationComments(
   investigationId: string
 ) {
   const queryClient = useQueryClient();
-  const [commentsUrl] = investigationCommentsQueryOptions({
-    organizationSlug,
-    investigationId,
-  }).queryKey;
   return () =>
     Promise.all([
-      queryClient.invalidateQueries({queryKey: [commentsUrl]}),
+      queryClient.invalidateQueries(
+        allInvestigationCommentsFilter({organizationSlug, investigationId})
+      ),
       queryClient.invalidateQueries({
         queryKey: investigationCommentCountsQueryOptions(
           organizationSlug,
@@ -155,10 +201,6 @@ export function useUpdateInvestigationCommentMutation(
   investigationId: string
 ) {
   const queryClient = useQueryClient();
-  const [commentsUrl] = investigationCommentsQueryOptions({
-    organizationSlug,
-    investigationId,
-  }).queryKey;
   const invalidateComments = useInvalidateInvestigationComments(
     organizationSlug,
     investigationId
@@ -173,7 +215,7 @@ export function useUpdateInvestigationCommentMutation(
       }),
     onSuccess: updated => {
       queryClient.setQueriesData(
-        {queryKey: [commentsUrl]},
+        allInvestigationCommentsFilter({organizationSlug, investigationId}),
         (prev: ApiResponse<InvestigationComment[]> | undefined) =>
           prev && {
             ...prev,
@@ -192,10 +234,6 @@ export function useDeleteInvestigationCommentMutation(
   investigationId: string
 ) {
   const queryClient = useQueryClient();
-  const [commentsUrl] = investigationCommentsQueryOptions({
-    organizationSlug,
-    investigationId,
-  }).queryKey;
   const invalidateComments = useInvalidateInvestigationComments(
     organizationSlug,
     investigationId
@@ -209,7 +247,7 @@ export function useDeleteInvestigationCommentMutation(
       }),
     onSuccess: (_data, {commentId}) => {
       queryClient.setQueriesData(
-        {queryKey: [commentsUrl]},
+        allInvestigationCommentsFilter({organizationSlug, investigationId}),
         (prev: ApiResponse<InvestigationComment[]> | undefined) =>
           prev && {...prev, json: prev.json.filter(comment => comment.id !== commentId)}
       );
@@ -252,19 +290,6 @@ export function investigationExecutionDetailQueryOptions({
         blockId,
         executionId,
       },
-      staleTime: 0,
-    }
-  );
-}
-
-export function investigationTitleGenerationQueryOptions(
-  organizationSlug: string,
-  investigationId: string
-) {
-  return apiOptions.as<InvestigationTitleGeneration>()(
-    '/organizations/$organizationIdOrSlug/notebooks/$notebookId/title-generation/',
-    {
-      path: {organizationIdOrSlug: organizationSlug, notebookId: investigationId},
       staleTime: 0,
     }
   );
@@ -313,52 +338,6 @@ export function investigationOrchestrationQueryOptions(
   );
 }
 
-/**
- * Send a viewer command to a running workflow. The only one sent today is
- * `provide_input`, the question a run started without.
- *
- * The response carries the post-command projection, so it is written straight
- * into the orchestration cache instead of triggering another fetch.
- */
-export function useInvestigationOrchestrationCommandMutation(
-  organizationSlug: string,
-  investigationId: string,
-  options?: MutationOptions<
-    InvestigationOrchestrationCommandResponse,
-    InvestigationOrchestrationCommandVariables
-  >
-) {
-  const queryClient = useQueryClient();
-  const orchestrationOptions = investigationOrchestrationQueryOptions(
-    organizationSlug,
-    investigationId
-  );
-
-  return useMutation({
-    ...options,
-    mutationFn: ({command, expectedWorkflowVersion, requestId}) =>
-      fetchMutation<InvestigationOrchestrationCommandResponse>({
-        url: getApiUrl(
-          '/organizations/$organizationIdOrSlug/investigations/$notebookId/orchestration/commands/',
-          {path: {organizationIdOrSlug: organizationSlug, notebookId: investigationId}}
-        ),
-        method: 'POST',
-        data: {requestId, expectedWorkflowVersion, command},
-      }),
-    onSuccess: async (response, variables, onMutateResult, context) => {
-      queryClient.setQueryData(orchestrationOptions.queryKey, current =>
-        current ? {...current, json: response.projection} : current
-      );
-      await options?.onSuccess?.(response, variables, onMutateResult, context);
-    },
-    onError: async (error, variables, onMutateResult, context) => {
-      // A rejected command usually means the projection moved on beneath us.
-      await queryClient.invalidateQueries({queryKey: orchestrationOptions.queryKey});
-      await options?.onError?.(error, variables, onMutateResult, context);
-    },
-  });
-}
-
 export function investigationCandidatesQueryOptions({
   organizationSlug,
   sources,
@@ -377,12 +356,11 @@ export function investigationCandidatesQueryOptions({
   );
 }
 
-function investigationCandidatesUrl(organizationSlug: string) {
-  const [url] = investigationCandidatesQueryOptions({
-    organizationSlug,
-    sources: [],
-  }).queryKey;
-  return url;
+function allInvestigationCandidatesFilter(organizationSlug: string) {
+  return apiOptions.queryFilter(
+    '/organizations/$organizationIdOrSlug/investigations/candidates/',
+    {path: {organizationIdOrSlug: organizationSlug}}
+  );
 }
 
 type FavoriteVariables = {investigation: InvestigationListItem; shouldFavorite: boolean};
@@ -418,9 +396,9 @@ function useInvestigationMutation<TData, TVariables>(
           queryKey: investigationListQueryOptions({organizationSlug}).queryKey,
         }),
         invalidateCandidates
-          ? queryClient.invalidateQueries({
-              queryKey: [investigationCandidatesUrl(organizationSlug)],
-            })
+          ? queryClient.invalidateQueries(
+              allInvestigationCandidatesFilter(organizationSlug)
+            )
           : Promise.resolve(),
       ]);
       await options?.onSuccess?.(data, variables, onMutateResult, context);
@@ -430,7 +408,8 @@ function useInvestigationMutation<TData, TVariables>(
 
 export function useLaunchInvestigationMutation(
   organizationSlug: string,
-  options?: MutationOptions<InvestigationDetail, MetricOpenPeriodInvestigationSource>
+  options?: MutationOptions<InvestigationDetail, MetricOpenPeriodInvestigationSource>,
+  version?: 2
 ) {
   return useInvestigationMutation(
     organizationSlug,
@@ -441,9 +420,10 @@ export function useLaunchInvestigationMutation(
         }),
         method: 'POST',
         data: {source},
+        options: version ? {query: {version}} : undefined,
       }),
     options,
-    {invalidateCandidates: true}
+    {invalidateCandidates: !version}
   );
 }
 
@@ -467,62 +447,88 @@ export function useStartManualInvestigationMutation(
         // A manual run can only read the investigation's own projects, so
         // without any it has nothing to query.
         data: {source, projectIds},
+        options: {query: {version: 2}},
       }),
     options
   );
 }
 
+type RenameVariables = {
+  investigation: Pick<InvestigationListItem, 'id' | 'version'>;
+  title: string;
+};
+
 export function useRenameInvestigationMutation(
   organizationSlug: string,
-  investigationId: string,
-  options?: MutationOptions<InvestigationDetail, string>
+  options?: MutationOptions<InvestigationDetail, RenameVariables>
 ) {
   const queryClient = useQueryClient();
-  const detailOptions = getInvestigationDetailQueryOptions(
-    organizationSlug,
-    investigationId
-  );
 
   return useMutation({
     ...options,
-    scope: {id: `rename-investigation-${investigationId}`},
-    mutationFn: title => {
-      const current = queryClient.getQueryData(detailOptions.queryKey)?.json;
-      if (!current) {
-        throw new Error('Investigation detail is not cached.');
-      }
-
-      return fetchMutation<InvestigationDetail>({
+    mutationFn: ({investigation, title}) =>
+      fetchMutation<InvestigationDetail>({
         url: getApiUrl('/organizations/$organizationIdOrSlug/notebooks/$notebookId/', {
-          path: {organizationIdOrSlug: organizationSlug, notebookId: investigationId},
+          path: {organizationIdOrSlug: organizationSlug, notebookId: investigation.id},
         }),
         method: 'PUT',
-        data: {title, notebookVersion: current.version},
-      });
-    },
-    onSuccess: async (updated, savedTitle, onMutateResult, context) => {
-      queryClient.setQueryData(detailOptions.queryKey, current => {
-        if (!current) {
-          return current;
-        }
-
-        return {
+        data: {
+          title,
+          // The page may have saved other changes since the modal opened.
+          notebookVersion: Math.max(
+            investigation.version,
+            queryClient.getQueryData(
+              getInvestigationDetailQueryOptions(organizationSlug, investigation.id)
+                .queryKey
+            )?.json.version ?? 0
+          ),
+        },
+      }),
+    onSuccess: async (updated, variables, onMutateResult, context) => {
+      // Only the title and version change, so newer block state stays put.
+      updateInvestigationCache(
+        queryClient,
+        organizationSlug,
+        variables.investigation.id,
+        current => ({
           ...current,
-          json: {
-            ...updated,
-            // Preserve newer optimistic block state while the rename was in flight.
-            blocks: current.json.blocks,
-            blockCount: current.json.blockCount,
-            version: Math.max(current.json.version, updated.version),
-            // Keep a newer optimistic title while this save was in flight.
-            title: current.json.title === savedTitle ? updated.title : current.json.title,
-          },
-        };
-      });
-      await queryClient.invalidateQueries({
-        queryKey: investigationListQueryOptions({organizationSlug}).queryKey,
-      });
-      await options?.onSuccess?.(updated, savedTitle, onMutateResult, context);
+          title: updated.title,
+          version: Math.max(current.version, updated.version),
+        })
+      );
+      // The backend stops the workflow's title preview once a title is set by hand.
+      queryClient.setQueryData(
+        getInvestigationDetailQueryOptions(organizationSlug, variables.investigation.id)
+          .queryKey,
+        previous =>
+          previous?.json.workflowReport?.titlePreview
+            ? {
+                ...previous,
+                json: {
+                  ...previous.json,
+                  workflowReport: {...previous.json.workflowReport, titlePreview: null},
+                },
+              }
+            : previous
+      );
+      await options?.onSuccess?.(updated, variables, onMutateResult, context);
+    },
+    onError: async (error, variables, onMutateResult, context) => {
+      // Fetch the new version, so a retry after the conflict can succeed.
+      if (error instanceof RequestError && error.status === 409) {
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: getInvestigationDetailQueryOptions(
+              organizationSlug,
+              variables.investigation.id
+            ).queryKey,
+          }),
+          queryClient.invalidateQueries({
+            queryKey: investigationListQueryOptions({organizationSlug}).queryKey,
+          }),
+        ]);
+      }
+      await options?.onError?.(error, variables, onMutateResult, context);
     },
   });
 }

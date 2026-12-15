@@ -2,10 +2,8 @@ import type {Location} from 'history';
 
 import type {DropdownOption} from 'sentry/components/discover/transactionsList';
 import {t} from 'sentry/locale';
-import {
-  loadQueryParamsFromLocation,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {TransactionFilterOptions} from 'sentry/views/performance/transactionSummary/utils';
 
 const segmentSpansListSortParsers = {

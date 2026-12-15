@@ -1,7 +1,6 @@
 import 'echarts/lib/chart/heatmap';
 
 import {Fragment, useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {ECharts} from 'echarts';
 import * as echarts from 'echarts/core';
@@ -14,6 +13,7 @@ import type {
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {defaultFormatAxisLabel} from 'sentry/components/charts/components/tooltip';
@@ -106,7 +106,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
     overlayLines,
     showCursor,
   } = props;
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const renderToString = useRenderToString();
   const navigate = useNavigate();
   const pageFilters = usePageFilters();

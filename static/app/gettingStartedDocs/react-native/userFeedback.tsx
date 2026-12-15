@@ -16,7 +16,7 @@ export const userFeedback: OnboardingConfig = {
         {
           type: 'text',
           text: t(
-            "If you're using a self-hosted Sentry instance, you'll need to be on version 24.4.2 or higher in order to use the full functionality of the User Feedback feature. Lower versions may have limited functionality."
+            "If you're using a self-hosted Sentry instance, you'll need to be on version 24.4.2 or higher in order to use the full functionality of the Feedback feature. Lower versions may have limited functionality."
           ),
         },
         {
@@ -42,7 +42,7 @@ Sentry.showFeedbackWidget();`,
         {
           type: 'text',
           text: tct(
-            'You may also use the [code:showFeedbackButton] and [code:hideFeedbackButton] to show and hide a button that opens the Feedback Widget.',
+            'You may also use the [code:showFeedbackButton] and [code:hideFeedbackButton] to show and hide a button that opens the User Feedback Widget.',
             {code: <code />}
           ),
         },

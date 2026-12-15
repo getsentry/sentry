@@ -19,6 +19,8 @@ concurrency:
   group: refactor-tasks
   cancel-in-progress: false
 
+permissions: {}
+
 jobs:
   scan-and-report:
     permissions:

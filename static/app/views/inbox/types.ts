@@ -9,8 +9,7 @@ export interface InboxRouteHandle {
 }
 
 export const INBOX_RECIPIENTS = ['team', 'user'] as const;
-
-export type InboxRecipient = (typeof INBOX_RECIPIENTS)[number];
+export const DEFAULT_INBOX_RECIPIENT = 'user';
 
 export const INBOX_EVENT_TYPES = [
   'issue.user_assigned',
@@ -39,7 +38,7 @@ interface InboxIssueAssignedData {
 }
 
 interface InboxEventDataByType {
-  'issue.pr_ready_for_review': {prUrl: string; seerRunId: string};
+  'issue.pr_ready_for_review': {prUrls: string[]; seerRunId: string};
   'issue.team_assigned': InboxIssueAssignedData;
   'issue.team_mentioned': {commentId: string};
   'issue.user_assigned': InboxIssueAssignedData;
@@ -68,6 +67,24 @@ type InboxItemEvent = {
   [T in InboxEventType]: BaseInboxItemEvent & {data: InboxEventDataByType[T]; type: T};
 }[InboxEventType];
 
+interface BaseInboxSubject {
+  id: string;
+  title: string;
+}
+
+export interface InboxIssueMetadata {
+  project: {id: string; slug: string};
+  shortId: string;
+}
+
+type InboxSubject = BaseInboxSubject &
+  (
+    | {metadata: InboxIssueMetadata; type: 'issue'}
+    | {metadata: Record<string, never>; type: 'notebook'}
+  );
+
+export type InboxSubjectRef = Pick<InboxSubject, 'id' | 'type'>;
+
 export interface InboxItem {
   eventCount: number;
   eventTypes: InboxEventType[];
@@ -76,18 +93,8 @@ export interface InboxItem {
   lastActivityAt: string;
   lastReadAt: string | null;
   latestEvent: InboxItemEvent;
-  subjectId: string;
-  subjectType: InboxSubjectType;
+  subject: InboxSubject;
   subtitle: string;
-  title: string | null;
   unreadEventCount: number;
   url: string;
-}
-
-export type InboxSubject = Pick<InboxItem, 'subjectId' | 'subjectType'>;
-
-export interface InboxFilters {
-  eventType: InboxEventType[];
-  recipient: InboxRecipient[];
-  subjectType: InboxSubjectType[];
 }

@@ -11,7 +11,7 @@ type Data = {
   warnings: string[];
 };
 
-function AdminWarnings() {
+export default function AdminWarnings() {
   return (
     <Fragment>
       <BreadcrumbTitle title={t('Warnings')} />
@@ -64,5 +64,3 @@ function AdminWarningsContent() {
     </div>
   );
 }
-
-export default AdminWarnings;

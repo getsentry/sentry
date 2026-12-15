@@ -1,4 +1,6 @@
+from typing import Any
 from unittest.mock import Mock, patch
+from urllib.parse import urlsplit
 
 from django.test import override_settings
 from slack_sdk.models.blocks import (
@@ -18,18 +20,23 @@ from slack_sdk.models.blocks import (
 from fixtures.seer.webhooks import MOCK_GROUP_ID, MOCK_RUN_ID
 from sentry.integrations.slack.message_builder.routing import decode_action_id
 from sentry.integrations.slack.message_builder.types import SlackAction
-from sentry.notifications.platform.service import NotificationService
+from sentry.models.organization import Organization
+from sentry.notifications.platform.service import (
+    NotificationService,
+    deserialize_notification_data,
+    serialize_notification_data,
+)
 from sentry.notifications.platform.slack.provider import SlackNotificationProvider, SlackRenderable
 from sentry.notifications.platform.slack.renderers.seer import AUTOFIX_CONFIG, SeerSlackRenderer
 from sentry.notifications.platform.slack.renderers.seer_agent_write_approval import (
     SeerAgentWriteApprovalSlackRenderer,
 )
 from sentry.notifications.platform.templates.seer import (
-    AGENT_OUT_OF_CREDITS_BILLING_MESSAGE,
-    AGENT_OUT_OF_CREDITS_MEMBER_MESSAGE,
+    AGENT_DAILY_LIMIT_MESSAGE,
+    AGENT_OUT_OF_CREDITS_MESSAGE,
     AGENT_OUT_OF_CREDITS_NO_RELOADS_MESSAGE,
-    AUTOFIX_OUT_OF_CREDITS_BILLING_MESSAGE,
-    AUTOFIX_OUT_OF_CREDITS_MEMBER_MESSAGE,
+    AUTOFIX_DAILY_LIMIT_MESSAGE,
+    AUTOFIX_OUT_OF_CREDITS_MESSAGE,
     AUTOFIX_OUT_OF_CREDITS_NO_RELOADS_MESSAGE,
     SeerAgentError,
     SeerAgentOutOfCredits,
@@ -37,13 +44,16 @@ from sentry.notifications.platform.templates.seer import (
     SeerAgentResponse,
     SeerAgentWriteApproval,
     SeerAutofixCodeChange,
+    SeerAutofixError,
     SeerAutofixOutOfCredits,
     SeerAutofixOutOfCreditsTemplate,
     SeerAutofixPullRequest,
+    SeerAutofixStopped,
     SeerAutofixUpdate,
     SeerInvestigationConclusionTemplate,
     SeerInvestigationError,
     SeerInvestigationErrorTemplate,
+    SeerInvestigationNextStepsTemplate,
     SeerInvestigationProgress,
     SeerInvestigationStarted,
     SeerInvestigationStartedTemplate,
@@ -61,6 +71,7 @@ from sentry.seer.agent.client_models import RepoPRState
 from sentry.seer.autofix.utils import AutofixStoppingPoint
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.options import override_options
+from sentry.utils import json
 
 
 def link_decorator(data: NotificationData) -> NotificationLinkDecorator:
@@ -287,7 +298,7 @@ class SeerSlackRendererTest(TestCase):
         routing = [decode_action_id(button.action_id or "") for button in pr_buttons]
         assert [r.action for r in routing] == [SlackAction.SEER_AUTOFIX_VIEW_PR] * 2
         assert [r.organization_id for r in routing] == [data.organization_id] * 2
-        assert [r.suffix for r in routing] == ["123", "456"]
+        assert [r.suffix for r in routing] == ["0-123", "1-456"]
 
     def test_render_autofix_update_root_cause_with_handoff_target(self) -> None:
         data = self._create_update(
@@ -309,6 +320,76 @@ class SeerSlackRendererTest(TestCase):
         assert handoff_button.action_id is not None
         assert handoff_button.action_id.startswith("seer_autofix_handoff::")
 
+    def test_render_autofix_update_stacks_earlier_sections(self) -> None:
+        root_cause = self._create_update(
+            current_point=AutofixStoppingPoint.ROOT_CAUSE,
+            summary="RC",
+            handoff_target="cursor_background_agent",
+        )
+        coding = self._create_update(
+            current_point=AutofixStoppingPoint.CODE_CHANGES,
+            changes=[
+                {
+                    "repo_name": "getsentry/sentry",
+                    "diff": "+fix",
+                    "description": "Fix it",
+                    "title": "fix: Fix it",
+                }
+            ],
+        )
+        data = self._create_update(
+            current_point=AutofixStoppingPoint.OPEN_PR,
+            pull_requests=[{"pr_number": 123, "pr_url": "https://github.com/org/repo/pull/123"}],
+        ).copy(update={"earlier_stages": [root_cause, coding]})
+
+        blocks = SeerSlackRenderer._render_autofix_update(data, link_decorator(data))["blocks"]
+
+        headings = [config["heading"] for config in AUTOFIX_CONFIG.values()]
+        assert [
+            b.text.text
+            for b in blocks
+            if isinstance(b, SectionBlock) and b.text and b.text.text in headings
+        ] == [
+            AUTOFIX_CONFIG[AutofixStoppingPoint.ROOT_CAUSE]["heading"],
+            AUTOFIX_CONFIG[AutofixStoppingPoint.CODE_CHANGES]["heading"],
+            AUTOFIX_CONFIG[AutofixStoppingPoint.OPEN_PR]["heading"],
+        ]
+        assert blocks[0].block_id is not None
+        assert json.loads(blocks[0].block_id) == {"issue": MOCK_GROUP_ID, "run_id": MOCK_RUN_ID}
+        (actions,) = [b for b in blocks if isinstance(b, ActionsBlock)]
+        assert [
+            e.text.text if isinstance(e, LinkButtonElement) and e.text else None
+            for e in actions.elements
+        ] == [
+            "View in Sentry",
+            "View PR (#123)",
+        ]
+
+    def test_autofix_update_with_earlier_round_trips(self) -> None:
+        data = self._create_update(current_point=AutofixStoppingPoint.CODE_CHANGES).copy(
+            update={
+                "earlier_stages": [
+                    self._create_update(
+                        current_point=AutofixStoppingPoint.ROOT_CAUSE,
+                        summary="RC",
+                        handoff_target="cursor_background_agent",
+                    )
+                ]
+            }
+        )
+        assert deserialize_notification_data(serialize_notification_data(data)) == data
+
+    def test_autofix_update_ending_round_trips(self) -> None:
+        for ending in (
+            SeerAutofixError(organization_id=1, error_message="Failed"),
+            SeerAutofixStopped(organization_id=1, reason="R", suggestion="S"),
+            SeerAutofixOutOfCredits(organization_id=1, denial_reason="daily_cap_exceeded"),
+        ):
+            data = self._create_update(current_point=AutofixStoppingPoint.ROOT_CAUSE).copy(
+                update={"ending": ending}
+            )
+            assert deserialize_notification_data(serialize_notification_data(data)) == data
+
     def test_render_autofix_update_root_cause_with_reasoning(self) -> None:
         data = self._create_update(
             current_point=AutofixStoppingPoint.ROOT_CAUSE,
@@ -322,6 +403,41 @@ class SeerSlackRendererTest(TestCase):
         assert isinstance(list_element, RichTextListElement)
         assert list_element.style == "ordered"
         assert len(list_element.elements) == 3
+
+    def test_render_autofix_update_truncates_long_summary(self) -> None:
+        data = self._create_update(
+            current_point=AutofixStoppingPoint.ROOT_CAUSE, summary="a" * 5000
+        )
+        renderable = SeerSlackRenderer._render_autofix_update(data, link_decorator(data))
+        summary_block = renderable["blocks"][1]
+        assert isinstance(summary_block, SectionBlock)
+        summary_block.validate_json()
+        assert summary_block.text is not None
+        assert len(summary_block.text.text) == SectionBlock.text_max_length
+        assert summary_block.text.text.endswith("...")
+
+    def test_render_autofix_update_truncates_long_diff_inside_fence(self) -> None:
+        data = self._create_update(
+            current_point=AutofixStoppingPoint.CODE_CHANGES,
+            changes=[
+                {
+                    "repo_name": "org/repo",
+                    "title": "Fix the bug",
+                    "description": "Handle the missing value",
+                    "diff": "+ line\n" * 2000,
+                }
+            ],
+        )
+        renderable = SeerSlackRenderer._render_autofix_update(data, link_decorator(data))
+        change_block = renderable["blocks"][1]
+        assert isinstance(change_block, SectionBlock)
+        change_block.validate_json()
+        assert change_block.text is not None
+        text = change_block.text.text
+        assert len(text) == SectionBlock.text_max_length
+        assert text.startswith("_In org/repo_:\n*Fix the bug*\nHandle the missing value\n```+ line")
+        assert text.endswith("...```")
+        assert text.count("```") == 2
 
     @patch(
         "sentry.notifications.platform.templates.seer.organization_service.get_option",
@@ -351,8 +467,8 @@ def assert_out_of_credits_message(renderable: SlackRenderable, message: str) -> 
     assert section.text.text == message
 
 
-def assert_configure_auto_reload_button(
-    renderable: SlackRenderable, *, organization_id: int, billing_slug: str
+def assert_auto_reload_button(
+    renderable: SlackRenderable, *, organization: Organization, fragment: str
 ) -> None:
     blocks = renderable["blocks"]
     assert len(blocks) == 2
@@ -363,96 +479,82 @@ def assert_configure_auto_reload_button(
     assert button.text is not None
     assert button.text.text == "Configure auto-reload"
     assert button.url is not None
-    assert f"/settings/{billing_slug}/billing/overview/" in button.url
+    url = urlsplit(button.url)
+    assert url.path == f"/settings/{organization.slug}/billing/overview/"
+    assert url.fragment == fragment
     assert button.action_id is not None
     routing = decode_action_id(button.action_id)
     assert routing.action == SlackAction.SEER_VIEW_BILLING.value
-    assert routing.organization_id == organization_id
-
-
-def assert_contact_admin_button(renderable: SlackRenderable, *, organization_id: int) -> None:
-    blocks = renderable["blocks"]
-    assert len(blocks) == 2
-    assert isinstance(blocks[1], ActionsBlock)
-    assert len(blocks[1].elements) == 1
-    button = blocks[1].elements[0]
-    assert isinstance(button, ButtonElement)
-    assert button.url is None
-    assert button.text is not None
-    assert button.text.text == "Contact Admin"
-    assert button.action_id is not None
-    routing = decode_action_id(button.action_id)
-    assert routing.action == SlackAction.SEER_REQUEST_CREDITS.value
-    assert routing.organization_id == organization_id
+    assert routing.organization_id == organization.id
 
 
 class SeerSlackRendererAutofixOutOfCreditsTest(TestCase):
-    def _render(self, **kwargs: bool) -> SlackRenderable:
+    def _render(self, **kwargs: Any) -> SlackRenderable:
         data = SeerAutofixOutOfCredits(organization_id=self.organization.id, **kwargs)
         return render_seer(
             data=data, rendered_template=SeerAutofixOutOfCreditsTemplate().render(data)
         )
 
-    def test_member_can_contact_admin(self) -> None:
-        renderable = self._render()
-        assert_out_of_credits_message(renderable, AUTOFIX_OUT_OF_CREDITS_MEMBER_MESSAGE)
-        assert_contact_admin_button(renderable, organization_id=self.organization.id)
-
-    def test_billing_member_can_configure_auto_reload(self) -> None:
-        renderable = self._render(has_billing_access=True)
-        assert_out_of_credits_message(renderable, AUTOFIX_OUT_OF_CREDITS_BILLING_MESSAGE)
-        assert_configure_auto_reload_button(
+    def test_daily_limit_links_to_auto_reload_modal(self) -> None:
+        renderable = self._render(denial_reason="daily_cap_exceeded")
+        assert_out_of_credits_message(renderable, AUTOFIX_DAILY_LIMIT_MESSAGE)
+        assert_auto_reload_button(
             renderable,
-            organization_id=self.organization.id,
-            billing_slug=self.organization.slug,
+            organization=self.organization,
+            fragment="open-seer-auto-reload-modal:daily_cap_exceeded",
         )
 
-    def test_billing_member_with_auto_reload_on(self) -> None:
-        renderable = self._render(has_billing_access=True, auto_reload_enabled=True)
+    def test_links_to_auto_reload_modal(self) -> None:
+        renderable = self._render()
+        assert_out_of_credits_message(renderable, AUTOFIX_OUT_OF_CREDITS_MESSAGE)
+        assert_auto_reload_button(
+            renderable, organization=self.organization, fragment="open-seer-auto-reload-modal"
+        )
+
+    def test_auto_reload_already_on(self) -> None:
+        renderable = self._render(auto_reload_enabled=True)
         assert_out_of_credits_message(renderable, AUTOFIX_OUT_OF_CREDITS_NO_RELOADS_MESSAGE)
-        assert_configure_auto_reload_button(
-            renderable,
-            organization_id=self.organization.id,
-            billing_slug=self.organization.slug,
+        assert_auto_reload_button(
+            renderable, organization=self.organization, fragment="open-seer-auto-reload-modal"
         )
 
     def test_missing_organization(self) -> None:
-        data = SeerAutofixOutOfCredits(organization_id=0, has_billing_access=True)
+        data = SeerAutofixOutOfCredits(organization_id=0)
         renderable = render_seer(
             data=data, rendered_template=SeerAutofixOutOfCreditsTemplate().render(data)
         )
-        assert_out_of_credits_message(renderable, AUTOFIX_OUT_OF_CREDITS_BILLING_MESSAGE)
+        assert_out_of_credits_message(renderable, AUTOFIX_OUT_OF_CREDITS_MESSAGE)
         assert len(renderable["blocks"]) == 1
 
 
 class SeerSlackRendererAgentOutOfCreditsTest(TestCase):
-    def _render(self, **kwargs: bool) -> SlackRenderable:
+    def _render(self, **kwargs: Any) -> SlackRenderable:
         data = SeerAgentOutOfCredits(organization_id=self.organization.id, **kwargs)
         return render_seer(
             data=data, rendered_template=SeerAgentOutOfCreditsTemplate().render(data)
         )
 
-    def test_member_can_contact_admin(self) -> None:
-        renderable = self._render()
-        assert_out_of_credits_message(renderable, AGENT_OUT_OF_CREDITS_MEMBER_MESSAGE)
-        assert_contact_admin_button(renderable, organization_id=self.organization.id)
-
-    def test_billing_member_can_configure_auto_reload(self) -> None:
-        renderable = self._render(has_billing_access=True)
-        assert_out_of_credits_message(renderable, AGENT_OUT_OF_CREDITS_BILLING_MESSAGE)
-        assert_configure_auto_reload_button(
+    def test_daily_limit_links_to_auto_reload_modal(self) -> None:
+        renderable = self._render(denial_reason="daily_cap_exceeded")
+        assert_out_of_credits_message(renderable, AGENT_DAILY_LIMIT_MESSAGE)
+        assert_auto_reload_button(
             renderable,
-            organization_id=self.organization.id,
-            billing_slug=self.organization.slug,
+            organization=self.organization,
+            fragment="open-seer-auto-reload-modal:daily_cap_exceeded",
         )
 
-    def test_billing_member_with_auto_reload_on(self) -> None:
-        renderable = self._render(has_billing_access=True, auto_reload_enabled=True)
+    def test_links_to_auto_reload_modal(self) -> None:
+        renderable = self._render()
+        assert_out_of_credits_message(renderable, AGENT_OUT_OF_CREDITS_MESSAGE)
+        assert_auto_reload_button(
+            renderable, organization=self.organization, fragment="open-seer-auto-reload-modal"
+        )
+
+    def test_auto_reload_already_on(self) -> None:
+        renderable = self._render(auto_reload_enabled=True)
         assert_out_of_credits_message(renderable, AGENT_OUT_OF_CREDITS_NO_RELOADS_MESSAGE)
-        assert_configure_auto_reload_button(
-            renderable,
-            organization_id=self.organization.id,
-            billing_slug=self.organization.slug,
+        assert_auto_reload_button(
+            renderable, organization=self.organization, fragment="open-seer-auto-reload-modal"
         )
 
 
@@ -586,7 +688,7 @@ class SeerSlackRendererAgentTest(TestCase):
             pr_creation_error_code="out_of_credits",
         )
         assert SeerSlackRenderer._render_agent_pr_state(pr) == (
-            "Couldn't push to `acme/web`: your organization is out of Seer credits"
+            "Couldn't push to `acme/web`: your organization does not have enough Seer credit"
         )
 
     def test_render_agent_response_no_footer_when_url_not_set(self) -> None:
@@ -864,6 +966,7 @@ class SeerSlackRendererInvestigationTest(TestCase):
         assert next_step.text.text == (
             f"*Suggested next step:* {data.next_step['title']}\n{data.next_step['rationale']}"
         )
+        assert next_step.expand is True
         assert isinstance(divider, DividerBlock)
         assert isinstance(actions, ActionsBlock)
         (button,) = actions.elements
@@ -877,6 +980,25 @@ class SeerSlackRendererInvestigationTest(TestCase):
         assert button.style == "primary"
         assert button.value == "link_clicked"
         assert links == {NotificationLink.INVESTIGATION}
+
+    def test_render_investigation_next_steps(self) -> None:
+        template = SeerInvestigationNextStepsTemplate()
+        data = template.example_data
+
+        renderable, _ = NotificationService.render_template(
+            data=data, template=template, provider=SlackNotificationProvider
+        )
+
+        assert renderable["text"] == "Here's what you should do next:"
+        heading, *steps = renderable["blocks"]
+        assert isinstance(heading, SectionBlock)
+        assert heading.expand is None
+        assert len(steps) == len(data.next_steps)
+        for index, (block, step) in enumerate(zip(steps, data.next_steps), start=1):
+            assert isinstance(block, SectionBlock)
+            assert block.text is not None
+            assert block.text.text == f"*{index}. {step['title']}*\n{step['rationale']}"
+            assert block.expand is True
 
     def test_render_investigation_conclusion_with_only_a_summary(self) -> None:
         template = SeerInvestigationConclusionTemplate()

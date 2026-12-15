@@ -4,7 +4,6 @@ from django.urls import reverse
 
 from sentry.api.serializers import serialize
 from sentry.discover.models import DiscoverSavedQuery, DiscoverSavedQueryTypes
-from sentry.testutils.helpers.features import with_feature
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 from tests.snuba.api.endpoints.test_discover_saved_queries import DiscoverSavedQueryBase
 
@@ -46,7 +45,6 @@ class DiscoverHomepageQueryTest(DiscoverSavedQueryBase):
         assert response.data == serialize(saved_query)
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_has_no_homepage_query(self) -> None:
         homepage = DiscoverSavedQuery.objects.create(
             organization=self.org,
@@ -56,7 +54,9 @@ class DiscoverHomepageQueryTest(DiscoverSavedQueryBase):
             is_homepage=True,
         )
         service_account = self.create_service_account(
-            organization=self.org, project_ids=self.project_ids
+            organization=self.org,
+            scope_list=["saved_query:read", "saved_query:write"],
+            project_ids=self.project_ids,
         )
         viewer_context = encode_viewer_context(
             ViewerContext(
@@ -100,7 +100,7 @@ class DiscoverHomepageQueryTest(DiscoverSavedQueryBase):
                     "projects": self.project_ids,
                     "fields": ["field1", "field2"],
                     "queryDataset": DiscoverSavedQueryTypes.get_type_name(
-                        DiscoverSavedQueryTypes.TRANSACTION_LIKE
+                        DiscoverSavedQueryTypes.ERROR_EVENTS
                     ),
                 },
             )
@@ -110,7 +110,7 @@ class DiscoverHomepageQueryTest(DiscoverSavedQueryBase):
         saved_query.refresh_from_db()
         assert response.data == serialize(saved_query)
         assert saved_query.query["fields"] == ["field1", "field2"]
-        assert saved_query.dataset == DiscoverSavedQueryTypes.TRANSACTION_LIKE
+        assert saved_query.dataset == DiscoverSavedQueryTypes.ERROR_EVENTS
         assert set(saved_query.projects.values_list("id", flat=True)) == set(self.project_ids)
 
     def test_put_creates_new_discover_saved_query_if_none_exists(self) -> None:

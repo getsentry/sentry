@@ -71,11 +71,12 @@ from sentry.seer.autofix.steps import AutofixStep
 from sentry.seer.autofix.types import AutofixHandoffResponse
 from sentry.seer.autofix.utils import (
     AutofixStoppingPoint,
+    get_agentic_triage_cohort,
     get_event_matched_project_repo_ids,
     is_free_cohort_org,
     read_preference_from_sentry_db,
 )
-from sentry.seer.credits import SeerOperation
+from sentry.seer.credits import SeerOperation, billing_feature_label
 from sentry.seer.entrypoints.operator import (
     SeerActivityAttribution,
     SeerAutofixOperator,
@@ -90,15 +91,20 @@ from sentry.sentry_apps.models.platformexternalissue import PlatformExternalIssu
 from sentry.sentry_apps.tasks.sentry_apps import broadcast_webhooks_for_organization
 from sentry.sentry_apps.utils.webhooks import SeerActionType
 from sentry.utils import json, metrics
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import AnonymousUser
+    from scm.manager import SourceCodeManager
 
     from sentry.models.organization import Organization
     from sentry.users.models.user import User
     from sentry.users.services.user import RpcUser
 
 logger = logging.getLogger(__name__)
+
+# Most provider calls a single autofix kickoff makes at once while pinning repos.
+_REPO_PIN_MAX_WORKERS = 8
 
 
 class StepConfig:
@@ -412,36 +418,65 @@ def _build_repo_pins(group: Group, referrer: AutofixReferrer) -> RepoPins | None
     # import back into sentry.seer.autofix.
     from sentry.scm import factory as scm_factory
 
-    repo_pins: RepoPins = {}
+    # Building a client reads the database, so do it on this thread and run
+    # only the provider calls (one or two per repo) in the pool.
+    clients: list[tuple[SeerRepoDefinition, SourceCodeManager]] = []
     for repo in preference.repositories:
         if repo.repository_id is None:
             continue
-
-        full_name = f"{repo.owner}/{repo.name}"
         try:
             scm = scm_factory.new(group.organization.id, repo.repository_id, referrer.value)
-            if repo.branch_name:
-                branch: str | None = repo.branch_name
-            elif isinstance(scm, GetRepositoryProtocol):
-                branch = scm.get_repository()["data"]["default_branch"]
-            else:
-                continue
-            if not branch:
-                continue
-            if not isinstance(scm, GetBranchProtocol):
-                continue
-            sha = scm.get_branch(branch)["data"]["sha"]
         except Exception:
             logger.exception(
                 "autofix.repo_pins.resolve_failed",
-                extra={"repo": full_name, "group_id": group.id},
+                extra={"repo": f"{repo.owner}/{repo.name}", "group_id": group.id},
             )
             continue
+        clients.append((repo, scm))
 
-        if sha:
-            repo_pins[full_name] = RepoPin(sha=sha, branch=branch, base_sha=sha, base_branch=branch)
+    if not clients:
+        return None
 
+    # Each repo's lookups are independent, so resolve them all at once: a kickoff
+    # waits for the slowest repo instead of the sum of all of them. A project can
+    # have many repos, so cap the pool to keep the burst of provider calls small;
+    # the extra repos queue until a worker is free.
+    with ContextPropagatingThreadPoolExecutor(
+        thread_name_prefix=__name__,
+        max_workers=min(len(clients), _REPO_PIN_MAX_WORKERS),
+    ) as executor:
+        pins = list(executor.map(lambda client: _resolve_repo_pin(group, *client), clients))
+
+    # map keeps input order, so the pins keep the preference's repo order.
+    repo_pins: RepoPins = {
+        f"{repo.owner}/{repo.name}": pin for (repo, _), pin in zip(clients, pins) if pin is not None
+    }
     return repo_pins or None
+
+
+def _resolve_repo_pin(
+    group: Group, repo: SeerRepoDefinition, scm: SourceCodeManager
+) -> RepoPin | None:
+    try:
+        if repo.branch_name:
+            branch: str | None = repo.branch_name
+        elif isinstance(scm, GetRepositoryProtocol):
+            branch = scm.get_repository()["data"]["default_branch"]
+        else:
+            return None
+        if not branch or not isinstance(scm, GetBranchProtocol):
+            return None
+        sha = scm.get_branch(branch)["data"]["sha"]
+    except Exception:
+        logger.exception(
+            "autofix.repo_pins.resolve_failed",
+            extra={"repo": f"{repo.owner}/{repo.name}", "group_id": group.id},
+        )
+        return None
+
+    if not sha:
+        return None
+    return RepoPin(sha=sha, branch=branch, base_sha=sha, base_branch=branch)
 
 
 def _assert_existing_run_belongs_to_group(group: Group, run_id: int) -> None:
@@ -481,6 +516,7 @@ def trigger_autofix_agent(
             quota for free cohort orgs. Not exposed via the API.
     """
     outcome = "success"
+    reason = "none"
     try:
         if run_id is not None:
             _assert_existing_run_belongs_to_group(group, run_id)
@@ -553,13 +589,21 @@ def trigger_autofix_agent(
             actor_user_id=actor_user_id,
         )
         return feature_run
-    except (
-        NoSeerQuotaException,
-        SeerOutOfCreditsException,
-        SeerPermissionError,
-        PrIterationNoPullRequestException,
-    ):
+    except NoSeerQuotaException:
         outcome = "declined"
+        reason = "no_quota"
+        raise
+    except SeerOutOfCreditsException:
+        outcome = "declined"
+        reason = "out_of_credits"
+        raise
+    except SeerPermissionError:
+        outcome = "declined"
+        reason = "permission"
+        raise
+    except PrIterationNoPullRequestException:
+        outcome = "declined"
+        reason = "no_pr"
         raise
     except BaseException:
         outcome = "error"
@@ -568,7 +612,12 @@ def trigger_autofix_agent(
         metrics.incr(
             "autofix.trigger.attempt",
             sample_rate=1.0,
-            tags={"referrer": referrer.value, "step": step.value, "outcome": outcome},
+            tags={
+                "referrer": referrer.value,
+                "step": step.value,
+                "outcome": outcome,
+                "reason": reason,
+            },
         )
 
 
@@ -653,7 +702,7 @@ def generate_autofix_handoff_prompt(
     single_run_root_cause = artifacts.get(SINGLE_RUN_ROOT_CAUSE_KEY)
     if single_run_root_cause and single_run_root_cause.data:
         parts.append("## Root Cause Analysis")
-        for field in ("headline", "cause"):
+        for field in ("headline", "cause", "details"):
             if single_run_root_cause.data.get(field):
                 parts.append(single_run_root_cause.data[field])
 
@@ -890,12 +939,28 @@ def trigger_push_changes(
     else:
         _validate_run_belongs_to_group(state, group)
 
-    check_autofix_billing(
-        group.organization,
-        get_run_billing_feature(state),
-        SeerOperation.AUTOFIX_OPEN_PR,
-        is_new_run=False,
-    )
+    billing_feature = get_run_billing_feature(state)
+    try:
+        check_autofix_billing(
+            group.organization,
+            billing_feature,
+            SeerOperation.AUTOFIX_OPEN_PR,
+            is_new_run=False,
+        )
+    except SeerOutOfCreditsException as e:
+        logger.info(
+            "autofix.push_changes.out_of_credits",
+            extra={
+                "group_id": group.id,
+                "organization_id": group.organization.id,
+                "run_id": run_id,
+                "referrer": referrer.value,
+                "source": source,
+                "billing_feature": billing_feature_label(billing_feature),
+                "denial_reason": e.denial_reason,
+            },
+        )
+        raise
 
     record_autofix_event(
         AiAutofixPrCreatedStartedEvent(
@@ -1076,6 +1141,29 @@ def _build_issue_reference_lines(group: Group, linked_issues: Sequence[LinkedIss
     return lines
 
 
+_AUTOMATED_PR_NOTE = (
+    "\n<sub>This PR was automatically generated by Sentry. "
+    "You can [adjust this setting]({settings_url}) at any time.</sub>"
+)
+_FREE_AUTOMATED_PR_NOTE = (
+    "\n<sub>This PR was automatically generated by Sentry at no cost. "
+    "You can [adjust this setting]({settings_url}) at any time.</sub>"
+)
+
+
+def _automated_pr_note(organization: Organization, referrer: str | None) -> str:
+    if features.has("organizations:seer-agentic-triage-cohort-gating", organization):
+        # Only agentic triage runs are free for cohort orgs.
+        if referrer != AutofixReferrer.AGENTIC_TRIAGE:
+            return _AUTOMATED_PR_NOTE
+        if get_agentic_triage_cohort(organization) is None:
+            return _AUTOMATED_PR_NOTE
+        return _FREE_AUTOMATED_PR_NOTE
+    if is_free_cohort_org(organization):
+        return _FREE_AUTOMATED_PR_NOTE
+    return _AUTOMATED_PR_NOTE
+
+
 def build_pr_description_suffix(group: Group, referrer: str | None) -> str | None:
     # Only description-placed links (Sentry Apps) are used here, so skip the integration lookup.
     lines = _build_issue_reference_lines(
@@ -1092,16 +1180,9 @@ def build_pr_description_suffix(group: Group, referrer: str | None) -> str | Non
         settings_url = group.organization.absolute_url(
             f"/settings/{group.organization.slug}/projects/{group.project.slug}/seer/"
         )
-        if is_free_cohort_org(group.organization):
-            lines.append(
-                f"\n<sub>This PR was automatically generated by Sentry at no cost. "
-                f"You can [adjust this setting]({settings_url}) at any time.</sub>"
-            )
-        else:
-            lines.append(
-                f"\n<sub>This PR was automatically generated by Sentry. "
-                f"You can [adjust this setting]({settings_url}) at any time.</sub>"
-            )
+        lines.append(
+            _automated_pr_note(group.organization, referrer).format(settings_url=settings_url)
+        )
 
     if lines:
         return "\n".join(lines)

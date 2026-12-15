@@ -1,4 +1,4 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useEffectEvent, useState, type ReactNode} from 'react';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
@@ -11,9 +11,13 @@ import {Benefit} from 'sentry/components/onboarding/benefit';
 import {t, tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import type {ProductEmptyStateEventParameters} from 'sentry/utils/analytics/productEmptyStateAnalyticsEvents';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 type SetupMode = 'agent' | 'manual';
+
+type AgentSetupViewedParameters =
+  ProductEmptyStateEventParameters['product_empty_state.agent_setup_viewed'];
 
 interface ProductEmptyStateProps {
   /**
@@ -56,14 +60,15 @@ export function ProductEmptyState({
   const context = {product, projectId: project.id};
   const platform = project.platform ?? 'unknown';
 
+  // The organization object is replaced on every store update, so it is read
+  // when the event is sent instead of triggering the effect.
+  const trackViewed = useEffectEvent((view: AgentSetupViewedParameters) =>
+    trackAnalytics('product_empty_state.agent_setup_viewed', {organization, ...view})
+  );
+
   useEffect(() => {
-    trackAnalytics('product_empty_state.agent_setup_viewed', {
-      organization,
-      platform,
-      product,
-      project_id: project.id,
-    });
-  }, [organization, platform, product, project.id]);
+    trackViewed({platform, product, project_id: project.id});
+  }, [platform, product, project.id]);
 
   function handleModeChange(newMode: SetupMode) {
     setMode(newMode);
@@ -87,14 +92,16 @@ export function ProductEmptyState({
 
   return (
     <Stack gap="md" width="100%" maxWidth="960px" margin="0 auto">
-      <Flex align="center" justify="between" gap="2xl" padding="3xl 2xl">
+      <Flex align="center" justify="between" gap="2xl" padding="3xl xl">
         <Stack gap="xl" flex={1}>
           <Heading as="h2" size="2xl">
             {title}
           </Heading>
           <Stack as="ul" role="list" gap="sm" padding="0" margin="0">
             {benefits.map(benefit => (
-              <Benefit key={benefit}>{benefit}</Benefit>
+              <Benefit key={benefit} size="lg" density="comfortable">
+                {benefit}
+              </Benefit>
             ))}
           </Stack>
         </Stack>
@@ -104,19 +111,24 @@ export function ProductEmptyState({
       </Flex>
 
       <Stack gap="xl">
-        <Container border="primary" radius="xl" overflow="hidden">
+        <Container borderColor="primary" radius="xl" overflow="hidden">
           <Flex
             align="center"
             justify="between"
             gap="md"
-            padding="lg 2xl"
+            padding="lg xl"
             background="secondary"
-            borderBottom="primary"
+            borderBottomColor="primary"
             wrap="wrap"
           >
             <Flex align="center" gap="sm">
-              <Text bold>{tct('Set up [productName] for', {productName})}</Text>
-              <ProjectBadge project={project} avatarSize={16} />
+              <Text size="lg" bold>
+                {tct('Set up [productName] for', {productName})}
+              </Text>
+              {/* The badge inherits its name's size and weight. */}
+              <Text as="div" size="lg" bold>
+                <ProjectBadge project={project} avatarSize={16} />
+              </Text>
             </Flex>
             <SegmentedControl<SetupMode>
               value={mode}
@@ -124,14 +136,12 @@ export function ProductEmptyState({
               aria-label={t('Setup mode')}
             >
               <SegmentedControl.Item key="agent">
-                {t('Use my coding agent')}
+                {t('Using my coding agent')}
               </SegmentedControl.Item>
-              <SegmentedControl.Item key="manual">
-                {t('Set up manually')}
-              </SegmentedControl.Item>
+              <SegmentedControl.Item key="manual">{t('Manually')}</SegmentedControl.Item>
             </SegmentedControl>
           </Flex>
-          <Container padding="2xl">
+          <Container padding="xl xl lg">
             {mode === 'agent' ? (
               <AgentHandoffProductPrompt
                 agentSteps={agentSteps}

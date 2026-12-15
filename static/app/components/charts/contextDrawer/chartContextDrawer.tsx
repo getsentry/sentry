@@ -1,4 +1,4 @@
-import {Fragment, useState, type ReactNode} from 'react';
+import {Fragment, useMemo, useState, type ReactNode} from 'react';
 import {parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {Badge} from '@sentry/scraps/badge';
@@ -8,11 +8,15 @@ import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 
+import {
+  annotationKindOf,
+  totalAnnotationCount,
+} from 'sentry/components/charts/annotations/kinds';
 import type {
-  AnnotationItem,
+  AnnotationCategory,
   AnnotationKind,
 } from 'sentry/components/charts/annotations/types';
-import {useAnnotationFlagLog} from 'sentry/components/charts/annotations/useAnnotationFlagLog';
+import {useAnnotationStats} from 'sentry/components/charts/annotations/useAnnotationStats';
 import {DroppedDataPanel} from 'sentry/components/droppedData/drawer/droppedDataPanel';
 import {
   droppedAndFilteredLabel,
@@ -28,39 +32,36 @@ import {
   useDroppedData,
   type UseDroppedDataParams,
 } from 'sentry/components/droppedData/useDroppedData';
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
+import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useReleaseStats} from 'sentry/utils/useReleaseStats';
 
-const CHART_CONTEXT_TABS = ['dropped-data', 'releases', 'flags'] as const;
+import {AnnotationsPanel} from './annotationsPanel';
 
-export type ChartContextTab = (typeof CHART_CONTEXT_TABS)[number];
+const CHART_CONTEXT_TABS = ['dropped-data', 'annotations'] as const;
+
+type ChartContextTab = (typeof CHART_CONTEXT_TABS)[number];
+
+const NO_ANNOTATION_KINDS: readonly AnnotationKind[] = [];
+
+export interface ChartContextDrawerTarget {
+  focus?: TimeRange;
+  tab?: ChartContextTab;
+}
 
 export const CHART_CONTEXT_TAB_PARSERS = {
   contextTab: parseAsStringLiteral(CHART_CONTEXT_TABS),
 };
 
-const ANNOTATION_KIND_TABS: Array<[AnnotationKind, ChartContextTab]> = [
-  ['release', 'releases'],
-  ['flag', 'flags'],
-];
-
-export function annotationContextTab(
-  items: readonly AnnotationItem[]
-): ChartContextTab | undefined {
-  return ANNOTATION_KIND_TABS.find(([kind]) =>
-    items.some(item => item.kind === kind)
-  )?.[1];
-}
-
 interface ChartContextDrawerProps extends UseDroppedDataParams {
   source: DroppedDataAnalyticsSource;
+  annotationKinds?: readonly AnnotationKind[];
   onAskSeer?: AskSeerHandler;
   showAnnotationTabs?: boolean;
+  showDroppedDataTab?: boolean;
 }
 
 export function ChartContextDrawer({
@@ -68,24 +69,40 @@ export function ChartContextDrawer({
   interval,
   projects,
   source,
+  annotationKinds = NO_ANNOTATION_KINDS,
   onAskSeer,
   showAnnotationTabs = false,
+  showDroppedDataTab = true,
 }: ChartContextDrawerProps) {
   const organization = useOrganization();
-  const {selection} = usePageFilters();
   const [scope, setScope] = useState<DroppedDataScope>('unexpected');
   const [{contextTab}, setTabQuery] = useQueryStates(CHART_CONTEXT_TAB_PARSERS);
-  const hasDroppedDataTab = organization.features.includes(
-    'explore-data-fidelity-annotations'
-  );
-  const defaultTab: ChartContextTab = hasDroppedDataTab ? 'dropped-data' : 'releases';
+  const hasDroppedDataTab =
+    showDroppedDataTab &&
+    organization.features.includes('explore-data-fidelity-annotations');
+  const defaultTab: ChartContextTab = hasDroppedDataTab ? 'dropped-data' : 'annotations';
   const shownContextTab =
     contextTab === 'dropped-data' && !hasDroppedDataTab ? null : contextTab;
   const tab = showAnnotationTabs ? (shownContextTab ?? defaultTab) : 'dropped-data';
 
-  const {droppedEvents, acceptedEvents} = useDroppedData({dataset, interval, projects});
-  const {releases} = useReleaseStats(selection, {enabled: showAnnotationTabs});
-  const {data: flagLog} = useAnnotationFlagLog({enabled: showAnnotationTabs});
+  const {droppedEvents, acceptedEvents} = useDroppedData(
+    {dataset, interval, projects},
+    {enabled: hasDroppedDataTab}
+  );
+  const {
+    stats,
+    isLoading: isAnnotationStatsLoading,
+    isError: isAnnotationStatsError,
+    refetch: refetchAnnotationStats,
+  } = useAnnotationStats({dataset, interval, enabled: showAnnotationTabs});
+  const {annotationCounts, pinnedAnnotations} = useMemo(() => {
+    const isShown = ({category}: {category: AnnotationCategory}) =>
+      annotationKinds.includes(annotationKindOf(category));
+    return {
+      annotationCounts: stats?.counts.filter(isShown) ?? [],
+      pinnedAnnotations: stats?.pinned.filter(isShown) ?? [],
+    };
+  }, [stats, annotationKinds]);
 
   const scopeControl =
     tab === 'dropped-data' ? (
@@ -137,18 +154,30 @@ export function ChartContextDrawer({
         ]
       : []),
     {
-      key: 'releases',
-      label: t('Releases'),
-      badge: releases?.length,
-      panel: <TableComingSoon />,
+      key: 'annotations',
+      label: t('Annotations'),
+      badge: stats ? totalAnnotationCount(annotationCounts) : undefined,
+      panel: (
+        <AnnotationsPanel
+          annotationKinds={annotationKinds}
+          counts={annotationCounts}
+          pinned={pinnedAnnotations}
+          isLoading={isAnnotationStatsLoading}
+          isError={isAnnotationStatsError}
+          onRetry={() => void refetchAnnotationStats()}
+          dataset={dataset}
+          interval={interval}
+          source={source}
+        />
+      ),
     },
-    {key: 'flags', label: t('Flags'), badge: flagLog?.length, panel: <TableComingSoon />},
   ];
 
   return (
     <Stack minHeight="100%">
       {showAnnotationTabs ? (
         <Tabs
+          aria-label={t('Chart context')}
           value={tab}
           onChange={nextTab => {
             void setTabQuery(
@@ -167,7 +196,7 @@ export function ChartContextDrawer({
           {({TabList}) => (
             <ChartContextDrawerLayout
               title={
-                <TabList aria-label={t('Chart context')} variant="floating">
+                <TabList variant="floating">
                   {tabs.map(({key, label, badge}) => (
                     <TabList.Item key={key} textValue={label}>
                       <Flex align="center" gap="xs">
@@ -218,7 +247,9 @@ function ChartContextDrawerLayout({
     <Fragment>
       <DrawerHeader>
         <Flex flex="1" align="center" justify="between" gap="md" paddingRight="lg">
-          {title}
+          <Container flex="1" minWidth="0">
+            {title}
+          </Container>
           {actions}
         </Flex>
       </DrawerHeader>
@@ -226,13 +257,5 @@ function ChartContextDrawerLayout({
         {props => <DrawerBody {...props}>{children}</DrawerBody>}
       </Stack>
     </Fragment>
-  );
-}
-
-function TableComingSoon() {
-  return (
-    <Container padding="xl 2xl">
-      <Text variant="muted">{t('Table coming soon')}</Text>
-    </Container>
   );
 }

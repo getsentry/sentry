@@ -22,10 +22,18 @@ import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import {type RenderFunctionBaggage} from 'sentry/utils/discover/fieldRenderers';
-import type {GetFieldDefinitionType} from 'sentry/utils/fields';
+import {
+  type GetFieldDefinitionType,
+  isTypedTagKey,
+  prettifyTagKey,
+} from 'sentry/utils/fields';
+import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {stringifyUrl} from 'sentry/utils/url/qs';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {ATTRIBUTE_VALUE_TYPES, hasScrubbedValue} from 'sentry/views/explore/utils';
+import type {TraceItemAttributeType} from 'sentry/views/explore/utils/traceItemAttributeKeysOptions';
+import {getAttributeDetailsTarget} from 'sentry/views/settings/project/projectAttributesCommon';
 
 import {AttributesTreeValue} from './attributesTreeValue';
 import {prettifyAttributeName} from './utils';
@@ -181,6 +189,17 @@ function AttributesTreeRow<RendererExtra extends RenderFunctionBaggage>({
   }
 
   const attributeDetailsType = config?.attributeDetailsType;
+  const attributeDetailsHref =
+    attributeDetailsType &&
+    ATTRIBUTE_DETAILS_PAGE_TYPES.has(attributeDetailsType) &&
+    rendererExtra.projectSlug &&
+    rendererExtra.organization.features.includes('attribute-management')
+      ? getAttributeDetailsHref(
+          originalAttribute,
+          rendererExtra.organization.slug,
+          rendererExtra.projectSlug
+        )
+      : undefined;
 
   return (
     <KeyValueTreeRow
@@ -208,6 +227,7 @@ function AttributesTreeRow<RendererExtra extends RenderFunctionBaggage>({
               name={originalAttribute.attribute_key}
               fieldDefinitionType={attributeDetailsType}
               defaultValueType={ATTRIBUTE_VALUE_TYPES[originalAttribute.type]}
+              href={attributeDetailsHref}
               isScrubbed={hasScrubbedValue(
                 rendererExtra.traceItemMeta,
                 originalAttribute.original_attribute_key
@@ -296,4 +316,32 @@ function getAttribute(
       : attribute.name,
     type: attribute.type,
   };
+}
+
+const ATTRIBUTE_DETAILS_PAGE_TYPES: ReadonlySet<GetFieldDefinitionType> = new Set([
+  'log',
+  'span',
+  'tracemetric',
+]);
+
+const TRACE_ITEM_ATTRIBUTE_TYPES: Record<
+  TraceItemResponseAttribute['type'],
+  TraceItemAttributeType
+> = {array: 'array', bool: 'boolean', float: 'number', int: 'number', str: 'string'};
+
+function getAttributeDetailsHref(
+  attribute: Attribute,
+  organizationSlug: string,
+  projectSlug: string
+) {
+  const key = attribute.original_attribute_key;
+  const {pathname, query} = getAttributeDetailsTarget({
+    attributeName: prettifyTagKey(key),
+    // A string key only comes back typed when a user attribute collides with a Sentry alias.
+    attributeSource: attribute.type === 'str' && isTypedTagKey(key) ? 'user' : undefined,
+    attributeType: TRACE_ITEM_ATTRIBUTE_TYPES[attribute.type],
+    organizationSlug,
+    projectSlug,
+  });
+  return normalizeUrl(stringifyUrl({url: pathname, query}));
 }

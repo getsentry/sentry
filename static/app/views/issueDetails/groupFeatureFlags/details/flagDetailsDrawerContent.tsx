@@ -10,14 +10,13 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
 import {RevealOnHover} from '@sentry/scraps/revealOnHover';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
 import {makeFeatureFlagSearchKey} from 'sentry/components/events/featureFlags/utils';
 import {organizationFlagLogOptions} from 'sentry/components/featureFlags/hooks/useOrganizationFlagLog';
 import {getFlagActionLabel, type RawFlag} from 'sentry/components/featureFlags/utils';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -26,10 +25,11 @@ import {getPaginationProps} from 'sentry/utils/pagination';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
+import {
+  makeDistributionsDrawerLocation,
+  useDistributionsDrawerTagKey,
+} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
 import {DrawerTab} from 'sentry/views/issueDetails/groupDistributions/types';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
-import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'provider', width: 'min-content'},
@@ -44,8 +44,7 @@ interface Props {
 
 export function FlagDetailsDrawerContent({group}: Props) {
   const organization = useOrganization();
-  const {tagKey} = useParams<{tagKey: string}>();
-  const {baseUrl} = useGroupDetailsRoute();
+  const tagKey = useDistributionsDrawerTagKey();
   const location = useLocation();
   const [flagDrawerCursor, setFlagDrawerCursor] = useQueryState(
     'flagDrawerCursor',
@@ -84,22 +83,22 @@ export function FlagDetailsDrawerContent({group}: Props) {
   return (
     <Fragment>
       <Container flexShrink={0} minWidth="min-content">
-        <SimpleTable
+        <Table
           aria-label={t('Feature flag audit logs')}
           columns={COLUMNS}
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>{t('Provider')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Flag Name')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Action')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell sort="desc">{t('Date')}</SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('Provider')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Flag Name')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Action')}</Table.HeaderCell>
+              <Table.HeaderCell sort="desc">{t('Date')}</Table.HeaderCell>
+            </Table.HeaderRow>
           }
         >
           {isPending ? (
-            <SimpleTable.Loading />
+            <Table.Loading />
           ) : isError ? (
-            <SimpleTable.Error
+            <Table.Error
               message={t('There was an error loading feature flag details.')}
             />
           ) : flagLog.json.data.length ? (
@@ -117,22 +116,22 @@ export function FlagDetailsDrawerContent({group}: Props) {
               );
             })
           ) : (
-            <SimpleTable.Empty>
+            <Table.Empty>
               <Stack align="center" gap="xl">
                 {t('No audit logs were found for this feature flag.')}
                 <LinkButton
                   size="sm"
-                  to={{
-                    pathname: `${baseUrl}${TabPaths[Tab.DISTRIBUTIONS]}`,
-                    query: {...location.query, tab: DrawerTab.FEATURE_FLAGS},
-                  }}
+                  to={makeDistributionsDrawerLocation({
+                    location,
+                    query: {tab: DrawerTab.FEATURE_FLAGS},
+                  })}
                 >
                   {t('See all flags')}
                 </LinkButton>
               </Stack>
-            </SimpleTable.Empty>
+            </Table.Empty>
           )}
-        </SimpleTable>
+        </Table>
       </Container>
       {isPending || isError || !flagLog.json.data.length ? null : (
         <Pagination
@@ -156,21 +155,19 @@ function FlagDetailsRow({flagValue}: {flagValue: RawFlag}) {
   return (
     <RevealOnHover>
       {props => (
-        <SimpleTable.Row {...props}>
-          <SimpleTable.RowCell>{flagValue.provider}</SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+        <Table.Row {...props}>
+          <Table.RowCell>{flagValue.provider}</Table.RowCell>
+          <Table.RowCell>
             <Text monospace wordBreak="break-word">
               {textProps => <code {...textProps}>{flagValue.flag}</code>}
             </Text>
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
-            {getFlagActionLabel(flagValue.action)}
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell position="relative">
+          </Table.RowCell>
+          <Table.RowCell>{getFlagActionLabel(flagValue.action)}</Table.RowCell>
+          <Table.RowCell position="relative">
             <DateTime date={flagValue.createdAt} year="always" showTimezone />
             <FlagValueActionsMenu flagValue={flagValue} />
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       )}
     </RevealOnHover>
   );
@@ -178,13 +175,13 @@ function FlagDetailsRow({flagValue}: {flagValue: RawFlag}) {
 
 function GroupFirstSeenRow({group}: {group: Group}) {
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell column="span 2">{t('Issue First Seen')}</SimpleTable.RowCell>
-      <SimpleTable.RowCell />
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell column="span 2">{t('Issue First Seen')}</Table.RowCell>
+      <Table.RowCell />
+      <Table.RowCell>
         <DateTime date={group.firstSeen} year="always" showTimezone />
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 

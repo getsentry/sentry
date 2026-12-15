@@ -9,21 +9,27 @@ import uuid
 from typing import Any, cast
 from urllib.parse import parse_qsl
 
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE_METADATA, ATTRIBUTE_NAMES, AttributeType
 from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 
 from sentry.spans.consumers.process_segments.types import (
     Attribute,
     CompatibleSpan,
     attribute_value,
+    get_attribute_from_span,
     get_span_op,
 )
-from sentry.utils import json
+from sentry.utils import json, metrics
 from sentry.utils.dates import to_datetime
 
 logger = logging.getLogger("issue_detection.shim_event_creation")
 
 FALSY_ATTRIBUTE_VALUE_ALLOWLIST = (False, 0)
+
+
+# Limit our mismatch logs to 1 per attribute/SDK pair in each replica
+ATTRIBUTE_TYPE_MISMATCHES_LOGGED: set[str] = set()
+
 
 # Catch-all prefix for request headers which don't have their own dedicated attribute
 REQUEST_HEADER_ATTRIBUTE_PREFIX = ATTRIBUTE_NAMES.HTTP_REQUEST_HEADER_KEY.removesuffix("<key>")
@@ -97,6 +103,7 @@ GEO_FIELDS_BY_ATTRIBUTE_NAME = {
 SDK_FIELDS_BY_ATTRIBUTE_NAME = {
     ATTRIBUTE_NAMES.SENTRY_SDK_NAME: "name",
     ATTRIBUTE_NAMES.SENTRY_SDK_VERSION: "version",
+    ATTRIBUTE_NAMES.SENTRY_SDK_INTEGRATIONS: "integrations",
 }
 
 # As with the `contexts` map above, there are multiple entries per field/header here because SDKs
@@ -172,6 +179,88 @@ def make_compatible(span: SpanEvent) -> CompatibleSpan:
     return ret
 
 
+def _get_attribute_value_as_expected_type_if_possible(
+    span: CompatibleSpan | SpanEvent, attribute_name: str
+) -> Any | None:
+    """
+    Get the given attribute's value from the span, normalizing it to the expected type, if any (and
+    if possible to be done easily). Values which are obviously the wrong type and can't be converted
+    easily are dropped and None is returned instead. None is also returned for missing attributes
+    and disallowed falsy values.
+
+    Note: This is not meant as a substitute for full event validation and normalization - nested
+    types aren't checked, for example - but rather is intended as a quick and dirty way to prevent
+    easy-to-anticipate validation errors. Also not meant to cover every numerical conversion case,
+    as might be needed for detector business logic. (See `get_numeric_value_from_span` in
+    `issue_detection/detectors/utils.py` for that use case. If the mismatch metric/logs show us
+    hitting cases where we'd need that, we can consider pulling that logic into this helper.)
+    """
+    attribute_dict = get_attribute_from_span(span, attribute_name)
+    if not attribute_dict:
+        return None
+
+    value = attribute_dict.get("value")
+
+    if not value and value not in FALSY_ATTRIBUTE_VALUE_ALLOWLIST:
+        return None
+
+    if attribute_name not in ATTRIBUTE_METADATA:  # Attribute not in `sentry_conventions`
+        return value
+
+    # The type specified in the attribute payload, verified by Relay to match the value
+    declared_type = attribute_dict.get("type")
+    # What `sentry_conventions` expects for this attribute
+    expected_type = ATTRIBUTE_METADATA[attribute_name].type
+
+    # Happy paths - return the value as is. (Note that we don't check inside arrays - validation can
+    # handle that.)
+    if (
+        expected_type == AttributeType.ANY
+        or declared_type == expected_type.value
+        or (declared_type == "array" and expected_type.name.endswith("ARRAY"))
+    ):
+        return value
+
+    # Convert the most obvious/easy cases
+    if expected_type == AttributeType.STRING:
+        return str(value)
+    elif (
+        expected_type == AttributeType.DOUBLE
+        and isinstance(value, int)
+        # Bools are technically ints, but we don't want them here
+        and not isinstance(value, bool)
+    ):
+        return float(value)
+
+    # If all else fails, track the mismatch so we can fix what SDKs are sending us, if possible,
+    # and/or do more extensive conversion above. (We see a *ton* of span buffer traffic, so in each
+    # deployed replica we only log one mismatch per attribute/SDK pair, so a rogue SDK doesn't bog
+    # us down logging a million of the same mismatch.)
+    sdk_name = attribute_value(span, ATTRIBUTE_NAMES.SENTRY_SDK_NAME)
+    sdk_version = attribute_value(span, ATTRIBUTE_NAMES.SENTRY_SDK_VERSION)
+    logging_key = f"{attribute_name}:{sdk_name}:{sdk_version}"
+
+    metrics.incr(
+        "issue_detection.shim_event.attribute_value_with_unexpected_type",
+        tags={"declared_type": declared_type, "expected_type": expected_type.value},
+    )
+    if logging_key not in ATTRIBUTE_TYPE_MISMATCHES_LOGGED:
+        ATTRIBUTE_TYPE_MISMATCHES_LOGGED.add(logging_key)
+        logger.warning(
+            "attribute_value_with_unexpected_type",
+            extra={
+                "span_id": span["span_id"],
+                "attribute_name": attribute_name,
+                "incoming_type": declared_type,
+                "expected_type": expected_type.value,
+                "sdk_name": sdk_name,
+                "sdk_version": sdk_version,
+            },
+        )
+
+    return None
+
+
 def _extract_attribute_values(
     segment_span: CompatibleSpan | SpanEvent, attribute_to_field_map: dict[str, str]
 ) -> dict[str, Any]:
@@ -184,19 +273,21 @@ def _extract_attribute_values(
     values_by_field_name = {}
 
     for attribute_name, field_name in attribute_to_field_map.items():
-        value = attribute_value(segment_span, attribute_name)
-        if value or value in FALSY_ATTRIBUTE_VALUE_ALLOWLIST:
-            if attribute_name.startswith("sentry.event.serialized_"):
-                try:
-                    value = json.loads(value)
-                except Exception:
-                    logger.exception(
-                        f"Failed to parse serialized '{field_name}' attribute for shim transaction event",
-                        extra={"span_id": segment_span["span_id"]},
-                    )
-                    continue
+        value = _get_attribute_value_as_expected_type_if_possible(segment_span, attribute_name)
+        if value is None:
+            continue
 
-            values_by_field_name[field_name] = value
+        if attribute_name.startswith("sentry.event.serialized_"):
+            try:
+                value = json.loads(value)
+            except Exception:
+                logger.exception(
+                    f"Failed to parse serialized '{field_name}' attribute for shim transaction event",
+                    extra={"span_id": segment_span["span_id"]},
+                )
+                continue
+
+        values_by_field_name[field_name] = value
 
     return values_by_field_name
 
@@ -379,9 +470,9 @@ def _get_event_request(segment_span: CompatibleSpan) -> dict[str, Any]:
     # The `_extract_attribute_values` call above may have already set a `url` value, but a full URL
     # is better if we either have it or can reconstruct it. (This is handled outside of
     # `_extract_attribute_values` to allow for the reconstructed fallback.)
-    full_url = attribute_value(segment_span, ATTRIBUTE_NAMES.URL_FULL) or _reconstruct_url(
-        segment_span
-    )
+    full_url = _get_attribute_value_as_expected_type_if_possible(
+        segment_span, ATTRIBUTE_NAMES.URL_FULL
+    ) or _reconstruct_url(segment_span)
     if full_url:
         request_data["url"] = full_url
 
@@ -410,7 +501,9 @@ def _get_event_request(segment_span: CompatibleSpan) -> dict[str, Any]:
 
 def _get_event_sdk(segment_span: CompatibleSpan) -> dict[str, Any]:
     sdk_data = _extract_attribute_values(segment_span, SDK_FIELDS_BY_ATTRIBUTE_NAME)
-    return sdk_data if sdk_data.keys() == {"name", "version"} else {}
+    # Only use the SDK data if we have at least a name and version (otherwise any occurrences
+    # created by our detectors will fail event schema validation).
+    return sdk_data if sdk_data.keys() >= {"name", "version"} else {}
 
 
 def _get_detector_compatible_spans(spans: list[CompatibleSpan]) -> list[CompatibleSpan]:
@@ -430,7 +523,11 @@ def _get_detector_compatible_spans(spans: list[CompatibleSpan]) -> list[Compatib
         # A shallow copy is sufficient here, since detectors don't mutate span data
         event_span: CompatibleSpan = {**span}
 
-        event_span["description"] = attribute_value(span, ATTRIBUTE_NAMES.SENTRY_DESCRIPTION)
+        description = _get_attribute_value_as_expected_type_if_possible(
+            span, ATTRIBUTE_NAMES.SENTRY_DESCRIPTION
+        )
+        if description:
+            event_span["description"] = description
         event_span["timestamp"] = span["end_timestamp"]
         event_span["data"] = {}
 

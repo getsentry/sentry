@@ -3,13 +3,18 @@ import {useQuery} from '@tanstack/react-query';
 
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
-import {AssigneeBadge, type AssignmentDetails} from 'sentry/components/assigneeBadge';
+import {AssigneeBadge} from 'sentry/components/assigneeBadge';
 import {
   AssigneeSelectorDropdown,
   type AssignableEntity,
   type AssigneeGroup,
   type SuggestedAssignee,
 } from 'sentry/components/assigneeSelectorDropdown';
+import {
+  ASSIGNEE_TOOLTIP_MAX_WIDTH,
+  AssigneeTooltip,
+  type AssignmentDetails,
+} from 'sentry/components/assigneeTooltip';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
@@ -126,11 +131,19 @@ export function AssigneeSelector({
                 showChevron={false}
                 aria-label={t('Modify issue assignee')}
                 size="zero"
+                tooltipProps={{
+                  title: assigneeLoading ? undefined : (
+                    <AssigneeTooltip
+                      assignedTo={group.assignedTo}
+                      assignmentDetails={currentAssignmentDetails}
+                    />
+                  ),
+                  maxWidth: ASSIGNEE_TOOLTIP_MAX_WIDTH,
+                }}
               >
                 <AssigneeBadge
                   assignedTo={group.assignedTo ?? undefined}
                   assignedUser={assignedUser}
-                  assignmentDetails={currentAssignmentDetails}
                   loading={assigneeLoading}
                   showLabel={showLabel}
                   chevronDirection={isOpen ? 'up' : 'down'}

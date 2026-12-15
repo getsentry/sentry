@@ -5,26 +5,32 @@
 
 {% block main %}
   <p>
+    {% if repo_access %}
+    Seems like Seer could use one more repo. {{ requester_name|sanitize_periods }} from
+    {{ organization_name|sanitize_periods }} asked Seer about {{ repo_name|sanitize_periods }},
+    but Sentry can't access it yet. Source control is already connected, so it only needs access
+    to this repo, and then they can pick up their chat where it stopped.
+    {% else %}
     Seems like your team could use some new tools. {{ requester_name|sanitize_periods }} from
     {{ organization_name|sanitize_periods }} requested {{ requested|sanitize_periods }}.
     {% if message %}
         They've included some additional context:
         <pre>{{ message|sanitize_periods }}</pre>
     {% endif %}
+    {% endif %}
   </p>
   <p>
     <a href="{{ integration_link }}" class="btn">{{ install_label|sanitize_periods }}</a>
   </p>
   <p>
-    If you're not up for installation, you can
+    If you're not up for {% if repo_access %}it{% else %}installation{% endif %}, you can
     <a href="{{ requester_link }}">change {{ requester_name|sanitize_periods }}'s role</a>
     to organization owner, manager, or admin. You can learn more about the
     wonderful world of permissions in
-    <a href="https://docs.sentry.io/accounts/membership/">our docs</a>.
+    <a href="https://docs.sentry.io/organization/membership/">our docs</a>.
   </p>
-  <p>Let’s get integrated.</p>
+  <p>{% if repo_access %}Let’s get that repo connected.{% else %}Let’s get integrated.{% endif %}</p>
   <p class="via">
     You are receiving this email because you’re listed as an organization Owner or Manager.
-    Requests to join your organization can be disabled in <a href="{{ settings_link }}">Organization Settings</a>.
   </p>
 {% endblock %}

@@ -448,6 +448,27 @@ describe('token', () => {
   });
 
   describe('ArithmeticTokenFunction', () => {
+    it('shows the full argument in a tooltip when it is truncated', async () => {
+      // JSDOM has no layout, so fake the input overflowing its max width
+      const scrollWidth = jest
+        .spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
+        .mockReturnValue(200);
+      const clientWidth = jest
+        .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+        .mockReturnValue(130);
+
+      render(<Tokens expression="avg(span.duration)" />);
+
+      await userEvent.hover(
+        await screen.findByRole('combobox', {name: 'Select an attribute'})
+      );
+
+      expect(await screen.findByText('span.duration')).toBeInTheDocument();
+
+      scrollWidth.mockRestore();
+      clientWidth.mockRestore();
+    });
+
     it('allow changing attribute on click', async () => {
       render(<Tokens expression="avg(span.duration)" />);
 
@@ -1553,6 +1574,21 @@ describe('token', () => {
       await userEvent.tab();
 
       expect(await screen.findByRole('row', {name: '100'})).toBeInTheDocument();
+    });
+
+    it('deletes a literal on the first click when the operator menu is open', async () => {
+      render(<Tokens expression="1 + 5" />);
+      await userEvent.click(getLastInput());
+      await screen.findByRole('listbox');
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Remove literal 1', hidden: true})
+      );
+
+      expect(
+        screen.queryByRole('row', {name: '1', hidden: true})
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole('row', {name: '5', hidden: true})).toBeInTheDocument();
     });
   });
 

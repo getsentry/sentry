@@ -9,6 +9,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.number }}
   cancel-in-progress: true
 
+permissions: {}
+
 jobs:
   lint:
     name: lint PR
@@ -28,7 +30,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      pull-requests: write
+    env:
+      OVERRIDE_LABEL: 'Trigger: Override Decision Model Lint'
     steps:
       # The PR's merge commit and its first parent: HEAD^1..HEAD is exactly what the PR changes.
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
@@ -38,13 +41,23 @@ jobs:
 
       - uses: $/.github/actions/setup-node-pnpm
 
+      # Findings are annotations on the PR's lines, so the job needs no PR write access.
+      # The override label keeps a failed lint from failing the check.
       - name: lint
+        id: lint
+        continue-on-error: ${{ contains(github.event.pull_request.labels.*.name, env.OVERRIDE_LABEL) }}
         env:
           OPENROUTER_API_KEY: ${{ secrets.DECISION_MODEL_LINTER_OPENROUTER_API_KEY }}
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.number }}
-          LABEL: 'Trigger: Override Decision Model Lint'
           # Rules diff each file against the PR's base, it must match --base below
           DECISION_MODEL_LINT_BASE: HEAD^1
-          OVERRIDDEN: "${{ contains(github.event.pull_request.labels.*.name, 'Trigger: Override Decision Model Lint') }}"
-        run: .github/workflows/scripts/run-decision-model-lint.sh
+        run: pnpm exec decision-model-linter --config decisionModelLinter.config.ts --base HEAD^1 --format github
+
+      - name: explain failure
+        if: failure() && steps.lint.outcome == 'failure'
+        run: >-
+          echo "::error title=decision model lint::This check failed. Fix the annotated errors, or see the job log if the linter did not finish. If you and a reviewer are confident an error is wrong, a person can add the '$OVERRIDE_LABEL' label to pass the check while the findings stay reported. Agents should never add this label."
+
+      - name: explain override
+        if: steps.lint.outcome == 'failure' && steps.lint.conclusion == 'success'
+        run: >-
+          echo "::notice title=decision model lint::The '$OVERRIDE_LABEL' label keeps this failed lint from failing the check."

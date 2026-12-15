@@ -1,6 +1,7 @@
 import type {Location} from 'history';
 
 import {t} from 'sentry/locale';
+import type {TableDataRow} from 'sentry/utils/discover/discoverQuery';
 import type {EventView} from 'sentry/utils/discover/eventView';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
@@ -8,7 +9,6 @@ import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 
 export enum LandingDisplayField {
   ALL = 'all',
-  FRONTEND_PAGELOAD = 'frontend_pageload',
   FRONTEND_OTHER = 'frontend_other',
   BACKEND = 'backend',
   MOBILE = 'mobile',
@@ -24,7 +24,7 @@ const LANDING_DISPLAYS = [
 ];
 
 export function excludeTransaction(
-  transaction: string | number,
+  transaction: TableDataRow[string],
   props: {eventView: EventView; location: Location; navigate: ReactRouter3Navigate}
 ) {
   const {eventView, location, navigate} = props;

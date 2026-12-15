@@ -5,12 +5,10 @@ import type {Location} from 'history';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Link} from '@sentry/scraps/link';
+import {openModal} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 
-import {
-  openAddToDashboardModal,
-  openDashboardWidgetQuerySelectorModal,
-} from 'sentry/actionCreators/modal';
+import {openAddToDashboardModal} from 'sentry/actionCreators/modal';
 import {t, tct} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -49,6 +47,10 @@ import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {getAlertsUrl} from 'sentry/views/insights/common/utils/getAlertsUrl';
 
+import {
+  DashboardWidgetQuerySelectorModal,
+  modalCss,
+} from './dashboardWidgetQuerySelectorModal';
 import {getReferrer} from './genericWidgetQueries';
 
 export const useTransactionsDeprecationWarning = ({
@@ -201,9 +203,7 @@ export function getMenuOptions(
 ) {
   const menuOptions: MenuItemProps[] = [];
 
-  const disableTransactionEdit =
-    organization.features.includes('discover-saved-queries-deprecation') &&
-    widget.widgetType === WidgetType.TRANSACTIONS;
+  const disableTransactionEdit = widget.widgetType === WidgetType.TRANSACTIONS;
 
   const prebuiltDashboardMessages = isPrebuiltDashboard
     ? {
@@ -258,7 +258,17 @@ export function getMenuOptions(
             organization,
             widget_type: widget.displayType,
           });
-          openDashboardWidgetQuerySelectorModal({organization, widget, dashboardFilters});
+          openModal(
+            props => (
+              <DashboardWidgetQuerySelectorModal
+                {...props}
+                organization={organization}
+                widget={widget}
+                dashboardFilters={dashboardFilters}
+              />
+            ),
+            {closeEvents: 'escape-key', modalCss}
+          );
         },
       });
     }
