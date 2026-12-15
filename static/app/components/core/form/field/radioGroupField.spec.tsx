@@ -408,7 +408,9 @@ describe('RadioGroupField cards', () => {
               {({Card}) => (
                 <field.Layout.Stack label="Priority">
                   <Card value="low">Low</Card>
-                  <Card value="high">High</Card>
+                  <Card value="high" description="Notifies the on-call team">
+                    High
+                  </Card>
                 </field.Layout.Stack>
               )}
             </field.RadioGroup>
@@ -428,6 +430,14 @@ describe('RadioGroupField cards', () => {
     await userEvent.click(screen.getByText('High'));
     expect(screen.getByRole('radio', {name: 'High'})).toBeChecked();
     expect(screen.getByRole('radio', {name: 'Low'})).not.toBeChecked();
+  });
+
+  it('names a card by its label and describes it by its description', () => {
+    render(<CardForm />);
+
+    expect(screen.getByRole('radio', {name: 'High'})).toHaveAccessibleDescription(
+      'Notifies the on-call team'
+    );
   });
 
   it('does not change value when disabled', async () => {

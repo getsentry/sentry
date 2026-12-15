@@ -1,5 +1,5 @@
 import type {CSS} from '@sentry/scraps/cssTypes';
-import {Grid, Stack} from '@sentry/scraps/layout';
+import {Grid} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import type {ToggleCardProps} from '@sentry/scraps/toggleCard';
 
@@ -21,6 +21,7 @@ export function DetectorRadioCards<T extends string>({
   Card: (props: {
     children: React.ReactNode;
     value: T;
+    description?: React.ReactNode;
     padding?: ToggleCardProps['padding'];
   }) => React.JSX.Element;
   options: ReadonlyArray<RadioCardOption<T>>;
@@ -37,15 +38,13 @@ export function DetectorRadioCards<T extends string>({
       maxWidth={maxWidth}
     >
       {options.map(option => (
-        <Card key={option.value} value={option.value} padding="md lg">
-          <Stack gap="2xs">
-            <Text bold>{option.label}</Text>
-            {option.description && (
-              <Text variant="secondary" size="sm">
-                {option.description}
-              </Text>
-            )}
-          </Stack>
+        <Card
+          key={option.value}
+          value={option.value}
+          description={option.description}
+          padding="md lg"
+        >
+          <Text bold>{option.label}</Text>
         </Card>
       ))}
     </Grid>
