@@ -75,7 +75,7 @@ type TryClose = () => boolean;
 
 function createDelayGroup() {
   // Keep the previous overlay through its exit animation so a sibling can
-  // remove it immediately. Only the overlay with focus can block a new one.
+  // remove it immediately.
   let tryCloseActive: TryClose | undefined;
   let warmUntil = 0;
 
@@ -262,7 +262,6 @@ export function useHoverOverlay({
   const theme = useTheme();
   const describeById = useId();
   const group = useContext(DelayGroupContext);
-  // A wrapper can contain the actual control that opened the overlay.
   const focusedTrigger = useRef<HTMLElement | null>(null);
   const focusedElement = useRef<HTMLElement | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -278,7 +277,8 @@ export function useHoverOverlay({
   const hasFocus = useCallback(() => focusedElement.current?.matches(':focus'), []);
 
   const tryClose = useCallback(() => {
-    if (isVisible(statusRef.current) && hasFocus()) {
+    // Closing a focused trigger's overlay is safe. Removing a focused link loses focus.
+    if (focusedElement.current !== focusedTrigger.current && hasFocus()) {
       return false;
     }
     commitStatus('dismissed');
@@ -444,19 +444,12 @@ export function useHoverOverlay({
 
   const handleFocus = useCallback(
     (event: React.FocusEvent<HTMLElement>) => {
-      if (event.currentTarget !== overlayElement) {
-        focusedTrigger.current = event.target;
-        // Clicking a trigger should still use the pointer's hover delay.
-        if (!isFocusVisible()) {
-          return;
-        }
-      }
       if (canOpen()) {
         focusedElement.current = event.target;
         open();
       }
     },
-    [canOpen, open, overlayElement]
+    [canOpen, open]
   );
 
   const handleBlur = useCallback(() => {
@@ -496,7 +489,15 @@ export function useHoverOverlay({
         'aria-describedby': shouldInteract ? describeById : undefined,
         ref: setTriggerElementRef,
         // The following props are composed from the componentProps trigger props
-        onFocus: handleFocus,
+        onFocus(event: React.FocusEvent<HTMLElement>) {
+          // The trigger may wrap the control that received focus.
+          focusedTrigger.current = event.target;
+          if (isFocusVisible()) {
+            handleFocus(event);
+          } else {
+            handleMouseEnter();
+          }
+        },
         onBlur: handleBlur,
         onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
           if (isOpen && overlayElement) {

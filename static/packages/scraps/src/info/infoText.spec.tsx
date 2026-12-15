@@ -1,6 +1,6 @@
 import type * as React from 'react';
 import {ThemeProvider} from '@emotion/react';
-import {render, screen, waitFor} from '@testing-library/react';
+import {render, screen} from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
 
 import {InfoText} from '@sentry/scraps/info';
@@ -101,7 +101,7 @@ describe('InfoText', () => {
     await userEvent.tab();
     expect(screen.getByRole('button', {name: 'Next'})).toHaveFocus();
     expect(onFocus).not.toHaveBeenCalled();
-    await waitFor(() => expect(link).not.toBeInTheDocument());
+    expect(link).not.toBeInTheDocument();
   });
 
   it('adds no tab stop for a text-only tooltip', async () => {

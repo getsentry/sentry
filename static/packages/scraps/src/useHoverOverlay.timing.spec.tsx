@@ -63,10 +63,12 @@ function DelayedForceVisibleTrigger({
 
 describe('useHoverOverlay timing', () => {
   const originalNodeEnv = process.env.NODE_ENV;
+  let user: ReturnType<typeof userEvent.setup>;
 
   beforeEach(() => {
     process.env.NODE_ENV = 'production';
     jest.useFakeTimers();
+    user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
   });
 
   afterEach(() => {
@@ -82,9 +84,6 @@ describe('useHoverOverlay timing', () => {
     }
   });
 
-  // Each render is scoped to its own <HoverOverlayGroupProvider>, so group
-  // state (warmth, snap-close listeners, pending cool-down timers) is
-  // isolated per test without reaching into module internals.
   function renderInGroup(ui: React.ReactElement) {
     return render(ui, {
       wrapper: ({children}) => (
@@ -108,7 +107,6 @@ describe('useHoverOverlay timing', () => {
   }
 
   it('lets Tab reach the link without waiting for the hover delay', async () => {
-    const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
     renderInGroup(
       <Fragment>
         <InfoText title={<a href="/plans/">Compare plans</a>}>90 days</InfoText>
@@ -122,7 +120,6 @@ describe('useHoverOverlay timing', () => {
   });
 
   it('keeps the last link focused past the close delay and restores focus on Escape', async () => {
-    const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
     renderInGroup(
       <InfoText title={<a href="/plans/">Compare plans</a>}>90 days</InfoText>
     );
@@ -141,7 +138,6 @@ describe('useHoverOverlay timing', () => {
   });
 
   it('keeps the overlay open when the pointer leaves a keyboard-focused trigger', async () => {
-    const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
     renderInGroup(<Trigger label="Details" />);
     const trigger = screen.getByRole('button', {name: 'Details'});
 
@@ -195,7 +191,6 @@ describe('useHoverOverlay timing', () => {
   });
 
   it('restores the hover delay after the active trigger unmounts', async () => {
-    const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
     const {rerender} = renderInGroup(
       <Fragment>
         <Trigger label="a" />

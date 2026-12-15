@@ -3,11 +3,17 @@ import {getFocusableTreeWalker} from '@react-aria/focus';
 
 import {matchesKeyboardEvent} from '@sentry/scraps/hotkey';
 
-function isEscape(event: KeyboardEvent) {
-  return matchesKeyboardEvent(
-    event.nativeEvent,
-    event.shiftKey ? 'Shift+Escape' : 'Escape'
-  );
+function getOverlayKey({defaultPrevented, nativeEvent, shiftKey}: KeyboardEvent) {
+  if (defaultPrevented) {
+    return null;
+  }
+  const tab = shiftKey ? 'Shift+Tab' : 'Tab';
+  if (matchesKeyboardEvent(nativeEvent, tab)) {
+    return tab;
+  }
+  return matchesKeyboardEvent(nativeEvent, shiftKey ? 'Shift+Escape' : 'Escape')
+    ? 'Escape'
+    : null;
 }
 
 function moveFocus(event: KeyboardEvent, destination: HTMLElement) {
@@ -21,11 +27,8 @@ export function handleTriggerKeyDown(
   overlay: HTMLElement,
   dismiss?: () => void
 ) {
-  if (event.defaultPrevented) {
-    return;
-  }
-  const tab = matchesKeyboardEvent(event.nativeEvent, 'Tab');
-  if (!tab && !isEscape(event)) {
+  const key = getOverlayKey(event);
+  if (!key || key === 'Shift+Tab') {
     return;
   }
   // Text-only tooltips must leave Tab and Escape to the enclosing control.
@@ -33,7 +36,7 @@ export function handleTriggerKeyDown(
   if (!(first instanceof HTMLElement)) {
     return;
   }
-  if (tab) {
+  if (key === 'Tab') {
     moveFocus(event, first);
   } else if (dismiss) {
     event.preventDefault();
@@ -49,34 +52,36 @@ export function handleOverlayKeyDown(
   trigger: HTMLElement,
   dismiss?: () => void
 ) {
-  if (event.defaultPrevented || !(event.target instanceof HTMLElement)) {
+  const key = getOverlayKey(event);
+  if (!key || !(event.target instanceof HTMLElement)) {
     return;
   }
-  if (dismiss && isEscape(event)) {
-    moveFocus(event, trigger);
-    dismiss();
+  if (key === 'Escape') {
+    if (dismiss) {
+      moveFocus(event, trigger);
+      dismiss();
+    }
     return;
   }
 
-  const back = matchesKeyboardEvent(event.nativeEvent, 'Shift+Tab');
-  if (!back && !matchesKeyboardEvent(event.nativeEvent, 'Tab')) {
-    return;
-  }
   const overlay = event.currentTarget;
   const walker = getFocusableTreeWalker(overlay, {tabbable: true, from: event.target});
-  if (back) {
-    if (!walker.previousNode()) {
-      moveFocus(event, trigger);
-    }
-  } else if (!walker.nextNode()) {
-    const next = getFocusableTreeWalker(trigger.ownerDocument.body, {
-      tabbable: true,
-      from: trigger,
-      accept: node => !overlay.contains(node),
-    }).nextNode();
-    if (next instanceof HTMLElement) {
-      moveFocus(event, next);
-      dismiss?.();
-    }
+  const backwards = key === 'Shift+Tab';
+  if (backwards ? walker.previousNode() : walker.nextNode()) {
+    return;
+  }
+  if (backwards) {
+    moveFocus(event, trigger);
+    return;
+  }
+
+  const next = getFocusableTreeWalker(trigger.ownerDocument.body, {
+    tabbable: true,
+    from: trigger,
+    accept: node => !overlay.contains(node),
+  }).nextNode();
+  if (next instanceof HTMLElement) {
+    moveFocus(event, next);
+    dismiss?.();
   }
 }
