@@ -1074,9 +1074,6 @@
     "@sentry/scraps/no-raw-values": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/searchQueryBuilder/askSeerCombobox/queryTokens.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/searchQueryBuilder/index.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 2}
   },
