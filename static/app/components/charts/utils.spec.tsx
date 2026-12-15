@@ -112,6 +112,12 @@ describe('Chart Utils', () => {
       expect(ladder.getInterval(-1)).toBe('15m');
     });
 
+    it('handles NaN intervals from invalid dates', () => {
+      expect(
+        ladder.getInterval(getDiffInMinutes({start: 'Invalid date', end: 'Invalid date'}))
+      ).toBe('15m');
+    });
+
     it('finds granularity at lower bound', () => {
       expect(ladder.getInterval(getDiffInMinutes({period: '2m'}))).toBe('15m');
     });
