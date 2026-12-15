@@ -285,4 +285,43 @@ describe('useMetricDetectorChart', () => {
       data: metricLineTimestamps?.map(timestamp => [timestamp, 20]),
     });
   });
+
+  it('requests anomaly bounds through the end of the last bucket', async () => {
+    const intervalSeconds = anomalyDetector.dataSources[0].queryObj.snubaQuery.timeWindow;
+
+    const firstBucketStartSeconds = Date.parse('2026-09-22T17:00:00Z') / 1000;
+
+    const lastBucketStartSeconds = firstBucketStartSeconds + intervalSeconds;
+
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: EventsStatsFixture({
+        data: [
+          [firstBucketStartSeconds, [{count: 10}]],
+          [lastBucketStartSeconds, [{count: 10}]],
+        ],
+      }),
+    });
+
+    const anomalyDataRequest = MockApiClient.addMockResponse({
+      url: `/organizations/org-slug/detectors/${anomalyDetector.id}/anomaly-data/`,
+      body: {data: []},
+    });
+
+    renderHookWithProviders(() =>
+      useMetricDetectorChart({detector: anomalyDetector, openPeriods: []})
+    );
+
+    await waitFor(() => {
+      expect(anomalyDataRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: {
+            start: firstBucketStartSeconds,
+            end: lastBucketStartSeconds + intervalSeconds,
+          },
+        })
+      );
+    });
+  });
 });
