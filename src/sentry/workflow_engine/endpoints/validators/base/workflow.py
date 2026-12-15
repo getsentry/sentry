@@ -49,6 +49,7 @@ from sentry.workflow_engine.types import (
     WorkflowEngineAPIOperation,
     WorkflowType,
 )
+from sentry.workflow_engine.workflow_settings import AlertWorkflowSettings
 
 InputData = dict[str, Any]
 ListInputData = list[InputData]
@@ -153,8 +154,7 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
         return actions, action_filter
 
     def validate_config[T](self, value: T) -> T:
-        schema = Workflow.config_schema
-        validate_json_schema(value, schema)
+        validate_json_schema(value, AlertWorkflowSettings.config_schema)
         return value
 
     def validate_type(self, value: str) -> str:

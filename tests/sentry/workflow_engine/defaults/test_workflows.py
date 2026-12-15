@@ -425,7 +425,11 @@ class TestEnsureInboxWorkflow(TestCase):
         )
         first = ensure_inbox_workflow(org)
         assert first != other
-        first.update(name="Renamed", enabled=False)
+        # A fresh instance must still accept the managed marker on subsequent saves.
+        first = Workflow.objects.get(pk=first.pk)
+        first.name = "Renamed"
+        first.enabled = False
+        first.save(update_fields=["name", "enabled"])
         second = ensure_inbox_workflow(org)
         assert second == first
         assert second.name == "Renamed"

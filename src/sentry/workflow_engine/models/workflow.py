@@ -99,20 +99,6 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
 
     DEFAULT_FREQUENCY = 30
 
-    config_schema = {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "Workflow Schema",
-        "type": "object",
-        "properties": {
-            "frequency": {
-                "description": "How often the workflow should fire for a Group (minutes)",
-                "type": "integer",
-                "minimum": 0,
-            },
-        },
-        "additionalProperties": False,
-    }
-
     __repr__ = sane_repr("organization_id")
 
     class Meta:
