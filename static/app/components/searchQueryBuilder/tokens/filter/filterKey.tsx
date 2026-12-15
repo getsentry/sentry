@@ -18,6 +18,7 @@ import {middleEllipsis} from 'sentry/utils/string/middleEllipsis';
 import {FilterKeyCombobox} from './filterKeyCombobox';
 import {FilterKeyDetailsTooltip} from './filterKeyDetailsTooltip';
 import {UnstyledButton} from './unstyledButton';
+import {useEditingMinWidth} from './useEditingMinWidth';
 import {useFilterButtonProps} from './useFilterButtonProps';
 
 type FilterKeyProps = {
@@ -32,6 +33,7 @@ export function FilterKey({item, state, token, onActiveChange}: FilterKeyProps) 
   const {disabled} = useSearchQueryBuilderConfig();
 
   const [isEditing, setIsEditing] = useState(false);
+  const editingWidth = useEditingMinWidth<HTMLButtonElement>();
 
   const {focusWithinProps} = useFocusWithin({
     onBlurWithin: () => {
@@ -52,7 +54,11 @@ export function FilterKey({item, state, token, onActiveChange}: FilterKeyProps) 
 
   if (isEditing) {
     return (
-      <KeyEditing ref={ref} {...mergeProps(focusWithinProps, filterButtonProps)}>
+      <KeyEditing
+        ref={ref}
+        style={{minWidth: editingWidth.minWidth}}
+        {...mergeProps(focusWithinProps, filterButtonProps)}
+      >
         <FilterKeyCombobox item={item} token={token} onCommit={onCommit} />
       </KeyEditing>
     );
@@ -66,8 +72,10 @@ export function FilterKey({item, state, token, onActiveChange}: FilterKeyProps) 
       skipWrapper
     >
       <KeyButton
+        ref={editingWidth.ref}
         aria-label={t('Edit key for filter: %s', getKeyName(token.key))}
         onClick={() => {
+          editingWidth.capture();
           setIsEditing(true);
           onActiveChange(true);
         }}

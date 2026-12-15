@@ -34,6 +34,7 @@ import {FilterKey} from './filterKey';
 import {FilterOperator} from './filterOperator';
 import {FilterValueText} from './filterValueText';
 import {UnstyledButton} from './unstyledButton';
+import {useEditingMinWidth} from './useEditingMinWidth';
 import {useFilterButtonProps} from './useFilterButtonProps';
 import {isAggregateFilterToken} from './utils';
 import {SearchQueryBuilderValueCombobox} from './valueCombobox';
@@ -85,10 +86,15 @@ function FilterValue({token, state, item, filterRef, onActiveChange}: FilterValu
 
   const filterButtonProps = useFilterButtonProps({state, item});
   const {showAllFilterValues} = useSearchQueryBuilderLayout();
+  const editingWidth = useEditingMinWidth<HTMLButtonElement>();
 
   if (editSource) {
     return (
-      <ValueEditing ref={ref} {...mergeProps(focusWithinProps, filterButtonProps)}>
+      <ValueEditing
+        ref={ref}
+        style={{minWidth: editingWidth.minWidth}}
+        {...mergeProps(focusWithinProps, filterButtonProps)}
+      >
         <SearchQueryBuilderValueCombobox
           token={token}
           wrapperRef={ref}
@@ -121,8 +127,10 @@ function FilterValue({token, state, item, filterRef, onActiveChange}: FilterValu
 
   return (
     <ValueButton
+      ref={editingWidth.ref}
       aria-label={t('Edit value for filter: %s', getKeyName(token.key))}
       onClick={() => {
+        editingWidth.capture();
         setEditSource('click');
         onActiveChange(true);
       }}
