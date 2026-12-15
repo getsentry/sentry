@@ -1,6 +1,6 @@
 from typing import Any, Self
 
-import orjson
+import meteorjson as orjson
 from django.utils.functional import cached_property
 
 from sentry.interfaces.base import Interface
@@ -32,6 +32,7 @@ DEFAULT_DISALLOWED_SOURCES = (
     "symres://*",
     "resource://*",
     "moz-extension://*",
+    "moz-extension",
     "*.metrext.com",
     "static.image2play.com",
     "*.tlscdn.com",

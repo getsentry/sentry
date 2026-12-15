@@ -1,7 +1,7 @@
 import copy
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
 

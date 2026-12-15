@@ -21,7 +21,11 @@ from fixtures.seer.webhooks import MOCK_GROUP_ID, MOCK_RUN_ID
 from sentry.integrations.slack.message_builder.routing import decode_action_id
 from sentry.integrations.slack.message_builder.types import SlackAction
 from sentry.models.organization import Organization
-from sentry.notifications.platform.service import NotificationService
+from sentry.notifications.platform.service import (
+    NotificationService,
+    deserialize_notification_data,
+    serialize_notification_data,
+)
 from sentry.notifications.platform.slack.provider import SlackNotificationProvider, SlackRenderable
 from sentry.notifications.platform.slack.renderers.seer import AUTOFIX_CONFIG, SeerSlackRenderer
 from sentry.notifications.platform.slack.renderers.seer_agent_write_approval import (
@@ -40,9 +44,11 @@ from sentry.notifications.platform.templates.seer import (
     SeerAgentResponse,
     SeerAgentWriteApproval,
     SeerAutofixCodeChange,
+    SeerAutofixError,
     SeerAutofixOutOfCredits,
     SeerAutofixOutOfCreditsTemplate,
     SeerAutofixPullRequest,
+    SeerAutofixStopped,
     SeerAutofixUpdate,
     SeerInvestigationConclusionTemplate,
     SeerInvestigationError,
@@ -65,6 +71,7 @@ from sentry.seer.agent.client_models import RepoPRState
 from sentry.seer.autofix.utils import AutofixStoppingPoint
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.options import override_options
+from sentry.utils import json
 
 
 def link_decorator(data: NotificationData) -> NotificationLinkDecorator:
@@ -291,7 +298,7 @@ class SeerSlackRendererTest(TestCase):
         routing = [decode_action_id(button.action_id or "") for button in pr_buttons]
         assert [r.action for r in routing] == [SlackAction.SEER_AUTOFIX_VIEW_PR] * 2
         assert [r.organization_id for r in routing] == [data.organization_id] * 2
-        assert [r.suffix for r in routing] == ["123", "456"]
+        assert [r.suffix for r in routing] == ["0-123", "1-456"]
 
     def test_render_autofix_update_root_cause_with_handoff_target(self) -> None:
         data = self._create_update(
@@ -312,6 +319,76 @@ class SeerSlackRendererTest(TestCase):
         assert handoff_button.text.text == "Hand off to Cursor"
         assert handoff_button.action_id is not None
         assert handoff_button.action_id.startswith("seer_autofix_handoff::")
+
+    def test_render_autofix_update_stacks_earlier_sections(self) -> None:
+        root_cause = self._create_update(
+            current_point=AutofixStoppingPoint.ROOT_CAUSE,
+            summary="RC",
+            handoff_target="cursor_background_agent",
+        )
+        coding = self._create_update(
+            current_point=AutofixStoppingPoint.CODE_CHANGES,
+            changes=[
+                {
+                    "repo_name": "getsentry/sentry",
+                    "diff": "+fix",
+                    "description": "Fix it",
+                    "title": "fix: Fix it",
+                }
+            ],
+        )
+        data = self._create_update(
+            current_point=AutofixStoppingPoint.OPEN_PR,
+            pull_requests=[{"pr_number": 123, "pr_url": "https://github.com/org/repo/pull/123"}],
+        ).copy(update={"earlier_stages": [root_cause, coding]})
+
+        blocks = SeerSlackRenderer._render_autofix_update(data, link_decorator(data))["blocks"]
+
+        headings = [config["heading"] for config in AUTOFIX_CONFIG.values()]
+        assert [
+            b.text.text
+            for b in blocks
+            if isinstance(b, SectionBlock) and b.text and b.text.text in headings
+        ] == [
+            AUTOFIX_CONFIG[AutofixStoppingPoint.ROOT_CAUSE]["heading"],
+            AUTOFIX_CONFIG[AutofixStoppingPoint.CODE_CHANGES]["heading"],
+            AUTOFIX_CONFIG[AutofixStoppingPoint.OPEN_PR]["heading"],
+        ]
+        assert blocks[0].block_id is not None
+        assert json.loads(blocks[0].block_id) == {"issue": MOCK_GROUP_ID, "run_id": MOCK_RUN_ID}
+        (actions,) = [b for b in blocks if isinstance(b, ActionsBlock)]
+        assert [
+            e.text.text if isinstance(e, LinkButtonElement) and e.text else None
+            for e in actions.elements
+        ] == [
+            "View in Sentry",
+            "View PR (#123)",
+        ]
+
+    def test_autofix_update_with_earlier_round_trips(self) -> None:
+        data = self._create_update(current_point=AutofixStoppingPoint.CODE_CHANGES).copy(
+            update={
+                "earlier_stages": [
+                    self._create_update(
+                        current_point=AutofixStoppingPoint.ROOT_CAUSE,
+                        summary="RC",
+                        handoff_target="cursor_background_agent",
+                    )
+                ]
+            }
+        )
+        assert deserialize_notification_data(serialize_notification_data(data)) == data
+
+    def test_autofix_update_ending_round_trips(self) -> None:
+        for ending in (
+            SeerAutofixError(organization_id=1, error_message="Failed"),
+            SeerAutofixStopped(organization_id=1, reason="R", suggestion="S"),
+            SeerAutofixOutOfCredits(organization_id=1, denial_reason="daily_cap_exceeded"),
+        ):
+            data = self._create_update(current_point=AutofixStoppingPoint.ROOT_CAUSE).copy(
+                update={"ending": ending}
+            )
+            assert deserialize_notification_data(serialize_notification_data(data)) == data
 
     def test_render_autofix_update_root_cause_with_reasoning(self) -> None:
         data = self._create_update(

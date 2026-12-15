@@ -1,7 +1,7 @@
 from copy import deepcopy
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 from sentry.backup.comparators import get_default_comparators
 from sentry.backup.findings import ComparatorFindingKind, InstanceID

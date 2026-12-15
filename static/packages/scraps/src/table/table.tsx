@@ -195,7 +195,6 @@ const StyledTable = styled(TableCore, {
   shouldForwardProp: prop =>
     prop !== 'density' && prop !== 'maxHeight' && prop !== 'scrollable',
 })<{density: TableDensity; maxHeight?: CSS['maxHeight']; scrollable?: boolean}>`
-  background: ${p => p.theme.tokens.background.primary};
   border: 1px solid ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.md};
   position: relative;
@@ -234,10 +233,7 @@ const StyledTable = styled(TableCore, {
 const StyledHeaderRow = styled(TableCore.Row, {
   shouldForwardProp: prop => prop !== 'density',
 })<{density: TableDensity}>`
-  background: ${p => p.theme.tokens.background.secondary};
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
-  border-radius: calc(${p => p.theme.radius.md} + 1px)
-    calc(${p => p.theme.radius.md} + 1px) 0 0;
   text-transform: none;
   justify-content: left;
   padding: 0;

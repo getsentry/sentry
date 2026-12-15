@@ -430,10 +430,13 @@ function MetadataEntry({
   tabIndex,
   trailing,
 }: MetadataEntryProps) {
+  const graphic = entry.leadingGraphic ? (
+    <MetadataGraphic>{entry.leadingGraphic}</MetadataGraphic>
+  ) : null;
   return (
     <MetadataItemFrame ref={ref} tabIndex={tabIndex} trailing={trailing}>
       {leadGraphic}
-      {entry.leadingGraphic && <MetadataGraphic>{entry.leadingGraphic}</MetadataGraphic>}
+      {!leadLabel && graphic}
       {/*
         Each text part takes its natural width while there is room. In a
         narrow header the long parts share what is left equally and truncate,
@@ -447,6 +450,8 @@ function MetadataEntry({
         minWidth={0}
       >
         {leadLabel}
+        {/* After the list's label, so the graphic stays beside its own value. */}
+        {leadLabel && graphic}
         <MetadataValue value={entry} />
       </Grid>
     </MetadataItemFrame>

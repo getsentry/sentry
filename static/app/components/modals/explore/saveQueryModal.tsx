@@ -4,18 +4,19 @@ import * as Sentry from '@sentry/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSetQueryParamsSavedQuery} from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 export type SaveQueryModalProps = {
   organization: Organization;
@@ -107,7 +108,9 @@ export function SaveQueryModal({
   return (
     <Fragment>
       <Header closeButton>
-        <h4>{defined(initialName) ? t('Rename Query') : t('New Query')}</h4>
+        <Heading as="h4">
+          {defined(initialName) ? t('Rename Query') : t('New Query')}
+        </Heading>
       </Header>
       <Body>
         <Container marginBottom="xl">
@@ -143,14 +146,12 @@ export function SaveQueryModal({
       </Body>
 
       <Footer>
-        <Flex gap="lg" justify="end">
-          <Button onClick={closeModal} disabled={isSaving}>
-            {t('Cancel')}
-          </Button>
-          <Button onClick={onSave} disabled={!name || isSaving} variant="primary">
-            {defined(initialName) ? t('Save Changes') : t('Create a New Query')}
-          </Button>
-        </Flex>
+        <Button onClick={closeModal} disabled={isSaving}>
+          {t('Cancel')}
+        </Button>
+        <Button onClick={onSave} disabled={!name || isSaving} variant="primary">
+          {defined(initialName) ? t('Save Changes') : t('Create a New Query')}
+        </Button>
       </Footer>
     </Fragment>
   );

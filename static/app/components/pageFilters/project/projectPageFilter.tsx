@@ -1,4 +1,4 @@
-import {Fragment, useCallback, useMemo, useRef, useState} from 'react';
+import {Fragment, useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useMatches} from 'react-router';
 import {isAppleDevice} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
@@ -7,8 +7,6 @@ import {IconMyProjects} from '@sentry/icons/myProjects';
 import {IconOpen} from '@sentry/icons/open';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconStar} from '@sentry/icons/star';
-import sortBy from 'lodash/sortBy';
-import xor from 'lodash/xor';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {CompactSelect, MenuComponents} from '@sentry/scraps/compactSelect';
@@ -31,12 +29,12 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import type {SettingsEntryPoint} from 'sentry/utils/analytics/settingsAnalyticsEvents';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProjects';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {ProjectPageFilterTrigger} from './projectPageFilterTrigger';
 
@@ -106,7 +104,10 @@ export function ProjectPageFilter({
     [urlProjectSelection, projects]
   );
 
-  const bookmarkedSnapshotRef = useRef(bookmarkedProjectIds(projects));
+  // Freeze the sort order while the menu is open, even when a star changes.
+  const bookmarkedIds = useMemo(() => bookmarkedProjectIds(projects), [projects]);
+  const [bookmarkSnapshot, setBookmarkSnapshot] = useState<Set<string> | null>(null);
+  const sortBookmarks = bookmarkSnapshot ?? bookmarkedIds;
 
   // Staged select bridge and menu-local state
   // Ref to break the circular dependency: options need toggleOption/dispatch, but those
@@ -373,20 +374,27 @@ export function ProjectPageFilter({
         ? memberProjectIds(projects)
         : urlProjectSelection;
 
-    // sortBy is stable, so selected projects move to the top and keep their
+    const isLastSelected = (project: Project) =>
+      lastSelected.includes(parseInt(project.id, 10));
+    // toSorted is stable, so selected projects move to the top and keep their
     // relative order.
-    const projectItems = sortBy(
-      sortProjectsByBookmarkAndMembership(
-        [...memberProjectList, ...nonMemberProjectList],
-        // oxlint-disable-next-line react/refs
-        bookmarkedSnapshotRef.current
-      ),
-      project => !lastSelected.includes(parseInt(project.id, 10))
-    ).map(getProjectItem);
+    const projectItems = sortProjectsByBookmarkAndMembership(
+      [...memberProjectList, ...nonMemberProjectList],
+      sortBookmarks
+    )
+      .toSorted((a, b) => Number(isLastSelected(b)) - Number(isLastSelected(a)))
+      .map(getProjectItem);
 
     return [...specialItems, ...projectItems];
-    // oxlint-disable-next-line react/memo-dependencies
-  }, [projects, stagedValue, urlProjectSelection, organization]);
+  }, [
+    projects,
+    stagedValue,
+    urlProjectSelection,
+    organization,
+    sortBookmarks,
+    dispatchRef,
+    toggleOptionRef,
+  ]);
 
   const routePath = useMemo(() => getRouteStringFromRoutes({matches}), [matches]);
 
@@ -490,12 +498,11 @@ export function ProjectPageFilter({
     disableCommit: selectionLimitExceeded,
   });
 
-  // Wire up refs after stagedSelect is created to break the circular dependency between
-  // options (which need toggleOption/dispatch) and useStagedCompactSelect (which needs options).
-  // oxlint-disable-next-line react/refs
-  toggleOptionRef.current = stagedSelect.toggleOption;
-  // oxlint-disable-next-line react/refs
-  dispatchRef.current = stagedSelect.dispatch;
+  // Event handlers should see the latest committed selection.
+  useLayoutEffect(() => {
+    toggleOptionRef.current = stagedSelect.toggleOption;
+    dispatchRef.current = stagedSelect.dispatch;
+  }, [stagedSelect, dispatchRef, toggleOptionRef]);
 
   // Derived intent and UI actions
   const clearDraftSelectionState = () => {
@@ -505,10 +512,8 @@ export function ProjectPageFilter({
   // Merge the hook's onOpenChange (resets shift-click anchor) with the local
   // snapshot logic (freezes the bookmark sort order while the menu is open).
   const handleOpenChange = (open: boolean) => {
-    if (open) {
-      bookmarkedSnapshotRef.current = bookmarkedProjectIds(projects);
-      stagedSelect.dispatch({type: 'reset anchor'});
-    }
+    setBookmarkSnapshot(open ? bookmarkedIds : null);
+    stagedSelect.compactSelectProps.onOpenChange?.(open);
   };
 
   const handleReset = () => {
@@ -538,15 +543,13 @@ export function ProjectPageFilter({
     }, 0);
   };
 
-  // React Compiler could not prove this memoization is preserved; it bails out on
-  // code this callback depends on. Revisit once those bailouts are fixed.
-  // oxlint-disable-next-line react/preserve-manual-memoization
   const defaultMenuWidth = useMemo(() => computeMenuWidth(options), [options]);
 
   const canCreateProject = useCanCreateProject();
 
   const hasUnstaggedChanges =
-    xor(stagedSelect.value, committedSelectionIntent.ids).length > 0;
+    new Set(stagedSelect.value).symmetricDifference(new Set(committedSelectionIntent.ids))
+      .size > 0;
 
   const menuFooterContent = (
     <Stack gap="md" direction="column">
@@ -618,7 +621,9 @@ export function ProjectPageFilter({
       }
       onOpenChange={handleOpenChange}
       menuHeaderTrailingItems={
-        xor(stagedSelect.value, memberProjectIds(projects)).length > 0 ? (
+        new Set(stagedSelect.value).symmetricDifference(
+          new Set(memberProjectIds(projects))
+        ).size > 0 ? (
           <MenuComponents.ResetButton onClick={handleReset} />
         ) : null
       }

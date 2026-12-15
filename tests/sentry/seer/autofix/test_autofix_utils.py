@@ -1353,6 +1353,17 @@ class TestReadPreferenceFromSentryDbSeatBasedBilling(ReadPreferenceFromSentryDbB
         result = read_preference_from_sentry_db(self.project, limit_repos=True)
         assert len(result.repositories) == MAX_SEER_REPOS_PER_PROJECT + 2
 
+    def test_orders_repos_as_configured(self) -> None:
+        # Configure the repos in the opposite order to the one they were created in, then edit
+        # the first one, which moves its row behind the other. Neither table then stores the
+        # rows in the configured order, so the read only returns it if it sorts.
+        first = self.create_seer_project_repository(project=self.project, repository=self.repo2)
+        self.create_seer_project_repository(project=self.project, repository=self.repo)
+        first.update(instructions="Be brief")
+
+        result = read_preference_from_sentry_db(self.project)
+        assert [r.name for r in result.repositories] == ["other-repo", "test-repo"]
+
 
 @with_feature("organizations:token-billed-seer-enabled")
 class TestReadPreferenceFromSentryDbTokenBasedBilling(ReadPreferenceFromSentryDbBaseTest):

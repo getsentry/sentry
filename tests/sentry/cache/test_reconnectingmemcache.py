@@ -165,6 +165,32 @@ def test_reconnects_when_the_server_closed_the_connection() -> None:
             assert b"second" in second_conn.recv(1024)
 
 
+def test_idle_socket_is_usable_and_keeps_its_timeout() -> None:
+    sock, peer = socket.socketpair()
+    with sock, peer:
+        sock.settimeout(1.5)
+
+        assert not reconnectingmemcache._is_unusable(sock)
+        assert sock.gettimeout() == 1.5
+
+
+def test_socket_with_unread_data_is_unusable() -> None:
+    sock, peer = socket.socketpair()
+    with sock, peer:
+        peer.sendall(b"x")
+        assert select.select([sock], [], [], 10)[0]
+
+        assert reconnectingmemcache._is_unusable(sock)
+
+
+def test_closed_socket_is_unusable() -> None:
+    sock, peer = socket.socketpair()
+    with peer:
+        sock.close()
+
+        assert reconnectingmemcache._is_unusable(sock)
+
+
 def test_backends_of_one_alias_get_the_same_reconnect_age() -> None:
     params: dict[str, object] = {"OPTIONS": {"reconnect_age": 10}}
 

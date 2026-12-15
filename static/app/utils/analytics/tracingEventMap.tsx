@@ -7,6 +7,7 @@ import type {
   TracingEmptyStateVariant,
   TracingOnboardingDocsViewedParams,
 } from 'sentry/views/performance/traceDetails/traceAnalytics';
+import type {TraceDrawerSectionKey} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {TraceDrawerActionKind} from 'sentry/views/performance/traceDetails/traceDrawer/details/utils';
 
 export type TracingEventParameters = {
@@ -92,6 +93,11 @@ export type TracingEventParameters = {
     has_profile_details: boolean;
   };
   'trace.trace_drawer_details.gen_ai_span_details_viewed': {operation_type: string};
+  'trace.trace_drawer_details.section_fold': {
+    // State after the click
+    open: boolean;
+    sectionKey: TraceDrawerSectionKey;
+  };
   'trace.trace_drawer_explore_search': {
     key: string;
     kind: TraceDrawerActionKind;
@@ -102,6 +108,10 @@ export type TracingEventParameters = {
   'trace.trace_layout.attribute_pin_changed': {action: 'added' | 'removed'};
   'trace.trace_layout.change': {layout: string};
   'trace.trace_layout.drawer_minimize': Record<string, unknown>;
+  'trace.trace_layout.expand_collapse_all': {
+    action: 'expand' | 'collapse';
+    changed: boolean;
+  };
   'trace.trace_layout.reset_zoom': Record<string, unknown>;
   'trace.trace_layout.search_clear': Record<string, unknown>;
   'trace.trace_layout.search_focus': Record<string, unknown>;
@@ -177,6 +187,7 @@ export const tracingEventMap: Record<TracingEventKey, string | null> = {
   'trace.trace_drawer_details.eap_span_has_details': 'EAP Span has Details',
   'trace.trace_drawer_details.gen_ai_span_details_viewed':
     'Viewed Gen AI Span Details in Trace',
+  'trace.trace_drawer_details.section_fold': 'Trace Drawer: Section Fold',
   'trace.trace_layout.ai_tab_clicked': 'Clicked AI Tab in Trace',
   'trace.trace_layout.attribute_pin_changed': 'Trace Waterfall: Attribute Pin Changed',
   'trace.tracing_onboarding': 'Tracing Onboarding UI',
@@ -190,6 +201,7 @@ export const tracingEventMap: Record<TracingEventKey, string | null> = {
   'trace.trace_layout.tab_view': 'Viewed Trace Tab',
   'trace.trace_layout.search_focus': 'Focused Trace Search',
   'trace.trace_layout.reset_zoom': 'Reset Trace Zoom',
+  'trace.trace_layout.expand_collapse_all': 'Expanded or Collapsed All Trace Spans',
   'trace.quality.performance_setup.checklist_triggered':
     'Triggered Performance Setup Checklist',
   'trace.quality.missing_spans.doc_link_clicked':

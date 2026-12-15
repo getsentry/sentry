@@ -2,8 +2,8 @@ import time
 from datetime import datetime
 from unittest.mock import Mock
 
+import meteorjson as orjson
 import msgpack
-import orjson
 import pytest
 from arroyo.backends.kafka import KafkaPayload
 from arroyo.dlq import InvalidMessage

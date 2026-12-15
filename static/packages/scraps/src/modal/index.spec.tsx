@@ -15,6 +15,8 @@ import {GlobalModal, openModal, closeModal, useModal} from '@sentry/scraps/modal
 import {OverlayContextProvider} from '@sentry/scraps/overlayContext';
 import {lightTheme} from '@sentry/scraps/theme';
 
+import {addBrowserExtensionNode} from '../../test/browserExtension';
+
 function wrapper({children}: React.PropsWithChildren) {
   return <ThemeProvider theme={lightTheme}>{children}</ThemeProvider>;
 }
@@ -56,23 +58,86 @@ it('hides the standalone background and restores it on unmount', () => {
   }
 });
 
-it('restores the supplied app root attribute after closing', async () => {
+it('makes the background accessible again after closing', async () => {
   const root = document.createElement('main');
   root.setAttribute('aria-hidden', 'false');
   document.body.appendChild(root);
-  render(
-    <OverlayContextProvider value={{modal: {getAppElement: () => root}}}>
-      <GlobalModal />
-    </OverlayContextProvider>,
-    {wrapper}
-  );
+  render(<GlobalModal />, {wrapper});
   try {
     act(() => openModal(({Header}) => <Header closeButton>Root integration</Header>));
     expect(root).toHaveAttribute('aria-hidden', 'true');
     await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));
-    expect(root).toHaveAttribute('aria-hidden', 'false');
+    expect(root).not.toHaveAttribute('aria-hidden', 'true');
   } finally {
     root.remove();
+  }
+});
+
+describe('with an app element', () => {
+  it('makes the app inert while open', async () => {
+    const app = document.body.appendChild(document.createElement('main'));
+    render(
+      <OverlayContextProvider value={{getAppElement: () => app}}>
+        <GlobalModal />
+      </OverlayContextProvider>,
+      {wrapper, container: app}
+    );
+
+    act(() => openModal(({Header}) => <Header closeButton>Sign in</Header>));
+    expect(app).toHaveAttribute('inert');
+
+    await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));
+    await waitFor(() => expect(app).not.toHaveAttribute('inert'));
+  });
+
+  it('leaves a browser extension node from before it opened usable', async () => {
+    const app = document.body.appendChild(document.createElement('main'));
+    const extension = await addBrowserExtensionNode();
+    render(
+      <OverlayContextProvider value={{getAppElement: () => app}}>
+        <GlobalModal />
+      </OverlayContextProvider>,
+      {wrapper, container: app}
+    );
+    try {
+      act(() => openModal(({Body}) => <Body>Sign in</Body>));
+
+      expect(extension).not.toHaveAttribute('inert');
+      expect(extension).not.toHaveAttribute('aria-hidden');
+    } finally {
+      extension.remove();
+    }
+  });
+
+  it('leaves a browser extension node added while it is open usable', async () => {
+    const app = document.body.appendChild(document.createElement('main'));
+    render(
+      <OverlayContextProvider value={{getAppElement: () => app}}>
+        <GlobalModal />
+      </OverlayContextProvider>,
+      {wrapper, container: app}
+    );
+    act(() => openModal(({Body}) => <Body>Sign in</Body>));
+
+    const extension = await addBrowserExtensionNode();
+    try {
+      expect(extension).not.toHaveAttribute('inert');
+      expect(extension).not.toHaveAttribute('aria-hidden');
+    } finally {
+      extension.remove();
+    }
+  });
+});
+
+it('never makes a browser extension node inert without an app element', async () => {
+  render(<GlobalModal />, {wrapper});
+  act(() => openModal(({Body}) => <Body>Sign in</Body>));
+
+  const extension = await addBrowserExtensionNode();
+  try {
+    expect(extension).not.toHaveAttribute('inert');
+  } finally {
+    extension.remove();
   }
 });
 

@@ -3,6 +3,7 @@ import {memo, useCallback, useMemo} from 'react';
 import {Container, Grid} from '@sentry/scraps/layout';
 
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {
   ALLOWED_EXPLORE_VISUALIZE_AGGREGATES,
   type AggregationKey,
@@ -24,7 +25,6 @@ import {
   useSetQueryParamsCrossEvents,
 } from 'sentry/views/explore/queryParams/context';
 import {SamplesModeAggregateFilterWarning} from 'sentry/views/explore/spans/samplesModeAggregateFilterWarning';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 interface SpansTabCrossEventMetricsSearchBarProps {
   index: number;

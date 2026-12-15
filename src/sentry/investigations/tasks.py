@@ -1,8 +1,10 @@
 import logging
+from typing import Any
 from uuid import UUID
 
 from django.db import OperationalError, router, transaction
 from django.utils import timezone
+from pydantic import ValidationError
 from taskbroker_client.retry import Retry
 
 from sentry import features
@@ -21,6 +23,7 @@ from sentry.investigations.types import (
     PARTICIPANTS_NODE,
     REPORT_READY_NODE,
     SKEPTIC_NODE,
+    SkepticResult,
 )
 from sentry.notebooks.models import Notebook, NotebookStatus, NotebookWorkflowRun
 from sentry.notifications.platform.inbox import create_inbox_items
@@ -76,15 +79,39 @@ def _has_supported_primary_hypothesis(run_id: int) -> bool:
 
 def _is_verified_noise(run_id: int) -> bool:
     """
-    Whether anomaly verification called the anomaly noise and the skeptic didn't break that call.
+    Whether anomaly verification found the anomaly not worth an alert.
     The investigation still runs to the end, but it isn't announced.
     """
-    return WorkflowNodeRun.objects.filter(
-        run_id=run_id,
-        checkpoint__node_id=SKEPTIC_NODE,
-        checkpoint__status="succeeded",
-        checkpoint__state__output__final_verdict="noise",
-    ).exists()
+    outputs = WorkflowNodeRun.objects.filter(
+        run_id=run_id, checkpoint__node_id=SKEPTIC_NODE, checkpoint__status="succeeded"
+    ).values_list("checkpoint__state__output", flat=True)
+    return any(_is_not_worth_an_alert(run_id, output) for output in outputs)
+
+
+def _is_not_worth_an_alert(run_id: int, output: Any) -> bool:
+    if not isinstance(output, dict):
+        return False
+    if output.get("final_signal_verdict") is None:
+        # Backwards compatible: Seer saved this result before it had a signal verdict and dimensions.
+        return output.get("final_verdict") == "noise"
+    try:
+        result = SkepticResult.parse_obj(output)
+    except ValidationError as e:
+        logger.exception(
+            "investigations.skeptic_result.invalid",
+            extra={"run_id": run_id, "errors": e.errors()},
+        )
+        # Alert on a result we can't read.
+        return False
+    dimensions = result.final_dimensions
+    if result.final_signal_verdict == "noise":
+        return True
+    if dimensions.outcome_of_failing_work == "done_by_retry_or_fallback":
+        return True
+    single_source = dimensions.anomaly_sources == "single"
+    background_task = dimensions.estimated_product_importance == "background"
+    existing_failure = dimensions.failure_history == "existing"
+    return single_source and (background_task or existing_failure)
 
 
 def _get_next_steps(run_id: int) -> list[SeerInvestigationNextStep]:
@@ -145,6 +172,22 @@ def _get_alert_channel(run: WorkflowRun) -> str | None:
     return run.organization.get_option("sentry:first_class_slack_seer_channel")
 
 
+def enqueue_work_object_update(
+    run: WorkflowRun, events: list[WorkflowRunEvent], *, status_changed: bool
+) -> None:
+    if not status_changed and _get_succeeded_nodes(events).isdisjoint(
+        {PARTICIPANTS_NODE, REPORT_READY_NODE}
+    ):
+        return
+    try:
+        if _get_alert_channel(run):
+            update_workflow_work_objects.delay(run_id=run.id)
+    except Exception:
+        logger.exception(
+            "investigations.work_object_update.enqueue_failed", extra={"run_id": run.id}
+        )
+
+
 def _get_investigation(run_id: int) -> tuple[WorkflowRun, Notebook] | None:
     run = WorkflowRun.objects.select_related("organization").get_or_none(id=run_id)
     if run is None or not features.has(
@@ -180,7 +223,7 @@ def handle_workflow_run_events(run_id: int) -> None:
 def handle_alert_events(*, run_id: int, succeeded: set[str]) -> None:
     if JUDGE_NODE in succeeded:
         announce_investigation_alert.delay(run_id)
-    if succeeded & {PARTICIPANTS_NODE, NEXT_STEPS_NODE}:
+    if NEXT_STEPS_NODE in succeeded:
         send_investigation_alert_replies.delay(run_id)
     if PARTICIPANTS_NODE in succeeded:
         record_participant_inbox_items.delay(run_id)
@@ -353,9 +396,8 @@ def update_workflow_work_objects(run_id: int) -> None:
     """
     Refreshes the Work Object on each Slack announcement of the run's investigation.
 
-    This edits every announcement on each batch of run events, even ones that don't change the
-    card. chat.update is rate limited to Tier 3 (50+ per minute, per app and workspace), so busy
-    investigations with many announcements may need these debounced.
+    Each announcement has its own copy of the card. chat.update is rate limited to Tier 3
+    (50+ per minute, per app and workspace).
     See https://docs.slack.dev/reference/methods/chat.update
     and https://docs.slack.dev/apis/web-api/rate-limits
     """

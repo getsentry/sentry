@@ -14,10 +14,10 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import type {ProjectCreationVariant} from 'sentry/utils/analytics/projectCreationAnalyticsEvents';
 import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useApi} from 'sentry/utils/useApi';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {isFromProjectCreation} from './gettingStartedLocationState';
 

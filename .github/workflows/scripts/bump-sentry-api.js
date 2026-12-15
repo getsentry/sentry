@@ -38,6 +38,11 @@ const RELEASE_AGE_ENTRY = /^(\s+-\s*"@sentry\/api@)([^"]+)("\s*)$/m;
  * Return pnpm-workspace.yaml with `@sentry/api` pinned to `version`, in the
  * catalog and in `minimumReleaseAgeExclude`, which lets a fresh release
  * install. Throws when either entry is missing.
+ *
+ * `locking` is the workspace to update the lockfile with. It also keeps the
+ * current version excluded, because pnpm verifies the lockfile, which still
+ * has that version, before it resolves the new pin. Without it, a release
+ * that replaces another one published within a day fails that check.
  */
 export function pinSentryApi(workspace, version) {
   for (const [pattern, name] of [
@@ -51,12 +56,15 @@ export function pinSentryApi(workspace, version) {
       );
     }
   }
-  const catalog = CATALOG_ENTRY.exec(workspace);
-  return {
-    current: catalog[2],
-    workspace: workspace
+  const current = CATALOG_ENTRY.exec(workspace)[2];
+  const pinExcluding = excluded =>
+    workspace
       .replace(CATALOG_ENTRY, (_, key) => `${key}${version}`)
-      .replace(RELEASE_AGE_ENTRY, (_, start, _old, end) => `${start}${version}${end}`),
+      .replace(RELEASE_AGE_ENTRY, (_, start, _old, end) => `${start}${excluded}${end}`);
+  return {
+    current,
+    workspace: pinExcluding(version),
+    locking: pinExcluding(`${current} || ${version}`),
   };
 }
 
@@ -104,13 +112,13 @@ const PINS = {
     file: WORKSPACE,
     version: source => pinSentryApi(source, '0.0.0').current,
     write: version => {
-      writeFileSync(
-        WORKSPACE,
-        pinSentryApi(readFileSync(WORKSPACE, 'utf8'), version).workspace
-      );
+      const {workspace, locking} = pinSentryApi(readFileSync(WORKSPACE, 'utf8'), version);
+      writeFileSync(WORKSPACE, locking);
       run('pnpm', ['install', '--lockfile-only', '--ignore-scripts'], {
         stdio: ['ignore', 'inherit', 'inherit'],
       });
+      // The lockfile doesn't record the exclusions, so it stays valid.
+      writeFileSync(WORKSPACE, workspace);
     },
   },
 };
