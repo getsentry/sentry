@@ -723,6 +723,13 @@ register(
 )
 
 register(
+    "gitlab.webhook-reconcile.rate-limit.max-deferrals",
+    default=30,
+    type=Int,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+register(
     "gitlab.webhook-reconcile.forced-fanout-jitter-max-seconds",
     default=601,
     type=Int,
@@ -942,6 +949,25 @@ register(
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Shares of Jira integrations with a Connect secret switched to Forge, on top of the lists:
+# outbound calls (also needs a usable Forge token) and inbound issue changes (also needs
+# the rekey). Each integration keeps its bucket, so raising a rate only adds integrations,
+# and with the issue-events rate at or below the outbound one, its integrations are a
+# subset of the outbound ones. 1.0 switches everyone; lowering a rate switches back.
+# As with the list below, only raise the issue-events rate once the Forge version sites run
+# sends issue-updated events, or a rekeyed site inside it gets no inbound sync at all.
+register(
+    "jira.forge.outbound-rollout-rate",
+    type=Float,
+    default=0.0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "jira.forge.issue-events-rollout-rate",
+    type=Float,
+    default=0.0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Jira integrations that still have a Connect secret but take inbound issue changes from
 # Forge events instead of the Connect issue-updated webhook, which is ignored for them so
@@ -2590,11 +2616,6 @@ register(
 register(
     "performance.issues.sql_injection.query_value_length_threshold",
     default=3,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "performance.issues.web_vitals.count_threshold",
-    default=10,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
@@ -4668,22 +4689,6 @@ register(
     type=Float,
     default=0.0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Killswitch for web vital issue detection
-register(
-    "issue-detection.web-vitals-detection.enabled",
-    type=Bool,
-    default=False,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Allow list for projects with web vital issue detection enabled
-register(
-    "issue-detection.web-vitals-detection.projects-allowlist",
-    type=Sequence,
-    default=[],
-    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # Sets the sample rate for profiles collected via the JoinProfiler arroyo strategy

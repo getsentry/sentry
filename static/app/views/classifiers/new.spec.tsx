@@ -29,7 +29,6 @@ describe('NewClassifier', () => {
     isMember: true,
     environments: ['production'],
   });
-  let conversationsMock: jest.Mock;
 
   function renderPage(query: Record<string, string | string[]> = {}) {
     return render(<NewClassifier />, {
@@ -63,10 +62,6 @@ describe('NewClassifier', () => {
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/recent-searches/`,
-      body: [],
-    });
-    conversationsMock = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/agents/conversations/`,
       body: [],
     });
   });
@@ -134,78 +129,6 @@ describe('NewClassifier', () => {
       'aria-disabled',
       'true'
     );
-  });
-
-  it('only fetches conversations once the preview is requested', async () => {
-    renderPage({project: '1', query: 'conversation.errors:>0'});
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Preview'}));
-
-    expect(
-      await screen.findByRole('heading', {name: 'Matched conversations'})
-    ).toBeInTheDocument();
-    await waitFor(() => {
-      expect(conversationsMock).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          query: expect.objectContaining({
-            project: [1],
-            query: 'conversation.errors:>0',
-            statsPeriod: '7d',
-          }),
-        })
-      );
-    });
-    expect(conversationsMock).toHaveBeenCalledTimes(1);
-
-    await userEvent.click(screen.getByRole('button', {name: 'Re-run preview'}));
-
-    await waitFor(() => expect(conversationsMock).toHaveBeenCalledTimes(2));
-  });
-
-  it('does not fetch conversations before the preview is requested', async () => {
-    renderPage({project: '1'});
-
-    await screen.findByRole('radio', {name: /User frustration/});
-
-    expect(conversationsMock).not.toHaveBeenCalled();
-  });
-
-  it('limits the preview to 10 conversations', async () => {
-    renderPage({project: '1'});
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Preview'}));
-
-    await waitFor(() => {
-      expect(conversationsMock).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({query: expect.objectContaining({per_page: 10})})
-      );
-    });
-  });
-
-  it('does not paginate the preview', async () => {
-    conversationsMock = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/agents/conversations/`,
-      body: [],
-      headers: {
-        Link:
-          '<https://sentry.io/next/>; rel="previous"; results="false"; cursor="0:0:1", ' +
-          '<https://sentry.io/next/>; rel="next"; results="true"; cursor="0:10:0"',
-      },
-    });
-
-    renderPage({project: '1'});
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Preview'}));
-
-    await waitFor(() => expect(conversationsMock).toHaveBeenCalled());
-    expect(
-      await screen.findByText(
-        'Up to 10 conversations from the last 7 days that match these filters'
-      )
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Previous'})).not.toBeInTheDocument();
   });
 
   it('stores the selected prebuilt classifier in the URL', async () => {

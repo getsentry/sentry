@@ -2,12 +2,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from itertools import chain
-from typing import Any, TypedDict, cast
+from typing import Any, cast
 
 from django.http.request import HttpRequest
 from django.urls import reverse
-from django.utils.datastructures import OrderedSet
 from django.utils.translation import gettext_lazy as _
 from rest_framework.fields import CharField
 from rest_framework.serializers import Serializer
@@ -49,8 +47,8 @@ from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.pipeline.types import PipelineStepResult
 from sentry.pipeline.views.base import ApiPipelineSteps
 from sentry.scm.errors import to_api_error
-from sentry.scm.factory import new_installation, uses_scm_platform
-from sentry.shared_integrations.exceptions import ApiError, ApiPaginationTruncated
+from sentry.scm.factory import new_installation
+from sentry.shared_integrations.exceptions import ApiPaginationTruncated
 from sentry.utils.http import absolute_uri
 
 from .client import BitbucketApiClient, BitbucketConnectAuth
@@ -108,15 +106,6 @@ MAX_SEARCH_RESULTS = 100
 _REPO_SLUG = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*")
 
 
-class BitbucketRepoPayload(TypedDict, total=False):
-    full_name: str
-    uuid: str
-
-
-class BitbucketSearchResponse(TypedDict, total=False):
-    values: list[BitbucketRepoPayload]
-
-
 class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
     codeowners_locations = [".bitbucket/CODEOWNERS"]
 
@@ -149,59 +138,11 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
         raise_on_page_limit: bool = False,
         parallel: bool = False,
     ) -> list[RepositoryInfo]:
-        if uses_scm_platform(self.organization, self.model.provider):
-            if query:
-                return self._search_repositories_with_scm(query)
-            return self._list_repositories_with_scm(page_number_limit, raise_on_page_limit)
+        if query:
+            return self._search_repositories(query)
+        return self._list_repositories(page_number_limit, raise_on_page_limit)
 
-        username = self.model.metadata.get("uuid", self.username)
-        if not query:
-
-            def to_repo_info(repos: list[dict[str, Any]]) -> list[RepositoryInfo]:
-                return [
-                    {
-                        "identifier": repo["full_name"],
-                        "name": repo["full_name"],
-                        "external_id": self.get_repo_external_id(repo),
-                    }
-                    for repo in repos
-                ]
-
-            try:
-                all_repos = self.get_client().get_repos(
-                    username,
-                    page_number_limit=page_number_limit,
-                    raise_on_page_limit=raise_on_page_limit,
-                )
-            except ApiPaginationTruncated as e:
-                raise ApiPaginationTruncated(to_repo_info(e.partial_data)) from e
-            return to_repo_info(all_repos)
-
-        client = self.get_client()
-        exact_query = f'name="{query}"'
-        fuzzy_query = f'name~"{query}"'
-        exact_search_resp = client.search_repositories(username, exact_query)
-        fuzzy_search_resp = client.search_repositories(username, fuzzy_query)
-
-        seen: OrderedSet[str] = OrderedSet()
-        repos: list[RepositoryInfo] = []
-        for repo in chain(
-            exact_search_resp.get("values", []),
-            fuzzy_search_resp.get("values", []),
-        ):
-            if repo["full_name"] not in seen:
-                seen.add(repo["full_name"])
-                repos.append(
-                    {
-                        "identifier": repo["full_name"],
-                        "name": repo["full_name"],
-                        "external_id": self.get_repo_external_id(repo),
-                    }
-                )
-
-        return repos
-
-    def _search_repositories_with_scm(self, query: str) -> list[RepositoryInfo]:
+    def _search_repositories(self, query: str) -> list[RepositoryInfo]:
         """The workspace's repositories whose names contain the query, with an exact match first."""
         try:
             scm = new_installation(
@@ -231,7 +172,7 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
         except ResourceNotFound:
             return None
 
-    def _list_repositories_with_scm(
+    def _list_repositories(
         self, page_number_limit: int | None, raise_on_page_limit: bool
     ) -> list[RepositoryInfo]:
         """The workspace's repositories, up to the same page limit as the Bitbucket client."""
@@ -258,17 +199,6 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
         return repos
 
     def has_repo_access(self, repo: RpcRepository) -> bool:
-        if uses_scm_platform(self.organization, self.model.provider):
-            return self._has_repo_access_with_scm(repo)
-
-        client = self.get_client()
-        try:
-            client.get_hooks(repo.config["name"])
-        except ApiError:
-            return False
-        return True
-
-    def _has_repo_access_with_scm(self, repo: RpcRepository) -> bool:
         try:
             scm = bitbucket_scm(repo, self.model.id, referrer="repository-access")
             assert isinstance(scm, ListRepositoryWebhooksProtocol)
