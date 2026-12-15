@@ -187,4 +187,4 @@ jobs:
     uses: $/.github/workflows/api-findings-comment.yml
     with:
       tool: flake8
-      check-failed: ${{ needs.lint.outputs.check-new != 'success' || needs.lint.outputs.upload-findings == 'failure' }}
+      check-outcome: ${{ (needs.lint.outputs.check-new != 'success' || needs.lint.outputs.upload-findings == 'failure') && 'failed' || 'ran' }}

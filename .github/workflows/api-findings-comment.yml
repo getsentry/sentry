@@ -10,9 +10,9 @@ on:
         description: The tool whose section this writes, i.e flake8 or schema-diff
         type: string
         required: true
-      check-failed:
-        description: Whether the check couldn't run, so the section says so
-        type: boolean
+      check-outcome:
+        description: What happened to the check, i.e ran, failed or skipped, so the section says so
+        type: string
         required: true
 
 permissions: {}
@@ -57,7 +57,7 @@ jobs:
         env:
           TOOL: ${{ inputs.tool }}
           FINDINGS_PATH: .artifacts/api-findings-${{ inputs.tool }}.json
-          CHECK_FAILED: ${{ inputs.check-failed }}
+          CHECK_OUTCOME: ${{ inputs.check-outcome }}
         with:
           script: |
             const {syncNewApiFindingsComment} = await import(
@@ -69,5 +69,5 @@ jobs:
               core,
               tool: process.env.TOOL,
               findingsPath: process.env.FINDINGS_PATH,
-              checkFailed: process.env.CHECK_FAILED === 'true',
+              checkOutcome: process.env.CHECK_OUTCOME,
             });
