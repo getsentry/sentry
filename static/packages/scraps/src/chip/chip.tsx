@@ -198,6 +198,12 @@ interface ChipSectionProps extends Omit<
 > {
   children: React.ReactNode;
   /**
+   * Truncates the section with an ellipsis when the chip is narrower than its
+   * content. Constrain the chip from its parent, for example with a `Container`
+   * that sets `maxWidth`.
+   */
+  ellipsis?: boolean;
+  /**
    * Force interactive (button) rendering even without an `onClick`. Interactive
    * is otherwise inferred from the presence of `onClick`.
    */
@@ -223,6 +229,7 @@ function ChipSection({
   tone,
   children,
   variant,
+  ellipsis = false,
   interactive,
   onClick,
   ref,
@@ -234,7 +241,11 @@ function ChipSection({
   const textVariant = variant ?? resolveTone(tone, readonly);
   const textSize = SIZES[size].font;
 
-  const content = (
+  const content = ellipsis ? (
+    <Text size={textSize} variant={textVariant} ellipsis>
+      {children}
+    </Text>
+  ) : (
     <Text size={textSize} variant={textVariant} wrap="nowrap">
       {children}
     </Text>
@@ -242,7 +253,7 @@ function ChipSection({
 
   if (!isInteractive) {
     return (
-      <Flex display="inline-flex" align="center">
+      <Flex display="inline-flex" align="center" minWidth={ellipsis ? '0' : undefined}>
         {content}
       </Flex>
     );
@@ -253,6 +264,7 @@ function ChipSection({
       ref={ref}
       type="button"
       data-chip-interactive=""
+      data-chip-ellipsis={ellipsis ? '' : undefined}
       // `segmentProps` comes last so the roving-managed tabIndex/handlers stay
       // authoritative over any caller-supplied `tabIndex`. In manual mode
       // `segmentProps` is empty, so caller props win there instead.
@@ -417,6 +429,7 @@ const ChipRootElement = styled('div')<{chipSize: ChipSize}>`
   display: inline-flex;
   align-items: stretch;
   box-sizing: border-box;
+  max-width: 100%;
   height: ${p => SIZES[p.chipSize].height};
   /* Inert layout: generous end padding, tight gap between the value parts. */
   gap: ${p => p.theme.space.xs};
@@ -500,6 +513,10 @@ const InteractiveSegment = styled('button')`
   color: inherit;
   cursor: pointer;
 
+  &[data-chip-ellipsis] {
+    min-width: 0;
+  }
+
   &:hover {
     background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
   }
@@ -516,6 +533,7 @@ const InteractiveSegment = styled('button')`
 
 const DismissButton = styled(Button)<{chipSize: ChipSize}>`
   align-self: stretch;
+  flex-shrink: 0;
   width: ${p => SIZES[p.chipSize].dismiss};
   height: auto;
   min-height: 0;

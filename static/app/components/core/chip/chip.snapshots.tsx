@@ -116,4 +116,19 @@ describe('Chip', () => {
       interaction: {hover: '[data-chip-dismiss]'},
     }
   );
+
+  it.snapshot(
+    'interactive-value-truncated',
+    () => (
+      <div style={{padding: 8, maxWidth: 160}}>
+        <Chip.Root size="xs">
+          <Chip.Value ellipsis onClick={() => {}}>
+            a-very-long-filter-value-that-truncates
+          </Chip.Value>
+          <Chip.Dismiss onClick={() => {}} />
+        </Chip.Root>
+      </div>
+    ),
+    {tags: {variant: 'value', interactive: 'true', truncated: 'true', area: 'core'}}
+  );
 });
