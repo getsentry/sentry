@@ -58,6 +58,8 @@ WEBHOOK_RECONCILIATION_RATE_LIMIT_JITTER_MAX_SECONDS = 73
 WEBHOOK_RECONCILIATION_FANOUT_JITTER_SECONDS = 5
 WEBHOOK_RECONCILIATION_FORCED_FANOUT_JITTER_MIN_SECONDS = 11
 WEBHOOK_RECONCILIATION_SUCCESS_OUTCOMES = frozenset({"adopted", "created", "recreated", "updated"})
+# Outlives the countdown so a slow broker cannot let a second chain claim the slot.
+WEBHOOK_RECONCILIATION_DEFERRAL_CLAIM_SLACK_SECONDS = 600
 
 GITLAB_RETRY_CODES = (
     status.HTTP_429_TOO_MANY_REQUESTS,
@@ -75,6 +77,37 @@ def _project_webhook_lock(repository_id: int) -> Lock:
         duration=150,
         name="gitlab_project_webhook",
     )
+
+
+def _project_webhook_deferral_key(repository_id: int) -> str:
+    return f"gitlab:project-webhook-deferral:{repository_id}"
+
+
+def _owns_project_webhook_deferral(repository_id: int, rate_limit_deferrals: int) -> bool:
+    """
+    Consume this run's claim on the repository's single pending deferral.
+
+    The claim holds the deferral count of the one scheduled run. A run whose count does
+    not match was superseded by another chain and must stop. A missing claim means it
+    expired or predates claims, so the run continues.
+    """
+    key = _project_webhook_deferral_key(repository_id)
+    claim = str(rate_limit_deferrals)
+    try:
+        redis = redis_clusters.get("default")
+        current = redis.get(key)
+        if current is None:
+            return True
+        if current != claim:
+            return False
+        release_debounce((key,), (claim,), redis)
+    except RedisError:
+        # Dedupe is best-effort: a Redis outage must not block webhook repair.
+        logger.exception(
+            "update-project-webhook.deferral-claim-unavailable",
+            extra={"repository_id": repository_id},
+        )
+    return True
 
 
 def _matching_project_webhooks(
@@ -261,15 +294,49 @@ def _defer_update_project_webhook(
             "GitLab webhook reconciliation exceeded its rate-limit deferral budget"
         )
 
-    update_project_webhook.apply_async(
-        kwargs={
-            "integration_id": integration_id,
-            "organization_id": organization_id,
-            "repository_id": repository_id,
-            "rate_limit_deferrals": rate_limit_deferrals + 1,
-        },
-        countdown=countdown,
-    )
+    next_deferrals = rate_limit_deferrals + 1
+    key = _project_webhook_deferral_key(repository_id)
+    claim = str(next_deferrals)
+    redis = None
+    try:
+        redis = redis_clusters.get("default")
+        if not redis.set(
+            key,
+            claim,
+            nx=True,
+            ex=countdown + WEBHOOK_RECONCILIATION_DEFERRAL_CLAIM_SLACK_SECONDS,
+        ):
+            # Another run is already scheduled for this repository.
+            metrics.incr("gitlab.project_webhook.deferral_deduped")
+            return
+    except RedisError:
+        redis = None
+        logger.exception(
+            "update-project-webhook.deferral-claim-unavailable",
+            extra={"repository_id": repository_id},
+        )
+
+    try:
+        update_project_webhook.apply_async(
+            kwargs={
+                "integration_id": integration_id,
+                "organization_id": organization_id,
+                "repository_id": repository_id,
+                "rate_limit_deferrals": next_deferrals,
+            },
+            countdown=countdown,
+        )
+    except Exception:
+        # Free the claim so the task's retry can schedule the run.
+        if redis is not None:
+            try:
+                release_debounce((key,), (claim,), redis)
+            except RedisError:
+                logger.exception(
+                    "update-project-webhook.deferral-claim-release-failed",
+                    extra={"repository_id": repository_id},
+                )
+        raise
 
 
 @instrumented_task(
@@ -321,6 +388,12 @@ def update_project_webhook(
                 "repository_id": repository_id,
             }
         )
+
+        if rate_limit_deferrals and not _owns_project_webhook_deferral(
+            repository_id, rate_limit_deferrals
+        ):
+            lifecycle.record_halt(GitLabWebhookUpdateHaltReason.DEFERRAL_SUPERSEDED)
+            return
 
         outcome: str | None = None
         try:
@@ -559,8 +632,10 @@ def update_project_webhook(
                     outcome = "repository_changed"
                     lifecycle.record_halt(GitLabWebhookUpdateHaltReason.REPOSITORY_CHANGED)
         except UnableToAcquireLock as e:
+            # The holder repairs this repository or schedules its next run, so
+            # retrying here only adds to the contention.
             lifecycle.record_halt(e)
-            raise
+            return
         except ApiPaginationTruncated as e:
             outcome = "pagination_truncated"
             lifecycle.add_extra("listed_webhook_count", len(e.partial_data))

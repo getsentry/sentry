@@ -29,6 +29,7 @@ class GitLabWebhookUpdateHaltReason(StrEnum):
     DEBOUNCED = "debounced"
     REPOSITORY_CHANGED = "repository_changed"
     RATE_LIMITED = "rate_limited"
+    DEFERRAL_SUPERSEDED = "deferral_superseded"
 
 
 @dataclass
