@@ -47,6 +47,9 @@ LATE_AFTER_SECONDS = 180
 AGE_SAMPLE_RATE = 0.01
 MAX_PENDING_AGES = 1000
 HTTP_CLIENT_OP = "http.client"
+# The Python SDK's boto3 span wraps an httplib span per attempt, and only the httplib span always
+# has the status code. Count the call from that one.
+BOTO3_ORIGIN = "auto.http.boto3"
 # Metrics can't carry an SDK name, so log a few of the spans we can't explain.
 UNLISTED_SDK_LOG_RATE = 0.001
 NO_RESP_LOG_RATE = 0.01
@@ -305,6 +308,9 @@ def count_span(
     age_skip = age_skip_reason(span.end_timestamp, now)
     if age_skip is not None:
         counts.skipped[age_skip] += 1
+        return
+    if attributes.origin is not None and attributes.origin.value == BOTO3_ORIGIN:
+        counts.skipped[SkipReason.BOTO3_PARENT] += 1
         return
 
     status_code = None
