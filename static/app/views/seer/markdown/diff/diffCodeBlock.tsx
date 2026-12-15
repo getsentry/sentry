@@ -8,6 +8,7 @@ import {t} from 'sentry/locale';
 import {FileDiffViewer} from 'sentry/views/seerExplorer/components/fileDiffViewer';
 
 import {parseDiff} from './parseDiff';
+import {useTrackDiffRendered} from './useTrackDiffRendered';
 
 export function isDiffLanguage(lang: string | undefined): boolean {
   return /^(diff|patch)\b/i.test(lang ?? '');
@@ -21,6 +22,19 @@ interface DiffCodeBlockProps {
 
 export function DiffCodeBlock({diff, fallback}: DiffCodeBlockProps) {
   const sections = useMemo(() => parseDiff(diff), [diff]);
+
+  // A file that was only renamed has no lines to number.
+  const isMissingLineNumbers = sections.some(
+    ({hasLineNumbers, patch}) => !hasLineNumbers && patch.added + patch.removed > 0
+  );
+  useTrackDiffRendered(
+    diff,
+    sections.length === 0
+      ? 'code_block'
+      : isMissingLineNumbers
+        ? 'no_line_numbers'
+        : 'line_numbers'
+  );
 
   if (sections.length === 0) {
     return fallback;

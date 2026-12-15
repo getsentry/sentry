@@ -1,3 +1,5 @@
+import * as Sentry from '@sentry/react';
+
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {SeerMarkdown} from 'sentry/views/seer/markdown';
@@ -55,5 +57,50 @@ describe('DiffCodeBlock', () => {
 
     expect(screen.queryByTestId('seer-diff-code-block')).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Copy snippet'})).toBeInTheDocument();
+  });
+
+  describe('tracking', () => {
+    let info!: jest.SpyInstance;
+
+    beforeEach(() => {
+      info = jest.spyOn(Sentry.logger, 'info').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      info.mockRestore();
+    });
+
+    it.each([
+      ['line_numbers', GIT_DIFF],
+      [
+        'line_numbers',
+        `diff --git a/b.ts b/c.ts\nrename from b.ts\nrename to c.ts\n${GIT_DIFF}`,
+      ],
+      ['no_line_numbers', ' keep\n...\n+added'],
+      ['code_block', 'nothing changed'],
+    ])('logs a diff rendered as %s once, without its content', (rendering, diff) => {
+      const scope = {conversationId: rendering, messageId: 'block-1', surface: 'test'};
+      const raw = fence('diff', diff);
+      const {unmount} = render(<SeerMarkdown raw={raw} scope={scope} />);
+      unmount();
+      render(<SeerMarkdown raw={raw} scope={scope} />);
+
+      expect(info).toHaveBeenCalledTimes(1);
+      expect(info).toHaveBeenCalledWith(
+        'Seer diff rendered',
+        expect.objectContaining({
+          'seer_diff.rendering': rendering,
+          'seer_diff.surface': 'test',
+          'seer_diff.message_key': `${rendering}:block-1`,
+        })
+      );
+      expect(JSON.stringify(info.mock.calls)).not.toContain(diff.split('\n').at(-1));
+    });
+
+    it('does not log a message that is still streaming', () => {
+      render(<SeerMarkdown raw={fence('diff', GIT_DIFF)} variant="streaming" />);
+
+      expect(info).not.toHaveBeenCalled();
+    });
   });
 });
