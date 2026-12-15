@@ -69,20 +69,22 @@ describe('EventNavigation', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    jest.mocked(useIssueDetails).mockReturnValue({
-      sectionData: {
-        highlights: {key: SectionKey.HIGHLIGHTS},
-        tags: {key: SectionKey.TAGS},
-        replay: {key: SectionKey.REPLAY},
-      },
-      detectorDetails: {},
-      eventCount: 0,
-      eventNavigationHeight: 0,
-      isSidebarOpen: true,
-      navScrollMargin: 0,
-      scrollContext: 'page',
-      dispatch: jest.fn(),
-    });
+    jest
+      .mocked(useIssueDetails)
+      .mockReturnValue({
+        sectionData: {
+          highlights: {key: SectionKey.HIGHLIGHTS},
+          tags: {key: SectionKey.TAGS},
+          replay: {key: SectionKey.REPLAY},
+        },
+        detectorDetails: {},
+        eventCount: 0,
+        eventNavigationHeight: 0,
+        isSidebarOpen: true,
+        navScrollMargin: 0,
+        scrollContext: 'page',
+        dispatch: jest.fn(),
+      });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/issues/${group.id}/tags/`,
       body: [],
@@ -103,10 +105,7 @@ describe('EventNavigation', () => {
         <GroupDataContextProvider group={group} project={group.project}>
           <IssueEventNavigation {...defaultProps} />
         </GroupDataContextProvider>,
-        {
-          initialRouterConfig,
-          organization,
-        }
+        {initialRouterConfig, organization}
       );
 
       const discoverButton = screen.getByLabelText('Open in Explore');
@@ -131,10 +130,7 @@ describe('EventNavigation', () => {
         <GroupDataContextProvider group={group} project={group.project}>
           <IssueEventNavigation {...defaultProps} />
         </GroupDataContextProvider>,
-        {
-          initialRouterConfig,
-          organization,
-        }
+        {initialRouterConfig, organization}
       );
 
       const discoverButton = screen.getByLabelText('Open in Explore');
@@ -154,10 +150,7 @@ describe('EventNavigation', () => {
         {
           initialRouterConfig: {
             ...initialRouterConfig,
-            location: {
-              ...initialRouterConfig.location,
-              query: {sort: '-title'},
-            },
+            location: {...initialRouterConfig.location, query: {sort: '-title'}},
           },
           organization,
         }
@@ -422,14 +415,30 @@ describe('EventNavigation', () => {
       ).toBeInTheDocument();
     });
 
-    it('renders 50+ attachments', async () => {
+    it('renders the total attachment count across all pages', async () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/issues/${group.id}/attachments/`,
         body: [EventAttachmentFixture()],
-        headers: {
-          // Assumes there is more than 50 attachments if there is a next page
-          Link: '<https://sentry.io>; rel="previous"; results="false"; cursor="0:0:1", <https://sentry.io>; rel="next"; results="true"; cursor="0:20:0"',
-        },
+        headers: {'X-Hits': '50'},
+      });
+
+      render(
+        <GroupDataContextProvider group={group} project={group.project}>
+          <IssueEventNavigation {...defaultProps} />
+        </GroupDataContextProvider>
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Select issue content'}));
+
+      expect(
+        await screen.findByRole('menuitemradio', {name: 'Attachments 50'})
+      ).toBeInTheDocument();
+    });
+
+    it('renders 50+ when there are more than 50 attachments', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/issues/${group.id}/attachments/`,
+        body: [EventAttachmentFixture()],
+        headers: {'X-Hits': '51'},
       });
 
       render(

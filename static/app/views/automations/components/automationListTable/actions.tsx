@@ -6,9 +6,9 @@ import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {Flex} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct, tn} from 'sentry/locale';
 import {
   useDeleteAutomationsMutation,
@@ -50,9 +50,7 @@ export function AutomationsTableActions({
     if (allInQuerySelected) {
       return tct(
         'Are you sure you want to enable all [queryCount] alerts that match the search?',
-        {
-          queryCount,
-        }
+        {queryCount}
       );
     }
     return tn(
@@ -66,9 +64,7 @@ export function AutomationsTableActions({
     if (allInQuerySelected) {
       return tct(
         'Are you sure you want to disable all [queryCount] alerts that match the search?',
-        {
-          queryCount,
-        }
+        {queryCount}
       );
     }
     return tn(
@@ -98,9 +94,7 @@ export function AutomationsTableActions({
     if (allInQuerySelected) {
       return tct(
         'Are you sure you want to delete all [queryCount] alerts that match the search?',
-        {
-          queryCount,
-        }
+        {queryCount}
       );
     }
     return tn(
@@ -127,8 +121,8 @@ export function AutomationsTableActions({
   };
 
   return (
-    <SimpleTable.HeaderRow>
-      <SimpleTable.HeaderCell variant="full-width" divider={false}>
+    <Table.HeaderRow>
+      <Table.HeaderCell variant="full-width" divider={false}>
         <Flex align="center" padding="0 xl" gap="md" width="100%">
           <Checkbox
             checked={pageSelected || (anySelected ? 'indeterminate' : false)}
@@ -159,8 +153,8 @@ export function AutomationsTableActions({
             {t('Delete')}
           </Button>
         </Flex>
-      </SimpleTable.HeaderCell>
-    </SimpleTable.HeaderRow>
+      </Table.HeaderCell>
+    </Table.HeaderRow>
   );
 }
 
@@ -186,7 +180,7 @@ export function AutomationsTableActionsBanner({
   }
 
   return (
-    <SimpleTable.FullWidthRow>
+    <Table.FullWidthRow>
       <Alert variant="warning" system showIcon={false}>
         <Flex justify="center" wrap="wrap" gap="md">
           {allInQuerySelected ? (
@@ -209,6 +203,6 @@ export function AutomationsTableActionsBanner({
           )}
         </Flex>
       </Alert>
-    </SimpleTable.FullWidthRow>
+    </Table.FullWidthRow>
   );
 }

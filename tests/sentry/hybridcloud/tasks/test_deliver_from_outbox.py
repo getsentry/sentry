@@ -1,10 +1,13 @@
 from unittest.mock import Mock, patch
 
 import pytest
+import sentry_sdk
 from django.db import ProgrammingError
+from sentry_sdk.types import Event
 from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry.hybridcloud.models.outbox import CellOutbox, OutboxFlushError, outbox_context
+from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
 from sentry.hybridcloud.tasks.deliver_from_outbox import process_outbox_batch
 from sentry.models.organization import Organization
 from sentry.testutils.cases import TestCase
@@ -50,3 +53,27 @@ class ProcessOutboxBatchTest(TestCase):
         with pytest.raises(OutboxFlushError):
             process_outbox_batch(ALL_IDS, 0, CellOutbox)
         assert mock_drain.call_count == 1
+
+    @patch.object(CellOutbox, "drain_shard")
+    def test_error_context_identifies_outbox(self, mock_drain: Mock, _: Mock) -> None:
+        outbox = CellOutbox(
+            shard_scope=OutboxScope.ORGANIZATION_SCOPE,
+            shard_identifier=10,
+            category=OutboxCategory.ORGANIZATION_UPDATE,
+            object_identifier=20,
+            payload={"key": "value"},
+        )
+        mock_drain.side_effect = OutboxFlushError("boom", outbox)
+
+        events: list[Event] = []
+        client = sentry_sdk.Client(
+            before_send=lambda event, _: events.append(event), default_integrations=False
+        )
+        with sentry_sdk.new_scope() as scope:
+            scope.set_client(client)
+            process_outbox_batch(ALL_IDS, 0, CellOutbox)
+
+        assert events[0]["contexts"]["outbox"] == {
+            "shard_identifier": 10,
+            "object_identifier": 20,
+        }

@@ -66,6 +66,7 @@ BACKEND = {
     "go-gin",
     "go-http",
     "go-iris",
+    "go-laravel",
     "go-martini",
     "go-negroni",
     "java",
@@ -89,6 +90,7 @@ BACKEND = {
     "node-koa",
     "node-nestjs",
     "perl",
+    "php-bref",
     "php-laravel",
     "php-monolog",
     "php-symfony",
@@ -119,6 +121,7 @@ BACKEND = {
     "ruby-rack",
     "ruby-rails",
     "rust",
+    "rust-laravel",
 }
 
 # Mirrors `const serverless` in sentry/static/app/data/platformCategories.tsx
@@ -131,6 +134,7 @@ SERVERLESS = {
     "node-gcpfunctions",
     "node-cloudflare-pages",
     "node-cloudflare-workers",
+    "php-bref",
     "python-awslambda",
     "python-azurefunctions",
     "python-gcpfunctions",

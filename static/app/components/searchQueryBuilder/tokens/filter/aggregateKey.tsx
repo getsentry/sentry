@@ -5,7 +5,7 @@ import {mergeProps} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Node} from '@react-types/shared';
 
-import InteractionStateLayer from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {
   useSearchQueryBuilderConfig,
   useSearchQueryBuilderState,
@@ -128,7 +128,7 @@ const KeyButton = styled(UnstyledButton)`
   height: 100%;
   border-left: 1px solid transparent;
   border-right: 1px solid transparent;
-  border-radius: 3px 0 0 3px;
+  border-radius: ${p => p.theme.radius['2xs']} 0 0 ${p => p.theme.radius['2xs']};
 
   :focus {
     background-color: ${p => p.theme.colors.gray100};

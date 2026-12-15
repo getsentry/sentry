@@ -4,18 +4,12 @@ import {PlanDetailsLookupFixture} from 'getsentry-test/fixtures/planDetailsLooku
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {AddOnCategory} from 'getsentry/types';
 import * as utils from 'getsentry/views/amCheckout/utils';
 import {getCheckoutAPIData, useSubmitCheckout} from 'getsentry/views/amCheckout/utils';
 
 describe('utils', () => {
   const teamPlan = PlanDetailsLookupFixture('am1_team');
   const bizPlan = PlanDetailsLookupFixture('am1_business');
-  const DEFAULT_ADDONS = {
-    [AddOnCategory.LEGACY_SEER]: {
-      enabled: false,
-    },
-  };
 
   describe('utils.getBucket', () => {
     it('can get exact bucket by events', () => {
@@ -184,7 +178,6 @@ describe('utils', () => {
           attachments: 70,
           profileDuration: 80,
         },
-        addOns: DEFAULT_ADDONS,
       };
 
       expect(getCheckoutAPIData({formData})).toEqual({
@@ -199,7 +192,6 @@ describe('utils', () => {
         reservedUptime: 60,
         reservedAttachments: 70,
         reservedProfileDuration: 80,
-        addOnLegacySeer: false,
       });
     });
   });
@@ -208,11 +200,7 @@ describe('utils', () => {
     const organization = OrganizationFixture();
     const subscription = SubscriptionFixture({organization});
     const data = getCheckoutAPIData({
-      formData: {
-        plan: 'am3_business',
-        reserved: {errors: 10},
-        addOns: DEFAULT_ADDONS,
-      },
+      formData: {plan: 'am3_business', reserved: {errors: 10}},
     });
 
     function renderSubmitCheckout(onSuccess: jest.Mock) {

@@ -10,6 +10,7 @@ import {
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {PageFilterDatetime} from 'sentry/types/core';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {getAbsoluteRangeFromPeriod} from 'sentry/utils/duration/getAbsoluteRangeFromPeriod';
@@ -17,7 +18,6 @@ import {getPageUrlWithParams} from 'sentry/utils/url/getPageUrlWithParams';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 
 export function getExploreShareLink({
   datetime,
@@ -50,9 +50,7 @@ export function getExploreShareLink({
   return {url, frozenRelativePeriod: range !== null};
 }
 
-type ExploreShareButtonProps = {
-  traceItemDataset: TraceItemDataset;
-};
+type ExploreShareButtonProps = {traceItemDataset: TraceItemDataset};
 
 export function ExploreShareButton({traceItemDataset}: ExploreShareButtonProps) {
   const organization = useOrganization();
@@ -83,9 +81,7 @@ export function ExploreShareButton({traceItemDataset}: ExploreShareButtonProps) 
           }
         });
       }}
-      tooltipProps={{
-        title: t('Copy a link to this view with the current time range.'),
-      }}
+      tooltipProps={{title: t('Copy a link to this view with the current time range.')}}
     >
       {t('Share')}
     </Button>

@@ -1,9 +1,8 @@
 import 'react-grid-layout/css/styles.css';
 
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import type {Layout} from 'react-grid-layout';
 import {Responsive, WidthProvider} from 'react-grid-layout';
-import {forceCheck} from 'react-lazyload';
 import {useTheme, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconResize} from '@sentry/icons/resize';
@@ -35,6 +34,7 @@ import {
 } from 'sentry/views/seerExplorer/utils/selectedProjectsForLLMContext';
 
 import {WidgetSyncContextProvider} from './contexts/widgetSyncContext';
+import {enforceLayoutMinHeight} from './utils/enforceLayoutMinHeight';
 import {widgetCanUseTimeSeriesVisualization} from './utils/widgetCanUseTimeSeriesVisualization';
 import {useWidgetQueryQueue} from './utils/widgetQueryQueue';
 import type {DataSet} from './widgetBuilder/utils';
@@ -68,10 +68,7 @@ const MOBILE = 'mobile';
 const NUM_MOBILE_COLS = 2;
 const ROW_HEIGHT = 120;
 const WIDGET_MARGINS: [number, number] = [16, 16];
-const BOTTOM_MOBILE_VIEW_POSITION = {
-  x: 0,
-  y: Number.MAX_SAFE_INTEGER,
-};
+const BOTTOM_MOBILE_VIEW_POSITION = {x: 0, y: Number.MAX_SAFE_INTEGER};
 const MOBILE_BREAKPOINT = (theme: Theme) => parseInt(theme.breakpoints.sm, 10);
 const BREAKPOINTS = (theme: Theme) => ({
   [MOBILE]: 0,
@@ -178,7 +175,6 @@ function DashboardInner({
   }, [dashboard.widgets]);
   const [isMobile, setIsMobile] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
-  const forceCheckTimeout = useRef<number | undefined>(undefined);
   const [seerRunId] = useQueryState('seerRunId');
   const isGeneratedDashboard = seerRunId !== null;
 
@@ -221,9 +217,8 @@ function DashboardInner({
         queue.clear();
       }
       window.removeEventListener('resize', debouncedHandleResize);
-      window.clearTimeout(forceCheckTimeout.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const handleDeleteWidget = useCallback(
@@ -264,8 +259,10 @@ function DashboardInner({
         assignTempId({...widget, id: undefined, tempId: undefined})
       );
 
-      let nextList = [...dashboard.widgets, widgetCopy];
-      nextList = generateWidgetsAfterCompaction(nextList);
+      const nextList = enforceLayoutMinHeight(
+        [...dashboard.widgets, widgetCopy],
+        w => w === widgetCopy
+      );
 
       onUpdate(nextList);
       if (!isEditingDashboard) {
@@ -332,34 +329,19 @@ function DashboardInner({
           columnDepths = nextColumnDepths;
 
           // Set the position for the desktop layout
-          matchingLayout = {
-            ...defaultWidgetParams,
-            ...nextPosition,
-          };
+          matchingLayout = {...defaultWidgetParams, ...nextPosition};
 
           if (isMobile) {
             // This is a new widget and it's on the mobile page so we keep it at the bottom
             const mobileLayout = newLayouts[MOBILE].filter(({i}) => i !== gridKey);
-            mobileLayout.push({
-              ...defaultWidgetParams,
-              ...BOTTOM_MOBILE_VIEW_POSITION,
-            });
+            mobileLayout.push({...defaultWidgetParams, ...BOTTOM_MOBILE_VIEW_POSITION});
             newLayouts[MOBILE] = mobileLayout;
           }
         }
-        return {
-          ...widget,
-          layout: pickDefinedStoreKeys(matchingLayout),
-        };
+        return {...widget, layout: pickDefinedStoreKeys(matchingLayout)};
       });
 
       onUpdate(newWidgets);
-
-      // Force check lazyLoad elements that might have shifted into view after (re)moving an upper widget
-      // Unfortunately need to use window.setTimeout since React Grid Layout animates widgets into view when layout changes
-      // RGL doesn't provide a handler for post animation layout change
-      window.clearTimeout(forceCheckTimeout.current);
-      forceCheckTimeout.current = window.setTimeout(forceCheck, 400);
     },
     [dashboard.widgets, isMobile, onUpdate, isEditingDashboard]
   );
@@ -379,12 +361,7 @@ function DashboardInner({
       const [nextPosition] = getNextAvailablePosition(columnDepths, 1);
       position = nextPosition;
     }
-    return {
-      ...position,
-      w: DEFAULT_WIDGET_WIDTH,
-      h: 1,
-      isResizable: false,
-    };
+    return {...position, w: DEFAULT_WIDGET_WIDTH, h: 1, isResizable: false};
   }, [layouts, isMobile]);
 
   const columnDepths = calculateColumnDepths(layouts[DESKTOP]);

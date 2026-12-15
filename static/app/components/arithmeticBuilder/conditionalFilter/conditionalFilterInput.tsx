@@ -201,7 +201,7 @@ export function ConditionalFilterArgumentInput(props: FunctionArgumentInputProps
     const value = ensureSearchFilterArgument(inputValue.trim());
     setCurrentValue(unwrapSearchFilterArgument(value));
     onArgumentsChange(argumentIndex, value);
-    commitFunctionToken(value);
+    commitFunctionToken(value, true);
     resetInputValue();
   }, [
     argumentIndex,
@@ -231,7 +231,10 @@ export function ConditionalFilterArgumentInput(props: FunctionArgumentInputProps
 
   return (
     <ArgumentGridRow {...rowProps} tabIndex={isFocused ? 0 : -1} ref={gridCellRef}>
-      <ArgumentGridCell {...gridCellProps}>
+      <ArgumentGridCell
+        {...gridCellProps}
+        fullText={isCurrentlyEditing ? undefined : displayValue}
+      >
         <ComboBox
           items={items}
           ref={inputRef}

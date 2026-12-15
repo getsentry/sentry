@@ -8,6 +8,7 @@ import {
   parseSearch,
   TermOperator,
   Token,
+  WildcardOperators,
 } from './parser';
 import {getKeyLabel, getKeyName, stringifyToken} from './utils';
 
@@ -59,10 +60,7 @@ function treeTransformer({tree, transform}: TreeTransformerOpts) {
           value: nodeVisitor(token.value),
         });
       case Token.KEY_EXPLICIT_TAG:
-        return transform({
-          ...token,
-          key: nodeVisitor(token.key),
-        });
+        return transform({...token, key: nodeVisitor(token.key)});
       case Token.KEY_AGGREGATE:
         return transform({
           ...token,
@@ -72,35 +70,17 @@ function treeTransformer({tree, transform}: TreeTransformerOpts) {
           argsSpaceAfter: nodeVisitor(token.argsSpaceAfter),
         });
       case Token.KEY_EXPLICIT_BOOLEAN_TAG:
-        return transform({
-          ...token,
-          key: nodeVisitor(token.key),
-        });
+        return transform({...token, key: nodeVisitor(token.key)});
       case Token.KEY_EXPLICIT_NUMBER_TAG:
-        return transform({
-          ...token,
-          key: nodeVisitor(token.key),
-        });
+        return transform({...token, key: nodeVisitor(token.key)});
       case Token.KEY_EXPLICIT_STRING_TAG:
-        return transform({
-          ...token,
-          key: nodeVisitor(token.key),
-        });
+        return transform({...token, key: nodeVisitor(token.key)});
       case Token.KEY_EXPLICIT_ARRAY_TAG:
-        return transform({
-          ...token,
-          key: nodeVisitor(token.key),
-        });
+        return transform({...token, key: nodeVisitor(token.key)});
       case Token.KEY_ARRAY_INCLUDES:
-        return transform({
-          ...token,
-          key: nodeVisitor(token.key),
-        });
+        return transform({...token, key: nodeVisitor(token.key)});
       case Token.LOGIC_GROUP:
-        return transform({
-          ...token,
-          inner: token.inner.map(nodeVisitor),
-        });
+        return transform({...token, inner: token.inner.map(nodeVisitor)});
       case Token.KEY_AGGREGATE_ARGS:
         return transform({
           ...token,
@@ -131,19 +111,17 @@ const normalizeResult = (tokens: Array<TokenResult<Token>>) =>
       // XXX: This attempts to keep the test data simple, only including keys
       // that are really needed to validate functionality.
 
-      // @ts-expect-error keep test data simple
-      delete token.location;
-      // @ts-expect-error keep test data simple
-      delete token.text;
-      // @ts-expect-error keep test data simple
-      delete token.config;
+      const normalized = {...token} as Record<string, unknown>;
 
-      // @ts-expect-error token warnings only exist in the FE atm
-      delete token.warning;
+      delete normalized.location;
+      delete normalized.text;
+      delete normalized.config;
+
+      // token warnings only exist in the FE atm
+      delete normalized.warning;
 
       if (token.type === Token.FILTER && token.invalid === null) {
-        // @ts-expect-error keep test data simple
-        delete token.invalid;
+        delete normalized.invalid;
       }
 
       if (
@@ -151,12 +129,11 @@ const normalizeResult = (tokens: Array<TokenResult<Token>>) =>
         token.type === Token.VALUE_RELATIVE_DATE
       ) {
         if (token.parsed?.value instanceof Date) {
-          // @ts-expect-error we cannot have dates in JSON
-          token.parsed.value = token.parsed.value.toISOString();
+          normalized.parsed = {...token.parsed, value: token.parsed.value.toISOString()};
         }
       }
 
-      return token;
+      return normalized;
     },
   });
 
@@ -208,10 +185,7 @@ describe('searchSyntax/parser', () => {
       Token.SPACES,
     ]);
 
-    expect(result[1]).toMatchObject({
-      type: Token.FREE_TEXT,
-      value: 'TypeError ',
-    });
+    expect(result[1]).toMatchObject({type: Token.FREE_TEXT, value: 'TypeError '});
 
     const filter = result[3] as TokenResult<Token.FILTER>;
     expect(filter).toMatchObject({
@@ -223,10 +197,7 @@ describe('searchSyntax/parser', () => {
         name: {type: Token.KEY_SIMPLE, value: 'count'},
         args: null,
       },
-      value: {
-        type: Token.VALUE_NUMBER,
-        value: '10',
-      },
+      value: {type: Token.VALUE_NUMBER, value: '10'},
     });
   });
 
@@ -327,9 +298,7 @@ describe('searchSyntax/parser', () => {
   it('applies disallowFreeText', () => {
     const result = parseSearch('foo:bar test', {
       disallowFreeText: true,
-      invalidMessages: {
-        [InvalidReason.FREE_TEXT_NOT_ALLOWED]: 'Custom message',
-      },
+      invalidMessages: {[InvalidReason.FREE_TEXT_NOT_ALLOWED]: 'Custom message'},
     });
 
     // check with error to satisfy type checker
@@ -351,9 +320,7 @@ describe('searchSyntax/parser', () => {
   it('applies disallowLogicalOperators (OR)', () => {
     const result = parseSearch('foo:bar OR AND', {
       disallowedLogicalOperators: new Set([BooleanOperator.OR]),
-      invalidMessages: {
-        [InvalidReason.LOGICAL_OR_NOT_ALLOWED]: 'Custom message',
-      },
+      invalidMessages: {[InvalidReason.LOGICAL_OR_NOT_ALLOWED]: 'Custom message'},
     });
 
     // check with error to satisfy type checker
@@ -377,9 +344,7 @@ describe('searchSyntax/parser', () => {
   it('applies disallowLogicalOperators (AND)', () => {
     const result = parseSearch('foo:bar OR AND', {
       disallowedLogicalOperators: new Set([BooleanOperator.AND]),
-      invalidMessages: {
-        [InvalidReason.LOGICAL_AND_NOT_ALLOWED]: 'Custom message',
-      },
+      invalidMessages: {[InvalidReason.LOGICAL_AND_NOT_ALLOWED]: 'Custom message'},
     });
 
     // check with error to satisfy type checker
@@ -403,9 +368,7 @@ describe('searchSyntax/parser', () => {
   it('applies disallowNegation', () => {
     const result = parseSearch('!foo:bar', {
       disallowNegation: true,
-      invalidMessages: {
-        [InvalidReason.NEGATION_NOT_ALLOWED]: 'Custom message',
-      },
+      invalidMessages: {[InvalidReason.NEGATION_NOT_ALLOWED]: 'Custom message'},
     });
 
     // check with error to satisfy type checker
@@ -425,9 +388,7 @@ describe('searchSyntax/parser', () => {
 
   describe('flattenParenGroups', () => {
     it('tokenizes mismatched parens with flattenParenGroups=true', () => {
-      const result = parseSearch('foo(', {
-        flattenParenGroups: true,
-      });
+      const result = parseSearch('foo(', {flattenParenGroups: true});
 
       if (result === null) {
         throw new Error('Parsed result as null');
@@ -438,18 +399,13 @@ describe('searchSyntax/parser', () => {
         expect.objectContaining({type: Token.SPACES}),
         expect.objectContaining({type: Token.FREE_TEXT}),
         expect.objectContaining({type: Token.SPACES}),
-        expect.objectContaining({
-          type: Token.L_PAREN,
-          value: '(',
-        }),
+        expect.objectContaining({type: Token.L_PAREN, value: '('}),
         expect.objectContaining({type: Token.SPACES}),
       ]);
     });
 
     it('tokenizes matching parens with flattenParenGroups=true', () => {
-      const result = parseSearch('(foo)', {
-        flattenParenGroups: true,
-      });
+      const result = parseSearch('(foo)', {flattenParenGroups: true});
 
       if (result === null) {
         throw new Error('Parsed result as null');
@@ -458,25 +414,17 @@ describe('searchSyntax/parser', () => {
       // (foo) is parsed as free text and two parens
       expect(result).toEqual([
         expect.objectContaining({type: Token.SPACES}),
-        expect.objectContaining({
-          type: Token.L_PAREN,
-          value: '(',
-        }),
+        expect.objectContaining({type: Token.L_PAREN, value: '('}),
         expect.objectContaining({type: Token.SPACES}),
         expect.objectContaining({type: Token.FREE_TEXT}),
         expect.objectContaining({type: Token.SPACES}),
-        expect.objectContaining({
-          type: Token.R_PAREN,
-          value: ')',
-        }),
+        expect.objectContaining({type: Token.R_PAREN, value: ')'}),
         expect.objectContaining({type: Token.SPACES}),
       ]);
     });
 
     it('tokenizes mismatched left paren with flattenParenGroups=false', () => {
-      const result = parseSearch('foo(', {
-        flattenParenGroups: false,
-      });
+      const result = parseSearch('foo(', {flattenParenGroups: false});
 
       if (result === null) {
         throw new Error('Parsed result as null');
@@ -487,18 +435,13 @@ describe('searchSyntax/parser', () => {
         expect.objectContaining({type: Token.SPACES}),
         expect.objectContaining({type: Token.FREE_TEXT}),
         expect.objectContaining({type: Token.SPACES}),
-        expect.objectContaining({
-          type: Token.L_PAREN,
-          value: '(',
-        }),
+        expect.objectContaining({type: Token.L_PAREN, value: '('}),
         expect.objectContaining({type: Token.SPACES}),
       ]);
     });
 
     it('tokenizes mismatched right paren with flattenParenGroups=false', () => {
-      const result = parseSearch('foo)', {
-        flattenParenGroups: false,
-      });
+      const result = parseSearch('foo)', {flattenParenGroups: false});
 
       if (result === null) {
         throw new Error('Parsed result as null');
@@ -509,18 +452,13 @@ describe('searchSyntax/parser', () => {
         expect.objectContaining({type: Token.SPACES}),
         expect.objectContaining({type: Token.FREE_TEXT}),
         expect.objectContaining({type: Token.SPACES}),
-        expect.objectContaining({
-          type: Token.R_PAREN,
-          value: ')',
-        }),
+        expect.objectContaining({type: Token.R_PAREN, value: ')'}),
         expect.objectContaining({type: Token.SPACES}),
       ]);
     });
 
     it('parses matching parens as logic group with flattenParenGroups=false', () => {
-      const result = parseSearch('(foo)', {
-        flattenParenGroups: false,
-      });
+      const result = parseSearch('(foo)', {flattenParenGroups: false});
 
       if (result === null) {
         throw new Error('Parsed result as null');
@@ -535,9 +473,7 @@ describe('searchSyntax/parser', () => {
     });
 
     it('tokenizes empty matched parens and flattenParenGroups=false', () => {
-      const result = parseSearch('()', {
-        flattenParenGroups: false,
-      });
+      const result = parseSearch('()', {flattenParenGroups: false});
 
       if (result === null) {
         throw new Error('Parsed result as null');
@@ -666,16 +602,17 @@ describe('searchSyntax/parser', () => {
     });
   });
 
+  const parseFilter = (query: string, config: Partial<SearchConfig>) => {
+    const filter = parseSearch(query, config)?.find(token => token.type === Token.FILTER);
+    if (filter?.type !== Token.FILTER) {
+      throw new Error('Expected a filter token');
+    }
+    return filter;
+  };
+
   describe('regex filters', () => {
-    const parseRegexFilter = (query: string, config: Partial<SearchConfig> = {}) => {
-      const filter = parseSearch(query, {allowRegex: true, ...config})?.find(
-        token => token.type === Token.FILTER
-      );
-      if (filter?.type !== Token.FILTER) {
-        throw new Error('Expected a filter token');
-      }
-      return filter;
-    };
+    const parseRegexFilter = (query: string, config: Partial<SearchConfig> = {}) =>
+      parseFilter(query, {allowRegex: true, ...config});
 
     it('parses a pattern with spaces and parens as a regex filter when allowRegex is set', () => {
       const result = parseSearch('message://GET (api) v2// level:error', {
@@ -804,6 +741,74 @@ describe('searchSyntax/parser', () => {
         expect.objectContaining({type: InvalidReason.REGEX_PATTERN_TOO_LONG})
       );
       expect(validateRegexPattern).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cross-attribute filters', () => {
+    const parseCrossAttributeFilter = (
+      query: string,
+      config: Partial<SearchConfig> = {}
+    ) => parseFilter(query, {allowCrossAttribute: true, ...config});
+
+    it('parses * filters inside parens and next to boolean operators', () => {
+      const result = parseSearch('(*:foo OR level:error) AND bar', {
+        allowCrossAttribute: true,
+      });
+
+      expect(result?.map(token => token.type)).toEqual([
+        Token.SPACES,
+        Token.LOGIC_GROUP,
+        Token.SPACES,
+        Token.LOGIC_BOOLEAN,
+        Token.SPACES,
+        Token.FREE_TEXT,
+        Token.SPACES,
+      ]);
+      expect(result?.[1]).toEqual(
+        expect.objectContaining({
+          inner: [
+            expect.objectContaining({type: Token.SPACES}),
+            expect.objectContaining({
+              type: Token.FILTER,
+              key: expect.objectContaining({value: '*'}),
+              value: expect.objectContaining({value: 'foo'}),
+            }),
+            expect.objectContaining({type: Token.SPACES}),
+            expect.objectContaining({type: Token.LOGIC_BOOLEAN, value: 'OR'}),
+            expect.objectContaining({type: Token.SPACES}),
+            expect.objectContaining({
+              type: Token.FILTER,
+              key: expect.objectContaining({value: 'level'}),
+            }),
+            expect.objectContaining({type: Token.SPACES}),
+          ],
+        })
+      );
+    });
+
+    it('does not flag the * key when validateKeys is set and supportedTags omits it', () => {
+      const filter = parseCrossAttributeFilter('*:foo', {
+        validateKeys: true,
+        supportedTags: {level: {key: 'level', name: 'level'}},
+      });
+
+      expect(filter.invalid).toBeNull();
+    });
+
+    it.each([
+      '*:foo',
+      '!*:foo',
+      '*:!=foo',
+      '*:>5',
+      '!*:>5',
+      `*:${WildcardOperators.CONTAINS}foo`,
+      `*:${WildcardOperators.CONTAINS}>5`,
+      '!*:[foo,*bar*]',
+      '*://^foo$//',
+    ])('stringifies %s back to its query', query => {
+      const filter = parseCrossAttributeFilter(query, {allowRegex: true});
+
+      expect(stringifyToken(filter)).toBe(query);
     });
   });
 });

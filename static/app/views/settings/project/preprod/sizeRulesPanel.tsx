@@ -36,7 +36,6 @@ interface SizeRulesPanelConfig {
   };
   copy: {
     addRuleButtonLabel: string;
-    connectRepoText: string;
     disabledTooltip: React.ReactNode;
     emptyRulesText: string;
     enabledDescription: string;
@@ -47,6 +46,7 @@ interface SizeRulesPanelConfig {
     docsHint?: {docsUrl: string; text: React.ReactNode};
   };
   rules: SizeRulesConfig;
+  repositoryGate?: {connectRepoText: string};
 }
 
 interface Props {
@@ -54,12 +54,13 @@ interface Props {
 }
 
 export function SizeRulesPanel({config: panelConfig}: Props) {
-  const {copy, analytics} = panelConfig;
+  const {copy, analytics, repositoryGate} = panelConfig;
   const organization = useOrganization();
   const {project} = useProjectSettingsOutlet();
   const [expanded, setExpanded] = useQueryState('expanded', parseAsStringArray);
   const {data: repositories, isPending: isLoadingRepos} = useRepositories({
     orgSlug: organization.slug,
+    enabled: !!repositoryGate,
   });
   const {config, setEnabled, addRule, updateRule, deleteRule, createEmptyRule} =
     useSizeRules(project, panelConfig.rules);
@@ -89,7 +90,7 @@ export function SizeRulesPanel({config: panelConfig}: Props) {
     setExpanded([...newExpanded]);
   };
 
-  const hasRepositories = !isLoadingRepos && repositories && repositories.length > 0;
+  const showRules = !repositoryGate || (!isLoadingRepos && !!repositories?.length);
 
   return (
     <Panel>
@@ -109,7 +110,7 @@ export function SizeRulesPanel({config: panelConfig}: Props) {
               />
             )}
           </Flex>
-          {hasRepositories && !config.enabled && (
+          {showRules && !config.enabled && (
             <Tooltip title={copy.disabledTooltip}>
               <Tag variant="warning">{t('Disabled')}</Tag>
             </Tooltip>
@@ -117,9 +118,14 @@ export function SizeRulesPanel({config: panelConfig}: Props) {
         </Flex>
       </PanelHeader>
       <PanelBody>
-        {hasRepositories ? (
+        {showRules ? (
           <Fragment>
-            <Flex align="center" justify="between" padding="xl" borderBottom="primary">
+            <Flex
+              align="center"
+              justify="between"
+              padding="xl"
+              borderBottomColor="primary"
+            >
               <Stack gap="xs">
                 <Text size="lg" bold>
                   {copy.enabledLabel}
@@ -172,7 +178,7 @@ export function SizeRulesPanel({config: panelConfig}: Props) {
                 margin="md"
                 padding="xl"
                 background="secondary"
-                border="primary"
+                borderColor="primary"
                 radius="md"
                 style={{borderStyle: 'dashed'}}
               >
@@ -182,7 +188,7 @@ export function SizeRulesPanel({config: panelConfig}: Props) {
               </Container>
             )}
 
-            <Flex padding="lg xl" borderTop="primary" align="start">
+            <Flex padding="lg xl" borderTopColor="primary" align="start">
               <Button icon={<IconAdd />} onClick={handleAddRule}>
                 {copy.addRuleButtonLabel}
               </Button>
@@ -192,7 +198,7 @@ export function SizeRulesPanel({config: panelConfig}: Props) {
           <Grid columns="1fr auto" align="center" gap="xl" style={{padding: '56px 48px'}}>
             <Stack align="start" gap="lg">
               <Heading as="h3">{t('Get the most out of Size Analysis')}</Heading>
-              <Text>{copy.connectRepoText}</Text>
+              <Text>{repositoryGate?.connectRepoText}</Text>
               <LinkButton to={`/settings/${organization.slug}/repos/`} variant="primary">
                 {t('Add Repo')}
               </LinkButton>

@@ -87,6 +87,7 @@ def _filter_settings[T: (NotificationSettingOption, NotificationSettingProvider)
 class NotificationController:
     _setting_options: Iterable[NotificationSettingOption] = []
     _setting_providers: Iterable[NotificationSettingProvider] = []
+    _inbox_fallback_providers: Iterable[NotificationSettingProvider] = []
 
     def __init__(
         self,
@@ -112,6 +113,14 @@ class NotificationController:
             self._setting_providers = list(
                 NotificationSettingProvider.objects.filter(query & type_filter & provider_filter)
             )
+            if self.type in (None, NotificationSettingEnum.INBOX):
+                self._inbox_fallback_providers = list(
+                    NotificationSettingProvider.objects.filter(
+                        query & provider_filter,
+                        type=NotificationSettingEnum.WORKFLOW.value,
+                        scope_type=NotificationScopeEnum.USER.value,
+                    )
+                )
         else:
             self._setting_options = []
             self._setting_providers = []
@@ -300,6 +309,17 @@ class NotificationController:
             )
         )
 
+        # Until a user picks Inbox delivery methods, Inbox uses their issue workflow choice, so
+        # turning on Inbox doesn't notify them somewhere they turned off.
+        inbox_fallback_by_user: defaultdict[int, dict[str, NotificationSettingsOptionEnum]] = (
+            defaultdict(dict)
+        )
+        for setting in self._inbox_fallback_providers:
+            if setting.user_id is not None:
+                inbox_fallback_by_user[setting.user_id][setting.provider] = (
+                    NotificationSettingsOptionEnum(setting.value)
+                )
+
         for recipient in self.recipients:
             # get the settings for this user/team
             filter_kwargs = kwargs.copy()
@@ -326,6 +346,8 @@ class NotificationController:
                     ExternalProviderEnum(setting.provider).value
                 ] = NotificationSettingsOptionEnum(setting.value)
 
+            inbox_fallback = inbox_fallback_by_user.get(recipient.id, {})
+
             # if we have no settings for this user, use the defaults
             for type in NotificationSettingEnum:
                 for provider_str in PERSONAL_NOTIFICATION_PROVIDERS:
@@ -335,6 +357,12 @@ class NotificationController:
                             most_specific_recipient_providers[type][provider_str] = (
                                 NotificationSettingsOptionEnum.NEVER
                             )
+                        elif (
+                            type == NotificationSettingEnum.INBOX and provider_str in inbox_fallback
+                        ):
+                            most_specific_recipient_providers[type][provider_str] = inbox_fallback[
+                                provider_str
+                            ]
                         else:
                             most_specific_recipient_providers[type][provider_str] = (
                                 get_default_for_provider(type, provider)

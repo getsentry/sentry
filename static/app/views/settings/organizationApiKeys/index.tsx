@@ -17,7 +17,7 @@ import type {DeprecatedApiKey} from './types';
 /**
  * API Keys are deprecated, but there may be some legacy customers that still use it
  */
-function OrganizationApiKeys() {
+export default function OrganizationApiKeys() {
   const organization = useOrganization();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -43,10 +43,7 @@ function OrganizationApiKeys() {
     onSuccess: (_data, {removedId}) => {
       queryClient.setQueryData(apiKeysOptions.queryKey, previous =>
         previous
-          ? {
-              ...previous,
-              json: previous.json.filter(({id}) => id !== removedId),
-            }
+          ? {...previous, json: previous.json.filter(({id}) => id !== removedId)}
           : undefined
       );
     },
@@ -95,5 +92,3 @@ function OrganizationApiKeys() {
     </SentryDocumentTitle>
   );
 }
-
-export default OrganizationApiKeys;

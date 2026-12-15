@@ -1,7 +1,7 @@
 import {Fragment, useId} from 'react';
 import {css} from '@emotion/react';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Separator} from '@sentry/scraps/separator';
@@ -50,10 +50,7 @@ export function ScmFeatureSelectionCards({
   return (
     <MotionGrid
       width="100%"
-      columns={{
-        zero: '1fr',
-        md: 'repeat(2, minmax(0, 1fr))',
-      }}
+      columns={{zero: '1fr', md: 'repeat(2, minmax(0, 1fr))'}}
       gap="lg"
       role="group"
       aria-labelledby={labelledBy}
@@ -108,7 +105,7 @@ export function ScmFeatureSelectionCards({
                   </Stack>
                   {isOnboarding && (
                     <Stack gap="md" width="100%" paddingTop="md">
-                      <Separator orientation="horizontal" border="primary" />
+                      <Separator orientation="horizontal" borderColor="primary" />
                       <Flex align="center" justify="between" gap="md">
                         <Text variant="muted" size="sm">
                           {t('After 14 days')}

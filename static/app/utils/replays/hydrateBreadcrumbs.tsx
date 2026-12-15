@@ -1,10 +1,9 @@
 import * as Sentry from '@sentry/react';
-import invariant from 'invariant';
 
 import {t} from 'sentry/locale';
 import {BreadcrumbType} from 'sentry/types/breadcrumbs';
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {isValidDate} from 'sentry/utils/date/isValidDate';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {defaultTitle} from './getFrameDetails';
 import type {BreadcrumbFrame, RawBreadcrumbFrame} from './types';
@@ -33,16 +32,16 @@ export function hydrateBreadcrumbs(
     .map((frame: RawBreadcrumbFrame) => {
       try {
         const time = new Date(frame.timestamp * 1000);
-        invariant(isValidDate(time), 'breadcrumbFrame.timestamp is invalid');
+        if (!isValidDate(time)) {
+          throw new Error('breadcrumbFrame.timestamp is invalid');
+        }
 
         if (!frame.data && CATEGORIES_WITH_DATA.has(frame.category)) {
           categoriesMissingData.add(frame.category);
         }
 
         if (frame.category === 'replay.hydrate-error') {
-          frame.data = {
-            description: t('Encountered an error while hydrating'),
-          };
+          frame.data = {description: t('Encountered an error while hydrating')};
         }
         return {
           ...frame,

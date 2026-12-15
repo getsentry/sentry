@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any, cast
+from typing import Any
 from unittest.mock import Mock, patch
 from uuid import UUID, uuid4
 
@@ -12,7 +12,6 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from sentry.api.serializers import serialize
-from sentry.db.models.fields.bounded import I64_MAX
 from sentry.investigations.models import (
     InvestigationOrchestrationEvent,
     InvestigationOrchestrationEventStatus,
@@ -21,9 +20,7 @@ from sentry.investigations.models import (
     InvestigationOrchestrationStatus,
 )
 from sentry.investigations.services.orchestration import (
-    accept_orchestration_command,
     archive_investigation_with_orchestration,
-    create_agentic_manual_investigation,
     get_orchestration_projection,
     update_investigation_with_orchestration,
 )
@@ -32,8 +29,6 @@ from sentry.investigations.services.orchestration_events import (
     InvestigationOrchestrationEventConflict,
     OrchestrationEventReceipt,
     deliver_orchestration_event,
-    reconcile_orchestration_projection,
-    synchronize_orchestration_projection,
 )
 from sentry.models.organizationmember import OrganizationMember
 from sentry.notebooks.endpoints.serializers import NotebookBlockSerializer
@@ -51,7 +46,6 @@ from sentry.notebooks.services.action_kinds import ACTION_KINDS
 from sentry.notebooks.services.action_requests import STALE
 from sentry.notebooks.services.notebooks import (
     NotebookConflictError,
-    archive_notebook_row,
     update_block,
     update_notebook_row,
 )
@@ -68,28 +62,18 @@ class SeerRunMirrorMixin:
     def seer_run_mirror(self, seer_run_state_id: int) -> SeerRun:
         """A SeerRun mirror standing in for a run Seer already accepted."""
 
-        return cast(
-            "SeerRun",
-            self.create_seer_run(  # type: ignore[attr-defined]
-                organization=self.organization,  # type: ignore[attr-defined]
-                type=SeerRunType.INVESTIGATION,
-                seer_run_state_id=seer_run_state_id,
-                mirror_status=SeerRunMirrorStatus.LIVE,
-            ),
+        return self.create_seer_run(  # type: ignore[attr-defined]
+            organization=self.organization,  # type: ignore[attr-defined]
+            type=SeerRunType.INVESTIGATION,
+            seer_run_state_id=seer_run_state_id,
+            mirror_status=SeerRunMirrorStatus.LIVE,
         )
 
 
 @with_feature("organizations:investigations")
 class InvestigationOrchestrationEventTransportTest(SeerRunMirrorMixin, TestCase):
     def test_event_persists_timing_for_the_api(self) -> None:
-        investigation, run = create_agentic_manual_investigation(
-            organization=self.organization,
-            creator=ActorId(ActorType.USER, self.user.id),
-            title=None,
-            source={"type": "manual", "prompt": "Investigate latency"},
-            project_ids=[],
-            filters={},
-        )
+        investigation, run = self.create_legacy_investigation(self.organization, self.user)
         run.update(seer_run=self.seer_run_mirror(8128))
         timing = {
             "startedAt": "2025-01-01T00:00:00Z",
@@ -125,14 +109,7 @@ class InvestigationOrchestrationEventTransportTest(SeerRunMirrorMixin, TestCase)
         assert {key: projection[key] for key in timing} == timing
 
     def test_replays_the_stored_application_status(self) -> None:
-        investigation, run = create_agentic_manual_investigation(
-            organization=self.organization,
-            creator=ActorId(ActorType.USER, self.user.id),
-            title=None,
-            source={"type": "manual", "prompt": "Investigate latency"},
-            project_ids=[],
-            filters={},
-        )
+        investigation, run = self.create_legacy_investigation(self.organization, self.user)
         event_id = uuid4()
         projection = {
             **run.projection,
@@ -181,14 +158,7 @@ class InvestigationOrchestrationEventTransportTest(SeerRunMirrorMixin, TestCase)
         assert receipt.notebook_revision == 2
 
     def test_rejects_an_oversized_event_before_persisting(self) -> None:
-        investigation, _ = create_agentic_manual_investigation(
-            organization=self.organization,
-            creator=ActorId(ActorType.USER, self.user.id),
-            title=None,
-            source={"type": "manual", "prompt": "Investigate latency"},
-            project_ids=[],
-            filters={},
-        )
+        investigation, _ = self.create_legacy_investigation(self.organization, self.user)
 
         with pytest.raises(serializers.ValidationError):
             deliver_orchestration_event(
@@ -341,51 +311,6 @@ class InvestigationOrchestrationEventTest(InvestigationOrchestrationEventTestBas
         assert block.current_execution is not None
         assert block.current_execution.started_at == started_at
         assert block.current_execution.completed_at == completed_at
-
-    def test_archived_notebook_is_unchanged_by_projection_responses(self) -> None:
-        self.deliver(self.make_event(1, "report_block_started", self.report_block()))
-        self.deliver(
-            self.make_event(
-                2,
-                "report_failed",
-                {
-                    "reportRevision": 0,
-                    "error": {"code": "report_error", "message": "Report failed."},
-                },
-            )
-        )
-        block = NotebookBlock.objects.get(notebook=self.investigation, producer_key="summary")
-        self.investigation.refresh_from_db()
-        self.orchestration_run.refresh_from_db()
-        archived = archive_notebook_row(
-            notebook=self.investigation, expected_version=self.investigation.version
-        )
-        version = archived.version
-        notebook_revision = self.orchestration_run.notebook_revision
-        synchronize_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            projection=self.projection(workflow_version=2, report_revision=1),
-        )
-        reconcile_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            expected_last_event_sequence=2,
-            expected_workflow_version=2,
-            projection=self.projection(
-                workflow_version=3, report_revision=2, phase="cancelled", status="cancelled"
-            ),
-        )
-        block.refresh_from_db()
-        self.investigation.refresh_from_db()
-        self.orchestration_run.refresh_from_db()
-        assert block.deleted_at is None
-        assert block.producer_revision == 0
-        assert block.current_execution is not None
-        assert block.current_execution.status == NotebookBlockExecutionStatus.FAILED
-        assert self.investigation.version == version
-        assert self.orchestration_run.notebook_revision == notebook_revision
-        assert self.orchestration_run.workflow_version == 3
 
     def test_report_move_positions_match_the_final_seer_plan(self) -> None:
         for sequence, key in enumerate(["a", "b", "c", "d"], start=1):
@@ -834,7 +759,7 @@ class InvestigationOrchestrationEventTest(InvestigationOrchestrationEventTestBas
             == "Original report"
         )
 
-    def test_out_of_order_events_deduplicate_and_ignore_delayed_responses(self) -> None:
+    def test_out_of_order_events_deduplicate(self) -> None:
         second_id = uuid4()
         second = self.make_event(
             2,
@@ -876,32 +801,6 @@ class InvestigationOrchestrationEventTest(InvestigationOrchestrationEventTestBas
         )
         with pytest.raises(InvestigationOrchestrationEventConflict):
             self.deliver(changed)
-
-        synchronize_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            projection=self.projection(workflow_version=2, phase="planning"),
-        )
-        self.orchestration_run.refresh_from_db()
-        assert self.orchestration_run.workflow_version == 3
-        assert self.orchestration_run.phase == "investigating"
-
-    def test_synchronize_projection_applies_newer_state_without_consuming_events(self) -> None:
-        synchronize_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            projection=self.projection(
-                workflow_version=2,
-                generation=2,
-                phase="planning",
-            ),
-        )
-
-        self.orchestration_run.refresh_from_db()
-        assert self.orchestration_run.workflow_version == 2
-        assert self.orchestration_run.generation == 2
-        assert self.orchestration_run.phase == "planning"
-        assert self.orchestration_run.last_event_sequence == 0
 
     def outer_transaction(self) -> Atomic:
         return transaction.atomic(using=router.db_for_write(InvestigationOrchestrationRun))
@@ -1069,99 +968,6 @@ class InvestigationOrchestrationEventTest(InvestigationOrchestrationEventTestBas
         assert receipt.application_status == InvestigationOrchestrationEventStatus.APPLIED
         mock_delay.assert_not_called()
 
-    @patch("sentry.seer.entrypoints.operator.process_investigation_updates.delay")
-    def test_synchronize_projection_schedules_investigation_updates(self, mock_delay: Mock) -> None:
-        with self.outer_transaction():
-            synchronize_orchestration_projection(
-                orchestration_run_id=self.orchestration_run.id,
-                seer_run_id=self.seer_run_id,
-                projection=self.projection(workflow_version=2, phase="planning"),
-            )
-            mock_delay.assert_not_called()
-
-        mock_delay.assert_called_once_with(investigation_id=self.investigation.id)
-
-    @patch("sentry.seer.entrypoints.operator.process_investigation_updates.delay")
-    def test_synchronize_stale_projection_does_not_schedule_investigation_updates(
-        self, mock_delay: Mock
-    ) -> None:
-        self.orchestration_run.update(generation=2, workflow_version=3)
-
-        synchronize_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            projection=self.projection(workflow_version=2, generation=2),
-        )
-
-        self.orchestration_run.refresh_from_db()
-        assert self.orchestration_run.workflow_version == 3
-        mock_delay.assert_not_called()
-
-    def test_synchronize_projection_rejects_invalid_seer_run_ids(self) -> None:
-        for seer_run_id in (True, 0, I64_MAX + 1):
-            with pytest.raises(serializers.ValidationError):
-                synchronize_orchestration_projection(
-                    orchestration_run_id=self.orchestration_run.id,
-                    seer_run_id=seer_run_id,
-                    projection=self.projection(),
-                )
-
-        self.orchestration_run.refresh_from_db()
-        assert self.orchestration_run.seer_run is not None
-        assert self.orchestration_run.seer_run.seer_run_state_id == self.seer_run_id
-
-    def test_reconcile_projection_can_authoritatively_replace_state(self) -> None:
-        self.orchestration_run.update(
-            workflow_version=3,
-            generation=3,
-            phase="investigating",
-        )
-        block = self.create_notebook_block(
-            notebook=self.investigation,
-            kind="text",
-            producer_revision=1,
-            producer_key="stale-summary",
-        )
-        execution = self.create_notebook_block_execution(
-            block=block,
-            block_version=block.version,
-            status=NotebookBlockExecutionStatus.COMPLETED,
-        )
-        block.update(current_execution=execution, content_execution=execution)
-
-        reconcile_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            expected_last_event_sequence=0,
-            expected_workflow_version=3,
-            projection=self.projection(
-                workflow_version=2,
-                generation=2,
-                phase="planning",
-                report_revision=2,
-                clear_intent={
-                    "id": "clear-report-2",
-                    "revision": 2,
-                    "reason": "workflow_changed",
-                    "requestedAt": "2025-01-01T00:00:00+00:00",
-                    "completed": True,
-                },
-            ),
-        )
-
-        self.orchestration_run.refresh_from_db()
-        block.refresh_from_db()
-        assert self.orchestration_run.workflow_version == 2
-        assert self.orchestration_run.generation == 2
-        assert self.orchestration_run.phase == "planning"
-        assert self.orchestration_run.last_event_sequence == 0
-        assert self.orchestration_run.notebook_revision == 1
-        assert block.deleted_at is None
-        assert block.stale_at is None
-        assert self.orchestration_run.projection["_sentryControl"]["reportReplacedBlockIds"] == [
-            block.id
-        ]
-
     def test_manual_title_override_survives_generated_title_events(self) -> None:
         self.investigation.title = "My incident title"
         self.investigation.save(update_fields=["title", "date_updated"])
@@ -1227,31 +1033,12 @@ class InvestigationOrchestrationEventTest(InvestigationOrchestrationEventTestBas
         assert not self.orchestration_run.projection["_sentryControl"].get("manualTitleOverride")
 
     def test_archive_generation_fence_survives_restore_until_a_new_generation(self) -> None:
-        block = self.create_notebook_block(
-            notebook=self.investigation,
-            kind="text",
-            producer_revision=1,
-            producer_key="preserved-summary",
-        )
         archived = archive_investigation_with_orchestration(
             investigation=self.investigation,
             expected_version=self.investigation.version,
             actor=ActorId(ActorType.USER, self.user.id),
         )
         assert archived.status == NotebookStatus.ARCHIVED
-        delayed_projection = self.projection(
-            workflow_version=2,
-            generation=1,
-            report_revision=2,
-        )
-        synchronize_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            projection=delayed_projection,
-        )
-        block.refresh_from_db()
-        assert block.deleted_at is None
-        assert block.producer_revision == 1
         restored = update_investigation_with_orchestration(
             investigation=archived,
             expected_version=archived.version,
@@ -1259,14 +1046,6 @@ class InvestigationOrchestrationEventTest(InvestigationOrchestrationEventTestBas
             project_ids=None,
         )
         assert restored.status == NotebookStatus.ACTIVE
-        synchronize_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            projection=delayed_projection,
-        )
-        block.refresh_from_db()
-        assert block.deleted_at is None
-        assert block.producer_revision == 1
 
         fenced = self.deliver(
             self.make_event(1, "report_clear", {"reportRevision": 1}, generation=1)
@@ -1620,58 +1399,6 @@ class InvestigationOrchestrationEventTest(InvestigationOrchestrationEventTestBas
         assert block.generated_content == "Replacement conclusion"
         assert block.content_execution_id == block.current_execution_id
         assert block.content_execution_id != completed_execution_id
-
-    def test_reconcile_projection_rejects_an_intervening_event(self) -> None:
-        self.orchestration_run.update(
-            workflow_version=2,
-            projection=self.projection(workflow_version=2),
-        )
-        self.deliver(
-            self.make_event(
-                1,
-                "workflow_updated",
-                {"projection": self.projection(workflow_version=2, phase="planning")},
-            )
-        )
-
-        with pytest.raises(InvestigationOrchestrationEventConflict):
-            reconcile_orchestration_projection(
-                orchestration_run_id=self.orchestration_run.id,
-                seer_run_id=self.seer_run_id,
-                expected_last_event_sequence=0,
-                expected_workflow_version=2,
-                projection=self.projection(),
-            )
-
-        self.orchestration_run.refresh_from_db()
-        assert self.orchestration_run.workflow_version == 2
-        assert self.orchestration_run.projection["workflowVersion"] == 2
-        assert self.orchestration_run.phase == "planning"
-        assert self.orchestration_run.last_event_sequence == 1
-
-    def test_reconcile_projection_rejects_an_intervening_command(self) -> None:
-        accept_orchestration_command(
-            investigation=self.investigation,
-            request_id=uuid4(),
-            expected_workflow_version=1,
-            command_type="cancel",
-            payload={},
-            actor_id=self.user.id,
-        )
-
-        with pytest.raises(InvestigationOrchestrationEventConflict):
-            reconcile_orchestration_projection(
-                orchestration_run_id=self.orchestration_run.id,
-                seer_run_id=self.seer_run_id,
-                expected_last_event_sequence=0,
-                expected_workflow_version=1,
-                projection=self.projection(),
-            )
-
-        self.orchestration_run.refresh_from_db()
-        assert self.orchestration_run.workflow_version == 2
-        assert self.orchestration_run.projection["workflowVersion"] == 2
-        assert self.orchestration_run.last_event_sequence == 0
 
     def test_workflow_failure_fails_the_run_without_a_projection(self) -> None:
         error = {"code": "seer_unavailable", "message": "Seer stopped responding."}
@@ -3665,7 +3392,7 @@ class InvestigationCompletedInboxTest(InvestigationOrchestrationEventTestBase):
             "generation": 1,
         }
 
-    def test_replay_and_reconciliation_do_not_duplicate_pruned_events(self) -> None:
+    def test_replay_does_not_duplicate_pruned_events(self) -> None:
         event = self.make_event(
             1,
             "workflow_updated",
@@ -3680,36 +3407,12 @@ class InvestigationCompletedInboxTest(InvestigationOrchestrationEventTestBase):
 
         self.deliver(event)
         self.complete(sequence=2)
-        synchronize_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            projection=self.projection(workflow_version=4, phase="completed", status="completed"),
-        )
-        reconcile_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            projection=self.projection(workflow_version=5, phase="completed", status="completed"),
-            expected_last_event_sequence=2,
-            expected_workflow_version=4,
-        )
 
         assert not InboxItemEvent.objects.exists()
 
     def test_new_generation_records_another_completion(self) -> None:
         self.complete()
-        synchronize_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            projection=self.projection(workflow_version=3, generation=2),
-        )
-        synchronize_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            projection=self.projection(
-                workflow_version=4, generation=2, phase="completed", status="completed"
-            ),
-        )
-        self.complete(sequence=2)
+        self.complete(sequence=2, generation=2)
 
         assert InboxItem.objects.count() == 1
         assert InboxItemEvent.objects.filter(type="notebook.completed").count() == 2
@@ -3729,17 +3432,6 @@ class InvestigationCompletedInboxTest(InvestigationOrchestrationEventTestBase):
                     "reportRevision": 0,
                 },
             )
-        )
-
-        assert InboxItemEvent.objects.get().type == "notebook.completed"
-
-    def test_reconciliation_records_first_completion(self) -> None:
-        reconcile_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            projection=self.projection(workflow_version=2, phase="completed", status="completed"),
-            expected_last_event_sequence=0,
-            expected_workflow_version=1,
         )
 
         assert InboxItemEvent.objects.get().type == "notebook.completed"
@@ -3765,13 +3457,15 @@ class InvestigationCompletedInboxTest(InvestigationOrchestrationEventTestBase):
         assert not InboxItem.objects.exists()
 
     def test_non_successful_states_do_not_record_completion(self) -> None:
-        for version, status in enumerate(
-            ("processing", "awaiting_input", "failed", "cancelled"), 2
+        for sequence, status in enumerate(
+            ("processing", "awaiting_input", "failed", "cancelled"), 1
         ):
-            synchronize_orchestration_projection(
-                orchestration_run_id=self.orchestration_run.id,
-                seer_run_id=self.seer_run_id,
-                projection=self.projection(workflow_version=version, status=status),
+            self.deliver(
+                self.make_event(
+                    sequence,
+                    "workflow_updated",
+                    {"projection": self.projection(workflow_version=sequence + 1, status=status)},
+                )
             )
 
         assert not InboxItem.objects.exists()
@@ -3893,13 +3587,6 @@ class InvestigationIssueLinksScheduleTest(InvestigationOrchestrationEventTestBas
     def test_completion_schedules_links_once_per_generation(self, mock_delay: Mock) -> None:
         self.complete()
         self.complete(sequence=2)
-        reconcile_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            projection=self.completed(workflow_version=4),
-            expected_last_event_sequence=2,
-            expected_workflow_version=3,
-        )
 
         mock_delay.assert_called_once_with(
             investigation_id=self.investigation.id, linked_issues=self.LINKED_ISSUES
@@ -3907,11 +3594,6 @@ class InvestigationIssueLinksScheduleTest(InvestigationOrchestrationEventTestBas
 
     def test_new_generation_schedules_again(self, mock_delay: Mock) -> None:
         self.complete()
-        synchronize_orchestration_projection(
-            orchestration_run_id=self.orchestration_run.id,
-            seer_run_id=self.seer_run_id,
-            projection=self.projection(workflow_version=3, generation=2),
-        )
         self.complete(sequence=2, generation=2)
 
         assert mock_delay.call_count == 2
@@ -3957,14 +3639,7 @@ class InvestigationIssueLinksScheduleTest(InvestigationOrchestrationEventTestBas
 @with_feature("organizations:investigations")
 class InvestigationOrchestrationSeerRunAdoptionTest(SeerRunMirrorMixin, TestCase):
     def orchestration_run(self) -> InvestigationOrchestrationRun:
-        investigation, run = create_agentic_manual_investigation(
-            organization=self.organization,
-            creator=ActorId(ActorType.USER, self.user.id),
-            title=None,
-            source={"type": "manual", "prompt": "Investigate latency"},
-            project_ids=[],
-            filters={},
-        )
+        investigation, run = self.create_legacy_investigation(self.organization, self.user)
         return run
 
     def make_event(self, run: InvestigationOrchestrationRun, **overrides: Any) -> dict[str, Any]:

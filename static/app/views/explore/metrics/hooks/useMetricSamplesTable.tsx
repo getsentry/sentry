@@ -9,7 +9,9 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {resolveStoredTraceMetric} from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import {formatSort} from 'sentry/views/explore/contexts/pageParamsContext/sortBys';
+import {useExploreQuerySpeed} from 'sentry/views/explore/hooks/useExploreQuerySpeed';
 import type {RPCQueryExtras} from 'sentry/views/explore/hooks/useProgressiveQuery';
 import {
   SAMPLING_MODE,
@@ -17,6 +19,7 @@ import {
 } from 'sentry/views/explore/hooks/useProgressiveQuery';
 import {
   AlwaysPresentTraceMetricFields,
+  EXEMPLAR_METRIC_TYPE,
   NONE_UNIT,
 } from 'sentry/views/explore/metrics/constants';
 import {ingestionDelayedRelativePeriod} from 'sentry/views/explore/metrics/ingestionDelay';
@@ -29,6 +32,7 @@ import {
   TraceMetricKnownFieldKey,
   type TraceMetricEventsResponseItem,
 } from 'sentry/views/explore/metrics/types';
+import {findVirtualTraceMetric} from 'sentry/views/explore/metrics/virtualMetrics';
 import {
   useQueryParamsSearch,
   useQueryParamsSortBys,
@@ -74,13 +78,14 @@ export function getMetricSamplesFields(fields: string[]): string[] {
  * filter identically to what the table shows.
  */
 export function useMetricSamplesQueryString(
-  traceMetric: TraceMetric | undefined,
+  selectedMetric: TraceMetric | undefined,
   requiredQuery?: string
 ) {
   const userSearch = useQueryParamsSearch();
   const frozenSearch = useMetricsFrozenSearch();
 
   return useMemo(() => {
+    const traceMetric = selectedMetric && resolveStoredTraceMetric(selectedMetric);
     const userQuery = userSearch.formatString();
     const newSearch = requiredQuery
       ? new MutableSearch(
@@ -94,7 +99,11 @@ export function useMetricSamplesQueryString(
 
     if (traceMetric) {
       newSearch.addFilterValue(TraceMetricKnownFieldKey.METRIC_NAME, traceMetric.name);
-      newSearch.addFilterValue(TraceMetricKnownFieldKey.METRIC_TYPE, traceMetric.type);
+      newSearch.addFilterValue(
+        TraceMetricKnownFieldKey.METRIC_TYPE,
+        // A histogram row holds a whole data point, its exemplars are the samples
+        traceMetric.type === 'histogram' ? EXEMPLAR_METRIC_TYPE : traceMetric.type
+      );
       if (traceMetric.unit && traceMetric.unit !== '-') {
         if (traceMetric.unit !== NONE_UNIT) {
           newSearch.addFilterValue(
@@ -112,7 +121,7 @@ export function useMetricSamplesQueryString(
     }
 
     return newSearch.formatString();
-  }, [frozenSearch, requiredQuery, traceMetric, userSearch]);
+  }, [frozenSearch, requiredQuery, selectedMetric, userSearch]);
 }
 
 function useMetricsQueryOptions({
@@ -138,7 +147,16 @@ function useMetricsQueryOptions({
   const {selection, isReady: pageFiltersReady} = usePageFilters();
   const location = useLocation();
 
-  const fieldsToUse = useMemo(() => getMetricSamplesFields(fields), [fields]);
+  const attribute = traceMetric && findVirtualTraceMetric(traceMetric)?.attribute;
+  const fieldsToUse = useMemo(
+    () => getMetricSamplesFields(attribute ? [...fields, attribute] : fields),
+    [fields, attribute]
+  );
+  const sorts = sortBys.map(sort =>
+    attribute && sort.field === TraceMetricKnownFieldKey.METRIC_VALUE
+      ? {...sort, field: attribute}
+      : sort
+  );
   const queryString = useMetricSamplesQueryString(traceMetric, requiredQuery);
 
   const baseDatetime = useMemo(() => {
@@ -159,16 +177,13 @@ function useMetricsQueryOptions({
     ingestionDelaySeconds
   );
 
-  const pageFilters = {
-    ...selection,
-    datetime: baseDatetime,
-  };
+  const pageFilters = {...selection, datetime: baseDatetime};
   const dataset = DiscoverDatasets.TRACEMETRICS;
 
   const eventView = getEventView(
     queryString,
     fieldsToUse,
-    sortBys.slice(),
+    sorts,
     pageFilters,
     dataset,
     pageFilters.projects
@@ -180,7 +195,7 @@ function useMetricsQueryOptions({
 
   const eventViewPayload = eventView.getEventsAPIPayload(location);
 
-  const orderby = sortBys.map(formatSort);
+  const orderby = sorts.map(formatSort);
 
   const params = {
     query: {
@@ -216,13 +231,7 @@ function useMetricsQueryOptions({
     staleTime: 0,
   });
 
-  return {
-    queryOptions,
-    other: {
-      eventView,
-      pageFiltersReady,
-    },
-  };
+  return {queryOptions, other: {eventView, pageFiltersReady}};
 }
 
 export function useMetricSamplesTable({
@@ -235,6 +244,7 @@ export function useMetricSamplesTable({
   requiredQuery,
   staleTime,
 }: UseMetricSamplesTableOptions) {
+  const {isReady: querySpeedReady, samplingMode} = useExploreQuerySpeed();
   const canTriggerHighAccuracy = useCallback(
     (result: MetricSamplesTableResult['result']) => {
       const canGoToHigherAccuracyTier = result.meta?.dataScanned === 'partial';
@@ -247,7 +257,7 @@ export function useMetricSamplesTable({
   return useProgressiveQuery<typeof useMetricSamplesTableImpl>({
     queryHookImplementation: useMetricSamplesTableImpl, // oxlint-disable-line react/hooks -- useProgressiveQuery takes the query hook as a value and calls it per accuracy tier.
     queryHookArgs: {
-      enabled: !disabled,
+      enabled: !disabled && querySpeedReady,
       limit,
       traceMetric,
       fields,
@@ -256,9 +266,7 @@ export function useMetricSamplesTable({
       requiredQuery,
       staleTime,
     },
-    queryOptions: {
-      canTriggerHighAccuracy,
-    },
+    queryOptions: {canTriggerHighAccuracy, samplingMode},
   });
 }
 

@@ -5,6 +5,7 @@ import styled from '@emotion/styled';
 import color from 'color';
 
 import {Flex} from '@sentry/scraps/layout';
+import {resolveTheme} from '@sentry/scraps/theme';
 
 interface LegendCheckboxProps {
   checked: boolean;
@@ -22,7 +23,7 @@ export function LegendCheckbox({
   const theme = useTheme();
   const colorBlendsIn = blendsIntoBackground(
     legendColor,
-    theme.tokens.background.primary
+    resolveTheme(theme).tokens.background.primary
   );
   const needsBorder = !checked || colorBlendsIn;
 

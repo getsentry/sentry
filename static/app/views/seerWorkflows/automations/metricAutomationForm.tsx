@@ -1,4 +1,4 @@
-import {useEffect, useImperativeHandle, type ReactNode, type RefObject} from 'react';
+import {useEffect, useImperativeHandle} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {IconClose} from '@sentry/icons/close';
 import {IconFire} from '@sentry/icons/fire';
@@ -19,7 +19,7 @@ import {
 } from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t, tn} from 'sentry/locale';
@@ -30,26 +30,40 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {detectorListApiOptions} from 'sentry/views/detectors/hooks';
-import type {
-  SeerServiceAccountResponse,
-  SeerWorkflowConfigResponse,
-} from 'sentry/views/seerWorkflows/types';
 import {
+  allDetectorListsQueryKey,
+  detectorListApiOptions,
+} from 'sentry/views/detectors/hooks';
+import type {SeerWorkflowConfigResponse} from 'sentry/views/seerWorkflows/types';
+import {
+  AUTO_REFRESH_INTERVAL,
   getAutomationDetailPath,
   getAutomationsPath,
 } from 'sentry/views/seerWorkflows/utils';
 
 import {useCreateConfig, useUpdateConfig} from './hooks/configs';
+import {
+  FormSection,
+  type CreateAutomationFormProps,
+  type EditAutomationFormProps,
+} from './baseForm';
 import {ConnectMonitorsDrawer} from './connectMonitorsDrawer';
 import {MonitorTable} from './monitorTable';
 import {
+  DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
+  getMonitorScopeProjects,
   getServiceAccountProjectIds,
+  getServiceAccountProjectSelection,
   ServiceAccountPermissions,
   ServiceAccountProjects,
   ServiceAccountSummary,
-  type ServiceAccountProjectAccess,
 } from './serviceAccountAccess';
+import {
+  getSlackChannelChange,
+  getSlackChannelDraft,
+  slackChannelSchema,
+} from './slackChannel';
+import {SlackNotificationsField} from './slackNotificationsField';
 
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
@@ -62,54 +76,24 @@ const schema = z.object({
   scopes: z
     .array(z.string())
     .min(1, t('Give the service account at least one permission.')),
+  slackChannel: slackChannelSchema,
 });
 
-const DEFAULT_SERVICE_ACCOUNT_SCOPES = [
-  'event:read',
-  'member:read',
-  'org:read',
-  'project:read',
-  'team:read',
-];
-
-export type MetricAutomationFormHandle = {reset: () => void};
-
 type Props =
-  | {mode: 'create'}
-  | {
-      config: SeerWorkflowConfigResponse;
-      /**
-       * Lets a submit button outside the form target it
-       */
-      formId: string;
-      /**
-       * Exposes the form's reset so callers outside the form can discard changes
-       */
-      formRef: RefObject<MetricAutomationFormHandle | null>;
-      mode: 'edit';
-      /**
-       * Name edited outside the form, in the page header
-       */
-      name: string;
-      onSaved: () => void;
-      /**
-       * Prevents editing until the user starts configuring
-       */
-      readOnly: boolean;
-      /**
-       * Reports whether any field differs from its saved value
-       */
-      setFormHasChanges: (hasChanges: boolean) => void;
+  | CreateAutomationFormProps
+  | (EditAutomationFormProps & {
       /**
        * Disables save while monitors are loading
        */
       setMonitorsPending: (pending: boolean) => void;
-    };
+    });
 
 export function MetricAutomationForm(props: Props) {
   const organization = useOrganization();
   const navigate = useNavigate();
   const serviceAccount = props.mode === 'edit' ? props.config.serviceAccount : null;
+  const savedSlackDestination =
+    props.mode === 'edit' ? (props.config.slackChannel ?? null) : null;
   const grantableScopes = new Set<string>(organization.access);
   const readOnly = props.mode === 'edit' && props.readOnly;
   const createConfig = useCreateConfig();
@@ -118,14 +102,24 @@ export function MetricAutomationForm(props: Props) {
     configId: props.mode === 'edit' ? props.config.id : '',
   });
   const mutationError = props.mode === 'create' ? createConfig.error : updateConfig.error;
-  const saveConfig = async (value: z.infer<typeof schema>) => {
+  const saveConfig = async (
+    value: z.infer<typeof schema>
+  ): Promise<SeerWorkflowConfigResponse> => {
     const fields = {
+      slackChannel: form.getFieldMeta('slackChannel')?.isDirty
+        ? getSlackChannelChange(
+            value.slackChannel,
+            form.options.defaultValues?.slackChannel ?? null
+          )
+        : undefined,
       monitorIds: value.monitorIds.map(Number),
       serviceAccount: {
         scopes: value.scopes,
         projectIds: getServiceAccountProjectIds(
           value.serviceAccountProjects,
-          monitors.filter(monitor => value.monitorIds.includes(monitor.id))
+          getMonitorScopeProjects(
+            monitors.filter(monitor => value.monitorIds.includes(monitor.id))
+          )
         ).map(Number),
         allProjects: value.serviceAccountProjects.allProjects,
       },
@@ -154,12 +148,15 @@ export function MetricAutomationForm(props: Props) {
       name:
         props.mode === 'create'
           ? t('Breached Metric Investigation')
-          : (props.config.name ?? t('Breached metrics')),
+          : (props.config.name ?? t('Breached Metrics')),
       monitorIds: props.mode === 'create' ? [] : props.config.monitorIds.map(String),
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
       scopes:
         serviceAccount?.scopes ??
-        DEFAULT_SERVICE_ACCOUNT_SCOPES.filter(scope => grantableScopes.has(scope)),
+        DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES.filter(scope =>
+          grantableScopes.has(scope)
+        ),
+      slackChannel: getSlackChannelDraft(savedSlackDestination),
     },
     validators: {onDynamic: schema},
     onSubmit: async ({value, formApi}) => {
@@ -174,6 +171,7 @@ export function MetricAutomationForm(props: Props) {
               config.serviceAccount
             ),
             scopes: config.serviceAccount?.scopes ?? value.scopes,
+            slackChannel: getSlackChannelDraft(config.slackChannel),
           });
         }
       } catch (error) {
@@ -201,12 +199,13 @@ export function MetricAutomationForm(props: Props) {
   const monitorsQuery = useQuery({
     ...monitorsQueryOptions,
     enabled: monitorIds.length > 0,
+    refetchInterval: AUTO_REFRESH_INTERVAL,
     // Show monitors already fetched by the picker or an earlier lookup while
     // the by-ID fetch runs, so a newly connected monitor appears right away
     placeholderData: previous => {
       const known = new Map<string, Detector>();
       for (const [, data] of queryClient.getQueriesData<ApiResponse<Detector[]>>({
-        queryKey: [monitorsQueryOptions.queryKey[0]],
+        queryKey: allDetectorListsQueryKey(organization),
       })) {
         data?.json.forEach(monitor => known.set(monitor.id, monitor));
       }
@@ -342,16 +341,21 @@ export function MetricAutomationForm(props: Props) {
               {/* Not configurable yet, so these show the fixed behavior */}
               <DisplayField.Row
                 label={t('Start investigations')}
-                hintText={t('Automatically investigate connected monitor breaches.')}
+                hintText={t(
+                  '(mock) Automatically investigate connected monitor breaches.'
+                )}
               >
                 <Switch checked disabled aria-label={t('Start investigations')} />
               </DisplayField.Row>
-              <DisplayField.Row
-                label={t('Send notifications')}
-                hintText={t('Post findings to alert targets of the connected monitors')}
-              >
-                <Switch checked disabled aria-label={t('Send notifications')} />
-              </DisplayField.Row>
+              <SlackNotificationsField
+                form={form}
+                fields={{slackChannel: 'slackChannel'}}
+                readOnly={readOnly}
+                savedDestination={savedSlackDestination}
+                hintText={t(
+                  'Start a Slack thread for each run. Seer can post updates from linked investigations in that thread.'
+                )}
+              />
             </form.FieldGroup>
           </FormSection>
 
@@ -367,7 +371,7 @@ export function MetricAutomationForm(props: Props) {
                   <Disclosure.Title>
                     <ServiceAccountSummary
                       access={serviceAccountProjects}
-                      monitors={connectedMonitors}
+                      scopeProjects={getMonitorScopeProjects(connectedMonitors)}
                       scopes={scopes}
                     />
                   </Disclosure.Title>
@@ -396,7 +400,7 @@ export function MetricAutomationForm(props: Props) {
                           </field.Layout.Stack>
                         )}
                       </form.AppField>
-                      <Container borderTop="primary" paddingTop="2xl">
+                      <Container borderTopColor="primary" paddingTop="2xl">
                         <form.AppField name="scopes">
                           {field => (
                             <field.Layout.Stack label={t('Permissions')}>
@@ -448,19 +452,6 @@ export function MetricAutomationForm(props: Props) {
         </Stack>
       </form.AppForm>
     </Container>
-  );
-}
-
-function FormSection({title, children}: {children: ReactNode; title: string}) {
-  return (
-    <Stack gap="md">
-      <Container paddingLeft="md">
-        <Heading as="h2" size="lg">
-          {title}
-        </Heading>
-      </Container>
-      {children}
-    </Stack>
   );
 }
 
@@ -534,13 +525,4 @@ function ConnectedMonitors({
       />
     </Stack>
   );
-}
-
-function getServiceAccountProjectSelection(
-  serviceAccount: SeerServiceAccountResponse | null
-): ServiceAccountProjectAccess {
-  return {
-    allProjects: serviceAccount?.allProjects ?? false,
-    projectIds: serviceAccount?.projectIds.map(String) ?? [],
-  };
 }

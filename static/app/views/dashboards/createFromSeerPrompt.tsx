@@ -30,9 +30,7 @@ export function CreateFromSeerPrompt() {
 
     try {
       const url = getApiUrl('/organizations/$organizationIdOrSlug/dashboards/generate/', {
-        path: {
-          organizationIdOrSlug: organization.slug,
-        },
+        path: {organizationIdOrSlug: organization.slug},
       });
       const response = await fetchMutation<{run_id: string}>({
         url,
@@ -61,7 +59,7 @@ export function CreateFromSeerPrompt() {
           <Heading as="h3">{t('Describe your Dashboard')}</Heading>
           <Container paddingTop="lg">
             <Stack
-              border="primary"
+              borderColor="primary"
               radius="md"
               background="primary"
               padding="lg"

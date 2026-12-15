@@ -10,8 +10,8 @@ import {
   generateContinuousProfileFlamechartRouteWithQuery,
   generateProfileFlamechartRouteWithQuery,
 } from 'sentry/utils/profiling/routes';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 import type {DomainView} from 'sentry/views/insights/pages/useFilters';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
@@ -21,12 +21,8 @@ import {getTransactionSummaryBaseUrl} from './pathnames';
 export {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
 
 export enum DisplayModes {
-  DURATION_PERCENTILE = 'durationpercentile',
   DURATION = 'duration',
-  LATENCY = 'latency',
   TREND = 'trend',
-  VITALS = 'vitals',
-  USER_MISERY = 'usermisery',
 }
 
 export enum TransactionFilterOptions {
@@ -91,11 +87,7 @@ export function transactionSummaryRouteWithQuery({
   subPath?: string;
   view?: DomainView;
 }) {
-  const pathname = generateTransactionSummaryRoute({
-    organization,
-    subPath,
-    view,
-  });
+  const pathname = generateTransactionSummaryRoute({organization, subPath, view});
 
   let searchFilter: typeof query.query;
   if (typeof query.query === 'string') {
@@ -219,30 +211,21 @@ export function generateReplayLink(matches: UIMatch[]) {
 
     if (!tableRow.timestamp) {
       return {
-        pathname: makeReplaysPathname({
-          path: `/${replayId}/`,
-          organization,
-        }),
-        query: {
-          referrer,
-        },
+        pathname: makeReplaysPathname({path: `/${replayId}/`, organization}),
+        query: {referrer},
       };
     }
 
-    const transactionTimestamp = new Date(tableRow.timestamp).getTime();
+    const transactionTimestamp = new Date(
+      Array.isArray(tableRow.timestamp) ? String(tableRow.timestamp) : tableRow.timestamp
+    ).getTime();
     const transactionStartTimestamp = tableRow['transaction.duration']
       ? transactionTimestamp - (tableRow['transaction.duration'] as number)
       : undefined;
 
     return {
-      pathname: makeReplaysPathname({
-        path: `/${replayId}/`,
-        organization,
-      }),
-      query: {
-        event_t: transactionStartTimestamp,
-        referrer,
-      },
+      pathname: makeReplaysPathname({path: `/${replayId}/`, organization}),
+      query: {event_t: transactionStartTimestamp, referrer},
     };
   };
 }

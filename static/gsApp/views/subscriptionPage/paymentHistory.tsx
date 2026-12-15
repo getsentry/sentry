@@ -15,11 +15,10 @@ import {Container, Flex, useResponsivePropValue} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -29,7 +28,9 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
-import type {InvoiceBase} from 'getsentry/types';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
+import type {InvoiceBase, Plan, ReceiptType} from 'getsentry/types';
+import {displayBudgetName} from 'getsentry/utils/billing';
 import {formatCurrency} from 'getsentry/utils/formatCurrency';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 import {ContactBillingMembers} from 'getsentry/views/contactBillingMembers';
@@ -79,6 +80,21 @@ function ReceiptStatusTag({payment}: {payment: InvoiceBase}) {
   );
 }
 
+function getReceiptTypeLabel(receiptType: ReceiptType, plan: Plan | undefined) {
+  switch (receiptType) {
+    case 'payg':
+      return displayBudgetName(plan, {title: true});
+    case 'seer_token':
+      return t('Seer auto-reload');
+    case 'credit_grant':
+      return t('Credit from Sentry');
+    case 'subscription':
+      return t('Subscription');
+    default:
+      return null;
+  }
+}
+
 function UsageCsvDownloads({
   links,
   iconOnly,
@@ -123,10 +139,7 @@ function UsageCsvDownloads({
             </OverlayTrigger.Button>
           )
         }
-        search={{
-          placeholder: t('Filter projects'),
-          onChange: onProjectSearch,
-        }}
+        search={{placeholder: t('Filter projects'), onChange: onProjectSearch}}
         options={projects.map(project => ({
           value: project.slug,
           label: project.slug,
@@ -148,7 +161,7 @@ function UsageCsvDownloads({
 /**
  * Invoice/Payment list view.
  */
-function PaymentHistory() {
+export default function PaymentHistory() {
   const organization = useOrganization();
   const [cursor] = useQueryState('cursor');
   const hasBillingPerms = organization.access?.includes('org:billing');
@@ -188,6 +201,7 @@ function PaymentHistory() {
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'date', width: 'minmax(min-content, 1fr)'},
+  {key: 'type', width: 'minmax(max-content, 1fr)', visible: {sm: true}},
   {key: 'amount', width: 'minmax(max-content, 1fr)'},
   {
     key: 'status',
@@ -196,6 +210,8 @@ const COLUMNS: TableColumnConfig[] = [
   {key: 'receiptId', width: 'minmax(0, 1fr)', visible: {sm: true}},
   {key: 'download', width: {zero: 'max-content', xl: 'minmax(max-content, 2fr)'}},
 ];
+
+const COLUMNS_WITHOUT_TYPE = COLUMNS.filter(column => column.key !== 'type');
 
 function ReceiptTable({
   isError,
@@ -211,36 +227,49 @@ function ReceiptTable({
   payments: InvoiceBase[] | undefined;
 }) {
   const isSmallContainer = useResponsivePropValue({zero: true, xl: false});
+  // Only token-billed Seer has auto-reloads and credit grants to tell apart.
+  const showReceiptType = organization.features.includes('token-billed-seer-enabled');
+  const subscription = useSubscription();
 
   return (
-    <SimpleTable
+    <Table
       aria-label={t('Receipts')}
-      columns={COLUMNS}
+      columns={showReceiptType ? COLUMNS : COLUMNS_WITHOUT_TYPE}
       data-test-id="payment-list"
       scrollable
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Date')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell align="right">{t('Amount')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Receipt ID')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell />
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Date')}</Table.HeaderCell>
+          {showReceiptType && <Table.HeaderCell>{t('Type')}</Table.HeaderCell>}
+          <Table.HeaderCell align="right">{t('Amount')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Receipt ID')}</Table.HeaderCell>
+          <Table.HeaderCell />
+        </Table.HeaderRow>
       }
     >
       {isError ? (
-        <SimpleTable.Error onRetry={onRetry} />
+        <Table.Error onRetry={onRetry} />
       ) : isPending ? (
-        <SimpleTable.Loading />
+        <Table.Loading />
       ) : payments?.length ? (
         payments.map(payment => (
-          <SimpleTable.Row key={payment.id}>
-            <SimpleTable.RowCell>
+          <Table.Row key={payment.id}>
+            <Table.RowCell>
               <Link to={`/settings/${organization.slug}/billing/receipts/${payment.id}/`}>
                 {moment(payment.dateCreated).format('MMM D, YYYY')}
               </Link>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
+            </Table.RowCell>
+            {showReceiptType && (
+              <Table.RowCell>
+                {payment.receiptType && (
+                  <Text>
+                    {getReceiptTypeLabel(payment.receiptType, subscription?.planDetails)}
+                  </Text>
+                )}
+              </Table.RowCell>
+            )}
+            <Table.RowCell justify="end">
               <Container>
                 <Text align="right">{formatCurrency(payment.amountBilled ?? 0)}</Text>
                 {!!payment.amountRefunded && (
@@ -251,16 +280,16 @@ function ReceiptTable({
                   </Text>
                 )}
               </Container>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <ReceiptStatusTag payment={payment} />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Text monospace ellipsis>
                 {payment.id}
               </Text>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
+            </Table.RowCell>
+            <Table.RowCell justify="end">
               <Flex justify="end" gap="md" wrap="wrap">
                 {organization.features.includes('invoice-usage-downloads') &&
                   payment.usageCsvLinks && (
@@ -277,14 +306,12 @@ function ReceiptTable({
                   {isSmallContainer ? undefined : t('Download PDF')}
                 </LinkButton>
               </Flex>
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         ))
       ) : (
-        <SimpleTable.Empty>{t('No receipts found')}</SimpleTable.Empty>
+        <Table.Empty>{t('No receipts found')}</Table.Empty>
       )}
-    </SimpleTable>
+    </Table>
   );
 }
-
-export default PaymentHistory;

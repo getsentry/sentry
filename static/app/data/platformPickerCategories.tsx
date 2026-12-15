@@ -1,5 +1,6 @@
 import {t} from 'sentry/locale';
 import type {PlatformKey} from 'sentry/types/platform';
+import type {PlatformIntegration} from 'sentry/types/project';
 
 export const popularPlatformCategories = new Set<PlatformKey>([
   'javascript-nextjs',
@@ -92,6 +93,7 @@ const server = new Set<PlatformKey>([
   'node-nestjs',
   'node-pi-durable',
   'php',
+  'php-bref',
   'php-laravel',
   'php-symfony',
   'powershell',
@@ -162,6 +164,7 @@ const serverless = new Set<PlatformKey>([
   'node-azurefunctions',
   'node-gcpfunctions',
   'node-cloudflare-workers',
+  'php-bref',
   'python-awslambda',
   'python-gcpfunctions',
   'python-serverless',
@@ -186,13 +189,6 @@ export const createablePlatforms = new Set<PlatformKey>([
   ...serverless,
 ]);
 
-/**
- * Additional aliases used for filtering in the platform picker
- */
-export const filterAliases: Partial<Record<PlatformKey, string[]>> = {
-  native: ['cpp', 'c++'],
-};
-
 export const categoryList = [
   {id: 'popular', name: t('Popular'), platforms: popularPlatformCategories},
   {id: 'browser', name: t('Browser'), platforms: browser},
@@ -200,14 +196,10 @@ export const categoryList = [
   {id: 'mobile', name: t('Mobile'), platforms: mobile},
   {id: 'desktop', name: t('Desktop'), platforms: desktop},
   {id: 'serverless', name: t('Serverless'), platforms: serverless},
-  {
-    id: 'gaming',
-    name: t('Gaming'),
-    platforms: gaming,
-  },
-  {
-    id: 'all',
-    name: t('All'),
-    platforms: createablePlatforms,
-  },
+  {id: 'gaming', name: t('Gaming'), platforms: gaming},
+  {id: 'all', name: t('All'), platforms: createablePlatforms},
 ];
+
+export type Category = (typeof categoryList)[number]['id'];
+
+export type Platform = PlatformIntegration & {category: Category};

@@ -3,6 +3,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Container} from '@sentry/scraps/layout';
 import {Pagination, type CursorHandler} from '@sentry/scraps/pagination';
+import {Table} from '@sentry/scraps/table';
 
 import type {AssignableEntity} from 'sentry/components/assigneeSelectorDropdown';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
@@ -21,7 +22,6 @@ import {
   useStreamGroupColumns,
   type StreamGroupTableBorder,
 } from 'sentry/components/stream/groupColumns';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Group, PriorityLevel} from 'sentry/types/group';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -58,9 +58,7 @@ export type GroupListProps = {
    * Defaults to path '/organizations/$organizationIdOrSlug/issues/'
    */
   endpoint?:
-    | {
-        path: '/organizations/$organizationIdOrSlug/issues/';
-      }
+    | {path: '/organizations/$organizationIdOrSlug/issues/'}
     | {
         path: '/organizations/$organizationIdOrSlug/releases/$version/resolved/';
         version: string;
@@ -79,7 +77,6 @@ export type GroupListProps = {
   source?: string;
   staleTime?: number;
   useFilteredStats?: boolean;
-  useTintRow?: boolean;
   withChart?: boolean;
   withColumns?: GroupListColumn[];
   withHeader?: boolean;
@@ -120,7 +117,6 @@ export function GroupList({
   withPagination = true,
   canSelectGroups = true,
   useFilteredStats = true,
-  useTintRow = true,
   withHeader = true,
 }: GroupListProps) {
   const organization = useOrganization();
@@ -149,6 +145,7 @@ export function GroupList({
   const handleCursorChange = useCallback(
     (cursor: string | undefined, pageDiff: -1 | 1) => {
       const {pathname: path, query: queryParam} = location;
+      // oxlint-disable-next-line unicorn/prefer-math-trunc -- Missing and empty query parameters must reach the NaN fallback.
       const queryPageInt = parseInt(String(queryParam.page), 10);
       let nextPage: number | undefined = isNaN(queryPageInt)
         ? pageDiff
@@ -162,10 +159,7 @@ export function GroupList({
         nextPage = undefined;
       }
 
-      navigate({
-        pathname: path,
-        query: {...queryParam, cursor, page: nextPage},
-      });
+      navigate({pathname: path, query: {...queryParam, cursor, page: nextPage}});
     },
     [location, navigate]
   );
@@ -336,7 +330,7 @@ export function GroupList({
         <PanelBody>{emptyStateWarning}</PanelBody>
       </Panel>
     ) : (
-      <Container borderTop={border === 'top' ? 'primary' : undefined}>
+      <Container borderTopColor={border === 'top' ? 'primary' : undefined}>
         {emptyStateWarning}
       </Container>
     );
@@ -351,7 +345,7 @@ export function GroupList({
     <Fragment>
       <StreamGroupTable border={border} columns={columns}>
         {withHeader && <GroupListHeader columns={columns} square={border !== 'full'} />}
-        <SimpleTable.Body>
+        <Table.Body>
           {loading
             ? Array.from({length: numPlaceholderRows}, (_, i) => (
                 <LoadingStreamGroup
@@ -373,7 +367,6 @@ export function GroupList({
                     withColumns={withColumns}
                     memberList={members}
                     useFilteredStats={useFilteredStats}
-                    useTintRow={useTintRow}
                     statsPeriod={statsPeriod}
                     queryFilterDescription={queryFilterDescription}
                     source={source}
@@ -387,7 +380,7 @@ export function GroupList({
                   />
                 );
               })}
-        </SimpleTable.Body>
+        </Table.Body>
       </StreamGroupTable>
       {withPagination && (
         <Pagination {...getPaginationProps(pageLinks)} onCursor={handleCursorChange} />

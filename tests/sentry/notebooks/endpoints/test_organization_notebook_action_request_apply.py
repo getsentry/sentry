@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import timedelta
-from typing import Any, cast
+from typing import Any
+from uuid import uuid4
 
 from django.test import override_settings
 from django.urls import reverse
@@ -16,9 +17,9 @@ from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
 from sentry.incidents.utils.subscription_limits import METRIC_SUBSCRIPTION_FEATURE_FLAGS
 from sentry.investigations.models import (
     InvestigationOrchestrationCommand,
-    InvestigationOrchestrationCommandStatus,
     InvestigationOrchestrationPhase,
-    InvestigationOrchestrationRun,
+    WorkflowNodeRun,
+    WorkflowRun,
 )
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.environment import Environment
@@ -29,6 +30,7 @@ from sentry.notebooks.models import (
     NotebookActionRequestState,
     NotebookBlock,
     NotebookStatus,
+    NotebookWorkflowRun,
 )
 from sentry.notebooks.services.action_kinds import ACTION_KINDS
 from sentry.notebooks.services.action_kinds.base import (
@@ -55,7 +57,6 @@ from tests.sentry.investigations.services.test_orchestration import (
     BreachedMetricInvestigationTestCase,
 )
 from tests.sentry.investigations.test_contracts import RecordingKind, fake_action, fake_action_kind
-from tests.sentry.investigations.test_seer_contract import fixture
 
 pytestmark = [requires_snuba, requires_kafka]
 
@@ -128,7 +129,7 @@ class OrganizationNotebookActionRequestApplyTest(APITestCase):
             self.create_data_condition(
                 condition_group=group,
                 type=condition_type,
-                comparison=cast("str | int | Mapping[str, object]", comparison),
+                comparison=comparison,
                 condition_result=result,
             )
         detector = self.create_detector(
@@ -188,6 +189,128 @@ class OrganizationNotebookActionRequestApplyTest(APITestCase):
             condition.id: (condition.condition_result, condition.comparison)
             for condition in self.detector.workflow_condition_group.conditions.all()
         }
+
+    def test_applies_a_workflow_suggestion_using_its_own_source_monitor(self) -> None:
+        self.orchestration_run.delete()
+        self.notebook.update(source={"snapshot": {"monitor": {"id": str(self.detector.id)}}})
+        run = WorkflowRun.objects.create(
+            organization=self.organization,
+            uuid=uuid4(),
+            request_id=uuid4(),
+            user_id=self.user.id,
+            checkpoint={"status": "succeeded"},
+            definition={},
+        )
+        binding = NotebookWorkflowRun.objects.create(
+            organization=self.organization, notebook=self.notebook, run_id=run.uuid
+        )
+        action = self.suggest(workflow_run=binding)
+        response = self.apply(action)
+        assert response.status_code == 200, response.data
+        assert self.snuba_query().time_window == 900
+
+    def test_retry_follow_up_only_wakes_a_workflow_that_can_process_it(self) -> None:
+        self.notebook.update(source={"snapshot": {"monitor": {"id": str(self.detector.id)}}})
+        key = uuid4()
+        followups = {str(key): {"status": "failed", "command": {"type": "rerun"}}}
+        run = WorkflowRun.objects.create(
+            organization=self.organization,
+            user_id=self.user.id,
+            uuid=uuid4(),
+            request_id=uuid4(),
+            checkpoint={"status": "failed", "followups": followups},
+            definition={},
+        )
+        writer = WorkflowNodeRun.objects.create(
+            run=run,
+            uuid=uuid4(),
+            checkpoint={"node_id": "notebook/write"},
+        )
+        binding = NotebookWorkflowRun.objects.create(
+            organization=self.organization, notebook=self.notebook, run_id=run.uuid
+        )
+        action = self.suggest(workflow_run=binding, state="applied", followup_request_id=key)
+        kwargs = {
+            "organization_id_or_slug": self.organization.slug,
+            "notebook_id": self.notebook.id,
+        }
+        detail = reverse("sentry-api-0-organization-notebook-details", kwargs=kwargs)
+        retry = reverse(
+            "sentry-api-0-organization-notebook-action-request-retry-follow-up",
+            kwargs={**kwargs, "action_request_id": action.id},
+        )
+        for status in ("failed", "cancelled", "succeeded"):
+            run.update(checkpoint={"status": status, "followups": followups})
+            retryable = status == "succeeded"
+            response = self.client.get(detail)
+            assert response.status_code == 200, response.data
+            (request,) = response.data["actionRequests"]
+            assert request["followUp"]["retryable"] is retryable
+            response = self.client.post(
+                retry, data={"action": action.action_payload}, format="json"
+            )
+            writer.refresh_from_db()
+            run.refresh_from_db()
+            if retryable:
+                assert response.status_code == 200, response.data
+                assert writer.next_check_at is not None
+                assert run.checkpoint["followups"][str(key)]["status"] == "accepted"
+            else:
+                assert response.status_code == 409, response.data
+                assert response.data["code"] == "not_retryable"
+                assert writer.next_check_at is None
+                assert run.checkpoint["followups"][str(key)]["status"] == "failed"
+
+    def test_stopped_workflow_records_stale_settings_without_a_recheck(self) -> None:
+        run = WorkflowRun.objects.create(
+            organization=self.organization,
+            uuid=uuid4(),
+            request_id=uuid4(),
+            user_id=self.user.id,
+            checkpoint={"status": "failed"},
+            definition={},
+        )
+        binding = NotebookWorkflowRun.objects.create(
+            organization=self.organization, notebook=self.notebook, run_id=run.uuid
+        )
+        self.notebook.update(source={"snapshot": {"monitor": {"id": str(self.detector.id)}}})
+        action = self.suggest(
+            workflow_run=binding,
+            before={"timeWindowSeconds": 600},
+            changes={"timeWindowSeconds": 900},
+        )
+        assert self.apply(action).status_code == 409
+        action.refresh_from_db()
+        assert action.error is not None
+        assert action.error["current"] == {"timeWindowSeconds": 300}
+        assert action.followup_request_id is None
+
+    def test_expired_workflow_does_not_interrupt_other_notebook_actions(self) -> None:
+        expired = self.create_notebook(
+            organization=self.organization,
+            created_by=self.user,
+            source={"snapshot": {"monitor": {"id": str(self.detector.id)}}},
+        )
+        binding = NotebookWorkflowRun.objects.create(
+            organization=self.organization, notebook=expired, run_id=uuid4()
+        )
+        stale = self.suggest(workflow_run=binding)
+        stale.update(notebook=expired)
+        individual = self.client.post(self.apply_url(stale.id, expired.id), format="json")
+        assert individual.status_code == 409
+        assert "expired" in individual.data["detail"]
+        live = self.suggest()
+        complete_action_requests(
+            NotebookActionRequest.objects.filter(pk__in=[stale.pk, live.pk]).order_by(
+                "-notebook_id"
+            ),
+            applied_by=self.user.id,
+            details={},
+        )
+        live.refresh_from_db()
+        stale.refresh_from_db()
+        assert live.state == NotebookActionRequestState.APPLIED
+        assert stale.state == NotebookActionRequestState.SUGGESTED
 
     def test_applies_a_threshold_change(self) -> None:
         action_request = self.suggest(
@@ -779,9 +902,8 @@ class OrganizationNotebookActionRequestApplyTest(APITestCase):
         )
         conditions = self.conditions()
 
-        with self.feature("organizations:discover-saved-queries-deprecation"):
-            dry_run = self.apply(action_request, dryRun=True)
-            response = self.apply(action_request)
+        dry_run = self.apply(action_request, dryRun=True)
+        response = self.apply(action_request)
 
         assert dry_run.status_code == 400
         assert dry_run.data["code"] == "validation_failed"
@@ -931,27 +1053,19 @@ class SharedApplyPathTest(APITestCase):
             )
         )
 
-    def test_a_recheck_of_a_stale_request_supersedes_it_and_asks_seer(self) -> None:
+    def test_a_recheck_of_a_stale_request_supersedes_it_without_asking_seer(self) -> None:
         self.kind.raises = ActionStale({"window": 600})
 
         response = self.recheck()
 
         assert response.status_code == 200, response.data
         assert self.kind.calls == ["check"]
-        [command] = self.commands()
-        assert command.type == "recheck_action_requests"
-        assert (command.expected_workflow_version, command.resulting_workflow_version) == (4, 5)
+        assert self.commands() == []
         read = response.data["actionRequest"]
         assert read["state"] == "superseded"
         assert read["error"] == {"code": "stale", "current": {"window": 600}}
-        assert read["followUp"] == {
-            "status": "accepted",
-            "reason": None,
-            "rerun": None,
-            "retryable": False,
-        }
         self.action_request.refresh_from_db()
-        assert self.action_request.followup_request_id == command.request_id
+        assert self.action_request.followup_request_id is None
 
     def test_a_recheck_with_nothing_moved_is_not_stale(self) -> None:
         response = self.recheck()
@@ -988,7 +1102,7 @@ class SharedApplyPathTest(APITestCase):
         self.action_request.refresh_from_db()
         assert self.action_request.title == title
 
-    def test_a_queued_recheck_is_not_sent_again(self) -> None:
+    def test_a_superseded_request_cannot_be_rechecked_again(self) -> None:
         self.kind.raises = ActionStale({"window": 600})
         assert self.recheck().status_code == 200
 
@@ -996,84 +1110,7 @@ class SharedApplyPathTest(APITestCase):
 
         assert response.status_code == 409
         assert response.data["code"] == "not_suggested"
-        assert len(self.commands()) == 1
-
-    def test_a_recheck_seer_never_got_goes_out_again_as_the_same_command(self) -> None:
-        self.kind.raises = ActionStale({"window": 600})
-        assert self.recheck().status_code == 200
-        [failed] = self.commands()
-        failed.update(
-            status=InvestigationOrchestrationCommandStatus.FAILED,
-            error={"code": "seer_command_dispatch_failed", "retryable": True},
-        )
-        self.kind.calls.clear()
-
-        response = self.recheck()
-
-        assert response.status_code == 200, response.data
-        assert self.kind.calls == []
-        [command] = self.commands()
-        assert command.request_id == failed.request_id
-        assert command.status == InvestigationOrchestrationCommandStatus.ACCEPTED
-        assert command.expected_workflow_version == 4
-        self.orchestration_run.refresh_from_db()
-        assert self.orchestration_run.workflow_version == 5
-        read = response.data["actionRequest"]
-        assert read["error"] == {"code": "stale", "current": {"window": 600}}
-        assert read["followUp"] == {
-            "status": "accepted",
-            "reason": None,
-            "rerun": None,
-            "retryable": False,
-        }
-
-    def test_a_recheck_behind_an_undelivered_command_waits_for_it(self) -> None:
-        self.kind.raises = ActionStale({"window": 600})
-        assert self.recheck().status_code == 200
-        [failed] = self.commands()
-        failed.update(
-            status=InvestigationOrchestrationCommandStatus.FAILED,
-            error={"code": "earlier_command_failed"},
-        )
-
-        response = self.recheck()
-
-        assert response.status_code == 409
-        assert response.data["code"] == "not_retryable"
-        assert self.commands() == [failed]
-
-    def test_a_recheck_seer_turned_down_goes_out_as_a_new_command(self) -> None:
-        self.kind.raises = ActionStale({"window": 600})
-        assert self.recheck().status_code == 200
-        [failed] = self.commands()
-        failed.update(
-            status=InvestigationOrchestrationCommandStatus.FAILED,
-            error={
-                "code": "seer_command_dispatch_failed",
-                "reason": "workflow_version_conflict",
-                "retryable": False,
-            },
-        )
-        # The conflict reconcile moves Sentry back to Seer's version.
-        self.orchestration_run.update(workflow_version=4)
-        self.kind.calls.clear()
-
-        response = self.recheck()
-
-        assert response.status_code == 200, response.data
-        assert self.kind.calls == []
-        [command] = [command for command in self.commands() if command.id != failed.id]
-        assert command.type == "recheck_action_requests"
-        assert command.request_id != failed.request_id
-        assert command.expected_workflow_version == 4
-        read = response.data["actionRequest"]
-        assert read["error"] == {"code": "stale", "current": {"window": 600}}
-        assert read["followUp"] == {
-            "status": "accepted",
-            "reason": None,
-            "rerun": None,
-            "retryable": False,
-        }
+        assert self.commands() == []
 
     def test_a_recheck_of_an_action_seer_changed_since_the_user_saw_it_conflicts(self) -> None:
         self.kind.raises = ActionStale({"window": 600})
@@ -1128,40 +1165,13 @@ class SharedApplyPathTest(APITestCase):
         assert self.action_request.applied_by_id == self.user.id
         assert self.action_request.applied_details == {"target": "a"}
 
-    def test_applying_tells_seer_the_outcome(self) -> None:
+    def test_applying_to_an_old_engine_notebook_sends_seer_nothing(self) -> None:
         response = self.post()
 
         assert response.status_code == 200, response.data
-        [command] = self.commands()
-        assert {"type": command.type, **command.payload} == {
-            **fixture("command_record_action_outcome"),
-            "action": fake_action(),
-            "appliedBy": self.user.id,
-        }
-        assert command.actor_id == self.user.id
-        assert (command.expected_workflow_version, command.resulting_workflow_version) == (4, 4)
-        self.orchestration_run.refresh_from_db()
-        assert self.orchestration_run.workflow_version == 4
-
-    def test_the_outcome_goes_to_seer_as_the_user_who_applied_it(self) -> None:
-        applier = self.create_user()
-        self.create_member(user=applier, organization=self.organization, role="owner")
-        self.login_as(applier)
-
-        assert self.post().status_code == 200
-
-        [command] = self.commands()
-        assert command.actor_id == applier.id
-        assert command.payload["appliedBy"] == applier.id
-
-    def test_only_a_successful_apply_tells_seer(self) -> None:
-        assert self.post(dryRun=True).status_code == 200
-        self.kind.raises = ActionInvalid(["Pick a supported window."])
-        assert self.post().status_code == 400
-        self.kind.raises = ActionStale({"window": 600})
-        assert self.post().status_code == 409
-
-        assert [command.type for command in self.commands()] == ["recheck_action_requests"]
+        assert self.commands() == []
+        self.action_request.refresh_from_db()
+        assert self.action_request.followup_request_id is None
 
     def test_a_failed_remote_check_stops_before_the_kind_applies(self) -> None:
         self.kind.remote_raises = ActionInvalid(["Not connected."])
@@ -1203,38 +1213,6 @@ class SharedApplyPathTest(APITestCase):
         self.action_request.refresh_from_db()
         assert self.action_request.state == NotebookActionRequestState.SUPERSEDED
         assert self.action_request.error == {"code": "stale", "current": {"window": 600}}
-
-    def test_a_stale_action_asks_seer_to_check_again(self) -> None:
-        self.kind.raises = ActionStale({"window": 600})
-
-        assert self.post().status_code == 409
-
-        [command] = self.commands()
-        assert command.type == "recheck_action_requests"
-        assert {"type": command.type, **command.payload}.keys() == fixture(
-            "command_recheck_action_requests"
-        ).keys()
-        assert command.payload["reportRevision"] == 2
-        assert command.actor_id == self.user.id
-        assert (command.expected_workflow_version, command.resulting_workflow_version) == (4, 5)
-        self.action_request.refresh_from_db()
-        assert self.action_request.followup_request_id == command.request_id
-        details = self.client.get(
-            reverse(
-                "sentry-api-0-organization-notebook-details",
-                kwargs={
-                    "organization_id_or_slug": self.organization.slug,
-                    "notebook_id": self.notebook.id,
-                },
-            )
-        )
-        [read] = details.data["actionRequests"]
-        assert read["followUp"] == {
-            "status": "accepted",
-            "reason": None,
-            "rerun": None,
-            "retryable": False,
-        }
 
     def test_a_stale_action_seer_cant_recheck_stops_being_listed(self) -> None:
         for phase, report in (
@@ -1293,42 +1271,6 @@ class SharedApplyPathTest(APITestCase):
 
 @with_feature(FEATURE)
 class BreachedMetricRecheckTest(BreachedMetricInvestigationTestCase):
-    def test_the_recheck_sends_the_source_the_run_started_with(self) -> None:
-        self.login_as(self.user)
-        kind = fake_action_kind()
-        kind.start()
-        self.addCleanup(kind.stop)
-        recording = ACTION_KINDS["test_kind"]
-        assert isinstance(recording, RecordingKind)
-        recording.raises = ActionStale({"window": 600})
-        InvestigationOrchestrationRun.objects.filter(investigation=self.investigation).update(
-            phase=InvestigationOrchestrationPhase.COMPLETED,
-            projection={"report": {"revision": 1, "status": "completed"}},
-        )
-        action_request = self.create_notebook_action_request(
-            notebook=self.investigation,
-            producer_revision=1,
-            key="widen-time-window",
-            action_kind="test_kind",
-            action_payload=fake_action(),
-        )
-
-        response = self.client.post(
-            reverse(
-                "sentry-api-0-organization-notebook-action-request-apply",
-                kwargs={
-                    "organization_id_or_slug": self.organization.slug,
-                    "notebook_id": self.investigation.id,
-                    "action_request_id": action_request.id,
-                },
-            ),
-            format="json",
-        )
-
-        assert response.status_code == 409
-        command = InvestigationOrchestrationCommand.objects.get(type="recheck_action_requests")
-        assert command.payload["source"] == self.started_source(self.investigation)
-
     def test_a_stale_request_seer_cannot_be_asked_about_is_not_listed(self) -> None:
         self.login_as(self.user)
         kind = fake_action_kind()

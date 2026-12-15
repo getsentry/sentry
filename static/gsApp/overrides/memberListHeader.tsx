@@ -2,29 +2,25 @@ import {IconBusiness} from '@sentry/icons/business';
 import {IconClose} from '@sentry/icons/close';
 
 import {Button} from '@sentry/scraps/button';
+import {Table} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Member, Organization} from 'sentry/types/organization';
 import {isMemberDisabledFromLimit} from 'sentry/utils/isMemberDisabledFromLimit';
 
-import UpsellProvider from 'getsentry/components/upsellProvider';
-import {withSubscription} from 'getsentry/components/withSubscription';
+import {UpsellProvider} from 'getsentry/components/upsellProvider';
 import {useBillingConfig} from 'getsentry/hooks/useBillingConfig';
-import type {Subscription} from 'getsentry/types';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {displayPlanName, getBestPlanForUnlimitedMembers} from 'getsentry/utils/billing';
 
-type Props = {
-  members: Member[];
-  organization: Organization;
-  subscription: Subscription;
-};
+type Props = {members: Member[]; organization: Organization};
 
-function MemberListHeader({members, organization, subscription}: Props) {
+export function MemberListHeader({members, organization}: Props) {
+  const subscription = useSubscription({organization});
   const hasDisabledMembers = members.some(isMemberDisabledFromLimit);
   const {data: billingConfig} = useBillingConfig({organization});
 
-  if (!hasDisabledMembers || !billingConfig) {
+  if (!subscription || !hasDisabledMembers || !billingConfig) {
     return null;
   }
 
@@ -35,8 +31,8 @@ function MemberListHeader({members, organization, subscription}: Props) {
   }
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell column="1 / -1" gap="md" wrap="wrap">
+    <Table.Row>
+      <Table.RowCell column="1 / -1" gap="md" wrap="wrap">
         <IconClose variant="danger" />
         {tct('Multiple members requires [planName] Plan or above', {
           planName: displayPlanName(bestPlan),
@@ -54,8 +50,7 @@ function MemberListHeader({members, organization, subscription}: Props) {
             </Button>
           )}
         </UpsellProvider>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
-export default withSubscription(MemberListHeader, {noLoader: true});

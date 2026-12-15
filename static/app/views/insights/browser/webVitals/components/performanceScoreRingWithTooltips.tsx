@@ -21,10 +21,7 @@ import {SpanFields} from 'sentry/views/insights/types';
 import {PerformanceScoreRing} from './performanceScoreRing';
 import {getFormattedDuration} from './webVitalMeters';
 
-type Coordinates = {
-  x: number;
-  y: number;
-};
+type Coordinates = {x: number; y: number};
 
 type ProjectData = {
   'p75(browser.web_vital.cls.value)': number;
@@ -81,13 +78,7 @@ function WebVitalLabel({
 
   return (
     <Link
-      to={{
-        pathname: moduleURL,
-        query: {
-          ...location.query,
-          webVital,
-        },
-      }}
+      to={{pathname: moduleURL, query: {...location.query, webVital}}}
       onMouseEnter={() => onHover(webVital)}
       onMouseLeave={() => onUnHover()}
       disabled={!inPerformanceWidget}
@@ -208,8 +199,7 @@ export function PerformanceScoreRingWithTooltips({
         <Fragment>
           {Object.keys(weights).map((key, index) => {
             const webVital = key as WebVitals;
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            if (weights[key] > 0 && coordinates[webVital] !== undefined) {
+            if (weights[webVital] > 0 && coordinates[webVital] !== undefined) {
               return (
                 <WebVitalLabel
                   {...commonWebVitalLabelProps}
@@ -258,8 +248,8 @@ export function PerformanceScoreRingWithTooltips({
           text={text}
           size={size}
           barWidth={16}
-          textCss={() => css`
-            font-size: 32px;
+          textCss={p => css`
+            font-size: ${p.theme.font.size['3xl']};
             font-weight: ${theme.font.weight.sans.medium};
             color: ${theme.tokens.content.primary};
           `}
@@ -284,14 +274,11 @@ function calculateLabelCoordinates(
   radiusPadding: number
 ) {
   const radius = size / 2 + barWidth + radiusPadding;
-  const center = {
-    x: x + size / 2,
-    y: y + size / 2 + labelHeightPadding / 2,
-  };
+  const center = {x: x + size / 2, y: y + size / 2 + labelHeightPadding / 2};
   const sumMaxValues = Object.values(weights).reduce((acc, val) => acc + val, 0);
   const BASE_ANGLE = -90;
   const weightToAngle = (weight: number) => (weight / sumMaxValues) * 360;
-  const angles = Object.values(weights).map(weightToAngle);
+  const angles = ORDER.map(webVital => weightToAngle(weights[webVital]));
   const coordinates = angles.map((angle, index) => {
     const previousAngles = angles.slice(0, index).reduce((acc, value) => acc + value, 0);
     const segmentX =
@@ -304,12 +291,8 @@ function calculateLabelCoordinates(
   });
 
   const results: Partial<Record<WebVitals, {x: number; y: number}>> = {};
-  Object.keys(weights).forEach((key, index) => {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    results[key] = {
-      x: coordinates[index]!.x,
-      y: coordinates[index]!.y,
-    };
+  ORDER.forEach((webVital, index) => {
+    results[webVital] = {x: coordinates[index]!.x, y: coordinates[index]!.y};
   });
   return results;
 }

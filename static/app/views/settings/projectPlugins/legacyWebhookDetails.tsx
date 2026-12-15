@@ -36,10 +36,7 @@ export default function LegacyWebhookDetails() {
   const webhookQueryOptions = apiOptions.as<LegacyWebhookResponse>()(
     '/projects/$organizationIdOrSlug/$projectIdOrSlug/legacy-webhooks/',
     {
-      path: {
-        organizationIdOrSlug: organization.slug,
-        projectIdOrSlug: project.slug,
-      },
+      path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
       staleTime: 0,
     }
   );
@@ -109,13 +106,7 @@ export default function LegacyWebhookDetails() {
           path: {organizationIdOrSlug: organization.slug},
         }),
         data: {
-          actions: [
-            {
-              type: 'webhook',
-              data: {},
-              config: {target_identifier: 'webhooks'},
-            },
-          ],
+          actions: [{type: 'webhook', data: {}, config: {target_identifier: 'webhooks'}}],
           projectSlug: project.slug,
         },
       });
@@ -204,7 +195,7 @@ export default function LegacyWebhookDetails() {
             <Text variant="muted" size="sm">
               {t('Enter callback URLs to POST new events to (one per line).')}
             </Text>
-            <Flex gap="md" justify="end" borderTop="primary" paddingTop="lg">
+            <Flex gap="md" justify="end" borderTopColor="primary" paddingTop="lg">
               <Button
                 size="sm"
                 variant="primary"

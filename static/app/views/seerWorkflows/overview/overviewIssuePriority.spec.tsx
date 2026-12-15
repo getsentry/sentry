@@ -76,9 +76,7 @@ describe('OverviewIssuePriority', () => {
       {organization}
     );
 
-    const priorityDropdown = screen.getByRole('button', {
-      name: 'Modify issue priority',
-    });
+    const priorityDropdown = screen.getByRole('button', {name: 'Modify issue priority'});
     expect(within(priorityDropdown).getByText('Med')).toBeInTheDocument();
 
     await userEvent.click(priorityDropdown);
@@ -117,6 +115,7 @@ describe('OverviewIssuePriority', () => {
         activity: [
           ActivityFeedFixture({
             type: GroupActivityType.SET_PRIORITY,
+            data: {priority: PriorityLevel.HIGH, reason: 'ongoing'},
             user: UserFixture({name: 'Priority Editor'}),
           }),
         ],

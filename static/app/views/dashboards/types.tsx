@@ -1,5 +1,6 @@
 import type {Layout} from 'react-grid-layout';
 
+import type {QuerySpeed} from 'sentry/components/querySpeedMenu';
 import {t} from 'sentry/locale';
 import type {Tag} from 'sentry/types/group';
 import type {User} from 'sentry/types/user';
@@ -71,7 +72,9 @@ export enum WidgetType {
   PREPROD_APP_SIZE = 'preprod-app-size',
 }
 
-export const WIDGET_TYPE_TO_SAVED_QUERY_DATASET = {
+export const WIDGET_TYPE_TO_SAVED_QUERY_DATASET: Partial<
+  Record<WidgetType, SavedQueryDatasets>
+> = {
   [WidgetType.ERRORS]: SavedQueryDatasets.ERRORS,
   [WidgetType.TRANSACTIONS]: SavedQueryDatasets.TRANSACTIONS,
 };
@@ -124,14 +127,8 @@ export type WidgetQuery = {
 };
 
 type WidgetChangedReason = {
-  equations: Array<{
-    equation: string;
-    reason: string | string[];
-  }> | null;
-  orderby: Array<{
-    orderby: string;
-    reason: string | string[];
-  }> | null;
+  equations: Array<{equation: string; reason: string | string[]}> | null;
+  orderby: Array<{orderby: string; reason: string | string[]}> | null;
   selected_columns: string[];
 };
 
@@ -159,14 +156,9 @@ export type Widget = {
 };
 
 // We store an explicit set of keys in the backend now
-export type WidgetLayout = Pick<Layout, 'h' | 'w' | 'x' | 'y'> & {
-  minH: number;
-};
+export type WidgetLayout = Pick<Layout, 'h' | 'w' | 'x' | 'y'> & {minH: number};
 
-type WidgetPreview = {
-  displayType: DisplayType;
-  layout: WidgetLayout | null;
-};
+type WidgetPreview = {displayType: DisplayType; layout: WidgetLayout | null};
 
 export type DashboardPermissions = {
   isEditableByEveryone: boolean;
@@ -216,7 +208,7 @@ export type GlobalFilter = {
 /**
  * Saved on the dashboard. `normal` is the default when the field is unset.
  */
-export type DashboardQueryPriority = 'normal' | 'faster';
+export type DashboardQueryPriority = QuerySpeed;
 
 /**
  * Saved dashboard with widgets

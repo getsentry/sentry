@@ -11,16 +11,13 @@ import {LinkButton} from '@sentry/scraps/button';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {TabList, Tabs} from '@sentry/scraps/tabs';
+import {LinkTabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 
 import {Feature} from 'sentry/components/acl/feature';
 import {CopyAsDropdown} from 'sentry/components/copyAsDropdown';
 import {Count} from 'sentry/components/count';
 import {useExplorerAutofix} from 'sentry/components/events/autofix/useExplorerAutofix';
-import {AutofixReferrerInfoTip} from 'sentry/components/events/autofix/v3/autofixReferrerInfoTip';
-import {SeerPanelActions} from 'sentry/components/events/autofix/v3/seerPanelActions';
-import {useAutofixUnread} from 'sentry/components/events/autofix/v3/useAutofixUnread';
 import {TourElement} from 'sentry/components/tours/components';
 import {UnreadIndicator} from 'sentry/components/unreadIndicator';
 import {t} from 'sentry/locale';
@@ -29,17 +26,19 @@ import type {Group} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
-import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {useReplayCountForIssues} from 'sentry/utils/replayCount/useReplayCountForIssues';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
-import {parseAsRawList} from 'sentry/views/explore/queryParams/parsers';
 import {useAutofixPanel} from 'sentry/views/issueDetails/autofix/context';
 import {hasAutofixPage} from 'sentry/views/issueDetails/autofix/utils';
 import {useIssueDetails} from 'sentry/views/issueDetails/context';
-import {useGroupEventAttachments} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
+import {
+  MAX_ATTACHMENT_TAB_COUNT,
+  useGroupEventAttachments,
+} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
 import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
 import {
   issueAndEventToMarkdown,
@@ -52,6 +51,9 @@ import {
 import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 import {useIsSampleEvent} from 'sentry/views/issueDetails/utils';
+import {AutofixReferrerInfoTip} from 'sentry/views/seer/autofix/autofixReferrerInfoTip';
+import {SeerPanelActions} from 'sentry/views/seer/autofix/seerPanelActions';
+import {useAutofixUnread} from 'sentry/views/seer/autofix/useAutofixUnread';
 
 import {IssueDetailsEventNavigation} from './issueDetailsEventNavigation';
 
@@ -98,10 +100,7 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
   // oxlint-disable-next-line react/refs
   const [isSmallNav, setSmallNav] = useState(checkNavIsSmall);
 
-  useResizeObserver({
-    ref: navigationRef,
-    onResize: () => setSmallNav(checkNavIsSmall),
-  });
+  useResizeObserver({ref: navigationRef, onResize: () => setSmallNav(checkNavIsSmall)});
 
   // `autofix-page` rolls out with Seer, so the orgs that hide AI keep the
   // dropdown rather than getting the tab list ahead of everyone else.
@@ -125,9 +124,7 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
     hasDatasetSelector(organization) ? SavedQueryDatasets.ERRORS : undefined
   );
 
-  const {getReplayCountForIssue} = useReplayCountForIssues({
-    statsPeriod: '90d',
-  });
+  const {getReplayCountForIssue} = useReplayCountForIssues({statsPeriod: '90d'});
   const replaysCount = getReplayCountForIssue(group.id, group.issueCategory) ?? 0;
 
   const attachments = useGroupEventAttachments({
@@ -135,11 +132,6 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
     activeAttachmentsTab: 'all',
     options: {placeholderData: keepPreviousData},
   });
-
-  const attachmentPagination = parseLinkHeader(attachments.pageLinks);
-  // Since we reuse whatever page the user was on, we can look at pagination to determine if there are more attachments
-  const hasManyAttachments =
-    attachmentPagination.next?.results || attachmentPagination.previous?.results;
 
   const hasUnreadAutofix = useAutofixUnread(group, {
     enabled: showAutofixTab,
@@ -149,6 +141,8 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
   const TabName: Partial<Record<Tab, string>> = {
     [Tab.DETAILS]: issueTypeConfig.customCopy.eventUnits,
     [Tab.EVENTS]: issueTypeConfig.customCopy.eventUnits,
+    [Tab.CHECK_INS]: t('Check-Ins'),
+    [Tab.UPTIME_CHECKS]: t('Uptime Checks'),
     [Tab.REPLAYS]: t('Replays'),
     [Tab.ATTACHMENTS]: t('Attachments'),
     [Tab.USER_FEEDBACK]: t('Feedback'),
@@ -179,7 +173,10 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
     {
       key: Tab.ATTACHMENTS,
       name: TabName[Tab.ATTACHMENTS]!,
-      count: hasManyAttachments ? '50+' : attachments.attachments.length,
+      count:
+        attachments.totalHits > MAX_ATTACHMENT_TAB_COUNT
+          ? `${MAX_ATTACHMENT_TAB_COUNT}+`
+          : attachments.totalHits,
       hidden: !issueTypeConfig.pages.attachments.enabled,
     },
     {
@@ -257,35 +254,40 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
       {showContentTabs ? (
         <Container maxWidth="100%">
           {props => (
-            <Tabs
-              {...props}
+            <LinkTabs
+              aria-label={t('Event details')}
               size="sm"
               value={selectedContentTab}
-              onChange={key => trackContentSelected(key as Tab)}
+              onChange={trackContentSelected}
+              {...props}
             >
-              <TabList variant="floating">
-                {contentTabs.map(tab => (
-                  <TabList.Item
-                    key={tab.key}
-                    hidden={tab.hidden}
-                    to={contentLocation(tab.key)}
-                    textValue={tab.name}
-                  >
-                    <Flex as="span" align="center" gap="xs">
-                      {tab.name}
-                      {tab.hasUnread ? <TabUnreadIndicator /> : null}
-                      {tab.count === null ? null : (
-                        <Badge variant="muted">
-                          <Text tabular variant="inherit">
-                            {tab.count}
-                          </Text>
-                        </Badge>
-                      )}
-                    </Flex>
-                  </TabList.Item>
-                ))}
-              </TabList>
-            </Tabs>
+              {({TabList}) => (
+                <TabList variant="floating">
+                  {contentTabs.map(tab => (
+                    <TabList.Item
+                      key={tab.key}
+                      hidden={tab.hidden}
+                      to={contentLocation(tab.key)}
+                      textValue={tab.name}
+                    >
+                      <Flex as="span" align="center" gap="xs">
+                        {tab.hasUnread === undefined ? null : (
+                          <TabUnreadIndicator isRead={!tab.hasUnread} />
+                        )}
+                        {tab.name}
+                        {tab.count === null ? null : (
+                          <Badge variant="muted">
+                            <Text tabular variant="inherit">
+                              {tab.count}
+                            </Text>
+                          </Badge>
+                        )}
+                      </Flex>
+                    </TabList.Item>
+                  ))}
+                </TabList>
+              )}
+            </LinkTabs>
           )}
         </Container>
       ) : (
@@ -487,7 +489,10 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
   );
 }
 
-const TabUnreadIndicator = styled(UnreadIndicator)`
+const TabUnreadIndicator = styled(UnreadIndicator, {
+  shouldForwardProp: prop => prop !== 'isRead',
+})<{isRead: boolean}>`
   width: 6px;
   height: 6px;
+  visibility: ${p => (p.isRead ? 'hidden' : 'visible')};
 `;

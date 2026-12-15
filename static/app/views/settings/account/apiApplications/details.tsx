@@ -1,7 +1,6 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import {useQuery, useMutation, useQueryClient} from '@tanstack/react-query';
-import trimEnd from 'lodash/trimEnd';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -54,7 +53,7 @@ const schema = z.object({
   allowedOrigins: z.string(),
 });
 
-function ApiApplicationsDetails() {
+export default function ApiApplicationsDetails() {
   const {openModal} = useModal();
 
   const api = useApi();
@@ -62,7 +61,7 @@ function ApiApplicationsDetails() {
   const queryClient = useQueryClient();
 
   const urlPrefix = ConfigStore.get('urlPrefix');
-  const oauthBaseUrl = `${trimEnd(urlPrefix, '/')}/oauth`;
+  const oauthBaseUrl = `${urlPrefix.replace(/\/+$/, '')}/oauth`;
 
   const {data: app, isPending, isError, refetch} = useQuery(appOptions(appId));
 
@@ -105,9 +104,7 @@ function ApiApplicationsDetails() {
     return <LoadingError onRetry={refetch} />;
   }
 
-  const apiApplicationEndpoint = getApiUrl('/api-applications/$appId/', {
-    path: {appId},
-  });
+  const apiApplicationEndpoint = getApiUrl('/api-applications/$appId/', {path: {appId}});
 
   const onSaveError = () => toast.error(t('Unable to save change'));
   const onSaveSuccess = (updated: ApiApplication) => {
@@ -357,5 +354,3 @@ const ClientSecret = styled('div')`
   align-items: center;
   margin-right: 0;
 `;
-
-export default ApiApplicationsDetails;

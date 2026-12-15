@@ -15,10 +15,7 @@ function customEncodeURIComponent(str: string) {
   });
 }
 
-const project = ProjectFixture({
-  id: '1',
-  slug: 'foo',
-});
+const project = ProjectFixture({id: '1', slug: 'foo'});
 
 describe('ProfileEventsTable', () => {
   beforeEach(() => {
@@ -29,10 +26,7 @@ describe('ProfileEventsTable', () => {
     const {organization} = initializeOrg();
 
     const columns = ['count()' as const];
-    const sort = {
-      key: 'count()' as const,
-      order: 'desc' as const,
-    };
+    const sort = {key: 'count()' as const, order: 'desc' as const};
 
     render(
       <ProfileEventsTable
@@ -42,9 +36,7 @@ describe('ProfileEventsTable', () => {
         isLoading
         sort={sort}
       />,
-      {
-        organization,
-      }
+      {organization}
     );
 
     expect(screen.getByTestId('loading-indicator')).toBeInTheDocument();
@@ -54,10 +46,7 @@ describe('ProfileEventsTable', () => {
     const {organization} = initializeOrg();
 
     const columns = ['count()' as const];
-    const sort = {
-      key: 'count()' as const,
-      order: 'desc' as const,
-    };
+    const sort = {key: 'count()' as const, order: 'desc' as const};
 
     render(
       <ProfileEventsTable
@@ -67,9 +56,7 @@ describe('ProfileEventsTable', () => {
         isLoading={false}
         sort={sort}
       />,
-      {
-        organization,
-      }
+      {organization}
     );
 
     expect(screen.getByTestId('loading-error')).toBeInTheDocument();
@@ -79,10 +66,7 @@ describe('ProfileEventsTable', () => {
     const {organization} = initializeOrg();
 
     const columns = ['count()' as const];
-    const sort = {
-      key: 'count()' as const,
-      order: 'desc' as const,
-    };
+    const sort = {key: 'count()' as const, order: 'desc' as const};
 
     render(
       <ProfileEventsTable
@@ -93,9 +77,7 @@ describe('ProfileEventsTable', () => {
         sort={sort}
         sortableColumns={new Set(columns)}
       />,
-      {
-        organization,
-      }
+      {organization}
     );
 
     const link = screen.getByRole('link', {name: 'Count()'});
@@ -110,10 +92,7 @@ describe('ProfileEventsTable', () => {
     const {organization} = initializeOrg();
 
     const columns = ['count()' as const];
-    const sort = {
-      key: 'count()' as const,
-      order: 'asc' as const,
-    };
+    const sort = {key: 'count()' as const, order: 'asc' as const};
 
     render(
       <ProfileEventsTable
@@ -124,9 +103,7 @@ describe('ProfileEventsTable', () => {
         sort={sort}
         sortableColumns={new Set(columns)}
       />,
-      {
-        organization,
-      }
+      {organization}
     );
 
     const link = screen.getByRole('link', {name: 'Count()'});
@@ -140,54 +117,27 @@ describe('ProfileEventsTable', () => {
   it('renders formatted values', () => {
     const {organization} = initializeOrg();
 
-    const columns = [
-      'id',
-      'project',
-      'transaction',
-      'release',
-      'timestamp',
-      'profile.duration',
-      'count()',
-    ] as const;
+    const columns = ['transaction', 'project.id', 'p50()', 'count()'] as const;
 
     const data: EventsResults<(typeof columns)[number]> = {
-      data: [
-        {
-          id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-          project: 'foo',
-          transaction: 'bar',
-          release: 'baz@1.0.0+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-          timestamp: '2022-11-01T00:00:00+00:00',
-          'profile.duration': 100000000,
-          'count()': 123,
-        },
-      ],
+      data: [{transaction: 'bar', 'project.id': 1, 'p50()': 100, 'count()': 123}],
       meta: {
         fields: {
-          id: FieldValueType.STRING,
-          project: FieldValueType.STRING,
           transaction: FieldValueType.STRING,
-          release: FieldValueType.STRING,
-          timestamp: FieldValueType.DATE,
-          'profile.duration': FieldValueType.DURATION,
+          'project.id': FieldValueType.INTEGER,
+          'p50()': FieldValueType.DURATION,
           'count()': FieldValueType.INTEGER,
         },
         units: {
-          id: null,
-          project: null,
           transaction: null,
-          release: null,
-          timestamp: null,
-          'profile.duration': 'nanosecond',
+          'project.id': null,
+          'p50()': 'millisecond',
           'count()': null,
         },
       },
     };
 
-    const sort = {
-      key: 'transaction' as const,
-      order: 'asc' as const,
-    };
+    const sort = {key: 'transaction' as const, order: 'asc' as const};
 
     render(
       <ProfileEventsTable
@@ -198,13 +148,8 @@ describe('ProfileEventsTable', () => {
         sort={sort}
         sortableColumns={new Set(columns)}
       />,
-      {
-        organization,
-      }
+      {organization}
     );
-
-    // id
-    expect(screen.getByRole('cell', {name: 'aaaaaaaa'})).toBeInTheDocument();
 
     // project
     expect(screen.getByRole('cell', {name: 'View Project Details'})).toBeInTheDocument();
@@ -213,15 +158,6 @@ describe('ProfileEventsTable', () => {
     expect(screen.getByRole('link', {name: 'bar'})).toBeInTheDocument();
     expect(screen.getByRole('cell', {name: 'bar'})).toBeInTheDocument();
 
-    // release
-    expect(screen.getByRole('cell', {name: '1.0.0 (aaaaaaaaaaaa)'})).toBeInTheDocument();
-
-    // timestamp
-    expect(
-      screen.getByRole('cell', {name: 'Nov 1, 2022 12:00:00 AM UTC'})
-    ).toBeInTheDocument();
-
-    // profile.duration
     expect(screen.getByRole('cell', {name: '100.00ms'})).toBeInTheDocument();
 
     // count()

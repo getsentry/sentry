@@ -1,5 +1,4 @@
-import styled from '@emotion/styled';
-
+import {Container} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -23,29 +22,26 @@ export function SpanGroupDetailsLink({moduleName, group, projectId, description}
 
   const moduleURL = useModuleURL(moduleName);
 
-  const queryString = {
-    ...location.query,
-    project: projectId,
-  };
+  const queryString = {...location.query, project: projectId};
 
   return (
     <OverflowEllipsisTextContainer>
       {group ? (
-        <StyledLink
-          to={normalizeUrl(
-            `${moduleURL}/spans/span/${group}/?${qs.stringify(queryString)}`
+        <Container display="inline-block" minWidth="24px">
+          {props => (
+            <Link
+              {...props}
+              to={normalizeUrl(
+                `${moduleURL}/spans/span/${group}/?${qs.stringify(queryString)}`
+              )}
+            >
+              {description}
+            </Link>
           )}
-        >
-          {description}
-        </StyledLink>
+        </Container>
       ) : (
         description
       )}
     </OverflowEllipsisTextContainer>
   );
 }
-
-const StyledLink = styled(Link)`
-  display: inline-block;
-  min-width: ${p => p.theme.space['2xl']};
-`;

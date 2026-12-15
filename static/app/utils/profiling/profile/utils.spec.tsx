@@ -3,42 +3,22 @@ import {createSentrySampleProfileFrameIndex, memoizeByReference} from './utils';
 describe('createSentrySampleProfileFrameIndex', () => {
   it('dedupes frames', () => {
     const frames = [
-      {
-        in_app: true,
-        function: 'foo',
-        lineno: 100,
-      },
-      {
-        in_app: true,
-        function: 'bar',
-        lineno: 105,
-      },
-      {
-        in_app: true,
-        function: 'foo',
-        lineno: 100,
-      },
+      {in_app: true, function: 'foo', lineno: 100},
+      {in_app: true, function: 'bar', lineno: 105},
+      {in_app: true, function: 'foo', lineno: 100},
     ];
     const frameIndex = createSentrySampleProfileFrameIndex(frames, 'javascript');
 
-    expect(frameIndex).toEqual({
-      0: frameIndex[0],
-      1: frameIndex[1],
-      2: frameIndex[0],
-    });
+    expect(frameIndex).toEqual({0: frameIndex[0], 1: frameIndex[1], 2: frameIndex[0]});
   });
 });
 
 describe('memoizeByReference', () => {
   it('doesnt crash w/o args', () => {
     const spy = jest.fn().mockImplementation(() => 1);
-    const fn = memoizeByReference(spy);
+    const fn = memoizeByReference<void, number>(spy);
 
-    // @ts-expect-error this shouldnt happen, but just in case it somehow gets passed
-    // in during runtime, we want to eval the function every time. The reason
-    // for doing so is that we dont know if it is pure or not.
     expect(() => fn()).not.toThrow();
-    // @ts-expect-error this shouldnt happen, but in case it does
     expect(fn()).toBe(1);
 
     expect(spy).toHaveBeenCalledTimes(2);
@@ -49,8 +29,7 @@ describe('memoizeByReference', () => {
     const val = Math.random();
     const memoized = memoizeByReference(fn);
 
-    // @ts-expect-error we discard result of first call
-    const _discard = memoized(val);
+    memoized(val);
     const result = memoized(val);
 
     expect(result).toEqual(val);
@@ -62,8 +41,7 @@ describe('memoizeByReference', () => {
 
     const memoized = memoizeByReference(fn);
 
-    // @ts-expect-error we discard result of first call
-    const _discard = memoized(1);
+    memoized(1);
     const result = memoized(2);
 
     expect(result).toBe(2);

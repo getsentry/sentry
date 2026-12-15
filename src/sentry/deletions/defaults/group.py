@@ -33,6 +33,7 @@ from sentry.notifications.models.notificationmessage import NotificationMessage
 from sentry.seer.models.agentic_triage import SeerAgenticTriageRunResult
 from sentry.seer.models.autofix_issue_data import SeerAutofixIssueData
 from sentry.seer.similarity.utils import project_uses_seer_similarity
+from sentry.seer.supergroups.deletion import batch_seer_embedding_deletions
 from sentry.services.eventstore.models import Event
 from sentry.snuba.dataset import Dataset
 from sentry.tasks.seer.delete_seer_grouping_records import (
@@ -77,7 +78,6 @@ DIRECT_GROUP_RELATED_MODELS = (
     models.GroupSeen,
     models.GroupShare,
     models.GroupSnooze,
-    models.GroupInbox,
     models.GroupOwner,
     models.GroupEmailThread,
     models.GroupSubscription,
@@ -265,6 +265,10 @@ class GroupDeletionTask(ModelDeletionTask[Group]):
                 )
 
         self.delete_children(child_relations)
+
+    def delete_instance_bulk(self, instance_list: Sequence[Group]) -> None:
+        with batch_seer_embedding_deletions(instance_list[0].project):
+            super().delete_instance_bulk(instance_list)
 
     def delete_instance(self, instance: Group) -> None:
         from sentry import similarity

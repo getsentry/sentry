@@ -49,7 +49,6 @@ from sentry.users.services.user import RpcUser
 is_filter_translation: dict[str, tuple[str, int]] = {
     "assigned": ("unassigned", False),
     "unassigned": ("unassigned", True),
-    "for_review": ("for_review", True),
     "linked": ("linked", True),
     "unlinked": ("linked", False),
 }
@@ -457,6 +456,10 @@ def convert_query_values(
             if isinstance(search_filter, (ParenExpression, str)):
                 continue
             if search_filter.key.name == "substatus":
+                if "substatus" not in value_converters:
+                    raise InvalidSearchQuery(
+                        "The substatus filter is not supported for this dataset."
+                    )
                 converted = convert_search_filter(search_filter, org)
                 new_value = converted.value.raw_value
                 new_value_int = new_value[0] if isinstance(new_value, list) else new_value

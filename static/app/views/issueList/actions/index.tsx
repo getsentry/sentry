@@ -1,11 +1,12 @@
 import {Fragment, useMemo, useRef} from 'react';
 import styled from '@emotion/styled';
 import {useQueryClient} from '@tanstack/react-query';
-import {AnimatePresence, motion, type MotionNodeAnimationOptions} from 'framer-motion';
+import {AnimatePresence, motion, type MotionNodeAnimationOptions} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {Flex, Grid} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {bulkDelete, mergeGroups} from 'sentry/actionCreators/group';
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
@@ -15,7 +16,6 @@ import {
   StreamGroupHeaderRow,
   type StreamGroupColumn,
 } from 'sentry/components/stream/groupColumns';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct, tn} from 'sentry/locale';
 import {GroupStore} from 'sentry/stores/groupStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -349,16 +349,14 @@ export function IssueListActions({
         onSelectStatsPeriod={onSelectStatsPeriod}
       />
       {!allResultsVisible && pageSelected && (
-        <SimpleTable.FullWidthRow>
+        <Table.FullWidthRow>
           <Alert system variant="info">
             <Flex justify="start" wrap="wrap" gap="md">
               {allInQuerySelected ? (
                 queryCount >= BULK_LIMIT ? (
                   tct(
                     'Selected up to the first [count] issues that match this search query.',
-                    {
-                      count: BULK_LIMIT_STR,
-                    }
+                    {count: BULK_LIMIT_STR}
                   )
                 ) : (
                   tct('Selected all [count] issues that match this search query.', {
@@ -377,9 +375,7 @@ export function IssueListActions({
                     {queryCount >= BULK_LIMIT
                       ? tct(
                           'Select the first [count] issues that match this search query.',
-                          {
-                            count: BULK_LIMIT_STR,
-                          }
+                          {count: BULK_LIMIT_STR}
                         )
                       : tct('Select all [count] issues that match this search query.', {
                           count: queryCount,
@@ -389,7 +385,7 @@ export function IssueListActions({
               )}
             </Flex>
           </Alert>
-        </SimpleTable.FullWidthRow>
+        </Table.FullWidthRow>
       )}
     </StyledStickyHead>
   );
@@ -420,11 +416,11 @@ const ActionSetGrid = styled(motion.create(Grid))`
   font-weight: ${p => p.theme.font.weight.sans.regular};
 `;
 
-const SelectHeaderCell = styled(SimpleTable.HeaderCell)`
+const SelectHeaderCell = styled(Table.HeaderCell)`
   padding: 0 0 0 ${p => p.theme.space.xl};
 `;
 
-const StyledStickyHead = styled(SimpleTable.Head)`
+const StyledStickyHead = styled(Table.Head)`
   position: sticky;
   top: var(${TOP_BAR_HEIGHT_CSS_VAR}, 0px);
   z-index: ${p => p.theme.zIndex.header};

@@ -1,7 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
-import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
+import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {DataCategory} from 'sentry/types/core';
 
@@ -10,19 +10,28 @@ import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import {useMaxPickableDays} from './useMaxPickableDays';
 
 describe('useMaxPickableDays', () => {
-  describe('without subscription effective retentions', () => {
+  describe('before the subscription loads', () => {
+    beforeEach(() => {
+      SubscriptionStore.init();
+      MockApiClient.addMockResponse({
+        url: `/customers/${OrganizationFixture().slug}/`,
+        body: {},
+        // Keep the request pending so the subscription stays unloaded.
+        asyncDelay: new Promise(() => {}),
+      });
+    });
+
     afterEach(() => {
       jest.useRealTimers();
     });
 
     it('returns 90/90 for transactions', () => {
       const {result} = renderHookWithProviders(() =>
-        useMaxPickableDays({
-          dataCategories: [DataCategory.TRANSACTIONS],
-        })
+        useMaxPickableDays({dataCategories: [DataCategory.TRANSACTIONS]})
       );
 
       expect(result.current).toEqual({
+        isLoading: true,
         maxPickableDays: 90,
         maxUpgradableDays: 90,
       });
@@ -30,12 +39,11 @@ describe('useMaxPickableDays', () => {
 
     it('returns 90/90 for replays', () => {
       const {result} = renderHookWithProviders(() =>
-        useMaxPickableDays({
-          dataCategories: [DataCategory.REPLAYS],
-        })
+        useMaxPickableDays({dataCategories: [DataCategory.REPLAYS]})
       );
 
       expect(result.current).toEqual({
+        isLoading: true,
         maxPickableDays: 90,
         maxUpgradableDays: 90,
       });
@@ -44,12 +52,11 @@ describe('useMaxPickableDays', () => {
     it('returns 30/90 for spans', () => {
       jest.useFakeTimers().setSystemTime(new Date(2026, 0, 1));
       const {result} = renderHookWithProviders(() =>
-        useMaxPickableDays({
-          dataCategories: [DataCategory.SPANS],
-        })
+        useMaxPickableDays({dataCategories: [DataCategory.SPANS]})
       );
 
       expect(result.current).toEqual({
+        isLoading: true,
         maxPickableDays: 30,
         maxUpgradableDays: 90,
         upsellFooter: expect.any(Object),
@@ -58,12 +65,11 @@ describe('useMaxPickableDays', () => {
 
     it('returns 30/30 days for tracemetrics', () => {
       const {result} = renderHookWithProviders(() =>
-        useMaxPickableDays({
-          dataCategories: [DataCategory.TRACE_METRICS],
-        })
+        useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]})
       );
 
       expect(result.current).toEqual({
+        isLoading: true,
         defaultPeriod: '24h',
         maxPickableDays: 30,
         maxUpgradableDays: 30,
@@ -78,6 +84,7 @@ describe('useMaxPickableDays', () => {
       );
 
       expect(result.current).toEqual({
+        isLoading: true,
         defaultPeriod: '24h',
         maxPickableDays: 30,
         maxUpgradableDays: 30,
@@ -99,6 +106,7 @@ describe('useMaxPickableDays', () => {
       );
 
       expect(result.current).toEqual({
+        isLoading: true,
         maxPickableDays: 30,
         maxUpgradableDays: 90,
         upsellFooter: expect.any(Object),
@@ -118,10 +126,54 @@ describe('useMaxPickableDays', () => {
       );
 
       expect(result.current).toEqual({
+        isLoading: true,
         maxPickableDays: 30,
         maxUpgradableDays: 30,
         defaultPeriod: '24h',
       });
+    });
+
+    it('stops loading once the subscription loads', () => {
+      const organization = OrganizationFixture();
+      const {result} = renderHookWithProviders(
+        () => useMaxPickableDays({dataCategories: [DataCategory.TRANSACTIONS]}),
+        {organization}
+      );
+
+      expect(result.current.isLoading).toBe(true);
+
+      act(() =>
+        SubscriptionStore.set(organization.slug, SubscriptionFixture({organization}))
+      );
+
+      expect(result.current).toEqual({
+        isLoading: false,
+        maxPickableDays: 30,
+        maxUpgradableDays: 90,
+      });
+    });
+
+    it('stops loading when the subscription request fails', async () => {
+      const organization = OrganizationFixture();
+      MockApiClient.addMockResponse({
+        url: `/customers/${organization.slug}/`,
+        statusCode: 500,
+        body: {},
+      });
+
+      const {result} = renderHookWithProviders(
+        () => useMaxPickableDays({dataCategories: [DataCategory.TRANSACTIONS]}),
+        {organization}
+      );
+
+      expect(result.current.isLoading).toBe(true);
+      await waitFor(() =>
+        expect(result.current).toEqual({
+          isLoading: false,
+          maxPickableDays: 90,
+          maxUpgradableDays: 90,
+        })
+      );
     });
   });
 
@@ -131,10 +183,8 @@ describe('useMaxPickableDays', () => {
     const subscription = SubscriptionFixture({
       organization,
       effectiveRetentions: {
-        span: {
-          standard: 90,
-          downsampled: 396,
-        },
+        span: {standard: 90, downsampled: 396},
+        traceMetric: {standard: 90, downsampled: 396},
       },
     });
 
@@ -148,14 +198,12 @@ describe('useMaxPickableDays', () => {
 
     it('returns 30/90 for transactions', () => {
       const {result} = renderHookWithProviders(
-        () =>
-          useMaxPickableDays({
-            dataCategories: [DataCategory.TRANSACTIONS],
-          }),
+        () => useMaxPickableDays({dataCategories: [DataCategory.TRANSACTIONS]}),
         {organization}
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         maxPickableDays: 30,
         maxUpgradableDays: 90,
       });
@@ -163,14 +211,12 @@ describe('useMaxPickableDays', () => {
 
     it('returns 30/90 for replays', () => {
       const {result} = renderHookWithProviders(
-        () =>
-          useMaxPickableDays({
-            dataCategories: [DataCategory.REPLAYS],
-          }),
+        () => useMaxPickableDays({dataCategories: [DataCategory.REPLAYS]}),
         {organization}
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         maxPickableDays: 30,
         maxUpgradableDays: 90,
       });
@@ -179,14 +225,12 @@ describe('useMaxPickableDays', () => {
     it('returns 121/121 for spans on 2025/12/31', () => {
       jest.useFakeTimers().setSystemTime(new Date(2025, 11, 31));
       const {result} = renderHookWithProviders(
-        () =>
-          useMaxPickableDays({
-            dataCategories: [DataCategory.SPANS],
-          }),
+        () => useMaxPickableDays({dataCategories: [DataCategory.SPANS]}),
         {organization}
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         maxPickableDays: 121,
         maxUpgradableDays: 121,
         upsellFooter: expect.any(Object),
@@ -196,33 +240,29 @@ describe('useMaxPickableDays', () => {
     it('returns 396/396 for spans on 2027/01/01', () => {
       jest.useFakeTimers().setSystemTime(new Date(2027, 0, 1));
       const {result} = renderHookWithProviders(
-        () =>
-          useMaxPickableDays({
-            dataCategories: [DataCategory.SPANS],
-          }),
+        () => useMaxPickableDays({dataCategories: [DataCategory.SPANS]}),
         {organization}
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         maxPickableDays: 396,
         maxUpgradableDays: 396,
         upsellFooter: expect.any(Object),
       });
     });
 
-    it('returns 30/30 days for tracemetrics', () => {
+    it('returns 396/396 for tracemetrics', () => {
       const {result} = renderHookWithProviders(
-        () =>
-          useMaxPickableDays({
-            dataCategories: [DataCategory.TRACE_METRICS],
-          }),
+        () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
         {organization}
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         defaultPeriod: '24h',
-        maxPickableDays: 30,
-        maxUpgradableDays: 30,
+        maxPickableDays: 396,
+        maxUpgradableDays: 396,
       });
     });
 
@@ -236,13 +276,14 @@ describe('useMaxPickableDays', () => {
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         defaultPeriod: '24h',
         maxPickableDays: 30,
         maxUpgradableDays: 30,
       });
     });
 
-    it('returns 396/396 for many without flag', () => {
+    it('returns 396/396 for many', () => {
       jest.useFakeTimers().setSystemTime(new Date(2027, 0, 1));
       const {result} = renderHookWithProviders(
         () =>
@@ -259,9 +300,54 @@ describe('useMaxPickableDays', () => {
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         maxPickableDays: 396,
         maxUpgradableDays: 396,
         upsellFooter: expect.any(Object),
+      });
+    });
+
+    it('returns 30/30 for tracemetrics with the default retention', () => {
+      SubscriptionStore.set(
+        organization.slug,
+        SubscriptionFixture({
+          organization,
+          effectiveRetentions: {traceMetric: {standard: 30, downsampled: 30}},
+        })
+      );
+
+      const {result} = renderHookWithProviders(
+        () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
+        {organization}
+      );
+
+      expect(result.current).toEqual({
+        isLoading: false,
+        defaultPeriod: '24h',
+        maxPickableDays: 30,
+        maxUpgradableDays: 30,
+      });
+    });
+
+    it('returns 90/90 for tracemetrics with a 90-day downsampled retention', () => {
+      SubscriptionStore.set(
+        organization.slug,
+        SubscriptionFixture({
+          organization,
+          effectiveRetentions: {traceMetric: {standard: 30, downsampled: 90}},
+        })
+      );
+
+      const {result} = renderHookWithProviders(
+        () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
+        {organization}
+      );
+
+      expect(result.current).toEqual({
+        isLoading: false,
+        defaultPeriod: '24h',
+        maxPickableDays: 90,
+        maxUpgradableDays: 90,
       });
     });
 
@@ -280,6 +366,7 @@ describe('useMaxPickableDays', () => {
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         maxPickableDays: 30,
         maxUpgradableDays: 30,
         defaultPeriod: '24h',

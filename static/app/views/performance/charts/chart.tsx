@@ -1,13 +1,12 @@
-import {useTheme} from '@emotion/react';
-import max from 'lodash/max';
-import min from 'lodash/min';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
-import ChartZoom from 'sentry/components/charts/chartZoom';
 import {LineChart} from 'sentry/components/charts/lineChart';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import type {DateString} from 'sentry/types/core';
 import type {Series} from 'sentry/types/echarts';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {
   axisLabelFormatter,
   getDurationUnit,
@@ -32,18 +31,24 @@ type Props = {
   previousData?: Series[];
 };
 
+const multiAxisZoomIndex = [0, 1];
+
 // adapted from https://stackoverflow.com/questions/11397239/rounding-up-for-a-graph-maximum
 function computeAxisMax(data: Series[]) {
   // assumes min is 0
-  const valuesDict = data.map(value => value.data.map(point => point.value));
-  const maxValue = max(valuesDict.map(max)) as number;
+  const maxValue = data
+    .flatMap(series => series.data.map(point => point.value))
+    .reduce<number | undefined>(
+      (currentMax, value) => (value > (currentMax ?? -Infinity) ? value : currentMax),
+      undefined
+    )!;
 
   if (maxValue <= 1) {
     return 1;
   }
 
   const power = Math.log10(maxValue);
-  const magnitude = min([max([10 ** (power - Math.floor(power)), 0]), 10]);
+  const magnitude = Math.min(Math.max(10 ** (power - Math.floor(power)), 0), 10);
 
   let scale: number;
   if (magnitude <= 2.5) {
@@ -76,7 +81,10 @@ export function Chart({
   chartColors,
   isLineChart,
 }: Props) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
+  const chartZoomProps = useChartZoom({
+    xAxisIndex: disableMultiAxis ? undefined : multiAxisZoomIndex,
+  });
 
   if (!data || data.length <= 0) {
     return null;
@@ -93,14 +101,8 @@ export function Chart({
   const xAxes = disableMultiAxis
     ? undefined
     : [
-        {
-          gridIndex: 0,
-          type: 'time' as const,
-        },
-        {
-          gridIndex: 1,
-          type: 'time' as const,
-        },
+        {gridIndex: 0, type: 'time' as const},
+        {gridIndex: 1, type: 'time' as const},
       ];
 
   const durationUnit = getDurationUnit(data);
@@ -168,24 +170,12 @@ export function Chart({
       };
 
   const areaChartProps = {
-    seriesOptions: {
-      showSymbol: false,
-    },
+    seriesOptions: {showSymbol: false},
     grid: disableMultiAxis
       ? grid
       : [
-          {
-            top: '8px',
-            left: '24px',
-            right: '52%',
-            bottom: '16px',
-          },
-          {
-            top: '8px',
-            left: '52%',
-            right: '24px',
-            bottom: '16px',
-          },
+          {top: '8px', left: '24px', right: '52%', bottom: '16px'},
+          {top: '8px', left: '52%', right: '24px', bottom: '16px'},
         ],
     axisPointer,
     xAxes,
@@ -220,47 +210,40 @@ export function Chart({
   }));
 
   const xAxis = disableXAxis
-    ? {
-        show: false,
-        axisLabel: {show: true, margin: 0},
-        axisLine: {show: false},
-      }
+    ? {show: false, axisLabel: {show: true, margin: 0}, axisLine: {show: false}}
     : undefined;
 
-  return (
-    <ChartZoom
-      period={statsPeriod}
-      start={start}
-      end={end}
-      utc={utc}
-      xAxisIndex={disableMultiAxis ? undefined : [0, 1]}
-    >
-      {zoomRenderProps => {
-        if (isLineChart) {
-          return (
-            <LineChart
-              height={height}
-              {...zoomRenderProps}
-              series={series}
-              previousPeriod={previousData}
-              xAxis={xAxis}
-              yAxis={areaChartProps.yAxes[0]}
-              tooltip={areaChartProps.tooltip}
-            />
-          );
-        }
+  const zoomRenderProps = {
+    ...chartZoomProps,
+    period: statsPeriod,
+    start: start ? getUtcToLocalDateObject(start) : undefined,
+    end: end ? getUtcToLocalDateObject(end) : undefined,
+    utc,
+    showTimeInTooltip: true,
+  };
 
-        return (
-          <AreaChart
-            height={height}
-            {...zoomRenderProps}
-            series={series}
-            previousPeriod={previousData}
-            xAxis={xAxis}
-            {...areaChartProps}
-          />
-        );
-      }}
-    </ChartZoom>
+  if (isLineChart) {
+    return (
+      <LineChart
+        height={height}
+        {...zoomRenderProps}
+        series={series}
+        previousPeriod={previousData}
+        xAxis={xAxis}
+        yAxis={areaChartProps.yAxes[0]}
+        tooltip={areaChartProps.tooltip}
+      />
+    );
+  }
+
+  return (
+    <AreaChart
+      height={height}
+      {...zoomRenderProps}
+      series={series}
+      previousPeriod={previousData}
+      xAxis={xAxis}
+      {...areaChartProps}
+    />
   );
 }

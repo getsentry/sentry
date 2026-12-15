@@ -32,16 +32,8 @@ type TopBarSlotProps =
       children?: never;
       items?: BreadcrumbListProps['items'];
     }
-  | ({
-      name: 'feedback';
-      children?: never;
-      title?: never;
-    } & TopBarFeedbackButtonProps)
-  | {
-      children: React.ReactNode;
-      name: 'search' | 'actions';
-      title?: never;
-    };
+  | ({name: 'feedback'; children?: never; title?: never} & TopBarFeedbackButtonProps)
+  | {children: React.ReactNode; name: 'search' | 'actions'; title?: never};
 
 function TopBarSlot(props: TopBarSlotProps) {
   if (props.name === 'breadcrumbs') {
@@ -91,16 +83,14 @@ function TopBarContent() {
       as="header"
       height={`${PRIMARY_HEADER_HEIGHT}px`}
       justify="between"
-      background="secondary"
+      background="primary"
       align="center"
       gap="sm"
       padding={{'screen:sm': '0 lg', 'screen:md': '0 xl'}}
       position="sticky"
-      borderBottom="primary"
+      borderBottomColor="primary"
       top={topBarTop}
-      style={{
-        zIndex: theme.zIndex.sidebarPanel - 1,
-      }}
+      style={{zIndex: theme.zIndex.sidebarPanel - 1}}
     >
       <SizeProvider size="sm">
         {/*

@@ -1,7 +1,15 @@
+import * as Sentry from '@sentry/react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 
@@ -67,6 +75,40 @@ const MOCKED_PROCESSING_SESSION = {
   },
 };
 
+function completedSessionWithWidgetTitle(widgetTitle: string, updatedAt: string) {
+  const [userBlock, assistantBlock] = MOCKED_COMPLETED_SESSION.session.blocks;
+  const [artifact] = assistantBlock!.artifacts;
+  return {
+    session: {
+      ...MOCKED_COMPLETED_SESSION.session,
+      updated_at: updatedAt,
+      blocks: [
+        userBlock,
+        {
+          ...assistantBlock,
+          artifacts: [
+            {
+              ...artifact,
+              data: {
+                ...artifact!.data,
+                widgets: [{...artifact!.data.widgets[0], title: widgetTitle}],
+              },
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+function widgetErrorReports() {
+  return jest
+    .mocked(Sentry.captureMessage)
+    .mock.calls.filter(
+      ([message]) => message === 'Generated dashboard widget query error'
+    );
+}
+
 describe('CreateFromSeer', () => {
   const organization = OrganizationFixture();
 
@@ -74,23 +116,14 @@ describe('CreateFromSeer', () => {
     MockApiClient.clearMockResponses();
     ProjectsStore.loadInitialData([ProjectFixture()]);
 
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/members/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/members/', body: []});
     MockApiClient.addMockResponse({url: '/organizations/org-slug/tags/', body: []});
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/releases/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/releases/', body: []});
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/measurements-meta/',
       body: [],
     });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/users/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/users/', body: []});
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/trace-items/attributes/',
       body: [],
@@ -117,10 +150,7 @@ describe('CreateFromSeer', () => {
       method: 'POST',
       body: {run_id: String(SEER_RUN_ID)},
     });
-    MockApiClient.addMockResponse({
-      url: SEER_API_URL,
-      body: MOCKED_PROCESSING_SESSION,
-    });
+    MockApiClient.addMockResponse({url: SEER_API_URL, body: MOCKED_PROCESSING_SESSION});
     const onNuqsUrlUpdate = jest.fn();
 
     const {router} = render(<CreateFromSeer />, {
@@ -150,10 +180,7 @@ describe('CreateFromSeer', () => {
   });
 
   it('shows loading state while session is processing', () => {
-    MockApiClient.addMockResponse({
-      url: SEER_API_URL,
-      body: MOCKED_PROCESSING_SESSION,
-    });
+    MockApiClient.addMockResponse({url: SEER_API_URL, body: MOCKED_PROCESSING_SESSION});
 
     render(<CreateFromSeer />, {
       organization,
@@ -171,10 +198,7 @@ describe('CreateFromSeer', () => {
   });
 
   it('renders dashboard and chat panel when session is completed', async () => {
-    MockApiClient.addMockResponse({
-      url: SEER_API_URL,
-      body: MOCKED_COMPLETED_SESSION,
-    });
+    MockApiClient.addMockResponse({url: SEER_API_URL, body: MOCKED_COMPLETED_SESSION});
 
     render(<CreateFromSeer />, {
       organization,
@@ -193,10 +217,7 @@ describe('CreateFromSeer', () => {
   });
 
   it('sends user input message to seer through the chat panel', async () => {
-    MockApiClient.addMockResponse({
-      url: SEER_API_URL,
-      body: MOCKED_COMPLETED_SESSION,
-    });
+    MockApiClient.addMockResponse({url: SEER_API_URL, body: MOCKED_COMPLETED_SESSION});
 
     const postMock = MockApiClient.addMockResponse({
       url: SEER_API_URL,
@@ -228,6 +249,91 @@ describe('CreateFromSeer', () => {
           data: {query: 'Add an error rate widget'},
         })
       );
+    });
+  });
+
+  describe('widget query error reporting', () => {
+    const widgetQueryError = /events-timeseries/;
+    const routerConfig = {
+      location: {
+        pathname: '/organizations/org-slug/dashboards/from-seer/',
+        query: {seerRunId: String(SEER_RUN_ID)},
+      },
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.mocked(Sentry.captureMessage).mockClear();
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events-timeseries/',
+        statusCode: 400,
+        body: {},
+      });
+    });
+
+    afterEach(async () => {
+      try {
+        cleanup();
+        await act(() => jest.runOnlyPendingTimersAsync());
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('reports widget errors once the session settles', async () => {
+      MockApiClient.addMockResponse({url: SEER_API_URL, body: MOCKED_COMPLETED_SESSION});
+
+      render(<CreateFromSeer />, {organization, initialRouterConfig: routerConfig});
+
+      expect(await screen.findByText(widgetQueryError)).toBeInTheDocument();
+      expect(widgetErrorReports()).toHaveLength(0);
+
+      await act(() => jest.advanceTimersByTimeAsync(6000));
+
+      expect(widgetErrorReports()).toEqual([
+        [
+          'Generated dashboard widget query error',
+          {extra: {widget_title: 'Error Count', error_message: expect.any(String)}},
+        ],
+      ]);
+    });
+
+    it('does not report errors from a dashboard that the completion hook replaces', async () => {
+      const brokenSession = completedSessionWithWidgetTitle(
+        'Broken Widget',
+        '2026-01-01T00:00:00Z'
+      );
+      const fixedSession = completedSessionWithWidgetTitle(
+        'Fixed Widget',
+        '2026-01-01T00:01:00Z'
+      );
+      let currentSession: unknown = MOCKED_PROCESSING_SESSION;
+      MockApiClient.addMockResponse({url: SEER_API_URL, body: () => currentSession});
+
+      render(<CreateFromSeer />, {organization, initialRouterConfig: routerConfig});
+
+      currentSession = brokenSession;
+      await act(() => jest.advanceTimersByTimeAsync(500));
+      expect(await screen.findByText('Broken Widget')).toBeInTheDocument();
+      expect(await screen.findByText(widgetQueryError)).toBeInTheDocument();
+
+      currentSession = MOCKED_PROCESSING_SESSION;
+      await act(() => jest.advanceTimersByTimeAsync(1000));
+      expect(
+        await screen.findByRole('heading', {name: 'Generating Dashboard'})
+      ).toBeInTheDocument();
+
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events-timeseries/',
+        body: {timeSeries: []},
+      });
+      currentSession = fixedSession;
+      await act(() => jest.advanceTimersByTimeAsync(500));
+      expect(await screen.findByText('Fixed Widget')).toBeInTheDocument();
+
+      await act(() => jest.advanceTimersByTimeAsync(6000));
+
+      expect(widgetErrorReports()).toHaveLength(0);
     });
   });
 });

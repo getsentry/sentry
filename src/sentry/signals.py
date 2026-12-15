@@ -149,6 +149,7 @@ first_cron_checkin_received = BetterSignal()  # ["project", "monitor_id"]
 first_insight_span_received = BetterSignal()  # ["project", "module"]
 first_log_received = BetterSignal()  # ["project"]
 first_trace_metric_received = BetterSignal()  # ["project"]
+first_ai_conversation_received = BetterSignal()  # ["project"]
 member_invited = BetterSignal()  # ["member", "user"]
 member_joined = BetterSignal()  # ["organization_member_id", "organization_id", "user_id"]
 plugin_enabled = BetterSignal()  # ["plugin", "project", "user"]
@@ -184,7 +185,6 @@ issue_ignored = BetterSignal()  # ["project", "user", "group_list", "activity_da
 issue_archived = BetterSignal()  # ["project", "user", "group_list", "activity_data"]
 issue_escalating = BetterSignal()  # ["project", "group", "event", "was_until_escalating"]
 issue_unignored = BetterSignal()  # ["project", "user_id", "group", "transition_type"]
-issue_mark_reviewed = BetterSignal()  # ["project", "user", "group"]
 issue_update_priority = (
     BetterSignal()
 )  # ["project", "group", "new_priority", "previous_priority", "user_id", "reason"]

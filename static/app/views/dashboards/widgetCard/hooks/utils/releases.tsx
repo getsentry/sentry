@@ -1,5 +1,3 @@
-import trimStart from 'lodash/trimStart';
-
 import {t} from 'sentry/locale';
 import type {DateString, PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -33,7 +31,6 @@ const RATE_FUNCTIONS = [
 const MAX_POINTS = 10000;
 
 function fieldsToDerivedMetrics(field: string): string {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   return FIELD_TO_METRICS_EXPRESSION[field] ?? field;
 }
 
@@ -108,7 +105,7 @@ export function getReleasesRequestData(
     );
   const isCustomReleaseSorting = requiresCustomReleaseSorting(query);
   const isDescending = query.orderby.startsWith('-');
-  const rawOrderby = trimStart(query.orderby, '-');
+  const rawOrderby = query.orderby.replace(/^-+/, '');
   const unsupportedOrderby =
     DISABLED_SORT.includes(rawOrderby) || useSessionAPI || rawOrderby === 'release';
   const columns = query.columns;
@@ -141,9 +138,7 @@ export function getReleasesRequestData(
     };
   }
 
-  const requestData = {
-    field: aggregates.map(fieldsToDerivedMetrics),
-  };
+  const requestData = {field: aggregates.map(fieldsToDerivedMetrics)};
 
   if (
     rawOrderby &&

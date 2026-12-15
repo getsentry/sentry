@@ -5,7 +5,7 @@ import {Alert} from '@sentry/scraps/alert';
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
 import {Grid} from '@sentry/scraps/layout';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalOptions, ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
@@ -45,9 +45,7 @@ type ConfirmButtonsRenderProps = {
   defaultOnClick: () => void;
 };
 
-type ChildrenRenderProps = {
-  open: () => void;
-};
+type ChildrenRenderProps = {open: () => void};
 
 export type OpenConfirmOptions = {
   /**
@@ -78,6 +76,8 @@ export type OpenConfirmOptions = {
    * provided and the promise rejects.
    */
   errorMessage?: React.ReactNode;
+  /** Returns the element to focus after closing the confirmation dialog. */
+  getReturnFocus?: ModalOptions['getReturnFocus'];
   /**
    * Header of modal
    */
@@ -163,6 +163,7 @@ export const openConfirmModal = ({
   confirmText,
   disableConfirmButton = false,
   onClose,
+  getReturnFocus,
   ...rest
 }: OpenConfirmOptions) => {
   if (bypass) {
@@ -170,16 +171,13 @@ export const openConfirmModal = ({
     return;
   }
 
-  const modalProps = {
-    ...rest,
-    priority,
-    confirmText,
-    cancelText,
-    disableConfirmButton,
-  };
+  const modalProps = {...rest, priority, confirmText, cancelText, disableConfirmButton};
 
   onConfirming?.();
-  openModal(renderProps => <ConfirmModal {...renderProps} {...modalProps} />, {onClose});
+  openModal(renderProps => <ConfirmModal {...renderProps} {...modalProps} />, {
+    onClose,
+    getReturnFocus,
+  });
 };
 
 /**
@@ -329,10 +327,7 @@ function ConfirmModal({
       <Footer>
         <Grid flow="column" align="center" gap="xl">
           {renderCancelButton ? (
-            renderCancelButton({
-              closeModal,
-              defaultOnClick: handleClose,
-            })
+            renderCancelButton({closeModal, defaultOnClick: handleClose})
           ) : (
             <Button
               onClick={handleClose}
@@ -344,10 +339,7 @@ function ConfirmModal({
           )}
           {renderConfirmButton ? (
             // oxlint-disable-next-line react/refs
-            renderConfirmButton({
-              closeModal,
-              defaultOnClick: handleConfirm,
-            })
+            renderConfirmButton({closeModal, defaultOnClick: handleConfirm})
           ) : (
             <Button
               data-test-id="confirm-button"

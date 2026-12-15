@@ -6,11 +6,10 @@ import {parseAsString, useQueryStates} from 'nuqs';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {SearchBar} from 'sentry/components/searchBar';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {DebugFile} from 'sentry/types/debugFiles';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -51,11 +50,7 @@ export default function ProjectProguard() {
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/files/dsyms/',
       {
         path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
-        query: {
-          query,
-          file_formats: 'proguard',
-          cursor,
-        },
+        query: {query, file_formats: 'proguard', cursor},
         staleTime: 0,
       }
     ),
@@ -83,9 +78,7 @@ export default function ProjectProguard() {
               projectIdOrSlug: project.slug,
             },
           })}?id=${encodeURIComponent(id)}`,
-          {
-            method: 'DELETE',
-          }
+          {method: 'DELETE'}
         );
         setLoading(false);
         toast.success('Successfully deleted the mapping file');
@@ -120,25 +113,25 @@ export default function ProjectProguard() {
           onSearch={handleSearch}
           query={query}
         />
-        <SimpleTable
+        <Table
           columns={MAPPING_COLUMNS}
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>{t('Mapping')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('Mapping')}</Table.HeaderCell>
+              <Table.HeaderCell>
                 <SizeColumn>{t('File Size')}</SizeColumn>
-              </SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell />
-            </SimpleTable.HeaderRow>
+              </Table.HeaderCell>
+              <Table.HeaderCell />
+            </Table.HeaderRow>
           }
         >
-          {isLoading && <SimpleTable.Loading />}
+          {isLoading && <Table.Loading />}
           {!isLoading && mappings?.length === 0 && (
-            <SimpleTable.Empty>
+            <Table.Empty>
               {query
                 ? t('There are no mappings that match your search.')
                 : t('There are no mappings for this project.')}
-            </SimpleTable.Empty>
+            </Table.Empty>
           )}
           {!isLoading && mappings?.length
             ? mappings.map(mapping => {
@@ -157,7 +150,7 @@ export default function ProjectProguard() {
                 );
               })
             : null}
-        </SimpleTable>
+        </Table>
         <Pagination {...getPaginationProps(mappingsPageLinks)} />
       </Stack>
     </Fragment>

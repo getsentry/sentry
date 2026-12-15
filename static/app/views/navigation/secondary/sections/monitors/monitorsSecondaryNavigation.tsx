@@ -26,86 +26,97 @@ function MonitorsSecondaryNavigationImpl() {
     ],
   });
 
-  return (
-    <Fragment>
-      <SecondaryNavigation.Header>
-        <SecondaryNavigation.HeaderTitle>{t('Monitors')}</SecondaryNavigation.HeaderTitle>
-      </SecondaryNavigation.Header>
-      <SecondaryNavigation.Body>
-        <SecondaryNavigation.Section id="monitors-views">
-          <SecondaryNavigation.List>
-            <SecondaryNavigation.ListItem>
-              <SecondaryNavigation.Link
-                to={`${baseUrl}/`}
-                end
-                analyticsItemName="monitors_all"
-              >
-                {t('All Monitors')}
-              </SecondaryNavigation.Link>
-            </SecondaryNavigation.ListItem>
-            <SecondaryNavigation.ListItem>
-              <SecondaryNavigation.Link
-                to={`${baseUrl}/my-monitors/`}
-                analyticsItemName="monitors_my"
-              >
-                {t('My Monitors')}
-              </SecondaryNavigation.Link>
-            </SecondaryNavigation.ListItem>
-          </SecondaryNavigation.List>
-        </SecondaryNavigation.Section>
-        <SecondaryNavigation.Separator />
-        <SecondaryNavigation.Section
-          id="monitors-data-types"
-          title={t('By Monitor Type')}
-        >
-          <SecondaryNavigation.List>
-            <SecondaryNavigation.ListItem>
-              <SecondaryNavigation.Link
-                to={`${baseUrl}/errors/`}
-                analyticsItemName="monitors_errors"
-              >
-                {t('Error')}
-              </SecondaryNavigation.Link>
-            </SecondaryNavigation.ListItem>
-            <SecondaryNavigation.ListItem>
-              <SecondaryNavigation.Link
-                to={`${baseUrl}/metrics/`}
-                analyticsItemName="monitors_metrics"
-              >
-                {t('Metric')}
-              </SecondaryNavigation.Link>
-            </SecondaryNavigation.ListItem>
-            <SecondaryNavigation.ListItem>
-              <SecondaryNavigation.Link
-                to={`${baseUrl}/crons/`}
-                analyticsItemName="monitors_crons"
-              >
-                {t('Cron')}
-              </SecondaryNavigation.Link>
-            </SecondaryNavigation.ListItem>
-            <Feature features={['uptime']}>
+  const header = (
+    <SecondaryNavigation.Header>
+      <SecondaryNavigation.HeaderTitle>{t('Monitors')}</SecondaryNavigation.HeaderTitle>
+    </SecondaryNavigation.Header>
+  );
+  const tabs = [
+    {
+      id: 'monitors-views',
+      label: t('Monitors'),
+      content: (
+        <Fragment>
+          <SecondaryNavigation.Section id="monitors-views">
+            <SecondaryNavigation.List>
               <SecondaryNavigation.ListItem>
                 <SecondaryNavigation.Link
-                  to={`${baseUrl}/uptime/`}
-                  analyticsItemName="monitors_uptime"
+                  to={`${baseUrl}/`}
+                  end
+                  analyticsItemName="monitors_all"
                 >
-                  {t('Uptime')}
+                  {t('All Monitors')}
                 </SecondaryNavigation.Link>
               </SecondaryNavigation.ListItem>
-            </Feature>
-            <Feature features={['organizations:preprod-size-monitors-frontend']}>
               <SecondaryNavigation.ListItem>
                 <SecondaryNavigation.Link
-                  to={`${baseUrl}/mobile-builds/`}
-                  analyticsItemName="monitors_mobile_builds"
+                  to={`${baseUrl}/my-monitors/`}
+                  analyticsItemName="monitors_my"
                 >
-                  {t('Mobile Build')}
+                  {t('My Monitors')}
                 </SecondaryNavigation.Link>
               </SecondaryNavigation.ListItem>
-            </Feature>
-          </SecondaryNavigation.List>
-        </SecondaryNavigation.Section>
-        <SecondaryNavigation.Separator />
+            </SecondaryNavigation.List>
+          </SecondaryNavigation.Section>
+          <SecondaryNavigation.Separator />
+          <SecondaryNavigation.Section
+            id="monitors-data-types"
+            title={t('By Monitor Type')}
+          >
+            <SecondaryNavigation.List>
+              <SecondaryNavigation.ListItem>
+                <SecondaryNavigation.Link
+                  to={`${baseUrl}/errors/`}
+                  analyticsItemName="monitors_errors"
+                >
+                  {t('Error')}
+                </SecondaryNavigation.Link>
+              </SecondaryNavigation.ListItem>
+              <SecondaryNavigation.ListItem>
+                <SecondaryNavigation.Link
+                  to={`${baseUrl}/metrics/`}
+                  analyticsItemName="monitors_metrics"
+                >
+                  {t('Metric')}
+                </SecondaryNavigation.Link>
+              </SecondaryNavigation.ListItem>
+              <SecondaryNavigation.ListItem>
+                <SecondaryNavigation.Link
+                  to={`${baseUrl}/crons/`}
+                  analyticsItemName="monitors_crons"
+                >
+                  {t('Cron')}
+                </SecondaryNavigation.Link>
+              </SecondaryNavigation.ListItem>
+              <Feature features={['uptime']}>
+                <SecondaryNavigation.ListItem>
+                  <SecondaryNavigation.Link
+                    to={`${baseUrl}/uptime/`}
+                    analyticsItemName="monitors_uptime"
+                  >
+                    {t('Uptime')}
+                  </SecondaryNavigation.Link>
+                </SecondaryNavigation.ListItem>
+              </Feature>
+              <Feature features={['organizations:preprod-size-monitors-frontend']}>
+                <SecondaryNavigation.ListItem>
+                  <SecondaryNavigation.Link
+                    to={`${baseUrl}/mobile-builds/`}
+                    analyticsItemName="monitors_mobile_builds"
+                  >
+                    {t('Mobile Build')}
+                  </SecondaryNavigation.Link>
+                </SecondaryNavigation.ListItem>
+              </Feature>
+            </SecondaryNavigation.List>
+          </SecondaryNavigation.Section>
+        </Fragment>
+      ),
+    },
+    {
+      id: 'monitors-automations',
+      label: t('Alerts'),
+      content: (
         <SecondaryNavigation.Section id="monitors-automations">
           <SecondaryNavigation.List>
             <SecondaryNavigation.ListItem>
@@ -118,7 +129,14 @@ function MonitorsSecondaryNavigationImpl() {
             </SecondaryNavigation.ListItem>
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-      </SecondaryNavigation.Body>
+      ),
+    },
+  ];
+
+  return (
+    <Fragment>
+      {header}
+      <SecondaryNavigation.Body tabs={tabs} />
     </Fragment>
   );
 }

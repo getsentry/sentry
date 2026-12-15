@@ -30,10 +30,7 @@ type LockedFeatureProps = {
   className?: string;
 };
 
-type Props = {
-  active: boolean;
-  provider: AuthProvider;
-};
+type Props = {active: boolean; provider: AuthProvider};
 
 export function ProviderItem({provider, active}: Props) {
   const renderDisabledLock = (p: LockedFeatureProps) => (
@@ -142,7 +139,7 @@ const ProviderInfo = styled('div')`
 const ProviderLogo = styled('div')`
   height: 36px;
   width: 36px;
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   margin-right: 0;
   top: auto;
 `;

@@ -1,18 +1,21 @@
 import styled from '@emotion/styled';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
+import {useQueryState} from 'nuqs';
 
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {t} from 'sentry/locale';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
+import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeReleaseDrawerPathname} from 'sentry/views/explore/releases/utils/pathnames';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 
 export function ReleaseDropdownFilter({version}: {version: string}) {
   const location = useLocation();
+  const [projectIds] = useQueryState('project', parseAsStringArray);
   const navigate = useNavigate();
   const organization = useOrganization();
 
@@ -24,14 +27,8 @@ export function ReleaseDropdownFilter({version}: {version: string}) {
           label: t('Search for replays in this release'),
           onAction: () =>
             navigate({
-              pathname: makeReplaysPathname({
-                path: '/',
-                organization,
-              }),
-              query: {
-                ...location.query,
-                query: `release:"${version}"`,
-              },
+              pathname: makeReplaysPathname({path: '/', organization}),
+              query: {...location.query, query: `release:"${version}"`},
             }),
         },
         {
@@ -42,7 +39,7 @@ export function ReleaseDropdownFilter({version}: {version: string}) {
               makeReleaseDrawerPathname({
                 location,
                 release: version,
-                projectId: location?.query.project,
+                projectId: projectIds,
                 source: 'replay-tags',
               })
             ),

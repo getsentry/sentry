@@ -4,19 +4,19 @@ import {FeatureBadge} from '@sentry/scraps/badge';
 import {InfoText} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import {TabList, Tabs} from '@sentry/scraps/tabs';
+import {Tabs} from '@sentry/scraps/tabs';
 
 import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrganizationSeerSetup';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {TabKey, useActiveReplayTab} from 'sentry/utils/replays/hooks/useActiveReplayTab';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {hasLogsOnReplays} from 'sentry/views/explore/logs/hasLogsOnReplays';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 function getReplayTabs({
   isVideoReplay,
@@ -30,15 +30,14 @@ function getReplayTabs({
   organization: Organization;
   project?: Project | null;
   replayRecord?: ReplayRecord | null;
-}): Record<TabKey, ReactNode> {
-  const hasAiSummary =
-    organization.features.includes('replay-ai-summaries') && areAiFeaturesAllowed;
-  const hasMobileSummary = organization.features.includes('replay-ai-summaries-mobile');
+}): Array<{key: TabKey; label: ReactNode}> {
+  const hasAiSummary = areAiFeaturesAllowed;
   const hasLogs = hasLogsOnReplays(organization, project, replayRecord);
 
-  return {
-    [TabKey.AI]:
-      hasAiSummary && (!isVideoReplay || hasMobileSummary) ? (
+  return [
+    {
+      key: TabKey.AI,
+      label: hasAiSummary ? (
         <Flex align="center" gap="sm">
           <InfoText
             variant="inherit"
@@ -56,62 +55,52 @@ function getReplayTabs({
           <FeatureBadge type="new" />
         </Flex>
       ) : null,
-    [TabKey.BREADCRUMBS]: t('Activity'),
-    [TabKey.CONSOLE]: t('Console'),
-    [TabKey.LOGS]: hasLogs ? t('Logs') : null,
-    [TabKey.NETWORK]: t('Network'),
-    [TabKey.ERRORS]: t('Errors'),
-    [TabKey.TRACE]: t('Trace'),
+    },
+    {key: TabKey.BREADCRUMBS, label: t('Activity')},
+    {key: TabKey.CONSOLE, label: t('Console')},
+    {key: TabKey.LOGS, label: hasLogs ? t('Logs') : null},
+    {key: TabKey.NETWORK, label: t('Network')},
+    {key: TabKey.ERRORS, label: t('Errors')},
+    {key: TabKey.TRACE, label: t('Trace')},
     // For video replays, we hide the memory tab (not applicable for mobile)
-    [TabKey.MEMORY]: isVideoReplay ? null : t('Memory'),
-    [TabKey.TAGS]: t('Tags'),
-    [TabKey.PLAYLIST]: t('Playlist'),
-  };
+    {key: TabKey.MEMORY, label: isVideoReplay ? null : t('Memory')},
+    {key: TabKey.TAGS, label: t('Tags')},
+    {key: TabKey.PLAYLIST, label: t('Playlist')},
+  ];
 }
 
-type Props = {
-  isVideoReplay: boolean;
-};
+type Props = {isVideoReplay: boolean};
 
 export function FocusTabs({isVideoReplay}: Props) {
   const organization = useOrganization();
   const {areAiFeaturesAllowed} = useOrganizationSeerSetup();
-  const {getActiveTab, setActiveTab} = useActiveReplayTab({
-    isVideoReplay,
-  });
+  const {getActiveTab, setActiveTab} = useActiveReplayTab({isVideoReplay});
   const activeTab = getActiveTab();
   const replay = useReplayReader();
   const replayRecord = replay?.getReplay();
 
   const project = useProjectFromId({project_id: replayRecord?.project_id});
 
-  const tabs = Object.entries(
-    getReplayTabs({
-      isVideoReplay,
-      organization,
-      areAiFeaturesAllowed,
-      replayRecord,
-      project,
-    })
-  ).filter(([_, v]) => v !== null);
+  const tabs = getReplayTabs({
+    isVideoReplay,
+    organization,
+    areAiFeaturesAllowed,
+    replayRecord,
+    project,
+  }).filter(({label}) => label !== null);
 
   useEffect(() => {
-    const hasAiSummary =
-      organization.features.includes('replay-ai-summaries') && areAiFeaturesAllowed;
-    const hasMobileSummary = organization.features.includes('replay-ai-summaries-mobile');
+    const hasAiSummary = areAiFeaturesAllowed;
 
-    const isAiTabAvailable = hasAiSummary && (!isVideoReplay || hasMobileSummary);
-
-    if (isAiTabAvailable) {
-      trackAnalytics('replay.ai_tab_shown', {
-        organization,
-      });
+    if (hasAiSummary) {
+      trackAnalytics('replay.ai_tab_shown', {organization});
     }
-  }, [organization, areAiFeaturesAllowed, isVideoReplay]);
+  }, [organization, areAiFeaturesAllowed]);
 
   return (
     <Stack wrap="nowrap" minWidth="0">
       <Tabs
+        aria-label={t('Replay details')}
         size="xs"
         value={activeTab}
         onChange={tab => {
@@ -124,17 +113,19 @@ export function FocusTabs({isVideoReplay}: Props) {
           });
         }}
       >
-        <TabList>
-          {tabs.map(([tab, label]) => (
-            <TabList.Item
-              key={tab}
-              textValue={tab}
-              data-test-id={`replay-details-${tab}-btn`}
-            >
-              {label}
-            </TabList.Item>
-          ))}
-        </TabList>
+        {({TabList}) => (
+          <TabList>
+            {tabs.map(({key: tab, label}) => (
+              <TabList.Item
+                key={tab}
+                textValue={tab}
+                data-test-id={`replay-details-${tab}-btn`}
+              >
+                {label}
+              </TabList.Item>
+            ))}
+          </TabList>
+        )}
       </Tabs>
     </Stack>
   );

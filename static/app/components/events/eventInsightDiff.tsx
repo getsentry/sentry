@@ -62,17 +62,12 @@ function EventInsightDiffSection({baseMetricId, headMetricId, project}: SectionP
   );
 }
 
-type Props = {
-  event: Event;
-  project: Project;
-};
+type Props = {event: Event; project: Project};
 
-function EventInsightDiff(props: Props) {
+export function EventInsightDiff(props: Props) {
   const ids = getMetricIds(props.event);
   if (ids) {
     return <EventInsightDiffSection {...props} {...ids} />;
   }
   return null;
 }
-
-export {EventInsightDiff};

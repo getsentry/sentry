@@ -16,14 +16,14 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useGroupId} from 'sentry/views/issueDetails/groupIdContext';
 import {relatedIssuesApiOptions} from 'sentry/views/issueDetails/groupRelatedIssues/relatedIssuesApiOptions';
+import {makeIssueDrawerUrl} from 'sentry/views/issueDetails/issueDrawer';
+import {IssueDrawer} from 'sentry/views/issueDetails/types';
 
 import {List} from './list';
 import {processSimilarItem, toSimilarTuple} from './types';
 import type {SimilarApiResponse, SimilarItem} from './types';
 
-type Props = {
-  project: Project;
-};
+type Props = {project: Project};
 
 const DataConsentBanner = OverrideOrDefault({
   overrideName: 'component:data-consent-banner',
@@ -114,7 +114,10 @@ export function SimilarStackTrace({project}: Props) {
     onSuccess: data => {
       if (data?.merge?.parent && data.merge.parent !== groupId) {
         navigate(
-          `/organizations/${organization.slug}/issues/${data.merge.parent}/similar/`
+          makeIssueDrawerUrl({
+            drawer: IssueDrawer.SIMILAR_ISSUES,
+            issueUrl: `/organizations/${organization.slug}/issues/${data.merge.parent}/`,
+          })
         );
       }
       setCheckedIds(new Set());

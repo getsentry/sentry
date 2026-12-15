@@ -1,3 +1,4 @@
+import {EventFixture} from 'sentry-fixture/event';
 import {RawReplayErrorFixture} from 'sentry-fixture/replay/error';
 import {
   ReplayClickEventFixture,
@@ -13,7 +14,10 @@ import {
   ReplayOptionFrameFixture,
   ReplaySpanFrameEventFixture,
 } from 'sentry-fixture/replay/replayFrameEvents';
-import {ReplayRequestFrameFixture} from 'sentry-fixture/replay/replaySpanFrameData';
+import {
+  ReplayMemoryFrameFixture,
+  ReplayRequestFrameFixture,
+} from 'sentry-fixture/replay/replaySpanFrameData';
 import {
   RRWebDOMFrameFixture,
   RRWebFullSnapshotFrameEventFixture,
@@ -26,7 +30,7 @@ import {BreadcrumbType} from 'sentry/types/breadcrumbs';
 import {parseEventTimestampMs} from 'sentry/utils/date/eventTimestampMs';
 
 import {ReplayReader} from './replayReader';
-import {EventType, IncrementalSource} from './types';
+import {EventType, IncrementalSource, NodeType} from './types';
 
 describe('ReplayReader', () => {
   const replayRecord = ReplayRecordFixture();
@@ -130,9 +134,7 @@ describe('ReplayReader', () => {
     const navCrumb = ReplayBreadcrumbFrameEventFixture({
       timestamp: new Date('2023-12-25T00:03:00'),
       data: {
-        payload: ReplayNavFrameFixture({
-          timestamp: new Date('2023-12-25T00:03:00'),
-        }),
+        payload: ReplayNavFrameFixture({timestamp: new Date('2023-12-25T00:03:00')}),
       },
     });
     const consoleEvent = ReplayConsoleEventFixture({timestamp});
@@ -141,9 +143,7 @@ describe('ReplayReader', () => {
       data: {
         payload: {
           category: 'redux.action',
-          data: {
-            action: 'save.click',
-          },
+          data: {action: 'save.click'},
           message: '',
           timestamp: new Date('2023-12-25T00:02:30').getTime() / 1000,
           type: BreadcrumbType.DEFAULT,
@@ -192,14 +192,6 @@ describe('ReplayReader', () => {
         expected: [expect.objectContaining({op: 'navigation.navigate'})],
       },
       {
-        method: 'getDOMFrames',
-        expected: [
-          expect.objectContaining({category: 'ui.slowClickDetected'}),
-          expect.objectContaining({category: 'ui.click'}),
-          expect.objectContaining({category: 'ui.click'}),
-        ],
-      },
-      {
         method: 'getMemoryFrames',
         expected: [
           expect.objectContaining({op: 'memory'}),
@@ -217,10 +209,7 @@ describe('ReplayReader', () => {
           expect.objectContaining({category: 'ui.click'}),
         ],
       },
-      {
-        method: 'getSDKOptions',
-        expected: optionsFrame,
-      },
+      {method: 'getSDKOptions', expected: optionsFrame},
     ] as const)('Calling $method will filter frames', ({method, expected}) => {
       const replay = ReplayReader.factory({
         attachments,
@@ -232,6 +221,43 @@ describe('ReplayReader', () => {
       const exec = replay?.[method];
       expect(exec?.()).toStrictEqual(expected);
     });
+  });
+
+  it('excludes memory frames without a usable heap size from getMemoryFrames', () => {
+    const timestamp = new Date('2023-12-25T00:02:00');
+    const validMemory = ReplayMemoryEventFixture({
+      startTimestamp: timestamp,
+      endTimestamp: timestamp,
+    });
+    const memoryEventWithData = (data: Record<string, unknown>) =>
+      ReplaySpanFrameEventFixture({
+        timestamp,
+        data: {
+          payload: {
+            ...ReplayMemoryFrameFixture({
+              startTimestamp: timestamp,
+              endTimestamp: timestamp,
+            }),
+            data,
+          },
+        },
+      });
+
+    const replay = ReplayReader.factory({
+      attachments: [
+        validMemory,
+        memoryEventWithData({}),
+        memoryEventWithData({memory: {}}),
+        memoryEventWithData({memory: {usedJSHeapSize: null}}),
+      ],
+      errors: [],
+      fetching: false,
+      replayRecord,
+    });
+
+    const memoryFrames = replay?.getMemoryFrames();
+    expect(memoryFrames).toHaveLength(1);
+    expect(memoryFrames?.[0]?.data.memory.usedJSHeapSize).toBe(0);
   });
 
   it('excludes a slow click from the chapter frames when its node has no tagName', () => {
@@ -276,10 +302,7 @@ describe('ReplayReader', () => {
 
     const replay = ReplayReader.factory({
       attachments: [
-        ReplayOptionFrameEventFixture({
-          timestamp,
-          data: {payload: optionsFrame},
-        }),
+        ReplayOptionFrameEventFixture({timestamp, data: {payload: optionsFrame}}),
       ],
       errors: [],
       fetching: false,
@@ -297,11 +320,7 @@ describe('ReplayReader', () => {
         attachments: [
           ReplayOptionFrameEventFixture({
             timestamp,
-            data: {
-              payload: ReplayOptionFrameFixture({
-                networkDetailHasUrls: true,
-              }),
-            },
+            data: {payload: ReplayOptionFrameFixture({networkDetailHasUrls: true})},
           }),
         ],
         errors: [],
@@ -314,18 +333,10 @@ describe('ReplayReader', () => {
 
     it.each([
       {
-        data: {
-          method: 'GET',
-          request: {headers: {accept: 'application/json'}},
-        },
+        data: {method: 'GET', request: {headers: {accept: 'application/json'}}},
         expected: true,
       },
-      {
-        data: {
-          method: 'GET',
-        },
-        expected: false,
-      },
+      {data: {method: 'GET'}, expected: false},
     ])('should have isNetworkDetailsSetup=$expected', ({data, expected}) => {
       const startTimestamp = new Date();
       const endTimestamp = new Date();
@@ -361,11 +372,7 @@ describe('ReplayReader', () => {
       childNodes: [
         RRWebDOMFrameFixture({
           tagName: 'div',
-          childNodes: [
-            RRWebDOMFrameFixture({
-              tagName: 'canvas',
-            }),
-          ],
+          childNodes: [RRWebDOMFrameFixture({tagName: 'canvas'})],
         }),
       ],
     });
@@ -390,13 +397,7 @@ describe('ReplayReader', () => {
       data: {
         source: IncrementalSource.Mutation,
         adds: [
-          {
-            node: RRWebDOMFrameFixture({
-              tagName: 'canvas',
-            }),
-            parentId: 0,
-            nextId: null,
-          },
+          {node: RRWebDOMFrameFixture({tagName: 'canvas'}), parentId: 0, nextId: null},
         ],
         removes: [],
         texts: [],
@@ -440,6 +441,90 @@ describe('ReplayReader', () => {
       });
 
       expect(replay?.processingErrors()).toEqual(['Missing Full Snapshot Frame']);
+      expect(replay?.isMissingFullSnapshot()).toBe(true);
+      expect(replay?.hasTimelineData()).toBe(true);
+    });
+
+    it('reports a missing meta frame when the replay only has a full snapshot', () => {
+      const replay = ReplayReader.factory({
+        attachments: [RRWebFullSnapshotFrameEventFixture({timestamp})],
+        errors: [],
+        fetching: false,
+        replayRecord,
+      });
+
+      expect(replay?.processingErrors()).toEqual(['Missing Meta Frame']);
+      expect(replay?.isMissingMeta()).toBe(true);
+      expect(replay?.isMissingFullSnapshot()).toBe(false);
+      expect(replay?.hasTimelineData()).toBe(true);
+    });
+
+    it('has timeline data when the replay only has breadcrumbs', () => {
+      const replay = ReplayReader.factory({
+        attachments: [ReplayConsoleEventFixture({timestamp})],
+        errors: [],
+        fetching: false,
+        replayRecord,
+      });
+
+      expect(replay?.hasProcessingErrors()).toBeTruthy();
+      expect(replay?.hasTimelineData()).toBe(true);
+    });
+
+    it('has no timeline data when the replay has no frames at all', () => {
+      const replay = ReplayReader.factory({
+        attachments: [],
+        errors: [],
+        fetching: false,
+        replayRecord,
+      });
+
+      expect(replay?.processingErrors()).toContain('Missing Meta Frame');
+      expect(replay?.hasTimelineData()).toBe(false);
+    });
+
+    it('reports nested arrays encoded as strings', () => {
+      // Every nested array becomes a JSON string, as in the malformed recordings.
+      const stringifyNestedArrays = (frame: unknown) =>
+        JSON.parse(
+          JSON.stringify(frame, (key, value) =>
+            key && Array.isArray(value) ? JSON.stringify(value) : value
+          )
+        );
+      const snapshot = RRWebFullSnapshotFrameEventFixture({
+        timestamp,
+        childNodes: [RRWebDOMFrameFixture({tagName: 'canvas'})],
+      });
+      const mutation = RRWebIncrementalSnapshotFrameEventFixture({
+        timestamp,
+        data: {
+          source: IncrementalSource.Mutation,
+          adds: [
+            {node: RRWebDOMFrameFixture({tagName: 'canvas'}), parentId: 0, nextId: null},
+          ],
+          removes: [],
+          texts: [],
+          attributes: [],
+        },
+      });
+
+      const replay = ReplayReader.factory({
+        attachments: [
+          ...RRWebInitFrameEventsFixture({timestamp}),
+          stringifyNestedArrays(snapshot),
+          stringifyNestedArrays(mutation),
+        ],
+        errors: [],
+        fetching: false,
+        replayRecord,
+      });
+
+      expect(replay?.processingErrors()).toEqual([
+        'Recording Arrays Serialized As Strings',
+      ]);
+      expect(replay?.isRecordingStringified()).toBe(true);
+      expect(replay?.hasTimelineData()).toBe(true);
+      expect(replay?.hasCanvasElementInReplay()).toBe(false);
     });
 
     it('reports no missing full snapshot when the replay is a video replay', () => {
@@ -451,11 +536,7 @@ describe('ReplayReader', () => {
             timestamp: timestamp.getTime(),
             data: {
               tag: 'video',
-              payload: {
-                duration: 5000,
-                segmentId: 0,
-                timestamp: timestamp.getTime(),
-              },
+              payload: {duration: 5000, segmentId: 0, timestamp: timestamp.getTime()},
             },
           },
         ],
@@ -488,25 +569,19 @@ describe('ReplayReader', () => {
     const breadcrumbAttachment1 = ReplayBreadcrumbFrameEventFixture({
       timestamp: new Date('2024-01-01T00:02:30'),
       data: {
-        payload: ReplayNavFrameFixture({
-          timestamp: new Date('2024-01-01T00:02:30'),
-        }),
+        payload: ReplayNavFrameFixture({timestamp: new Date('2024-01-01T00:02:30')}),
       },
     });
     const breadcrumbAttachment2 = ReplayBreadcrumbFrameEventFixture({
       timestamp: new Date('2024-01-01T00:03:05'),
       data: {
-        payload: ReplayNavFrameFixture({
-          timestamp: new Date('2024-01-01T00:03:05'),
-        }),
+        payload: ReplayNavFrameFixture({timestamp: new Date('2024-01-01T00:03:05')}),
       },
     });
     const breadcrumbAttachment3 = ReplayBreadcrumbFrameEventFixture({
       timestamp: new Date('2024-01-01T00:03:30'),
       data: {
-        payload: ReplayNavFrameFixture({
-          timestamp: new Date('2024-01-01T00:03:30'),
-        }),
+        payload: ReplayNavFrameFixture({timestamp: new Date('2024-01-01T00:03:30')}),
       },
     });
 
@@ -686,15 +761,216 @@ describe('ReplayReader', () => {
 
     it('falls back to the whole replay when the window is not a real time', () => {
       // `new Date('nonsense').getTime()` is NaN, and NaN survives `clamp`.
-      const replay = readerWithClipWindow({
-        startTimestampMs: NaN,
-        endTimestampMs: NaN,
-      });
+      const replay = readerWithClipWindow({startTimestampMs: NaN, endTimestampMs: NaN});
 
       expect(replay?.getDurationMs()).toBe(
         replayFinishedAt.getTime() - replayStartedAt.getTime()
       );
       expect(replay?.getStartTimestampMs()).toBe(replayStartedAt.getTime());
+    });
+  });
+
+  describe('clip of a feedback sent from the widget', () => {
+    const BODY_ID = 1000;
+    const replayStartedAt = new Date('2024-01-01T00:00:00');
+    const widgetOpenedAt = new Date('2024-01-01T00:01:00');
+    const submittedAt = new Date('2024-01-01T00:01:40');
+
+    function fullSnapshot(timestamp: Date, bodyStyle: string) {
+      return {
+        type: EventType.FullSnapshot,
+        timestamp: timestamp.getTime(),
+        data: {
+          initialOffset: {top: 0, left: 0},
+          node: {
+            type: NodeType.Document,
+            id: 1,
+            childNodes: [
+              RRWebDOMFrameFixture({
+                id: BODY_ID,
+                tagName: 'body',
+                attributes: {style: bodyStyle},
+              }),
+            ],
+          },
+        },
+      };
+    }
+
+    function bodyStyleChange(timestamp: Date, style: string | Record<string, string>) {
+      return RRWebIncrementalSnapshotFrameEventFixture({
+        timestamp,
+        data: {
+          source: IncrementalSource.Mutation,
+          adds: [],
+          removes: [],
+          texts: [],
+          attributes: [{id: BODY_ID, attributes: {style}}],
+        },
+      });
+    }
+
+    function readerFor(
+      attachments: unknown[],
+      {source = 'widget', sentAt = submittedAt, durationAfterMs = 0} = {}
+    ) {
+      return ReplayReader.factory({
+        attachments,
+        errors: [
+          RawReplayErrorFixture({
+            id: 'feedback',
+            title: 'User Feedback',
+            timestamp: sentAt,
+          }),
+        ],
+        feedbackEvents: [EventFixture({id: 'feedback', contexts: {feedback: {source}}})],
+        fetching: false,
+        replayRecord: ReplayRecordFixture({
+          started_at: replayStartedAt,
+          finished_at: new Date('2024-01-01T00:03:00'),
+        }),
+        clipWindow: {
+          startTimestampMs: submittedAt.getTime() - 20_000,
+          endTimestampMs: submittedAt.getTime() + durationAfterMs,
+        },
+        eventTimestampMs: submittedAt.getTime(),
+      });
+    }
+
+    it.each([
+      ['as a string', 'overflow: hidden;'],
+      ['as a diff', {'overflow-x': 'hidden', 'overflow-y': 'hidden'}],
+    ])('ends the clip right before the widget locked scrolling %s', (_, style) => {
+      const replay = readerFor([
+        fullSnapshot(replayStartedAt, ''),
+        bodyStyleChange(widgetOpenedAt, style),
+      ]);
+
+      expect(replay?.getDurationMs()).toBe(20_000);
+      expect(replay?.getStartTimestampMs()).toBe(widgetOpenedAt.getTime() - 20_001);
+    });
+
+    it.each([
+      ['as a string', 'overflow: hidden;'],
+      ['as a diff', {'overflow-y': 'hidden'}],
+    ])(
+      'ends the clip before the widget opened on a page that hides horizontal overflow %s',
+      (_, style) => {
+        const replay = readerFor([
+          fullSnapshot(replayStartedAt, 'overflow-x: hidden;'),
+          bodyStyleChange(widgetOpenedAt, style),
+        ]);
+
+        expect(replay?.getStartTimestampMs()).toBe(widgetOpenedAt.getTime() - 20_001);
+      }
+    );
+
+    it('ends the clip before a full snapshot taken as the widget opened', () => {
+      const replay = readerFor([
+        fullSnapshot(replayStartedAt, ''),
+        fullSnapshot(widgetOpenedAt, 'overflow: hidden;'),
+      ]);
+
+      expect(replay?.getStartTimestampMs()).toBe(widgetOpenedAt.getTime() - 20_001);
+    });
+
+    it('ends the clip before the widget was opened for the last time', () => {
+      const replay = readerFor([
+        fullSnapshot(replayStartedAt, ''),
+        bodyStyleChange(new Date('2024-01-01T00:00:30'), 'overflow: hidden;'),
+        bodyStyleChange(new Date('2024-01-01T00:00:40'), ''),
+        bodyStyleChange(widgetOpenedAt, 'overflow: hidden;'),
+      ]);
+
+      expect(replay?.getStartTimestampMs()).toBe(widgetOpenedAt.getTime() - 20_001);
+    });
+
+    it('ends the clip before the feedback open breadcrumb', () => {
+      const replay = readerFor([
+        fullSnapshot(replayStartedAt, ''),
+        ReplayBreadcrumbFrameEventFixture({
+          timestamp: widgetOpenedAt,
+          data: {
+            payload: {
+              category: 'sentry.feedback.open',
+              timestamp: widgetOpenedAt.getTime() / 1000,
+              type: BreadcrumbType.DEFAULT,
+            },
+          },
+        }),
+      ]);
+
+      expect(replay?.getDurationMs()).toBe(20_000);
+      expect(replay?.getStartTimestampMs()).toBe(widgetOpenedAt.getTime() - 20_001);
+    });
+
+    it('keeps the clip when scrolling was never locked', () => {
+      const replay = readerFor([fullSnapshot(replayStartedAt, '')]);
+
+      expect(replay?.getDurationMs()).toBe(20_000);
+      expect(replay?.getStartTimestampMs()).toBe(submittedAt.getTime() - 20_000);
+    });
+
+    it('keeps the clip when scrolling was unlocked again before the feedback', () => {
+      const replay = readerFor([
+        fullSnapshot(replayStartedAt, ''),
+        bodyStyleChange(new Date('2024-01-01T00:00:30'), 'overflow: hidden;'),
+        bodyStyleChange(new Date('2024-01-01T00:00:40'), ''),
+      ]);
+
+      expect(replay?.getStartTimestampMs()).toBe(submittedAt.getTime() - 20_000);
+    });
+
+    it('keeps the clip when nothing was recorded before the widget opened', () => {
+      const replay = readerFor([
+        fullSnapshot(replayStartedAt, ''),
+        bodyStyleChange(new Date(replayStartedAt.getTime() + 1), 'overflow: hidden;'),
+      ]);
+
+      expect(replay?.getDurationMs()).toBe(20_000);
+      expect(replay?.getStartTimestampMs()).toBe(submittedAt.getTime() - 20_000);
+    });
+
+    it('keeps the clip when the replay starts with scrolling locked', () => {
+      const replay = readerFor([fullSnapshot(widgetOpenedAt, 'overflow: hidden;')]);
+
+      expect(replay?.getStartTimestampMs()).toBe(submittedAt.getTime() - 20_000);
+    });
+
+    it('keeps the clip when the feedback was not sent from the widget', () => {
+      const replay = readerFor(
+        [
+          fullSnapshot(replayStartedAt, ''),
+          bodyStyleChange(widgetOpenedAt, 'overflow: hidden;'),
+        ],
+        {source: 'api'}
+      );
+
+      expect(replay?.getStartTimestampMs()).toBe(submittedAt.getTime() - 20_000);
+    });
+
+    it('keeps the clip when it does not end at the feedback', () => {
+      const replay = readerFor(
+        [
+          fullSnapshot(replayStartedAt, ''),
+          bodyStyleChange(widgetOpenedAt, 'overflow: hidden;'),
+        ],
+        {sentAt: new Date('2024-01-01T00:01:20')}
+      );
+
+      expect(replay?.getStartTimestampMs()).toBe(submittedAt.getTime() - 20_000);
+    });
+
+    it('keeps the clip when it continues past the feedback', () => {
+      const replay = readerFor(
+        [
+          fullSnapshot(replayStartedAt, ''),
+          bodyStyleChange(widgetOpenedAt, 'overflow: hidden;'),
+        ],
+        {durationAfterMs: 5_000}
+      );
+
+      expect(replay?.getStartTimestampMs()).toBe(submittedAt.getTime() - 20_000);
     });
   });
 
@@ -704,13 +980,7 @@ describe('ReplayReader', () => {
         attachments: [
           {
             type: EventType.FullSnapshot,
-            data: {
-              node: {
-                type: 1,
-                tagName: 'html',
-                childNodes: [],
-              },
-            },
+            data: {node: {type: 1, tagName: 'html', childNodes: []}},
             timestamp: 0,
           },
           {
@@ -736,12 +1006,7 @@ describe('ReplayReader', () => {
                 {
                   parentId: 414,
                   nextId: null,
-                  node: {
-                    type: 3,
-                    textContent: '.css {...}',
-                    isStyle: true,
-                    id: 427,
-                  },
+                  node: {type: 3, textContent: '.css {...}', isStyle: true, id: 427},
                 },
                 {
                   parentId: 5,
@@ -749,9 +1014,7 @@ describe('ReplayReader', () => {
                   node: {
                     type: 1,
                     tagName: 'div',
-                    attributes: {
-                      class: 'test',
-                    },
+                    attributes: {class: 'test'},
                     childNodes: [],
                     id: 48,
                   },

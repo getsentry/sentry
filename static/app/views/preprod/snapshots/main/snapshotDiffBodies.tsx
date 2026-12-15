@@ -83,7 +83,7 @@ export const SplitPairBody = memo(function SplitPairBodyImpl({
             />
           </ZoomPane>
         </Stack>
-        <Stack minWidth="0" borderLeft="secondary">
+        <Stack minWidth="0" borderLeftColor="secondary">
           <Container padding="sm xl">
             <Text size="xs" variant="muted" ellipsis monospace>
               {headLabel}
@@ -158,7 +158,6 @@ function ZoomPane({
   return (
     <ZoomViewport ref={zoom.containerRef}>
       <ImageSizer {...imageSizerProps(image)}>
-        {/* oxlint-disable-next-line react/refs */}
         <ZoomTransformLayer style={zoomTransformStyle(zoom.transform)}>
           {children}
         </ZoomTransformLayer>
@@ -248,9 +247,7 @@ export const OnionCardBody = memo(function OnionCardBodyImpl({
         position="relative"
         width="100%"
         maxWidth={displayMaxW ? `${displayMaxW}px` : undefined}
-        style={{
-          aspectRatio: maxW && maxH ? `${maxW} / ${maxH}` : undefined,
-        }}
+        style={{aspectRatio: maxW && maxH ? `${maxW} / ${maxH}` : undefined}}
       >
         <OnionImg
           src={baseUrl}
@@ -383,7 +380,6 @@ const ImageSizer = styled('div')<{$aspectRatio?: string; $naturalWidth?: number}
 
 const ZoomTransformLayer = styled('div')`
   transform-origin: 0 0;
-  will-change: transform;
 `;
 
 const WipeImg = styled('img')`

@@ -102,8 +102,7 @@ function SidebarContent() {
 
     // Establish current project
     if (priorityProjectIds.size > 0) {
-      const projectMap: Record<string, Project> = projects.reduce((acc, project) => {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+      const projectMap = projects.reduce<Record<string, Project>>((acc, project) => {
         acc[project.id] = project;
         return acc;
       }, {});
@@ -310,10 +309,7 @@ function OnboardingContent({currentProject}: {currentProject: Project}) {
     isPerformanceSelected: true,
     isProfilingSelected: false,
     isReplaySelected: false,
-    sourcePackageRegistries: {
-      isLoading: isLoadingRegistry,
-      data: registryData,
-    },
+    sourcePackageRegistries: {isLoading: isLoadingRegistry, data: registryData},
     platformOptions: [ProductSolution.PERFORMANCE_MONITORING],
     feedbackOptions: {},
     urlPrefix,
@@ -393,7 +389,7 @@ const Heading = styled('div')`
   font-size: ${p => p.theme.font.size.xs};
   text-transform: uppercase;
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   margin-top: ${p => p.theme.space['2xl']};
 `;
 

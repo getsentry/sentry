@@ -30,7 +30,7 @@ describe('GrantLedgerCreditAction', () => {
   });
 
   async function selectLineItemAndAmount() {
-    await userEvent.click(await screen.findByRole('textbox', {name: 'Line Item'}));
+    await userEvent.click(await screen.findByRole('combobox', {name: 'Line Item'}));
     await userEvent.click(screen.getByText('Seer Credit (balance $12.50)'));
     await userEvent.type(screen.getByRole('spinbutton', {name: 'Amount'}), '25');
   }
@@ -118,5 +118,22 @@ describe('GrantLedgerCreditAction', () => {
 
     await waitFor(() => expect(onSuccess).not.toHaveBeenCalled());
     expect(screen.getByRole('button', {name: 'Grant Credit'})).toBeInTheDocument();
+  });
+
+  it('rejects a ticket URL that is not http or https', async () => {
+    const submitMock = MockApiClient.addMockResponse({url, method: 'POST'});
+
+    triggerGrantLedgerCreditModal({orgId: organization.slug, onSuccess});
+    renderGlobalModal();
+
+    await selectLineItemAndAmount();
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Ticket URL'}),
+      'ttp://example.com'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Grant Credit'}));
+
+    expect(await screen.findByText('Invalid ticket URL')).toBeInTheDocument();
+    expect(submitMock).not.toHaveBeenCalled();
   });
 });

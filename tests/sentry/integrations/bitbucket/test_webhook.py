@@ -29,6 +29,14 @@ class WebhookBaseTest(APITestCase):
         project = self.project  # force creation
         self.organization_id = project.organization.id
 
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration = self.create_provider_integration(
+                provider="bitbucket",
+                external_id="bitbucket_linked_external_id",
+                name="Linked integration",
+            )
+            self.integration.add_organization(self.organization)
+
     def send_webhook(self) -> None:
         self.get_success_response(
             self.organization_id,
@@ -67,6 +75,7 @@ class WebhookBaseTest(APITestCase):
                     external_id="{c78dfb25-7882-4550-97b1-4e0d38f32859}",
                     provider=PROVIDER_NAME,
                     name="maxbittker/newsdiffs",
+                    integration_id=self.integration.id,
                 ),
                 **kwargs,
             }
@@ -125,6 +134,17 @@ class PushEventWebhookTest(WebhookBaseTest):
 
         assert_success_metric(mock_record)
 
+    @patch("sentry.integrations.bitbucket.webhook.logger")
+    def test_logs_integration_without_secret(self, mock_logger: MagicMock) -> None:
+        self.create_repository()
+
+        self.send_webhook()
+
+        mock_logger.info.assert_any_call(
+            "integrations:bitbucket.webhook.no-secret",
+            extra={"organization_id": self.organization_id, "integration_id": self.integration.id},
+        )
+
     @patch("sentry.integrations.bitbucket.webhook.PushEventWebhook.__call__")
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     def test_webhook_error_metric(self, mock_record: MagicMock, mock_event: MagicMock) -> None:
@@ -158,6 +178,39 @@ class PushEventWebhookTest(WebhookBaseTest):
         self.send_webhook()
         # should be skipping the #skipsentry commit
         self.assert_commit()
+
+    def test_unlinked_repository_not_processed(self) -> None:
+        self.create_repository(integration_id=None)
+
+        self.get_error_response(
+            self.organization_id,
+            raw_data=PUSH_EVENT_EXAMPLE,
+            extra_headers=dict(
+                HTTP_X_EVENT_KEY="repo:push",
+                REMOTE_ADDR=BITBUCKET_IP,
+            ),
+            status_code=404,
+        )
+
+        assert not Commit.objects.filter(organization_id=self.organization_id).exists()
+
+    def test_missing_integration_not_processed(self) -> None:
+        integration_id = self.integration.id
+        self.create_repository(integration_id=integration_id)
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration.delete()
+
+        self.get_error_response(
+            self.organization_id,
+            raw_data=PUSH_EVENT_EXAMPLE,
+            extra_headers=dict(
+                HTTP_X_EVENT_KEY="repo:push",
+                REMOTE_ADDR=BITBUCKET_IP,
+            ),
+            status_code=404,
+        )
+
+        assert not Commit.objects.filter(organization_id=self.organization_id).exists()
 
     def test_update_repo_name(self) -> None:
         repo_out_of_date_name = self.create_repository(

@@ -7,13 +7,11 @@ import {effectiveDirectives} from './effectiveDirectives';
 
 type EffectiveDirective = keyof typeof effectiveDirectives;
 
-const linkOverrides = {'script-src': 'script-src_2'};
-
-export type HelpProps = {
-  data: {
-    effective_directive: EffectiveDirective;
-  };
+const linkOverrides: Partial<Record<EffectiveDirective, string>> = {
+  'script-src': 'script-src_2',
 };
+
+export type HelpProps = {data: {effective_directive: EffectiveDirective}};
 
 export function CSPHelp({data: {effective_directive: key}}: HelpProps) {
   const getLinkHref = () => {
@@ -21,7 +19,6 @@ export function CSPHelp({data: {effective_directive: key}}: HelpProps) {
       'https://developer.mozilla.org/en-US/docs/Web/Security/CSP/CSP_policy_directives#';
 
     if (key in linkOverrides) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       return `${baseLink}${linkOverrides[key]}`;
     }
 

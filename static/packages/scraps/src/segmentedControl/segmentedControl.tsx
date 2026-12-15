@@ -9,12 +9,14 @@ import {ListCollection} from '@react-stately/list';
 import type {RadioGroupProps, RadioGroupState} from '@react-stately/radio';
 import {useRadioGroupState} from '@react-stately/radio';
 import type {CollectionChildren, Node} from '@react-types/shared';
-import {LayoutGroup} from 'framer-motion';
+import {LayoutGroup} from 'motion/react';
 
-import {DO_NOT_USE_getButtonStyles} from '@sentry/scraps/button/styles';
+import {getButtonStyles} from '@sentry/scraps/button/styles';
 import type {FormSize, Theme} from '@sentry/scraps/theme';
 import type {TooltipProps} from '@sentry/scraps/tooltip';
 import {Tooltip} from '@sentry/scraps/tooltip';
+
+import type {AccessibleName} from '../accessibleName';
 
 type Priority = 'default' | 'primary' | 'secondary';
 
@@ -78,13 +80,13 @@ interface SegmentedControlItemProps<Value extends string> {
   tooltipOptions?: Omit<TooltipProps, 'children' | 'title' | 'className'>;
 }
 
-interface SegmentedControlProps<Value extends string> {
+type SegmentedControlProps<Value extends string> = AccessibleName & {
   children: CollectionChildren<Value>;
   onChange: (value: Value) => void;
   value: Value;
   priority?: Priority;
   size?: FormSize;
-}
+};
 
 const collectionFactory = <T,>(nodes: Iterable<Node<T>>) => new ListCollection(nodes);
 
@@ -219,11 +221,7 @@ function Segment<Value extends string>({
   return content;
 }
 
-const GroupWrap = styled('div')<{
-  listSize: number;
-  priority: Priority;
-  size: FormSize;
-}>`
+const GroupWrap = styled('div')<{listSize: number; priority: Priority; size: FormSize}>`
   position: relative;
   display: inline-grid;
   grid-auto-flow: column;
@@ -271,7 +269,7 @@ const SegmentWrap = styled('label')<{
   font-weight: ${p => p.theme.font.weight.sans.regular};
 
   ${p => ({
-    ...DO_NOT_USE_getButtonStyles({
+    ...getButtonStyles({
       ...p,
       disabled: p.isDisabled,
       variant: p.isSelected && p.priority === 'primary' ? 'primary' : 'secondary',

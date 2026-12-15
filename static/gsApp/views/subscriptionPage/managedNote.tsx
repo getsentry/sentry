@@ -22,7 +22,7 @@ const SALES_MESSAGE = tct(
  *
  * NOTE: this is for legacy partners only; use partnership_support_note instead for any new channel partnerships
  */
-const PARTNER_MESSAGES = {
+const PARTNER_MESSAGES: Record<string, React.ReactNode> = {
   // Heroku Dashboard message
   HK: tct(
     'Visit the [dashboard:Heroku Dashboard] to make changes to your subscription.',
@@ -39,9 +39,7 @@ const DEFAULT_MESSAGE = tct(
   {mailto: <a href="mailto:support@sentry.io" />}
 );
 
-type Props = {
-  subscription: Subscription;
-};
+type Props = {subscription: Subscription};
 
 /**
  * ManagedNote Component
@@ -75,7 +73,7 @@ export function ManagedNote({subscription}: Props) {
     <Container
       data-test-id="managed-note"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
     >
       <PanelBody withPadding>
@@ -85,7 +83,6 @@ export function ManagedNote({subscription}: Props) {
               SALES_MESSAGE
             : ((subscription.partner &&
                 // Partner accounts get partner-specific messages, others get the default support message
-                // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
                 PARTNER_MESSAGES[subscription.partner?.partnership.id]) ??
               DEFAULT_MESSAGE)}
         </TextBlock>

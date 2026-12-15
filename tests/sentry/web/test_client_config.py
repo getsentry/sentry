@@ -42,7 +42,8 @@ from sentry.testutils.silo import (
 )
 from sentry.types import cell
 from sentry.users.models.user import User
-from sentry.web.client_config import get_client_config
+from sentry.users.models.user_option import UserOption
+from sentry.web.client_config import _needs_upgrade, get_client_config
 
 
 @request_factory
@@ -100,6 +101,35 @@ multiregion_client_config_test = control_silo_test(
 def test_client_config_default() -> None:
     cfg = get_client_config()
     assert cfg["sentryMode"] == "SELF_HOSTED"
+
+
+@no_silo_test
+@django_db_all
+@override_settings(SENTRY_SELF_HOSTED=True)
+def test_self_hosted_version_reads_beacon_result() -> None:
+    options.set("sentry:latest_version", "999.0.0")
+    version = get_client_config()["version"]
+    assert version["latest"] == "999.0.0"
+    assert version["upgradeAvailable"] is True
+
+
+@no_silo_test
+@django_db_all
+@override_settings(SENTRY_SELF_HOSTED=False)
+def test_saas_version_ignores_stored_latest_version() -> None:
+    options.set("sentry:latest_version", "999.0.0")
+    version = get_client_config()["version"]
+    assert version["latest"] == version["current"]
+    assert version["upgradeAvailable"] is False
+
+
+@no_silo_test
+@django_db_all
+@override_settings(SENTRY_SELF_HOSTED=False)
+def test_saas_never_needs_upgrade_or_records_configured_version() -> None:
+    options.delete("sentry:version-configured")
+    assert _needs_upgrade() is False
+    assert not options.isset("sentry:version-configured")
 
 
 @multiregion_client_config_test
@@ -182,6 +212,146 @@ def test_client_config_features() -> None:
         assert "features" in result
         assert "system:multi-region" in result["features"]
         assert "auth:register" in result["features"]
+
+
+def make_user_request_with_theme_variant_dark(value: str) -> HttpRequest:
+    request, user = make_user_request_from_org()
+    request.user = user
+    UserOption.objects.set_value(user=user, key="theme_variant_dark", value=value)
+    return request
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_with_theme_variants() -> None:
+    request = make_user_request_with_theme_variant_dark("ash")
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["themeDark"] == "ash"
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_without_theme_variants() -> None:
+    request = make_user_request_with_theme_variant_dark("ash")
+
+    result = get_client_config(request)
+
+    assert result["themeDark"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_default_variant() -> None:
+    request = make_user_request_with_theme_variant_dark("default")
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["themeDark"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_unknown_variant() -> None:
+    request = make_user_request_with_theme_variant_dark("retired")
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["themeDark"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_without_organization() -> None:
+    request = make_user_request_with_theme_variant_dark("ash")
+    del request.session["activeorg"]
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["lastOrganization"] is None
+    assert result["themeDark"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_anonymous_user() -> None:
+    request, user = make_request()
+    request.user = user
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["themeDark"] is None
+
+
+def make_user_request_with_theme(value: str) -> HttpRequest:
+    request, user = make_user_request_from_org()
+    request.user = user
+    UserOption.objects.set_value(user=user, key="theme", value=value)
+    return request
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_color_scheme_with_theme_variants() -> None:
+    request = make_user_request_with_theme("dark")
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["colorScheme"] == "dark"
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_color_scheme_defaults_to_system() -> None:
+    request, user = make_user_request_from_org()
+    request.user = user
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["colorScheme"] == "system"
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_color_scheme_without_theme_variants() -> None:
+    request = make_user_request_with_theme("dark")
+
+    result = get_client_config(request)
+
+    assert result["colorScheme"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_color_scheme_without_organization() -> None:
+    request = make_user_request_with_theme("dark")
+    del request.session["activeorg"]
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["lastOrganization"] is None
+    assert result["colorScheme"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_color_scheme_anonymous_user() -> None:
+    request, user = make_request()
+    request.user = user
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["colorScheme"] is None
 
 
 @no_silo_test

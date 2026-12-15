@@ -1,11 +1,13 @@
-import {useCallback, useState} from 'react';
+import {useCallback, useState, type ReactNode} from 'react';
 import {css} from '@emotion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {Stack} from '@sentry/scraps/layout';
+import {Container, Stack} from '@sentry/scraps/layout';
+import {ExternalLink} from '@sentry/scraps/link';
+import {Text} from '@sentry/scraps/text';
 
-import {t} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {AuthConfig} from 'sentry/types/auth';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {AccountAuthentication} from 'sentry/views/authV2/authLogin/components/accountAuthentication';
@@ -15,15 +17,32 @@ import {OrganizationSsoButton} from 'sentry/views/authV2/authLogin/components/or
 import {useAuthOrganization} from 'sentry/views/authV2/authLogin/hooks/useAuthOrganization';
 import type {AuthenticatedResult, MfaMethod} from 'sentry/views/authV2/authLogin/types';
 
+function getSignupHref(authConfig: AuthConfig, returnTo: string): string | undefined {
+  if (authConfig.canRegister) {
+    // Registration reads the post-login destination from the session that this
+    // flow's auth config request set, so it needs no `next` param.
+    return '/auth/register/';
+  }
+  if (!authConfig.signupUrl) {
+    return undefined;
+  }
+  // The external signup is a separate request, so it needs the destination explicitly.
+  const url = new URL(authConfig.signupUrl, window.location.origin);
+  url.searchParams.set('next', new URL(returnTo, window.location.origin).toString());
+  return url.toString();
+}
+
 interface OAuthAuthenticationProps {
   authConfig: AuthConfig;
   onAuthenticated: (result: AuthenticatedResult, config: AuthConfig) => void;
   returnTo: string;
+  footer?: ReactNode;
   isPreparingConsent?: boolean;
 }
 
 export function OAuthAuthentication({
   authConfig,
+  footer,
   isPreparingConsent = false,
   onAuthenticated,
   returnTo,
@@ -40,6 +59,7 @@ export function OAuthAuthentication({
   const organizationQuery = useAuthOrganization(organizationSlug);
   const organization = organizationQuery.data;
   const requiresSso = organization?.ssoRequired && !organization.authenticated;
+  const signupHref = getSignupHref(authConfig, returnTo);
   const pendingMfa =
     mfaMethods === undefined
       ? authConfig.pendingMfa?.mfaMethods
@@ -107,6 +127,35 @@ export function OAuthAuthentication({
           )}
         </AccountAuthentication.Context>
       </AccountAuthentication>
+      {pendingMfa || isPreparingConsent ? null : (
+        <Container paddingTop="lg">
+          {requiresSso ? (
+            <Text as="p" align="center" size="sm" variant="muted">
+              {tct(
+                'New to Sentry? Sign in with [provider] to create your account. If you can’t, ask an admin of [organization] for access.',
+                {
+                  provider: organization.provider?.name ?? t('SSO'),
+                  organization: organization.organization.name,
+                }
+              )}
+            </Text>
+          ) : footer ? (
+            footer
+          ) : signupHref ? (
+            <Text as="p" align="center" size="sm">
+              {tct('New to Sentry? [register:Create an account]', {
+                // ExternalLink covers both targets: the SaaS signup is on another
+                // site, and a full page load into /auth/register/ works too.
+                register: <ExternalLink href={signupHref} openInNewTab={false} />,
+              })}
+            </Text>
+          ) : (
+            <Text as="p" align="center" size="sm" variant="muted">
+              {t('New to Sentry? Ask a Sentry admin to invite you.')}
+            </Text>
+          )}
+        </Container>
+      )}
     </fieldset>
   );
 }

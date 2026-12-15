@@ -13,7 +13,6 @@ from sentry.issues.grouptype import (
 )
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
-from sentry.models.groupinbox import GroupInbox, GroupInboxReason, add_group_to_inbox
 from sentry.models.project import Project
 from sentry.tasks.auto_resolve_issues import auto_resolve_project_issues, schedule_auto_resolution
 from sentry.tasks.clear_expired_snoozes import clear_expired_snoozes
@@ -217,12 +216,11 @@ class AutoResolutionReopeningTest(APITestCase):
         group.refresh_from_db()
         assert group.status == GroupStatus.RESOLVED
 
-    def test_reopening_after_selection_preserves_status_and_inbox(self) -> None:
+    def test_reopening_after_selection_preserves_status(self) -> None:
         self.login_as(self.user)
         self.project.update_option("sentry:resolve_age", 1)
         now = timezone.now()
         group = self.create_group(last_seen=now - timedelta(days=1))
-        add_group_to_inbox(group, GroupInboxReason.NEW)
 
         def reopen_before_update() -> datetime:
             group.update(status=GroupStatus.RESOLVED)
@@ -243,7 +241,6 @@ class AutoResolutionReopeningTest(APITestCase):
 
         group.refresh_from_db()
         assert group.status == GroupStatus.UNRESOLVED
-        assert GroupInbox.objects.filter(group=group).exists()
         assert not Activity.objects.filter(
             group=group, type=ActivityType.SET_RESOLVED_BY_AGE.value
         ).exists()

@@ -2,7 +2,6 @@ from sentry.conf.server import DEFAULT_GROUPING_CONFIG
 from sentry.constants import (
     AUTOFIX_AUTOMATION_TUNING_DEFAULT,
     SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT,
-    TARGET_SAMPLE_RATE_DEFAULT,
 )
 from sentry.projectoptions import register
 
@@ -211,9 +210,6 @@ register(
     },
 )
 
-# Dynamic sampling rate in project-level "manual" configuration mode
-register(key="sentry:target_sample_rate", default=TARGET_SAMPLE_RATE_DEFAULT)
-
 # Should tempest fetch screenshots for this project
 register(key="sentry:tempest_fetch_screenshots", default=False)
 
@@ -238,6 +234,7 @@ register(key="sentry:seer_automation_handoff_integration_id", default=None)
 register(key="sentry:seer_automation_handoff_auto_create_pr", default=False)
 # Should Autofix automatically iterate on the PRs it opens for this project's issues
 register(key="sentry:seer_pr_iteration", default=True)
+register(key="sentry:seer_open_prs", default=None)
 
 SEER_PROJECT_PREFERENCE_OPTION_KEYS = [
     "sentry:seer_automated_run_stopping_point",
@@ -248,6 +245,7 @@ SEER_PROJECT_PREFERENCE_OPTION_KEYS = [
     "sentry:autofix_automation_tuning",
     "sentry:seer_scanner_automation",
     "sentry:seer_pr_iteration",
+    "sentry:seer_open_prs",
 ]
 
 # Boolean to enable/disable preprod size analysis for this project.

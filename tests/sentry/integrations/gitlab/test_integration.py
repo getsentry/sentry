@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any, cast
 from unittest.mock import Mock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.core.cache import cache
@@ -31,9 +31,16 @@ from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.repository import Repository
 from sentry.shared_integrations.exceptions import (
+    ApiError,
     ApiForbiddenError,
+    ApiHostError,
+    ApiInvalidRequestError,
+    ApiRetryError,
+    ApiTimeoutError,
     IntegrationConfigurationError,
     IntegrationError,
+    ProxiedApiHostError,
+    ProxiedApiTimeoutError,
 )
 from sentry.silo.base import SiloMode
 from sentry.silo.util import PROXY_BASE_PATH, PROXY_OI_HEADER, PROXY_SIGNATURE_HEADER
@@ -183,6 +190,49 @@ class GitlabApiClientTest(GitLabTestCase):
             assert control_proxy_response.call_count == 1
             assert client.base_url not in request.url
             assert_proxy_request(request, is_proxy=True)
+
+
+@control_silo_test
+class GitlabBrokenIntegrationErrorTest(GitLabTestCase):
+    provider_url = "https://gitlab.example.com/api/v4/groups/1/projects"
+    proxy_url = f"http://control{PROXY_BASE_PATH}/"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.installation = get_installation_of_type(
+            GitlabIntegration, self.integration, self.organization.id
+        )
+
+    def test_missing_group_is_a_configuration_error(self) -> None:
+        error = ApiError('{"message":"404 Group Not Found"}', code=404, url=self.provider_url)
+
+        assert self.installation.is_broken_integration_error(error) == "configuration_error"
+
+    def test_bad_request_is_not_a_broken_integration(self) -> None:
+        error = ApiInvalidRequestError("400 Bad request", url=self.provider_url)
+
+        assert self.installation.is_broken_integration_error(error) is None
+
+    def test_redirecting_instance_url_is_a_configuration_error(self) -> None:
+        error = ApiError("no access token", code=301, url=self.provider_url)
+
+        assert self.installation.is_broken_integration_error(error) == "configuration_error"
+
+    def test_provider_failures_reported_by_the_proxy(self) -> None:
+        unreachable = ProxiedApiHostError("Unable to reach host", url=self.provider_url)
+        timed_out = ProxiedApiTimeoutError("Timed out", url=self.provider_url)
+
+        assert self.installation.is_broken_integration_error(unreachable) == "host_unreachable"
+        assert self.installation.is_broken_integration_error(timed_out) == "host_timeout"
+
+    def test_failing_to_reach_the_proxy_is_not_the_integration(self) -> None:
+        unreachable = ApiHostError("Unable to reach host: control", url=self.proxy_url)
+        timed_out = ApiTimeoutError("Timed out attempting to reach host", url=self.proxy_url)
+        retried = ApiRetryError("too many 503 error responses")
+
+        assert self.installation.is_broken_integration_error(unreachable) is None
+        assert self.installation.is_broken_integration_error(timed_out) is None
+        assert self.installation.is_broken_integration_error(retried) is None
 
 
 @control_silo_test
@@ -672,6 +722,15 @@ class GitlabIssueSyncTest(GitLabTestCase):
         assert (
             str(exception_info.value) == "Error Communicating with GitLab (HTTP 403): unauthorized"
         )
+
+    def test_get_group_id_returns_none_when_metadata_is_missing(self) -> None:
+        integration = Integration.objects.get(provider=self.provider)
+        integration.update(metadata={})
+        installation = get_installation_of_type(
+            GitlabIntegration, integration, self.organization.id
+        )
+
+        assert installation.get_group_id() is None
 
     def test_every_config_save_schedules_webhook_reconciliation(self) -> None:
         self.assert_config_schedules_reconciliation({})
@@ -1458,15 +1517,23 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
         assert Integration.objects.filter(provider="gitlab").count() == 1
 
     @responses.activate
-    def test_config_step_rejects_blank_group(self) -> None:
-        self._initialize_pipeline()
-        resp = self._submit_config(group="")
-        assert resp.status_code == 400
-        assert resp.data["group"] == ["This field may not be blank."]
-        assert not Integration.objects.filter(provider="gitlab").exists()
+    def test_full_pipeline_flow_without_group(self) -> None:
+        resp = self._run_pipeline(group="", includeSubgroups=True)
+
+        assert resp.status_code == 200
+        assert resp.data["status"] == "complete"
+
+        integration = Integration.objects.get(provider="gitlab")
+        assert integration.name == "gitlab.example.com"
+        assert integration.external_id == build_integration_external_id(
+            "gitlab.example.com", None, self.organization.id
+        )
+        assert integration.metadata["domain_name"] == "gitlab.example.com"
+        assert integration.metadata["group_id"] is None
+        assert integration.metadata["include_subgroups"] is False
 
     @responses.activate
-    def test_config_step_rejects_missing_group(self) -> None:
+    def test_config_step_allows_missing_group(self) -> None:
         self._initialize_pipeline()
         data = {
             "url": self.gitlab_url,
@@ -1474,33 +1541,26 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
             "clientSecret": self.client_secret,
         }
         resp = self._advance_step(data)
-        assert resp.status_code == 400
-        assert resp.data["group"] == ["This field is required."]
-        assert not Integration.objects.filter(provider="gitlab").exists()
+
+        assert resp.status_code == 200
+        assert resp.data["status"] == "advance"
+        assert resp.data["step"] == "oauth_login"
 
     @responses.activate
-    def test_build_integration_without_group_in_state_does_not_install(self) -> None:
-        self._stub_gitlab_oauth()
-        self._stub_gitlab_user()
+    def test_install_without_group_in_two_orgs_creates_separate_integrations(self) -> None:
+        self._run_pipeline(group="")
+        first = Integration.objects.get(provider="gitlab")
 
-        self._initialize_pipeline()
-        resp = self._submit_config()
-        pipeline_signature = self._get_pipeline_signature(resp)
+        with assume_test_silo_mode(SiloMode.CELL):
+            other_org = self.create_organization(name="other-org", owner=self.user)
+        resp = self._run_pipeline(other_org, group="")
 
-        # Simulate state that bypassed the config step's validation.
-        original_build = GitlabIntegrationProvider.build_integration
-
-        def build_without_group(provider: Any, state: Any) -> Any:
-            installation_data = {**state["installation_data"], "group": ""}
-            return original_build(provider, {**state, "installation_data": installation_data})
-
-        with patch.object(GitlabIntegrationProvider, "build_integration", build_without_group):
-            resp = self._advance_step({"code": "gitlab-auth-code", "state": pipeline_signature})
-
-        assert resp.status_code == 400
-        assert resp.data["status"] == "error"
-        assert "group is required" in resp.data["data"]["detail"]
-        assert not Integration.objects.filter(provider="gitlab").exists()
+        assert resp.data["status"] == "complete"
+        second = Integration.objects.exclude(id=first.id).get(provider="gitlab")
+        assert second.external_id == build_integration_external_id(
+            "gitlab.example.com", None, other_org.id
+        )
+        assert first.id != second.id
 
     @responses.activate
     def test_config_strips_trailing_slash(self) -> None:
@@ -1543,7 +1603,9 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
         org_integration = OrganizationIntegration.objects.get(
             organization_id=self.organization.id, integration=integration
         )
-        sync.assert_called_once_with(organization_integration_id=org_integration.id)
+        sync.assert_called_once_with(
+            organization_integration_id=org_integration.id, track_status=True
+        )
         with (
             assume_test_silo_mode(SiloMode.CELL),
             patch("sentry.integrations.gitlab.tasks.update_project_webhook.delay") as update,
@@ -1616,7 +1678,9 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
         new_org_integration = OrganizationIntegration.objects.get(
             organization_id=self.organization.id, integration=integration
         )
-        sync.assert_called_once_with(organization_integration_id=new_org_integration.id)
+        sync.assert_called_once_with(
+            organization_integration_id=new_org_integration.id, track_status=True
+        )
         update.assert_called_once_with(
             organization_id=self.organization.id, integration_id=integration.id, force=True
         )

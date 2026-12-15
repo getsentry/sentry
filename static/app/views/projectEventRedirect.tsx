@@ -13,12 +13,12 @@ import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {RequestError} from 'sentry/utils/requestError/requestError';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 
-import {makeFeedbackPathname} from './feedback/pathnames';
 import {getTraceDetailsUrl} from './performance/traceDetails/traceUrl';
 
 /**
@@ -68,10 +68,7 @@ export function ProjectEventRedirect() {
       if ('feedback' in event.contexts) {
         navigate(
           {
-            pathname: makeFeedbackPathname({
-              path: '/',
-              organization,
-            }),
+            pathname: makeFeedbackPathname({path: '/', organization}),
             query: {
               feedbackSlug: event.projectSlug
                 ? `${event.projectSlug}:${event.groupID}`
@@ -86,10 +83,7 @@ export function ProjectEventRedirect() {
       navigate(
         {
           pathname: `/organizations/${organization.slug}/issues/${event.groupID}/events/${event.eventID}/`,
-          query: {
-            project: location.query.project,
-            referrer: location.query.referrer,
-          },
+          query: {project: location.query.project, referrer: location.query.referrer},
         },
         {replace: true}
       );

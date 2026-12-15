@@ -1,5 +1,4 @@
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 import round from 'lodash/round';
 import moment from 'moment-timezone';
 
@@ -15,6 +14,7 @@ import type {PlatformKey} from 'sentry/types/platform';
 import type {Release, SemverVersion, VersionInfo} from 'sentry/types/release';
 import {ReleaseStatus} from 'sentry/types/release';
 import {defined} from 'sentry/utils/defined';
+import {pick} from 'sentry/utils/object/pick';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {IssueSortOptions} from 'sentry/views/issueList/utils';
 
@@ -170,10 +170,7 @@ export function getReleaseBounds(release?: Release): ReleaseBounds {
   };
 }
 
-type GetReleaseParams = {
-  location: Location;
-  releaseBounds: ReleaseBounds;
-};
+type GetReleaseParams = {location: Location; releaseBounds: ReleaseBounds};
 
 export function getReleaseParams({location, releaseBounds}: GetReleaseParams) {
   const params = normalizeDateTimeParams(
@@ -182,10 +179,7 @@ export function getReleaseParams({location, releaseBounds}: GetReleaseParams) {
       ...Object.values(PAGE_URL_PARAM),
       'cursor',
     ]),
-    {
-      allowAbsolutePageDatetime: true,
-      allowEmptyPeriod: true,
-    }
+    {allowAbsolutePageDatetime: true, allowEmptyPeriod: true}
   );
   if (
     !Object.keys(params).some(param =>

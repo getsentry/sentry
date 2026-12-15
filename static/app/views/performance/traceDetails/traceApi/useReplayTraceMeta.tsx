@@ -2,13 +2,13 @@ import {useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
 
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getTimeStampFromTableDateField, getUtcDateString} from 'sentry/utils/dates';
 import type {TableDataRow} from 'sentry/utils/discover/discoverQuery';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {getReplayTraceSearchQuery} from './replayTraceSearch';
 import {
@@ -56,24 +56,25 @@ export function useReplayTraceMeta(
   }, [replayRecord, start, end]);
 
   const {data: eventsData, isPending: eventsIsLoading} = useQuery({
-    ...apiOptions.as<{
-      data: TableDataRow[];
-    }>()('/organizations/$organizationIdOrSlug/events/', {
-      path: {organizationIdOrSlug: organization.slug},
-      query: eventView
-        ? {
-            ...eventView.getEventsAPIPayload({
-              start,
-              end,
-              limit: 10,
-            } as unknown as Location),
-            dataset: DiscoverDatasets.SPANS,
-            referrer: 'api.replays.replay-trace-meta',
-            sort: ['min_precise_start_ts', 'trace'],
-          }
-        : {},
-      staleTime: Infinity,
-    }),
+    ...apiOptions.as<{data: TableDataRow[]}>()(
+      '/organizations/$organizationIdOrSlug/events/',
+      {
+        path: {organizationIdOrSlug: organization.slug},
+        query: eventView
+          ? {
+              ...eventView.getEventsAPIPayload({
+                start,
+                end,
+                limit: 10,
+              } as unknown as Location),
+              dataset: DiscoverDatasets.SPANS,
+              referrer: 'api.replays.replay-trace-meta',
+              sort: ['min_precise_start_ts', 'trace'],
+            }
+          : {},
+        staleTime: Infinity,
+      }
+    ),
     enabled: !!eventView && !!replayRecord,
   });
 

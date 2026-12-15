@@ -5,9 +5,8 @@ import {FormSection} from 'sentry/components/workflowEngine/ui/formSection';
 import {t} from 'sentry/locale';
 
 import {EnvironmentField, type EnvironmentConfig} from './environmentField';
+export type {EnvironmentConfig} from './environmentField';
 import {ProjectField} from './projectField';
-
-export type {EnvironmentConfig};
 
 interface ProjectEnvironmentSectionProps {
   environment?: EnvironmentConfig;
@@ -18,10 +17,7 @@ export function ProjectEnvironmentSection({
   environment,
   step,
 }: ProjectEnvironmentSectionProps) {
-  const environmentConfig = {
-    includeAllEnvironments: true,
-    ...environment,
-  };
+  const environmentConfig = {includeAllEnvironments: true, ...environment};
 
   return (
     <Container>

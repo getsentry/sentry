@@ -10,15 +10,15 @@ import {
 
 import {MessagingIntegrationAnalyticsView} from 'sentry/components/messagingIntegrations/setupMessagingIntegrationButton';
 import * as analytics from 'sentry/utils/analytics';
+import {
+  type IssueAlertNotificationProps,
+  MultipleCheckboxOptions,
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import * as integrationUtil from 'sentry/utils/integrationUtil';
 import {
   DEFAULT_ISSUE_ALERT_OPTIONS_VALUES,
   RuleAction,
 } from 'sentry/views/projectInstall/issueAlertOptions';
-import {
-  type IssueAlertNotificationProps,
-  MultipleCheckboxOptions,
-} from 'sentry/views/projectInstall/messagingIntegrationTypes';
 
 import {ScmAlertFrequencySection} from './scmAlertFrequencySection';
 
@@ -102,9 +102,7 @@ describe('ScmAlertFrequencySection', () => {
     // Querying the checkbox by the label text also asserts the label wraps the
     // input, so clicking the text toggles it.
     await userEvent.click(
-      screen.getByRole('checkbox', {
-        name: 'Integration (Slack, Discord, MS Teams, etc.)',
-      })
+      screen.getByRole('checkbox', {name: 'Integration (Slack, Discord, MS Teams, etc.)'})
     );
 
     expect(setActions).toHaveBeenCalledWith([
@@ -118,16 +116,18 @@ describe('ScmAlertFrequencySection', () => {
   });
 
   it('disables the Integration checkbox when the plan lacks alert-rule integrations', async () => {
-    jest.spyOn(integrationUtil, 'getIntegrationFeatureGate').mockReturnValue({
-      IntegrationFeatures: p =>
-        p.children({
-          disabled: true,
-          disabledReason: 'Requires Team Plan or above',
-          ungatedFeatures: [],
-          gatedFeatureGroups: [],
-        }),
-      FeatureList: () => null,
-    });
+    jest
+      .spyOn(integrationUtil, 'getIntegrationFeatureGate')
+      .mockReturnValue({
+        IntegrationFeatures: p =>
+          p.children({
+            disabled: true,
+            disabledReason: 'Requires Team Plan or above',
+            ungatedFeatures: [],
+            gatedFeatureGroups: [],
+          }),
+        FeatureList: () => null,
+      });
     renderSection({analyticsFlow: 'onboarding'});
 
     const checkbox = screen.getByRole('checkbox', {
@@ -144,9 +144,7 @@ describe('ScmAlertFrequencySection', () => {
 
     await userEvent.click(screen.getByRole('button', {name: 'Alert frequency'}));
     await userEvent.click(
-      screen.getByRole('checkbox', {
-        name: 'Integration (Slack, Discord, MS Teams, etc.)',
-      })
+      screen.getByRole('checkbox', {name: 'Integration (Slack, Discord, MS Teams, etc.)'})
     );
 
     expect(trackAnalyticsSpy).toHaveBeenCalledWith(
@@ -178,10 +176,7 @@ describe('ScmAlertFrequencySection', () => {
         method: 'POST',
         body: {},
       });
-      const trackIntegrationSpy = jest.spyOn(
-        integrationUtil,
-        'trackIntegrationAnalytics'
-      );
+      const trackIntegrationSpy = jest.spyOn(analytics, 'trackAnalytics');
 
       renderGlobalModal();
       renderSection({

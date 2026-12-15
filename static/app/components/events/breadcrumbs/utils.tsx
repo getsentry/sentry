@@ -79,13 +79,16 @@ export function getSummaryBreadcrumbs(
 }
 
 function getBreadcrumbTypeOptions(crumbs: EnhancedCrumb[], theme: Theme) {
-  const uniqueCrumbTypes = crumbs.reduce((crumbTypeSet, {breadcrumb: crumb}) => {
-    crumbTypeSet.add(crumb.type);
-    return crumbTypeSet;
-  }, new Set<BreadcrumbType>());
+  // Several crumb types share one filter, such as `user` and `ui` for "User Action",
+  // so there is one option per filter, shown with its first crumb type's icon.
+  const crumbTypeByFilter = new Map<string, BreadcrumbType>();
+  for (const {breadcrumb: crumb, filter} of crumbs) {
+    if (!crumbTypeByFilter.has(filter)) {
+      crumbTypeByFilter.set(filter, crumb.type);
+    }
+  }
 
-  const typeOptions = Array.from(uniqueCrumbTypes, crumbType => {
-    const crumbFilter = getBreadcrumbFilter(crumbType);
+  const typeOptions = Array.from(crumbTypeByFilter, ([crumbFilter, crumbType]) => {
     return {
       value: crumbFilter,
       label: crumbFilter,
@@ -109,11 +112,7 @@ function getBreadcrumbLevelOptions(crumbs: EnhancedCrumb[]) {
 
   const levelOptions = Object.entries(crumbLevels).map<SelectOption<string>>(
     ([crumbLevel, levelComponent]) => {
-      return {
-        value: crumbLevel,
-        label: levelComponent,
-        textValue: crumbLevel,
-      };
+      return {value: crumbLevel, label: levelComponent, textValue: crumbLevel};
     }
   );
   return levelOptions.sort((a, b) => a.value.localeCompare(b.value));
@@ -411,7 +410,7 @@ function BreadcrumbIcon({type}: {type?: BreadcrumbType}) {
 
 const BreadcrumbLevel = styled('div')<{level: BreadcrumbLevelType}>`
   margin: 0 ${p => p.theme.space.md};
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   font-size: ${p => p.theme.font.size.sm};
   border: 0;
   background: none;

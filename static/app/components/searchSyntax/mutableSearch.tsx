@@ -109,8 +109,15 @@ function escapeFilterValue(value: string) {
   return typeof value === 'string' ? value.replace(WILDCARD_ESCAPE_RE, '\\$1') : value;
 }
 
-function parseToFlatTokens(query: string): Token[] {
-  const parsed = parseSearch(query, {flattenParenGroups: true});
+interface MutableSearchOptions {
+  allowCrossAttribute?: boolean;
+}
+
+function parseToFlatTokens(query: string, options: MutableSearchOptions = {}): Token[] {
+  const parsed = parseSearch(query, {
+    allowCrossAttribute: options.allowCrossAttribute,
+    flattenParenGroups: true,
+  });
   const tokens: Token[] = [];
 
   if (!parsed) {
@@ -349,11 +356,7 @@ function consolidateUnquotedValues(tokens: Token[]): Token[] {
             newText = `${token.keyText}:"${escapeDoubleQuotes(completeValue)}"`;
           }
 
-          result.push({
-            ...token,
-            value: completeValue,
-            text: newText,
-          });
+          result.push({...token, value: completeValue, text: newText});
           i = j - 1; // Skip the consumed free text tokens
         } else {
           result.push(token);
@@ -395,6 +398,7 @@ function quoteIfNeeded(value: string): string {
  */
 export class MutableSearch {
   tokens: Array<Readonly<Token>>;
+  private readonly options: MutableSearchOptions;
 
   /**
    * Creates a `MutableSearch` from a key-value mapping of field:value.
@@ -426,16 +430,17 @@ export class MutableSearch {
   /**
    * Creates a MutableSearch from a string query
    */
-  constructor(query: string);
+  constructor(query: string, options?: MutableSearchOptions);
   /**
    * Creates a mutable search query from a list of query parts
    */
-  constructor(queries: string[]);
-  constructor(tokensOrQuery: string[] | string) {
+  constructor(queries: string[], options?: MutableSearchOptions);
+  constructor(tokensOrQuery: string[] | string, options: MutableSearchOptions = {}) {
     const queryString = Array.isArray(tokensOrQuery)
       ? tokensOrQuery.join(' ')
       : String(tokensOrQuery ?? '');
-    this.tokens = parseToFlatTokens(queryString);
+    this.options = options;
+    this.tokens = parseToFlatTokens(queryString, options);
   }
 
   formatString(): string {
@@ -450,7 +455,7 @@ export class MutableSearch {
    * the format key:value or key:\uf00dContains\uf00dvalue or key:\uf00dStartsWith\uf00dvalue or key:\uf00dEndsWith\uf00dvalue.
    */
   addStringFilter(filter: string): this {
-    const parsed = parseToFlatTokens(filter).filter(t => isFilterToken(t));
+    const parsed = parseToFlatTokens(filter, this.options).filter(t => isFilterToken(t));
     if (parsed.length === 0) {
       return this;
     }
@@ -861,7 +866,7 @@ export class MutableSearch {
   }
 
   copy(): MutableSearch {
-    const q = new MutableSearch('');
+    const q = new MutableSearch('', this.options);
     q.tokens = [...this.tokens];
     return q;
   }

@@ -106,11 +106,7 @@ function distributionToTableData(
         [t('Count')]: 'integer',
         [t('Percentage')]: 'percentage',
       },
-      units: {
-        [t('Value')]: null,
-        [t('Count')]: null,
-        [t('Percentage')]: null,
-      },
+      units: {[t('Value')]: null, [t('Count')]: null, [t('Percentage')]: null},
     },
   };
 }
@@ -230,11 +226,7 @@ function computeComparisonModeData(
 }
 
 // Extract population indicator component
-type PopulationIndicatorProps = {
-  color: string;
-  percentage: number;
-  tooltipTitle: string;
-};
+type PopulationIndicatorProps = {color: string; percentage: number; tooltipTitle: string};
 
 function PopulationIndicatorComponent({
   color,
@@ -250,6 +242,7 @@ function PopulationIndicatorComponent({
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function AttributeBreakdownViewerModal(props: Props) {
   const {Header, Body, mode, query, caseInsensitive} = props;
   const {selection} = usePageFilters();
@@ -431,7 +424,7 @@ export default function AttributeBreakdownViewerModal(props: Props) {
 const PopulationIndicator = styled(Flex)<{color?: string}>`
   align-items: center;
   font-size: ${p => p.theme.font.size.sm};
-  font-weight: 500;
+  font-weight: ${p => p.theme.font.weight.sans.medium};
   color: ${p => p.color || p.theme.colors.gray500};
 
   &::before {

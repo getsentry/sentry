@@ -28,9 +28,7 @@ type ChipSize = keyof typeof SIZES;
 
 const SEGMENT_ATTR = 'data-chip-segment';
 
-type ChipSegmentProps = React.HTMLAttributes<HTMLElement> & {
-  [SEGMENT_ATTR]?: '';
-};
+type ChipSegmentProps = React.HTMLAttributes<HTMLElement> & {[SEGMENT_ATTR]?: ''};
 
 interface RovingController {
   activeId: string | null;
@@ -357,7 +355,7 @@ interface ReadonlyFlatChipProps extends BaseFlatChipProps {
   onDismiss?: never;
 }
 
-type FlatChipProps = DismissableFlatChipProps | ReadonlyFlatChipProps;
+export type ChipProps = DismissableFlatChipProps | ReadonlyFlatChipProps;
 
 /**
  * A compact, chonky-embossed token for search filters and standalone values.
@@ -383,7 +381,7 @@ export function Chip({
   value,
   onDismiss,
   ...rest
-}: FlatChipProps) {
+}: ChipProps) {
   const {t} = useTranslation();
   const valueVariant = readonly
     ? 'secondary'

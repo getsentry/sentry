@@ -1,7 +1,6 @@
 import type {RefObject} from 'react';
 import {useEffect, useMemo, useRef} from 'react';
 import isEqual from 'lodash/isEqual';
-import pick from 'lodash/pick';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {defined} from 'sentry/utils/defined';
@@ -24,15 +23,9 @@ import type {OurLogsResponseItem} from './types';
 import type {UseInfiniteLogsQueryResult} from './useLogsQuery';
 import {getLogRowTimestampMillis, getLogTimestampBucketIndex} from './utils';
 
-type BufferEntry = {
-  bucketIndex: number;
-  count: number;
-};
+type BufferEntry = {bucketIndex: number; count: number};
 
-type BufferedTimeseriesGroup = {
-  stableIndex: number;
-  values: BufferEntry[];
-};
+type BufferedTimeseriesGroup = {stableIndex: number; values: BufferEntry[]};
 
 /**
  * Streaming Timeseries Result
@@ -179,10 +172,7 @@ export function useStreamingTimeseriesResult(
       timeseriesLastBucketIndex
     );
 
-    return {
-      ...timeseriesResult,
-      data: mergedData,
-    };
+    return {...timeseriesResult, data: mergedData};
   }, [
     timeseriesResult,
     groupBuffers,
@@ -461,7 +451,6 @@ function createMergedDataFromBuffer(
       if (mergedData[aggregateKey] && originalGroupedTimeSeries[0]) {
         mergedData[aggregateKey].push({
           ...(originalSeries ?? {
-            ...pick(originalGroupedTimeSeries[0], ['dataScanned', 'confidence']),
             ...(groupedTimeSeries.some(
               series => series.requestedTransformations !== undefined
             )

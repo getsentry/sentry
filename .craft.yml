@@ -1,4 +1,4 @@
-minVersion: '3.9.0'
+minVersion: '3.13.0'
 workspaces:
   sentry:
     preReleaseCommand: bash scripts/bump-version.sh
@@ -45,6 +45,10 @@ workspaces:
     releaseBranchPrefix: '{{workspaceName}}/release'
     changelog:
       policy: auto
+      # Backend PRs change the spec that @sentry/api is generated from without
+      # touching the package. openapi-diff.yml labels them for its changelog.
+      includeLabels:
+        - 'changelog: {{packageName}}'
     statusProvider:
       name: github
       config:
@@ -57,7 +61,7 @@ workspaces:
           Package pack:
             - '{{workspaceName}}-tarball'
     # npm goes first so the package is published before the GitHub release.
-    # The registry can still lag, so bump-sentry-docs.yml waits until npm
+    # The registry can still lag, so dispatch-api-consumers.yml waits until npm
     # serves the new version.
     targets:
       - name: npm

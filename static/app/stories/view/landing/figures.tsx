@@ -1,7 +1,7 @@
-import {useTheme} from '@emotion/react';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 export function Typography() {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return (
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 527 176">
@@ -93,7 +93,7 @@ export function Colors() {
 }
 
 export function Icons() {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return (
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 559 184">

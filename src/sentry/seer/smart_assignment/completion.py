@@ -17,17 +17,13 @@ from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
 
-AUTO_ASSIGN_FEATURE_FLAG = "organizations:seer-smart-assignment-assign"
-
 
 def process_smart_assignment_completion(group: Group, activity: Activity) -> None:
     data = activity.data or {}
     predicted_assignee_user_ids: list[int | None] = data.get("predicted_assignee_user_ids") or []
 
     seer_run_id = data.get("run_id")
-    run = (
-        SeerAgentRun.objects.filter(run_id=seer_run_id).first() if seer_run_id is not None else None
-    )
+    run = SeerAgentRun.objects.get_or_none(run_id=seer_run_id) if seer_run_id is not None else None
     # We need someone who actually resolves to a Sentry user, so pick one further
     # down the list of suggestions if necessary.
     top_user_id, used_rank = next(
@@ -54,16 +50,13 @@ def _apply_prediction(
     used_rank: int | None,
     run_uuid: str | None,
 ) -> None:
-    """If the feature flag is enabled and we predicted an acutal org user,
+    """If the org is a Seer customer and we predicted an acutal org user,
     create a (suggested) GroupOwner for them. Then promote the suggestion to an
     assignment iff the project auto-assigns to owners and the run wasn't triggered
     by a resolution."""
     if not (
-        features.has(AUTO_ASSIGN_FEATURE_FLAG, group.organization)
-        and (
-            features.has("organizations:seer-added", group.organization)
-            or features.has("organizations:seat-based-seer-enabled", group.organization)
-        )
+        features.has("organizations:seer-added", group.organization)
+        or features.has("organizations:seat-based-seer-enabled", group.organization)
     ):
         return
 
@@ -99,8 +92,9 @@ def _apply_prediction(
         context_defaults=context,
     )
 
-    # A resolution-triggered run exists only to be scored against the resolver. The
-    # issue is already resolved, so assigning it would notify someone after the fact.
+    # Resolutions no longer dispatch runs, but one dispatched before that change may still
+    # complete. The issue is already resolved, so assigning it would notify someone after
+    # the fact.
     trigger = (run.extras or {}).get("trigger") if run is not None else None
     auto_assign = trigger not in {activity_type.name for activity_type in RESOLUTION_ACTIVITIES}
 

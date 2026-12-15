@@ -10,7 +10,7 @@ import {Link} from '@sentry/scraps/link';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
-import InteractionStateLayer from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {TimeSince} from 'sentry/components/timeSince';
 import {UnreadIndicator} from 'sentry/components/unreadIndicator';
@@ -21,9 +21,9 @@ import {feedbackHasLinkedError} from 'sentry/utils/feedback/hasLinkedError';
 import {type FeedbackIssueListItem} from 'sentry/utils/feedback/types';
 import {ListItemSelectCheckbox} from 'sentry/utils/list/listItemSelectCheckbox';
 import {useReplayCountForFeedbacks} from 'sentry/utils/replayCount/useReplayCountForFeedbacks';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 
 import {IssueTrackingSignals} from './issueTrackingSignals';
 
@@ -53,10 +53,7 @@ export function FeedbackListItem({feedbackItem, onItemSelect}: Props) {
       <LinkedFeedbackCard
         data-selected={isOpen}
         to={{
-          pathname: makeFeedbackPathname({
-            path: '/',
-            organization,
-          }),
+          pathname: makeFeedbackPathname({path: '/', organization}),
           query: {
             ...location.query,
             referrer: 'feedback_list_page',

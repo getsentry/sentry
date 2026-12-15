@@ -1,5 +1,3 @@
-import cloneDeep from 'lodash/cloneDeep';
-
 import {toast} from '@sentry/scraps/toast';
 
 import {downloadObjectAsJson} from 'sentry/utils/downloadObjectAsJson';
@@ -8,13 +6,19 @@ import type {DashboardDetails} from './types';
 
 type ExcludedProperties = 'createdBy' | 'dateCreated' | 'id' | 'dashboardId' | 'widgetId';
 
+type ExportedDashboard = Omit<DashboardDetails, ExcludedProperties>;
+
+const EXPORTED_PROPERTIES = [
+  'title',
+  'filters',
+  'projects',
+  'widgets',
+  'environment',
+] as const satisfies ReadonlyArray<keyof ExportedDashboard>;
+
 export async function exportDashboard() {
   try {
-    const structure = {
-      base_url: null,
-      dashboard_id: null,
-      org_slug: null,
-    };
+    const structure = {base_url: null, dashboard_id: null, org_slug: null};
 
     const params = getAPIParams(structure);
     const apiUrl = `https://${params.base_url}/api/0/organizations/${params.org_slug}/dashboards/${params.dashboard_id}/`;
@@ -39,9 +43,8 @@ function getAPIParams(structure: any) {
     org_slug: /(\/\/)(.+?)(?=\.)/,
   };
 
-  for (const attr in regex) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    const match = url.match(regex[attr]);
+  for (const [attr, pattern] of Object.entries(regex)) {
+    const match = url.match(pattern);
     if (match?.length) {
       structure[attr] = match.length >= 3 ? match[2] : null;
     }
@@ -50,10 +53,16 @@ function getAPIParams(structure: any) {
   return structure;
 }
 
-function normalizeData(
-  source: DashboardDetails
-): Omit<DashboardDetails, ExcludedProperties> {
-  const payload: Omit<DashboardDetails, ExcludedProperties> = {
+function copyProperty<K extends keyof ExportedDashboard>(
+  payload: Pick<ExportedDashboard, K>,
+  source: Pick<ExportedDashboard, K>,
+  property: K
+) {
+  payload[property] = source[property];
+}
+
+function normalizeData(source: DashboardDetails): ExportedDashboard {
+  const payload: Pick<ExportedDashboard, (typeof EXPORTED_PROPERTIES)[number]> = {
     title: '',
     filters: {},
     projects: [],
@@ -61,23 +70,16 @@ function normalizeData(
     environment: [],
   };
 
-  for (const property in payload) {
+  for (const property of EXPORTED_PROPERTIES) {
     if (property in source) {
-      let data: any[] = [];
-
       // if there is a nested object with properties that should be deleted
-      if (['widgets'].includes(property)) {
+      if (property === 'widgets') {
         // get the object properties so that we can loop through them
         const type = getPropertyStructure(property);
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        data = normalizeNestedObject(source[property], type);
+        payload[property] = normalizeNestedObject(source[property], type);
       } else {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        data = source[property];
+        copyProperty(payload, source, property);
       }
-
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      payload[property] = data;
     }
   }
 
@@ -88,7 +90,7 @@ function normalizeNestedObject(object: any, structure: any) {
   const nestedObjectArray: any[] = [];
 
   for (const index in object) {
-    const nestedObject = cloneDeep(structure);
+    const nestedObject = structuredClone(structure);
 
     for (const property in structure) {
       if (property in object[index]) {

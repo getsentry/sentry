@@ -29,7 +29,7 @@ describe('SimulateLlmUsageAction', () => {
   });
 
   async function fillRequiredFields() {
-    await userEvent.click(await screen.findByRole('textbox', {name: 'Project'}));
+    await userEvent.click(await screen.findByRole('combobox', {name: 'Project'}));
     await userEvent.click(screen.getByText('backend'));
     await userEvent.type(screen.getByRole('spinbutton', {name: 'Cost'}), '12.5');
     await userEvent.type(
@@ -75,7 +75,7 @@ describe('SimulateLlmUsageAction', () => {
     triggerSimulateLlmUsageModal({orgId: organization.slug, onSuccess});
     renderGlobalModal();
 
-    await userEvent.click(await screen.findByRole('textbox', {name: 'Project'}));
+    await userEvent.click(await screen.findByRole('combobox', {name: 'Project'}));
     await userEvent.click(screen.getByText('backend'));
     await userEvent.type(screen.getByRole('spinbutton', {name: 'Cost'}), '1');
     await userEvent.click(screen.getByRole('button', {name: 'Record Usage'}));
@@ -102,5 +102,22 @@ describe('SimulateLlmUsageAction', () => {
 
     expect(await screen.findByText('Must be at most 100.0.')).toBeInTheDocument();
     await waitFor(() => expect(onSuccess).not.toHaveBeenCalled());
+  });
+
+  it('rejects a ticket URL that is not http or https', async () => {
+    const submitMock = MockApiClient.addMockResponse({url, method: 'POST'});
+
+    triggerSimulateLlmUsageModal({orgId: organization.slug, onSuccess});
+    renderGlobalModal();
+
+    await fillRequiredFields();
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Ticket URL'}),
+      'ttp://example.com'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Record Usage'}));
+
+    expect(await screen.findByText('Invalid ticket URL')).toBeInTheDocument();
+    expect(submitMock).not.toHaveBeenCalled();
   });
 });

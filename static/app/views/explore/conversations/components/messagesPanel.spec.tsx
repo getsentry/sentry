@@ -1,5 +1,13 @@
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import * as Sentry from '@sentry/react';
 
+import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+
+import {annotate, hasAnnotations} from '@sentry/scraps/markdown/annotation';
+
+import {
+  type CollapsibleExpandAll,
+  CollapsibleExpandAllContext,
+} from 'sentry/components/ai/chat/collapsibleContent';
 import {EMPTY_TEXT_CONTENT} from 'sentry/views/insights/pages/agents/utils/aiMessageNormalizer';
 import {SpanFields} from 'sentry/views/insights/types';
 
@@ -9,9 +17,10 @@ function createMockNode(overrides: {
   id: string;
   attributes?: Record<string, string | number>;
   endTimestamp?: number;
+  parentId?: string;
   startTimestamp?: number;
 }) {
-  const {id, attributes = {}, startTimestamp = 1000, endTimestamp} = overrides;
+  const {id, attributes = {}, parentId, startTimestamp = 1000, endTimestamp} = overrides;
   const end = endTimestamp ?? startTimestamp + 100;
   return {
     id,
@@ -19,11 +28,12 @@ function createMockNode(overrides: {
     op: 'gen_ai.generate',
     startTimestamp,
     endTimestamp: end,
-    value: {start_timestamp: startTimestamp, end_timestamp: end},
-    attributes: {
-      [SpanFields.GEN_AI_OPERATION_TYPE]: 'ai_client',
-      ...attributes,
+    value: {
+      start_timestamp: startTimestamp,
+      end_timestamp: end,
+      parent_span_id: parentId,
     },
+    attributes: {[SpanFields.GEN_AI_OPERATION_TYPE]: 'ai_client', ...attributes},
     errors: new Set(),
   };
 }
@@ -34,6 +44,7 @@ function createMockToolNode(overrides: {
   endTimestamp?: number;
   hasError?: boolean;
   output?: string;
+  parentId?: string;
   startTimestamp?: number;
 }) {
   const {
@@ -42,6 +53,7 @@ function createMockToolNode(overrides: {
     startTimestamp = 1000,
     hasError = false,
     output,
+    parentId,
     endTimestamp,
   } = overrides;
   const end = endTimestamp ?? startTimestamp + 100;
@@ -51,7 +63,11 @@ function createMockToolNode(overrides: {
     op: 'gen_ai.execute_tool',
     startTimestamp,
     endTimestamp: end,
-    value: {start_timestamp: startTimestamp, end_timestamp: end},
+    value: {
+      start_timestamp: startTimestamp,
+      end_timestamp: end,
+      parent_span_id: parentId,
+    },
     attributes: {
       [SpanFields.GEN_AI_OPERATION_TYPE]: 'tool',
       [SpanFields.GEN_AI_TOOL_NAME]: toolName,
@@ -243,7 +259,6 @@ describe('MessagesPanel', () => {
     expect(
       screen.getByText("This conversation doesn't include any inference spans")
     ).toBeInTheDocument();
-    expect(screen.queryByText('No messages found')).not.toBeInTheDocument();
   });
 
   it('offers a shortcut to the Timeline when there are no inference spans', async () => {
@@ -332,6 +347,38 @@ describe('MessagesPanel', () => {
 
     expect(screen.getByText('Hello there')).toBeInTheDocument();
     expect(screen.getByText('Assistant response text')).toBeInTheDocument();
+  });
+
+  it('marks the values PII scrubbing changed without showing their marks', async () => {
+    const rule = (ruleId: string) => JSON.stringify({ruleId, remark: 's'});
+    const email = annotate('[email]', rule('@email:replace'));
+    const node = createMockNode({
+      id: 'span-1',
+      attributes: {
+        [SpanFields.GEN_AI_INPUT_MESSAGES]: annotate(
+          '[Filtered]',
+          rule('@password:filter')
+        ),
+        [SpanFields.GEN_AI_OUTPUT_MESSAGES]: JSON.stringify([
+          {role: 'assistant', content: `Mail ${email} now`},
+        ]),
+      },
+    });
+
+    const {container} = render(
+      <MessagesPanel
+        nodes={[node] as any}
+        selectedNodeId={null}
+        onSelectNode={mockOnSelectNode}
+      />
+    );
+
+    expect(screen.getByText('[Filtered]')).toBeInTheDocument();
+    expect(hasAnnotations(container.textContent ?? '')).toBe(false);
+
+    await userEvent.hover(screen.getByText('[email]'));
+
+    expect(await screen.findByText(/Replaced because of/)).toBeInTheDocument();
   });
 
   it('does not render an agent header (name/model/email)', () => {
@@ -445,14 +492,17 @@ describe('MessagesPanel', () => {
     expect(screen.queryByText('3 tool calls')).not.toBeInTheDocument();
   });
 
-  it('collapses a long run of tool calls behind a summary and expands on click', async () => {
-    render(
-      <MessagesPanel
-        nodes={createNodesWithToolCalls(['t1', 't2', 't3', 't4', 't5']) as any}
-        selectedNodeId={null}
-        onSelectNode={mockOnSelectNode}
-      />
+  it('collapses a long run of tool calls behind a summary and expands on click or with expand all', async () => {
+    const renderPanel = (expandAll: CollapsibleExpandAll | null) => (
+      <CollapsibleExpandAllContext value={expandAll}>
+        <MessagesPanel
+          nodes={createNodesWithToolCalls(['t1', 't2', 't3', 't4', 't5']) as any}
+          selectedNodeId={null}
+          onSelectNode={mockOnSelectNode}
+        />
+      </CollapsibleExpandAllContext>
     );
+    const {rerender} = render(renderPanel(null));
 
     // Collapsed by default: the summary is shown inside a closed details.
     const summary = screen.getByText('5 tool calls');
@@ -465,6 +515,12 @@ describe('MessagesPanel', () => {
     expect(details).toHaveAttribute('open');
     expect(screen.getByText('t1')).toBeInTheDocument();
     expect(screen.getByText('t5')).toBeInTheDocument();
+
+    rerender(renderPanel({open: false, requestId: Symbol()}));
+    expect(details).not.toHaveAttribute('open');
+
+    rerender(renderPanel({open: true, requestId: Symbol()}));
+    expect(details).toHaveAttribute('open');
   });
 
   it('shows the error count in the tool call summary', () => {
@@ -541,6 +597,202 @@ describe('MessagesPanel', () => {
     expect(details).toHaveAttribute('open');
   });
 
+  it('collapses a long run of mixed events across turns, up to the next bubble', () => {
+    const thinkingTurn = (id: string, startTimestamp: number, text?: string) =>
+      createMockNode({
+        id,
+        startTimestamp,
+        attributes: {
+          // Later turns carry history, so the question isn't repeated.
+          [SpanFields.GEN_AI_REQUEST_MESSAGES]: JSON.stringify([
+            {role: 'user', content: 'Question?'},
+            ...(text ? [{role: 'assistant', content: 'Working on it'}] : []),
+          ]),
+          [SpanFields.GEN_AI_OUTPUT_MESSAGES]: JSON.stringify([
+            {
+              role: 'assistant',
+              parts: [
+                {type: 'reasoning', content: `thought ${id}`},
+                ...(text ? [{type: 'text', text}] : []),
+              ],
+            },
+          ]),
+        },
+      });
+
+    render(
+      <MessagesPanel
+        nodes={
+          [
+            thinkingTurn('span-1', 1000),
+            createMockEmbeddingNode({id: 'embed-1', startTimestamp: 1200}),
+            createMockToolNode({id: 'tool-1', toolName: 'search', startTimestamp: 1400}),
+            createMockMemoryNode({id: 'memory-1', startTimestamp: 1500}),
+            thinkingTurn('span-2', 1600, 'Here is the answer'),
+          ] as any
+        }
+        selectedNodeId={null}
+        onSelectNode={mockOnSelectNode}
+      />
+    );
+
+    const details = screen
+      .getByText('1 tool call, 2 thinking steps, 2 other spans')
+      .closest('details');
+    expect(details).not.toHaveAttribute('open');
+    expect(details).not.toContainElement(screen.getByText('Here is the answer'));
+  });
+
+  describe('across traces', () => {
+    const traceA = 'aaaaaaaa11111111aaaaaaaa11111111';
+    const traceB = 'bbbbbbbb22222222bbbbbbbb22222222';
+
+    // A turn whose request carries history, so its question isn't repeated.
+    const turn = (
+      id: string,
+      startTimestamp: number,
+      {reasoning, text}: {reasoning?: string; text?: string}
+    ) =>
+      createMockNode({
+        id,
+        startTimestamp,
+        attributes: {
+          [SpanFields.GEN_AI_REQUEST_MESSAGES]: JSON.stringify([
+            {role: 'user', content: 'Question?'},
+            {role: 'assistant', content: 'Working on it'},
+          ]),
+          [SpanFields.GEN_AI_OUTPUT_MESSAGES]: JSON.stringify([
+            {
+              role: 'assistant',
+              parts: [
+                ...(reasoning ? [{type: 'reasoning', content: reasoning}] : []),
+                ...(text ? [{type: 'text', text}] : []),
+              ],
+            },
+          ]),
+        },
+      });
+
+    const tools = (prefix: string, count: number, startTimestamp: number) =>
+      Array.from({length: count}, (_, index) =>
+        createMockToolNode({
+          id: `${prefix}-${index}`,
+          toolName: `${prefix}${index}`,
+          startTimestamp: startTimestamp + index * 10,
+        })
+      );
+
+    const traceMap = (entries: Array<[string, Array<{id: string}>]>) =>
+      new Map(
+        entries.flatMap(([traceId, nodes]) =>
+          nodes.map(node => [node.id, traceId] as [string, string])
+        )
+      );
+
+    it('marks where each trace starts, with a link to it', () => {
+      const first = createNodesWithToolCalls(['search']);
+      const second = turn('span-3', 5000, {text: 'Follow-up answer'});
+
+      render(
+        <MessagesPanel
+          nodes={[...first, second] as any}
+          nodeTraceMap={traceMap([
+            [traceA, first],
+            [traceB, [second]],
+          ])}
+          selectedNodeId={null}
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      expect(screen.getByText('aaaaaaaa')).toBeInTheDocument();
+      expect(screen.getByText('bbbbbbbb')).toBeInTheDocument();
+      const links = screen.getAllByRole('link', {name: /^Trace /});
+      expect(links).toHaveLength(2);
+      expect(links[0]).toHaveAttribute(
+        'href',
+        expect.stringContaining(`/trace/${traceA}/?node=span-span-1&timestamp=1000`)
+      );
+      expect(links[1]).toHaveAttribute(
+        'href',
+        expect.stringContaining(`/trace/${traceB}/?node=span-span-3&timestamp=5000`)
+      );
+    });
+
+    it('does not mark a conversation within a single trace', () => {
+      const nodes = createNodesWithToolCalls(['search']);
+
+      render(
+        <MessagesPanel
+          nodes={nodes as any}
+          nodeTraceMap={traceMap([[traceA, nodes]])}
+          selectedNodeId={null}
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      expect(screen.queryByRole('link', {name: /^Trace /})).not.toBeInTheDocument();
+    });
+
+    it('splits an event run at a trace boundary', () => {
+      const firstTraceNodes = [
+        turn('span-1', 1000, {text: 'Let me check'}),
+        ...tools('a', 5, 1100),
+        turn('span-2', 2000, {reasoning: 'thinking'}),
+      ];
+      const secondTraceNodes = [
+        ...tools('b', 3, 3000),
+        turn('span-3', 4000, {text: 'Here is the answer'}),
+      ];
+
+      render(
+        <MessagesPanel
+          nodes={[...firstTraceNodes, ...secondTraceNodes] as any}
+          nodeTraceMap={traceMap([
+            [traceA, firstTraceNodes],
+            [traceB, secondTraceNodes],
+          ])}
+          selectedNodeId={null}
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      // The first trace's run collapses; the second's is too short to.
+      const details = screen
+        .getByText('5 tool calls, 1 thinking step')
+        .closest('details')!;
+      expect(details).not.toHaveAttribute('open');
+      expect(within(details).queryByText('b0')).not.toBeInTheDocument();
+      expect(screen.getByText('b0')).toBeInTheDocument();
+      expect(screen.queryByText(/8 tool calls/)).not.toBeInTheDocument();
+    });
+
+    it('reports interleaved traces', () => {
+      const captureMessage = jest.spyOn(Sentry, 'captureMessage');
+      const first = turn('span-1', 1000, {text: 'First'});
+      const second = turn('span-2', 2000, {text: 'Second'});
+      const third = turn('span-3', 3000, {text: 'Third'});
+
+      render(
+        <MessagesPanel
+          nodes={[first, second, third] as any}
+          nodeTraceMap={traceMap([
+            [traceA, [first, third]],
+            [traceB, [second]],
+          ])}
+          selectedNodeId={null}
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      expect(screen.getAllByRole('link', {name: /^Trace /})).toHaveLength(3);
+      expect(captureMessage).toHaveBeenCalledWith(
+        'Interleaved traces detected in conversation transcript',
+        {level: 'warning'}
+      );
+    });
+  });
+
   it('selects assistant messages on click but not user messages', async () => {
     const node = createMockNode({
       id: 'span-1',
@@ -571,6 +823,208 @@ describe('MessagesPanel', () => {
     expect(
       screen.getByText('Assistant response').closest('[role="button"]')
     ).toBeInTheDocument();
+  });
+
+  it('shows the system prompt collapsed at the top of the transcript', async () => {
+    // An embedding that runs before the first LLM call renders above its
+    // turns; the system prompt still goes first.
+    const embeddingNode = createMockEmbeddingNode({
+      id: 'embed-1',
+      input: 'find labels',
+      startTimestamp: 500,
+    });
+    const node = createMockNode({
+      id: 'span-1',
+      attributes: {
+        [SpanFields.GEN_AI_INPUT_MESSAGES]: JSON.stringify([
+          {role: 'system', content: 'You sort emails into labels.'},
+          {role: 'user', content: 'Label this email'},
+        ]),
+        [SpanFields.GEN_AI_RESPONSE_TEXT]: 'newsletter',
+      },
+    });
+
+    render(
+      <MessagesPanel
+        nodes={[node, embeddingNode] as any}
+        selectedNodeId={null}
+        onSelectNode={mockOnSelectNode}
+      />
+    );
+
+    const summary = screen.getByText('System prompt', {exact: false});
+    const details = summary.closest('details');
+    expect(details).not.toHaveAttribute('open');
+    // The collapsed row previews the prompt
+    expect(summary).toHaveTextContent('You sort emails into labels.');
+    expect(
+      summary.compareDocumentPosition(screen.getByText('Creating embedding...')) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    await userEvent.click(summary);
+    expect(details).toHaveAttribute('open');
+    expect(mockOnSelectNode).not.toHaveBeenCalled();
+  });
+
+  it('renders XML sections of the system prompt', () => {
+    const node = createMockNode({
+      id: 'span-1',
+      attributes: {
+        [SpanFields.GEN_AI_INPUT_MESSAGES]: JSON.stringify([
+          {
+            role: 'system',
+            content: 'You are a helper.\n\n<rules>\nBe concise.\n</rules>',
+          },
+          {role: 'user', content: 'Hello there'},
+        ]),
+        [SpanFields.GEN_AI_RESPONSE_TEXT]: 'Hi',
+      },
+    });
+
+    render(
+      <MessagesPanel
+        nodes={[node] as any}
+        selectedNodeId={null}
+        onSelectNode={mockOnSelectNode}
+      />
+    );
+
+    expect(screen.getByText('<rules>')).toBeInTheDocument();
+  });
+
+  it('reads the system prompt from gen_ai.system_instructions', () => {
+    const node = createMockNode({
+      id: 'span-1',
+      attributes: {
+        [SpanFields.GEN_AI_SYSTEM_INSTRUCTIONS]: JSON.stringify([
+          {type: 'text', content: 'Be concise.'},
+        ]),
+        [SpanFields.GEN_AI_INPUT_MESSAGES]: JSON.stringify([
+          {role: 'user', content: 'Hello there'},
+        ]),
+        [SpanFields.GEN_AI_RESPONSE_TEXT]: 'Hi',
+      },
+    });
+
+    render(
+      <MessagesPanel
+        nodes={[node] as any}
+        selectedNodeId={null}
+        onSelectNode={mockOnSelectNode}
+      />
+    );
+
+    expect(screen.getByText('System prompt', {exact: false})).toHaveTextContent(
+      'Be concise.'
+    );
+  });
+
+  it('shows only the first system prompt of the conversation', () => {
+    const turn = (id: string, startTimestamp: number, system: string, user: string) =>
+      createMockNode({
+        id,
+        startTimestamp,
+        attributes: {
+          [SpanFields.GEN_AI_INPUT_MESSAGES]: JSON.stringify([
+            {role: 'system', content: system},
+            {role: 'user', content: user},
+          ]),
+          [SpanFields.GEN_AI_RESPONSE_TEXT]: `Answer to ${user}`,
+        },
+      });
+
+    render(
+      <MessagesPanel
+        nodes={
+          [
+            turn('span-3', 3000, 'Prompt B', 'Third'),
+            turn('span-1', 1000, 'Prompt A', 'First'),
+            turn('span-2', 2000, 'Prompt A', 'Second'),
+          ] as any
+        }
+        selectedNodeId={null}
+        onSelectNode={mockOnSelectNode}
+      />
+    );
+
+    const rows = screen.getAllByText('System prompt', {exact: false});
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('Prompt A');
+    expect(screen.queryByText('Prompt B')).not.toBeInTheDocument();
+  });
+
+  it('reads the system prompt from messages on the agent span', () => {
+    const agent = createMockNode({
+      id: 'agent',
+      startTimestamp: 1000,
+      endTimestamp: 2000,
+      attributes: {
+        [SpanFields.GEN_AI_OPERATION_TYPE]: 'agent',
+        [SpanFields.GEN_AI_INPUT_MESSAGES]: JSON.stringify([
+          {role: 'system', content: 'You sort emails into labels.'},
+          {role: 'user', content: 'Label this email'},
+        ]),
+        [SpanFields.GEN_AI_OUTPUT_MESSAGES]: JSON.stringify([
+          {role: 'assistant', content: 'newsletter'},
+        ]),
+      },
+    });
+    const generation = createMockNode({
+      id: 'gen-1',
+      parentId: 'agent',
+      startTimestamp: 1100,
+      endTimestamp: 1900,
+    });
+
+    render(
+      <MessagesPanel
+        nodes={[agent, generation] as any}
+        selectedNodeId={null}
+        onSelectNode={mockOnSelectNode}
+      />
+    );
+
+    expect(screen.getByText('System prompt', {exact: false})).toHaveTextContent(
+      'You sort emails into labels.'
+    );
+  });
+
+  it('reads gen_ai.system_instructions from the agent span', () => {
+    const agent = createMockNode({
+      id: 'agent',
+      startTimestamp: 1000,
+      endTimestamp: 2000,
+      attributes: {
+        [SpanFields.GEN_AI_OPERATION_TYPE]: 'agent',
+        [SpanFields.GEN_AI_SYSTEM_INSTRUCTIONS]: 'You sort emails into labels.',
+      },
+    });
+    // The LLM call has its own messages, so the agent span's aren't copied.
+    const generation = createMockNode({
+      id: 'gen-1',
+      parentId: 'agent',
+      startTimestamp: 1100,
+      endTimestamp: 1900,
+      attributes: {
+        [SpanFields.GEN_AI_INPUT_MESSAGES]: JSON.stringify([
+          {role: 'user', content: 'Label this email'},
+        ]),
+        [SpanFields.GEN_AI_RESPONSE_TEXT]: 'newsletter',
+      },
+    });
+
+    render(
+      <MessagesPanel
+        nodes={[agent, generation] as any}
+        selectedNodeId={null}
+        onSelectNode={mockOnSelectNode}
+      />
+    );
+
+    expect(screen.getByText('System prompt', {exact: false})).toHaveTextContent(
+      'You sort emails into labels.'
+    );
   });
 
   it('keeps reasoning text in the DOM inside a collapsed details element', () => {
@@ -836,5 +1290,186 @@ describe('MessagesPanel', () => {
     expect(text.indexOf('Creating embedding...')).toBeLessThan(
       text.indexOf('Here they are')
     );
+  });
+
+  describe('with sub-agents', () => {
+    function userInput(content: string) {
+      return JSON.stringify([{role: 'user', content}]);
+    }
+
+    // A dashboard agent running a query agent from its "Execute Sentry Data
+    // Query" tool.
+    function createNodes() {
+      return [
+        createMockNode({
+          id: 'dash',
+          startTimestamp: 6,
+          endTimestamp: 60,
+          attributes: {
+            [SpanFields.GEN_AI_OPERATION_TYPE]: 'agent',
+            [SpanFields.GEN_AI_AGENT_NAME]: 'dashboard_generation',
+          },
+        }),
+        createMockNode({
+          id: 'g1',
+          parentId: 'dash',
+          startTimestamp: 6,
+          endTimestamp: 10,
+          attributes: {
+            [SpanFields.GEN_AI_INPUT_MESSAGES]: userInput('Build a dashboard'),
+          },
+        }),
+        createMockToolNode({
+          id: 't1',
+          toolName: 'Execute Sentry Data Query',
+          output: 'Finalized query',
+          parentId: 'dash',
+          startTimestamp: 11,
+          endTimestamp: 40,
+        }),
+        createMockNode({
+          id: 'query',
+          parentId: 't1',
+          startTimestamp: 12,
+          endTimestamp: 39,
+          attributes: {
+            [SpanFields.GEN_AI_OPERATION_TYPE]: 'agent',
+            [SpanFields.GEN_AI_AGENT_NAME]: 'assisted_query',
+          },
+        }),
+        createMockNode({
+          id: 'q1',
+          parentId: 'query',
+          startTimestamp: 12,
+          endTimestamp: 38,
+          attributes: {
+            [SpanFields.GEN_AI_INPUT_MESSAGES]: userInput('Find c2pa failures'),
+            [SpanFields.GEN_AI_RESPONSE_TEXT]: 'Query agent answer',
+          },
+        }),
+        createMockNode({
+          id: 'g2',
+          parentId: 'dash',
+          startTimestamp: 41,
+          endTimestamp: 60,
+          attributes: {[SpanFields.GEN_AI_RESPONSE_TEXT]: 'Here is your dashboard'},
+        }),
+      ];
+    }
+
+    it('renders a collapsed sub-agent row instead of its turns', () => {
+      render(
+        <MessagesPanel
+          nodes={createNodes() as any}
+          selectedNodeId={null}
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      expect(screen.getByText('assisted_query')).toBeInTheDocument();
+      // The task previews in the row; its bubble stays hidden until expanded.
+      expect(screen.getAllByText('Find c2pa failures')[0]).toBeVisible();
+      expect(screen.getByText('Query agent answer')).not.toBeVisible();
+      expect(screen.queryByText('Execute Sentry Data Query')).not.toBeInTheDocument();
+    });
+
+    it('expands a sub-agent into its transcript, ending with its result', async () => {
+      const {container} = render(
+        <MessagesPanel
+          nodes={createNodes() as any}
+          selectedNodeId={null}
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      await userEvent.click(screen.getByText('assisted_query'));
+
+      expect(screen.getByText('Query agent answer')).toBeVisible();
+      expect(screen.getByText('Finalized query')).toBeVisible();
+      // The task is a user bubble, so the collapsed preview is gone.
+      expect(screen.getAllByText('Find c2pa failures')).toHaveLength(1);
+      const text = container.textContent ?? '';
+      expect(text.indexOf('Find c2pa failures')).toBeLessThan(
+        text.indexOf('Query agent answer')
+      );
+      expect(text.indexOf('Query agent answer')).toBeLessThan(
+        text.indexOf('Finalized query')
+      );
+      expect(mockOnSelectNode).not.toHaveBeenCalled();
+    });
+
+    it('selects a span inside an expanded sub-agent', async () => {
+      const nodes = createNodes();
+      render(
+        <MessagesPanel
+          nodes={nodes as any}
+          selectedNodeId={null}
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      await userEvent.click(screen.getByText('assisted_query'));
+      await userEvent.click(screen.getByText('Query agent answer'));
+
+      expect(mockOnSelectNode).toHaveBeenCalledWith(nodes.find(node => node.id === 'q1'));
+    });
+
+    it('opens the sub-agent when the selected span inside it loads later', () => {
+      // The selected span is on a later page: the row first renders without it.
+      const nodes = createNodes();
+      const {rerender} = render(
+        <MessagesPanel
+          nodes={nodes.filter(node => node.id !== 'q1') as any}
+          selectedNodeId="q1"
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      rerender(
+        <MessagesPanel
+          nodes={nodes as any}
+          selectedNodeId="q1"
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      expect(screen.getByText('Query agent answer')).toBeVisible();
+    });
+
+    it('reopens a collapsed sub-agent when the selection moves to another span in it', async () => {
+      const nodes = createNodes();
+      const {rerender} = render(
+        <MessagesPanel
+          nodes={nodes as any}
+          selectedNodeId="q1"
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+      await userEvent.click(screen.getByText('assisted_query'));
+      expect(screen.getByText('Query agent answer')).not.toBeVisible();
+
+      // The tool call the sub-agent replaced is also inside its row.
+      rerender(
+        <MessagesPanel
+          nodes={nodes as any}
+          selectedNodeId="t1"
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      expect(screen.getByText('Query agent answer')).toBeVisible();
+    });
+
+    it('opens the sub-agent that contains the selected span', () => {
+      render(
+        <MessagesPanel
+          nodes={createNodes() as any}
+          selectedNodeId="q1"
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      expect(screen.getByText('Query agent answer')).toBeVisible();
+    });
   });
 });

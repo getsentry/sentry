@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from io import BytesIO
 from typing import Any
 from unittest.mock import patch
@@ -11,6 +11,7 @@ from django.db import DatabaseError
 
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.constants import ObjectStatus
+from sentry.models.artifactbundle import ArtifactBundle
 from sentry.models.files.file import File
 from sentry.models.group import Group
 from sentry.models.groupopenperiodactivity import GroupOpenPeriodActivity
@@ -28,6 +29,7 @@ from sentry.runner.commands.cleanup import (
     prepare_deletes_by_project,
     remove_cross_project_bulk_query_models,
     remove_cross_project_models,
+    remove_expired_timeseries_annotations,
     remove_inactive_notification_threads,
     remove_old_notification_messages,
     run_bulk_deletes_by_project,
@@ -45,7 +47,9 @@ from sentry.seer.models.workflow import (
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode
+from sentry.timeseries_annotations.models import AnnotationType, TimeseriesAnnotation
 from sentry.uptime.models import UptimeResponseCapture, UptimeSubscription
 from sentry.viewer_context import ActorType, get_viewer_context
 from sentry.workflow_engine.models.workflow_fire_history import WorkflowFireHistory
@@ -342,6 +346,47 @@ class AIConversationMetadataCleanupTest(TestCase):
         assert AIConversationMetadata.objects.filter(id=recent.id).exists()
 
 
+class TimeseriesAnnotationCleanupTest(TestCase):
+    def _create_annotation(
+        self, start_timestamp: datetime, end_timestamp: datetime | None = None
+    ) -> TimeseriesAnnotation:
+        return TimeseriesAnnotation.objects.create(
+            organization=self.organization,
+            start_timestamp=start_timestamp,
+            end_timestamp=end_timestamp,
+            annotation_type=AnnotationType.INBOUND_FILTER_CHANGE,
+            description="filter changed",
+        )
+
+    def test_reaps_on_effective_end(self) -> None:
+        expired_point = self._create_annotation(before_now(days=40))
+        recent_point = self._create_annotation(before_now(days=20))
+        # Future maintenance window created now: start is ahead of the cutoff, so it stays.
+        future_point = self._create_annotation(before_now(days=-5))
+        # Resolved range that started before the window but ended inside it: the read
+        # path still shows it, so it must survive even though start is 100d old.
+        live_range = self._create_annotation(before_now(days=100), before_now(days=20))
+        # Resolved range fully behind the window.
+        expired_range = self._create_annotation(before_now(days=100), before_now(days=40))
+        # Ongoing range (null end) older than the window: falls back to start, reaped.
+        stale_ongoing = self._create_annotation(before_now(days=40))
+
+        remove_expired_timeseries_annotations(lambda model: False, 30, set())
+
+        survivors = set(TimeseriesAnnotation.objects.values_list("id", flat=True))
+        assert survivors == {recent_point.id, future_point.id, live_range.id}
+        assert expired_point.id not in survivors
+        assert expired_range.id not in survivors
+        assert stale_ongoing.id not in survivors
+
+    def test_respects_is_filtered(self) -> None:
+        annotation = self._create_annotation(before_now(days=40))
+
+        remove_expired_timeseries_annotations(lambda model: True, 30, set())
+
+        assert TimeseriesAnnotation.objects.filter(id=annotation.id).exists()
+
+
 class UptimeResponseCaptureCleanupTest(TestCase):
     def test_cleanup_deletes_file(self) -> None:
         """Test that UptimeResponseCapture cleanup also deletes the associated File."""
@@ -483,6 +528,54 @@ class PartitionValidationTest(TestCase):
     def test_partition_zero_total(self) -> None:
         with pytest.raises(click.ClickException, match="--partition-total: must be greater than 0"):
             self._run_cleanup_with_partition(partition_bucket=0, partition_total=0)
+
+
+class ArtifactBundleCleanupTest(TestCase):
+    def _create_bundle(self, days_old: int) -> ArtifactBundle:
+        bundle = self.create_artifact_bundle()
+        ArtifactBundle.objects.filter(id=bundle.id).update(date_added=before_now(days=days_old))
+        return bundle
+
+    def _run_artifact_bundle_cleanup(self, days: int) -> None:
+        run_bulk_deletes_in_deletes(
+            SynchronousTaskQueue(),  # type: ignore[arg-type]  # It partially implements the queue protocol
+            models_which_use_deletions_code_path(),
+            lambda model: model is not ArtifactBundle,
+            days,
+            None,
+            None,
+            set(),
+        )
+
+    @override_options({"system.debug-files-renewal-age-threshold-days": 7})
+    def test_days_below_retention_keeps_bundles_until_retention(self) -> None:
+        within_retention = self._create_bundle(days_old=95)
+        past_retention = self._create_bundle(days_old=98)
+
+        self._run_artifact_bundle_cleanup(days=90)
+
+        assert ArtifactBundle.objects.filter(id=within_retention.id).exists()
+        assert not ArtifactBundle.objects.filter(id=past_retention.id).exists()
+
+    @override_options({"system.debug-files-renewal-age-threshold-days": 7})
+    def test_days_above_retention_extends_cutoff(self) -> None:
+        kept = self._create_bundle(days_old=105)
+        deleted = self._create_bundle(days_old=111)
+
+        self._run_artifact_bundle_cleanup(days=110)
+
+        assert ArtifactBundle.objects.filter(id=kept.id).exists()
+        assert not ArtifactBundle.objects.filter(id=deleted.id).exists()
+
+    @override_options({"system.debug-files-renewal-age-threshold-days": 30})
+    def test_cutoff_follows_renewal_threshold(self) -> None:
+        kept = self._create_bundle(days_old=115)
+        deleted = self._create_bundle(days_old=121)
+
+        self._run_artifact_bundle_cleanup(days=97)
+
+        assert ArtifactBundle.objects.filter(id=kept.id).exists()
+        assert not ArtifactBundle.objects.filter(id=deleted.id).exists()
 
 
 class ExpiryDeletionsCodePathTest(TestCase):

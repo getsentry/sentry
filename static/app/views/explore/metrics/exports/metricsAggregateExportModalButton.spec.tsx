@@ -29,7 +29,7 @@ jest.mock('sentry/utils/downloadFromHref', () => ({
 
 const TRACE_METRIC: TraceMetric = {name: 'llm.token_usage', type: 'distribution'};
 const SUM_AGGREGATE = 'sum(value,llm.token_usage,distribution,-)';
-const COUNT_AGGREGATE = 'count(metric.name,llm.token_usage,distribution,none)';
+const COUNT_AGGREGATE = 'count_unique(metric.name,llm.token_usage,distribution,none)';
 
 const nextPageLink =
   '<https://sentry.io/api/0/?cursor=0:100:0>; rel="next"; results="true"; cursor="0:100:0"';
@@ -102,9 +102,7 @@ describe('MetricsAggregateExportModalButton', () => {
     MockApiClient.clearMockResponses();
     jest.clearAllMocks();
     PageFiltersStore.onInitializeUrlState(
-      PageFiltersFixture({
-        datetime: {start: null, end: null, period: '24h', utc: null},
-      })
+      PageFiltersFixture({datetime: {start: null, end: null, period: '24h', utc: null}})
     );
   });
 

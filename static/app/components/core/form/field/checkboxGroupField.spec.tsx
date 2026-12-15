@@ -19,9 +19,7 @@ const schema = z.object({
   scopes: z.array(z.string()).min(1, 'Select at least one scope'),
 });
 
-const typedSchema = z.object({
-  scopes: z.array(z.enum(['read', 'write'])),
-});
+const typedSchema = z.object({scopes: z.array(z.enum(['read', 'write']))});
 
 type Scope = z.infer<typeof typedSchema>['scopes'][number];
 
@@ -132,7 +130,7 @@ describe('CheckboxGroupField types', () => {
         </form.AppField>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('infers the schema item union for auto-save fields', () => {
@@ -168,7 +166,7 @@ describe('CheckboxGroupField types', () => {
         </AutoSaveForm>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('rejects invalid item values even with a wider onChange', () => {
@@ -196,7 +194,7 @@ describe('CheckboxGroupField types', () => {
         </form.AppField>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('rejects an onChange callback that only accepts part of the item union', () => {
@@ -217,7 +215,7 @@ describe('CheckboxGroupField types', () => {
         </form.AppField>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('supports an explicit item type with an empty array', () => {
@@ -240,7 +238,7 @@ describe('CheckboxGroupField types', () => {
         </form.AppField>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('supports fields with unrestricted string array values', () => {
@@ -268,7 +266,7 @@ describe('CheckboxGroupField types', () => {
         </form.AppField>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 });
 

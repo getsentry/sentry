@@ -7,23 +7,27 @@ import {createYAxisOptions} from 'sentry/components/charts/components/yAxis';
 
 export const DEFAULT_FONT_FAMILY = 'sans-serif';
 
+export const RUBIK_FONT_FAMILY = 'Rubik';
+
 /**
  * Size configuration for SLACK_* type charts
  */
-export const slackChartSize = {
-  height: 150,
-  width: 450,
-};
+export const slackChartSize = {height: 150, width: 450};
 
-export const slackGeoChartSize = {
+/**
+ * Slack displays an image at most 600 points wide
+ * By setting the devicePixelRatio to 2, the generated image will be 1200 x 400 and then scaled down
+ * This ensures the image stays sharp
+ */
+export const higherResolutionSlackChartSize = {
   height: 200,
-  width: 450,
+  width: 600,
+  devicePixelRatio: 2,
 };
 
 /**
  * Default echarts option config for slack charts
  */
-
 export const makeSlackChartDefaults = (theme: Theme) => ({
   grid: createGridOptions({left: 5, right: 5, bottom: 5}),
   backgroundColor: theme.tokens.background.primary,

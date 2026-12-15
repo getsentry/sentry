@@ -1,7 +1,7 @@
 import {Fragment} from 'react';
-import {useTheme} from '@emotion/react';
 
 import {InfoTip} from '@sentry/scraps/info';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {Client} from 'sentry/api';
 import {EventsChart} from 'sentry/components/charts/eventsChart';
@@ -52,7 +52,7 @@ export function ReleaseEventsChart({
   const organization = useOrganization();
   const location = useLocation();
   const api = useApi();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   function getColors() {
     const colors = theme.chart.getColorPalette(14);
@@ -112,7 +112,7 @@ export function ReleaseEventsChart({
   function getHelp() {
     switch (chartType) {
       case ReleaseComparisonChartType.FAILURE_RATE:
-        return getTermHelp(organization, PerformanceTerm.FAILURE_RATE);
+        return getTermHelp(PerformanceTerm.FAILURE_RATE);
       default:
         return null;
     }
@@ -187,13 +187,7 @@ export function ReleaseEventsChart({
               </HeaderValue>
             </Fragment>
           }
-          legendOptions={{
-            right: 10,
-            top: 0,
-            textStyle: {
-              padding: [2, 0, 0, 0],
-            },
-          }}
+          legendOptions={{right: 10, top: 0, textStyle: {padding: [2, 0, 0, 0]}}}
           chartOptions={{
             grid: {left: '10px', right: '10px', top: '70px', bottom: '0px'},
             tooltip: {

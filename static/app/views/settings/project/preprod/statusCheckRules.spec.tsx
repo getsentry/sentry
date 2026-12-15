@@ -1,5 +1,4 @@
 import {DetailedProjectFixture} from 'sentry-fixture/project';
-import {RepositoryFixture} from 'sentry-fixture/repository';
 
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -9,25 +8,15 @@ import {StatusCheckRules} from './statusCheckRules';
 describe('StatusCheckRules', () => {
   const {organization} = initializeOrg();
   const initialRouterConfig = {
-    location: {
-      pathname: `/settings/projects/test-project/preprod/`,
-    },
+    location: {pathname: `/settings/projects/test-project/preprod/`},
     route: '/settings/projects/:projectId/preprod/',
   };
-
-  function mockRepositories(repositories = [RepositoryFixture()]) {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/repos/`,
-      body: repositories,
-    });
-  }
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
   });
 
   it('renders enabled by default when the project has no preprod options', async () => {
-    mockRepositories();
     const project = DetailedProjectFixture({options: {}});
     MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/`,
@@ -41,7 +30,7 @@ describe('StatusCheckRules', () => {
     });
 
     expect(
-      await screen.findByRole('checkbox', {name: 'Toggle status checks'})
+      await screen.findByRole('checkbox', {name: 'Toggle status checks and approval'})
     ).toBeChecked();
     expect(
       screen.getByText('No status check rules configured. Create one to get started.')
@@ -52,7 +41,6 @@ describe('StatusCheckRules', () => {
   });
 
   it('reflects an enabled project from the explicit field', async () => {
-    mockRepositories();
     const project = DetailedProjectFixture({
       options: {},
       preprodSizeStatusChecksEnabled: true,
@@ -69,13 +57,12 @@ describe('StatusCheckRules', () => {
     });
 
     expect(
-      await screen.findByRole('checkbox', {name: 'Toggle status checks'})
+      await screen.findByRole('checkbox', {name: 'Toggle status checks and approval'})
     ).toBeChecked();
     expect(screen.queryByText('Disabled')).not.toBeInTheDocument();
   });
 
   it('reflects a disabled project from the option key when the explicit field is absent', async () => {
-    mockRepositories();
     const project = DetailedProjectFixture({
       options: {'sentry:preprod_size_status_checks_enabled': false},
     });
@@ -91,13 +78,12 @@ describe('StatusCheckRules', () => {
     });
 
     expect(
-      await screen.findByRole('checkbox', {name: 'Toggle status checks'})
+      await screen.findByRole('checkbox', {name: 'Toggle status checks and approval'})
     ).not.toBeChecked();
     expect(screen.getByText('Disabled')).toBeInTheDocument();
   });
 
   it('shows saved rules while disabled', async () => {
-    mockRepositories();
     const project = DetailedProjectFixture({
       options: {
         'sentry:preprod_size_status_checks_enabled': false,
@@ -126,7 +112,6 @@ describe('StatusCheckRules', () => {
   });
 
   it('replaces the URL with the new rule expanded when a rule is created', async () => {
-    mockRepositories();
     const project = DetailedProjectFixture({options: {}});
     MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/`,
@@ -152,10 +137,7 @@ describe('StatusCheckRules', () => {
     );
 
     await waitFor(() =>
-      expect(router.location.query).toEqual({
-        other: 'kept',
-        expanded: expect.any(String),
-      })
+      expect(router.location.query).toEqual({other: 'kept', expanded: expect.any(String)})
     );
     expect(router.historyAction).toBe('REPLACE');
   });

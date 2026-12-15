@@ -26,10 +26,7 @@ type SetupFunction = (
 ) => void;
 
 export function story(title: string, setup: SetupFunction): StoryRenderFunction {
-  const stories: Array<{
-    name: string;
-    render: StoryRenderFunction;
-  }> = [];
+  const stories: Array<{name: string; render: StoryRenderFunction}> = [];
   const APIDocumentation: Array<TypeLoader.ComponentDoc | undefined> = [];
 
   const storyFn: StoryContext = (name, render) => {
@@ -73,7 +70,7 @@ function Story(props: {name: string; render: StoryRenderFunction}) {
 
   return (
     <Section>
-      <Container borderBottom="primary">
+      <Container borderBottomColor="primary">
         <Suspense fallback={<Heading as="h2">{props.name}</Heading>}>
           <StoryHeading as="h2" size="2xl">
             {props.name}

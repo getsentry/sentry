@@ -1,3 +1,286 @@
+## 3.38.0
+
+### Bug Fixes 🐛
+
+- (inbox) Split up 'PR ready' inbox event type into user and team event types by @malwilley in [#134585](https://github.com/getsentry/sentry/pull/134585)
+
+## 3.37.0
+
+### New Features ✨
+
+- (inbox) Add archiving for inbox items by @malwilley in [#134549](https://github.com/getsentry/sentry/pull/134549)
+
+## 3.36.0
+
+### New Features ✨
+
+- (dashboards) Default widget limits instead of requiring them by @DominikB2014 with @sentry-junior in [#134568](https://github.com/getsentry/sentry/pull/134568)
+
+## 3.35.0
+
+### New Features ✨
+
+- (api) Export every token scope from @sentry/api by @BYK with @sentry-junior in [#134632](https://github.com/getsentry/sentry/pull/134632)
+
+## 3.34.0
+
+### New Features ✨
+
+- (attribute-context) Make brief optional by @lzhao-sentry in [#134579](https://github.com/getsentry/sentry/pull/134579)
+
+## 3.33.0
+
+### Bug Fixes 🐛
+
+- (attributes) Add 'is editable' check into context update/delete endpoint by @nikkikapadia in [#134571](https://github.com/getsentry/sentry/pull/134571)
+
+## 3.32.0
+
+### Internal Changes 🔧
+
+- Bump sentry-protos to 0.138.0 by @getsentry-bot with @sentry-release-bot and @sentry-junior in [#134564](https://github.com/getsentry/sentry/pull/134564)
+
+## 3.31.0
+
+### Documentation 📚
+
+- (releases) Document health params on the releases list by @bruno-garcia with @sentry-junior in [#134501](https://github.com/getsentry/sentry/pull/134501)
+
+## 3.30.0
+
+### New Features ✨
+
+- (dashboards) Record dashboard revisions made through the API by @DominikB2014 with @sentry-junior in [#134544](https://github.com/getsentry/sentry/pull/134544)
+
+## 3.29.1
+
+- No documented changes.
+
+## 3.29.0
+
+### New Features ✨
+
+- (dashboards) Record dashboard revisions made through the Sentry MCP by @DominikB2014 with @sentry-junior in [#134515](https://github.com/getsentry/sentry/pull/134515)
+
+## 3.28.0
+
+- No documented changes.
+
+## 3.27.0
+
+- No documented changes.
+
+## 3.26.0
+
+- No documented changes.
+
+## 3.25.0
+
+- No documented changes.
+
+## 3.24.0
+
+- No documented changes.
+
+## 3.23.0
+
+- No documented changes.
+
+## 3.22.0
+
+- No documented changes.
+
+## 3.21.0
+
+- No documented changes.
+
+## 3.20.0
+
+- No documented changes.
+
+## 3.19.0
+
+- No documented changes.
+
+## 3.18.0
+
+- No documented changes.
+
+## 3.17.0
+
+- deps(ui): Upgrade tsrs to 7.1.0-beta.tsrs9 by @scttcper and @claude in [#132606](https://github.com/getsentry/sentry/pull/132606)
+
+## 3.16.0
+
+- No documented changes.
+
+## 3.15.0
+
+- deps(ui): Upgrade Oxlint and Oxfmt by @scttcper and @codex in [#132976](https://github.com/getsentry/sentry/pull/132976)
+
+## 3.14.1
+
+- No documented changes.
+
+## 3.14.0
+
+- No documented changes.
+
+## 3.13.0
+
+- No documented changes.
+
+## 3.12.0
+
+- No documented changes.
+
+## 3.11.0
+
+- No documented changes.
+
+## 3.10.0
+
+- No documented changes.
+
+## 3.9.0
+
+- No documented changes.
+
+## 3.8.0
+
+- No documented changes.
+
+## 3.7.0
+
+- No documented changes.
+
+## 3.6.0
+
+- No documented changes.
+
+## 3.5.0
+
+- No documented changes.
+
+## 3.4.1
+
+### Bug Fixes 🐛
+
+- (api) Add `errors` data source; document `discover` deprecation by @mjq in [#132793](https://github.com/getsentry/sentry/pull/132793)
+
+## 3.4.0
+
+- No documented changes.
+
+## 3.3.0
+
+### New Features ✨
+
+- (api) Carry x-sentry-project-scope as ApiOperation.projectScope by @BYK with @sentry-junior in [#132723](https://github.com/getsentry/sentry/pull/132723)
+
+## 3.2.0
+
+- No documented changes.
+
+## 3.1.0
+
+- No documented changes.
+
+## 3.0.0
+
+### Breaking Changes 🛠
+
+- (api) Move the response cache and retry policy out of @sentry/api/client by @BYK with @sentry-junior in [#132687](https://github.com/getsentry/sentry/pull/132687)
+
+### Internal Changes 🔧
+
+- (api) Read and write Objectstore batches with FormData by @BYK with @sentry-junior in [#131779](https://github.com/getsentry/sentry/pull/131779)
+- (frontend) Use tsrs for standalone type checks by @TkDodo in [#131670](https://github.com/getsentry/sentry/pull/131670)
+
+## 2.16.0
+
+- No documented changes.
+
+## 2.15.0
+
+- No documented changes.
+
+## 2.14.2
+
+### Internal Changes 🔧
+
+- (api) Typecheck @sentry/api with TypeScript 7 by @kedarv and @claude in [#131625](https://github.com/getsentry/sentry/pull/131625)
+
+## 2.14.1
+
+### Internal Changes 🔧
+
+- (frontend) Upgrade Oxlint to 1.94.0 by @TkDodo in [#131639](https://github.com/getsentry/sentry/pull/131639)
+
+## 2.14.0
+
+- No documented changes.
+
+## 2.13.0
+
+- No documented changes.
+
+## 2.12.0
+
+- No documented changes.
+
+## 2.11.0
+
+- No documented changes.
+
+## 2.10.1
+
+### Internal Changes 🔧
+
+- (api) Note that matchOperation doesn't support path prefixes by @BYK with @sentry-junior in [#131275](https://github.com/getsentry/sentry/pull/131275)
+
+## 2.10.0
+
+- No documented changes.
+
+## 2.9.0
+
+- No documented changes.
+
+## 2.8.0
+
+### New Features ✨
+
+#### Api
+
+- Make the query-string@7 serializer the default by @BYK with @sentry-junior in [#131247](https://github.com/getsentry/sentry/pull/131247)
+- Report renamed projects with getSentryProjectRename by @BYK with @sentry-junior in [#131258](https://github.com/getsentry/sentry/pull/131258)
+- Know per-operation error codes and read top-level codes by @BYK with @sentry-junior in [#131362](https://github.com/getsentry/sentry/pull/131362)
+- Generate error codes and challenge fields from the spec by @BYK with @sentry-junior in [#131287](https://github.com/getsentry/sentry/pull/131287)
+- Let routeCellOperations look up raw requests that name an organization by @BYK with @sentry-junior in [#131245](https://github.com/getsentry/sentry/pull/131245)
+- Add getSentryApiErrorDetails for mapping SDK errors by @BYK with @sentry-junior in [#131249](https://github.com/getsentry/sentry/pull/131249)
+- Read Sentry's list headers and keep Link targets by @BYK with @sentry-junior in [#131242](https://github.com/getsentry/sentry/pull/131242)
+
+### Bug Fixes 🐛
+
+#### Api
+
+- Send the browser CSRF token only over https from https pages by @BYK with @sentry-junior in [#131274](https://github.com/getsentry/sentry/pull/131274)
+- Send the browser CSRF token only to similar origins by @BYK with @sentry-junior in [#131230](https://github.com/getsentry/sentry/pull/131230)
+
+### Documentation 📚
+
+- (api) Say which entries import p-limit and http-cache-semantics by @BYK with @sentry-junior in [#131250](https://github.com/getsentry/sentry/pull/131250)
+
+### Internal Changes 🔧
+
+#### Api
+
+- Build the API spec in the api client job by @BYK with @sentry-junior in [#131270](https://github.com/getsentry/sentry/pull/131270)
+- Drop the isRecord guard from SentryApiError body reads by @BYK with @sentry-junior in [#131394](https://github.com/getsentry/sentry/pull/131394)
+- Fail when a change drops an export of the latest release by @BYK with @sentry-junior in [#131210](https://github.com/getsentry/sentry/pull/131210)
+- Check the packed package on Node.js 22 and Bun by @BYK with @sentry-junior in [#131208](https://github.com/getsentry/sentry/pull/131208)
+
 ## 2.7.0
 
 ### New Features ✨

@@ -4,7 +4,12 @@ from unittest.mock import MagicMock, patch
 from django.urls import reverse
 from django.utils import timezone
 
-from sentry.preprod.models import PreprodArtifact, PreprodArtifactSizeMetrics
+from sentry.preprod.models import (
+    PreprodArtifact,
+    PreprodArtifactSizeMetrics,
+    PreprodComparisonApproval,
+)
+from sentry.preprod.vcs.status_checks.size.rules import RULES_OPTION_KEY
 from sentry.testutils.cases import APITestCase
 
 
@@ -236,6 +241,44 @@ class ProjectPreprodBuildDetailsEndpointTest(APITestCase):
         assert resp_data["size_info"]["state"] == 2
         assert resp_data["size_info"]["install_size_bytes"] == 1024000
         assert resp_data["size_info"]["download_size_bytes"] == 512000
+
+    def test_size_info_approval_status(self) -> None:
+        self.project.update_option(
+            RULES_OPTION_KEY,
+            '[{"id": "r1", "metric": "install_size", "measurement": "absolute", "value": 3000000}]',
+        )
+        self.create_preprod_artifact_size_metrics(
+            self.preprod_artifact, max_install_size=4 * 1024 * 1024
+        )
+        passing = self.create_preprod_artifact(project=self.project)
+        self.create_preprod_artifact_size_metrics(passing, max_install_size=1024)
+        no_quota = self.create_preprod_artifact(project=self.project)
+        self.create_preprod_artifact_size_metrics(
+            no_quota,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN,
+            error_code=PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA,
+            error_message="No quota",
+        )
+
+        def approval_status(artifact_id: int) -> str | None:
+            response = self.client.get(
+                self._get_url(artifact_id),
+                format="json",
+                HTTP_AUTHORIZATION=f"Bearer {self.api_token.token}",
+            )
+            assert response.status_code == 200
+            return response.json()["size_info"]["approval_status"]
+
+        assert approval_status(self.preprod_artifact.id) == "requires_approval"
+        assert approval_status(passing.id) is None
+        assert approval_status(no_quota.id) == "requires_approval"
+
+        self.create_preprod_comparison_approval(
+            preprod_artifact=self.preprod_artifact,
+            preprod_feature_type=PreprodComparisonApproval.FeatureType.SIZE,
+            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+        )
+        assert approval_status(self.preprod_artifact.id) == "approved"
 
     def test_size_info_completed_includes_base_metrics(self) -> None:
         """Test that completed size analysis includes base_size_metrics when base artifact exists."""

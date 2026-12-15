@@ -2,6 +2,7 @@ import {useQuery} from '@tanstack/react-query';
 import type {UseQueryResult} from '@tanstack/react-query';
 
 import type {EventTransaction} from 'sentry/types/event';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
@@ -12,7 +13,6 @@ import {
   OurLogKnownFieldKey,
   type OurLogsResponseItem,
 } from 'sentry/views/explore/logs/types';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 
 type Params = {
@@ -51,12 +51,10 @@ export function useTraceRootEvent({
       {
         path: {
           organizationIdOrSlug: organization.slug,
-          projectIdOrSlug: projectSlug!,
+          projectIdOrSlug: String(projectSlug),
           eventId: rep?.event?.id!,
         },
-        query: {
-          referrer: 'trace-details-summary',
-        },
+        query: {referrer: 'trace-details-summary'},
         staleTime: 1000 * 60 * 10,
       }
     ),

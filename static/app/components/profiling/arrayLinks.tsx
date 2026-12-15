@@ -6,17 +6,13 @@ import {Link} from '@sentry/scraps/link';
 
 import {t} from 'sentry/locale';
 
-type Item = {
-  target: LocationDescriptor;
-  value: string;
-  onClick?: () => void;
-};
+type Item = {target: LocationDescriptor; value: string; onClick?: () => void};
 
 interface ArrayLinksProps {
   items: Item[];
 }
 
-function ArrayLinks({items}: ArrayLinksProps) {
+export function ArrayLinks({items}: ArrayLinksProps) {
   const [expanded, setExpanded] = useState(false);
   const firstItem = items[0];
 
@@ -77,5 +73,3 @@ const ButtonContainer = styled('div')`
     margin-left: ${p => p.theme.space.xs};
   }
 `;
-
-export {ArrayLinks};

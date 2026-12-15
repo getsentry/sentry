@@ -6,8 +6,6 @@ import {QueryClient, useQueryClient} from '@tanstack/react-query';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import isEqualWith from 'lodash/isEqualWith';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 import {parseAsBoolean, parseAsInteger, useQueryState} from 'nuqs';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -21,10 +19,6 @@ import {
 import {openWidgetViewerModal} from 'sentry/actionCreators/modal';
 import type {Client} from 'sentry/api';
 import * as Layout from 'sentry/components/layouts/thirds';
-import {
-  isWidgetViewerPath,
-  WidgetViewerQueryField,
-} from 'sentry/components/modals/widgetViewerModal/utils';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {USING_CUSTOMER_DOMAIN} from 'sentry/constants';
@@ -34,6 +28,9 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {scheduleMicroTask} from 'sentry/utils/scheduleMicroTask';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
@@ -57,6 +54,11 @@ import {
   isDashboardQueryPriority,
   SavedDashboardQueryPriorityProvider,
 } from './hooks/useDashboardQueryPriority';
+import {
+  isWidgetViewerPath,
+  WidgetViewerQueryField,
+} from './modals/widgetViewerModal/utils';
+import {enforceLayoutMinHeight} from './utils/enforceLayoutMinHeight';
 import {WidgetQueryQueueProvider} from './utils/widgetQueryQueue';
 import {WidgetBuilderV2} from './widgetBuilder/components/newWidgetBuilder';
 import {
@@ -80,6 +82,7 @@ import {
   assignTempId,
   calculateColumnDepths,
   getDashboardLayout,
+  getDefaultWidgetHeight,
 } from './layoutUtils';
 import type {
   DashboardDetails,
@@ -181,11 +184,10 @@ function getDashboardLocation({
     ? commonPath
     : `/organizations/${organization.slug}${commonPath}`;
 
-  return normalizeUrl({
-    pathname: dashboardUrl,
-    query: filterParams,
-  });
+  return normalizeUrl({pathname: dashboardUrl, query: filterParams});
 }
+
+const EXPECTED_GENERATED_DASHBOARD_SAVE_STATUSES = new Set([401, 403, 429]);
 
 class DashboardDetail extends Component<Props, State> {
   state: State = {
@@ -287,10 +289,7 @@ class DashboardDetail extends Component<Props, State> {
     // Filter out Widget Viewer Modal query params when exiting the Modal
     const query = omit(location.query, Object.values(WidgetViewerQueryField));
     navigate(
-      {
-        pathname: location.pathname.replace(/widget\/\d+\/$/, ''),
-        query,
-      },
+      {pathname: location.pathname.replace(/widget\/\d+\/$/, ''), query},
       {preventScrollReset: true}
     );
   };
@@ -322,7 +321,6 @@ class DashboardDetail extends Component<Props, State> {
         openWidgetViewerModal({
           organization,
           widget,
-          widgetLegendState: this.state.widgetLegendState,
           dashboardFilters: getMergedDashboardFilters(dashboard.filters, location),
           dashboardPermissions: dashboard.permissions,
           dashboardCreator: dashboard.createdBy,
@@ -491,9 +489,7 @@ class DashboardDetail extends Component<Props, State> {
           );
         })
         .catch(() => {
-          this.setState({
-            dashboardState: previousDashboardState,
-          });
+          this.setState({dashboardState: previousDashboardState});
         });
     });
   };
@@ -511,12 +507,9 @@ class DashboardDetail extends Component<Props, State> {
       hasDashboardChanged = !isEqual(
         {
           ...modifiedDashboard,
-          widgets: modifiedDashboard?.widgets.map(widget => omit(widget, 'layout')),
+          widgets: modifiedDashboard?.widgets.map(widget => omit(widget, ['layout'])),
         },
-        {
-          ...dashboard,
-          widgets: dashboard.widgets.map(widget => omit(widget, 'layout')),
-        }
+        {...dashboard, widgets: dashboard.widgets.map(widget => omit(widget, ['layout']))}
       );
     }
 
@@ -530,10 +523,7 @@ class DashboardDetail extends Component<Props, State> {
     }
     if (params.dashboardId) {
       trackAnalytics('dashboards2.edit.cancel', {organization});
-      this.setState({
-        dashboardState: DashboardState.VIEW,
-        modifiedDashboard: null,
-      });
+      this.setState({dashboardState: DashboardState.VIEW, modifiedDashboard: null});
       return;
     }
     trackAnalytics('dashboards2.create.cancel', {organization});
@@ -573,13 +563,7 @@ class DashboardDetail extends Component<Props, State> {
       })
     ) {
       // Not nuqs: it would carry location.state (the optimistic dashboard snapshot) into the new entry.
-      navigate({
-        ...location,
-        query: {
-          ...location.query,
-          ...filterParams,
-        },
-      });
+      navigate({...location, query: {...location.query, ...filterParams}});
     }
   };
 
@@ -608,10 +592,7 @@ class DashboardDetail extends Component<Props, State> {
       (newDashboard: DashboardDetails) => {
         if (onDashboardUpdate) {
           onDashboardUpdate(newDashboard);
-          this.setState({
-            modifiedDashboard: null,
-            isCommittingChanges: false,
-          });
+          this.setState({modifiedDashboard: null, isCommittingChanges: false});
         }
         const legendQuery =
           this.state.widgetLegendState.setMultipleWidgetSelectionStateURL(newDashboard);
@@ -620,10 +601,7 @@ class DashboardDetail extends Component<Props, State> {
           this.props.navigate(
             normalizeUrl({
               pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-              query: {
-                ...location.query,
-                unselectedSeries: legendQuery,
-              },
+              query: {...location.query, unselectedSeries: legendQuery},
             }),
             {replace: true}
           );
@@ -645,9 +623,7 @@ class DashboardDetail extends Component<Props, State> {
   };
 
   handleScrollToNewWidgetComplete = () => {
-    this.setState({
-      newlyAddedWidget: undefined,
-    });
+    this.setState({newlyAddedWidget: undefined});
   };
 
   onAddWidget = (dataset: DataSet, openWidgetTemplates?: boolean) => {
@@ -660,9 +636,7 @@ class DashboardDetail extends Component<Props, State> {
     } = this.props;
     const {modifiedDashboard} = this.state;
     this.setState(
-      {
-        modifiedDashboard: cloneDashboard(modifiedDashboard ?? dashboard),
-      },
+      {modifiedDashboard: cloneDashboard(modifiedDashboard ?? dashboard)},
       () => {
         this.setState({
           isWidgetBuilderOpen: true,
@@ -715,17 +689,11 @@ class DashboardDetail extends Component<Props, State> {
       Sentry.setTag('edit_source', 'context-menu');
       Sentry.captureMessage('Attempted edit of widget not found in dashboard', {
         level: 'error',
-        extra: {
-          widget,
-          currentDashboard,
-        },
+        extra: {widget, currentDashboard},
       });
     }
 
-    this.setState({
-      isWidgetBuilderOpen: true,
-      openWidgetTemplates: false,
-    });
+    this.setState({isWidgetBuilderOpen: true, openWidgetTemplates: false});
     const path = defined(dashboardId)
       ? `/organizations/${organization.slug}/dashboard/${dashboardId}/widget-builder/widget/${widgetIndex}/edit/`
       : `/organizations/${organization.slug}/dashboards/new/widget-builder/widget/${widgetIndex}/edit/`;
@@ -735,10 +703,7 @@ class DashboardDetail extends Component<Props, State> {
     navigate(
       normalizeUrl({
         pathname: path,
-        query: {
-          ...location.query,
-          ...convertWidgetToQueryParams(widget),
-        },
+        query: {...location.query, ...convertWidgetToQueryParams(widget)},
       }),
       {preventScrollReset: true}
     );
@@ -759,20 +724,27 @@ class DashboardDetail extends Component<Props, State> {
     const currentDashboard = this.state.modifiedDashboard ?? this.props.dashboard;
 
     // Get the "base" widget and merge the changes to persist information like tempIds and layout
-    const baseWidget = defined(index) ? currentDashboard.widgets[index] : {};
+    const baseWidget = defined(index) ? currentDashboard.widgets[index] : undefined;
+    const displayTypeHeightChanged =
+      defined(baseWidget) &&
+      getDefaultWidgetHeight(baseWidget.displayType) !==
+        getDefaultWidgetHeight(widget.displayType);
     const mergedWidget = assignTempId({...baseWidget, ...widget});
+    const nextWidgets = defined(index)
+      ? [
+          ...currentDashboard.widgets.slice(0, index),
+          mergedWidget,
+          ...currentDashboard.widgets.slice(index + 1),
+        ]
+      : [...currentDashboard.widgets, mergedWidget];
 
     // Always ensure added widgets in the save flow have a layout
     // This sets the layout for the request, as well as the optimistic
     // update on save
     const newWidgets = assignDefaultLayout(
-      defined(index)
-        ? [
-            ...currentDashboard.widgets.slice(0, index),
-            mergedWidget,
-            ...currentDashboard.widgets.slice(index + 1),
-          ]
-        : [...currentDashboard.widgets, mergedWidget],
+      displayTypeHeightChanged
+        ? enforceLayoutMinHeight(nextWidgets, w => w === mergedWidget)
+        : nextWidgets,
       calculateColumnDepths(getDashboardLayout(currentDashboard.widgets))
     );
 
@@ -785,9 +757,7 @@ class DashboardDetail extends Component<Props, State> {
         toast.loading(t('Saving widget'));
         this.handleUpdateWidgetList(newWidgets);
       }
-      this.setState({
-        newlyAddedWidget: mergedWidget,
-      });
+      this.setState({newlyAddedWidget: mergedWidget});
 
       this.handleCloseWidgetBuilder(newWidgets);
     } catch (error) {
@@ -845,9 +815,7 @@ class DashboardDetail extends Component<Props, State> {
       (newDashboard: DashboardDetails) => {
         toast.success(t('Dashboard Edit Access updated.'));
         this.props.onDashboardUpdate?.(newDashboard);
-        this.setState({
-          modifiedDashboard: null,
-        });
+        this.setState({modifiedDashboard: null});
         return newDashboard;
       }
     );
@@ -857,10 +825,7 @@ class DashboardDetail extends Component<Props, State> {
     const {organization, navigate, location, params, dashboard} = this.props;
     const {dashboardState, modifiedDashboard} = this.state;
 
-    this.setState({
-      isWidgetBuilderOpen: false,
-      openWidgetTemplates: undefined,
-    });
+    this.setState({isWidgetBuilderOpen: false, openWidgetTemplates: undefined});
 
     // Build the state to persist through the route change.
     // This prevents losing data when the component remounts during navigation.
@@ -873,26 +838,14 @@ class DashboardDetail extends Component<Props, State> {
       // For existing dashboards in view mode, persist the full dashboard with new widgets
       // so it can be displayed immediately while the API update happens in the background
       const currentDashboard = modifiedDashboard ?? dashboard;
-      navigationState = {
-        dashboard: {
-          ...currentDashboard,
-          widgets: newWidgets,
-        },
-      };
+      navigationState = {dashboard: {...currentDashboard, widgets: newWidgets}};
     }
 
     cleanupWidgetBuilderSessionStorage();
 
     navigate(
-      getDashboardLocation({
-        organization,
-        dashboardId: params.dashboardId,
-        location,
-      }),
-      {
-        preventScrollReset: true,
-        state: navigationState,
-      }
+      getDashboardLocation({organization, dashboardId: params.dashboardId, location}),
+      {preventScrollReset: true, state: navigationState}
     );
   };
 
@@ -939,37 +892,51 @@ class DashboardDetail extends Component<Props, State> {
                   },
                 });
               }
-              this.setState(
-                {
-                  dashboardState: DashboardState.VIEW,
-                },
-                () => {
-                  // redirect to new dashboard
-                  navigate(
-                    normalizeUrl({
-                      pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-                      query: omit(location.query, Object.values(DashboardFilterKeys)),
-                    }),
-                    {replace: true}
-                  );
-                }
-              );
+              this.setState({dashboardState: DashboardState.VIEW}, () => {
+                // redirect to new dashboard
+                navigate(
+                  normalizeUrl({
+                    pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
+                    query: omit(location.query, Object.values(DashboardFilterKeys)),
+                  }),
+                  {replace: true}
+                );
+              });
             },
             error => {
               // Currently only runs for seer-generated dashboards
-              if (seerRunIdParam !== null) {
-                Sentry.withScope(scope => {
-                  scope.setFingerprint(['generated-dashboard-save-failed']);
-                  scope.setTag('seer.run_id', String(seerRunIdParam));
-                  scope.setLevel('error');
-                  Sentry.captureMessage('Generated dashboard failed to save', {
-                    extra: {
-                      dashboard_title: newModifiedDashboard.title,
-                      error_message: error instanceof Error ? error.message : undefined,
-                    },
-                  });
-                });
+              if (seerRunIdParam === null) {
+                return;
               }
+              // Auth, permission, and rate-limit failures are expected, so log
+              // them instead of reporting an error.
+              if (
+                error instanceof RequestError &&
+                error.status !== undefined &&
+                EXPECTED_GENERATED_DASHBOARD_SAVE_STATUSES.has(error.status)
+              ) {
+                Sentry.logger.warn('Generated dashboard failed to save', {
+                  seer_run_id: seerRunIdParam,
+                  status: error.status,
+                  response: JSON.stringify(error.responseJSON),
+                });
+                return;
+              }
+              Sentry.withScope(scope => {
+                scope.setFingerprint(['generated-dashboard-save-failed']);
+                scope.setTag('seer.run_id', String(seerRunIdParam));
+                scope.setLevel('error');
+                Sentry.captureMessage('Generated dashboard failed to save', {
+                  extra: {
+                    dashboard_title: newModifiedDashboard.title,
+                    error_message: error instanceof Error ? error.message : undefined,
+                    response:
+                      error instanceof RequestError
+                        ? JSON.stringify(error.responseJSON)
+                        : undefined,
+                  },
+                });
+              });
             }
           );
         }
@@ -987,9 +954,7 @@ class DashboardDetail extends Component<Props, State> {
             });
             return;
           }
-          this.setState({
-            isCommittingChanges: true,
-          });
+          this.setState({isCommittingChanges: true});
           updateDashboard({
             dashboard: modifiedDashboard,
             revisionSource: this.state.seerEditApplied ? 'edit-with-agent' : undefined,
@@ -1022,9 +987,7 @@ class DashboardDetail extends Component<Props, State> {
                     navigate(
                       normalizeUrl({
                         pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-                        query: {
-                          ...location.query,
-                        },
+                        query: {...location.query},
                       }),
                       {replace: true}
                     );
@@ -1060,9 +1023,7 @@ class DashboardDetail extends Component<Props, State> {
   };
 
   setModifiedDashboard = (dashboard: DashboardDetails) => {
-    this.setState({
-      modifiedDashboard: dashboard,
-    });
+    this.setState({modifiedDashboard: dashboard});
   };
 
   handleSeerDashboardUpdate = (
@@ -1075,7 +1036,7 @@ class DashboardDetail extends Component<Props, State> {
         const dashboard = cloneDashboard(state.modifiedDashboard ?? this.props.dashboard);
         const updatedDashboard = {
           ...dashboard,
-          widgets,
+          widgets: enforceLayoutMinHeight(widgets),
           ...(title === undefined ? {} : {title}),
         };
         return {
@@ -1104,10 +1065,7 @@ class DashboardDetail extends Component<Props, State> {
         ...cloneDashboard(state.modifiedDashboard ?? this.props.dashboard),
         widgets,
       };
-      return {
-        widgetLimitReached: widgets.length >= MAX_WIDGETS,
-        modifiedDashboard,
-      };
+      return {widgetLimitReached: widgets.length >= MAX_WIDGETS, modifiedDashboard};
     });
   };
 
@@ -1150,7 +1108,8 @@ class DashboardDetail extends Component<Props, State> {
             {/* Mirrors ExploreBodySearch, the sticky controls pattern shared by Logs,
                             Traces, and Replays. */}
             <Layout.Body
-              borderBottom="primary"
+              background="primary"
+              borderBottomColor="primary"
               flexGrow={0}
               padding="0"
               position="sticky"
@@ -1186,9 +1145,7 @@ class DashboardDetail extends Component<Props, State> {
                       onDashboardQueryPrioritySaved={this.handleQueryPrioritySaved}
                       onCancel={() => {
                         resetPageFilters(dashboard, location, navigate);
-                        trackAnalytics('dashboards2.filter.cancel', {
-                          organization,
-                        });
+                        trackAnalytics('dashboards2.filter.cancel', {organization});
 
                         this.setState({
                           modifiedDashboard: {
@@ -1205,22 +1162,14 @@ class DashboardDetail extends Component<Props, State> {
                             (modifiedDashboard ?? dashboard).filters,
                             location
                           ),
-                          ...(defined(dashboard.prebuiltId) && {
-                            widgets: undefined,
-                          }),
+                          ...(defined(dashboard.prebuiltId) && {widgets: undefined}),
                         };
-                        this.setState({
-                          isSavingDashboardFilters: true,
-                        });
+                        this.setState({isSavingDashboardFilters: true});
                         toast.loading(t('Saving dashboard filters'));
-                        await updateDashboard({
-                          dashboard: newModifiedDashboard,
-                        }).then(
+                        await updateDashboard({dashboard: newModifiedDashboard}).then(
                           (newDashboard: DashboardDetails) => {
                             toast.success(t('Dashboard filters updated'));
-                            trackAnalytics('dashboards2.filter.save', {
-                              organization,
-                            });
+                            trackAnalytics('dashboards2.filter.save', {organization});
 
                             const navigateToDashboard = () => {
                               this.props.navigate(
@@ -1251,9 +1200,7 @@ class DashboardDetail extends Component<Props, State> {
                             }
 
                             navigateToDashboard();
-                            this.setState({
-                              isSavingDashboardFilters: false,
-                            });
+                            this.setState({isSavingDashboardFilters: false});
                           },
                           // `updateDashboard` does its own error handling
                           () => {}

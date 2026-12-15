@@ -1,6 +1,6 @@
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {LocationDescriptorObject} from 'history';
-import pick from 'lodash/pick';
 import moment from 'moment-timezone';
 
 import {Container, Grid} from '@sentry/scraps/layout';
@@ -20,6 +20,7 @@ import type {TeamWithProjects} from 'sentry/types/project';
 import {uniq} from 'sentry/utils/array/uniq';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
+import {pick} from 'sentry/utils/object/pick';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -61,6 +62,7 @@ export function TeamStatsControls({
   currentEnvironment,
   showEnvironment,
 }: Props) {
+  const theme = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const {projects} = useProjects({
@@ -118,13 +120,7 @@ export function TeamStatsControls({
   }): LocationDescriptorObject {
     const nextQueryParams = pick(nextState, PAGE_QUERY_PARAMS);
 
-    const nextLocation = {
-      ...location,
-      query: {
-        ...query,
-        ...nextQueryParams,
-      },
-    };
+    const nextLocation = {...location, query: {...query, ...nextQueryParams}};
 
     navigate(nextLocation);
 
@@ -151,36 +147,27 @@ export function TeamStatsControls({
     >
       <TeamSelector
         name="select-team"
-        controlLeadingItems={
-          <Container paddingLeft="lg" flexShrink={0}>
-            <Text bold wrap="nowrap">
-              {t('Team:')}
-            </Text>
-          </Container>
+        leadingItems={
+          <Text bold wrap="nowrap">
+            {t('Team:')}
+          </Text>
         }
+        styles={{singleValue: base => ({...base, paddingInlineStart: theme.space.xs})}}
         value={currentTeam?.slug ?? null}
-        onChange={(choice: any) => handleChangeTeam(choice.actor.id)}
+        onChange={choice => handleChangeTeam(choice.actor.id)}
         teamFilter={
-          isSuperuser || isOrgOwner ? undefined : (filterTeam: any) => filterTeam.isMember
+          isSuperuser || isOrgOwner ? undefined : filterTeam => filterTeam.isMember
         }
       />
       {showEnvironment && (
         <Select
-          options={[
-            {
-              value: '',
-              label: t('All'),
-            },
-            ...environmentOptions,
-          ]}
+          options={[{value: '', label: t('All')}, ...environmentOptions]}
           value={currentEnvironment ?? ''}
           onChange={handleEnvironmentChange}
-          controlLeadingItems={
-            <Container paddingLeft="lg" flexShrink={0}>
-              <Text bold wrap="nowrap">
-                {t('Environment:')}
-              </Text>
-            </Container>
+          leadingItems={
+            <Text bold wrap="nowrap">
+              {t('Environment:')}
+            </Text>
           }
         />
       )}
@@ -192,10 +179,7 @@ export function TeamStatsControls({
           utc={utc ?? null}
           onChange={handleUpdateDatetime}
           showAbsolute={false}
-          relativeOptions={props => ({
-            ...relativeOptions,
-            ...props.arbitraryOptions,
-          })}
+          relativeOptions={props => ({...relativeOptions, ...props.arbitraryOptions})}
           trigger={triggerProps => (
             <FullWidthTimeRangeSelectTrigger {...triggerProps} prefix={t('Date Range')}>
               {period

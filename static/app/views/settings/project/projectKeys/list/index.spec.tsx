@@ -10,6 +10,7 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
+import {ConfigStore} from 'sentry/stores/configStore';
 import ProjectKeys from 'sentry/views/settings/project/projectKeys/list';
 
 describe('ProjectKeys', () => {
@@ -18,10 +19,8 @@ describe('ProjectKeys', () => {
   let deleteMock: jest.Mock;
 
   const initialRouterConfig = {
-    location: {
-      pathname: `/settings/${organization.slug}/projects/${project.slug}/settings/keys/`,
-    },
-    route: '/settings/:orgId/projects/:projectId/settings/keys/',
+    location: {pathname: `/settings/${organization.slug}/projects/${project.slug}/keys/`},
+    route: '/settings/:orgId/projects/:projectId/keys/',
   };
 
   beforeEach(() => {
@@ -36,6 +35,52 @@ describe('ProjectKeys', () => {
       method: 'DELETE',
     });
   });
+
+  afterEach(() => {
+    ConfigStore.set('customerDomain', null);
+  });
+
+  it.each(['shared', 'organization'])(
+    'links to key settings with the current search and hash on the %s domain',
+    async domain => {
+      const isOrgDomain = domain === 'organization';
+      if (isOrgDomain) {
+        ConfigStore.set('customerDomain', {
+          subdomain: organization.slug,
+          organizationUrl: `https://${organization.slug}.sentry.io`,
+          sentryUrl: 'https://sentry.io',
+        });
+      }
+      const basePath = `/settings/${isOrgDomain ? '' : `${organization.slug}/`}projects/${project.slug}/keys/`;
+      const suffix = '?cursor=2:0:0&label=one%20two#loader';
+      const key = projectKeys[0];
+      const editHref = `${basePath}${key.id}/${suffix}`;
+
+      render(<ProjectKeys />, {
+        organization,
+        outletContext: {project: ProjectFixture({...project, platform: 'javascript'})},
+        initialRouterConfig: {
+          route: isOrgDomain
+            ? '/settings/projects/:projectId/keys/'
+            : initialRouterConfig.route,
+          location: {pathname: `${basePath}${suffix}`},
+        },
+      });
+
+      expect(await screen.findByRole('link', {name: key.label})).toHaveAttribute(
+        'href',
+        editHref
+      );
+      expect(screen.getByRole('button', {name: 'Configure'})).toHaveAttribute(
+        'href',
+        editHref
+      );
+      expect(screen.getByRole('link', {name: 'configure'})).toHaveAttribute(
+        'href',
+        editHref
+      );
+    }
+  );
 
   it('renders empty', async () => {
     MockApiClient.clearMockResponses();
@@ -93,9 +138,7 @@ describe('ProjectKeys', () => {
     const otlpEndpoint = screen.getByRole('textbox', {name: 'OTLP Endpoint'});
     expect(otlpEndpoint).toHaveValue(`${projectKeys[0].dsn.integration}otlp`);
 
-    const otlpLogsEndpoint = screen.getByRole('textbox', {
-      name: 'OTLP Logs Endpoint',
-    });
+    const otlpLogsEndpoint = screen.getByRole('textbox', {name: 'OTLP Logs Endpoint'});
     expect(otlpLogsEndpoint).toHaveValue(projectKeys[0].dsn.otlp_logs);
 
     const otlpTracesEndpoint = screen.getByRole('textbox', {
@@ -123,6 +166,45 @@ describe('ProjectKeys', () => {
     });
     // this is empty in the default ProjectKey
     expect(unrealEndpoint).toHaveValue('');
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Heroku Drains'}));
+    const firOtlpEndpoint = await screen.findByRole('textbox', {name: 'OTLP Endpoint'});
+    expect(firOtlpEndpoint).toHaveValue(`${projectKeys[0].dsn.integration}otlp`);
+    const herokuLogDrainUrl = await screen.findByRole('textbox', {
+      name: 'Heroku Log Drain URL',
+    });
+    expect(herokuLogDrainUrl).toHaveValue(
+      `${projectKeys[0].dsn.integration}heroku/logs?sentry_key=${projectKeys[0].public}`
+    );
+  });
+
+  it('shows the OTLP metrics endpoint only with relay-otel-metrics-endpoint', async () => {
+    const {unmount} = render(<ProjectKeys />, {
+      organization,
+      outletContext: {project: ProjectFixture({platform: 'other'})},
+      initialRouterConfig,
+    });
+
+    expect(
+      await screen.findByRole('textbox', {name: 'OTLP Logs Endpoint'})
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('textbox', {name: 'OTLP Metrics Endpoint'})
+    ).not.toBeInTheDocument();
+    unmount();
+
+    render(<ProjectKeys />, {
+      organization: {
+        ...organization,
+        features: [...organization.features, 'relay-otel-metrics-endpoint'],
+      },
+      outletContext: {project: ProjectFixture({platform: 'other'})},
+      initialRouterConfig,
+    });
+
+    expect(
+      await screen.findByRole('textbox', {name: 'OTLP Metrics Endpoint'})
+    ).toHaveValue(`${projectKeys[0].dsn.integration}otlp/v1/metrics`);
   });
 
   it('renders for javascript project', async () => {
@@ -134,9 +216,7 @@ describe('ProjectKeys', () => {
 
     const expandButton = screen.queryByRole('button', {name: 'Expand'});
     const dsn = await screen.findByRole('textbox', {name: 'DSN'});
-    const minidumpEndpoint = screen.queryByRole('textbox', {
-      name: 'Minidump Endpoint',
-    });
+    const minidumpEndpoint = screen.queryByRole('textbox', {name: 'Minidump Endpoint'});
     const unrealEndpoint = screen.queryByRole('textbox', {
       name: 'Unreal Engine Endpoint',
     });
@@ -169,9 +249,7 @@ describe('ProjectKeys', () => {
 
     const expandButton = screen.queryByRole('button', {name: 'Expand'});
     const dsn = await screen.findByRole('textbox', {name: 'DSN'});
-    const minidumpEndpoint = screen.queryByRole('textbox', {
-      name: 'Minidump Endpoint',
-    });
+    const minidumpEndpoint = screen.queryByRole('textbox', {name: 'Minidump Endpoint'});
     const unrealEndpoint = screen.queryByRole('textbox', {
       name: 'Unreal Engine Endpoint',
     });
@@ -290,9 +368,7 @@ describe('ProjectKeys', () => {
 
     expect(enableMock).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({
-        data: {isActive: false},
-      })
+      expect.objectContaining({data: {isActive: false}})
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Enable'}));
@@ -300,9 +376,7 @@ describe('ProjectKeys', () => {
 
     expect(enableMock).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({
-        data: {isActive: true},
-      })
+      expect.objectContaining({data: {isActive: true}})
     );
   });
 

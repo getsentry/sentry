@@ -4,7 +4,6 @@ import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
 import {skipToken, useQuery} from '@tanstack/react-query';
-import keyBy from 'lodash/keyBy';
 import {parseAsString, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
@@ -85,10 +84,7 @@ export function NotificationSettingsByEntity({
     ...apiOptions.as<Project[]>()('/organizations/$organizationIdOrSlug/projects/', {
       path: organization ? {organizationIdOrSlug: organization.slug} : skipToken,
       host: organization?.links?.regionUrl,
-      query: {
-        all_projects: '1',
-        collapse: ['latestDeploys', 'unusedFeatures'],
-      },
+      query: {all_projects: '1', collapse: ['latestDeploys', 'unusedFeatures']},
       staleTime: Infinity,
     }),
   });
@@ -96,16 +92,12 @@ export function NotificationSettingsByEntity({
   // always loading all projects even though we only need it sometimes
   const entities = entityType === 'project' ? projects || [] : organizations;
   // create maps by the project id for constant time lookups
-  const entityById = keyBy<OrganizationSummary | Project>(entities, 'id');
+  const entityById = Object.fromEntries(
+    entities.map((entity: OrganizationSummary | Project) => [entity.id, entity])
+  );
 
   const handleOrgChange = (organizationId: string) => {
-    navigate(
-      {
-        ...location,
-        query: {organizationId},
-      },
-      {replace: true}
-    );
+    navigate({...location, query: {organizationId}}, {replace: true});
   };
 
   const handleAdd = () => {
@@ -161,10 +153,7 @@ export function NotificationSettingsByEntity({
             name={`${entity.id}-value`}
             options={valueOptions}
             onChange={({value}: {value: string}) => {
-              handleEditNotificationOption({
-                ...option,
-                value: value as Value,
-              });
+              handleEditNotificationOption({...option, value: value as Value});
             }}
           />
           <Container margin="0 xs">

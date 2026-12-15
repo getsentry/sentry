@@ -1,7 +1,6 @@
 import 'echarts/lib/chart/heatmap';
 
 import {Fragment, useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {ECharts} from 'echarts';
 import * as echarts from 'echarts/core';
@@ -14,6 +13,7 @@ import type {
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {defaultFormatAxisLabel} from 'sentry/components/charts/components/tooltip';
@@ -106,7 +106,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
     overlayLines,
     showCursor,
   } = props;
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const renderToString = useRenderToString();
   const navigate = useNavigate();
   const pageFilters = usePageFilters();
@@ -309,11 +309,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
 
   const heatMapPlottable = plottables[0];
 
-  const series = plottables.flatMap(plottable =>
-    plottable.toSeries({
-      theme,
-    })
-  );
+  const series = plottables.flatMap(plottable => plottable.toSeries({theme}));
 
   const yAxisDataType = heatMapPlottable.yAxisValueType;
   const yAxisDataUnit = heatMapPlottable.yAxisValueUnit;
@@ -494,9 +490,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
           show: true,
           enterable: true,
           extraCssText: `box-shadow: 0 0 0 1px ${theme.tokens.border.transparent.neutral.muted}, ${theme.shadow.high}; z-index: ${theme.zIndex.tooltip} !important; pointer-events: auto !important;`,
-          axisPointer: {
-            show: false,
-          },
+          axisPointer: {show: false},
           triggerOn: 'mousemove',
           formatter: formatTooltip,
         }}
@@ -504,11 +498,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
         xAxes={[
           HIDDEN_CATEGORY_AXIS,
           {
-            ...heatMapTimeAxis({
-              min: meta.xAxis.start,
-              max: meta.xAxis.end,
-              timezone,
-            }),
+            ...heatMapTimeAxis({min: meta.xAxis.start, max: meta.xAxis.end, timezone}),
             axisPointer: showCursor ? CURSOR_AXIS_POINTER : undefined,
           },
         ]}
@@ -749,9 +739,7 @@ export const visualMapOptions = (
       seriesIndex: 0,
       min: 0,
       max: 1,
-      inRange: {
-        color: [...colors],
-      },
+      inRange: {color: [...colors]},
     },
   ];
 };
