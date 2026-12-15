@@ -20,8 +20,8 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import type {SentryApp, SentryAppInstallation} from 'sentry/types/integrations';
 import type {Organization, OrganizationSummary} from 'sentry/types/organization';
 import {generateOrgSlugUrl} from 'sentry/utils';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {addQueryParamsToExistingUrl} from 'sentry/utils/queryString';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
@@ -160,7 +160,7 @@ function SentryAppExternalInstallationContent() {
     if (!organization || !sentryApp) {
       return undefined;
     }
-    trackIntegrationAnalytics('integrations.installation_start', {
+    trackAnalytics('integrations.installation_start', {
       integration_type: 'sentry_app',
       integration: sentryApp.slug,
       is_scm: false,
@@ -172,7 +172,7 @@ function SentryAppExternalInstallationContent() {
     const install = await installSentryApp(api, organization.slug, sentryApp);
     // installation is complete if the status is installed
     if (install.status === 'installed') {
-      trackIntegrationAnalytics('integrations.installation_complete', {
+      trackAnalytics('integrations.installation_complete', {
         integration_type: 'sentry_app',
         integration: sentryApp.slug,
         is_scm: false,

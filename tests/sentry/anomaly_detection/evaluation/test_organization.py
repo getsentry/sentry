@@ -13,7 +13,6 @@ from sentry.anomaly_detection.contracts import (
     SeriesKey,
     SeriesRow,
     Signal,
-    episode_key,
     utc_minute,
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline
@@ -370,14 +369,14 @@ def test_unusual_escalation_promotes_routine_episode() -> None:
         key, ChangeType.SLOWDOWN, minute(0), 40, 10, 0.9, detected_at=minute(0), open_ratio=4
     )
     evaluator = OrgEvaluator(NoFootprints(), projects=(1,))
-    evaluator.state.admission.routine[episode_key(episode)] = episode
+    evaluator.state.admission.routine[episode.key] = episode
     episode.escalations.append((minute(5), 12.0))
 
     with mock.patch.object(Novelty, "judge", return_value=mock.Mock(unusual=True)):
         actions, promotions = evaluator.admission.judge(minute(6), [("escalate", episode)])
 
     assert actions == [("open", episode)]
-    assert promotions == {episode_key(episode): Promotion(minute(6), 12.0, minute(5))}
+    assert promotions == {episode.key: Promotion(minute(6), 12.0, minute(5))}
     assert not evaluator.state.admission.routine
     # The episode keeps what its detector reported.
     assert (episode.open_ratio, episode.detected_at) == (4, minute(0))
@@ -386,12 +385,12 @@ def test_unusual_escalation_promotes_routine_episode() -> None:
 def test_admission_refresh_replaces_routine_and_harm_snapshots() -> None:
     errors = Episode(ERRORS, ChangeType.SPIKE, minute(0), 40, 10, 0.9)
     evaluator = OrgEvaluator(NoFootprints(), projects=(1,))
-    evaluator.state.admission.routine[episode_key(errors)] = errors
+    evaluator.state.admission.routine[errors.key] = errors
     evaluator.admission.note_harm([errors])
 
     ended = errors.replace(ended_at=minute(9))
     evaluator.admission.refresh(ended)
 
-    assert evaluator.state.admission.routine[episode_key(errors)] is ended
+    assert evaluator.state.admission.routine[errors.key] is ended
     ((harm,),) = evaluator.state.admission.harm.values()
     assert harm is ended

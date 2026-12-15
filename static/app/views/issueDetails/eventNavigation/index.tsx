@@ -18,9 +18,6 @@ import {Feature} from 'sentry/components/acl/feature';
 import {CopyAsDropdown} from 'sentry/components/copyAsDropdown';
 import {Count} from 'sentry/components/count';
 import {useExplorerAutofix} from 'sentry/components/events/autofix/useExplorerAutofix';
-import {AutofixReferrerInfoTip} from 'sentry/components/events/autofix/v3/autofixReferrerInfoTip';
-import {SeerPanelActions} from 'sentry/components/events/autofix/v3/seerPanelActions';
-import {useAutofixUnread} from 'sentry/components/events/autofix/v3/useAutofixUnread';
 import {TourElement} from 'sentry/components/tours/components';
 import {UnreadIndicator} from 'sentry/components/unreadIndicator';
 import {t} from 'sentry/locale';
@@ -54,6 +51,9 @@ import {
 import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 import {useIsSampleEvent} from 'sentry/views/issueDetails/utils';
+import {AutofixReferrerInfoTip} from 'sentry/views/seer/autofix/autofixReferrerInfoTip';
+import {SeerPanelActions} from 'sentry/views/seer/autofix/seerPanelActions';
+import {useAutofixUnread} from 'sentry/views/seer/autofix/useAutofixUnread';
 
 import {IssueDetailsEventNavigation} from './issueDetailsEventNavigation';
 

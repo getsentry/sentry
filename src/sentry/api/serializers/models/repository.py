@@ -37,7 +37,7 @@ class RepositoryProjectSerializerResponse(TypedDict):
     source: Annotated[
         str,
         ApiDescription(
-            "How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference"
+            "How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli"
         ),
     ]
     sourceRoots: Annotated[

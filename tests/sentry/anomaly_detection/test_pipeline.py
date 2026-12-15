@@ -18,7 +18,6 @@ from sentry.anomaly_detection.contracts import (
     SeriesRow,
     Signal,
     Urgency,
-    episode_key,
     hour_of,
     utc_minute,
 )
@@ -205,7 +204,7 @@ def test_duration_promotion_waits_for_supported_anomaly_after_gap() -> None:
     )
     (opened,) = expected
     assert opened.timestamp == supported_return and not opened.is_resolved
-    key = episode_key(routine)
+    key = routine.key
     assert evaluator.correlator.by_episode[key].members[key].detected_at == supported_return
 
     # A restarted poll catches up through the gap and healthy return, publishing
@@ -244,7 +243,7 @@ def _recorded_verdicts(novelty: Novelty, method: str) -> Iterator[dict[SeriesKey
     judge = getattr(novelty, method)
 
     def record(episode: Episode, amount: float, minute: Minute) -> Verdict:
-        verdicts[episode.key] = verdict = judge(episode, amount, minute)
+        verdicts[episode.series_key] = verdict = judge(episode, amount, minute)
         return verdict
 
     with patch.object(novelty, method, record):
@@ -272,9 +271,9 @@ def test_duration_judgment_does_not_see_backdated_peer_opened_on_same_tick() -> 
     (peer,) = evaluator.novelty.state.history[peer_key]
     assert peer.detected_at == duration_look
     assert evaluator.novelty.observed_duration(peer, duration_look) == 4
-    key = episode_key(routine)
+    key = routine.key
     assert evaluator.correlator.by_episode[key].members[key].detected_at == duration_look
-    assert verdicts[routine.key] == prior
+    assert verdicts[routine.series_key] == prior
     assert (
         evaluator.novelty.judge_duration(routine, 60, duration_look).pooled_rate > prior.pooled_rate
     )
@@ -425,10 +424,13 @@ def test_resumed_evaluator_runs_late_issue_lifetimes_from_availability() -> None
     assert opened.timestamp == resume
     assert not opened.is_resolved
     # The expired issue is context only; the live one keeps the rest of its lifetime.
-    assert [issue.key for issue in evaluator.state.known_issues] == [expired.key, live.key]
+    assert [issue.series_key for issue in evaluator.state.known_issues] == [
+        expired.series_key,
+        live.series_key,
+    ]
     assert evaluator.state.known_issues[0].ended_at == T0 + 40 * MINUTE
-    assert [(ts, issue.key) for ts, issue in evaluator.state.point_closes] == [
-        (T0 + 75 * MINUTE, live.key)
+    assert [(ts, issue.series_key) for ts, issue in evaluator.state.point_closes] == [
+        (T0 + 75 * MINUTE, live.series_key)
     ]
 
 
@@ -469,7 +471,7 @@ def test_simultaneous_episodes_do_not_change_each_others_prior() -> None:
     right_key = left_key._replace(dim_value="/right")
     episode_start = T0 + timedelta(hours=12)
     episode = Episode(left_key, ChangeType.SLOWDOWN, episode_start, 40.0, 20.0, 0.9)
-    peer = episode.replace(key=right_key)
+    peer = episode.replace(series_key=right_key)
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
     for offset in range(720):
         minute = T0 + offset * MINUTE

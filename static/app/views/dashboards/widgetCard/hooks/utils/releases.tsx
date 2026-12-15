@@ -1,5 +1,3 @@
-import trimStart from 'lodash/trimStart';
-
 import {t} from 'sentry/locale';
 import type {DateString, PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -107,7 +105,7 @@ export function getReleasesRequestData(
     );
   const isCustomReleaseSorting = requiresCustomReleaseSorting(query);
   const isDescending = query.orderby.startsWith('-');
-  const rawOrderby = trimStart(query.orderby, '-');
+  const rawOrderby = query.orderby.replace(/^-+/, '');
   const unsupportedOrderby =
     DISABLED_SORT.includes(rawOrderby) || useSessionAPI || rawOrderby === 'release';
   const columns = query.columns;

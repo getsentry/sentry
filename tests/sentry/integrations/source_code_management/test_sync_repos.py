@@ -1348,8 +1348,7 @@ class SyncReposForOrgGitLabTestCase(TestCase):
 
 @control_silo_test
 class SyncReposForOrgBitbucketTestCase(TestCase):
-    @responses.activate
-    def test_creates_new_repos_for_bitbucket(self) -> None:
+    def setUp(self) -> None:
         integration = self.create_provider_integration(
             provider="bitbucket",
             external_id="connect:1234567",
@@ -1362,71 +1361,67 @@ class SyncReposForOrgBitbucketTestCase(TestCase):
             },
         )
         integration.add_organization(self.organization, self.user)
-
-        oi = OrganizationIntegration.objects.get(
+        self.integration = integration
+        self.oi = OrganizationIntegration.objects.get(
             organization_id=self.organization.id, integration=integration
         )
 
+    def add_repos_response(self, repo_numbers: tuple[int, ...]) -> None:
         responses.add(
             responses.GET,
             "https://api.bitbucket.org/2.0/repositories/sentryuser",
             json={
                 "values": [
-                    {"full_name": "sentryuser/repo1", "uuid": "{uuid-001}"},
-                    {"full_name": "sentryuser/repo2", "uuid": "{uuid-002}"},
+                    {
+                        "uuid": f"{{uuid-00{i}}}",
+                        "full_name": f"sentryuser/repo{i}",
+                        "mainbranch": {"name": "main"},
+                        "is_private": True,
+                        "size": 1000,
+                        "description": "",
+                    }
+                    for i in repo_numbers
                 ]
             },
         )
 
-        # Webhook creation for each new repo
+    def add_hook_response(self, i: int) -> None:
         responses.add(
             responses.POST,
-            "https://api.bitbucket.org/2.0/repositories/sentryuser/repo1/hooks",
-            json={"uuid": "{hook-001}"},
-        )
-        responses.add(
-            responses.POST,
-            "https://api.bitbucket.org/2.0/repositories/sentryuser/repo2/hooks",
-            json={"uuid": "{hook-002}"},
+            f"https://api.bitbucket.org/2.0/repositories/sentryuser/repo{i}/hooks",
+            json={
+                "uuid": f"{{hook-00{i}}}",
+                "url": f"http://testserver/extensions/bitbucket/organizations/{self.organization.id}/webhook/",
+                "events": ["repo:push", "pullrequest:fulfilled"],
+                "active": True,
+            },
+            status=201,
         )
 
+    @responses.activate
+    def test_creates_new_repos(self) -> None:
+        self.add_repos_response((1, 2))
+        for i in (1, 2):
+            self.add_hook_response(i)
+
         with self.tasks():
-            sync_repos_for_org(oi.id)
+            sync_repos_for_org(self.oi.id)
 
         with assume_test_silo_mode(SiloMode.CELL):
             repos = Repository.objects.filter(organization_id=self.organization.id).order_by("name")
-
-        assert len(repos) == 2
-        assert repos[0].provider == "integrations:bitbucket"
+            assert [(r.name, r.external_id, r.url, r.config) for r in repos] == [
+                (
+                    f"sentryuser/repo{i}",
+                    f"{{uuid-00{i}}}",
+                    f"https://bitbucket.org/sentryuser/repo{i}",
+                    {"name": f"sentryuser/repo{i}", "webhook_id": f"{{hook-00{i}}}"},
+                )
+                for i in (1, 2)
+            ]
 
     @responses.activate
     def test_failed_webhook_does_not_block_batch(self) -> None:
-        integration = self.create_provider_integration(
-            provider="bitbucket",
-            external_id="connect:1234567",
-            name="sentryuser",
-            metadata={
-                "base_url": "https://api.bitbucket.org",
-                "domain_name": "bitbucket.org/sentryuser",
-                "shared_secret": "secret123",
-                "subject": "connect:1234567",
-            },
-        )
-        integration.add_organization(self.organization, self.user)
-        oi = OrganizationIntegration.objects.get(
-            organization_id=self.organization.id, integration=integration
-        )
-
-        responses.add(
-            responses.GET,
-            "https://api.bitbucket.org/2.0/repositories/sentryuser",
-            json={
-                "values": [
-                    {"full_name": f"sentryuser/repo{i}", "uuid": f"{{uuid-00{i}}}"}
-                    for i in (1, 2, 3)
-                ]
-            },
-        )
+        self.add_repos_response((1, 2, 3))
         responses.add(
             responses.POST,
             "https://api.bitbucket.org/2.0/repositories/sentryuser/repo1/hooks",
@@ -1434,14 +1429,10 @@ class SyncReposForOrgBitbucketTestCase(TestCase):
             json={"type": "error", "error": {"message": "Forbidden"}},
         )
         for i in (2, 3):
-            responses.add(
-                responses.POST,
-                f"https://api.bitbucket.org/2.0/repositories/sentryuser/repo{i}/hooks",
-                json={"uuid": f"{{hook-00{i}}}"},
-            )
+            self.add_hook_response(i)
 
         with self.tasks():
-            sync_repos_for_org(oi.id)
+            sync_repos_for_org(self.oi.id)
 
         with assume_test_silo_mode(SiloMode.CELL):
             repos = {
@@ -1463,69 +1454,6 @@ class SyncReposForOrgBitbucketTestCase(TestCase):
                 ).count()
                 == 3
             )
-
-
-@control_silo_test
-@with_feature("organizations:scm-platform-bitbucket")
-class SyncReposForOrgBitbucketScmTestCase(TestCase):
-    def setUp(self) -> None:
-        integration = self.create_provider_integration(
-            provider="bitbucket",
-            external_id="connect:1234567",
-            name="sentryuser",
-            metadata={
-                "base_url": "https://api.bitbucket.org",
-                "domain_name": "bitbucket.org/sentryuser",
-                "shared_secret": "secret123",
-                "subject": "connect:1234567",
-            },
-        )
-        integration.add_organization(self.organization, self.user)
-        self.integration = integration
-        self.oi = OrganizationIntegration.objects.get(
-            organization_id=self.organization.id, integration=integration
-        )
-
-    @responses.activate
-    def test_creates_new_repos(self) -> None:
-        responses.add(
-            responses.GET,
-            "https://api.bitbucket.org/2.0/repositories/sentryuser",
-            json={
-                "values": [
-                    {
-                        "uuid": f"{{uuid-00{i}}}",
-                        "full_name": f"sentryuser/repo{i}",
-                        "mainbranch": {"name": "main"},
-                        "is_private": True,
-                        "size": 1000,
-                        "description": "",
-                    }
-                    for i in (1, 2)
-                ]
-            },
-        )
-        for i in (1, 2):
-            responses.add(
-                responses.POST,
-                f"https://api.bitbucket.org/2.0/repositories/sentryuser/repo{i}/hooks",
-                json={"uuid": f"{{hook-00{i}}}"},
-            )
-
-        with self.tasks():
-            sync_repos_for_org(self.oi.id)
-
-        with assume_test_silo_mode(SiloMode.CELL):
-            repos = Repository.objects.filter(organization_id=self.organization.id).order_by("name")
-            assert [(r.name, r.external_id, r.url, r.config) for r in repos] == [
-                (
-                    f"sentryuser/repo{i}",
-                    f"{{uuid-00{i}}}",
-                    f"https://bitbucket.org/sentryuser/repo{i}",
-                    {"name": f"sentryuser/repo{i}", "webhook_id": f"{{hook-00{i}}}"},
-                )
-                for i in (1, 2)
-            ]
 
     @with_feature(FEATURE)
     @responses.activate

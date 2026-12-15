@@ -1,6 +1,6 @@
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
-import type {inferParserType} from 'nuqs';
+import {parseAsString, type inferParserType} from 'nuqs';
 
 import {defined} from 'sentry/utils/defined';
 import type {Sort} from 'sentry/utils/discover/fields';
@@ -55,8 +55,9 @@ const LOGS_ID_KEY = ID_KEY;
 const LOGS_TITLE_KEY = TITLE_KEY;
 
 export const LOGS_QUERY_PARSERS = {
+  [LOGS_ANCHOR_TIMESTAMP_KEY]: parseAsScalar,
   [LOGS_MODE_KEY]: parseAsMode,
-  [LOGS_QUERY_KEY]: parseAsScalar,
+  [LOGS_QUERY_KEY]: parseAsString,
   [LOGS_CURSOR_KEY]: parseAsScalar,
   [LOGS_FIELDS_KEY]: parseAsFieldList,
   [LOGS_SORT_BYS_KEY]: parseAsRawList,
@@ -125,14 +126,15 @@ function encodeSorts(sortBys: readonly Sort[]): string[] {
 }
 
 export function getLogsQueryParamsUpdates(
-  writableQueryParams: WritableQueryParams
+  writableQueryParams: WritableQueryParams,
+  current: LogsQueryValues
 ): QueryParamsUpdates<typeof LOGS_QUERY_PARSERS> {
   const {aggregateFields} = writableQueryParams;
   // Aggregate fields replace the older separate group by, aggregate function,
   // and aggregate param keys.
   const legacyAggregateUpdate = defined(aggregateFields) ? null : undefined;
 
-  return {
+  const updates: QueryParamsUpdates<typeof LOGS_QUERY_PARSERS> = {
     [LOGS_MODE_KEY]: writableQueryParams.mode,
     [LOGS_QUERY_KEY]: writableQueryParams.query,
     [LOGS_CURSOR_KEY]: writableQueryParams.cursor,
@@ -157,39 +159,35 @@ export function getLogsQueryParamsUpdates(
     [LOGS_AGGREGATE_FN_KEY]: legacyAggregateUpdate,
     [LOGS_AGGREGATE_PARAM_KEY]: legacyAggregateUpdate,
   };
-}
 
-export function dropLogAnchorIfQueryChanged(
-  location: Location,
-  target: Location
-): Location {
-  const changed = [
+  const anchorKeys = [
     LOGS_MODE_KEY,
     LOGS_QUERY_KEY,
     LOGS_CURSOR_KEY,
     LOGS_FIELDS_KEY,
     LOGS_SORT_BYS_KEY,
-  ].some(key => !isEqual(decodeList(target.query[key]), decodeList(location.query[key])));
-
-  if (!changed || !(LOGS_ANCHOR_TIMESTAMP_KEY in target.query)) {
-    return target;
+  ] as const;
+  if (
+    anchorKeys.some(
+      key =>
+        updates[key] !== undefined &&
+        !isEqual(decodeList(updates[key]), decodeList(current[key]))
+    )
+  ) {
+    updates[LOGS_ANCHOR_TIMESTAMP_KEY] = null;
   }
-
-  const {[LOGS_ANCHOR_TIMESTAMP_KEY]: _anchor, ...query} = target.query;
-  return {...target, query};
+  return updates;
 }
 
 export function getTargetWithReadableQueryParams(
   location: Location,
   writableQueryParams: WritableQueryParams
 ): Location {
-  return dropLogAnchorIfQueryChanged(
+  const current = loadQueryParamsFromLocation(LOGS_QUERY_PARSERS, location);
+  return applyQueryParamsUpdates(
+    LOGS_QUERY_PARSERS,
     location,
-    applyQueryParamsUpdates(
-      LOGS_QUERY_PARSERS,
-      location,
-      getLogsQueryParamsUpdates(writableQueryParams)
-    )
+    getLogsQueryParamsUpdates(writableQueryParams, current)
   );
 }
 

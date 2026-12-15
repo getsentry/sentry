@@ -3,7 +3,7 @@ import {createContext, Fragment, useContext, useLayoutEffect} from 'react';
 import {createPortal} from 'react-dom';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {AnimatePresence} from 'framer-motion';
+import {AnimatePresence} from 'motion/react';
 
 import {Container, Flex, Grid, type GridProps} from '@sentry/scraps/layout';
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
@@ -20,6 +20,8 @@ interface TooltipContextProps {
    * such as inside a modal. By default the tooltip is rendered in the 'document.body'.
    */
   container: Element | DocumentFragment | null;
+  /** Let a pointer press on the tooltip surface move focus into its container. */
+  focusable?: boolean;
 }
 
 export const TooltipContext = createContext<TooltipContextProps>({container: null});
@@ -49,7 +51,7 @@ function TooltipComponent({
   ...hoverOverlayProps
 }: TooltipProps) {
   const theme = useTheme();
-  const {container} = useContext(TooltipContext);
+  const {container, focusable} = useContext(TooltipContext);
   const {
     wrapTrigger,
     isOpen,
@@ -110,6 +112,7 @@ function TooltipComponent({
                       arrowProps={arrowProps}
                       originPoint={arrowData}
                       placement={placement}
+                      tabIndex={focusable ? -1 : undefined}
                       data-tooltip
                     >
                       {title}

@@ -1,4 +1,3 @@
-import invariant from 'invariant';
 import isPlainObject from 'lodash/isPlainObject';
 import {duration} from 'moment-timezone';
 
@@ -68,9 +67,13 @@ export function mapResponseToReplayRecord(apiResponse: any): ReplayRecord {
   );
 
   const startedAt = new Date(apiResponse.started_at);
-  invariant(isValidDate(startedAt), 'replay.started_at is invalid');
+  if (!isValidDate(startedAt)) {
+    throw new Error('replay.started_at is invalid');
+  }
   const finishedAt = new Date(apiResponse.finished_at);
-  invariant(isValidDate(finishedAt), 'replay.finished_at is invalid');
+  if (!isValidDate(finishedAt)) {
+    throw new Error('replay.finished_at is invalid');
+  }
   return {
     ...defaultValues,
     ...apiResponse,

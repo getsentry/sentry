@@ -38,15 +38,16 @@ export function EnvironmentField({
 
   const environments = projects.find(p => p.id === projectId)?.environments ?? [];
 
-  const choices = [
-    ...(includeAllEnvironments ? [['', t('All Environments')] as const] : []),
-    ...(newEnvironment ? [[newEnvironment, newEnvironment] as const] : []),
-    ...(environments?.map(environment => [environment, environment] as const) ?? []),
+  const options = [
+    ...(includeAllEnvironments ? [{value: '', label: t('All Environments')}] : []),
+    ...(newEnvironment ? [{value: newEnvironment, label: newEnvironment}] : []),
+    ...(environments?.map(environment => ({value: environment, label: environment})) ??
+      []),
   ];
 
   return (
     <StyledEnvironmentField
-      choices={choices}
+      options={options}
       inline={false}
       flexibleControlStateSize
       stacked
