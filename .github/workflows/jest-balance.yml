@@ -113,7 +113,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      # dawidd6/action-download-artifact reads jest-balance.json from an earlier run
+      # Find and download jest-balance.json from an earlier run
       actions: read
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
@@ -127,17 +127,31 @@ jobs:
           path: artifacts
           pattern: jest-balance-*
 
-      - name: Download previous jest-balance.json
-        uses: dawidd6/action-download-artifact@ac66b43f0e6a346234dd65d4d0c8fbb31cb316e5 # v11
+      # This run uploads its own jest-balance.json only after combining, so the
+      # newest one on master is the previous balance.
+      - name: Find previous jest-balance.json
+        id: previous-balance-run
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
-          workflow: 38531594 # jest-balancer.yml
-          workflow_conclusion: success
-          branch: master
+          script: |
+            const {findAcceptanceCoverageRun} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/find-acceptance-coverage-run.ts`
+            );
+            await findAcceptanceCoverageRun({
+              github,
+              context,
+              core,
+              artifactName: 'jest-balance.json',
+            });
+
+      - name: Download previous jest-balance.json
+        if: steps.previous-balance-run.outputs.run-id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
           name: jest-balance.json
-          name_is_regexp: false
+          run-id: ${{ steps.previous-balance-run.outputs.run-id }}
+          github-token: ${{ github.token }}
           path: previous-balance/
-          search_artifacts: true
-          if_no_artifact_found: warn
 
       - name: Combine balance files
         run: node tests/js/test-balancer/combine.ts artifacts previous-balance/jest-balance.json
