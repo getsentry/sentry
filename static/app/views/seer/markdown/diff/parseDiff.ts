@@ -1,0 +1,151 @@
+import {
+  DiffFileType,
+  DiffLineType,
+  type DiffLine,
+  type FilePatch,
+} from 'sentry/components/events/autofix/types';
+import {parseFilePatch} from 'sentry/views/seerWorkflows/overview/filePatch';
+
+export interface DiffSection {
+  /** False when the lines' position in the file is unknown. */
+  hasLineNumbers: boolean;
+  /** `path` is empty when the diff doesn't name the file. */
+  patch: FilePatch;
+}
+
+interface RawSection {
+  body: string[];
+  metadata: string[];
+  path: string;
+}
+
+const GIT_HEADER = /^diff --git a\/(.+) b\/(.+)$/;
+const GIT_METADATA =
+  /^(index |(new|deleted) file mode |(old|new) mode |(dis)?similarity index |(rename|copy) (from|to) )/;
+const HUNK_HEADER = /^@@ -\d+(,\d+)? \+\d+(,\d+)? @@/;
+const PREFIXED_PATH = /^(a\/|b\/|\/dev\/null)/;
+
+function isFileHeader(lines: string[], index: number, isInBody: boolean): boolean {
+  const [source, target, next] = lines.slice(index, index + 3);
+  if (!source?.startsWith('--- ') || !target?.startsWith('+++ ')) {
+    return false;
+  }
+  // Inside a hunk the same two lines can be a removed `-- x` and an added `++ y`.
+  return (
+    !isInBody ||
+    !!next?.startsWith('@@') ||
+    (PREFIXED_PATH.test(source.slice(4)) && PREFIXED_PATH.test(target.slice(4)))
+  );
+}
+
+function getHeaderPath(source: string, target: string): string {
+  const path = target.startsWith('+++ /dev/null') ? source : target;
+  return path
+    .slice(4)
+    .replace(/\t.*$/, '')
+    .replace(/^[ab]\//, '');
+}
+
+function splitSections(diff: string): RawSection[] {
+  const lines = diff.replace(/\r?\n$/, '').split(/\r?\n/);
+  const sections: RawSection[] = [];
+  let section: RawSection = {path: '', metadata: [], body: []};
+  sections.push(section);
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const gitHeader = line.match(GIT_HEADER);
+    if (gitHeader) {
+      section = {path: gitHeader[2]!, metadata: [], body: []};
+      sections.push(section);
+    } else if (isFileHeader(lines, i, section.body.length > 0)) {
+      const path = getHeaderPath(line, lines[i + 1]!);
+      if (section.body.length > 0) {
+        section = {path, metadata: [], body: []};
+        sections.push(section);
+      } else {
+        section.path = path;
+      }
+      i++;
+    } else if (section.path && section.body.length === 0 && GIT_METADATA.test(line)) {
+      section.metadata.push(line);
+    } else {
+      section.body.push(line);
+    }
+  }
+
+  return sections;
+}
+
+function toLine(line: string, index: number): DiffLine {
+  const type =
+    [DiffLineType.ADDED, DiffLineType.REMOVED].find(prefix => line.startsWith(prefix)) ??
+    DiffLineType.CONTEXT;
+  return {
+    line_type: type,
+    value: line.startsWith(type) ? line.slice(1) : line,
+    source_line_no: null,
+    target_line_no: null,
+    diff_line_no: index + 1,
+  };
+}
+
+function toSection({path, metadata, body}: RawSection): DiffSection {
+  const lines = body.length > 0 ? body : metadata;
+  const added = lines.filter(line => line.startsWith('+')).length;
+  const removed = lines.filter(line => line.startsWith('-')).length;
+
+  // Line numbers are only right if no line was left out, e.g. replaced with `...`.
+  const hasLineNumbers =
+    HUNK_HEADER.test(lines[0] ?? '') &&
+    lines.every(line => /^([ +\-\\]|$)/.test(line) || HUNK_HEADER.test(line));
+  if (hasLineNumbers) {
+    return {
+      hasLineNumbers,
+      patch: parseFilePatch({
+        path,
+        patch: lines.map(line => line || ' ').join('\n'),
+        additions: added,
+        deletions: removed,
+        // Also for a deleted file, whose lines `FileDiffViewer` replaces with a notice.
+        changeType: 'MODIFIED',
+      }),
+    };
+  }
+
+  return {
+    hasLineNumbers,
+    patch: {
+      path,
+      source_file: path,
+      target_file: path,
+      type: DiffFileType.MODIFIED,
+      added,
+      removed,
+      hunks: [
+        {
+          source_start: 0,
+          source_length: 0,
+          target_start: 0,
+          target_length: 0,
+          section_header: '',
+          lines: lines.map(toLine),
+        },
+      ],
+    },
+  };
+}
+
+/**
+ * Parses a diff written in a markdown code block, one section per file.
+ *
+ * Models often write diffs that aren't valid patches: without file or hunk headers, or with
+ * `...` in place of lines they left out. We show every line of those too, only without line
+ * numbers. A block where no line was added or removed isn't a diff and returns no sections.
+ */
+export function parseDiff(diff: string): DiffSection[] {
+  const sections = splitSections(diff)
+    .filter(({path, body}) => path || body.some(line => line.trim()))
+    .map(toSection);
+  return sections.some(({patch}) => patch.added + patch.removed > 0) ? sections : [];
+}
