@@ -18,6 +18,16 @@ import {Flex} from '@sentry/scraps/layout';
 import {Text, type TextProps} from '@sentry/scraps/text';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
+/**
+ * How focus is managed across the chip's interactive sections.
+ * - `auto` (default): the chip owns a roving tabindex — a single tab stop
+ *   enters the chip and Arrow/Home/End move between sections. Use standalone.
+ * - `manual`: the chip sets no tabindex and installs no key handling; each
+ *   section defers entirely to caller-supplied props. Use when an outer system
+ *   (e.g. the search query builder) already manages focus.
+ */
+type ChipFocus = 'auto' | 'manual';
+
 const SIZES = {
   xs: {height: '20px', radius: '2xs', pad: 'xs', font: 'sm', dismiss: '20px'},
   sm: {height: '24px', radius: 'xs', pad: 'sm', font: 'md', dismiss: '20px'},
@@ -161,6 +171,11 @@ function useChipSegment(interactive: boolean): ChipSegmentProps {
 interface ChipRootProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
   /**
+   * How focus moves between the chip's interactive sections.
+   * @default 'auto'
+   */
+  focus?: ChipFocus;
+  /**
    * Renders a non-interactive summary: interactive sections fall back to inert
    * text and the dismiss affordance is suppressed.
    */
@@ -172,9 +187,15 @@ interface ChipRootProps extends React.HTMLAttributes<HTMLDivElement> {
  * The chonky-embossed container. Owns `size`, `readonly`, and focus management
  * for the sections composed inside it.
  */
-function ChipRoot({size = 'md', readonly = false, children, ...rest}: ChipRootProps) {
+function ChipRoot({
+  size = 'md',
+  readonly = false,
+  focus = 'auto',
+  children,
+  ...rest
+}: ChipRootProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const roving = useRovingController(!readonly, rootRef);
+  const roving = useRovingController(!readonly && focus === 'auto', rootRef);
 
   const context = useMemo<ChipContextValue>(
     () => ({size, readonly, roving}),
@@ -198,11 +219,12 @@ interface ChipSectionProps extends Omit<
 > {
   children: React.ReactNode;
   /**
-   * Truncates the section with an ellipsis when the chip is narrower than its
-   * content. Constrain the chip from its parent, for example with a `Container`
-   * that sets `maxWidth`.
+   * If true, the text will be truncated with an ellipsis, overflow will be
+   * hidden, and the section can shrink below its content width. Constrain the
+   * chip from its parent, for example with a `Container` that sets `maxWidth`.
+   * @default false
    */
-  ellipsis?: boolean;
+  ellipsis?: TextProps<'span'>['ellipsis'];
   /**
    * Force interactive (button) rendering even without an `onClick`. Interactive
    * is otherwise inferred from the presence of `onClick`.
