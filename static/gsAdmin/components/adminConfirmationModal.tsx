@@ -1,16 +1,13 @@
-import {Fragment, isValidElement, useCallback, useEffect, useRef, useState} from 'react';
+import {isValidElement, useCallback, useState} from 'react';
 import {z} from 'zod';
 
-import type {ConfirmMessageRenderProps, OpenConfirmOptions} from '@sentry/scraps/confirm';
-import {Confirm, openConfirmModal} from '@sentry/scraps/confirm';
-import {defineAppFieldGroup} from '@sentry/scraps/form';
-import {Container, Stack} from '@sentry/scraps/layout';
+import type {ButtonProps} from '@sentry/scraps/button';
+import {Button} from '@sentry/scraps/button';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-
-import {InputField} from 'sentry/components/forms/fields/inputField';
-import {TextareaField} from 'sentry/components/forms/fields/textareaField';
-
-type ConfirmProps = React.ComponentProps<typeof Confirm>;
+import {openModal} from '@sentry/scraps/modal';
+import {Text} from '@sentry/scraps/text';
 
 export type AdminConfirmParams = {
   /**
@@ -21,16 +18,24 @@ export type AdminConfirmParams = {
   ticketURL?: string;
 };
 
-export const adminAuditSchema = z.object({
-  ticketURL: z.url('Invalid ticket URL').or(z.literal('')),
-  notes: z.string(),
-});
+/**
+ * An optional ticket URL. Empty is valid, anything else must be http or https.
+ */
+export const ticketUrlSchema = z.union([
+  z.literal(''),
+  z.url({protocol: /^https?$/, error: 'Invalid ticket URL'}),
+]);
+
+export const adminAuditSchema = z.object({ticketURL: ticketUrlSchema, notes: z.string()});
 
 export const adminAuditDefaults: z.input<typeof adminAuditSchema> = {
   ticketURL: '',
   notes: '',
 };
 
+/**
+ * Drops empty audit fields so they are not sent with the action.
+ */
 export function adminAuditParams({
   ticketURL,
   notes,
@@ -38,249 +43,134 @@ export function adminAuditParams({
   return {...(notes && {notes}), ...(ticketURL && {ticketURL})};
 }
 
-const adminAuditFields = defineAppFieldGroup(({strict}) => ({
-  ticketURL: strict<string>(),
-  notes: strict<string>(),
-}));
-function AdminAuditFieldsRender({
-  fields,
-  showTicketURL = true,
-}: {
-  fields: typeof adminAuditFields.fields;
-  showTicketURL?: boolean;
-}) {
-  return (
-    <Stack gap="lg">
-      {showTicketURL && (
-        <fields.Field name="ticketURL">
-          {field => (
-            <field.Layout.Stack label="TicketURL">
-              <field.Input type="url" value={field.value} onChange={field.handleChange} />
-            </field.Layout.Stack>
-          )}
-        </fields.Field>
-      )}
-      <fields.Field name="notes">
-        {field => (
-          <field.Layout.Stack label="Notes">
-            <field.TextArea autosize value={field.value} onChange={field.handleChange} />
-          </field.Layout.Stack>
-        )}
-      </fields.Field>
-    </Stack>
-  );
-}
-
-export const AdminAuditFields = adminAuditFields.bindComponent(
-  AdminAuditFieldsRender,
-  'fields'
-);
-
+/**
+ * Props for an admin action modal that owns its form. The modal calls
+ * `onConfirm` with its params and the audit params, then closes once it resolves.
+ */
 export type AdminActionModalProps = ModalRenderProps & {
   onConfirm: (params: AdminConfirmParams) => Promise<unknown>;
 };
 
-export type AdminConfirmRenderProps = Omit<
-  ConfirmMessageRenderProps,
-  'setConfirmCallback'
-> & {
-  onConfirm: Props['onConfirm'];
-  setConfirmCallback: (cb: (params: AdminConfirmParams) => void) => void;
+type AdminConfirmCallback = (params: AdminConfirmParams) => void;
+
+export type AdminConfirmRenderProps = {
+  onConfirm: AdminConfirmOptions['onConfirm'];
+  /**
+   * Registers a callback that receives the audit params on confirm and
+   * decides whether to call onConfirm.
+   */
+  setConfirmCallback: (cb: AdminConfirmCallback) => void;
 };
 
-type Props = Omit<ConfirmProps, 'onConfirm'> & {
+type AdminConfirmOptions = {
+  confirmText?: React.ReactNode;
+  header?: React.ReactNode;
   modalSpecificContent?: React.ReactNode;
   onConfirm?: (params: AdminConfirmParams) => void;
+  priority?: ButtonProps['variant'];
   renderModalSpecificContent?: (props: AdminConfirmRenderProps) => React.ReactNode;
   showAuditFields?: boolean;
   showTicketURL?: boolean;
 };
 
-/**
- * A variant of the Confirm component that also includes audit trail
- * information, including a `ticketURL` and `notes`
- */
-export function AdminConfirmationModal({
-  children,
-  onConfirm,
-  renderModalSpecificContent,
+function AdminConfirmModal({
+  Header,
+  Body,
+  Footer,
+  closeModal,
+  confirmText = 'Confirm',
+  header,
   modalSpecificContent,
+  onConfirm,
+  priority = 'primary',
+  renderModalSpecificContent,
   showAuditFields = true,
   showTicketURL = true,
-  ...props
-}: Props) {
+}: ModalRenderProps & AdminConfirmOptions) {
+  // Registered by content that decides whether to call onConfirm.
+  const [actionConfirm, setActionConfirm] = useState<AdminConfirmCallback | null>(null);
+  const registerActionConfirm = useCallback(
+    (cb: AdminConfirmCallback) => setActionConfirm(() => cb),
+    []
+  );
+
+  const form = useScrapsForm({
+    defaultValues: adminAuditDefaults,
+    validators: defaultFormValidators(adminAuditSchema),
+    onSubmit: ({value}) => {
+      const params = adminAuditParams(value);
+      if (actionConfirm === null) {
+        onConfirm?.(params);
+      } else {
+        actionConfirm(params);
+      }
+      closeModal();
+    },
+  });
+
   return (
-    <Confirm
-      {...props}
-      renderMessage={renderProps => (
-        <AdminConfirmMessage
-          {...{
-            onConfirm,
-            renderModalSpecificContent,
-            modalSpecificContent,
-            showAuditFields,
-            showTicketURL,
-          }}
-          {...renderProps}
-        />
-      )}
-    >
-      {children}
-    </Confirm>
+    <ScrapsForm form={form}>
+      {header && <Header closeButton>{header}</Header>}
+      <Body>
+        <Stack gap="xl">
+          <Container>
+            {renderModalSpecificContent === undefined ? (
+              isValidElement(modalSpecificContent) ? (
+                modalSpecificContent
+              ) : (
+                <Text as="p">{modalSpecificContent}</Text>
+              )
+            ) : (
+              renderModalSpecificContent({
+                onConfirm,
+                setConfirmCallback: registerActionConfirm,
+              })
+            )}
+          </Container>
+          {showAuditFields && (
+            <Stack gap="lg">
+              {showTicketURL && (
+                <form.Field name="ticketURL">
+                  {field => (
+                    <field.Layout.Stack label="TicketURL">
+                      <field.Input
+                        type="url"
+                        value={field.value}
+                        onChange={field.handleChange}
+                      />
+                    </field.Layout.Stack>
+                  )}
+                </form.Field>
+              )}
+              <form.Field name="notes">
+                {field => (
+                  <field.Layout.Stack label="Notes">
+                    <field.TextArea
+                      autosize
+                      value={field.value}
+                      onChange={field.handleChange}
+                    />
+                  </field.Layout.Stack>
+                )}
+              </form.Field>
+            </Stack>
+          )}
+        </Stack>
+      </Body>
+      <Footer>
+        <Flex align="center" gap="xl">
+          <Button onClick={closeModal}>Cancel</Button>
+          <form.SubmitButton variant={priority}>{confirmText}</form.SubmitButton>
+        </Flex>
+      </Footer>
+    </ScrapsForm>
   );
 }
 
-type OpenAdminConfirmOptions = Omit<OpenConfirmOptions, 'onConfirm'> & {
-  modalSpecificContent?: React.ReactNode;
-  onConfirm?: (params: AdminConfirmParams) => void;
-  renderModalSpecificContent?: (props: AdminConfirmRenderProps) => React.ReactNode;
-  showAuditFields?: boolean;
-  showTicketURL?: boolean;
-};
-
-export const openAdminConfirmModal = ({
-  onConfirm,
-  renderModalSpecificContent,
-  modalSpecificContent,
-  showAuditFields = true,
-  showTicketURL = true,
-  ...opts
-}: OpenAdminConfirmOptions) =>
-  openConfirmModal({
-    renderMessage: renderProps => (
-      <AdminConfirmMessage
-        {...{
-          onConfirm,
-          renderModalSpecificContent,
-          modalSpecificContent,
-          showAuditFields,
-          showTicketURL,
-        }}
-        {...renderProps}
-      />
-    ),
-    ...opts,
-  });
-
-type ConfirmMessageProps = ConfirmMessageRenderProps &
-  Pick<
-    Props,
-    | 'renderModalSpecificContent'
-    | 'modalSpecificContent'
-    | 'showAuditFields'
-    | 'showTicketURL'
-    | 'onConfirm'
-  >;
-
-function AdminConfirmMessage({
-  renderModalSpecificContent,
-  modalSpecificContent,
-  showAuditFields,
-  showTicketURL,
-  confirm,
-  close,
-  disableConfirmButton,
-  setConfirmCallback,
-  onConfirm,
-}: ConfirmMessageProps) {
-  const [invalidTicketURL, setInvalidTicketURL] = useState(false);
-
-  // These values are only read when the user confirms, so they are kept in
-  // refs to ensure the registered confirm handler always sees the latest
-  // values without needing to re-render.
-  const notesRef = useRef<string | null>(null);
-  const ticketURLRef = useRef<string | null>(null);
-  const confirmCallbackRef = useRef<((params: AdminConfirmParams) => void) | null>(null);
-
-  const handleConfirm = useCallback(() => {
-    const notes = notesRef.current;
-    const ticketURL = ticketURLRef.current;
-    const confirmCallback = confirmCallbackRef.current;
-
-    const params = {...(notes && {notes}), ...(ticketURL && {ticketURL})};
-
-    // If a new confirm callback has been registered chain to that. The
-    // downstream callback may choose to trigger onConfirm.
-    if (confirmCallback === null) {
-      onConfirm?.(params);
-    } else {
-      confirmCallback(params);
-    }
-  }, [onConfirm]);
-
-  useEffect(() => {
-    setConfirmCallback?.(handleConfirm);
-  }, [setConfirmCallback, handleConfirm]);
-
-  const bodyTopHalf =
-    renderModalSpecificContent === undefined ? (
-      isValidElement(modalSpecificContent) ? (
-        modalSpecificContent
-      ) : (
-        <p>
-          <strong>{modalSpecificContent}</strong>
-        </p>
-      )
-    ) : (
-      // Consumers register their confirm callback during render (class
-      // constructors), so it must live in a ref: setting state here would
-      // update this component while rendering a child.
-      // oxlint-disable-next-line react/refs
-      renderModalSpecificContent({
-        confirm,
-        close,
-        disableConfirmButton,
-        // XXX(epurkhiser): This can bit a bit confusing. Since this component
-        // is already augmenting the Confirm component, we're actually
-        // accepting a different confirmCallback, which accepts the audit
-        // parameters.
-        setConfirmCallback: confirmCallback => {
-          confirmCallbackRef.current = confirmCallback;
-        },
-        onConfirm,
-      })
-    );
-
-  return (
-    <Fragment>
-      {bodyTopHalf}
-
-      {showAuditFields && (
-        <Container marginTop="xl">
-          {showTicketURL && (
-            <InputField
-              data-test-id="url-field"
-              name="ticket-url"
-              type="url"
-              label="TicketURL"
-              inline={false}
-              stacked
-              flexibleControlStateSize
-              onChange={(ticketURL: any) => {
-                ticketURLRef.current = ticketURL;
-              }}
-              error={invalidTicketURL ? 'Invalid ticket URL' : undefined}
-              onBlur={(_: any, e: any) => {
-                const isInvalid = !e.target.checkValidity() && e.target.value !== '';
-                setInvalidTicketURL(isInvalid);
-                disableConfirmButton(isInvalid);
-              }}
-            />
-          )}
-          <TextareaField
-            data-test-id="notes-field"
-            name="notes"
-            label="Notes"
-            inline={false}
-            stacked
-            autosize
-            flexibleControlStateSize
-            onChange={(notes: any) => {
-              notesRef.current = notes;
-            }}
-          />
-        </Container>
-      )}
-    </Fragment>
-  );
+/**
+ * Opens a confirmation modal that also collects audit trail information: a
+ * `ticketURL` and `notes`.
+ */
+export function openAdminConfirmModal(options: AdminConfirmOptions) {
+  openModal(deps => <AdminConfirmModal {...deps} {...options} />);
 }

@@ -3,7 +3,6 @@ import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
@@ -25,6 +24,7 @@ import {
   prettifyParsedFunction,
   stripDerivedMetricsPrefix,
 } from 'sentry/utils/discover/fields';
+import {omit} from 'sentry/utils/object/omit';
 import {decodeSorts} from 'sentry/utils/queryString';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';

@@ -100,7 +100,7 @@ function useFocusRestore(ref: React.RefObject<HTMLElement | null>) {
 
 type FieldState = {indicator: React.ReactNode};
 
-function BaseFieldImpl<T extends HTMLElement>(
+export function BaseFieldImpl<T extends HTMLElement>(
   props: BaseFieldProps<T> & {
     children: (props: FieldChildrenProps<T>, state: FieldState) => React.ReactNode;
     field: FieldWithValue<unknown>;
@@ -143,8 +143,6 @@ export const BaseField = fieldComponent.loose(
   BaseFieldImpl,
   'field'
 ) as BaseFieldComponent;
-
-export {BaseFieldImpl};
 
 function animateRowHighlight(fieldName: string, node: HTMLElement | null) {
   if (!node) {

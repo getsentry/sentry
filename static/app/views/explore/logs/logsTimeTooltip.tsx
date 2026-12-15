@@ -24,7 +24,7 @@ type Props = {
   shouldRender?: boolean;
 };
 
-function TimestampTooltipBody({
+export function TimestampTooltipBody({
   timestamp,
   attributes,
   isTraceItemDetailsPending,
@@ -129,8 +129,6 @@ function TimestampTooltipBody({
     </Tooltip.Grid>
   );
 }
-
-export {TimestampTooltipBody};
 
 export function LogsTimestampTooltip({
   timestamp,

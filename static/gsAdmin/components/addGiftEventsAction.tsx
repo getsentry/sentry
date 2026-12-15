@@ -1,12 +1,18 @@
-import {Component} from 'react';
+import {z} from 'zod';
 
-import {TextField} from 'sentry/components/forms/fields/textField';
+import {Button} from '@sentry/scraps/button';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
+import {Flex, Stack} from '@sentry/scraps/layout';
+import {Heading} from '@sentry/scraps/text';
+
 import {DataCategory} from 'sentry/types/core';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
-import type {
-  AdminConfirmParams,
-  AdminConfirmRenderProps,
+import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
+import {
+  adminAuditDefaults,
+  adminAuditParams,
+  adminAuditSchema,
 } from 'admin/components/adminConfirmationModal';
 import type {BilledDataCategoryInfo, Subscription} from 'getsentry/types';
 import {
@@ -20,129 +26,152 @@ export function getFreeEventsKey(dataCategory: DataCategory) {
   return `addFree${toTitleCase(dataCategory, {allowInnerUpperCase: true})}`;
 }
 
-type Props = AdminConfirmRenderProps & {
+type Props = AdminActionModalProps & {
   billedCategoryInfo: BilledDataCategoryInfo | null;
   dataCategory: DataCategory;
+  displayName: string;
   subscription: Subscription;
 };
 
-type State = {freeEvents?: number};
+const schema = adminAuditSchema.extend({
+  freeEvents: z
+    .number({error: 'Enter a number greater than zero'})
+    .positive('Enter a number greater than zero'),
+});
+
+const defaultValues: typeof adminAuditDefaults & {freeEvents: number | null} = {
+  freeEvents: null,
+  ...adminAuditDefaults,
+};
+
+function parseFreeEvents(value: string) {
+  const intValue = parseInt(value, 10);
+  return isNaN(intValue) || intValue < 0 ? null : intValue;
+}
+
+function formatThousands(value: number) {
+  return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
 
 /**
- * Rendered as part of a openAdminConfirmModal call
+ * Modal for gifting free events in a data category
  */
-export class AddGiftEventsAction extends Component<Props, State> {
-  state: State = {freeEvents: undefined};
+export function AddGiftEventsAction({
+  Header,
+  Body,
+  Footer,
+  closeModal,
+  onConfirm,
+  billedCategoryInfo,
+  dataCategory,
+  displayName,
+  subscription,
+}: Props) {
+  const multiplier = billedCategoryInfo?.freeEventsMultiple ?? 0;
 
-  componentDidMount() {
-    this.props.setConfirmCallback(this.handleConfirm);
-    this.props.disableConfirmButton(true);
-  }
+  const form = useScrapsForm({
+    defaultValues,
+    validators: defaultFormValidators(schema),
+    onSubmit: ({value}) =>
+      onConfirm({
+        [getFreeEventsKey(dataCategory)]: (value.freeEvents ?? 0) * multiplier,
+        ...adminAuditParams(value),
+      })
+        .then(closeModal)
+        .catch(() => {}),
+  });
 
-  handleChange = (value: string) => {
-    const freeEvents = this.coerceValue(value);
-    this.props.disableConfirmButton(freeEvents === 0);
-    this.setState({freeEvents});
-  };
+  const categoryName = getPlanCategoryName({
+    plan: subscription.planDetails,
+    category: dataCategory,
+    capitalize: false,
+  });
 
-  coerceValue(value: string) {
-    const intValue = parseInt(value, 10);
-
-    if (isNaN(intValue) || intValue < 0) {
-      return;
+  function getLabel() {
+    if (isByteCategory(dataCategory)) {
+      return `How many ${categoryName} in GB?`;
+    }
+    if (isContinuousProfiling(dataCategory)) {
+      return 'How many profile hours?';
+    }
+    if (isEmergeCategory(dataCategory)) {
+      return `How many ${categoryName}?`;
     }
 
-    return intValue;
+    const addToMessage =
+      multiplier > 1 ? ` in multiples of ${formatThousands(multiplier)}s?` : '?';
+    return `How many ${categoryName}${addToMessage} (50 is ${formatThousands(50 * multiplier)} ${categoryName})`;
   }
 
-  handleConfirm = (params: AdminConfirmParams) => {
-    const {onConfirm, dataCategory} = this.props;
+  function getHelp(freeEvents: number | null) {
+    const total = ((freeEvents ?? 0) * multiplier).toLocaleString();
 
-    const freeEvents = this.calculatedTotal;
-    const freeEventsKey = getFreeEventsKey(dataCategory);
-
-    onConfirm?.({[freeEventsKey]: freeEvents, ...params});
-
-    this.resetValue();
-  };
-
-  resetValue = () => {
-    this.setState({freeEvents: 0});
-  };
-
-  get calculatedTotal() {
-    const {billedCategoryInfo} = this.props;
-    const {freeEvents} = this.state;
-
-    if (!freeEvents) {
-      return 0;
+    let postFix = '';
+    if (isContinuousProfiling(dataCategory)) {
+      postFix = total === '1' ? ' hour' : ' hours';
     }
-    return freeEvents * (billedCategoryInfo?.freeEventsMultiple ?? 0);
+    if (isByteCategory(dataCategory)) {
+      postFix = ' GB';
+    }
+    if (dataCategory === DataCategory.SIZE_ANALYSIS) {
+      postFix = total === '1' ? ' build' : ' builds';
+    }
+    return `Total: ${total}${postFix}`;
   }
 
-  render() {
-    const {billedCategoryInfo, dataCategory, subscription} = this.props;
-    const {freeEvents} = this.state;
-
-    function getlabel() {
-      const categoryName = getPlanCategoryName({
-        plan: subscription.planDetails,
-        category: dataCategory,
-        capitalize: false,
-      });
-
-      if (isByteCategory(dataCategory)) {
-        return `How many ${categoryName} in GB?`;
-      }
-      if (isContinuousProfiling(dataCategory)) {
-        return 'How many profile hours?';
-      }
-      if (isEmergeCategory(dataCategory)) {
-        return `How many ${categoryName}?`;
-      }
-
-      const multiplier = billedCategoryInfo?.freeEventsMultiple ?? 0;
-      const addToMessage =
-        multiplier > 1
-          ? ` in multiples of ${multiplier.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')}s?`
-          : '?';
-      return `How many ${categoryName}${addToMessage} (50 is ${(50 * multiplier).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')} ${categoryName})`;
-    }
-
-    const total = this.calculatedTotal.toLocaleString();
-    function getHelp() {
-      let postFix = '';
-      if (isContinuousProfiling(dataCategory)) {
-        if (total === '1') {
-          postFix = ' hour';
-        } else {
-          postFix = ' hours';
-        }
-      }
-      if (isByteCategory(dataCategory)) {
-        postFix = ' GB';
-      }
-      if (dataCategory === DataCategory.SIZE_ANALYSIS) {
-        postFix = total === '1' ? ' build' : ' builds';
-      }
-      return `Total: ${total}${postFix}`;
-    }
-
-    return (
-      <TextField
-        autoFocus
-        inline={false}
-        stacked
-        flexibleControlStateSize
-        data-test-id={`num-free-${dataCategory}`}
-        label={getlabel()}
-        help={getHelp()}
-        name={dataCategory}
-        inputMode="numeric"
-        pattern="[0-9]*"
-        value={freeEvents && !isNaN(freeEvents) ? freeEvents.toString() : ''}
-        onChange={this.handleChange}
-      />
-    );
-  }
+  return (
+    <ScrapsForm form={form}>
+      <Header closeButton>
+        <Heading as="h4">Gift {displayName}</Heading>
+      </Header>
+      <Body>
+        <Stack gap="xl">
+          <form.Field name="freeEvents">
+            {field => (
+              <field.Layout.Stack label={getLabel()} hintText={getHelp(field.value)}>
+                <field.Input
+                  autoFocus
+                  data-test-id={`num-free-${dataCategory}`}
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={field.value === null ? '' : String(field.value)}
+                  onChange={value => field.handleChange(parseFreeEvents(value))}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.Field>
+          <Stack gap="lg">
+            <form.Field name="ticketURL">
+              {field => (
+                <field.Layout.Stack label="TicketURL">
+                  <field.Input
+                    type="url"
+                    value={field.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.Field>
+            <form.Field name="notes">
+              {field => (
+                <field.Layout.Stack label="Notes">
+                  <field.TextArea
+                    autosize
+                    value={field.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.Field>
+          </Stack>
+        </Stack>
+      </Body>
+      <Footer>
+        <Flex align="center" gap="xl">
+          <Button onClick={closeModal}>Cancel</Button>
+          <form.SubmitButton>Confirm</form.SubmitButton>
+        </Flex>
+      </Footer>
+    </ScrapsForm>
+  );
 }

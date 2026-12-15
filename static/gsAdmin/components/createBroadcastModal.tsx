@@ -30,9 +30,15 @@ import {
 const schema = z.object({
   title: z.string().min(1, 'Title is required').max(64),
   message: z.string().min(1, 'Message is required').max(256),
-  link: z.string().min(1, 'Link is required').pipe(z.url('Invalid URL')),
+  link: z
+    .string()
+    .min(1, 'Link is required')
+    .pipe(z.url({protocol: /^https?$/, error: 'Invalid URL'})),
   organizations: z.string(),
-  mediaUrl: z.union([z.literal(''), z.url('Invalid image URL')]),
+  mediaUrl: z.union([
+    z.literal(''),
+    z.url({protocol: /^https?$/, error: 'Invalid image URL'}),
+  ]),
   category: z.string(),
   region: z.string(),
   platform: z.array(z.string()),

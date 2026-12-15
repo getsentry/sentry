@@ -17,11 +17,14 @@ import type {
   SelectOption,
   SelectOptionOrSection,
   SelectOptionOrSectionWithKey,
+} from './types';
+export type {
+  SelectOption,
+  SelectOptionOrSection,
   SelectSection,
+  SelectKey,
 } from './types';
 import {getDuplicateOptionKeysInfo, getItemsWithKeys, shouldCloseOnSelect} from './utils';
-
-export type {SelectOption, SelectOptionOrSection, SelectSection, SelectKey};
 
 /** @public Required by generated form declarations. */
 export interface BaseSelectProps<Value extends SelectKey> extends Omit<

@@ -7,7 +7,6 @@ import {Heading} from '@sentry/scraps/text';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
-  AdminAuditFields,
   adminAuditDefaults,
   adminAuditParams,
   adminAuditSchema,
@@ -27,14 +26,13 @@ const suspendReasons = [
   ],
 ] as const;
 
-const schema = z.object({
+const schema = adminAuditSchema.extend({
   suspensionReason: z.string().min(1, 'Select a suspension reason'),
-  audit: adminAuditSchema,
 });
 
 const defaultValues: z.input<typeof schema> = {
   suspensionReason: '',
-  audit: adminAuditDefaults,
+  ...adminAuditDefaults,
 };
 
 export function SuspendAccountAction({
@@ -48,17 +46,14 @@ export function SuspendAccountAction({
     defaultValues,
     validators: defaultFormValidators(schema),
     onSubmit: ({value}) =>
-      onConfirm({
-        suspensionReason: value.suspensionReason,
-        ...adminAuditParams(value.audit),
-      })
+      onConfirm({suspensionReason: value.suspensionReason, ...adminAuditParams(value)})
         .then(closeModal)
         .catch(() => {}),
   });
 
   return (
     <ScrapsForm form={form}>
-      <Header>
+      <Header closeButton>
         <Heading as="h4">Suspend Account</Heading>
       </Header>
       <Body>
@@ -78,10 +73,30 @@ export function SuspendAccountAction({
               </field.RadioGroup>
             )}
           </form.Field>
-          <AdminAuditFields
-            form={form}
-            fields={{ticketURL: 'audit.ticketURL', notes: 'audit.notes'}}
-          />
+          <Stack gap="lg">
+            <form.Field name="ticketURL">
+              {field => (
+                <field.Layout.Stack label="TicketURL">
+                  <field.Input
+                    type="url"
+                    value={field.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.Field>
+            <form.Field name="notes">
+              {field => (
+                <field.Layout.Stack label="Notes">
+                  <field.TextArea
+                    autosize
+                    value={field.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.Field>
+          </Stack>
         </Stack>
       </Body>
       <Footer>

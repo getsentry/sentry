@@ -157,7 +157,6 @@ class RecordScheduledAutomationRunTest(TestCase):
             target_ids=[config_id],
         )
 
-    @with_feature("organizations:service-accounts")
     @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_cron_run_starts_autofix_workflow(self, top_issue: MagicMock, post: MagicMock) -> None:
@@ -214,7 +213,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert kwargs["auth"].entity_id == account.id
         assert self.is_scheduled()
 
-    @with_feature(["organizations:service-accounts", "organizations:investigations"])
+    @with_feature("organizations:investigations")
     @override_settings(SEER_API_SHARED_SECRET="scheduled-autofix-test-key")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_cron_run_sends_a_signed_start_request_to_seer(self, _: MagicMock) -> None:
@@ -265,22 +264,6 @@ class RecordScheduledAutomationRunTest(TestCase):
         post.assert_not_called()
 
     @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_autofix_workflow_does_not_start_without_feature(self, post: MagicMock) -> None:
-        with outbox_runner():
-            account = self.create_service_account(
-                organization=self.organization, project_ids=[self.project.id]
-            )
-        self.config.update(service_account_id=account.id)
-
-        with self.captureOnCommitCallbacks(execute=True):
-            self.run_task()
-
-        execution = self.failed_execution()
-        assert execution.extras["error"]["code"] == "service_account_unavailable"
-        post.assert_not_called()
-
-    @with_feature("organizations:service-accounts")
-    @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_autofix_workflow_failed_start(self, _: MagicMock, post: MagicMock) -> None:
         with outbox_runner():
@@ -297,7 +280,6 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert execution.extras["error"]["code"] == "dispatch_failed"
         assert not SeerWorkflowOutputLink.objects.filter(execution=execution).exists()
 
-    @with_feature("organizations:service-accounts")
     @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_autofix_workflow_fails_without_notebook_id(
@@ -317,7 +299,6 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert execution.extras["error"]["code"] == "output_unavailable"
         assert not SeerWorkflowOutputLink.objects.filter(execution=execution).exists()
 
-    @with_feature("organizations:service-accounts")
     @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=None)
     def test_autofix_workflow_does_not_start_without_an_issue(

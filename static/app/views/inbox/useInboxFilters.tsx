@@ -2,10 +2,12 @@ import {useMemo} from 'react';
 import {useLocation} from 'react-router';
 import {
   createLoader,
+  createMultiParser,
   createSerializer,
   parseAsNativeArrayOf,
   parseAsStringLiteral,
   useQueryStates,
+  type inferParserType,
   type SetValues,
 } from 'nuqs';
 
@@ -13,19 +15,59 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
 import {useUser} from 'sentry/utils/useUser';
 
-import {INBOX_EVENT_TYPES, INBOX_RECIPIENTS, INBOX_SUBJECT_TYPES} from './types';
+import {
+  DEFAULT_INBOX_RECIPIENT,
+  INBOX_EVENT_TYPES,
+  INBOX_RECIPIENTS,
+  INBOX_SUBJECT_TYPES,
+} from './types';
 import {hasInboxFilters} from './utils';
 
+function parseAsSelection<T extends string>(choices: readonly T[]) {
+  const parser = parseAsNativeArrayOf(parseAsStringLiteral(choices));
+  return createMultiParser<T[]>({
+    parse: values => {
+      const selected = parser.parse(values);
+      return selected && choices.filter(choice => selected.includes(choice));
+    },
+    // An absent parameter selects everything. An explicitly empty one selects nothing.
+    serialize: values => (values.length ? values : ['']),
+    eq: parser.eq,
+  }).withDefault([...choices]);
+}
+
 const inboxFilterParsers = {
-  subjectType: parseAsNativeArrayOf(parseAsStringLiteral(INBOX_SUBJECT_TYPES)),
-  eventType: parseAsNativeArrayOf(parseAsStringLiteral(INBOX_EVENT_TYPES)),
-  recipient: parseAsNativeArrayOf(parseAsStringLiteral(INBOX_RECIPIENTS)),
+  subjectType: parseAsSelection(INBOX_SUBJECT_TYPES),
+  eventType: parseAsSelection(INBOX_EVENT_TYPES),
+  recipient: createMultiParser<(typeof INBOX_RECIPIENTS)[number] | 'all'>({
+    parse: values => {
+      const recipients = INBOX_RECIPIENTS.filter(recipient => values.includes(recipient));
+      // Older links express "all" by listing both recipients.
+      if (values.includes('all') || recipients.length > 1) {
+        return 'all';
+      }
+      return recipients[0] ?? null;
+    },
+    serialize: value => [value],
+  }).withDefault(DEFAULT_INBOX_RECIPIENT),
+  status: parseAsStringLiteral(['all', 'unread']).withDefault('all'),
 };
 
 const loadFilters = createLoader(inboxFilterParsers);
-const serializeFilters = createSerializer(inboxFilterParsers);
+const serializeInboxFilters = createSerializer(inboxFilterParsers);
 
+export type InboxFilters = inferParserType<typeof inboxFilterParsers>;
 export type SetInboxFilters = SetValues<typeof inboxFilterParsers>;
+
+export function useInboxFilterSearch(filters: InboxFilters) {
+  const {search} = useLocation();
+  const filterSearch = serializeInboxFilters(filters);
+  // An explicit default on a shared link still takes precedence over saved filters.
+  if (!filterSearch && new URLSearchParams(search).has('recipient')) {
+    return `?recipient=${filters.recipient}`;
+  }
+  return filterSearch;
+}
 
 export function useInboxFilters() {
   const organization = useOrganization();
@@ -48,7 +90,7 @@ export function useInboxFilters() {
     }
     const savedFilters = loadFilters(savedSearch);
     return hasInboxFilters(savedFilters)
-      ? {...location, search: serializeFilters(search, savedFilters)}
+      ? {...location, search: serializeInboxFilters(search, savedFilters)}
       : null;
   }, [location, filters, savedSearch]);
 
@@ -57,7 +99,7 @@ export function useInboxFilters() {
   const setFilters: SetInboxFilters = (update, options) =>
     setQueryFilters(previous => {
       const changes = typeof update === 'function' ? update(previous) : update;
-      setSavedSearch(changes ? serializeFilters({...previous, ...changes}) : '');
+      setSavedSearch(changes ? serializeInboxFilters({...previous, ...changes}) : '');
       return changes;
     }, options);
 

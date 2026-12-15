@@ -151,6 +151,7 @@ def get_filter_settings(project: Project) -> Mapping[str, Any]:
         generic_ip_filter=features.has(
             "organizations:inbound-filters-generic-ip-filter", organization
         ),
+        data_type_guard=features.has("organizations:inbound-filters-data-type-guard", organization),
     )
 
     if filter_features.custom_inbound_filters:
@@ -303,17 +304,22 @@ def _should_extract_abnormal_mechanism(project: Project) -> bool:
 
 
 def _browser_name_one_of(*args: str) -> dict[str, object]:
-    """Returns a condition that matches if an event
-    or span's browser name is one of the options in `args`.
+    """Returns a condition that matches if an event, span
+    or trace metric's browser name is one of the options in `args`.
 
     For events and V1 spans, this checks the `event.contexts.browser.name` field.
     For V2 spans, it checks the `span.attributes.browser.name.value` field.
+    For trace metrics, it checks the `trace_metric.attributes.browser.name.value` field.
     """
     return {
         "op": "or",
         "inner": [
             {"op": "eq", "name": field, "value": browser}
-            for field in ["event.contexts.browser.name", "span.attributes.browser.name.value"]
+            for field in [
+                "event.contexts.browser.name",
+                "span.attributes.browser.name.value",
+                "trace_metric.attributes.browser.name.value",
+            ]
             for browser in args
         ],
     }

@@ -17,6 +17,7 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 
+import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 import {displayPriceWithCents} from 'getsentry/utils/billing';
 
 const MAX_CLIENT_KEY_LENGTH = 16;
@@ -36,7 +37,7 @@ const schema = z
       ),
     multipleGrantsToday: z.boolean(),
     clientKey: z.string(),
-    ticketUrl: z.string(),
+    ticketUrl: ticketUrlSchema,
     notes: z.string().max(500),
   })
   .superRefine((value, ctx) => {

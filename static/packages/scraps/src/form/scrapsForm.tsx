@@ -3,7 +3,6 @@ import type * as React from 'react';
 import {
   createFormHook,
   createValidators,
-  type CreateValidationErrorFn,
   type DeepKeys,
   type FormErrorTypes,
   type ReactAppFormApi,
@@ -115,7 +114,7 @@ const formComponents = {FieldGroup, SubmitButton, ResetButton, Form} as const;
 
 export type BoundFormComponents = typeof formComponents;
 
-const {useAppForm, useFormContext, defineAppFieldGroup} = createFormHook({
+const formHook = createFormHook({
   fieldComponents,
   formComponents,
   defaultFormOptions: {
@@ -130,11 +129,10 @@ const {useAppForm, useFormContext, defineAppFieldGroup} = createFormHook({
   },
 });
 
-export const useScrapsForm = useAppForm;
-
-/** @public */
-export {defineAppFieldGroup};
-export type {CreateValidationErrorFn};
+const {useFormContext} = formHook;
+export const {useAppForm: useScrapsForm, defineAppFieldGroup} = formHook;
+// eslint-disable-next-line no-restricted-imports
+export type {CreateValidationErrorFn} from '@tanstack/react-form';
 
 export function ScrapsForm<TFormData, TFormErrorTypes extends FormErrorTypes>({
   form,

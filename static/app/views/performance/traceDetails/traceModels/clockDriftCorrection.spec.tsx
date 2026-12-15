@@ -19,7 +19,9 @@ import {
 import {TraceTree} from './traceTree';
 import {makeEAPSpan, makeEAPTrace} from './traceTreeTestUtils';
 
-const organization = OrganizationFixture();
+const organization = OrganizationFixture({
+  features: ['trace-waterfall-clock-drift-correction'],
+});
 
 const T = 1_700_000_000;
 const ms = (value: number) => value / 1e3;

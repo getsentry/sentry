@@ -22,6 +22,12 @@ function firstEventPollInterval(project: Project) {
     : DEFAULT_POLL_INTERVAL_MS;
 }
 
+// A client error (the project was deleted, or the user lost access) fails the
+// same way on every attempt, so polling stops and callers show a message.
+function failedWithClientError(state: {data: unknown; error: unknown}) {
+  return !state.data && !!state.error && !isRetryableRequestError(state.error);
+}
+
 type Props = {
   orgSlug: Organization['slug'];
   pollUntilFirstEvent?: boolean;
@@ -58,7 +64,11 @@ export function useRecentCreatedProject({
       ? projects.find(p => p.slug === projectSlug)
       : undefined;
 
-  const {isPending: isProjectLoading, data: freshProject} = useQuery({
+  const {
+    isPending: isProjectLoading,
+    data: freshProject,
+    error,
+  } = useQuery({
     ...apiOptions.as<Project>()(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/overview/',
       {path: {organizationIdOrSlug: orgSlug, projectIdOrSlug: projectSlug!}, staleTime: 0}
@@ -67,11 +77,8 @@ export function useRecentCreatedProject({
     refetchInterval: query => {
       if (!query.state.data) {
         // A failed first fetch leaves no data. Keep polling through transient
-        // errors so the page still sees the first event; client errors fail
-        // the same way on every attempt, so stop on those.
-        return query.state.error && !isRetryableRequestError(query.state.error)
-          ? false
-          : DEFAULT_POLL_INTERVAL_MS;
+        // errors so the page still sees the first event.
+        return failedWithClientError(query.state) ? false : DEFAULT_POLL_INTERVAL_MS;
       }
       const projectData = query.state.data.json;
 
@@ -83,8 +90,16 @@ export function useRecentCreatedProject({
   });
 
   if (isProjectLoading || !freshProject) {
-    return {isProjectActive: project ? isProjectActive(project) : false, project};
+    return {
+      isProjectActive: project ? isProjectActive(project) : false,
+      isProjectUnavailable: failedWithClientError({data: freshProject, error}),
+      project,
+    };
   }
 
-  return {isProjectActive: isProjectActive(freshProject), project: freshProject};
+  return {
+    isProjectActive: isProjectActive(freshProject),
+    isProjectUnavailable: false,
+    project: freshProject,
+  };
 }
