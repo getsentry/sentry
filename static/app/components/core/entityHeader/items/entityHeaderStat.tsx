@@ -43,7 +43,7 @@ type EntityHeaderStatTextBehavior = {type: 'text'};
 
 type EntityHeaderStatLinkBehavior = {
   type: 'link';
-  onClick?: () => void;
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
 } & LinkDestination;
 
 /**

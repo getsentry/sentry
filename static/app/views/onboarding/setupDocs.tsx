@@ -1,8 +1,7 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 import {useQueryState} from 'nuqs';
 
-import {Flex} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 
 import {SdkDocumentation} from 'sentry/components/onboarding/gettingStartedDoc/sdkDocumentation';
 import type {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
@@ -20,7 +19,11 @@ import {SetupIntroduction} from './components/setupIntroduction';
 import type {StepProps} from './types';
 import {useLeaveOnboarding} from './useLeaveOnboarding';
 
-export function SetupDocs({recentCreatedProject: project, genBackButton}: StepProps) {
+export function SetupDocs({
+  recentCreatedProject: project,
+  isRecentCreatedProjectUnavailable,
+  genBackButton,
+}: StepProps) {
   const organization = useOrganization();
   const leaveOnboarding = useLeaveOnboarding();
   const {setSelectedFeatures} = useOnboardingContext();
@@ -37,37 +40,36 @@ export function SetupDocs({recentCreatedProject: project, genBackButton}: StepPr
   return (
     <Fragment>
       <Flex justify="center" margin="xl">
-        <MainContent>
-          <Fragment>
-            <SetupIntroduction
-              stepHeaderText={t('Configure %s SDK', currentPlatform.name)}
-              platform={currentPlatformKey}
-              description={tct(
-                'Your project [projectName] is ready. Follow the steps below to send it your first event.',
-                {projectName: <strong>{project.name}</strong>}
-              )}
-            />
-            {currentPlatformKey === 'other' ? (
-              <OtherPlatformsInfo
-                projectSlug={project.slug}
-                platform={currentPlatform.name}
-              />
-            ) : (
-              <SdkDocumentation
-                platform={currentPlatform}
-                organization={organization}
-                project={project}
-                activeProductSelection={products as ProductSolution[]}
-                onProductSelectionSync={setSelectedFeatures}
-                docsFlow="onboarding-scm"
-              />
+        <Stack gap="xl" maxWidth="850px" minWidth="0" flexGrow={1}>
+          <SetupIntroduction
+            stepHeaderText={t('Configure %s SDK', currentPlatform.name)}
+            platform={currentPlatformKey}
+            description={tct(
+              'Your project [projectName] is ready. Follow the steps below to send it your first event.',
+              {projectName: <strong>{project.name}</strong>}
             )}
-          </Fragment>
-        </MainContent>
+          />
+          {currentPlatformKey === 'other' ? (
+            <OtherPlatformsInfo
+              projectSlug={project.slug}
+              platform={currentPlatform.name}
+            />
+          ) : (
+            <SdkDocumentation
+              platform={currentPlatform}
+              organization={organization}
+              project={project}
+              activeProductSelection={products as ProductSolution[]}
+              onProductSelectionSync={setSelectedFeatures}
+              docsFlow="onboarding-scm"
+            />
+          )}
+        </Stack>
       </Flex>
       <FirstEventFooter
         project={project}
         organization={organization}
+        isProjectUnavailable={isRecentCreatedProjectUnavailable}
         leading={genBackButton?.()}
         onClickSetupLater={() => {
           trackAnalytics('onboarding.scm_setup_platform_later_clicked', {
@@ -88,9 +90,3 @@ export function SetupDocs({recentCreatedProject: project, genBackButton}: StepPr
     </Fragment>
   );
 }
-
-const MainContent = styled('div')`
-  max-width: 850px;
-  min-width: 0;
-  flex-grow: 1;
-`;

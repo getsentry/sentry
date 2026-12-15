@@ -2,13 +2,16 @@ import {t} from 'sentry/locale';
 
 import type {BillingDetails} from 'getsentry/types';
 
-type TaxFieldInfo = {label: string; placeholder: string; taxNumberName: string};
+export type TaxFieldInfo = {label: string; placeholder: string; taxNumberName: string};
 
-const getTaxFieldInfo = (countryCode?: BillingDetails['countryCode']): TaxFieldInfo =>
+export const getTaxFieldInfo = (
+  countryCode?: BillingDetails['countryCode']
+): TaxFieldInfo =>
   countryCode ? SALES_TAX_COUNTRY_INFO[countryCode] || taxInfo.DEFAULT : taxInfo.DEFAULT;
 
-const countryHasSalesTax = (countryCode?: BillingDetails['countryCode']): boolean =>
-  countryCode ? countryCode in SALES_TAX_COUNTRY_INFO : false;
+export const countryHasSalesTax = (
+  countryCode?: BillingDetails['countryCode']
+): boolean => (countryCode ? countryCode in SALES_TAX_COUNTRY_INFO : false);
 
 const taxInfo = {
   ABN: {
@@ -187,13 +190,13 @@ const REGION_BY_COUNTRY_CODE = {
   },
 };
 
-function countryHasRegionChoices(
+export function countryHasRegionChoices(
   countryCode?: BillingDetails['countryCode']
 ): countryCode is keyof typeof REGION_BY_COUNTRY_CODE {
   return !!countryCode && countryCode in REGION_BY_COUNTRY_CODE;
 }
 
-function getRegionChoiceCode(
+export function getRegionChoiceCode(
   countryCode?: BillingDetails['countryCode'],
   region?: BillingDetails['region']
 ) {
@@ -203,11 +206,3 @@ function getRegionChoiceCode(
     ? region
     : undefined;
 }
-
-export {
-  countryHasRegionChoices,
-  countryHasSalesTax,
-  getRegionChoiceCode,
-  getTaxFieldInfo,
-  type TaxFieldInfo,
-};

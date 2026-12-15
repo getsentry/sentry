@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from django.contrib.postgres.fields.array import ArrayField
 from django.db import models
@@ -208,29 +209,64 @@ class DashboardWidgetDisplayTypes(TypesClass):
     TYPE_NAMES = [t[1] for t in TYPES]
 
 
-SHORT_WIDGET_DISPLAY_TYPES = frozenset(
-    {
-        DashboardWidgetDisplayTypes.BIG_NUMBER,
-        DashboardWidgetDisplayTypes.DETAILS,
-        DashboardWidgetDisplayTypes.TEXT,
-    }
-)
-DEFAULT_WIDGET_MIN_HEIGHT = 2
+@dataclass(frozen=True)
+class DisplayTypeConfig:
+    """
+    What the backend knows about one widget display type. Check a display
+    type's config instead of listing display types where the rule applies.
+    """
+
+    is_hidden: bool = False
+    """
+    Only built-in widgets use the display type. The API accepts it, but the
+    widget builder doesn't offer it, so the public API schema leaves it out.
+    """
+    needs_limit: bool = True
+    """
+    Whether the widget needs a limit when it has group-by columns, because it
+    shows one series per group. Too many groups can stop it from loading.
+    """
+    needs_interval: bool = False
+    """
+    Whether the widget plots series over time, so its data comes from
+    events-timeseries with an interval, like usesTimeSeriesData in
+    static/app/views/dashboards/utils.tsx.
+    """
+    uses_table_data: bool = False
+    """Whether the widget's data comes from events as rows, without an interval."""
+    min_height: int = 2
+    """The fewest grid rows the widget can take up."""
+    max_limit: int = 10
+    """The most groups or rows the widget shows."""
+    field_links: Literal["always", "breakdown_legend"] | None = None
+    """When the widget can link a field to another dashboard."""
 
 
-def get_min_widget_height(display_type_id: int) -> int:
-    return 1 if display_type_id in SHORT_WIDGET_DISPLAY_TYPES else DEFAULT_WIDGET_MIN_HEIGHT
-
-
-DEFAULT_MAX_WIDGET_LIMIT = 10
-MAX_WIDGET_LIMIT_BY_DISPLAY_TYPE: dict[int, int] = {
-    DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART: 25,
-    DashboardWidgetDisplayTypes.TABLE: 20,
+DISPLAY_TYPE_CONFIG: dict[int, DisplayTypeConfig] = {
+    DashboardWidgetDisplayTypes.LINE_CHART: DisplayTypeConfig(
+        needs_interval=True, field_links="breakdown_legend"
+    ),
+    DashboardWidgetDisplayTypes.AREA_CHART: DisplayTypeConfig(needs_interval=True),
+    DashboardWidgetDisplayTypes.BAR_CHART: DisplayTypeConfig(
+        needs_interval=True, field_links="breakdown_legend"
+    ),
+    DashboardWidgetDisplayTypes.TABLE: DisplayTypeConfig(
+        needs_limit=False, uses_table_data=True, max_limit=20, field_links="always"
+    ),
+    DashboardWidgetDisplayTypes.BIG_NUMBER: DisplayTypeConfig(
+        needs_limit=False, uses_table_data=True, min_height=1
+    ),
+    DashboardWidgetDisplayTypes.DETAILS: DisplayTypeConfig(needs_limit=False, min_height=1),
+    DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART: DisplayTypeConfig(
+        uses_table_data=True, max_limit=25
+    ),
+    DashboardWidgetDisplayTypes.WHEEL: DisplayTypeConfig(is_hidden=True, needs_limit=False),
+    DashboardWidgetDisplayTypes.RAGE_AND_DEAD_CLICKS: DisplayTypeConfig(is_hidden=True),
+    DashboardWidgetDisplayTypes.SERVER_TREE: DisplayTypeConfig(is_hidden=True),
+    DashboardWidgetDisplayTypes.TEXT: DisplayTypeConfig(needs_limit=False, min_height=1),
+    DashboardWidgetDisplayTypes.AGENTS_TRACES_TABLE: DisplayTypeConfig(is_hidden=True),
+    DashboardWidgetDisplayTypes.HEATMAP: DisplayTypeConfig(),
 }
-
-
-def get_max_widget_limit(display_type_id: int) -> int:
-    return MAX_WIDGET_LIMIT_BY_DISPLAY_TYPE.get(display_type_id, DEFAULT_MAX_WIDGET_LIMIT)
 
 
 @cell_silo_model

@@ -1,8 +1,8 @@
 import {z} from 'zod';
 
 import {isFilePatch, type FilePatch} from 'sentry/components/events/autofix/types';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 import type {SeerModelSelection} from './chatModels';
 

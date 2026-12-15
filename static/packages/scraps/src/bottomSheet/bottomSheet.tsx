@@ -9,7 +9,7 @@ import {css, useTheme} from '@emotion/react';
 import {DismissButton, Overlay, type ModalOverlayAria} from '@react-aria/overlays';
 import {useViewportSize} from '@react-aria/utils';
 import {useOverlayTriggerState, type OverlayTriggerState} from '@react-stately/overlays';
-import {AnimatePresence, motion, useDragControls, useIsPresent} from 'framer-motion';
+import {AnimatePresence, motion, useDragControls, useIsPresent} from 'motion/react';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {Container, Flex, Stack, type StackProps} from '@sentry/scraps/layout';

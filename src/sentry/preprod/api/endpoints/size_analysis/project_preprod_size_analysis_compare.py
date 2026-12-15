@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from sentry import analytics
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.exceptions import StaffRequired
 from sentry.auth.principal import acting_user_id
 from sentry.auth.staff import is_active_staff
@@ -79,6 +79,8 @@ class ProjectPreprodArtifactSizeAnalysisCompareEndpoint(PreprodArtifactEndpoint)
         "POST": ApiPublishStatus.EXPERIMENTAL,
     }
     permission_classes = (ProjectPreprodArtifactPermission,)
+    # Starting a comparison only computes data derived from builds the caller can already read.
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     def get(
         self,

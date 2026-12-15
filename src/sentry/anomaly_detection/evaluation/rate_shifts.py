@@ -137,7 +137,7 @@ class RateShiftTracker:
 
     def note_spike(self, episode: Episode, minute: Minute) -> None:
         """Mark minutes covered by an open spike episode on a watched series."""
-        state = self.state.get(episode.key)
+        state = self.state.get(episode.series_key)
         if state is None:
             return
         # Older minutes cannot enter a detection window again as event time advances.
@@ -267,7 +267,7 @@ class RateShiftTracker:
         )
         onset = estimated_onset or recent_boundary
         episode = Episode(
-            key=key,
+            series_key=key,
             change_type=ChangeType.CHANGE_POINT,
             start=onset,
             actual=_rate([point for point in observations if point.minute >= onset]),

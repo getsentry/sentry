@@ -420,6 +420,10 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
 
         for member in members.values():
             assert "attachment:read" in member.get_scopes()
+        writers = {
+            role for role, member in members.items() if "attachment:write" in member.get_scopes()
+        }
+        assert writers == {"admin", "manager", "owner"}
 
         # Admins hold project:write, so this also covers the NON_MEMBER_SCOPES shortcut.
         self.organization.update_option("sentry:attachments_role", "manager")
@@ -428,6 +432,10 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
             role for role, member in members.items() if "attachment:read" in member.get_scopes()
         }
         assert readers == {"manager", "owner"}
+        writers = {
+            role for role, member in members.items() if "attachment:write" in member.get_scopes()
+        }
+        assert writers == {"manager", "owner"}
 
     def test_can_role_read_attachments(self) -> None:
         assert self.organization.can_role_read_attachments("member")

@@ -14,7 +14,7 @@ interface Props extends ModalRenderProps {
   slug: string;
 }
 
-function RedirectToProjectModal({slug, Header, Body}: Props) {
+export function RedirectToProjectModal({slug, Header, Body}: Props) {
   const {pattern, params} = useMatchedRoute();
   const {search, hash} = useLocation();
 
@@ -63,5 +63,3 @@ function RedirectToProjectModal({slug, Header, Body}: Props) {
     </Fragment>
   );
 }
-
-export {RedirectToProjectModal};

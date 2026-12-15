@@ -4,7 +4,7 @@ import {css, useTheme} from '@emotion/react';
 import {Overlay, UNSAFE_PortalProvider} from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
 import {useOverlayTriggerState} from '@react-stately/overlays';
-import {AnimatePresence, motion, useIsPresent} from 'framer-motion';
+import {AnimatePresence, motion, useIsPresent} from 'motion/react';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
