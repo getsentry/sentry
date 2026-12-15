@@ -12,6 +12,7 @@ import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Heading} from '@sentry/scraps/text';
 
 import {DragReorderButton} from 'sentry/components/dnd/dragReorderButton';
 import {SPAN_PROPS_DOCS_URL} from 'sentry/constants';
@@ -127,7 +128,7 @@ export function ColumnEditorModal({
       {({insertColumn, updateColumnAtIndex, deleteColumnAtIndex, editableColumns}) => (
         <Fragment>
           <Header closeButton data-test-id="editor-header">
-            <h4>{t('Edit Table')}</h4>
+            <Heading as="h4">{t('Edit Table')}</Heading>
           </Header>
           <Body data-test-id="editor-body">
             {editableColumns.map((column, i) => {
@@ -159,27 +160,25 @@ export function ColumnEditorModal({
             </RowContainer>
           </Body>
           <Footer data-test-id="editor-footer">
-            <Grid flow="column" align="center" gap="md">
-              {!isDocsButtonHidden && (
-                <LinkButton variant="secondary" href={SPAN_PROPS_DOCS_URL} external>
-                  {t('Read the Docs')}
-                </LinkButton>
-              )}
-              {handleReset ? (
-                <Button
-                  aria-label={t('Reset')}
-                  onClick={() => {
-                    handleReset();
-                    closeModal();
-                  }}
-                >
-                  {t('Reset')}
-                </Button>
-              ) : null}
-              <Button aria-label={t('Apply')} variant="primary" onClick={handleApply}>
-                {t('Apply')}
+            {!isDocsButtonHidden && (
+              <LinkButton variant="secondary" href={SPAN_PROPS_DOCS_URL} external>
+                {t('Read the Docs')}
+              </LinkButton>
+            )}
+            {handleReset ? (
+              <Button
+                aria-label={t('Reset')}
+                onClick={() => {
+                  handleReset();
+                  closeModal();
+                }}
+              >
+                {t('Reset')}
               </Button>
-            </Grid>
+            ) : null}
+            <Button aria-label={t('Apply')} variant="primary" onClick={handleApply}>
+              {t('Apply')}
+            </Button>
           </Footer>
         </Fragment>
       )}

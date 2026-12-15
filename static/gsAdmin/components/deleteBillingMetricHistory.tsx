@@ -4,10 +4,10 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -98,7 +98,9 @@ function DeleteBillingMetricHistoryModal({
   if (isLoadingBillingConfig || !billingConfig) {
     return (
       <Fragment>
-        <Header closeButton>Delete Billing Metric History</Header>
+        <Header closeButton>
+          <Heading as="h4">Delete Billing Metric History</Heading>
+        </Header>
         <Body>
           <LoadingIndicator />
         </Body>
@@ -115,7 +117,9 @@ function DeleteBillingMetricHistoryModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>Delete Billing Metric History</Header>
+      <Header closeButton>
+        <Heading as="h4">Delete Billing Metric History</Heading>
+      </Header>
       <Body>
         <Stack gap="lg">
           <Text as="p">Delete billing metric history for a specific data category.</Text>
@@ -137,10 +141,8 @@ function DeleteBillingMetricHistoryModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Delete</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Delete</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

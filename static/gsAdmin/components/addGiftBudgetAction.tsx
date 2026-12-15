@@ -14,6 +14,7 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 
+import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 import type {Subscription} from 'getsentry/types';
 import {getPlanCategoryName} from 'getsentry/utils/dataCategory';
 
@@ -28,7 +29,7 @@ type ModalProps = Props & ModalRenderProps;
 const schema = z.object({
   selectedBudgetId: z.string().min(1, 'Select a reserved budget'),
   giftAmount: z.number().positive().max(10000),
-  ticketUrl: z.union([z.literal(''), z.url()]),
+  ticketUrl: ticketUrlSchema,
   notes: z.string().min(1).max(500),
 });
 
@@ -88,7 +89,7 @@ function AddGiftBudgetModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h2">Add Gift Budget</Heading>
+        <Heading as="h4">Add Gift Budget</Heading>
       </Header>
       <Body>
         <form.AppField name="selectedBudgetId">
@@ -201,10 +202,8 @@ function AddGiftBudgetModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Confirm</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Confirm</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

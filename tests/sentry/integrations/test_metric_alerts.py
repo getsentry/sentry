@@ -105,6 +105,12 @@ class GetIncidentStatusTextTest(TestCase, BaseIncidentsTest):
             ),
             (
                 Dataset.EventsAnalyticsPlatform,
+                [SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT],
+                "count_unique(user)",
+                "count_unique(user) of classifier results was 14",
+            ),
+            (
+                Dataset.EventsAnalyticsPlatform,
                 [SnubaQueryEventType.EventType.TRACE_ITEM_SPAN],
                 "count(span.duration)",
                 "count(span.duration) of spans was 14",

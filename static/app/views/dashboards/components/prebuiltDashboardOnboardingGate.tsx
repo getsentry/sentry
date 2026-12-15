@@ -60,9 +60,20 @@ export function PrebuiltDashboardOnboardingGate({
     return children;
   }
 
+  const selectedProjects = getSelectedProjectList(
+    pageFilters.selection.projects,
+    projects
+  );
+
   // If the dashboard uses module-specific onboarding, check whether
   // module-specific data is available
   if (onboarding.type === 'module') {
+    if (
+      onboarding.requiredProjectFlags?.some(flag => selectedProjects.some(p => p[flag]))
+    ) {
+      return children;
+    }
+
     if (!hasAnySpanData) {
       return (
         <DashboardOnboarding title={prebuiltDashboard?.title}>
@@ -93,11 +104,6 @@ export function PrebuiltDashboardOnboardingGate({
       </AgentDashboardOnboardingGate>
     );
   }
-
-  const selectedProjects = getSelectedProjectList(
-    pageFilters.selection.projects,
-    projects
-  );
 
   const hasData = onboarding.requiredProjectFlags.some(flag =>
     selectedProjects.some(p => p[flag])

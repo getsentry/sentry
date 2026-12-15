@@ -6,7 +6,7 @@ import {t} from 'sentry/locale';
 
 type Props = {culture?: string; name?: string; publicKeyToken?: string; version?: string};
 
-function Assembly({name, version, culture, publicKeyToken}: Props) {
+export function Assembly({name, version, culture, publicKeyToken}: Props) {
   return (
     <AssemblyWrapper>
       <Flex align="center" marginRight="xl">
@@ -49,5 +49,3 @@ const Caption = styled('span')`
   margin-right: 5px;
   font-weight: ${p => p.theme.font.weight.sans.medium};
 `;
-
-export {Assembly};

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
@@ -111,7 +112,8 @@ def _savepoint_metric_tags(alias: str) -> dict[str, str]:
     else:
         taskname = task.taskname
     view = _current_view_name()
-    return {"taskname": taskname, "view": view, "alias": alias}
+    consumer_name = os.environ.get("SENTRY_CONSUMER_NAME", "none")
+    return {"taskname": taskname, "view": view, "consumer_name": consumer_name, "alias": alias}
 
 
 class CursorWrapper:

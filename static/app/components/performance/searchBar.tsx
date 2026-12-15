@@ -1,7 +1,7 @@
 import {useCallback, useRef, useState} from 'react';
-import styled from '@emotion/styled';
 import {useDebouncedCallback} from '@tanstack/react-pacer';
 
+import {Container} from '@sentry/scraps/layout';
 import {useOnClickOutside} from '@sentry/scraps/useOnClickOutside';
 
 import {SearchBar as BaseSearchBar} from 'sentry/components/searchBar';
@@ -265,6 +265,7 @@ export function SearchBar(props: SearchBarProps) {
     <Container
       className={className || ''}
       data-test-id="transaction-search-bar"
+      position="relative"
       ref={containerRef}
     >
       <BaseSearchBar
@@ -318,7 +319,3 @@ export const wrapQueryInWildcards = (query: string) => {
 
   return query;
 };
-
-const Container = styled('div')`
-  position: relative;
-`;

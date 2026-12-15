@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 from typing import Any, Literal
 
 from django.conf import settings
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
+from urllib3 import BaseHTTPResponse
 from urllib3.exceptions import HTTPError
 
 from sentry import features
@@ -20,7 +22,11 @@ from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client_utils import has_seer_agent_access_with_detail
 from sentry.seer.endpoints.utils import refuse_service_account_token
-from sentry.seer.signed_seer_api import SeerViewerContext, make_agent_conversations_request
+from sentry.seer.signed_seer_api import (
+    SeerViewerContext,
+    make_agent_conversations_request,
+    make_agent_details_request,
+)
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 
 logger = logging.getLogger(__name__)
@@ -94,11 +100,9 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
 
         query = request.GET.dict()
 
-        if not settings.SEER_AUTOFIX_URL:
-            return Response({"detail": "Seer is not configured."}, status=503)
-
-        try:
-            response = make_agent_conversations_request(
+        return self.forward(
+            agent,
+            lambda: make_agent_conversations_request(
                 method,
                 agent,
                 conversation_id,
@@ -106,11 +110,22 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
                 query=query,
                 body=body,
                 timeout=SEER_TIMEOUT,
-                viewer_context=SeerViewerContext(
-                    organization_id=organization.id, user_id=acting_user_id(request.user)
-                ),
+                viewer_context=self.viewer_context(request, organization),
                 idempotency_key=idempotency_key,
-            )
+            ),
+        )
+
+    def viewer_context(self, request: Request, organization: Organization) -> SeerViewerContext:
+        return SeerViewerContext(
+            organization_id=organization.id, user_id=acting_user_id(request.user)
+        )
+
+    def forward(self, agent: str, send: Callable[[], BaseHTTPResponse]) -> Response:
+        if not settings.SEER_AUTOFIX_URL:
+            return Response({"detail": "Seer is not configured."}, status=503)
+
+        try:
+            response = send()
         except HTTPError:
             logger.warning("seer.agent_conversations.request_failed", exc_info=True)
             return Response({"detail": "Seer is unavailable."}, status=502)
@@ -135,6 +150,24 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         except ValueError:
             data = {"detail": "Seer returned an error."}
         return Response(data, status=response.status)
+
+
+@cell_silo_endpoint
+class OrganizationSeerAgentDetailsEndpoint(OrganizationSeerAgentConversationEndpointBase):
+    publish_status = {
+        "GET": ApiPublishStatus.PRIVATE,
+    }
+
+    def get(self, request: Request, organization: Organization, agent: str) -> Response:
+        self.check_access(request, organization)
+        return self.forward(
+            agent,
+            lambda: make_agent_details_request(
+                agent,
+                timeout=SEER_TIMEOUT,
+                viewer_context=self.viewer_context(request, organization),
+            ),
+        )
 
 
 @cell_silo_endpoint

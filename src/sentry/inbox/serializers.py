@@ -145,6 +145,7 @@ class InboxItemSerializer(Serializer[InboxItemResponse | None]):
             "eventCount": attrs["event_count"],
             "unreadEventCount": attrs["unread_event_count"],
             "latestEvent": attrs["latest_event"],
+            "isArchived": obj.is_archived,
             "isUnread": obj.last_read_at is None or obj.last_read_at < obj.last_activity_at,
             "lastActivityAt": obj.last_activity_at,
             "lastReadAt": obj.last_read_at,

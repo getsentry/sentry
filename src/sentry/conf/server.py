@@ -1052,7 +1052,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.symbolication",
     "sentry.tasks.unmerge",
     "sentry.tasks.user_report",
-    "sentry.tasks.web_vitals_issue_detection",
     "sentry.tasks.weekly_escalating_forecast",
     "sentry.tempest.tasks",
     "sentry.uptime.autodetect.tasks",
@@ -1325,10 +1324,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "preprod-detect-expired-artifacts": {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
-    },
-    "web-vitals-issue-detection": {
-        "task": "issues:sentry.tasks.web_vitals_issue_detection.run_web_vitals_issue_detection",
-        "schedule": crontab("0", "0", "*", "1,15", "*"),
     },
     "heal-stale-derived-data": {
         "task": "issues:sentry.issues.derived.tasks.heal_stale_derived_data",
@@ -2196,8 +2191,13 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "membership:admin",
         ]
     ),
-    # No granular replacements yet.
-    "project:read": frozenset(["project:read"]),
+    "project:read": frozenset(
+        [
+            # Removed once project:read has a full 1:1 translation to granular scopes.
+            "project:read",
+            "attachment:read",
+        ]
+    ),
 }
 
 # API attribution tags whether a caller still holds one (see sentry.api.caller_scopes).
@@ -2209,14 +2209,15 @@ DEPRECATED_SCOPES = frozenset(DEPRECATED_SCOPE_TRANSLATIONS)
 SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
     # Add a scope here only if it reliably means read-only: every endpoint method that accepts
     # it reads and changes nothing. A `:read` name alone isn't enough, since many read scopes
-    # also allow writes (membership:read can remove a member). The only exceptions are the
-    # /visit/ endpoints and replay viewed-by, which record a visit or view, and dashboard
-    # generation, a POST that saves nothing. tests/sentry/auth/test_scope_bundles.py checks
-    # every endpoint.
+    # also allow writes (membership:read can remove a member). The only exceptions are non-safe
+    # methods an endpoint adds to `read_only_methods`. tests/sentry/auth/test_scope_bundles.py
+    # checks every endpoint.
     "bundle:read_only": frozenset(
         [
             "alerts:read",
+            "attachment:read",
             "dashboard:read",
+            "event:read",
             "inbox:read",
             "replay:read",
             "saved_query:read",
@@ -2332,9 +2333,9 @@ SENTRY_SCOPE_SETS = (
     (
         (
             "bundle:read_only",
-            "Read access to alerts, dashboards, saved queries, session replays, Seer automations, "
-            "teams, and your own inbox, stars, recent searches, and dismissed prompts. Sentry may "
-            "add more read-only access to this bundle.",
+            "Read access to alerts, dashboards, events and issues, saved queries, session replays, "
+            "Seer automations, teams, and your own inbox, stars, recent searches, and dismissed "
+            "prompts. Sentry may add more read-only access to this bundle.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
@@ -3466,9 +3467,6 @@ KAFKA_TOPIC_TO_CLUSTER: dict[str, str] = {
     "profiles-call-tree": "default",
     "snuba-profile-chunks": "default",
     "processed-profiles": "default",
-    "ingest-performance-metrics": "default",
-    "ingest-generic-metrics-dlq": "default",
-    "snuba-generic-metrics": "default",
     "ingest-replay-events": "default",
     "ingest-replay-recordings": "default",
     "ingest-occurrences": "default",
@@ -3687,6 +3685,11 @@ SEER_AUTOFIX_FORCE_USE_REPOS: list[dict[str, object]] = []
 
 # For encrypting the access token for the GHE integration
 SEER_GHE_ENCRYPT_KEY: str | None = os.getenv("SEER_GHE_ENCRYPT_KEY")
+
+# AWS for Seer: the IAM role this cell's workload assumes, which customer roles trust.
+# Each cell has its own role, so the deployment sets this per cell. Empty means AWS for
+# Seer is not configured in this cell.
+AWS_SEER_PRINCIPAL_ARN: str = os.getenv("AWS_SEER_PRINCIPAL_ARN", "")
 
 # This is the URL to the profiling service
 SENTRY_VROOM = os.getenv("VROOM", "http://127.0.0.1:8085")
@@ -4071,29 +4074,3 @@ if (val := os.environ.get("SYNAPSE_HMAC_SECRET")) is not None:
 
 if SILO_DEVSERVER or IS_DEV:
     SYNAPSE_HMAC_SECRET = ["synapse-dev-secret"]
-
-if IS_DEV and os.environ.get("SENTRY_CELL_ROUTING"):
-    # Pair with `devservices --mode cell-routing`. Cell-scoped API XHRs cross
-    # to Synapse on :13000; UI HTML and control API stay on the devserver.
-    SENTRY_REGION_API_URL_TEMPLATE = "http://dev.getsentry.net:13000"
-    SENTRY_ORGANIZATION_BASE_HOSTNAME = "{slug}.dev.getsentry.net:8000"
-    SENTRY_ORGANIZATION_URL_TEMPLATE = "http://{hostname}"
-    SENTRY_FEATURES["system:multi-region"] = True
-    SENTRY_LOCAL_CELL = SENTRY_LOCAL_CELL or "--monolith--"
-
-    # Synapse's ingest-router fronts the cell relays and signs its upstream
-    # requests to Sentry with its own credentials (started with --credentials-path
-    # relay-credentials.json). Register it as a static, internal relay: static auth
-    # is an alternative to the register/challenge handshake, so synapse is trusted
-    # by relay_id directly from config without ever registering. Values come from
-    # synapse's relay-credentials.json. Dev-only, gated behind cell-routing.
-    SENTRY_RELAY_STATIC_AUTH = {
-        "7835bea9-7df4-42d7-ab67-d344d026f9f6": {
-            "public_key": "Pr9zR1197orWo8Ekw85tTje4zjAGpMdIg9DgrVhFQ70",
-            "internal": True,
-        },
-    }
-    # The browser sits on the org subdomain ({slug}.dev.getsentry.net:8000) while
-    # cell-scoped API XHRs cross to Synapse on :13000, so Django's CSRF origin check
-    # needs the page origin trusted explicitly.
-    CSRF_TRUSTED_ORIGINS = ["http://*.dev.getsentry.net:8000", "http://dev.getsentry.net:8000"]

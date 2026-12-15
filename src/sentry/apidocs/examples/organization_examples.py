@@ -269,6 +269,7 @@ class OrganizationExamples:
                 ],
                 "experiments": {},
                 "isDefault": False,
+                "isTest": False,
                 "defaultRole": "member",
                 "orgRoleList": ORG_ROLE_LIST,
                 "teamRoleList": TEAM_ROLE_LIST,
