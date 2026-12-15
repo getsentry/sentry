@@ -140,7 +140,11 @@ export class ParentAutogroupNode extends BaseNode<TraceTree.ChildrenAutogroup> {
         c.parent = this;
       }
 
-      tree.list.splice(index + 1, 0, ...this.tail.visibleChildren);
+      tree.list.splice(
+        index + 1,
+        0,
+        ...this.tail.children.flatMap(child => [child, ...child.visibleChildren])
+      );
     }
 
     this.invalidate();

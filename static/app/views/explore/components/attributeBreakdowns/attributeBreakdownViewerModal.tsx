@@ -4,6 +4,7 @@ import styled from '@emotion/styled';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {closeModal, type ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
@@ -302,7 +303,7 @@ export default function AttributeBreakdownViewerModal(props: Props) {
     <Fragment>
       <Header closeButton>
         <Flex align="center" gap="xl">
-          <h3>{computedData.attributeName}</h3>
+          <Heading as="h4">{computedData.attributeName}</Heading>
           {computedData.mode === 'single' ? (
             <PopulationIndicatorComponent
               color={primaryColor}

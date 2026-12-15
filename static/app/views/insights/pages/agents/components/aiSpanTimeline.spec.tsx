@@ -220,6 +220,58 @@ describe('AiSpanTimeline', () => {
       expect(row('child-call')).toBeInTheDocument();
     });
 
+    it('scrolls to the selected span once when it loads later and scrollToSelected is set', () => {
+      const scrollIntoView = jest.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+
+      const {rerender} = render(
+        <AiSpanTimeline
+          nodes={[lead, tool]}
+          selectedNodeKey="child-call"
+          onSelectNode={jest.fn()}
+          maxDefaultDepth={1}
+          scrollToSelected
+        />
+      );
+      rerender(
+        <AiSpanTimeline
+          nodes={nodes}
+          selectedNodeKey="child-call"
+          onSelectNode={jest.fn()}
+          maxDefaultDepth={1}
+          scrollToSelected
+        />
+      );
+      rerender(
+        <AiSpanTimeline
+          nodes={[...nodes]}
+          selectedNodeKey="child-call"
+          onSelectNode={jest.fn()}
+          maxDefaultDepth={1}
+          scrollToSelected
+        />
+      );
+
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView).toHaveBeenCalledWith({block: 'nearest'});
+      expect(scrollIntoView.mock.contexts[0]).toContainElement(row('child-call'));
+    });
+
+    it('does not scroll to the selected span when scrollToSelected is not set', () => {
+      const scrollIntoView = jest.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+
+      render(
+        <AiSpanTimeline
+          nodes={nodes}
+          selectedNodeKey="child-call"
+          onSelectNode={jest.fn()}
+        />
+      );
+
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
     it('keeps children that load later hidden under a collapsed span', async () => {
       const {rerender} = render(
         <AiSpanTimeline

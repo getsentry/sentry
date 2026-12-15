@@ -542,8 +542,8 @@ CSP_SCRIPT_SRC = [
     "'strict-dynamic'",  # Trust scripts loaded by nonce'd scripts
 ]
 CSP_FONT_SRC = [
-    "'self'",
     "data:",
+    "*",  # required for replays
 ]
 CSP_CONNECT_SRC = [
     "'self'",
@@ -1052,7 +1052,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.symbolication",
     "sentry.tasks.unmerge",
     "sentry.tasks.user_report",
-    "sentry.tasks.web_vitals_issue_detection",
     "sentry.tasks.weekly_escalating_forecast",
     "sentry.tempest.tasks",
     "sentry.uptime.autodetect.tasks",
@@ -1325,10 +1324,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "preprod-detect-expired-artifacts": {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
-    },
-    "web-vitals-issue-detection": {
-        "task": "issues:sentry.tasks.web_vitals_issue_detection.run_web_vitals_issue_detection",
-        "schedule": crontab("0", "0", "*", "1,15", "*"),
     },
     "heal-stale-derived-data": {
         "task": "issues:sentry.issues.derived.tasks.heal_stale_derived_data",
@@ -2893,6 +2888,10 @@ STATUS_PAGE_API_HOST = "statuspage.io"
 SENTRY_SELF_HOSTED = SENTRY_MODE == SentryMode.SELF_HOSTED
 
 SENTRY_SELF_HOSTED_ERRORS_ONLY = False
+
+# Return 410 from deprecated endpoints and drop deprecated fields during their brownout windows.
+SENTRY_API_DEPRECATION_BROWNOUTS = True
+
 # only referenced in getsentry to provide the stable beacon version
 # updated with scripts/bump-version.sh
 SELF_HOSTED_STABLE_VERSION = "26.11.0"
@@ -3712,6 +3711,11 @@ SEER_AUTOFIX_FORCE_USE_REPOS: list[dict[str, object]] = []
 # For encrypting the access token for the GHE integration
 SEER_GHE_ENCRYPT_KEY: str | None = os.getenv("SEER_GHE_ENCRYPT_KEY")
 
+# AWS for Seer: the IAM role this cell's workload assumes, which customer roles trust.
+# Each cell has its own role, so the deployment sets this per cell. Empty means AWS for
+# Seer is not configured in this cell.
+AWS_SEER_PRINCIPAL_ARN: str = os.getenv("AWS_SEER_PRINCIPAL_ARN", "")
+
 # This is the URL to the profiling service
 SENTRY_VROOM = os.getenv("VROOM", "http://127.0.0.1:8085")
 
@@ -4095,29 +4099,3 @@ if (val := os.environ.get("SYNAPSE_HMAC_SECRET")) is not None:
 
 if SILO_DEVSERVER or IS_DEV:
     SYNAPSE_HMAC_SECRET = ["synapse-dev-secret"]
-
-if IS_DEV and os.environ.get("SENTRY_CELL_ROUTING"):
-    # Pair with `devservices --mode cell-routing`. Cell-scoped API XHRs cross
-    # to Synapse on :13000; UI HTML and control API stay on the devserver.
-    SENTRY_REGION_API_URL_TEMPLATE = "http://dev.getsentry.net:13000"
-    SENTRY_ORGANIZATION_BASE_HOSTNAME = "{slug}.dev.getsentry.net:8000"
-    SENTRY_ORGANIZATION_URL_TEMPLATE = "http://{hostname}"
-    SENTRY_FEATURES["system:multi-region"] = True
-    SENTRY_LOCAL_CELL = SENTRY_LOCAL_CELL or "--monolith--"
-
-    # Synapse's ingest-router fronts the cell relays and signs its upstream
-    # requests to Sentry with its own credentials (started with --credentials-path
-    # relay-credentials.json). Register it as a static, internal relay: static auth
-    # is an alternative to the register/challenge handshake, so synapse is trusted
-    # by relay_id directly from config without ever registering. Values come from
-    # synapse's relay-credentials.json. Dev-only, gated behind cell-routing.
-    SENTRY_RELAY_STATIC_AUTH = {
-        "7835bea9-7df4-42d7-ab67-d344d026f9f6": {
-            "public_key": "Pr9zR1197orWo8Ekw85tTje4zjAGpMdIg9DgrVhFQ70",
-            "internal": True,
-        },
-    }
-    # The browser sits on the org subdomain ({slug}.dev.getsentry.net:8000) while
-    # cell-scoped API XHRs cross to Synapse on :13000, so Django's CSRF origin check
-    # needs the page origin trusted explicitly.
-    CSRF_TRUSTED_ORIGINS = ["http://*.dev.getsentry.net:8000", "http://dev.getsentry.net:8000"]

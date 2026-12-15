@@ -84,7 +84,7 @@ type ViewHierarchyProps = {
   platform?: string;
 };
 
-function ViewHierarchy({
+export function ViewHierarchy({
   viewHierarchy,
   emptyMessage,
   showWireframe,
@@ -244,8 +244,6 @@ function ViewHierarchy({
     </Container>
   );
 }
-
-export {ViewHierarchy};
 
 const Left = styled('div')<{hasRight?: boolean}>`
   width: ${p => (p.hasRight ? '40%' : '100%')};

@@ -25,6 +25,7 @@ def resolve_prebuilt_definition(key: str, dataset: str) -> ResolvedDefinition:
         dataset=prebuilt.dataset,
         output_type=prebuilt.output_type,
         binary_threshold=prebuilt.binary_threshold,
+        processor=prebuilt.processor,
     )
 
 

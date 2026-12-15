@@ -15,6 +15,7 @@ from sentry.seer.signed_seer_api import (
     SeerViewerContext,
     _resolve_viewer_context,
     make_agent_conversations_request,
+    make_agent_details_request,
     make_delete_grouping_records_by_project_request,
     make_signed_seer_api_request,
 )
@@ -349,6 +350,16 @@ def test_agent_conversations_request_list_path(mock_seer_request: MagicMock) -> 
         "/v1/agents/:agent/conversations/"
     )
     assert mock_seer_request.call_args.kwargs["extra_headers"] is None
+
+
+@patch("sentry.seer.signed_seer_api.make_signed_seer_api_request")
+def test_agent_details_request_path(mock_seer_request: MagicMock) -> None:
+    make_agent_details_request("mini_assisted_query")
+
+    assert mock_seer_request.call_args.args[1] == "/v1/agents/mini_assisted_query/"
+    assert mock_seer_request.call_args.kwargs["body"] == b""
+    assert mock_seer_request.call_args.kwargs["method"] == "GET"
+    assert mock_seer_request.call_args.kwargs["metrics_endpoint"] == "/v1/agents/:agent/"
 
 
 class TestResolveViewerContext:

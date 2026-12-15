@@ -145,8 +145,8 @@ describe('InputSection', () => {
     expect(screen.queryByText('Toolbar item')).not.toBeInTheDocument();
   });
 
-  describe('with ask-seer-create-pr', () => {
-    const organization = OrganizationFixture({features: ['ask-seer-create-pr']});
+  describe('with scm-git-endpoint', () => {
+    const organization = OrganizationFixture({features: ['scm-git-endpoint']});
 
     it('shows the pull requests on a read-only conversation', () => {
       render(<InputSection {...makeProps({enabled: false})} />, {organization});
@@ -156,7 +156,7 @@ describe('InputSection', () => {
     });
   });
 
-  it('shows the pull requests on an Autofix single run without ask-seer-create-pr', () => {
+  it('shows the pull requests on an Autofix single run without scm-git-endpoint', () => {
     render(<InputSection {...makeProps({isSingleRun: true})} />, {
       organization: OrganizationFixture({features: []}),
     });
@@ -164,7 +164,7 @@ describe('InputSection', () => {
     expect(screen.getByRole('button', {name: 'acme/web#482'})).toBeInTheDocument();
   });
 
-  it('hides the pull requests on other runs without ask-seer-create-pr', () => {
+  it('hides the pull requests on other runs without scm-git-endpoint', () => {
     render(<InputSection {...makeProps()} />, {
       organization: OrganizationFixture({features: []}),
     });

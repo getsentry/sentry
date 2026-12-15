@@ -146,7 +146,9 @@ def parse_role_arn(value: Any) -> str:
 
 
 def get_sentry_principal_arn() -> str:
-    principal_arn = options.get("aws-seer.principal-arn")
+    # The `aws-seer.principal-arn` option is the fallback until every cell sets the
+    # setting; then the option is removed.
+    principal_arn = settings.AWS_SEER_PRINCIPAL_ARN or options.get("aws-seer.principal-arn")
     if not principal_arn:
         raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE)
     return _parse_iam_role_arn(principal_arn)

@@ -137,6 +137,8 @@ Scope bundles, such as `bundle:read_only`, are the exception: `bundle:<name>` na
 
 Logging (`LOG005`, `LOG011`), spans, metric tag cardinality, and `options.get()` → use the **`backend-conventions`** skill.
 
+When you delete the last read of an option or flag, remove its registration too. See the [options guide](../docs/options.md) for the order.
+
 ## Architecture Rules
 
 ### Silo Mode

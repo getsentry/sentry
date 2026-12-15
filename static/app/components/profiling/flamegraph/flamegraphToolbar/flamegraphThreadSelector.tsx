@@ -24,7 +24,7 @@ export interface FlamegraphThreadSelectorProps {
   threadId: FlamegraphState['profiles']['threadId'];
 }
 
-function FlamegraphThreadSelector({
+export function FlamegraphThreadSelector({
   profileType,
   threadId,
   onThreadIdChange,
@@ -176,4 +176,3 @@ const StyledCompactSelect = styled(CompactSelect)`
     width: 100%;
   }
 `;
-export {FlamegraphThreadSelector};
