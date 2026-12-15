@@ -6,7 +6,7 @@ import orjson
 import pytest
 from django.test import override_settings
 from urllib3.connectionpool import ConnectionPool
-from urllib3.exceptions import MaxRetryError, ReadTimeoutError
+from urllib3.exceptions import MaxRetryError, ProtocolError, ReadTimeoutError
 
 from sentry.hybridcloud.models.outbox import CellOutbox
 from sentry.hybridcloud.outbox.category import OutboxCategory
@@ -635,10 +635,11 @@ class GetAgentStateFromPrIdTest(TestCase):
             with pytest.raises(SeerUnavailableError):
                 get_agent_state_from_pr_id(1, "integrations:github", 2)
 
-    def test_raises_unavailable_on_timeout(self) -> None:
+    def test_raises_unavailable_when_request_does_not_complete(self) -> None:
         for error in (
             ReadTimeoutError(ConnectionPool("seer"), "/", "Read timed out."),
             MaxRetryError(ConnectionPool("seer"), "/"),
+            ProtocolError("Connection aborted."),
         ):
             with mock.patch(self._REQUEST, side_effect=error):
                 with pytest.raises(SeerUnavailableError) as excinfo:

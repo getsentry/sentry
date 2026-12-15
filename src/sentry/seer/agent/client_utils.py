@@ -20,7 +20,7 @@ from django.http import HttpRequest
 from django.utils.timezone import now
 from rest_framework.request import Request
 from urllib3 import BaseHTTPResponse, HTTPConnectionPool, Timeout
-from urllib3.exceptions import MaxRetryError
+from urllib3.exceptions import MaxRetryError, ProtocolError
 from urllib3.exceptions import TimeoutError as Urllib3TimeoutError
 
 from sentry import features
@@ -372,9 +372,9 @@ def get_agent_state_from_pr_id(
     body = AgentPrStateRequest(organization_id=organization_id, provider=provider, pr_id=str(pr_id))
     try:
         response = make_agent_state_pr_request(body)
-    except (Urllib3TimeoutError, MaxRetryError) as e:
-        metrics.incr("seer.agent.state_from_pr", tags={"outcome": "timeout"})
-        raise SeerUnavailableError("Seer request timed out", 504) from e
+    except (Urllib3TimeoutError, MaxRetryError, ProtocolError) as e:
+        metrics.incr("seer.agent.state_from_pr", tags={"outcome": "unreachable"})
+        raise SeerUnavailableError("Seer request did not complete", 504) from e
 
     if response.status >= 500:
         metrics.incr("seer.agent.state_from_pr", tags={"outcome": "unavailable"})
