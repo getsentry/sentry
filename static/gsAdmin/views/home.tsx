@@ -1,5 +1,7 @@
 import {useState} from 'react';
+import {useNavigate} from 'react-router';
 import {skipToken} from '@tanstack/react-query';
+import {createSerializer, parseAsString} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {UserAvatar} from '@sentry/scraps/avatar';
@@ -17,10 +19,14 @@ import type {Project} from 'sentry/types/project';
 import type {User} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getCells} from 'sentry/utils/cells';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {AdminSearchCombobox} from 'admin/components/adminSearchCombobox';
 import {Overview} from 'admin/views/overview';
+
+const serializeSearch = createSerializer({
+  query: parseAsString,
+  regionUrl: parseAsString,
+});
 
 type OrganizationSearchResult = Pick<OrganizationSummary, 'id' | 'name' | 'slug'>;
 
@@ -109,13 +115,13 @@ export function HomePage() {
     navigate(`/_admin/customers/${organization.slug}/`);
   };
   const orgSubmit = (query: string) => {
-    navigate({pathname: '/_admin/customers/', query: {query, regionUrl: localityUrl}});
+    navigate(serializeSearch('/_admin/customers/', {query, regionUrl: localityUrl}));
   };
   const userSelect = (user: User) => {
     navigate(`/_admin/users/${user.id}/`);
   };
   const userSubmit = (query: string) => {
-    navigate({pathname: '/_admin/users/', query: {query}});
+    navigate(serializeSearch('/_admin/users/', {query}));
   };
   const projSelect = (project: ProjectSearchResult) => {
     navigate(`/_admin/customers/${project.organization.slug}/projects/${project.slug}/`);

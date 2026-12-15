@@ -98,3 +98,20 @@ describe('HomePage invoice lookup', () => {
     );
   });
 });
+
+it('opens the organization list with the search text and region intact', async () => {
+  ConfigStore.set('cells', [{name: 'us', locality_url: US_URL}]);
+  MockApiClient.addMockResponse({url: '/_admin/cells/us/customers/', body: []});
+  const {router} = render(<HomePage />, {
+    initialRouterConfig: {location: {pathname: '/_admin/'}, route: '/_admin/'},
+  });
+
+  await userEvent.type(
+    screen.getByRole('combobox', {name: 'Organizations'}),
+    'one & two'
+  );
+  await userEvent.click(await screen.findByText('Search organizations for "one & two"'));
+
+  expect(router.location.pathname).toBe('/_admin/customers/');
+  expect(router.location.query).toEqual({query: 'one & two', regionUrl: US_URL});
+});

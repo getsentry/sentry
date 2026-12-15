@@ -1,4 +1,5 @@
 import {Fragment, useRef, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 
 import {Button} from '@sentry/scraps/button';
@@ -11,7 +12,6 @@ import {Client} from 'sentry/api';
 import {getCells} from 'sentry/utils/cells';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {PageHeader} from 'admin/components/pageHeader';
 

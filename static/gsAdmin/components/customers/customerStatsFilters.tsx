@@ -8,7 +8,6 @@ import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import type {DateTimeObject} from 'sentry/components/charts/utils';
-import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {
   TimeRangeSelector,
   TimeRangeSelectTrigger,
@@ -17,9 +16,8 @@ import {
 import {DATA_CATEGORY_INFO, DEFAULT_RELATIVE_PERIODS} from 'sentry/constants';
 import {DataCategoryExact} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
+import {useCustomerStatsDates} from 'admin/components/customers/customerStatsQuery';
 import {billingCalendarDateToTimestamp} from 'getsentry/utils/billingCalendarDate';
 
 const ON_DEMAND_PERIOD_KEY = 'onDemand';
@@ -38,16 +36,11 @@ export function CustomerStatsFilters({
   onDemandPeriodStart,
   onDemandPeriodEnd,
 }: Props) {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [dates, setDates] = useCustomerStatsDates();
   const onDemand = !!onDemandPeriodStart && !!onDemandPeriodEnd;
 
   const pageDateTime = useMemo((): DateTimeObject => {
-    const {start, end, statsPeriod} = normalizeDateTimeParams(location.query, {
-      allowEmptyPeriod: true,
-      allowAbsoluteDatetime: true,
-      allowAbsolutePageDatetime: true,
-    });
+    const {start, end, statsPeriod} = dates;
 
     if (statsPeriod) {
       return {period: statsPeriod};
@@ -58,7 +51,7 @@ export function CustomerStatsFilters({
     }
 
     return {};
-  }, [location.query]);
+  }, [dates]);
 
   const handleDateChange = useCallback(
     (datetime: ChangeData) => {
@@ -67,31 +60,23 @@ export function CustomerStatsFilters({
       if (start && end) {
         const parser = utc ? moment.utc : moment;
 
-        navigate({
-          ...location,
-          query: {
-            ...location.query,
-            statsPeriod: undefined,
-            start: parser(start).format(),
-            end: parser(end).format(),
-            utc: utc ?? undefined,
-          },
+        setDates({
+          statsPeriod: null,
+          start: [parser(start).format()],
+          end: [parser(end).format()],
+          utc: utc?.toString() ?? null,
         });
         return;
       }
 
-      navigate({
-        ...location,
-        query: {
-          ...location.query,
-          statsPeriod: relative === ON_DEMAND_PERIOD_KEY ? undefined : relative,
-          start: undefined,
-          end: undefined,
-          utc: undefined,
-        },
+      setDates({
+        statsPeriod: relative && relative !== ON_DEMAND_PERIOD_KEY ? [relative] : null,
+        start: null,
+        end: null,
+        utc: null,
       });
     },
-    [location, navigate]
+    [setDates]
   );
 
   const {start, end, period, utc} = pageDateTime;
