@@ -429,6 +429,21 @@ class EntitySubscriptionTestCase(TestCase):
             == ProtoExtrapolationMode.EXTRAPOLATION_MODE_SAMPLE_WEIGHTED
         )
 
+    def test_get_entity_subscription_for_enrichment_attributes(self) -> None:
+        entity_subscription = get_entity_subscription(
+            query_type=SnubaQuery.Type.PERFORMANCE,
+            dataset=Dataset.EventsAnalyticsPlatform,
+            aggregate="count_unique(gen_ai.conversation.id)",
+            time_window=3600,
+            extra_fields={
+                "org_id": self.organization.id,
+                "event_types": [SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT],
+            },
+        )
+        assert isinstance(entity_subscription, PerformanceSpansEAPRpcEntitySubscription)
+        request = entity_subscription.build_rpc_request("", [self.project.id], None)
+        assert request.meta.trace_item_type == TraceItemType.TRACE_ITEM_TYPE_ENRICHMENT_ATTRIBUTES
+
     def test_get_entity_subscription_for_eap_with_extrapolation_mode(self) -> None:
         aggregate = "count(span.duration)"
         query = "span.op:http.client"

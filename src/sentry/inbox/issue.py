@@ -230,7 +230,7 @@ ISSUE_TEAM_ASSIGNED = IssueAssignedEventType(
     event_type="issue.team_assigned",
     item_type=ISSUE,
     data_class=IssueAssignedData,
-    notification_setting=NotificationSettingEnum.INBOX_ASSIGNMENTS,
+    notification_setting=NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS,
     notifier=IssueActivityNotifier[IssueAssignedData](get_activity_id=_get_activity_id),
 )
 ISSUE_USER_MENTIONED = IssueMentionedEventType(

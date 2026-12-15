@@ -1052,7 +1052,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.symbolication",
     "sentry.tasks.unmerge",
     "sentry.tasks.user_report",
-    "sentry.tasks.web_vitals_issue_detection",
     "sentry.tasks.weekly_escalating_forecast",
     "sentry.tempest.tasks",
     "sentry.uptime.autodetect.tasks",
@@ -1325,10 +1324,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "preprod-detect-expired-artifacts": {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
-    },
-    "web-vitals-issue-detection": {
-        "task": "issues:sentry.tasks.web_vitals_issue_detection.run_web_vitals_issue_detection",
-        "schedule": crontab("0", "0", "*", "1,15", "*"),
     },
     "heal-stale-derived-data": {
         "task": "issues:sentry.issues.derived.tasks.heal_stale_derived_data",
@@ -4074,29 +4069,3 @@ if (val := os.environ.get("SYNAPSE_HMAC_SECRET")) is not None:
 
 if SILO_DEVSERVER or IS_DEV:
     SYNAPSE_HMAC_SECRET = ["synapse-dev-secret"]
-
-if IS_DEV and os.environ.get("SENTRY_CELL_ROUTING"):
-    # Pair with `devservices --mode cell-routing`. Cell-scoped API XHRs cross
-    # to Synapse on :13000; UI HTML and control API stay on the devserver.
-    SENTRY_REGION_API_URL_TEMPLATE = "http://dev.getsentry.net:13000"
-    SENTRY_ORGANIZATION_BASE_HOSTNAME = "{slug}.dev.getsentry.net:8000"
-    SENTRY_ORGANIZATION_URL_TEMPLATE = "http://{hostname}"
-    SENTRY_FEATURES["system:multi-region"] = True
-    SENTRY_LOCAL_CELL = SENTRY_LOCAL_CELL or "--monolith--"
-
-    # Synapse's ingest-router fronts the cell relays and signs its upstream
-    # requests to Sentry with its own credentials (started with --credentials-path
-    # relay-credentials.json). Register it as a static, internal relay: static auth
-    # is an alternative to the register/challenge handshake, so synapse is trusted
-    # by relay_id directly from config without ever registering. Values come from
-    # synapse's relay-credentials.json. Dev-only, gated behind cell-routing.
-    SENTRY_RELAY_STATIC_AUTH = {
-        "7835bea9-7df4-42d7-ab67-d344d026f9f6": {
-            "public_key": "Pr9zR1197orWo8Ekw85tTje4zjAGpMdIg9DgrVhFQ70",
-            "internal": True,
-        },
-    }
-    # The browser sits on the org subdomain ({slug}.dev.getsentry.net:8000) while
-    # cell-scoped API XHRs cross to Synapse on :13000, so Django's CSRF origin check
-    # needs the page origin trusted explicitly.
-    CSRF_TRUSTED_ORIGINS = ["http://*.dev.getsentry.net:8000", "http://dev.getsentry.net:8000"]

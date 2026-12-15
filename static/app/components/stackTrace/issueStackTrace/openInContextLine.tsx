@@ -17,7 +17,7 @@ type Props = {
   lineNo: number | null;
 };
 
-function OpenInContextLine({lineNo, filename, components}: Props) {
+export function OpenInContextLine({lineNo, filename, components}: Props) {
   const getUrl = (url: SentryAppSchemaStacktraceLink['url']) => {
     return addQueryParamsToExistingUrl(url, {lineNo, filename});
   };
@@ -37,8 +37,6 @@ function OpenInContextLine({lineNo, filename, components}: Props) {
     </OpenInContainer>
   );
 }
-
-export {OpenInContextLine};
 
 const fadeIn = keyframes`
   from { opacity: 0; }

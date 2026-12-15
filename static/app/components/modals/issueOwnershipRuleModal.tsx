@@ -38,9 +38,7 @@ export function IssueOwnershipRuleModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4" size="xl">
-          {t('Edit Ownership Rules')}
-        </Heading>
+        <Heading as="h4">{t('Edit Ownership Rules')}</Heading>
       </Header>
       <Body>
         <ProjectOwnershipModal
