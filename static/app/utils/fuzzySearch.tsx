@@ -27,8 +27,7 @@ async function createFuzzySearch<T = string>(
 }
 
 // re-export fuse type to make it easier to use
-export type {Fuse};
-
+export type {default as Fuse} from 'fuse.js/basic';
 export function useFuzzySearch<T = string>(
   objects: T[],
   options: IFuseOptions<T>

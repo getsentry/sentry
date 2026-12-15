@@ -5,18 +5,28 @@ import os
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
+from typing import ClassVar
 
-from tools.api_guidelines.rules import BASELINED_RULES, RULES
+from tools.api_guidelines.api_enforcement_tool import ApiEnforcementTool
+from tools.api_guidelines.findings import (
+    ApiEnforcementFindingRow,
+    ApiEnforcementToolName,
+    write_rows,
+)
+from tools.api_guidelines.rules import BASELINED_RULES, RULES, ApiRule
 from tools.api_guidelines.scan import collect_findings
 from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import INPUT_CHECKED_STATUSES, ApiInputViolation, PublishStatus
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-# the comment step in .github/workflows/pre-commit.yml reads it from NEW_API_FINDINGS_PATH
-FINDINGS_PATH = Path(".artifacts/new-api-findings.json")
+# .github/workflows/api-findings-comment.yml looks the rows up by this name
+FINDINGS_PATH = Path(".artifacts/api-findings-flake8.json")
 
 Finding = tuple[str, ApiInputViolation]
+
+
 # a signature plus its endpoint's publish status, so find_new can tell which way a status flipped
 Key = tuple[BaselineSignature, PublishStatus]
 
@@ -196,52 +206,92 @@ def _escape_property(value: str) -> str:
     return _escape_data(value).replace(":", "%3A").replace(",", "%2C")
 
 
-def format_finding(path: str, violation: ApiInputViolation) -> str:
+def format_finding(row: ApiEnforcementFindingRow) -> str:
     """One new finding as a github warning annotation that shows on that line of the PR
-    `path` the finding's repo path
-    `violation` the finding
+    `row` the finding
     Returns a line like "::warning file=src/sentry/x.py,line=12,title=New API finding S026::S026 xyz"
     """
-    rule = violation.rule
+    rule = row["rule"]
     message = (
         f"{rule} {RULES[rule].summary}. If it's intentional, mark it with "
         f"`# api-exception: {rule} <status> - <reason>` (this doesn't silence the warning yet)"
     )
-    properties = f"file={_escape_property(path)},line={violation.line},title=New API finding {rule}"
+    properties = (
+        f"file={_escape_property(row['path'])},line={row['line']},title=New API finding {rule}"
+    )
     return f"::warning {properties}::{_escape_data(message)}"
 
 
-def write_findings(file: Path, new: list[Finding]) -> None:
-    """Writes the new findings as JSON for the step that comments them on the PR
-    `file` where to write them
-    `new` the new findings
+def _row(path: str, violation: ApiInputViolation) -> ApiEnforcementFindingRow:
+    """One new flake8 finding as a row for the comment step
+    `path` the finding's repo path
+    `violation` the finding
     """
-    rows: list[dict[str, object]] = []
-    for path, violation in new:
-        rule = RULES[violation.rule]
-        signature = BaselineSignature(
-            rule=violation.rule, path=path, scope=violation.scope, key=violation.key
-        )
-        rows.append(
-            {
-                # the comment step compares these as opaque strings, so it never rebuilds one.
-                # compact and unescaped, to match JSON.stringify in case a TS test builds one
-                "signature": json.dumps(
-                    [signature.rule, signature.path, signature.scope, signature.key],
-                    separators=(",", ":"),
-                    ensure_ascii=False,
-                ),
-                "path": path,
-                "line": violation.line,
-                "rule": violation.rule,
-                "title": rule.title,
-                "fix": rule.fix,
-                "docs_url": rule.docs_url,
-                "publish_status": violation.publish_status,
-            }
-        )
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(json.dumps(rows))
+    rule = RULES[violation.rule]
+    signature = BaselineSignature(
+        rule=violation.rule, path=path, scope=violation.scope, key=violation.key
+    )
+    return {
+        "signature": signature.encoded(),
+        "path": path,
+        "line": violation.line,
+        # from the signature, so the text the comment shows matches what it compares
+        "scope": signature.scope,
+        "key": signature.key,
+        "rule": violation.rule,
+        "title": rule.title,
+        "fix": rule.fix,
+        "docs_url": rule.docs_url,
+        "publish_status": violation.publish_status,
+    }
+
+
+@dataclass(frozen=True)
+class Flake8ApiEnforcementTool(ApiEnforcementTool):
+    """The baselined flake8 findings a PR adds to the files it changes
+    `root` the checkout to scan, which is the PR's head in CI
+    `merge_base` the commit the PR branched from
+    `paths` repo paths of the changed files the rules can check, from changed_paths
+    """
+
+    name: ClassVar[ApiEnforcementToolName] = ApiEnforcementToolName.FLAKE8
+    # scan() only keeps these. Every flake8 rule once ENG-9063 makes the rest structured
+    rules: ClassVar[frozenset[ApiRule]] = BASELINED_RULES
+
+    root: Path
+    merge_base: str
+    paths: tuple[str, ...]
+
+    def pr_findings(self) -> list[ApiEnforcementFindingRow]:
+        """Prints a notice on each changed file that doesn't parse, since it isn't checked
+        Returns the findings the changed files' versions at the merge base don't have. Raises
+        CalledProcessError when those versions can't be read
+        """
+        paths = list(self.paths)
+        with tempfile.TemporaryDirectory() as base_dir:
+            base_paths = write_base_files(self.root, self.merge_base, paths, Path(base_dir))
+            # renames are off so a renamed file counts as added, the same way base_counts sees it
+            diff = _git(
+                self.root,
+                "diff",
+                "-U0",
+                "--no-renames",
+                "--no-color",
+                "--no-ext-diff",
+                self.merge_base,
+                "--",
+                *paths,
+            )
+            counts = base_counts(Path(base_dir), base_paths)
+
+        new, unparsed = find_new(self.root, paths, counts, added_lines(diff.decode()))
+        for path in unparsed:
+            print(f"::notice file={_escape_property(path)}::doesn't parse, so it wasn't checked")
+
+        rows: list[ApiEnforcementFindingRow] = []
+        for path, violation in new:
+            rows.append(_row(path, violation))
+        return rows
 
 
 def main(root: Path = _REPO_ROOT) -> int:
@@ -259,35 +309,17 @@ def main(root: Path = _REPO_ROOT) -> int:
         print("No merge base, so no files were checked")
         return 1
 
-    with tempfile.TemporaryDirectory() as base_dir:
-        try:
-            base_paths = write_base_files(root, merge_base, paths, Path(base_dir))
-            # diffs the checkout, which is the PR's head in CI. Renames are off so a renamed
-            # file counts as added, the same way base_counts sees it
-            diff = _git(
-                root,
-                "diff",
-                "-U0",
-                "--no-renames",
-                "--no-color",
-                "--no-ext-diff",
-                merge_base,
-                "--",
-                *paths,
-            )
-        except subprocess.CalledProcessError:
-            print(f"Couldn't read the changed files at {merge_base}, so no files were checked")
-            return 1
-        counts = base_counts(Path(base_dir), base_paths)
+    tool = Flake8ApiEnforcementTool(root=root, merge_base=merge_base, paths=tuple(paths))
+    try:
+        rows = tool.pr_findings()
+    except subprocess.CalledProcessError:
+        print(f"Couldn't read the changed files at {merge_base}, so no files were checked")
+        return 1
 
-    new, unparsed = find_new(root, paths, counts, added_lines(diff.decode()))
-    for path in unparsed:
-        print(f"::notice file={_escape_property(path)}::doesn't parse, so it wasn't checked")
-
-    for path, violation in new:
-        print(format_finding(path, violation))
-    print(f"{len(new)} new API findings in {len(paths)} checked files")
-    write_findings(root / FINDINGS_PATH, new)
+    for row in rows:
+        print(format_finding(row))
+    print(f"{len(rows)} new API findings in {len(paths)} checked files")
+    write_rows(root / FINDINGS_PATH, rows)
     return 0
 
 

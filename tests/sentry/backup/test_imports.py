@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import pytest
 import urllib3.exceptions
 from cryptography.fernet import Fernet

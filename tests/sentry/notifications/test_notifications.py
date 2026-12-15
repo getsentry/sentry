@@ -4,7 +4,7 @@ from time import time
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
-import orjson
+import meteorjson as orjson
 import responses
 from django.core import mail
 from django.core.mail.message import EmailMultiAlternatives

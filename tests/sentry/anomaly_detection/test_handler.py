@@ -60,9 +60,7 @@ EVIDENCE: AnomalyEvidence = {
 class TestAnomalyDetectionDetectorHandler(TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.enterContext(
-            self.feature(["organizations:investigations", "organizations:service-accounts"])
-        )
+        self.enterContext(self.feature("organizations:investigations"))
         self.organization.flags.allow_joinleave = True
         self.organization.save()
         self.service_account_id = self.service_account("anomalies", [self.project.id])
@@ -182,6 +180,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "evidence": EVIDENCE,
                 },
                 "monitoringProviders": [gcp.dict()],
+                "userOrgContext": {"org_slug": self.organization.slug},
             },
         )
 
@@ -278,7 +277,9 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             )
         ) == {"held": True, "lost": False}
         assert self.seer.call_count == 2
-        incr.assert_any_call("anomaly_detection.stranded_groups_resolved", amount=1)
+        incr.assert_any_call(
+            "anomaly_detection.stranded_groups_resolved", amount=1, sample_rate=1.0
+        )
 
     def test_seer_failure_retries_with_the_same_request(self) -> None:
         with patch.object(create_detector_investigation, "delay") as enqueue:

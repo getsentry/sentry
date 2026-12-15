@@ -86,9 +86,7 @@ function AddOrgFeatureFlagModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4" size="md">
-          {t('Add Org Feature Flag')}
-        </Heading>
+        <Heading as="h4">{t('Add Org Feature Flag')}</Heading>
       </Header>
       <Body>
         <Stack gap="lg">
@@ -115,12 +113,10 @@ function AddOrgFeatureFlagModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex justify="end" gap="md">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button disabled={!normalizedName} onClick={submit} variant="primary">
-            {t('Add Feature Flag')}
-          </Button>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button disabled={!normalizedName} onClick={submit} variant="primary">
+          {t('Add Feature Flag')}
+        </Button>
       </Footer>
     </Fragment>
   );

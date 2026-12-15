@@ -1,9 +1,10 @@
 import logging
+import re
 from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, Self
 
 from django.db import router, transaction
 from django.db.models import Q
@@ -18,6 +19,7 @@ from sentry.sentry_apps.models.sentry_app_installation_token import SentryAppIns
 from sentry.service_accounts.audit import token_audit_log_data
 from sentry.service_accounts.models import ServiceAccountToken
 from sentry.types.token import AuthTokenType
+from sentry.utils import metrics
 from sentry.utils.audit import create_system_audit_entry
 from sentry.utils.security.orgauthtoken_token import hash_token
 
@@ -40,6 +42,68 @@ class Outcome(StrEnum):
     SKIPPED_UNSUPPORTED = "skipped_unsupported"
 
 
+_SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+
+
+@dataclass(frozen=True)
+class ExposedToken:
+    """
+    A reported token, as the type its prefix names and the sha256 hashes it may be
+    stored under. Two reports of the same token are equal.
+
+    A legacy personal token has two hashes, since it may have been issued with or
+    without the `sntryu_` prefix. `plaintexts` holds both forms of a legacy
+    personal token read from plaintext, because tokens created before hashing may
+    have no hash yet and can only be matched by value.
+    """
+
+    token_type: str
+    hashes: frozenset[str]
+    plaintexts: frozenset[str] = frozenset()
+
+    @classmethod
+    def recognize(cls, token: str) -> Self | None:
+        """
+        Like `from_plaintext`, but None when `token` isn't shaped like a Sentry
+        token, prefixed or legacy, instead of reading it as a legacy one.
+        """
+        token = token.strip()
+        if token.startswith(tuple(AuthTokenType)) or _SHA256_HEX.fullmatch(token):
+            return cls.from_plaintext(token)
+        return None
+
+    @classmethod
+    def from_plaintext(cls, token: str) -> Self:
+        token = token.strip()
+        if token.startswith(_NON_USER_PREFIXES):
+            token_type = next(p for p in _NON_USER_PREFIXES if token.startswith(p))
+            return cls(token_type, frozenset({hash_token(token)}))
+        unprefixed = token.removeprefix(AuthTokenType.USER)
+        plaintexts = frozenset({unprefixed, AuthTokenType.USER + unprefixed})
+        return cls(
+            AuthTokenType.USER,
+            frozenset(hash_token(p) for p in plaintexts),
+            plaintexts,
+        )
+
+    @classmethod
+    def from_hashes(cls, token_type: str, hashes: Iterable[str]) -> Self:
+        """
+        A token reported as hashes, for callers that never see the plaintext. A
+        personal token takes the hashes of both its forms, with and without the
+        `sntryu_` prefix; every other type takes exactly one. Raises ValueError.
+        """
+        if token_type not in set(AuthTokenType):
+            raise ValueError("Unknown token type.")
+        hash_set = frozenset(hashes)
+        if not all(_SHA256_HEX.fullmatch(h) for h in hash_set):
+            raise ValueError("Hashes must be lowercase hex sha256 digests.")
+        max_hashes = 2 if token_type == AuthTokenType.USER else 1
+        if not 1 <= len(hash_set) <= max_hashes:
+            raise ValueError(f"A {token_type} token takes 1 to {max_hashes} hash(es).")
+        return cls(token_type, hash_set)
+
+
 @dataclass(frozen=True)
 class TokenResult:
     token_type: str
@@ -48,12 +112,16 @@ class TokenResult:
 
 
 def revoke_exposed_tokens(
-    tokens: Iterable[str], *, reference: str, source: str | None = None, dry_run: bool = True
+    tokens: Iterable[ExposedToken],
+    *,
+    reference: str,
+    source: str | None = None,
+    dry_run: bool = True,
 ) -> list[TokenResult]:
     """
-    Revoke every active token in `tokens` (plaintext, already deduplicated with
-    `dedupe_key`) and record each revocation under `reference`. With `dry_run`,
-    report what would happen and change nothing.
+    Revoke every active token in `tokens` (already deduplicated) and record each
+    revocation under `reference`. With `dry_run`, report what would happen and
+    change nothing.
 
     Each token is revoked, recorded and audit logged in its own transaction, so a
     failure leaves earlier revocations in place, and a re-run doesn't repeat any.
@@ -64,40 +132,31 @@ def revoke_exposed_tokens(
     ]
 
 
-def dedupe_key(token: str) -> str:
-    """
-    The form two reports of the same token share. Legacy personal tokens can be
-    reported with or without the `sntryu_` prefix, and both forms are the same token.
-    """
-    token = token.strip()
-    if token.startswith(_NON_USER_PREFIXES):
-        return token
-    return token.removeprefix(AuthTokenType.USER)
-
-
-def _revoke_token(token: str, *, reference: str, source: str | None, dry_run: bool) -> TokenResult:
-    token = token.strip()
-    for prefix in (AuthTokenType.USER_APP, AuthTokenType.INTEGRATION):
-        if token.startswith(prefix):
-            # Revoking these breaks the customer's app or integration install, and
-            # their refresh tokens can mint new access tokens, so they're handled manually.
-            return TokenResult(prefix, Outcome.SKIPPED_UNSUPPORTED)
-    if token.startswith(AuthTokenType.ORG):
+def _revoke_token(
+    token: ExposedToken, *, reference: str, source: str | None, dry_run: bool
+) -> TokenResult:
+    if token.token_type in (AuthTokenType.USER_APP, AuthTokenType.INTEGRATION):
+        # Revoking these breaks the customer's app or integration install, and
+        # their refresh tokens can mint new access tokens, so they're handled manually.
+        return TokenResult(token.token_type, Outcome.SKIPPED_UNSUPPORTED)
+    if token.token_type == AuthTokenType.ORG:
+        (token_hash,) = token.hashes
         return _deactivate_token(
             OrgAuthToken,
             AuthTokenType.ORG,
-            hash_token(token),
+            token_hash,
             reference=reference,
             source=source,
             dry_run=dry_run,
             audit_event="ORGAUTHTOKEN_REMOVE",
             audit_data=lambda t: t.get_audit_log_data(),
         )
-    if token.startswith(AuthTokenType.SERVICE_ACCOUNT):
+    if token.token_type == AuthTokenType.SERVICE_ACCOUNT:
+        (token_hash,) = token.hashes
         return _deactivate_token(
             ServiceAccountToken,
             AuthTokenType.SERVICE_ACCOUNT,
-            hash_token(token),
+            token_hash,
             reference=reference,
             source=source,
             dry_run=dry_run,
@@ -157,23 +216,18 @@ def _deactivate_token(
 
 
 def _delete_user_token(
-    token: str, *, reference: str, source: str | None, dry_run: bool
+    token: ExposedToken, *, reference: str, source: str | None, dry_run: bool
 ) -> TokenResult:
-    # Legacy user tokens can be reported with or without the prefix, and either
-    # form may be the one that was issued. Tokens created before hashing may have
-    # no hash yet, and authentication still accepts them by plaintext.
-    unprefixed = token.removeprefix(AuthTokenType.USER)
-    plaintexts = {unprefixed, AuthTokenType.USER + unprefixed}
-    hashes = {hash_token(plaintext) for plaintext in plaintexts}
-
-    # Both forms can exist as separate tokens, so every match is revoked.
+    # Both forms of a legacy token can exist as separate tokens, so every match is
+    # revoked. Tokens created before hashing may have no hash yet, and
+    # authentication still accepts them by plaintext, so they're matched by value
+    # when the plaintext is known.
     outcomes: set[Outcome] = set()
+    match = Q(hashed_token__in=token.hashes)
+    if token.plaintexts:
+        match |= Q(token__in=token.plaintexts)
     with _revocation_transaction(ApiToken):
-        matches = (
-            ApiToken.objects.select_for_update()
-            .filter(Q(hashed_token__in=hashes) | Q(token__in=plaintexts))
-            .order_by("id")
-        )
+        matches = ApiToken.objects.select_for_update().filter(match).order_by("id")
         recorded: set[str] = set()
         for api_token in matches:
             if (
@@ -230,6 +284,7 @@ def _revocation_transaction(
             raise
         # The revocation and its outboxes are committed, so the replicas catch up
         # the next time the outboxes drain.
+        metrics.incr("exposed_tokens.outbox_flush_failure")
         logger.warning("exposed_tokens.outbox-flush-failure", exc_info=True)
 
 

@@ -1,6 +1,5 @@
 import styled from '@emotion/styled';
 import {IconBusiness} from '@sentry/icons/business';
-import omit from 'lodash/omit';
 
 import {Flex} from '@sentry/scraps/layout';
 
@@ -8,6 +7,7 @@ import type {SelectorItems} from 'sentry/components/timeRangeSelector/selectorIt
 import type {TimeRangeItem} from 'sentry/components/timeRangeSelector/types';
 import {DEFAULT_RELATIVE_PERIODS, MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {t} from 'sentry/locale';
+import {omit} from 'sentry/utils/object/omit';
 
 import {UpsellProvider} from 'getsentry/components/upsellProvider';
 import {useSubscription} from 'getsentry/hooks/useSubscription';

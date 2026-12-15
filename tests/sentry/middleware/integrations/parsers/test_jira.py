@@ -12,10 +12,11 @@ from rest_framework import status
 
 from sentry.hybridcloud.models.webhookpayload import WebhookPayload
 from sentry.hybridcloud.tasks.deliver_webhooks import perform_cell_request
-from sentry.integrations.jira.forge.invocation_token import (
+from sentry.integrations.atlassian_forge.invocation_token import (
     ForgeInvocation,
     ForgeInvocationTokenError,
 )
+from sentry.integrations.middleware.hybrid_cloud.parser import SHED_INBOUND_KILLSWITCH
 from sentry.integrations.models.integration import Integration
 from sentry.middleware.integrations.classifications import IntegrationClassification
 from sentry.middleware.integrations.parsers.jira import JiraRequestParser
@@ -331,7 +332,7 @@ STATUS_EVENT = {"issue": {"id": "10425"}, "changelog": {"items": [{"field": "sta
 
 @control_silo_test
 @override_settings(SENTRY_SUBNET_SECRET="secret")
-@patch("sentry.integrations.jira.forge.invocation_token.verify_forge_invocation_token")
+@patch("sentry.integrations.atlassian_forge.invocation_token.verify_forge_invocation_token")
 class JiraForgeIssueUpdatedParserTest(TestCase):
     factory = RequestFactory()
     path = f"{IntegrationClassification.integration_prefix}jira/forge/issue-updated/"
@@ -395,6 +396,24 @@ class JiraForgeIssueUpdatedParserTest(TestCase):
         )
         assert "X-Forge-OAuth-System" not in headers
         assert "X-Forge-OAuth-User" not in headers
+
+    @override_options({"jira.forge.issue-events-dropped": True})
+    def test_drops_every_event_when_turned_off(self, mock_verify: MagicMock) -> None:
+        assert self.post(mock_verify).status_code == 202
+        mock_verify.assert_not_called()
+        assert_no_webhook_payloads()
+
+    @override_options({SHED_INBOUND_KILLSWITCH: [{"provider": "jira"}]})
+    def test_shed_answers_202_so_forge_does_not_retry(self, mock_verify: MagicMock) -> None:
+        assert self.post(mock_verify).status_code == 202
+        mock_verify.assert_not_called()
+        assert_no_webhook_payloads()
+
+    def test_shed_for_one_integration_answers_202(self, mock_verify: MagicMock) -> None:
+        shed = [{"provider": "jira", "integration_id": str(self.integration.id)}]
+        with override_options({SHED_INBOUND_KILLSWITCH: shed}):
+            assert self.post(mock_verify).status_code == 202
+        assert_no_webhook_payloads()
 
     @override_settings(SENTRY_SUBNET_SECRET="")
     def test_asks_forge_to_retry_when_it_cannot_sign(self, mock_verify: MagicMock) -> None:

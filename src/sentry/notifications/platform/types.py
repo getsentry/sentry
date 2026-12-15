@@ -21,7 +21,6 @@ class NotificationCategory(StrEnum):
     # TODO(ecosystem): Connect this to NotificationSettingEnum
     DEBUG = "debug"
     DATA_EXPORT = "data-export"
-    DYNAMIC_SAMPLING = "dynamic-sampling"
     REPOSITORY = "repository"
     SEER = "seer"
     ISSUE = "issue"
@@ -50,9 +49,6 @@ class NotificationSource(StrEnum):
     # DATA_EXPORT
     DATA_EXPORT_SUCCESS = "data-export-success"
     DATA_EXPORT_FAILURE = "data-export-failure"
-
-    # DYNAMIC_SAMPLING
-    CUSTOM_RULE_SAMPLES_FULFILLED = "custom-rule-samples-fulfilled"
 
     # REPOSITORY
     UNABLE_TO_DELETE_REPOSITORY = "unable-to-delete-repository"
@@ -124,9 +120,6 @@ NOTIFICATION_SOURCE_MAP: dict[NotificationCategory, list[NotificationSource]] = 
     NotificationCategory.DATA_EXPORT: [
         NotificationSource.DATA_EXPORT_SUCCESS,
         NotificationSource.DATA_EXPORT_FAILURE,
-    ],
-    NotificationCategory.DYNAMIC_SAMPLING: [
-        NotificationSource.CUSTOM_RULE_SAMPLES_FULFILLED,
     ],
     NotificationCategory.REPOSITORY: [
         NotificationSource.UNABLE_TO_DELETE_REPOSITORY,

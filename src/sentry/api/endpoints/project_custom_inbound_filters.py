@@ -4,7 +4,7 @@ import ipaddress
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 from django.db.models import Q, QuerySet
 from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import serializers
@@ -69,10 +69,6 @@ _REQUIRED_FEATURE_BY_DATA_TYPE: Mapping[DataType, str] = {
 # Feature an organization needs before a filter can use a condition type, and the name the
 # error message gives the condition.
 _REQUIRED_FEATURE_BY_CONDITION_TYPE: Mapping[ConditionType, tuple[str, str]] = {
-    ConditionType.ENVIRONMENT: (
-        "organizations:inbound-filters-environment-condition",
-        "environment",
-    ),
     ConditionType.BROWSER_NAME: ("organizations:inbound-filters-browser-condition", "browser"),
     ConditionType.BROWSER_VERSION: ("organizations:inbound-filters-browser-condition", "browser"),
 }
@@ -202,7 +198,7 @@ class CustomInboundFilterConditionSerializer(serializers.Serializer[CustomInboun
             "The field the condition matches against. Every `dataType` accepts `release`, "
             "`environment`, `ip_address`, `browser_name` and `browser_version`. In addition, `error` accepts `error_type`, `error_message` and "
             "`geo_country_code`, `log` accepts `log_message`, and `metric` accepts "
-            "`metric_name`. `span` and `all` accept no other types."
+            "`metric_name`. `replay`, `span` and `all` accept no other types."
         ),
     )
     # A row stored before operators existed carries none, and DRF cannot read a required

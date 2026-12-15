@@ -2,12 +2,6 @@ import {Stack} from '@sentry/scraps/layout';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrganizationSeerSetup';
-import {
-  AutofixSetupCard,
-  useAutofixSetupStep,
-} from 'sentry/components/events/autofix/v3/autofixSetupCard';
-import {SeerDrawerContent} from 'sentry/components/events/autofix/v3/content';
-import {AutofixWarnings} from 'sentry/components/events/autofix/v3/warnings';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {Placeholder} from 'sentry/components/placeholder';
 import {Redirect} from 'sentry/components/redirect';
@@ -19,6 +13,12 @@ import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useGroupData} from 'sentry/views/issueDetails/groupDataContext';
 import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
+import {
+  AutofixSetupCard,
+  useAutofixSetupStep,
+} from 'sentry/views/seer/autofix/autofixSetupCard';
+import {SeerDrawerContent} from 'sentry/views/seer/autofix/content';
+import {AutofixWarnings} from 'sentry/views/seer/autofix/warnings';
 
 import {useAutofixPanel} from './context';
 import {hasAutofixPage} from './utils';

@@ -7,7 +7,6 @@ from django.db import router, transaction
 
 from sentry.inbox.issue import (
     ISSUE,
-    ISSUE_PR_READY_FOR_REVIEW,
     ISSUE_USER_MENTIONED,
     IssueMentionedData,
     IssuePRReadyForReviewData,
@@ -22,7 +21,11 @@ from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
 from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
 from sentry.notifications.notifications.activity.note import NoteActivityNotification
-from sentry.notifications.platform.inbox import create_inbox_items, get_inbox_notified_user_ids
+from sentry.notifications.platform.inbox import (
+    create_inbox_items,
+    create_pr_ready_inbox_items,
+    get_inbox_notified_user_ids,
+)
 from sentry.notifications.platform.service import NotificationService
 from sentry.notifications.platform.types import NotificationSource
 from sentry.notifications.types import (
@@ -200,7 +203,21 @@ class InboxNotificationsTest(TestCase):
             (NotificationSource.ACTIVITY_ASSIGNED, "recipient@example.com")
         ]
 
-    def _pr_ready(self, pr_urls: Sequence[str]) -> None:
+    @with_feature(INBOX_FEATURES)
+    def test_pr_ready_notifies_each_recipient_once(self, notify_async: MagicMock) -> None:
+        teammate = self.create_user(email="teammate@example.com")
+        self.create_member(organization=self.organization, user=teammate)
+        owners = self.create_team(
+            organization=self.organization, members=[self.recipient, teammate]
+        )
+        self.create_group_owner(
+            group=self.group, type=GroupOwnerType.SEER_SUGGESTED.value, user_id=self.recipient.id
+        )
+        self.create_group_owner(group=self.group, type=GroupOwnerType.CODEOWNERS.value, team=owners)
+        pr_urls = [
+            "https://github.com/example/repo/pull/1",
+            "https://github.com/example/repo/pull/2",
+        ]
         activity = self.create_group_activity(
             type=ActivityType.SEER_PR_READY_FOR_REVIEW.value,
             data={
@@ -210,27 +227,20 @@ class InboxNotificationsTest(TestCase):
                 ]
             },
         )
-        create_inbox_items(
-            event_type=ISSUE_PR_READY_FOR_REVIEW,
-            subject=self.group,
+        create_pr_ready_inbox_items(
+            group=self.group,
             data=IssuePRReadyForReviewData(
                 activity_id=activity.id,
-                pr_urls=list(pr_urls),
+                pr_urls=pr_urls,
                 seer_run_id=1,
             ),
-            user_ids=[self.recipient.id],
             actor=SYSTEM_ACTOR,
         )
 
-    @with_feature(INBOX_FEATURES)
-    def test_pr_ready_notifies_recipient(self, notify_async: MagicMock) -> None:
-        self._pr_ready(
-            ["https://github.com/example/repo/pull/1", "https://github.com/example/repo/pull/2"]
-        )
-
-        assert InboxItemEvent.objects.count() == 1
-        assert _sent(notify_async) == [
-            (NotificationSource.ACTIVITY_SEER_PR_READY_FOR_REVIEW, "recipient@example.com")
+        assert InboxItemEvent.objects.count() == 2
+        assert sorted(_sent(notify_async)) == [
+            (NotificationSource.ACTIVITY_SEER_PR_READY_FOR_REVIEW, "recipient@example.com"),
+            (NotificationSource.ACTIVITY_SEER_PR_READY_FOR_REVIEW, "teammate@example.com"),
         ]
 
     @with_feature(INBOX_FEATURES)

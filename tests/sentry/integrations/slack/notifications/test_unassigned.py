@@ -1,6 +1,6 @@
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import responses
 
 from sentry.models.activity import Activity

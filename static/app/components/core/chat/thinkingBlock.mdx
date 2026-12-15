@@ -128,6 +128,33 @@ export function WithoutIconDemo() {
 </ThinkingBlock>
 ```
 
+## Closed by default
+
+Pass `defaultExpanded={false}` where the reasoning is background the viewer
+opens on purpose. The block starts closed even while thinking is active, and
+stays however the viewer leaves it when thinking ends.
+
+export function ClosedByDefaultDemo() {
+  const [start] = useState(() => new Date());
+  return (
+    <ThinkingBlock title="Querying spans..." startTime={start} defaultExpanded={false}>
+      <Text size="sm" monospace variant="muted">
+        Searching project data.
+      </Text>
+    </ThinkingBlock>
+  );
+}
+
+<Storybook.Demo>
+  <ClosedByDefaultDemo />
+</Storybook.Demo>
+
+```jsx
+<ThinkingBlock title="Querying spans..." startTime={new Date()} defaultExpanded={false}>
+  …
+</ThinkingBlock>
+```
+
 ## Duration formats
 
 Under a minute the timer shows tenths of a second ("5.3s"). From a minute on it

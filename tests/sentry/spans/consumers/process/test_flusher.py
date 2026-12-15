@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from arroyo.processing.strategies.noop import Noop
 from rediscluster.exceptions import RedisClusterException

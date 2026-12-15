@@ -13,6 +13,7 @@ from sentry.issues.models.issuemergeoperation import (
     REFRESH_READY_TO_CLAIM,
     IssueMergeOperation,
     IssueUnmergeOperation,
+    OperationFailureReason,
     OperationStatus,
 )
 from sentry.killswitches import killswitch_matches_context
@@ -27,7 +28,9 @@ from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
 
-MAX_WAIT_FOR_SNUBA = timedelta(hours=25)
+MERGE_SNUBA_TIMEOUT = timedelta(hours=25)
+# Unmerge waits for old rows to disappear. Snuba can optimize different partitions each night.
+UNMERGE_SNUBA_TIMEOUT = timedelta(hours=72)
 # Give a dispatched task time to start before counting another missed delivery.
 DISPATCH_GRACE = timedelta(minutes=10)
 MAX_RECOVERY_ATTEMPTS = 3
@@ -131,7 +134,9 @@ def recover_stalled_operations(
 
         # The worker may have renewed its lease or committed a batch since the scan.
         # Only retry or mark it as needing attention if the row is still stalled.
-        still_stalled = stalled.filter(id=operation_id)
+        still_stalled = stalled.filter(
+            id=operation_id, status=status, retries_without_progress=retries
+        )
         fields = {
             "kind": kind,
             "operation_id": operation_id,
@@ -147,6 +152,11 @@ def recover_stalled_operations(
         if retries >= MAX_RECOVERY_ATTEMPTS:
             if still_stalled.update(
                 status=OperationStatus.NEEDS_ATTENTION,
+                failure_reason=(
+                    OperationFailureReason.SOURCE_REFRESH_RETRIES_EXHAUSTED
+                    if status == OperationStatus.REFRESHING_SOURCE
+                    else OperationFailureReason.MOVE_RETRIES_EXHAUSTED
+                ),
                 lease_expires_at=None,
                 worker_token=None,
                 date_updated=Now(),
@@ -224,15 +234,19 @@ def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperati
             historical_cutoff=operation.historical_cutoff.isoformat(),
         )
         return True
-    if timezone.now() < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA:
+    timeout = MERGE_SNUBA_TIMEOUT if is_merge else UNMERGE_SNUBA_TIMEOUT
+    if timezone.now() < operation.historical_cutoff + timeout:
         return False
 
-    if operation.update_if_waiting_for_snuba(status=OperationStatus.NEEDS_ATTENTION):
+    if operation.update_if_waiting_for_snuba(
+        status=OperationStatus.NEEDS_ATTENTION,
+        failure_reason=OperationFailureReason.SNUBA_MOVE_CONFIRMATION_TIMED_OUT,
+    ):
         log_operation(
             operation,
             "issue_merge.needs_attention" if is_merge else "issue_unmerge.needs_attention",
             level=logging.WARNING,
-            reason="snuba_timeout",
+            reason=OperationFailureReason.SNUBA_MOVE_CONFIRMATION_TIMED_OUT,
             historical_cutoff=operation.historical_cutoff.isoformat(),
         )
     return False

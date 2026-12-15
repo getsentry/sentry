@@ -57,12 +57,10 @@ function EventXrayDiffSection({baseMetricId, headMetricId, project}: SectionProp
 
 type Props = {event: Event; project: Project};
 
-function EventXrayDiff(props: Props) {
+export function EventXrayDiff(props: Props) {
   const ids = getMetricIds(props.event);
   if (ids) {
     return <EventXrayDiffSection {...props} {...ids} />;
   }
   return null;
 }
-
-export {EventXrayDiff};

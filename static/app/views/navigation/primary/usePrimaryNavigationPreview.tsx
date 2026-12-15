@@ -2,7 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useTheme} from '@emotion/react';
 import {FocusScope} from '@react-aria/focus';
-import {motion, useReducedMotion} from 'framer-motion';
+import {motion, useReducedMotion} from 'motion/react';
 
 import {Container, Stack, Surface} from '@sentry/scraps/layout';
 import type {LinkProps} from '@sentry/scraps/link';

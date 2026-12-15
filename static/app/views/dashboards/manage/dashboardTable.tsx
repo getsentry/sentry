@@ -7,7 +7,6 @@ import {IconInput} from '@sentry/icons/input';
 import {IconStar} from '@sentry/icons/star';
 import {useMutation} from '@tanstack/react-query';
 import type {Location} from 'history';
-import cloneDeep from 'lodash/cloneDeep';
 import {useQueryState} from 'nuqs';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
@@ -244,7 +243,7 @@ export function DashboardTable({
   const handleDeleteDashboard = useDeleteDashboard({onSuccess: onDashboardsChange});
   const handleChangeEditAccess =
     (dashboard: DashboardListItem) => (newDashboardPermissions: DashboardPermissions) => {
-      const dashboardCopy = cloneDeep(dashboard);
+      const dashboardCopy = structuredClone(dashboard);
       dashboardCopy.permissions = newDashboardPermissions;
 
       updateEditAccess(dashboardCopy);

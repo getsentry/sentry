@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TypedDict
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.core.mail.message import make_msgid
 from django.template.defaultfilters import pluralize

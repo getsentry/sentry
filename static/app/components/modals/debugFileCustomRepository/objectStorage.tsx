@@ -4,7 +4,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {
   AWS_REGIONS,
@@ -147,7 +147,9 @@ export function S3Repository({Header, Body, Footer, onSubmit, sourceConfig}: S3P
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Title type={CustomRepoType.S3} isEditing={!!sourceConfig} />
+        <Heading as="h4">
+          <Title type={CustomRepoType.S3} isEditing={!!sourceConfig} />
+        </Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -363,7 +365,9 @@ export function GcsRepository({Header, Body, Footer, onSubmit, sourceConfig}: Gc
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Title type={CustomRepoType.GCS} isEditing={!!sourceConfig} />
+        <Heading as="h4">
+          <Title type={CustomRepoType.GCS} isEditing={!!sourceConfig} />
+        </Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -589,7 +593,9 @@ export function AzureRepository({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Title type={CustomRepoType.AZURE} isEditing={!!sourceConfig} />
+        <Heading as="h4">
+          <Title type={CustomRepoType.AZURE} isEditing={!!sourceConfig} />
+        </Heading>
       </Header>
       <Body>
         <Stack gap="xl">

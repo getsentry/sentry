@@ -1,6 +1,2 @@
-import type {ComponentProps} from 'react';
-
-import {EmptyState} from '@sentry/scraps/emptyState';
-
-export {EmptyState};
-export type EmptyStateProps = ComponentProps<typeof EmptyState>;
+// A title, description, illustration, and action for empty views.
+export {EmptyState, type EmptyStateProps} from '@sentry/scraps/emptyState';

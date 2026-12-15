@@ -42,6 +42,7 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
+  chatModelSelection: null,
 };
 
 // Non-zero size so the SplitPanel isn't gated out (jsdom reports 0×0). Wide

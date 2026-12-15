@@ -5,7 +5,7 @@ from copy import copy
 from logging import Logger, getLogger
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from sentry_sdk import traces
 from slack_sdk.errors import SlackApiError
 

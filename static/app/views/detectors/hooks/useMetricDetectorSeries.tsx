@@ -4,10 +4,7 @@ import {useQuery, type UseQueryOptions} from '@tanstack/react-query';
 import type {Series} from 'sentry/types/echarts';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
-import {
-  type AggregationOutputType,
-  getAggregateAlias,
-} from 'sentry/utils/discover/fields';
+import {getAggregateAlias} from 'sentry/utils/discover/fields';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {
@@ -33,15 +30,6 @@ interface UseMetricDetectorSeriesProps {
   options?: {enabled?: boolean};
   start?: string | null;
   statsPeriod?: string | null;
-}
-
-interface UseMetricDetectorSeriesResult {
-  comparisonSeries: Series[];
-  error: Error | null;
-  isLoading: boolean;
-  outputType: AggregationOutputType | undefined;
-  series: Series[];
-  unit: string | null;
 }
 
 function applySharedSeriesOptions(series: Series[]): Series[] {
@@ -70,7 +58,7 @@ export function useMetricDetectorSeries({
   comparisonDelta,
   options,
   extrapolationMode,
-}: UseMetricDetectorSeriesProps): UseMetricDetectorSeriesResult {
+}: UseMetricDetectorSeriesProps) {
   const organization = useOrganization();
   const datasetConfig = useMemo(
     () => getDatasetConfig(detectorDataset),
@@ -111,7 +99,7 @@ export function useMetricDetectorSeries({
     ...options,
   });
 
-  const {series, comparisonSeries} = useMemo(() => {
+  const chartSeries = useMemo(() => {
     // TypeScript can't infer that each dataset config expects its own specific response type
     const transformedSeries = datasetConfig.transformSeriesQueryData(
       data as any,
@@ -130,16 +118,14 @@ export function useMetricDetectorSeries({
     };
   }, [datasetConfig, data, aggregate, comparisonDelta]);
 
-  // Extract unit and type metadata from the API response meta field
-  if (data && 'meta' in data) {
-    const unit =
-      data.meta?.units?.[aggregate] ??
-      data.meta?.units?.[getAggregateAlias(aggregate)] ??
-      null;
-    const outputType =
-      data.meta?.fields?.[aggregate] ?? data.meta?.fields?.[getAggregateAlias(aggregate)];
-    return {series, comparisonSeries, isLoading, error, unit, outputType};
-  }
-
-  return {series, comparisonSeries, isLoading, error, unit: null, outputType: undefined};
+  const meta = data && 'meta' in data ? data.meta : undefined;
+  const alias = getAggregateAlias(aggregate);
+  return {
+    ...chartSeries,
+    eventStats: data && 'data' in data ? data.data : undefined,
+    isLoading,
+    error,
+    unit: meta?.units?.[aggregate] ?? meta?.units?.[alias] ?? null,
+    outputType: meta?.fields?.[aggregate] ?? meta?.fields?.[alias],
+  };
 }

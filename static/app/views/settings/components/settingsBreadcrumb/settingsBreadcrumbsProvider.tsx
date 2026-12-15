@@ -34,8 +34,6 @@ export function SettingsBreadcrumbsProvider({children}: {children: React.ReactNo
             {child}
           </SettingsBreadcrumbItemProvider>
         );
-      case 'project':
-        return child;
       case 'team':
         return (
           <TeamCrumb key={index} to={item.to} switchTo={item.switchTo}>

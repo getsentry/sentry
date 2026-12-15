@@ -10,7 +10,7 @@ from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
 from slack_sdk.models.blocks import MarkdownBlock
 from taskbroker_client.retry import Retry
 
-from sentry import analytics
+from sentry import analytics, features
 from sentry.identity.services.identity import identity_service
 from sentry.integrations.messaging.metrics import SeerSlackHaltReason
 from sentry.integrations.services.integration.model import RpcIntegration
@@ -239,6 +239,10 @@ def process_mention_for_slack(
             on_page_context=on_page_context,
             category_key="slack_thread",
             category_value=f"{channel_id}:{entrypoint.thread_ts}",
+            enable_turn_queue=(
+                investigation_context is not None
+                and features.has("organizations:seer-slack-turn-queue", organization, actor=user)
+            ),
         )
 
         if run_id is None:

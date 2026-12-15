@@ -7,8 +7,6 @@ import {IconMyProjects} from '@sentry/icons/myProjects';
 import {IconOpen} from '@sentry/icons/open';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconStar} from '@sentry/icons/star';
-import sortBy from 'lodash/sortBy';
-import xor from 'lodash/xor';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {CompactSelect, MenuComponents} from '@sentry/scraps/compactSelect';
@@ -31,12 +29,12 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import type {SettingsEntryPoint} from 'sentry/utils/analytics/settingsAnalyticsEvents';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProjects';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {ProjectPageFilterTrigger} from './projectPageFilterTrigger';
 
@@ -373,16 +371,17 @@ export function ProjectPageFilter({
         ? memberProjectIds(projects)
         : urlProjectSelection;
 
-    // sortBy is stable, so selected projects move to the top and keep their
+    const isLastSelected = (project: Project) =>
+      lastSelected.includes(parseInt(project.id, 10));
+    // toSorted is stable, so selected projects move to the top and keep their
     // relative order.
-    const projectItems = sortBy(
-      sortProjectsByBookmarkAndMembership(
-        [...memberProjectList, ...nonMemberProjectList],
-        // oxlint-disable-next-line react/refs
-        bookmarkedSnapshotRef.current
-      ),
-      project => !lastSelected.includes(parseInt(project.id, 10))
-    ).map(getProjectItem);
+    const projectItems = sortProjectsByBookmarkAndMembership(
+      [...memberProjectList, ...nonMemberProjectList],
+      // oxlint-disable-next-line react/refs
+      bookmarkedSnapshotRef.current
+    )
+      .toSorted((a, b) => Number(isLastSelected(b)) - Number(isLastSelected(a)))
+      .map(getProjectItem);
 
     return [...specialItems, ...projectItems];
     // oxlint-disable-next-line react/memo-dependencies
@@ -546,7 +545,8 @@ export function ProjectPageFilter({
   const canCreateProject = useCanCreateProject();
 
   const hasUnstaggedChanges =
-    xor(stagedSelect.value, committedSelectionIntent.ids).length > 0;
+    new Set(stagedSelect.value).symmetricDifference(new Set(committedSelectionIntent.ids))
+      .size > 0;
 
   const menuFooterContent = (
     <Stack gap="md" direction="column">
@@ -618,7 +618,9 @@ export function ProjectPageFilter({
       }
       onOpenChange={handleOpenChange}
       menuHeaderTrailingItems={
-        xor(stagedSelect.value, memberProjectIds(projects)).length > 0 ? (
+        new Set(stagedSelect.value).symmetricDifference(
+          new Set(memberProjectIds(projects))
+        ).size > 0 ? (
           <MenuComponents.ResetButton onClick={handleReset} />
         ) : null
       }
