@@ -489,6 +489,9 @@ class InboundFilterFeatures:
 
     ``generic_ip_filter`` serves the legacy IP address list as a generic filter. The
     caller then leaves out the native ``clientIps`` setting.
+
+    ``data_type_guard`` limits each v2 custom filter to the item types of its data type,
+    see ``_RELAY_DATA_TYPES``. Without it, a filter drops every item that answers its fields.
     """
 
     custom_inbound_filters: bool = False
@@ -496,6 +499,7 @@ class InboundFilterFeatures:
     metrics: bool = False
     custom_inbound_filters_v2: bool = False
     generic_ip_filter: bool = False
+    data_type_guard: bool = False
 
 
 def get_generic_filters(
@@ -520,7 +524,9 @@ def get_generic_filters(
         if filter_features.metrics:
             generic_filters += _trace_metric_names_generic_filters(project)
         if filter_features.custom_inbound_filters_v2:
-            generic_filters += get_custom_inbound_filter_generic_filters(project)
+            generic_filters += get_custom_inbound_filter_generic_filters(
+                project, limit_to_data_type=filter_features.data_type_guard
+            )
 
     # These filters are defined once in global config. Keep the project toggle
     # independent from the current condition so global conditions can change
@@ -788,13 +794,54 @@ def get_supported_operators(condition_type: ConditionType) -> list[ConditionOper
     return [operator for operator in ConditionOperator if operator in operators]
 
 
+# The Relay item types, as Relay reports them in `$datatype`, that a filter of each data
+# type applies to. A filter on all data types applies to every item type known here, so
+# an item type that Relay adds later is not dropped until it is listed.
+#
+# Relay answers the `event.*` paths of an error filter for more than errors: for every
+# event type, and for some fields of replays, sessions and profiles. Replays and sessions
+# are listed to keep what an error filter drops as it was. Transactions and profiles are
+# not: an error filter no longer drops them.
+_RELAY_DATA_TYPES: Mapping[DataType, list[str]] = {
+    DataType.ERROR: [
+        "error",
+        "default",
+        "csp",
+        "feedback",
+        # An event that has no type yet.
+        "event",
+        "replay",
+        "session",
+    ],
+    DataType.LOG: ["log"],
+    DataType.METRIC: ["trace_metric"],
+    DataType.SPAN: ["span"],
+    DataType.ALL: [
+        "error",
+        "default",
+        "csp",
+        "feedback",
+        "event",
+        "transaction",
+        "replay",
+        "session",
+        "profile",
+        "span",
+        "log",
+        "trace_metric",
+    ],
+}
+
+
 def _custom_filter_condition(
-    conditions: list[dict[str, Any]], data_type: str | None
+    conditions: list[dict[str, Any]], data_type: str | None, limit_to_data_type: bool
 ) -> RuleCondition | None:
     """
     Translates a custom inbound filter's conditions into a Relay rule condition.
 
-    Conditions are combined with AND. Returns None if the filter cannot be translated
+    Conditions are combined with AND. With ``limit_to_data_type``, a further condition
+    limits the filter to the item types of its data type, see ``_RELAY_DATA_TYPES``.
+    Returns None if the filter cannot be translated
     (a missing data type, a data type, condition type, operator, or value shape unknown
     to this revision, a condition type whose field the filter's data type does not
     carry, an operator the field does not take, or a version comparison that does not
@@ -807,11 +854,17 @@ def _custom_filter_condition(
         return None
 
     try:
-        matchers = _MATCHERS_BY_DATA_TYPE[DataType(data_type)]
+        filter_data_type = DataType(data_type)
     except ValueError:
         return None
+    matchers = _MATCHERS_BY_DATA_TYPE[filter_data_type]
 
     rule_conditions: list[RuleCondition] = []
+    if limit_to_data_type:
+        rule_conditions.append(
+            {"op": "eq", "name": "$datatype", "value": _RELAY_DATA_TYPES[filter_data_type]}
+        )
+
     for condition in conditions:
         try:
             condition_type = ConditionType(condition.get("type", ""))
@@ -840,13 +893,17 @@ def _custom_filter_condition(
     return {"op": "and", "inner": rule_conditions}
 
 
-def get_custom_inbound_filter_generic_filters(project: Project) -> list[GenericFilter]:
+def get_custom_inbound_filter_generic_filters(
+    project: Project, limit_to_data_type: bool
+) -> list[GenericFilter]:
     generic_filters: list[GenericFilter] = []
     custom_filters = CustomInboundFilter.objects.filter(
         project_id=project.id, active=True, legacy_filter__isnull=True
     ).order_by("id")[:MAX_FILTERS_PER_PROJECT]
     for custom_filter in custom_filters:
-        condition = _custom_filter_condition(custom_filter.conditions, custom_filter.data_type)
+        condition = _custom_filter_condition(
+            custom_filter.conditions, custom_filter.data_type, limit_to_data_type
+        )
         if condition is not None:
             generic_filters.append(
                 _generic_filter(f"{CUSTOM_INBOUND_FILTER_ID_PREFIX}{custom_filter.id}", condition)
