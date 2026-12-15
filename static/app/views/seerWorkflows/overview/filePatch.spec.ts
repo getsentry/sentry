@@ -127,4 +127,14 @@ describe('parseFilePatch', () => {
 
     expect(result.hunks[0]!.lines.map(line => line.value)).toEqual(['a', 'b']);
   });
+
+  it('counts the changed lines when the provider gives no totals', () => {
+    const result = parseFilePatch({
+      path: 'f',
+      patch: ['@@ -1 +1,2 @@', '-a', '+b', '+c', '@@ -9 +10 @@', '-d', '+e'].join('\n'),
+      changeType: 'MODIFIED',
+    });
+
+    expect(result).toMatchObject({added: 3, removed: 2});
+  });
 });
