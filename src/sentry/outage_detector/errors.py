@@ -147,7 +147,7 @@ def count_error_event(event: GroupEvent) -> None:
     platform = event.platform
     if not platform:
         return
-    client_class = client_class_for(get_path(event.data, "sdk", "name"), platform)
+    client_class = client_class_for(get_path(event.data, "sdk", "name"), platform, None)
     if client_class is None:
         return
     exceptions = get_path(event.data, "exception", "values", filter=True) or ()

@@ -42,6 +42,7 @@ _STRIPE_OK = SpanCall(
     status_code=200,
     sdk_name="sentry.python.django",
     platform="python",
+    origin=None,
     client_sample_rate=None,
     server_sample_rate=None,
 )
@@ -94,6 +95,19 @@ _STRIPE_OK = SpanCall(
         (replace(_STRIPE_OK, sdk_name=None, platform=None), SkipReason.NO_SDK_OR_PLATFORM),
         (
             replace(_STRIPE_OK, sdk_name="sentry.javascript.nextjs", platform=None),
+            ClassifiedCall("stripe", BACKEND, Outcome.OK, 1),
+        ),
+        (
+            replace(
+                _STRIPE_OK,
+                sdk_name="sentry.javascript.nextjs",
+                platform=None,
+                origin="auto.http.browser",
+            ),
+            ClassifiedCall("stripe", BROWSER, Outcome.OK, 1),
+        ),
+        (
+            replace(_STRIPE_OK, sdk_name="sentry.javascript.unreal", platform=None),
             SkipReason.UNLISTED_SDK_NO_PLATFORM,
         ),
         (replace(_STRIPE_OK, sdk_name="made.up", platform="made-up"), SkipReason.UNLISTED_PLATFORM),
