@@ -252,14 +252,18 @@ class InvestigationAlertNextStepTest(TestCase):
             channel_id=CHANNEL_ID,
         )
 
-    def send_next_step(self, suggestion: dict[str, object]) -> list[str]:
+    def send_next_step(
+        self,
+        suggestion: dict[str, object],
+        alert_text: str = "Connect Datadog to identify the caller of the 404s",
+    ) -> list[str]:
         self.create_workflow_node_run(
             self.workflow_run,
             "notebook/next_steps",
             {
                 "output": {
                     "suggestions": [suggestion],
-                    "alertText": "Connect Datadog to identify the caller of the 404s",
+                    "alertText": alert_text,
                 }
             },
         )
@@ -274,6 +278,14 @@ class InvestigationAlertNextStepTest(TestCase):
             f"/settings/{self.organization.slug}/integrations/datadog/"
         )
         assert text == f"*Next steps:* <{url}|Connect Datadog to identify the caller of the 404s>"
+
+    def test_pipe_in_the_step_does_not_end_the_link_label(self) -> None:
+        (text,) = self.send_next_step(CONNECT_DATADOG, alert_text="Connect Datadog | GCP logs")
+
+        url = self.organization.absolute_url(
+            f"/settings/{self.organization.slug}/integrations/datadog/"
+        )
+        assert text == f"*Next steps:* <{url}|Connect Datadog \u2223 GCP logs>"
 
     @override_settings(SEER_GHE_ENCRYPT_KEY=Fernet.generate_key().decode("utf-8"))
     def test_connect_telemetry_step_is_not_sent_once_the_provider_is_connected(self) -> None:

@@ -166,7 +166,9 @@ def _get_next_step_text(run: WorkflowRun, *, organization_id: int) -> str | None
         url = organization.absolute_url(
             f"/settings/{organization.slug}/integrations/{action['provider']}/"
         )
-        text = f"<{url}|{text}>"
+        # Slack has no escape for "|" inside <url|text>, so a pipe would end the label early.
+        label = text.replace("|", "\u2223")
+        text = f"<{url}|{label}>"
     return f"*Next steps:* {text}"
 
 
