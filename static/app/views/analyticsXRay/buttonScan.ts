@@ -11,11 +11,13 @@
 import {isInViewport} from './areaScan';
 
 export interface TrackedButton {
-  element: Element;
   /**
-   * The Reload event key. `null` for a button with no `analyticsEventKey`: it
-   * sends `button_click.<page path>`, built from the route at click time.
+   * Only a `button` with no `analyticsEventKey` falls back to the default
+   * `button_click.<page path>` key; a `link` without a key sends no Reload event.
    */
+  clickType: 'button' | 'link';
+  element: Element;
+  /** The Reload event key from `analyticsEventKey`, if any. */
   eventKey: string | null;
   /** The Amplitude event name; `null` means the event goes to Reload only. */
   eventName: string | null;
@@ -25,7 +27,8 @@ export interface TrackedButton {
 export function describeTrackedElement(
   element: Element
 ): Omit<TrackedButton, 'rect' | 'element'> | null {
-  const clickType = element.getAttribute('data-analytics-click-type');
+  const clickType =
+    element.getAttribute('data-analytics-click-type') === 'button' ? 'button' : 'link';
   const eventKey = element.getAttribute('data-analytics-event-key');
   const eventName = element.getAttribute('data-analytics-event-name');
   // Links without analytics props send nothing; every button sends at least
@@ -33,7 +36,7 @@ export function describeTrackedElement(
   if (clickType !== 'button' && !eventKey && !eventName) {
     return null;
   }
-  return {eventKey, eventName};
+  return {clickType, eventKey, eventName};
 }
 
 function isUntracked(element: Element) {

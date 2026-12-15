@@ -129,8 +129,11 @@ export function AnalyticsXRayOverlay({
   );
 }
 
-function buttonLabel({eventKey, eventName}: TrackedButton) {
-  const key = eventKey ?? 'button_click.<page path>';
+function buttonLabel({clickType, eventKey, eventName}: TrackedButton) {
+  const key = eventKey ?? (clickType === 'button' ? 'button_click.<page path>' : null);
+  if (key === null) {
+    return t('on click: "%s" (Amplitude only)', eventName);
+  }
   return eventName
     ? t('on click: %s "%s"', key, eventName)
     : t('on click: %s (Reload only)', key);

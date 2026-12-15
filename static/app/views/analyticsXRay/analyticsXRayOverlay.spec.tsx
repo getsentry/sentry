@@ -234,6 +234,23 @@ describe('AnalyticsXRayOverlay buttons', () => {
     expect(screen.queryByText(/on click:/)).not.toBeInTheDocument();
   });
 
+  it('labels a link with only an event name as Amplitude only', async () => {
+    render(
+      <SentryTrackingProvider>
+        <LinkButton to="/settings/seer/" analyticsEventName="Seer: Configure Clicked">
+          Configure Now
+        </LinkButton>
+        <AnalyticsXRayOverlay showAreas={false} showButtons />
+      </SentryTrackingProvider>
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Configure Now'}));
+
+    expect(
+      await screen.findByText('on click: "Seer: Configure Clicked" (Amplitude only)')
+    ).toBeInTheDocument();
+  });
+
   it('draws only the buttons inside an open modal', async () => {
     render(
       <SentryTrackingProvider>
