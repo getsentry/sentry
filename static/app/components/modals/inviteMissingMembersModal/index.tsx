@@ -72,7 +72,7 @@ interface InviteRowStatusProps {
 function InviteRowStatus({pending, status}: InviteRowStatusProps) {
   if (status?.sent) {
     return (
-      <Flex gap="xs" align="center">
+      <Flex gap="xs" align="baseline">
         <IconCheckmark size="xs" variant="success" />
         <Text size="sm" variant="success">
           {t('Invite sent')}
@@ -83,7 +83,7 @@ function InviteRowStatus({pending, status}: InviteRowStatusProps) {
 
   if (status?.error) {
     return (
-      <Flex gap="xs" align="center">
+      <Flex gap="xs" align="baseline">
         <IconWarning size="xs" variant="danger" />
         <Text size="sm" variant="danger">
           {status.error}
@@ -94,8 +94,8 @@ function InviteRowStatus({pending, status}: InviteRowStatusProps) {
 
   if (pending) {
     return (
-      <Flex gap="xs" align="center">
-        <LoadingIndicator mini relative size={12} />
+      <Flex gap="xs" align="baseline">
+        <LoadingIndicator size={12} style={{margin: 0}} />
         <Text size="sm" variant="muted">
           {t('Sending\u2026')}
         </Text>
