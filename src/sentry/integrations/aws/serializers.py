@@ -4,7 +4,13 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.fields import CharField, ChoiceField
 
 from sentry.api.serializers.rest_framework.base import CamelSnakeSerializer
-from sentry.integrations.aws.client import AWS_MCP_REGIONS, AWS_ROLE_ARN_MESSAGE, parse_role_arn
+from sentry.integrations.aws.client import (
+    AWS_ACCOUNT_ID_MESSAGE,
+    AWS_ACCOUNT_ID_RE,
+    AWS_MCP_REGIONS,
+    AWS_ROLE_ARN_MESSAGE,
+    parse_role_arn,
+)
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
 
 
@@ -22,6 +28,38 @@ class AwsRoleSerializer(CamelSnakeSerializer[AwsRoleInput]):
             return parse_role_arn(value)
         except IntegrationConfigurationError:
             raise ValidationError(AWS_ROLE_ARN_MESSAGE) from None
+
+
+class AwsSetupRoleInput(TypedDict, total=False):
+    role_arn: str
+    account_id: str
+    region: str
+
+
+class AwsSetupRoleSerializer(CamelSnakeSerializer[AwsSetupRoleInput]):
+    """Setup takes the AWS account ID, from which Sentry derives the role ARN. A full
+    role ARN is still accepted, for roles created before the role had a fixed name."""
+
+    role_arn = CharField(max_length=2048, required=False)
+    account_id = CharField(max_length=12, required=False)
+    region = ChoiceField(choices=AWS_MCP_REGIONS)
+
+    def validate_role_arn(self, value: str) -> str:
+        try:
+            return parse_role_arn(value)
+        except IntegrationConfigurationError:
+            raise ValidationError(AWS_ROLE_ARN_MESSAGE) from None
+
+    def validate_account_id(self, value: str) -> str:
+        value = value.strip()
+        if not AWS_ACCOUNT_ID_RE.fullmatch(value):
+            raise ValidationError(AWS_ACCOUNT_ID_MESSAGE)
+        return value
+
+    def validate(self, attrs: AwsSetupRoleInput) -> AwsSetupRoleInput:
+        if ("role_arn" in attrs) == ("account_id" in attrs):
+            raise ValidationError({"account_id": [AWS_ACCOUNT_ID_MESSAGE]})
+        return attrs
 
 
 class AwsVerificationInput(TypedDict):
