@@ -45,8 +45,6 @@ from sentry.testutils.helpers.analytics import (
     assert_not_analytics_event,
 )
 
-CHANNEL_CONTEXT = "This conversation is in Slack channel C1234567890 of Slack integration 123."
-
 TASK_KWARGS: dict[str, Any] = {
     "integration_id": 123,
     "channel_id": "C1234567890",
@@ -108,7 +106,12 @@ class ProcessMentionForSlackTest(TestCase):
         assert call_kwargs["organization"] == self.organization
         assert call_kwargs["user"] is mock_user
         assert call_kwargs["prompt"] == "What is causing this issue?"
-        assert call_kwargs["on_page_context"] == CHANNEL_CONTEXT
+        assert call_kwargs["on_page_context"] is None
+        assert call_kwargs["slack_thread"] == {
+            "integration_id": 123,
+            "channel_id": "C1234567890",
+            "thread_ts": "1234567890.123456",
+        }
         assert call_kwargs["category_key"] == "slack_thread"
         assert call_kwargs["category_value"] == "C1234567890:1234567890.123456"
 
@@ -349,7 +352,6 @@ class ProcessMentionForSlackTest(TestCase):
         )
         on_page_context = mock_operator.trigger_agent.call_args[1]["on_page_context"]
         assert on_page_context == (
-            f"{CHANNEL_CONTEXT}\n\n"
             "This Slack thread is about Seer investigation 7\n\n<@U0BOT>: Checkout is slow"
         )
         with self.feature("organizations:seer-slack-turn-queue"):
@@ -382,7 +384,7 @@ class ProcessMentionForSlackTest(TestCase):
 
         mock_entrypoint.install.get_thread_history.assert_not_called()
         call_kwargs = mock_operator.trigger_agent.call_args[1]
-        assert call_kwargs["on_page_context"] == CHANNEL_CONTEXT
+        assert call_kwargs["on_page_context"] is None
 
     @patch("sentry.analytics.record")
     @patch("sentry.seer.entrypoints.slack.tasks._count_linked_users")

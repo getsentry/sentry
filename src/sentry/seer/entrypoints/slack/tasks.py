@@ -18,6 +18,7 @@ from sentry.integrations.services.integration.service import integration_service
 from sentry.models.organization import Organization
 from sentry.notifications.platform.slack.provider import SlackRenderable
 from sentry.notifications.platform.templates.seer import SeerAgentOutOfCredits
+from sentry.seer.agent.client_utils import SlackThread
 from sentry.seer.credits import (
     SeerCreditDenialReason,
     SeerOperation,
@@ -220,16 +221,7 @@ def process_mention_for_slack(
                 thread_ts=thread_ts,
             )
 
-        channel_context = (
-            f"This conversation is in Slack channel {channel_id} "
-            f"of Slack integration {integration_id}."
-        )
-
-        parts = [
-            p
-            for p in (channel_context, investigation_context, linked_result.block, thread_context)
-            if p
-        ]
+        parts = [p for p in (investigation_context, linked_result.block, thread_context) if p]
         on_page_context = "\n\n".join(parts) if parts else None
 
         if linked_result.unresolved_channel_ids or linked_result.private_channel_ids:
@@ -246,6 +238,11 @@ def process_mention_for_slack(
             user=user,
             prompt=prompt,
             on_page_context=on_page_context,
+            slack_thread=SlackThread(
+                integration_id=integration_id,
+                channel_id=channel_id,
+                thread_ts=entrypoint.thread_ts,
+            ),
             category_key="slack_thread",
             category_value=f"{channel_id}:{entrypoint.thread_ts}",
             enable_turn_queue=(
