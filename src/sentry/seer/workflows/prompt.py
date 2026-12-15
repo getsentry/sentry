@@ -27,12 +27,7 @@ def create_automation_investigation(
     title: str,
     project_ids: list[int],
 ) -> Notebook:
-    """The notebook one automation run writes to, created as the automation's service account.
-
-    `request_id` identifies the run, so a repeated call returns the same notebook. An empty
-    `project_ids` means every project. Raises PermissionDenied when the account can't
-    investigate those projects.
-    """
+    """A repeated `request_id` returns the same notebook."""
     resolve_investigation_service_account(
         organization=organization, account_id=service_account_id, project_ids=project_ids
     )
@@ -60,11 +55,7 @@ def create_automation_investigation(
 
 
 def start_automation_prompt_workflow(*, notebook: Notebook, prompt: str, request_id: UUID) -> bool:
-    """Start Seer's saved-prompt workflow on an automation's notebook, as the notebook's creator.
-
-    Seer answers a repeated `request_id` with the run it already started. Returns False when
-    Seer rejects the run, and raises SeerApiError when a retry could succeed.
-    """
+    """Returns False when Seer rejects the run. Raises SeerApiError when a retry could succeed."""
     creator = notebook.creator_actor
     if creator is None:
         raise PermissionDenied
@@ -102,6 +93,5 @@ def start_automation_prompt_workflow(*, notebook: Notebook, prompt: str, request
 
 
 def discard_unstarted_automation_investigation(notebook: Notebook) -> None:
-    """Delete the notebook of an automation run that Seer never started."""
     # A notebook that a workflow run has opened is left alone: that run writes to it.
     Notebook.objects.filter(pk=notebook.pk, notebookworkflowrun__isnull=True).delete()

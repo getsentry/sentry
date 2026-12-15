@@ -334,7 +334,6 @@ def _prompt_start(
     request_id: UUID,
     prompt: str,
 ) -> Callable[[], object] | WorkflowRunError:
-    """Enqueues the task that starts the saved prompt, or says why this run can't start."""
     if config.service_account_id is None:
         return WorkflowRunError(
             code="service_account_unavailable", message="The automation has no service account."
@@ -381,12 +380,6 @@ def start_automation_prompt(
     project_ids: list[int],
     **kwargs: Any,
 ) -> None:
-    """Start a scheduled automation's saved prompt in Seer, as the automation's service account.
-
-    The notebook is linked as the execution's output before Seer starts, and the finished
-    workflow run finds the execution through that link. A retry reuses the notebook and Seer's
-    run, both keyed by `request_id`. An empty `project_ids` means every project.
-    """
     log_extra = {
         "organization_id": organization_id,
         "run_id": run_id,
@@ -404,6 +397,7 @@ def start_automation_prompt(
                 title=title,
                 project_ids=project_ids,
             )
+            # The finished workflow run finds the execution through this link.
             SeerWorkflowOutputLink.objects.get_or_create(
                 execution_id=execution_id, notebook=notebook
             )
