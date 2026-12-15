@@ -165,6 +165,50 @@ describe('CustomerHistory', () => {
     );
   });
 
+  it("names a receipt's categories as the open period's plan does", async () => {
+    MockApiClient.addMockResponse({
+      url: `/customers/${slug}/history/current/`,
+      body: {
+        ...BillingHistoryFixture({
+          plan: 'am3_business',
+          periodStart: '2026-07-19',
+          periodEnd: '2026-08-18',
+          isCurrent: true,
+        }),
+        // A contract's plan is its package, which means nothing to staff.
+        plan: '6a8b2931-adb4-47c5-952d-2090e84eff34-1',
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: `/customers/${slug}/invoices/`,
+      match: [MockApiClient.matchQuery({usage: '1'})],
+      body: [
+        billed('receipt', '2026-07-19T00:00:00Z', {
+          periodStart: '2026-06-19',
+          periodEnd: '2026-07-18',
+          categories: [
+            {
+              category: 'profileDurationUI',
+              label: 'UI Profile Hour',
+              // In milliseconds, as the usage CSV counts it.
+              usage: 7_200_000,
+              reserved: 0,
+              gifted: 0,
+              onDemandSpend: 0,
+            },
+          ],
+        }),
+      ],
+    });
+
+    render(<CustomerHistory orgId={slug} hasMigratedToBillingPlatform />);
+
+    expect(await screen.findByText('Jun 19, 2026 › Jul 18, 2026')).toBeInTheDocument();
+    const rows = screen.getAllByRole('row');
+    expect(rows[1]).toHaveTextContent(/Jul 19, 2026 › Aug 18, 2026Business — Current/);
+    expect(rows[2]).toHaveTextContent(/2\s*UI profile hours$/);
+  });
+
   it('shows the open period above the first page only', async () => {
     MockApiClient.addMockResponse({
       url: `/customers/${slug}/history/current/`,
