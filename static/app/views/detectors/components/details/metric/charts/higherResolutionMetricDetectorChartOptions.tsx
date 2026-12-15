@@ -137,6 +137,33 @@ function getTimestampMs(point: SeriesDataUnit | undefined): number | undefined {
   return point === undefined ? undefined : new Date(point.name).getTime();
 }
 
+function getNewestOpenPeriodMarkerStartMs(
+  openPeriods: GroupOpenPeriod[]
+): number | undefined {
+  const markerStartsMs = openPeriods.flatMap(openPeriod =>
+    openPeriod.activities
+      .filter(activity => activity.type !== 'closed')
+      .map(activity => new Date(activity.dateCreated).getTime())
+  );
+
+  return markerStartsMs.length === 0 ? undefined : Math.max(...markerStartsMs);
+}
+
+function getOpenPeriodMarkerStartPastDataMs(
+  lastTimestampMs: number | undefined,
+  openPeriods: GroupOpenPeriod[]
+): number | undefined {
+  const newestOpenPeriodMarkerStartMs = getNewestOpenPeriodMarkerStartMs(openPeriods);
+
+  if (lastTimestampMs === undefined || newestOpenPeriodMarkerStartMs === undefined) {
+    return undefined;
+  }
+
+  return newestOpenPeriodMarkerStartMs > lastTimestampMs
+    ? newestOpenPeriodMarkerStartMs
+    : undefined;
+}
+
 export function getHigherResolutionMetricDetectorChartOption(
   {
     timeseriesData,
@@ -208,10 +235,17 @@ export function getHigherResolutionMetricDetectorChartOption(
       new Date(openPeriod.end).getTime() > firstTimestampMs
   );
 
+  const openPeriodMarkerStartPastDataMs = getOpenPeriodMarkerStartPastDataMs(
+    lastTimestampMs,
+    openPeriodsOnChart
+  );
+
+  const chartEndTimestampMs = openPeriodMarkerStartPastDataMs ?? lastTimestampMs;
+
   const openPeriodMarkerOptions = createOpenPeriodMarkerOptions({
     openPeriods: openPeriodsOnChart,
     intervalMs: snubaQuery.timeWindow * 1000,
-    chartEndTimestampMs: lastTimestampMs,
+    chartEndTimestampMs,
     theme,
   });
 
@@ -260,7 +294,10 @@ export function getHigherResolutionMetricDetectorChartOption(
     ],
     yAxis,
     additionalYAxes: openPeriodMarkerOptions.additionalYAxes,
-    xAxis: openPeriodMarkerOptions.xAxis,
+    xAxis:
+      openPeriodMarkerStartPastDataMs === undefined
+        ? openPeriodMarkerOptions.xAxis
+        : {...openPeriodMarkerOptions.xAxis, max: openPeriodMarkerStartPastDataMs},
     grid: openPeriodMarkerOptions.grid,
   };
 }

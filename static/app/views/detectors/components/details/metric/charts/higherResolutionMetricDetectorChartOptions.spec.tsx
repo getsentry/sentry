@@ -155,6 +155,19 @@ const ongoingOpenPeriod = GroupOpenPeriodFixture({
   activities: [openedActivity],
 });
 
+const openPeriodOpenedAfterLastDataPoint = GroupOpenPeriodFixture({
+  start: '2024-01-01T00:02:30Z',
+  end: null,
+  isOpen: true,
+  activities: [
+    GroupOpenPeriodActivityFixture({
+      type: 'opened',
+      value: 'high',
+      dateCreated: '2024-01-01T00:02:30Z',
+    }),
+  ],
+});
+
 const openPeriodBeforeChart = GroupOpenPeriodFixture({
   start: '2023-12-31T23:50:00Z',
   end: '2023-12-31T23:55:00Z',
@@ -327,6 +340,86 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
         ],
       })
     );
+  });
+
+  it('extends the x-axis to an open period that opens after the last data point', () => {
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {detector, timeseriesData, openPeriods: [openPeriodOpenedAfterLastDataPoint]},
+      theme
+    );
+
+    const openedMs = Date.parse('2024-01-01T00:02:30Z');
+
+    expect(chartOption.xAxis).toEqual({...INCIDENT_MARKER_X_AXIS_CONFIG, max: openedMs});
+
+    expect(chartOption.additionalSeries).toContainEqual(
+      expect.objectContaining({
+        id: INCIDENT_MARKER_SERIES_ID,
+        data: [
+          expect.objectContaining({
+            type: 'open-period-start',
+            isOngoing: true,
+            start: openedMs,
+            end: openedMs,
+          }),
+        ],
+      })
+    );
+  });
+
+  it('extends the x-axis to the newest marker when an open period escalates after the last data point', () => {
+    const escalatedMs = Date.parse('2024-01-01T00:02:45Z');
+
+    const escalatedOpenPeriod = GroupOpenPeriodFixture({
+      start: '2024-01-01T00:02:30Z',
+      end: null,
+      isOpen: true,
+      activities: [
+        GroupOpenPeriodActivityFixture({
+          type: 'opened',
+          value: 'medium',
+          dateCreated: '2024-01-01T00:02:30Z',
+        }),
+        GroupOpenPeriodActivityFixture({
+          type: 'status_change',
+          value: 'high',
+          dateCreated: '2024-01-01T00:02:45Z',
+        }),
+      ],
+    });
+
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {detector, timeseriesData, openPeriods: [escalatedOpenPeriod]},
+      theme
+    );
+
+    expect(chartOption.xAxis).toEqual({
+      ...INCIDENT_MARKER_X_AXIS_CONFIG,
+      max: escalatedMs,
+    });
+  });
+
+  it('leaves the x-axis alone when an open period closes after the last data point', () => {
+    const openPeriodClosedAfterLastDataPoint = GroupOpenPeriodFixture({
+      start: '2024-01-01T00:01:00Z',
+      end: '2024-01-01T00:02:30Z',
+      isOpen: false,
+      activities: [
+        openedActivity,
+        GroupOpenPeriodActivityFixture({
+          type: 'closed',
+          value: null,
+          dateCreated: '2024-01-01T00:02:30Z',
+        }),
+      ],
+    });
+
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {detector, timeseriesData, openPeriods: [openPeriodClosedAfterLastDataPoint]},
+      theme
+    );
+
+    expect(chartOption.xAxis).toEqual(INCIDENT_MARKER_X_AXIS_CONFIG);
   });
 
   it('leaves out open periods that ended before the first data point', () => {
