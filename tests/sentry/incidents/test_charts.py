@@ -240,6 +240,24 @@ class BuildMetricAlertChartTest(TestCase):
 
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
     @patch("sentry.incidents.charts.client.get")
+    def test_eap_classifier_results_alert(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"data": []}
+        build_metric_alert_chart(
+            self.organization,
+            alert_context=ALERT_CONTEXT,
+            snuba_query=self.create_eap_snuba_query(
+                query="",
+                aggregate="count()",
+                event_types=[SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT],
+            ),
+            open_period_context=OpenPeriodContext(id=1, date_started=timezone.now()),
+        )
+        assert mock_client_get.call_args[1]["params"]["dataset"] == "enrichment_attributes"
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
     def test_eap_trace_metric_equation_alert(
         self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
     ) -> None:

@@ -1,4 +1,5 @@
 import {IconFlag} from '@sentry/icons/flag';
+import {IconGraph} from '@sentry/icons/graph';
 import {IconOpen} from '@sentry/icons/open';
 import {IconPlay} from '@sentry/icons/play';
 import {IconSeer} from '@sentry/icons/seer';
@@ -11,6 +12,11 @@ import {CMDKAction} from 'sentry/components/commandPalette/ui/cmdk';
 import {DEPLOY_PREVIEW_CONFIG, NODE_ENV} from 'sentry/constants';
 import {t, toggleLocaleDebug} from 'sentry/locale';
 import {useNotificationPermission} from 'sentry/serviceWorker/client/useNotificationPermission';
+import {
+  setAnalyticsXRayEnabled,
+  useAnalyticsXRayEnabled,
+  useCanUseAnalyticsXRay,
+} from 'sentry/utils/analytics/analyticsXRay';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -67,6 +73,8 @@ export function UIDebuggingCommandPaletteActions() {
   const {supportsNotifications, permission, askNotificationPermission} =
     useNotificationPermission();
   const xrayModeEnabled = useXRayModeEnabled();
+  const canUseAnalyticsXRay = useCanUseAnalyticsXRay();
+  const analyticsXRayEnabled = useAnalyticsXRayEnabled();
 
   if (!user.isStaff) {
     return null;
@@ -101,6 +109,26 @@ export function UIDebuggingCommandPaletteActions() {
         keywords={['xray', 'x-ray', 'seer', 'llm context', 'debug', 'inspect', 'overlay']}
         onAction={() => toggleXRayMode()}
       />
+      {canUseAnalyticsXRay && (
+        <CMDKAction
+          display={{
+            label: analyticsXRayEnabled
+              ? t('Disable Analytics X-ray Mode')
+              : t('Enable Analytics X-ray Mode'),
+            icon: <IconGraph type="area" />,
+          }}
+          keywords={[
+            'xray',
+            'x-ray',
+            'analytics',
+            'analytics area',
+            'tracking',
+            'debug',
+            'overlay',
+          ]}
+          onAction={() => setAnalyticsXRayEnabled(!analyticsXRayEnabled)}
+        />
+      )}
       <CMDKAction
         display={{label: t('Open my current replay session'), icon: <IconPlay />}}
         keywords={[t('replay'), t('session'), t('bug'), t('report'), t('share')]}

@@ -12,6 +12,7 @@ import type {InputProps} from '@sentry/scraps/input';
 import {InputGroup} from '@sentry/scraps/input';
 import {Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {ContextCardContent} from 'sentry/components/events/contexts/contextCard';
@@ -319,7 +320,7 @@ export function EditHighlightsModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Title>{t('Edit Event Highlights')}</Title>
+        <Heading as="h4">{t('Edit Event Highlights')}</Heading>
       </Header>
       <Body css={modalBodyCss(theme)}>
         <EditPreviewHighlightSection
@@ -452,10 +453,6 @@ const modalBodyCss = (theme: Theme) => css`
   /* Full height minus enough buffer for header, footer and margins */
   max-height: calc(100vh - 275px);
   overflow-y: auto;
-`;
-
-const Title = styled('h3')`
-  font-size: ${p => p.theme.font.size.lg};
 `;
 
 const Subtitle = styled('div')`

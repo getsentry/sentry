@@ -411,6 +411,25 @@ describe('DropdownMenu', () => {
     expect(onAction).toHaveBeenCalled();
   });
 
+  it('checks only the items marked as selected', async () => {
+    render(
+      <DropdownMenu
+        items={[
+          {key: 'one', label: 'Item One', isSelected: true},
+          {key: 'two', label: 'Item Two', isSelected: false},
+          {key: 'three', label: 'Item Three'},
+        ]}
+        triggerLabel="Menu"
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Menu'}));
+
+    expect(screen.getByRole('menuitemradio', {name: 'Item One'})).toBeChecked();
+    expect(screen.getByRole('menuitemradio', {name: 'Item Two'})).not.toBeChecked();
+  });
+
   it('renders disabled items', async () => {
     const onAction = jest.fn();
 
