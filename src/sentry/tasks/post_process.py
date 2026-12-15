@@ -650,10 +650,33 @@ def post_process_group(
             except Project.DoesNotExist:
                 # project probably got deleted while this task was sitting in the queue
                 return
-            event.project.set_cached_field_value(
-                "organization",
-                Organization.objects.get_from_cache(id=event.project.organization_id),
-            )
+            organization_id = event.project.organization_id
+            try:
+                organization = Organization.objects.get_from_cache(id=organization_id)
+            except Organization.DoesNotExist:
+                # A cache miss reads the replica where the model cache is configured to,
+                # and the replica can lag behind a live organization. Only the primary
+                # can confirm that the organization is gone.
+                try:
+                    organization = Organization.objects.get_from_cache(
+                        id=organization_id, use_replica=False
+                    )
+                except Organization.DoesNotExist:
+                    # The organization was deleted while this task sat in the queue, or
+                    # the cached project is stale.
+                    metrics.incr(
+                        "post_process.organization_lookup_miss", tags={"outcome": "missing"}
+                    )
+                    logger.warning(
+                        "post_process.organization_missing",
+                        extra={
+                            "project_id": event.project_id,
+                            "organization_id": organization_id,
+                        },
+                    )
+                    return
+                metrics.incr("post_process.organization_lookup_miss", tags={"outcome": "recovered"})
+            event.project.set_cached_field_value("organization", organization)
 
         with viewer_context_scope(
             ViewerContext(
