@@ -5,21 +5,25 @@
 
 {% block main %}
     {% security_contact as security_email %}
-    <h3>Exposed access token for {{ app_name }} expired</h3>
-    <p>Sentry expired an access token that <strong>{{ app_name }}</strong> uses to access your Sentry account, because it was found in a public location. That token no longer works, but {{ app_name }} is still authorized to access your account and can usually get a new token on its own. You don't need to do anything to keep using {{ app_name }} unless it asks you to authorize it again.</p>
-    <h4>Expired token</h4>
+    {% with count=tokens|length %}
+    <h3>Exposed access {{ count|pluralize:"token,tokens" }} for {{ app_name }} expired</h3>
+    <p>Sentry expired {{ count|pluralize:"an access token,access tokens" }} that <strong>{{ app_name }}</strong> uses to access your Sentry account, because {{ count|pluralize:"it was,they were" }} found in a public location. {{ count|pluralize:"That token no longer works,Those tokens no longer work" }}, but {{ app_name }} is still authorized to access your account and can usually get a new token on its own. You don't need to do anything to keep using {{ app_name }} unless it asks you to authorize it again.</p>
+    <h4>Expired {{ count|pluralize:"token,tokens" }}{% if count > 1 %} ({{ count }}){% endif %}</h4>
+    {% for token in tokens %}
     <p style="margin-bottom: 4px"><strong>Access token for {{ app_name }}</strong>{% if token.last_characters %}, ending in <code>{{ token.last_characters }}</code>{% endif %}</p>
     <pre style="font-size: 12px; white-space: pre-wrap; word-break: break-all">Organizations: {% if token.scoping_organization_name %}{{ token.scoping_organization_name }}{% else %}any organization you belong to, limited by the token's scopes{% endif %}
 {% if token.scopes %}Scopes:    {{ token.scopes }}
 {% endif %}Expired:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
 SHA-256:   {{ token.sha256 }}</pre>
+    {% endfor %}
     <h4>What to do next</h4>
     <ol>
         <li><p><strong>Check for unauthorized use.</strong> Expiring a token stops further use, but it doesn't tell us whether anyone used it before then. Look for changes you don't recognize in the audit log of each organization {{ app_name }} can access (Settings &gt; Audit Log), or ask an owner to check. The audit log records changes, not every request.</p></li>
-        <li><p><strong>If you stored this token yourself</strong>, such as in a config file or a script, remove it from wherever it was exposed. If a refresh token for {{ app_name }} was stored in the same place, revoke {{ app_name }}'s access below, and authorize it again only if you recognize and still use it. Rotate or revoke any other secrets stored there separately.</p></li>
+        <li><p><strong>If you stored {{ count|pluralize:"this token,these tokens" }} yourself</strong>, such as in a config file or a script, remove {{ count|pluralize:"it,them" }} from wherever {{ count|pluralize:"it was,they were" }} exposed. If a refresh token for {{ app_name }} was stored in the same place, revoke {{ app_name }}'s access below, and authorize it again only if you recognize and still use it. Rotate or revoke any other secrets stored there separately.</p></li>
         <li><p><strong>If you don't recognize or no longer use {{ app_name }}, revoke its access.</strong>
         <br>Settings &gt; <a href="{{ manage_url }}">{{ manage_label }}</a></p></li>
     </ol>
     {% if security_email %}<p>Questions? Contact <a href="mailto:{{ security_email }}">{{ security_email }}</a>. Never include a token in your message.</p>{% endif %}
-    <p style="color: #80708f; font-size: 12px">You're receiving this because this token belongs to your Sentry account.</p>
+    <p style="color: #80708f; font-size: 12px">You're receiving this because {{ count|pluralize:"this token belongs,these tokens belong" }} to your Sentry account.</p>
+    {% endwith %}
 {% endblock %}

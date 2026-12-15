@@ -66,7 +66,7 @@ SETTINGS_PATHS: dict[str, str] = {
 }
 
 
-# Integration and OAuth tokens get one notice each, from a template per kind.
+# Integration and OAuth notices use a template per kind, one notice per kind, recipient and app.
 KIND_LABELS: dict[str, str] = {
     ExposedTokenKind.INTERNAL_INTEGRATION: "Internal Integration Token",
     ExposedTokenKind.SCIM: "SCIM Token",
@@ -231,13 +231,16 @@ def _preview_domain() -> str:
 
 
 def _pending_groups(reference: str) -> list[list[ExposedTokenRevocation]]:
-    groups: dict[tuple[str, int | None], list[ExposedTokenRevocation]] = defaultdict(list)
+    groups: dict[tuple[str | int | None, ...], list[ExposedTokenRevocation]] = defaultdict(list)
     rows = ExposedTokenRevocation.objects.filter(
         reference=reference, notification_status__in=_UNNOTIFIED
     ).order_by("id")
     for row in rows:
+        key: tuple[str | int | None, ...]
         if row.token_kind:
-            key: tuple[str, int | None] = ("token", row.id)
+            recipient = row.user_id if row.token_kind in _OAUTH_KINDS else row.organization_id
+            app = row.sentry_app_id or row.application_id
+            key = (row.token_kind, recipient, app, _app_token_template(row))
         elif row.organization_id:
             key = ("org", row.organization_id)
         else:
@@ -266,8 +269,7 @@ def unnotified_partner_references(since: datetime) -> list[str]:
 def _build_notice(rows: Sequence[ExposedTokenRevocation]) -> _Notice:
     first = rows[0]
     if first.token_kind:
-        (row,) = rows
-        return _build_app_token_notice(row)
+        return _build_app_token_notice(rows)
     found_by_partner = first.reference.startswith(PARTNER_REFERENCE_PREFIX)
     org_name = org_slug = None
     project_slugs: dict[int, str | None] = {}
@@ -339,43 +341,59 @@ def _build_notice(rows: Sequence[ExposedTokenRevocation]) -> _Notice:
     )
 
 
-def _build_app_token_notice(row: ExposedTokenRevocation) -> _Notice:
+def _app_token_template(row: ExposedTokenRevocation) -> str:
+    if row.token_kind == ExposedTokenKind.INTERNAL_INTEGRATION:
+        return "integration"
+    if row.token_kind == ExposedTokenKind.SCIM:
+        return "scim"
+    if row.token_kind == ExposedTokenKind.PUBLIC_INTEGRATION:
+        return "public-integration"
+    # An OAuth client loses its whole authorization when a refresh token is reported.
+    if row.action == ExposedTokenAction.EXPIRED:
+        return "oauth-expired"
+    return "oauth-revoked"
+
+
+def _build_app_token_notice(rows: Sequence[ExposedTokenRevocation]) -> _Notice:
     """
-    The notice for one integration or OAuth token. Integration notices go to
-    the owners of `row.organization_id`: the installing org for internal and
-    SCIM tokens, and the org that owns a public integration. OAuth notices go
-    to the user.
+    The notice for one kind of integration or OAuth token of one app.
+    Integration notices go to the owners of `organization_id`: the installing
+    org for internal and SCIM tokens, and the org that owns a public
+    integration. OAuth notices go to the user.
     """
-    kind = row.token_kind
+    first = rows[0]
+    kind = first.token_kind
     assert kind is not None
     organization: RpcOrganization | None = None
     user_ids: list[int]
     if kind in _OAUTH_KINDS:
-        user_ids = [row.user_id] if row.user_id else []
+        user_ids = [first.user_id] if first.user_id else []
     else:
-        organization, user_ids = _organization_and_owners(row.organization_id)
+        organization, user_ids = _organization_and_owners(first.organization_id)
     recipients = User.objects.filter(id__in=user_ids, is_active=True).values_list(
         "email", flat=True
     )
 
     sentry_app = (
-        SentryApp.with_deleted.get_or_none(id=row.sentry_app_id) if row.sentry_app_id else None
+        SentryApp.with_deleted.get_or_none(id=first.sentry_app_id) if first.sentry_app_id else None
     )
     if sentry_app is not None:
         app_name = sentry_app.name
     else:
-        application = ApiApplication.objects.get_or_none(id=row.application_id)
+        application = ApiApplication.objects.get_or_none(id=first.application_id)
         app_name = application.name if application else "an application"
-    installation = (
-        SentryAppInstallation.with_deleted.get_or_none(id=row.sentry_app_installation_id)
-        if row.sentry_app_installation_id
-        else None
+    installations = dict(
+        SentryAppInstallation.with_deleted.filter(
+            id__in={
+                row.sentry_app_installation_id for row in rows if row.sentry_app_installation_id
+            }
+        ).values_list("id", "uuid")
     )
-    scoping_organization = (
-        organization_service.get(id=row.scoping_organization_id)
-        if row.scoping_organization_id
-        else None
-    )
+    scoping_org_names = {
+        org_id: org.name if org else None
+        for org_id in {row.scoping_organization_id for row in rows if row.scoping_organization_id}
+        for org in [organization_service.get(id=org_id)]
+    }
     org_slug = organization.slug if organization else None
     app_slug = sentry_app.slug if sentry_app else None
     manage_url = None
@@ -384,11 +402,8 @@ def _build_app_token_notice(row: ExposedTokenRevocation) -> _Notice:
             KIND_SETTINGS_PATHS[kind].format(org_slug=org_slug, app_slug=app_slug)
         )
 
-    context = {
-        "organization_name": organization.name if organization else None,
-        "app_name": app_name,
-        "audit_log_url": absolute_uri(f"/settings/{org_slug}/audit-log/") if org_slug else None,
-        "token": {
+    tokens = [
+        {
             "type": KIND_LABELS.get(kind),
             "credential": (
                 "Refresh token"
@@ -400,39 +415,47 @@ def _build_app_token_notice(row: ExposedTokenRevocation) -> _Notice:
             "scopes": ", ".join(row.scopes),
             "created_at": row.token_date_added,
             "revoked_at": row.date_added,
-            "installation_uuid": installation.uuid if installation else None,
-            "scoping_organization_name": (
-                scoping_organization.name if scoping_organization else None
-            ),
-        },
+            "installation_uuid": installations.get(row.sentry_app_installation_id),
+            "scoping_organization_name": scoping_org_names.get(row.scoping_organization_id),
+        }
+        for row in rows
+    ]
+    context = {
+        "organization_name": organization.name if organization else None,
+        "app_name": app_name,
+        "audit_log_url": absolute_uri(f"/settings/{org_slug}/audit-log/") if org_slug else None,
+        "tokens": tokens,
         "manage_label": KIND_MANAGE_LABELS[kind].format(app_name=app_name),
         "manage_url": manage_url,
     }
-    org_name = " ".join(organization.name.split()) if organization else None
-    app_name = " ".join(app_name.split())
-    if kind == ExposedTokenKind.INTERNAL_INTEGRATION:
-        template, subject = (
-            "integration",
-            f"Sentry revoked an exposed integration token for {org_name}",
-        )
-    elif kind == ExposedTokenKind.SCIM:
-        template, subject = "scim", f"Sentry revoked an exposed SCIM token for {org_name}"
-    elif kind == ExposedTokenKind.PUBLIC_INTEGRATION:
-        template = "public-integration"
-        subject = f"Sentry expired an exposed token for your integration {app_name}"
-    elif row.action == ExposedTokenAction.EXPIRED:
-        template, subject = (
-            "oauth-expired",
-            f"Sentry expired an exposed access token for {app_name}",
-        )
-    else:
-        template, subject = "oauth-revoked", f"Sentry revoked {app_name}'s access to your account"
+    template = _app_token_template(first)
     return _Notice(
         recipients=[email for email in recipients if email],
         context=context,
-        subject=subject,
+        subject=_app_token_subject(template, len(rows), organization, app_name),
         template=template,
     )
+
+
+def _app_token_subject(
+    template: str, count: int, organization: RpcOrganization | None, app_name: str
+) -> str:
+    org_name = " ".join(organization.name.split()) if organization else None
+    app_name = " ".join(app_name.split())
+    one = count == 1
+    if template == "integration":
+        tokens = "an exposed integration token" if one else "exposed integration tokens"
+        return f"Sentry revoked {tokens} for {org_name}"
+    if template == "scim":
+        tokens = "an exposed SCIM token" if one else "exposed SCIM tokens"
+        return f"Sentry revoked {tokens} for {org_name}"
+    if template == "public-integration":
+        tokens = "an exposed token" if one else "exposed tokens"
+        return f"Sentry expired {tokens} for your integration {app_name}"
+    if template == "oauth-expired":
+        tokens = "an exposed access token" if one else "exposed access tokens"
+        return f"Sentry expired {tokens} for {app_name}"
+    return f"Sentry revoked {app_name}'s access to your account"
 
 
 def _organization_and_owners(

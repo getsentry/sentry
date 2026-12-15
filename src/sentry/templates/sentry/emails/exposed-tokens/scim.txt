@@ -1,18 +1,19 @@
-{% load sentry_helpers %}{% security_contact as security_email %}{% autoescape off %}Sentry revoked the SCIM token for your organization {{ organization_name }} because it was found in a public location. Until you replace it, your identity provider can't sync members and teams with Sentry. That includes removing people you deprovision in your identity provider: they may keep their Sentry access until their removal syncs or you remove them in Sentry.
+{% load sentry_helpers %}{% security_contact as security_email %}{% autoescape off %}{% with count=tokens|length %}Sentry revoked {{ count|pluralize:"the SCIM token,SCIM tokens" }} for your organization {{ organization_name }} because {{ count|pluralize:"it was,they were" }} found in a public location. Until you replace {{ count|pluralize:"it,them" }}, your identity provider can't sync members and teams with Sentry. That includes removing people you deprovision in your identity provider: they may keep their Sentry access until their removal syncs or you remove them in Sentry.
 
-Revoked token:
+Revoked {{ count|pluralize:"token,tokens" }}{% if count > 1 %} ({{ count }}){% endif %}:
+{% for token in tokens %}
 - {{ token.type }}{% if token.last_characters %}, ending in {{ token.last_characters }}{% endif %}
   Integration: {{ app_name }}
 {% if token.created_at %}  Created:   {{ token.created_at|date:"M j, Y" }}
 {% endif %}{% if token.scopes %}  Scopes:    {{ token.scopes }}
 {% endif %}  Revoked:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
   SHA-256:   {{ token.sha256 }}
-
+{% endfor %}
 What to do next:
 
 1. Check for unauthorized use. A SCIM token can add, change and remove members and teams. Look for membership and team changes you don't recognize in your organization's audit log (Settings > Audit Log). The audit log records changes, not every request: {{ audit_log_url }}
 
-2. Remove the exposed token from wherever it was published, and rotate or revoke any other secrets stored in the same place.
+2. Remove the exposed {{ count|pluralize:"token,tokens" }} from wherever {{ count|pluralize:"it was,they were" }} published, and rotate or revoke any other secrets stored in the same place.
 
 3. Generate a new SCIM token and enter it in your identity provider. Then confirm that provisioning works again. Find changes made in your identity provider while it wasn't working, and make sure they reached Sentry, especially people whose access should have been removed. Remove anyone in Sentry who should no longer have access.
 {% if manage_url %}   Settings > {{ manage_label }}: {{ manage_url }}
@@ -20,4 +21,4 @@ What to do next:
 Questions? Contact {{ security_email }}. Never include a token in your message.
 {% endif %}
 You're receiving this because you're an owner of the {{ organization_name }} organization on Sentry.
-{% endautoescape %}
+{% endwith %}{% endautoescape %}

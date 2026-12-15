@@ -1,22 +1,23 @@
-{% load sentry_helpers %}{% security_contact as security_email %}{% autoescape off %}Sentry expired an access token for an installation of your integration {{ app_name }} because it was found in a public location. That token no longer works. The installation is still active, and your integration can get a new access token with its refresh token and client secret as usual.
+{% load sentry_helpers %}{% security_contact as security_email %}{% autoescape off %}{% with count=tokens|length %}Sentry expired {{ count|pluralize:"an access token,access tokens" }} for {{ count|pluralize:"an installation,installations" }} of your integration {{ app_name }} because {{ count|pluralize:"it was,they were" }} found in a public location. {{ count|pluralize:"That token no longer works,Those tokens no longer work" }}. {{ count|pluralize:"The installation is,The installations are" }} still active, and your integration can get {{ count|pluralize:"a new access token,new access tokens" }} with {{ count|pluralize:"its refresh token,their refresh tokens" }} and client secret as usual.
 
-Expired token:
+Expired {{ count|pluralize:"token,tokens" }}{% if count > 1 %} ({{ count }}){% endif %}:
+{% for token in tokens %}
 - {{ token.type }}{% if token.last_characters %}, ending in {{ token.last_characters }}{% endif %}
 {% if token.installation_uuid %}  Installation: {{ token.installation_uuid }}
 {% endif %}{% if token.scopes %}  Scopes:    {{ token.scopes }}
 {% endif %}  Expired:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
   SHA-256:   {{ token.sha256 }}
-
+{% endfor %}
 What to do next:
 
-1. Find out how the token was exposed. Check places that can hold credentials, such as your integration's logs, error reports and public repositories. Remove any copies that are publicly accessible, and fix what exposed it.
+1. Find out how the {{ count|pluralize:"token was,tokens were" }} exposed. Check places that can hold credentials, such as your integration's logs, error reports and public repositories. Remove any copies that are publicly accessible, and fix what exposed {{ count|pluralize:"it,them" }}.
 
 2. Check whether the refresh token or client secret was exposed in the same place. An exposed refresh token can't be used without the client secret, and it stops working the next time your integration gets a new token. If the client secret may have been exposed, rotate it and deploy the new secret right away: until you do, your integration can't get new tokens for any installation.{% if security_email %} If the refresh token and the client secret may both have been exposed, also contact {{ security_email }} right away, so we can check whether other tokens were issued with them and revoke them.{% endif %}
 {% if manage_url %}   Settings > {{ manage_label }}: {{ manage_url }}
 {% endif %}
 3. Make sure your integration gets a new token when a request fails because its token expired, and not only on a schedule.
 {% if security_email %}
-To check for unauthorized use of the token on this installation, or if you have questions, contact {{ security_email }}. Never include a token in your message.
+To check for unauthorized use of the {{ count|pluralize:"token on this installation,tokens on these installations" }}, or if you have questions, contact {{ security_email }}. Never include a token in your message.
 {% endif %}
 You're receiving this because you're an owner of {{ organization_name }}, which owns the {{ app_name }} integration on Sentry.
-{% endautoescape %}
+{% endwith %}{% endautoescape %}

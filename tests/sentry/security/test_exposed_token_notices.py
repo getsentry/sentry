@@ -456,6 +456,7 @@ class AppTokenNoticesTest(TestCase):
             'Sentry revoked a token for the internal integration "Deploy Bot" in your '
             "organization Acme & Sons because it was found in a public location." in body
         )
+        assert "Revoked token:" in body
         assert f"- Internal Integration Token, ending in {token.token_last_characters}" in body
         assert "  Integration: Deploy Bot" in body
         assert "  Scopes:    project:read" in body
@@ -558,9 +559,38 @@ class AppTokenNoticesTest(TestCase):
         assert f"  SHA-256:   {hash_token(refreshed.refresh_token)}" in second.body
         self.assert_html_rendered(second, "Refresh token")
 
-    def test_app_tokens_get_their_own_notices(self) -> None:
-        _, first = self.create_internal_token(name="Deploy Bot")
-        _, second = self.create_internal_token(name="Release Bot")
+    def test_tokens_of_one_kind_and_app_share_a_notice(self) -> None:
+        app, first = self.create_internal_token(name="Deploy Bot")
+        with outbox_runner():
+            second = self.create_internal_integration_token(
+                user=self.owner, internal_integration=app
+            )
+        self.revoke(first.token, second.token)
+
+        assert self.send() == NoticeSummary(sent=1)
+
+        (message,) = mail.outbox
+        assert message.to == ["owner@example.com"]
+        assert message.subject.endswith("Sentry revoked exposed integration tokens for Acme & Sons")
+        body = message.body
+        assert (
+            'Sentry revoked tokens for the internal integration "Deploy Bot" in your '
+            "organization Acme & Sons because they were found in a public location. "
+            "They no longer work, so anything still using them" in body
+        )
+        assert "Revoked tokens (2):" in body
+        for token in (first, second):
+            assert f"ending in {token.token_last_characters}" in body
+            assert f"  SHA-256:   {hash_token(token.token)}" in body
+        assert body.count("Settings > Custom Integrations > Deploy Bot") == 1
+        self.assert_html_rendered(
+            message, "Revoked tokens (2)", hash_token(first.token), hash_token(second.token)
+        )
+
+    def test_other_apps_and_kinds_get_their_own_notices(self) -> None:
+        _, deploy = self.create_internal_token(name="Deploy Bot")
+        _, release = self.create_internal_token(name="Release Bot")
+        _, scim = self.create_internal_token(name="Okta SCIM", provider="okta_scim")
         org_plaintext = generate_token("acme", "https://us.sentry.io")
         with outbox_runner():
             self.create_org_auth_token(
@@ -570,16 +600,81 @@ class AppTokenNoticesTest(TestCase):
                 token_last_characters=org_plaintext[-4:],
                 scope_list=["org:ci"],
             )
-        self.revoke(first.token, second.token, org_plaintext)
+        self.revoke(deploy.token, release.token, scim.token, org_plaintext)
 
-        assert self.send() == NoticeSummary(sent=3)
+        assert self.send() == NoticeSummary(sent=4)
 
         subjects = sorted(m.subject.removeprefix("[Sentry]") for m in mail.outbox)
         assert subjects == [
+            "Sentry revoked an exposed SCIM token for Acme & Sons",
             "Sentry revoked an exposed integration token for Acme & Sons",
             "Sentry revoked an exposed integration token for Acme & Sons",
             "Sentry revoked exposed auth token for Acme & Sons",
         ]
+
+    def test_oauth_notices_group_per_user(self) -> None:
+        application, first = self.create_oauth_token(public=False)
+        other_user = self.create_user(email="other@example.com")
+        with outbox_runner():
+            second = ApiToken.objects.create(
+                user=self.oauth_user, application=application, scope_list=["org:read"]
+            )
+            other = ApiToken.objects.create(
+                user=other_user, application=application, scope_list=["org:read"]
+            )
+        self.revoke(first.token, second.token, other.token)
+
+        assert self.send() == NoticeSummary(sent=2)
+
+        by_recipient = {message.to[0]: message for message in mail.outbox}
+        grouped = by_recipient["dev@example.com"]
+        assert grouped.subject.endswith("Sentry expired exposed access tokens for Sentry CLI")
+        assert "Sentry expired access tokens that Sentry CLI uses" in grouped.body
+        assert "Those tokens no longer work" in grouped.body
+        assert "Expired tokens (2):" in grouped.body
+        assert "  Organizations: Acme & Sons" in grouped.body
+        assert (
+            "  Organizations: any organization you belong to, limited by the token's scopes"
+            in grouped.body
+        )
+        assert "these tokens belong to your Sentry account" in grouped.body
+        single = by_recipient["other@example.com"]
+        assert single.subject.endswith("Sentry expired an exposed access token for Sentry CLI")
+        assert "Expired token:" in single.body
+        assert f"ending in {other.token_last_characters}" in single.body
+        assert f"ending in {first.token_last_characters}" not in single.body
+
+    def test_public_integration_installations_share_the_vendors_notice(self) -> None:
+        vendor = self.create_organization(
+            owner=self.create_user(email="vendor@example.com"), name="Vendor"
+        )
+        app = self.create_sentry_app(organization=vendor, name="Vendor App", published=True)
+        installs = []
+        for org in (self.organization, self.create_organization()):
+            with outbox_runner():
+                installs.append(
+                    self.create_sentry_app_installation(organization=org, slug=app.slug)
+                )
+        tokens = [install.api_token for install in installs]
+        self.revoke(*(token.token for token in tokens if token is not None))
+
+        assert self.send() == NoticeSummary(sent=1)
+
+        (message,) = mail.outbox
+        assert message.to == ["vendor@example.com"]
+        assert message.subject.endswith(
+            "Sentry expired exposed tokens for your integration Vendor App"
+        )
+        body = message.body
+        assert (
+            "Sentry expired access tokens for installations of your integration Vendor App "
+            "because they were found in a public location. Those tokens no longer work. "
+            "The installations are still active" in body
+        )
+        assert "Expired tokens (2):" in body
+        for install in installs:
+            assert f"  Installation: {install.uuid}" in body
+        self.assert_html_rendered(message, installs[0].uuid, installs[1].uuid)
 
     def test_integration_refresh_token_sends_no_notice(self) -> None:
         app = self.create_sentry_app(organization=self.organization, name="App", published=True)
