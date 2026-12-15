@@ -18,6 +18,7 @@ import {useShallow} from 'zustand/react/shallow';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Flex} from '@sentry/scraps/layout';
 import {openModal} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {t} from 'sentry/locale';
@@ -234,7 +235,9 @@ export function useWhatsNewHelpMenuItem(): PrimaryNavigationHelpMenuProps {
         onAction() {
           openModal(({Header, Body}) => (
             <Fragment>
-              <Header closeButton>{t("What's New")}</Header>
+              <Header closeButton>
+                <Heading as="h4">{t("What's New")}</Heading>
+              </Header>
               <Body>
                 <ErrorBoundary customComponent={null}>
                   <WhatsNewContent />
