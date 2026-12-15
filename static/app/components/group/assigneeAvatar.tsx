@@ -1,11 +1,11 @@
 import {ActorAvatar} from '@sentry/scraps/avatar';
+import {Container} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {
   ASSIGNEE_TOOLTIP_MAX_WIDTH,
   AssigneeTooltip,
 } from 'sentry/components/assigneeTooltip';
-import {Placeholder} from 'sentry/components/placeholder';
 import type {Actor} from 'sentry/types/core';
 
 const AVATAR_SIZE = 24;
@@ -30,9 +30,10 @@ export function AssigneeAvatar({assignedTo}: {assignedTo: Actor | null}) {
           data-test-id="assigned-avatar"
         />
       ) : (
-        <Placeholder
-          shape="circle"
-          testId="unassigned-avatar"
+        <Container
+          background="tertiary"
+          radius="full"
+          flexShrink={0}
           width={`${AVATAR_SIZE}px`}
           height={`${AVATAR_SIZE}px`}
         />

@@ -18,6 +18,7 @@ import {
   type SelectOptionOrSection,
 } from '@sentry/scraps/compactSelect';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {ExternalLink} from '@sentry/scraps/link';
 import {OverlayTrigger, type TriggerProps} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -39,7 +40,6 @@ import {
   ASSIGNEE_TOOLTIP_MAX_WIDTH,
   AssigneeTooltip,
   type AssignmentDetails,
-  TooltipSubExternalLink,
 } from './assigneeTooltip';
 import {LoadingIndicator} from './loadingIndicator';
 import {SuggestedAvatarStack} from './suggestedAvatarStack';
@@ -130,7 +130,7 @@ function AssigneeAvatar({
   const suggestedReasons: Record<SuggestedOwnerReason, React.ReactNode> = {
     suspectCommit: tct('Suggested based on [commit:commit data]', {
       commit: (
-        <TooltipSubExternalLink href="https://docs.sentry.io/product/sentry-basics/integrate-frontend/configure-scms/" />
+        <ExternalLink href="https://docs.sentry.io/product/sentry-basics/integrate-frontend/configure-scms/" />
       ),
     }),
     ownershipRule: t('Matching Issue Owners Rule'),
@@ -202,7 +202,7 @@ function AssigneeAvatar({
               'You can auto-assign issues by adding [issueOwners:Issue Owner rules].',
               {
                 issueOwners: (
-                  <TooltipSubExternalLink href="https://docs.sentry.io/product/error-monitoring/issue-owners/" />
+                  <ExternalLink href="https://docs.sentry.io/product/error-monitoring/issue-owners/" />
                 ),
               }
             )}

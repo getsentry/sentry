@@ -1,5 +1,3 @@
-import styled from '@emotion/styled';
-
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
@@ -110,19 +108,10 @@ function UnassignedTooltip() {
       <Text as="div" align="left" variant="muted">
         {tct('You can auto-assign issues by adding [issueOwners:Issue Owner rules].', {
           issueOwners: (
-            <TooltipSubExternalLink href="https://docs.sentry.io/product/error-monitoring/issue-owners/" />
+            <ExternalLink href="https://docs.sentry.io/product/error-monitoring/issue-owners/" />
           ),
         })}
       </Text>
     </Stack>
   );
 }
-
-export const TooltipSubExternalLink = styled(ExternalLink)`
-  color: ${p => p.theme.tokens.content.secondary};
-  text-decoration: underline;
-
-  :hover {
-    color: ${p => p.theme.tokens.content.secondary};
-  }
-`;

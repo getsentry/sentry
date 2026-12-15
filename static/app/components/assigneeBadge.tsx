@@ -5,6 +5,7 @@ import {IconChevron} from '@sentry/icons/chevron';
 
 import {ActorAvatar, UserAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
+import {Container} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import type {Actor} from 'sentry/types/core';
@@ -12,7 +13,6 @@ import type {User} from 'sentry/types/user';
 
 import {getActorLabel} from './assigneeTooltip';
 import {LoadingIndicator} from './loadingIndicator';
-import {Placeholder} from './placeholder';
 
 type AssigneeBadgeProps = {
   assignedTo?: Actor | undefined;
@@ -131,9 +131,10 @@ function UnassignedIcon({
 }) {
   return (
     <Fragment>
-      <Placeholder
-        shape="circle"
-        testId="unassigned-avatar"
+      <Container
+        background="tertiary"
+        radius="full"
+        flexShrink={0}
         width={`${AVATAR_SIZE}px`}
         height={`${AVATAR_SIZE}px`}
       />
