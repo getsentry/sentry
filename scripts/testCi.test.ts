@@ -416,7 +416,10 @@ test('parallel workspace reports retain repository paths and combine with the pr
   }
   write(
     'previous-balance/jest-balance.json',
-    JSON.stringify({'/static/app/example.spec.ts': 321})
+    JSON.stringify({
+      '/static/app/example.spec.ts': 321,
+      '/static/app/deleted.spec.ts': 500,
+    })
   );
   await exec(
     process.execPath,
