@@ -33,7 +33,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/features/disabledSelectorItems.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
+    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/features/illustrations/alertsBackground.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
