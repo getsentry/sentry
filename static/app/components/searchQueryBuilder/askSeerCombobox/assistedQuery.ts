@@ -1,7 +1,6 @@
 import {t} from 'sentry/locale';
 import {apiFetch} from 'sentry/utils/api/apiFetch';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 
 import type {AskSeerPollingResponse, QueryTokensProps, SeerRawResponse} from './types';
 
