@@ -145,6 +145,11 @@ class TestSaasAuthoritativeOptions:
     def test_all_write_channels_rejected(
         self, manager: OptionsManager, channel: UpdateChannel
     ) -> None:
+        if channel == UpdateChannel.AUTOMATOR:
+            assert manager.can_update("runtime", channel) == NotWritableReason.CHANNEL_NOT_ALLOWED
+            with pytest.raises(ValueError, match="automator update channel is retired"):
+                manager.set("runtime", "registered", channel=channel)
+            return
         assert manager.can_update("runtime", channel) == NotWritableReason.READONLY
         with pytest.raises(AssertionError, match="cannot be changed at runtime"):
             manager.set("runtime", "registered", channel=channel)
@@ -185,70 +190,29 @@ class TestSaasAuthoritativeOptions:
             manager.delete(key)
 
     @pytest.mark.parametrize(
-        ("key", "value"),
+        "key",
         [
-            ("sentry:system-token", "stored"),
-            ("sentry:install-id", "stored"),
-            ("sentry:latest_version", "stored"),
-            ("sentry:last_worker_version", "stored"),
-            ("sentry:version-configured", "stored"),
+            "legacy",
+            "sentry:system-token",
+            "sentry:install-id",
+            "sentry:latest_version",
+            "sentry:last_worker_ping",
+            "sentry:last_worker_version",
+            "sentry:version-configured",
         ],
     )
-    def test_application_state_keeps_store(
-        self,
-        manager: OptionsManager,
-        store: Mock,
-        key: str,
-        value: str,
+    def test_saas_skips_store_for_remaining_keys(
+        self, manager: OptionsManager, store: Mock, key: str
     ) -> None:
-        assert manager.is_saas_runtime_option(key) is False
-        store.get.side_effect = None
-        store.get.return_value = value
-        store.set.side_effect = None
-        store.delete.side_effect = None
-        assert manager.get(key) == value
-        assert manager.isset(key) is True
-        assert manager.can_update(key, UpdateChannel.APPLICATION) is None
-        manager.set(key, value, channel=UpdateChannel.APPLICATION)
-        manager.delete(key)
-        store.set.assert_called_once()
-        assert store.set.call_args.args[0].name == key
-        assert store.set.call_args.args[1] == value
-        assert store.set.call_args.kwargs["channel"] == UpdateChannel.APPLICATION
-        store.delete.assert_called_once()
-
-    def test_timestamp_state_keeps_store(self, manager: OptionsManager, store: Mock) -> None:
-        key = "sentry:last_worker_ping"
-        assert manager.is_saas_runtime_option(key) is False
-        store.get.side_effect = None
-        store.get.return_value = 1.0
-        store.set.side_effect = None
-        store.delete.side_effect = None
-        assert manager.get(key) == 1.0
-        manager.set(key, 1.0, channel=UpdateChannel.APPLICATION)
-        manager.delete(key)
-        store.set.assert_called_once()
-        assert store.set.call_args.args[0].name == key
-        assert store.set.call_args.args[1] == 1.0
-        assert store.set.call_args.kwargs["channel"] == UpdateChannel.APPLICATION
-        store.delete.assert_called_once()
-
-    def test_nonruntime_option_keeps_store(self, manager: OptionsManager, store: Mock) -> None:
-        key = "legacy"
-        assert manager.is_saas_runtime_option(key) is False
-        store.get.side_effect = None
-        store.get.return_value = "stored"
-        store.get_last_update_channel.side_effect = None
-        store.get_last_update_channel.return_value = UpdateChannel.APPLICATION
-        store.set.side_effect = None
-        store.delete.side_effect = None
-        assert manager.get(key) == "stored"
-        assert manager.isset(key) is True
-        assert manager.get_last_update_channel(key) == UpdateChannel.APPLICATION
-        manager.set(key, "stored", channel=UpdateChannel.APPLICATION)
-        manager.delete(key)
-        store.set.assert_called_once()
-        store.delete.assert_called_once()
+        assert manager.get(key) == ("registered" if key == "legacy" else "")
+        assert not manager.isset(key)
+        assert manager.get_last_update_channel(key) is None
+        assert manager.can_update(key, UpdateChannel.APPLICATION) == NotWritableReason.READONLY
+        with pytest.raises(AssertionError, match="cannot be changed at runtime"):
+            manager.set(key, "changed", channel=UpdateChannel.APPLICATION)
+        with pytest.raises(AssertionError, match="cannot be changed at runtime"):
+            manager.delete(key)
+        assert store.mock_calls == []
 
     def test_self_hosted_keeps_store(self, manager: OptionsManager, store: Mock) -> None:
         with override_settings(SENTRY_SELF_HOSTED=True):

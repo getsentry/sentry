@@ -117,7 +117,8 @@ def test_self_hosted_version_reads_beacon_result() -> None:
 @django_db_all
 @override_settings(SENTRY_SELF_HOSTED=False)
 def test_saas_version_ignores_stored_latest_version() -> None:
-    options.set("sentry:latest_version", "999.0.0")
+    with override_settings(SENTRY_SELF_HOSTED=True):
+        options.set("sentry:latest_version", "999.0.0")
     version = get_client_config()["version"]
     assert version["latest"] == version["current"]
     assert version["upgradeAvailable"] is False
@@ -127,7 +128,6 @@ def test_saas_version_ignores_stored_latest_version() -> None:
 @django_db_all
 @override_settings(SENTRY_SELF_HOSTED=False)
 def test_saas_never_needs_upgrade_or_records_configured_version() -> None:
-    options.delete("sentry:version-configured")
     assert _needs_upgrade() is False
     assert not options.isset("sentry:version-configured")
 
