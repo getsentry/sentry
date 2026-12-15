@@ -1,23 +1,29 @@
 from __future__ import annotations
 
+from datetime import timedelta
+from typing import assert_type
 from unittest import mock
 from unittest.mock import MagicMock
 
 import pytest
+from django.db import transaction
 from google.protobuf.wrappers_pb2 import Int32Value, StringValue
 
-from sentry.billing.platform.core import BillingService, service_method
+from sentry.billing.platform.core import BillingService, DataService, service_method
 from sentry.billing.platform.core.service import (
     _effective_sample_rate,
     _propagate_sample_rate,
     _should_log_trace,
 )
+from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
 
 
 class TestBillingService:
     """Tests for the BillingService base class and service_method decorator."""
 
-    def test_service_inheritance_and_basic_method(self) -> None:
+    @mock.patch("sentry.billing.platform.core.service.cache")
+    def test_service_inheritance_and_basic_method(self, cache: MagicMock) -> None:
         """Services inherit from BillingService and methods accept/return protobufs."""
 
         class TestService(BillingService):
@@ -31,6 +37,8 @@ class TestBillingService:
         response = service.echo_string(StringValue(value="hello"))
         assert isinstance(response, StringValue)
         assert response.value == "hello"
+        cache.get.assert_not_called()
+        cache.set.assert_not_called()
 
     def test_service_method_validates_input_type(self) -> None:
         """Service methods reject non-protobuf input."""
@@ -156,6 +164,179 @@ class TestBillingService:
 
         assert service.get_user_name(Int32Value(value=123)).value == "User 123"
         assert service.get_user_count(StringValue(value="org_1")).value == 42
+
+
+class TestDataService:
+    def test_cacheable_requires_data_service(self) -> None:
+        class ExampleService(BillingService):
+            @service_method(cacheable=True)  # type: ignore[type-var]  # Exercise the runtime guard.
+            def lookup(self, request: Int32Value) -> StringValue:
+                raise AssertionError("The method should never run")
+
+        with pytest.raises(TypeError, match="cacheable=True requires a DataService subclass"):
+            ExampleService().lookup(Int32Value())
+
+    def test_only_marked_methods_expose_from_cache(self) -> None:
+        read = mock.Mock(
+            side_effect=[
+                StringValue(value="first"),
+                StringValue(value="cached"),
+                StringValue(value="latest"),
+            ]
+        )
+        write = mock.Mock(return_value=StringValue(value="saved"))
+
+        class ExampleService(DataService):
+            @service_method(cacheable=True)
+            def lookup(self, request: Int32Value) -> StringValue:
+                return read(request)
+
+            @service_method
+            def save(self, request: Int32Value) -> StringValue:
+                return write(request)
+
+        service = ExampleService()
+        request = Int32Value(value=1)
+        first = assert_type(service.lookup(request), StringValue)
+        cached = assert_type(service.lookup.from_cache(request), StringValue)
+        assert first.value == "first"
+        assert cached.value == "cached"
+        assert service.lookup(request).value == "latest"
+        assert service.lookup.from_cache(request).value == "cached"
+        assert read.call_count == 3
+        with pytest.raises(AttributeError, match="from_cache"):
+            service.save.from_cache(request)  # type: ignore[attr-defined]
+        with mock.patch("sentry.billing.platform.core.service.cache") as cache:
+            assert service.save(request).value == "saved"
+            assert service.save(request).value == "saved"
+            cache.get.assert_not_called()
+            cache.set.assert_not_called()
+        assert write.call_count == 2
+
+    def test_from_cache_validates_request_before_cache_lookup(self) -> None:
+        class ExampleService(DataService):
+            @service_method(cacheable=True)
+            def lookup(self, request: Int32Value) -> StringValue:
+                raise AssertionError("The method should never run")
+
+        service = ExampleService()
+        with pytest.raises(TypeError, match="expects a protobuf Message"):
+            service.lookup.from_cache("not a protobuf")  # type: ignore[arg-type]
+
+    def test_cache_hits_across_instances_return_independent_responses(self) -> None:
+        query = mock.Mock(return_value=StringValue(value="original"))
+
+        class ExampleService(DataService):
+            @service_method(cacheable=True)
+            def lookup(self, request: Int32Value) -> StringValue:
+                return query(request)
+
+        result = ExampleService().lookup.from_cache(Int32Value(value=1))
+        result.value = "edited by caller"
+        with mock.patch("sentry.billing.platform.core.service.metrics") as metrics:
+            assert ExampleService().lookup.from_cache(Int32Value(value=1)).value == "original"
+            metrics.incr.assert_any_call(
+                "billing.service.method.success",
+                tags={"service": "ExampleService", "method": "lookup"},
+                sample_rate=1.0,
+            )
+        query.assert_called_once()
+
+    def test_cache_is_scoped_to_request_method_and_concrete_service(self) -> None:
+        calls: list[int] = []
+
+        class ExampleService(DataService):
+            @service_method(trace_log_sample_rate=0, cacheable=True)
+            def lookup(self, request: Int32Value) -> Int32Value:
+                calls.append(request.value)
+                return Int32Value(value=len(calls))
+
+            @service_method(cacheable=True)
+            def other(self, request: Int32Value) -> Int32Value:
+                return Int32Value(value=42)
+
+        class ChildService(ExampleService):
+            pass
+
+        service = ExampleService()
+        request = Int32Value(value=1)
+        assert service.lookup.from_cache(request).value == 1
+        assert service.other.from_cache(request).value == 42
+        assert ChildService().lookup.from_cache(request).value == 2
+        request.value = 2
+        assert service.lookup.from_cache(request).value == 3
+        assert service.lookup.from_cache(Int32Value(value=1)).value == 1
+        assert calls == [1, 1, 2]
+
+    def test_cache_expires(self) -> None:
+        query = mock.Mock(side_effect=[StringValue(), StringValue(value="updated")])
+
+        class ExampleService(DataService):
+            cache_ttl = timedelta(minutes=2)
+
+            @service_method(cacheable=True)
+            def lookup(self, request: Int32Value) -> StringValue:
+                return query(request)
+
+        service = ExampleService()
+        request = Int32Value()
+        with freeze_time("2000-01-01") as frozen:
+            assert service.lookup.from_cache(request) == StringValue()
+            frozen.shift(119)
+            assert service.lookup.from_cache(request) == StringValue()
+            frozen.shift(2)
+            assert service.lookup.from_cache(request).value == "updated"
+
+    def test_only_successful_queries_are_cached(self) -> None:
+        query = mock.Mock(side_effect=[ValueError("failed"), None, StringValue(value="ok")])
+
+        class ExampleService(DataService):
+            @service_method(cacheable=True)
+            def lookup(self, request: Int32Value) -> StringValue:
+                return query(request)
+
+        request = Int32Value()
+        service = ExampleService()
+        with pytest.raises(ValueError, match="failed"):
+            service.lookup.from_cache(request)
+        with pytest.raises(TypeError, match="must return a protobuf Message"):
+            service.lookup.from_cache(request)
+        assert service.lookup.from_cache(request).value == "ok"
+        assert service.lookup.from_cache(request).value == "ok"
+        assert query.call_count == 3
+
+    @mock.patch("sentry.billing.platform.core.service.cache")
+    def test_cache_errors_do_not_fail_query(self, cache: MagicMock) -> None:
+        cache.get.side_effect = OSError
+        cache.set.side_effect = OSError
+
+        class ExampleService(DataService):
+            @service_method(cacheable=True)
+            def lookup(self, request: Int32Value) -> StringValue:
+                return StringValue(value="ok")
+
+        assert ExampleService().lookup.from_cache(Int32Value()).value == "ok"
+        cache.set.assert_called_once()
+
+
+class DataServiceTransactionTest(TestCase):
+    def test_transaction_bypasses_cache_reads_and_writes(self) -> None:
+        query = mock.Mock(return_value=StringValue(value="committed"))
+
+        class ExampleService(DataService):
+            @service_method(cacheable=True)
+            def lookup(self, request: Int32Value) -> StringValue:
+                return query(request)
+
+        request = Int32Value()
+        service = ExampleService()
+        assert service.lookup.from_cache(request).value == "committed"
+        with transaction.atomic(using="default"):
+            query.return_value = StringValue(value="uncommitted")
+            assert service.lookup.from_cache(request).value == "uncommitted"
+            transaction.set_rollback(True, using="default")
+        assert service.lookup.from_cache(request).value == "committed"
+        assert query.call_count == 2
 
 
 class TestShouldLogTrace:
