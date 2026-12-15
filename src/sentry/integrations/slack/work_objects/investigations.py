@@ -428,6 +428,20 @@ def get_investigation_query_summary(notebook: Notebook) -> str | None:
     return summary if isinstance(summary, str) and summary else None
 
 
+def get_investigation_trigger(notebook: Notebook) -> str | None:
+    return (
+        "\n".join(
+            value
+            for value in (
+                get_investigation_query_summary(notebook),
+                get_investigation_query(notebook),
+            )
+            if value
+        )
+        or None
+    )
+
+
 def get_monitor_link(notebook: Notebook) -> str | None:
     """The breached monitor, linked to its page, as markdown."""
     if notebook.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
@@ -573,18 +587,11 @@ def build_investigation_details(
             ),
             *hypothesis_fields,
             markdown_field(
-                key="metric_query",
-                label="Query",
-                value=get_investigation_query(notebook) if chart_url else None,
-            ),
-            text_field(
-                key="query_summary",
-                label="Query summary",
-                value=get_investigation_query_summary(notebook),
+                key="trigger", label="Trigger", value=get_investigation_trigger(notebook)
             ),
             image_field(
-                key="chart",
-                label="Chart",
+                key="trigger_chart",
+                label="",
                 image_url=chart_url,
                 alt_text=get_trigger_name(notebook),
             ),
@@ -613,9 +620,8 @@ def build_investigation_details(
             "next_step",
             "next_step_rationale",
             *(field.key for field in hypothesis_fields if field is not None),
-            "query_summary",
-            "metric_query",
-            "chart",
+            "trigger",
+            "trigger_chart",
             "monitor",
             "source",
             "date_created",
@@ -652,18 +658,11 @@ def build_alert_details(
                 value="\n".join(f"• {step.title}" for step in next_steps) or None,
             ),
             markdown_field(
-                key="metric_query",
-                label="Query",
-                value=get_investigation_query(notebook) if chart_url else None,
-            ),
-            text_field(
-                key="query_summary",
-                label="Query summary",
-                value=get_investigation_query_summary(notebook),
+                key="trigger", label="Trigger", value=get_investigation_trigger(notebook)
             ),
             image_field(
-                key="chart",
-                label="Chart",
+                key="trigger_chart",
+                label="",
                 image_url=chart_url,
                 alt_text=get_trigger_name(notebook),
             ),
@@ -682,9 +681,8 @@ def build_alert_details(
         display_order=[
             "summary",
             "next_steps",
-            "query_summary",
-            "metric_query",
-            "chart",
+            "trigger",
+            "trigger_chart",
             "monitor",
             "participants",
         ],
