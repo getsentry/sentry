@@ -142,7 +142,9 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(
       within(account).queryByRole('button', {name: 'example-org/worker-19'})
     ).not.toBeInTheDocument();
-    expect(screen.getByText('Connect another account')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {name: 'Connect another account'})
+    ).toBeInTheDocument();
     await userEvent.click(within(account).getByRole('button', {name: 'example-org/web'}));
 
     // Set up Sentry: frameworks offered from the scan of the picked repo.
@@ -193,14 +195,31 @@ describe('OnboardingChecklistWorkflow', () => {
     );
   });
 
-  it('lists the main providers as buttons and the rest under More', async () => {
+  it('lists the main providers as buttons and the rest under More when no code is connected', async () => {
+    ProjectsStore.loadInitialData([ProjectFixture()]);
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/integrations/',
+      body: [],
+    });
+
+    render(<OnboardingChecklistWorkflow />);
+
+    expect(await screen.findByText('Connect a provider')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'GitHub'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Azure DevOps'})).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'More providers'}));
+    expect(screen.getByRole('menuitemradio', {name: 'Azure DevOps'})).toBeInTheDocument();
+  });
+
+  it('folds every provider into one menu when code is connected', async () => {
     ProjectsStore.loadInitialData([ProjectFixture()]);
 
     render(<OnboardingChecklistWorkflow />);
 
-    expect(await screen.findByRole('button', {name: 'GitHub'})).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Azure DevOps'})).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', {name: 'More providers'}));
+    await screen.findByRole('table', {name: 'GitHub'});
+    expect(screen.queryByRole('button', {name: 'GitHub'})).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Connect another account'}));
+    expect(screen.getByRole('menuitemradio', {name: 'GitHub'})).toBeInTheDocument();
     expect(screen.getByRole('menuitemradio', {name: 'Azure DevOps'})).toBeInTheDocument();
   });
 

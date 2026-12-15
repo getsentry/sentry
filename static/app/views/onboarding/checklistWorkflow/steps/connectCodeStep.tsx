@@ -1,6 +1,8 @@
 import {useMemo, useState, type ReactNode} from 'react';
 import styled from '@emotion/styled';
+import {IconAdd} from '@sentry/icons/add';
 import {IconArrow} from '@sentry/icons/arrow';
+import {SvgIcon} from '@sentry/icons/svgIcon';
 
 import {Button} from '@sentry/scraps/button';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
@@ -62,15 +64,21 @@ export function ConnectCodeStep() {
         <Text variant="danger">{t('Failed to load SCM providers')}</Text>
       ) : (
         <Stack gap="2xl">
-          {integrationRepos.length > 0 ? <ConnectedRepos /> : null}
-          <Stack gap="md">
-            <Text bold>
-              {integrationRepos.length > 0
-                ? t('Connect another account')
-                : t('Connect a provider')}
-            </Text>
-            <ProviderButtons />
-          </Stack>
+          {integrationRepos.length > 0 ? (
+            // Picking a repo is the main path once code is connected, so
+            // adding an account folds into one menu.
+            <Stack gap="lg">
+              <ConnectedRepos />
+              <Flex>
+                <ConnectAnotherAccountMenu />
+              </Flex>
+            </Stack>
+          ) : (
+            <Stack gap="md">
+              <Text bold>{t('Connect a provider')}</Text>
+              <ProviderButtons />
+            </Stack>
+          )}
         </Stack>
       )}
     </ChecklistStep>
@@ -170,13 +178,10 @@ const LargeOverlayTriggerButton = styled(OverlayTrigger.Button)`
  * Starts the install for a provider. Installing is the first write in this
  * flow: once it finishes, the new account joins the connected list above.
  */
-function ProviderButtons() {
+function useInstallProvider() {
   const organization = useOrganization();
   const {scm} = useChecklistData();
   const {state, startFlow} = useAddIntegration();
-  const {primaryProviders, moreProviders} = partitionScmProviders(
-    scm.providers.scmProviders
-  );
 
   const install = (provider: IntegrationProvider) =>
     startFlow({
@@ -185,6 +190,44 @@ function ProviderButtons() {
       analyticsParams: INSTALL_ANALYTICS,
       onInstall: () => scm.providers.refetchIntegrations(),
     });
+
+  return {install, state};
+}
+
+function ConnectAnotherAccountMenu() {
+  const {scm} = useChecklistData();
+  const {install, state} = useInstallProvider();
+  const {primaryProviders, moreProviders} = partitionScmProviders(
+    scm.providers.scmProviders
+  );
+
+  return (
+    <DropdownMenu
+      items={[...primaryProviders, ...moreProviders].map(provider => ({
+        key: provider.key,
+        label: provider.name,
+        leadingItems: getIntegrationIcon(provider.key, 'sm'),
+        onAction: () => install(provider),
+      }))}
+      trigger={triggerProps => (
+        <OverlayTrigger.Button
+          {...triggerProps}
+          icon={<IconAdd />}
+          busy={state.status === 'installing'}
+        >
+          {t('Connect another account')}
+        </OverlayTrigger.Button>
+      )}
+    />
+  );
+}
+
+function ProviderButtons() {
+  const {scm} = useChecklistData();
+  const {install, state} = useInstallProvider();
+  const {primaryProviders, moreProviders} = partitionScmProviders(
+    scm.providers.scmProviders
+  );
 
   return (
     <Stack gap="md">
@@ -206,7 +249,13 @@ function ProviderButtons() {
             onAction: () => install(provider),
           }))}
           trigger={triggerProps => (
-            <LargeOverlayTriggerButton {...triggerProps} size="md">
+            // An empty icon holds the space of the provider icons above, so
+            // the labels line up.
+            <LargeOverlayTriggerButton
+              {...triggerProps}
+              size="md"
+              icon={<SvgIcon size="md" role="presentation" />}
+            >
               <Flex padding="md 0">
                 <Text bold={false} size="lg">
                   {t('More providers')}

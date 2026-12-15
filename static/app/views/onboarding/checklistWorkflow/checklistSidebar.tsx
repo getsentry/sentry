@@ -83,7 +83,7 @@ export function ChecklistSidebar() {
             </Link>
           ) : null}
           <Link to={`/organizations/${organization.slug}/issues/`}>
-            {t('Skip setup')}
+            {t('Skip this and take me to Sentry')}
           </Link>
         </Flex>
       </Container>
