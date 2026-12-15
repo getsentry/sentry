@@ -151,6 +151,7 @@ function useExploreAggregatesTableImp({
       name: 'Explore - Span Aggregates',
       fields,
       orderby: resolvedSortBys.map(formatSort),
+      multiSort: true,
       query,
       version: 2,
       dataset,

@@ -27,19 +27,15 @@ export enum SavedQueryType {
 
 export type SavedQueryRef = {queryId: number; queryType: SavedQueryType};
 
-export type RawGroupBy = {groupBy: string};
+type RawGroupBy = {groupBy: string};
 
 function isRawGroupBy(value: any): value is RawGroupBy {
   return typeof value === 'object' && typeof value.groupBy === 'string';
 }
 
-export type RawVisualize = {
-  yAxes: string[];
-  chartType?: number;
-  transformations?: string[];
-};
+type RawVisualize = {yAxes: string[]; chartType?: number; transformations?: string[]};
 
-export function isRawVisualize(value: any): value is RawVisualize {
+function isRawVisualize(value: any): value is RawVisualize {
   return (
     typeof value === 'object' &&
     Array.isArray(value.yAxes) &&

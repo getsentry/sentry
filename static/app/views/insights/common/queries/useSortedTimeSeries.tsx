@@ -106,6 +106,8 @@ export const useSortedTimeSeries = <
     field => !(yAxis as unknown as string[]).includes(field)
   );
 
+  const sorts = decodeSorts(orderby);
+
   const result = useFetchEventsTimeSeries(
     dataset ?? DiscoverDatasets.SPANS,
     {
@@ -115,7 +117,7 @@ export const useSortedTimeSeries = <
       topEvents,
       groupBy,
       pageFilters: pageFilters.selection,
-      sort: decodeSorts(orderby)[0],
+      sort: sorts.length > 1 ? sorts : sorts[0],
       caseInsensitive: Boolean(caseInsensitive),
       logQuery,
       metricQuery,

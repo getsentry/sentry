@@ -152,6 +152,31 @@ describe('TracesTable', () => {
     );
   });
 
+  it('requests segment spans first and then the slowest spans when a trace is expanded', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/traces/`,
+      body: {data: [makeTrace()], meta: {}},
+    });
+    const spansRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {data: [makeSpan('b'.repeat(16), 'SELECT * FROM table')], meta: {}},
+    });
+
+    render(<TracesTableWithResults />, {organization, additionalWrapper: Wrapper});
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Toggle trace details'})
+    );
+
+    expect(await screen.findByText('SELECT * FROM table')).toBeInTheDocument();
+    expect(spansRequest).toHaveBeenCalledWith(
+      `/organizations/${organization.slug}/events/`,
+      expect.objectContaining({
+        query: expect.objectContaining({sort: ['-is_transaction', '-span.self_time']}),
+      })
+    );
+  });
+
   it('expands the first trace and counts matching spans when a query is set', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/traces/`,

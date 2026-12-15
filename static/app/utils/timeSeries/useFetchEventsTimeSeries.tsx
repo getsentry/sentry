@@ -79,7 +79,7 @@ interface UseFetchEventsTimeSeriesOptions<YAxis, Attribute> {
   /**
    * Sort order for the results, only applies if `groupBy` is provided.
    */
-  sort?: Sort;
+  sort?: Sort | Sort[];
   /**
    * Query to apply in addition to the base `query` to the span data set, used for cross-event querying. Can be either an array of `MutableSearch` objects (preferred) or plain strings.
    */
@@ -184,7 +184,11 @@ export function useFetchEventsTimeSeries<YAxis extends string, Attribute extends
           sampling: sampling ?? DEFAULT_SAMPLING_MODE,
           topEvents,
           groupBy,
-          sort: sort ? encodeSort(sort) : undefined,
+          sort: Array.isArray(sort)
+            ? sort.map(encodeSort)
+            : sort
+              ? encodeSort(sort)
+              : undefined,
           disableAggregateExtrapolation: defined(extrapolate)
             ? extrapolate
               ? '0'

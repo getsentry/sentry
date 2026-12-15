@@ -15,6 +15,7 @@ import {Mode} from './contexts/pageParamsContext/mode';
 import type {DiscoverSavedQuery, ReadableSavedQuery} from './hooks/useGetSavedQueries';
 import {SavedQuery, SavedQueryType} from './hooks/useGetSavedQueries';
 import {VisualizeFunction} from './queryParams/visualize';
+import {getReadableQueryParamsFromLocation} from './spans/spansQueryParams';
 import {
   findSuggestedColumns,
   getFirstSamplingWarning,
@@ -724,11 +725,6 @@ describe('getSavedQueryTraceItemUrl', () => {
     return parseSavedQueryUrl(savedQuery).caseInsensitive;
   }
 
-  function getCompareCaseInsensitiveParams(savedQuery: SavedQuery) {
-    const {queries} = parseSavedQueryUrl(savedQuery);
-    return (queries as string[]).map(query => JSON.parse(query).caseInsensitive);
-  }
-
   it('matches case when a spans query predates the case setting', () => {
     const savedQuery = makeSavedQuery('spans', [readableQuery]);
 
@@ -759,19 +755,448 @@ describe('getSavedQueryTraceItemUrl', () => {
     expect(getCaseInsensitiveParam(savedQuery)).toBe('1');
   });
 
-  it('keeps each compare query case setting', () => {
+  function getAggregateFieldParams(savedQuery: SavedQuery) {
+    const {aggregateField} = parseSavedQueryUrl(savedQuery);
+    return (aggregateField as string[]).map(field => JSON.parse(field));
+  }
+
+  it('opens compare queries in Explore with a filtered chart per query when their filters differ', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      readableQuery,
+      {
+        ...readableQuery,
+        query: 'span.op:http',
+        aggregateField: [{yAxes: ['p95(span.duration)'], chartType: 0}],
+      },
+    ]);
+
+    const url = getSavedQueryTraceItemUrl({savedQuery, organization});
+    const params = parseSavedQueryUrl(savedQuery);
+
+    expect(url).toMatch(/^\/organizations\/org-slug\/explore\/traces\/\?/);
+    expect(params.query).toBe('');
+    expect(params.mode).toBe(Mode.SAMPLES);
+    expect(getAggregateFieldParams(savedQuery)).toEqual([
+      {yAxes: ['count_if(`span.op:DB`,span.duration)']},
+      {yAxes: ['p95_if(`span.op:http`,span.duration)'], chartType: 0},
+    ]);
+  });
+
+  it('keeps the page filter unconditional when every compare query shares it', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      readableQuery,
+      {...readableQuery, aggregateField: [{yAxes: ['p95(span.duration)']}]},
+    ]);
+
+    const params = parseSavedQueryUrl(savedQuery);
+
+    expect(params.query).toBe('span.op:DB');
+    expect(getAggregateFieldParams(savedQuery)).toEqual([
+      {yAxes: ['count(span.duration)']},
+      {yAxes: ['p95(span.duration)']},
+    ]);
+  });
+
+  it('merges a conditional aggregate filter into its chart filter when a compare query saved one', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      readableQuery,
+      {
+        ...readableQuery,
+        query: '',
+        aggregateField: [{yAxes: ['avg_if(`span.op:http`,span.duration)']}],
+      },
+    ]);
+
+    expect(getAggregateFieldParams(savedQuery)).toEqual([
+      {yAxes: ['count_if(`span.op:DB`,span.duration)']},
+      {yAxes: ['avg_if(`span.op:http`,span.duration)']},
+    ]);
+  });
+
+  it('plots the default aggregate when a compare query saved none', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      readableQuery,
+      {...readableQuery, query: 'span.op:http', aggregateField: []},
+    ]);
+
+    expect(getAggregateFieldParams(savedQuery)).toEqual([
+      {yAxes: ['count_if(`span.op:DB`,span.duration)']},
+      {yAxes: ['count_if(`span.op:http`,span.duration)']},
+    ]);
+  });
+
+  it('groups by every compare query group by when any compare query is grouped', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+      {
+        ...readableQuery,
+        aggregateField: [
+          {groupBy: 'span.op'},
+          {groupBy: 'transaction'},
+          ...readableQuery.aggregateField,
+        ],
+      },
+    ]);
+
+    const params = parseSavedQueryUrl(savedQuery);
+
+    expect(params.mode).toBe(Mode.AGGREGATE);
+    expect(getAggregateFieldParams(savedQuery)).toEqual([
+      {groupBy: 'span.op'},
+      {groupBy: 'transaction'},
+      {yAxes: ['count(span.duration)']},
+      {yAxes: ['count(span.duration)']},
+    ]);
+  });
+
+  it('sorts grouped compare query charts by each chart descending when their filters differ', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        orderby: '-max(span.duration)',
+        aggregateField: [{groupBy: 'span.op'}, {yAxes: ['max(span.duration)']}],
+      },
+      {
+        ...readableQuery,
+        query: 'span.op:http',
+        orderby: 'max(span.duration)',
+        aggregateField: [{groupBy: 'span.op'}, {yAxes: ['max(span.duration)']}],
+      },
+    ]);
+
+    expect(parseSavedQueryUrl(savedQuery).aggregateSort).toEqual([
+      '-max_if(`span.op:DB`,span.duration)',
+      '-max_if(`span.op:http`,span.duration)',
+    ]);
+  });
+
+  it('keeps an ascending grouped compare query sort when the charts share their filter', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        orderby: 'max(span.duration)',
+        aggregateField: [{groupBy: 'span.op'}, {yAxes: ['max(span.duration)']}],
+      },
+      {
+        ...readableQuery,
+        orderby: 'max(span.duration)',
+        aggregateField: [{groupBy: 'span.op'}, {yAxes: ['max(span.duration)']}],
+      },
+    ]);
+
+    expect(parseSavedQueryUrl(savedQuery).aggregateSort).toBe('max(span.duration)');
+  });
+
+  it('ranks a grouped compare query chart by its first aggregate when it was saved sorting by a sample field', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+      {
+        ...readableQuery,
+        query: 'span.op:http',
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+    ]);
+
+    expect(parseSavedQueryUrl(savedQuery).aggregateSort).toEqual([
+      '-count_if(`span.op:DB`,span.duration)',
+      '-count_if(`span.op:http`,span.duration)',
+    ]);
+  });
+
+  it('ranks a grouped compare query chart by its aggregate when it was saved sorting by its group by and the charts filter differently', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        orderby: 'span.op',
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+      {
+        ...readableQuery,
+        query: 'span.op:http',
+        orderby: 'span.op',
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+    ]);
+
+    expect(parseSavedQueryUrl(savedQuery).aggregateSort).toEqual([
+      '-count_if(`span.op:DB`,span.duration)',
+      '-count_if(`span.op:http`,span.duration)',
+    ]);
+  });
+
+  it('keeps a grouped compare query sort on its group by when the charts share their filter', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        orderby: 'span.op',
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+      {
+        ...readableQuery,
+        orderby: 'span.op',
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+    ]);
+
+    expect(parseSavedQueryUrl(savedQuery).aggregateSort).toBe('span.op');
+  });
+
+  it('ranks an unfiltered grouped compare query chart by its aggregate descending when another chart has a filter', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        query: '',
+        orderby: 'count(span.duration)',
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+      {
+        ...readableQuery,
+        query: 'span.op:http',
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+    ]);
+
+    expect(parseSavedQueryUrl(savedQuery).aggregateSort).toEqual([
+      '-count(span.duration)',
+      '-count_if(`span.op:http`,span.duration)',
+    ]);
+  });
+
+  it('ranks an unfiltered grouped compare query chart by its aggregate when it was saved sorting by its group by and another chart has a filter', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        query: '',
+        orderby: 'span.op',
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+      {
+        ...readableQuery,
+        query: 'span.op:http',
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+    ]);
+
+    expect(parseSavedQueryUrl(savedQuery).aggregateSort).toEqual([
+      '-count(span.duration)',
+      '-count_if(`span.op:http`,span.duration)',
+    ]);
+  });
+
+  it('sorts grouped compare query charts by each saved sort when the charts share their filter', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        orderby: '-count(span.duration)',
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+      {
+        ...readableQuery,
+        orderby: '-max(span.duration)',
+        aggregateField: [{groupBy: 'span.op'}, {yAxes: ['max(span.duration)']}],
+      },
+    ]);
+
+    expect(parseSavedQueryUrl(savedQuery).aggregateSort).toEqual([
+      '-count(span.duration)',
+      '-max(span.duration)',
+    ]);
+  });
+
+  it('sorts grouped compare query charts by their first aggregates when the charts share their filter and were saved sorting by a sample field', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+      {
+        ...readableQuery,
+        aggregateField: [{groupBy: 'span.op'}, {yAxes: ['max(span.duration)']}],
+      },
+    ]);
+
+    expect(parseSavedQueryUrl(savedQuery).aggregateSort).toEqual([
+      '-count(span.duration)',
+      '-max(span.duration)',
+    ]);
+  });
+
+  it('ranks grouped compare query charts by their first aggregates when they were saved without a sort', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        orderby: '',
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+      {
+        ...readableQuery,
+        query: 'span.op:http',
+        orderby: '',
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+    ]);
+
+    expect(parseSavedQueryUrl(savedQuery).aggregateSort).toEqual([
+      '-count_if(`span.op:DB`,span.duration)',
+      '-count_if(`span.op:http`,span.duration)',
+    ]);
+  });
+
+  it('keeps only the first sort on a field when grouped compare query charts sort it both ways', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        orderby: 'max(span.duration)',
+        aggregateField: [{groupBy: 'span.op'}, {yAxes: ['max(span.duration)']}],
+      },
+      {
+        ...readableQuery,
+        orderby: '-max(span.duration)',
+        aggregateField: [{groupBy: 'span.op'}, {yAxes: ['max(span.duration)']}],
+      },
+    ]);
+
+    expect(parseSavedQueryUrl(savedQuery).aggregateSort).toBe('max(span.duration)');
+  });
+
+  it('keeps every grouped compare query chart sort when Explore reads the url', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        aggregateField: [{groupBy: 'span.op'}, {yAxes: ['max(span.duration)']}],
+      },
+      {
+        ...readableQuery,
+        query: 'span.op:http',
+        aggregateField: [{groupBy: 'span.op'}, {yAxes: ['max(span.duration)']}],
+      },
+    ]);
+    const url = new URL(
+      getSavedQueryTraceItemUrl({savedQuery, organization}),
+      'https://sentry.io'
+    );
+
+    const queryParams = getReadableQueryParamsFromLocation(
+      LocationFixture({pathname: url.pathname, query: qs.parse(url.search)})
+    );
+
+    expect(queryParams.aggregateSortBys).toEqual([
+      {field: 'max_if(`span.op:DB`,span.duration)', kind: 'desc'},
+      {field: 'max_if(`span.op:http`,span.duration)', kind: 'desc'},
+    ]);
+  });
+
+  it('ranks a grouped compare query chart by the aggregate it was saved sorting by', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {
+        ...readableQuery,
+        orderby: '-max(span.duration)',
+        aggregateField: [
+          {groupBy: 'span.op'},
+          {yAxes: ['count(span.duration)', 'max(span.duration)']},
+        ],
+      },
+      {
+        ...readableQuery,
+        query: 'span.op:http',
+        aggregateField: [{groupBy: 'span.op'}, ...readableQuery.aggregateField],
+      },
+    ]);
+
+    expect(parseSavedQueryUrl(savedQuery).aggregateSort).toEqual([
+      '-max_if(`span.op:DB`,span.duration)',
+      '-count_if(`span.op:http`,span.duration)',
+    ]);
+  });
+
+  it('leaves the aggregate sort off when no compare query is grouped', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      readableQuery,
+      {...readableQuery, query: 'span.op:http'},
+    ]);
+
+    expect(parseSavedQueryUrl(savedQuery).aggregateSort).toBeUndefined();
+  });
+
+  it('ignores case when every compare query was saved ignoring case', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      {...readableQuery, caseInsensitive: true},
+      {...readableQuery, caseInsensitive: true},
+    ]);
+
+    expect(getCaseInsensitiveParam(savedQuery)).toBe('1');
+  });
+
+  it('matches case when only some compare queries were saved ignoring case', () => {
     const savedQuery = makeSavedQuery('spans', [
       readableQuery,
       {...readableQuery, caseInsensitive: true},
     ]);
 
-    expect(getCompareCaseInsensitiveParams(savedQuery)).toEqual([false, '1']);
+    expect(getCaseInsensitiveParam(savedQuery)).toBe('0');
   });
 
-  it('leaves a saved query priority off the compare url', () => {
+  it('puts a saved query priority on the url when opening compare queries in Explore', () => {
     const savedQuery = makeSavedQuery('spans', [readableQuery, readableQuery], 'faster');
 
-    expect(parseSavedQueryUrl(savedQuery).queryPriority).toBeUndefined();
+    expect(parseSavedQueryUrl(savedQuery).queryPriority).toBe('faster');
+  });
+
+  it('opens the compare page when a filter cannot apply to a compare query aggregate', () => {
+    const savedQuery = makeSavedQuery(
+      'spans',
+      [
+        readableQuery,
+        {...readableQuery, query: 'span.op:http', aggregateField: [{yAxes: ['epm()']}]},
+      ],
+      'faster'
+    );
+
+    const url = getSavedQueryTraceItemUrl({savedQuery, organization});
+    const {queries, queryPriority} = parseSavedQueryUrl(savedQuery);
+
+    expect(url).toMatch(/^\/organizations\/org-slug\/explore\/traces\/compare\/\?/);
+    expect((queries as string[]).map(query => JSON.parse(query).query)).toEqual([
+      'span.op:DB',
+      'span.op:http',
+    ]);
+    expect(queryPriority).toBeUndefined();
+  });
+
+  it.each([
+    ['an equation', {yAxes: ['equation|count(span.duration) * 2']}, 'span.op:http'],
+    ['an aggregate filter', readableQuery.aggregateField[0]!, 'count(span.duration):>10'],
+    ['a backtick in the filter', readableQuery.aggregateField[0]!, 'span.op:`http`'],
+  ])('opens the compare page when a compare query has %s', (_, visualize, query) => {
+    const savedQuery = makeSavedQuery('spans', [
+      readableQuery,
+      {...readableQuery, query, aggregateField: [visualize]},
+    ]);
+
+    const url = getSavedQueryTraceItemUrl({savedQuery, organization});
+
+    expect(url).toMatch(/^\/organizations\/org-slug\/explore\/traces\/compare\/\?/);
+  });
+
+  it('opens compare queries in Explore when an aggregate without series filters shares the page filter', () => {
+    const savedQuery = makeSavedQuery('spans', [
+      readableQuery,
+      {...readableQuery, aggregateField: [{yAxes: ['epm()']}]},
+    ]);
+
+    const url = getSavedQueryTraceItemUrl({savedQuery, organization});
+
+    expect(url).toMatch(/^\/organizations\/org-slug\/explore\/traces\/\?/);
+    expect(getAggregateFieldParams(savedQuery)).toEqual([
+      {yAxes: ['count(span.duration)']},
+      {yAxes: ['epm()']},
+    ]);
   });
 
   function conversationsSavedQuery(overrides: Partial<ReadableSavedQuery> = {}) {

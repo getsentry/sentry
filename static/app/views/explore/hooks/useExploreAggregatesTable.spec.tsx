@@ -226,4 +226,38 @@ describe('useExploreAggregatesTable', () => {
     // EventView alias form of count(span.duration); must not keep the dropped series.
     expect(requestOptions.query.sort).toBe('-count_span_duration');
   });
+
+  it('orders by every aggregate sort when several are given', async () => {
+    const mockRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: [], meta: {fields: {}}},
+      method: 'GET',
+    });
+
+    renderHookWithProviders(
+      () => useExploreAggregatesTable({query: '', enabled: true, limit: 100}),
+      {
+        additionalWrapper: Wrapper,
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/explore/traces/',
+            query: {
+              aggregateField: [
+                JSON.stringify({groupBy: 'span.op'}),
+                JSON.stringify({yAxes: ['count(span.duration)']}),
+                JSON.stringify({yAxes: ['max(span.duration)']}),
+              ],
+              aggregateSort: ['-count(span.duration)', '-max(span.duration)'],
+            },
+          },
+        },
+      }
+    );
+
+    await waitFor(() => expect(mockRequest).toHaveBeenCalled());
+    expect(mockRequest.mock.calls[0]![1].query.sort).toEqual([
+      '-count_span_duration',
+      '-max_span_duration',
+    ]);
+  });
 });
