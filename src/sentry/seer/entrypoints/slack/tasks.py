@@ -220,12 +220,10 @@ def process_mention_for_slack(
                 thread_ts=thread_ts,
             )
 
-        channel_context: str | None = None
-        if features.has("organizations:seer-automations", organization, actor=user):
-            channel_context = (
-                f"This conversation is in Slack channel {channel_id} "
-                f"of Slack integration {integration_id}."
-            )
+        channel_context = (
+            f"This conversation is in Slack channel {channel_id} "
+            f"of Slack integration {integration_id}."
+        )
 
         parts = [
             p
