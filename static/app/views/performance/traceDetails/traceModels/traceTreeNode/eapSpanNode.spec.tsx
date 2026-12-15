@@ -498,7 +498,7 @@ describe('EapSpanNode', () => {
           makeEAPSpan({event_id: 'second', is_transaction: true}),
           extra
         );
-        transaction.invalidate();
+        transaction.invalidateVisibleState();
 
         expect(transaction.directVisibleChildren).toEqual(
           first ? [first, second] : [second]

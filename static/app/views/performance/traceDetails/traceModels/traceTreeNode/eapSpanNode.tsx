@@ -277,8 +277,8 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     return this.expanded || this.hasDirectVisibleChildren();
   }
 
-  invalidate() {
-    super.invalidate();
+  invalidateVisibleState() {
+    super.invalidateVisibleState();
     this._cachedCollapsedTransactionChildren = undefined;
   }
 
@@ -328,8 +328,7 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
 
     tree.list.splice(index + 1, visibleChildrenCount, ...this.visibleChildren);
 
-    this.invalidate();
-    this.forEachChild(child => child.invalidate());
+    this.invalidateSubtreeVisibleState();
     return true;
   }
 
