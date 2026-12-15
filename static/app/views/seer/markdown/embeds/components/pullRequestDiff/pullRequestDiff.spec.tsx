@@ -76,6 +76,17 @@ describe('pullRequestDiff embed', () => {
     expect(screen.queryByText('large 0')).not.toBeInTheDocument();
   });
 
+  it('shows the lines of a deleted file', async () => {
+    mockFiles([
+      makeFile({path: 'src/old.ts', status: 'removed', patch: '@@ -1 +0,0 @@\n-gone'}),
+    ]);
+
+    renderEmbed({name: 'pullRequestDiff', data: PR});
+
+    expect(await screen.findByText('gone')).toBeInTheDocument();
+    expect(screen.getByText('src/old.ts')).toBeInTheDocument();
+  });
+
   it('names files that come without a patch', async () => {
     mockFiles([
       makeFile({path: 'logo.png', patch: null}),

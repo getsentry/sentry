@@ -6,7 +6,7 @@ import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import type {FilePatch} from 'sentry/components/events/autofix/types';
+import {DiffFileType, type FilePatch} from 'sentry/components/events/autofix/types';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tn} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -38,7 +38,11 @@ interface PullRequestFile {
 function toPullRequestFiles(files: RepositoryPullRequestFile[]): PullRequestFile[] {
   let remainingLines = MAX_EXPANDED_LINES;
   return files.map(file => {
-    const patch = parseRepositoryFilePatch(file);
+    const patch = {
+      ...parseRepositoryFilePatch(file),
+      // `FileDiffViewer` replaces the lines of a deleted file with a notice.
+      type: DiffFileType.MODIFIED,
+    };
     const lineCount = patch.hunks.reduce((count, hunk) => count + hunk.lines.length, 0);
     const defaultExpanded = lineCount <= remainingLines;
     if (defaultExpanded) {
