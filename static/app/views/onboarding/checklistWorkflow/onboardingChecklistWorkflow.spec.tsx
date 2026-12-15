@@ -236,7 +236,7 @@ describe('OnboardingChecklistWorkflow', () => {
     await userEvent.click(within(productsStep).getByRole('button', {name: 'Submit'}));
     expect(taskStates(currentStage())).toEqual(['Done', 'Done', 'In progress']);
     // The chosen features replace "Choose features", without the unticked one.
-    expect(currentStage()).toHaveTextContent(/Error monitoring, Tracing.*User feedback/);
+    expect(currentStage()).toHaveTextContent(/Error monitoring, Tracing.*User Feedback/);
     expect(currentStage()).not.toHaveTextContent('Session replay');
     expect(currentStage()).not.toHaveTextContent('Choose features');
 

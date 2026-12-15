@@ -29,6 +29,6 @@ export function getPlatformProducts(platform: PlatformKey): ChecklistProduct[] {
 
 export function getProductLabel(product: ChecklistProduct): string {
   return product === 'user-feedback'
-    ? t('User feedback')
+    ? t('User Feedback')
     : FALLBACK_FEATURE_META[product].label;
 }
