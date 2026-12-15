@@ -34,5 +34,15 @@ export async function openStackingPage(
             ),
         [x, y] as const
       ),
+    /**
+     * Returns the `data-stack` names of the open popovers and dialogs, in DOM
+     * order.
+     */
+    openOverlays: () =>
+      page.evaluate(() =>
+        Array.from(
+          document.querySelectorAll<HTMLElement>(':popover-open, dialog[open]')
+        ).flatMap(el => (el.dataset.stack ? [el.dataset.stack] : []))
+      ),
   };
 }

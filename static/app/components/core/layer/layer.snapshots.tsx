@@ -39,14 +39,87 @@ function LegacyBox({name, zIndex}: {name: string; zIndex: number}) {
   return <div data-stack={name} style={{...fill, zIndex}} />;
 }
 
-function TopLayerBox({name}: {name: string}) {
+const overlayBox = (at: number): React.CSSProperties => ({
+  position: 'fixed',
+  inset: 'auto',
+  left: at,
+  top: at,
+  width: 150,
+  height: 150,
+  maxWidth: 'none',
+  maxHeight: 'none',
+  margin: 0,
+  padding: 0,
+  border: 0,
+});
+
+function Popover({
+  name,
+  at = 0,
+  mode = 'auto',
+  children,
+}: {
+  name: string;
+  at?: number;
+  children?: React.ReactNode;
+  mode?: 'auto' | 'hint' | 'manual';
+}) {
   return (
-    <div
-      data-stack={name}
-      popover="manual"
-      style={{inset: 0, margin: 0, width: 100, height: 100, border: 0}}
+    <div id={name} data-stack={name} popover={mode} style={overlayBox(at)}>
+      {children}
+    </div>
+  );
+}
+
+function Modal({name, children}: {name: string; children?: React.ReactNode}) {
+  return (
+    <dialog id={name} data-stack={name} style={overlayBox(0)}>
+      {children}
+    </dialog>
+  );
+}
+
+/**
+ * A 40px button in the top-left corner of the overlay it is in, standing in for
+ * a menu item or other trigger.
+ */
+function Item({id, opens}: {id: string; opens?: string}) {
+  return (
+    <button
+      id={id}
+      popoverTarget={opens}
+      style={{position: 'absolute', left: 0, top: 0, width: 40, height: 40}}
     />
   );
+}
+
+type StackingPage = Awaited<ReturnType<typeof openStackingPage>>;
+
+/**
+ * Opens a popover the way an overlay component does. A `source` makes it a child
+ * of the overlay that `source` is in, even when it renders elsewhere.
+ */
+function showPopover(page: StackingPage['page'], name: string, source?: string) {
+  return page.locator(`#${name}`).evaluate((el: HTMLElement, sourceId) => {
+    const sourceElement = sourceId ? document.getElementById(sourceId) : null;
+    el.showPopover(sourceElement ? {source: sourceElement} : undefined);
+  }, source);
+}
+
+function showModal(page: StackingPage['page'], name: string) {
+  return page.locator(`#${name}`).evaluate((el: HTMLDialogElement) => el.showModal());
+}
+
+async function withStackingPage(
+  element: React.ReactElement,
+  run: (stacking: StackingPage) => Promise<void>
+) {
+  const stacking = await openStackingPage(element);
+  try {
+    await run(stacking);
+  } finally {
+    await stacking.close();
+  }
 }
 
 function Root({children}: {children: React.ReactNode}) {
@@ -195,42 +268,160 @@ describe('Layer stacking', () => {
     const order = await stackingOrder(
       <Root>
         <Surface name="content">
-          <TopLayerBox name="tooltip" />
+          <Popover name="tooltip" mode="manual" />
         </Surface>
         <Surface name="nav">
           <LegacyBox name="legacy" zIndex={MAX_Z_INDEX} />
         </Surface>
       </Root>,
-      page =>
-        page
-          .locator('[data-stack="tooltip"]')
-          .evaluate(el => (el as HTMLElement).showPopover())
+      page => showPopover(page, 'tooltip')
     );
 
     expect(order).toEqual(['tooltip', 'legacy', 'nav', 'content']);
   });
+});
 
-  it('stacks the top layer in the order it opens', async () => {
-    const order = await stackingOrder(
-      <Root>
-        <Surface name="content" />
-        <dialog
-          data-stack="modal"
-          style={{inset: 0, margin: 0, width: 150, height: 150, padding: 0, border: 0}}
-        >
-          <TopLayerBox name="tooltip" />
-        </dialog>
-      </Root>,
-      async page => {
-        await page
-          .locator('[data-stack="modal"]')
-          .evaluate(el => (el as HTMLDialogElement).showModal());
-        await page
-          .locator('[data-stack="tooltip"]')
-          .evaluate(el => (el as HTMLElement).showPopover());
+describe('Nested overlays', () => {
+  it('stacks a submenu above the menu it opens from and keeps both open', async () => {
+    await withStackingPage(
+      <div>
+        <button
+          id="open-menu"
+          popoverTarget="menu"
+          style={{position: 'fixed', left: 300, top: 200, width: 40, height: 40}}
+        />
+        <Popover name="menu">
+          <Item id="open-submenu" opens="submenu" />
+        </Popover>
+        <Popover name="submenu" at={50} />
+      </div>,
+      async ({page, stackAt, openOverlays}) => {
+        await page.locator('#open-menu').click();
+        await page.locator('#open-submenu').click();
+        expect(await stackAt(100, 100)).toEqual(['submenu', 'menu']);
+
+        await page.mouse.click(180, 180);
+        expect(await openOverlays()).toEqual(['menu', 'submenu']);
       }
     );
+  });
 
-    expect(order.slice(0, 2)).toEqual(['tooltip', 'modal']);
+  it('keeps the parent open only when a portaled child names its source', async () => {
+    await withStackingPage(
+      <div>
+        <Popover name="menu">
+          <Item id="item" />
+        </Popover>
+        <Popover name="submenu" at={50} />
+      </div>,
+      async ({page, openOverlays}) => {
+        await showPopover(page, 'menu');
+        await showPopover(page, 'submenu', 'item');
+        expect(await openOverlays()).toEqual(['menu', 'submenu']);
+
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await showPopover(page, 'menu');
+        await showPopover(page, 'submenu');
+        expect(await openOverlays()).toEqual(['submenu']);
+      }
+    );
+  });
+
+  it('closes nested overlays from the inside out', async () => {
+    await withStackingPage(
+      <div>
+        <Popover name="menu">
+          <Item id="item" />
+        </Popover>
+        <Popover name="submenu" at={50} />
+      </div>,
+      async ({page, openOverlays}) => {
+        await showPopover(page, 'menu');
+        await showPopover(page, 'submenu', 'item');
+        await page.keyboard.press('Escape');
+        expect(await openOverlays()).toEqual(['menu']);
+        await page.keyboard.press('Escape');
+        expect(await openOverlays()).toEqual([]);
+
+        await showPopover(page, 'menu');
+        await showPopover(page, 'submenu', 'item');
+        await page.locator('#menu').evaluate((el: HTMLElement) => el.hidePopover());
+        expect(await openOverlays()).toEqual([]);
+      }
+    );
+  });
+
+  it('stacks a tooltip above the menu without closing it', async () => {
+    await withStackingPage(
+      <div>
+        <Popover name="menu">
+          <Item id="item" />
+        </Popover>
+        <Popover name="tooltip" mode="hint" at={50} />
+      </div>,
+      async ({page, stackAt, openOverlays}) => {
+        await showPopover(page, 'menu');
+        await showPopover(page, 'tooltip', 'item');
+        expect(await openOverlays()).toEqual(['menu', 'tooltip']);
+        expect(await stackAt(100, 100)).toEqual(['tooltip', 'menu']);
+      }
+    );
+  });
+
+  it('closes a menu when one of its items opens a modal', async () => {
+    await withStackingPage(
+      <div>
+        <Popover name="menu">
+          <Item id="item" />
+        </Popover>
+        <Modal name="modal" />
+      </div>,
+      async ({page, stackAt, openOverlays}) => {
+        await showPopover(page, 'menu');
+        await showModal(page, 'modal');
+        expect(await openOverlays()).toEqual(['modal']);
+        expect(await stackAt(100, 100)).toEqual(['modal']);
+      }
+    );
+  });
+
+  it('stacks an overlay opened from a modal above it when it renders inside the modal', async () => {
+    await withStackingPage(
+      <Modal name="modal">
+        <Item id="item" />
+        <Popover name="dropdown" at={50} />
+      </Modal>,
+      async ({page, stackAt, openOverlays}) => {
+        await showModal(page, 'modal');
+        await showPopover(page, 'dropdown', 'item');
+        expect(await stackAt(100, 100)).toEqual(['dropdown', 'modal']);
+
+        await page.mouse.click(180, 180);
+        expect(await openOverlays()).toEqual(['modal', 'dropdown']);
+        await page.keyboard.press('Escape');
+        expect(await openOverlays()).toEqual(['modal']);
+      }
+    );
+  });
+
+  it('makes an overlay opened from a modal inert when it renders outside the modal', async () => {
+    await withStackingPage(
+      <div>
+        <Modal name="modal">
+          <Item id="item" />
+        </Modal>
+        <Popover name="dropdown" at={50} />
+      </div>,
+      async ({page, stackAt, openOverlays}) => {
+        await showModal(page, 'modal');
+        await showPopover(page, 'dropdown', 'item');
+        expect(await openOverlays()).toEqual(['modal', 'dropdown']);
+        expect(await stackAt(100, 100)).toEqual(['modal']);
+
+        await page.mouse.click(180, 180);
+        expect(await openOverlays()).toEqual(['modal']);
+      }
+    );
   });
 });
