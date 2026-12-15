@@ -542,8 +542,8 @@ CSP_SCRIPT_SRC = [
     "'strict-dynamic'",  # Trust scripts loaded by nonce'd scripts
 ]
 CSP_FONT_SRC = [
-    "'self'",
     "data:",
+    "*",  # required for replays
 ]
 CSP_CONNECT_SRC = [
     "'self'",
