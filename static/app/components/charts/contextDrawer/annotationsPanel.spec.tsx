@@ -223,10 +223,18 @@ describe('AnnotationsPanel', () => {
     // A missing cursor means that source is finished, so it isn't sent back
     expect(nextPageRequest.mock.calls[0][1].query).not.toHaveProperty('annotationCursor');
     expect(screen.getByRole('button', {name: 'Next'})).toBeDisabled();
+    expect(trackAnalytics).toHaveBeenLastCalledWith(
+      'explore.chart_context.annotation_page_changed',
+      expect.objectContaining({direction: 'next', page: 2, focused: false})
+    );
 
     await userEvent.click(screen.getByRole('button', {name: 'Previous'}));
 
     expect(await screen.findByText('first page')).toBeInTheDocument();
+    expect(trackAnalytics).toHaveBeenLastCalledWith(
+      'explore.chart_context.annotation_page_changed',
+      expect.objectContaining({direction: 'previous', page: 1, focused: false})
+    );
   });
 
   it('keeps Previous when Next lands on an empty page', async () => {
@@ -582,6 +590,35 @@ describe('AnnotationsPanel', () => {
       `/organizations/${organization.slug}/explore/releases/frontend%401.2.0/?project=2`
     );
     expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('tracks a click on a release link with the page and focus it was on', async () => {
+    setSixHourRange();
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        {...annotations([release])}
+      />,
+      {organization, initialRouterConfig: {location: selectedStretch}}
+    );
+
+    await userEvent.click(await screen.findByRole('link', {name: 'frontend@1.2.0'}));
+
+    expect(router.location.pathname).toBe(
+      `/organizations/${organization.slug}/explore/releases/frontend%401.2.0/`
+    );
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'explore.chart_context.annotation_release_clicked',
+      {
+        organization,
+        dataset: DiscoverDatasets.SPANS,
+        source: 'explore',
+        page: 1,
+        focused: true,
+      }
+    );
   });
 
   it('links a release without a project when all projects are selected', async () => {

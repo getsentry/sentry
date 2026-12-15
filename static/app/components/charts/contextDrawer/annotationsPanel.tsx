@@ -113,6 +113,7 @@ export function AnnotationsPanel({
     isError: isListError,
     isUpdating: isListUpdating,
     refetch: refetchList,
+    page,
     hasPrevious,
     hasNext,
     goToPage,
@@ -222,6 +223,27 @@ export function AnnotationsPanel({
       direction: nextDirection,
     });
   };
+  const changePage = (delta: -1 | 1) => {
+    goToPage(delta);
+    trackAnalytics('explore.chart_context.annotation_page_changed', {
+      organization,
+      dataset,
+      source,
+      direction: delta === 1 ? 'next' : 'previous',
+      page: page + delta,
+      focused: defined(focus),
+    });
+  };
+
+  const trackReleaseClick = () =>
+    trackAnalytics('explore.chart_context.annotation_release_clicked', {
+      organization,
+      dataset,
+      source,
+      page,
+      focused: defined(focus),
+    });
+
   const directionToggleLabel =
     direction === 'desc' ? t('Sort ascending') : t('Sort descending');
 
@@ -270,7 +292,9 @@ export function AnnotationsPanel({
           counts={chartCounts}
           pinned={chartPinned}
           colors={categoryColors}
+          dataset={dataset}
           interval={interval}
+          source={source}
           timeRange={timeRange}
         />
       </Stack>
@@ -353,7 +377,8 @@ export function AnnotationsPanel({
             isUpdating={isListUpdating}
             hasPrevious={hasPrevious}
             hasNext={hasNext}
-            onPageChange={goToPage}
+            onPageChange={changePage}
+            onReleaseClick={trackReleaseClick}
           />
         ) : null}
       </Stack>
