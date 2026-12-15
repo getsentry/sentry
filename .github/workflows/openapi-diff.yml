@@ -26,19 +26,22 @@ env:
 permissions: {}
 
 jobs:
-  # Builds this PR's public spec and RPC schema, and fetches the ones on master
-  # where the PR branched off, for the jobs below to compare.
+  # Builds this PR's public spec and RPC schema, and the ones at its merge base,
+  # for the jobs below to compare.
   build:
     name: Build the API schemas to compare
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 90
     permissions:
-      # Artifacts of the openapi workflow on master hold the baselines.
+      # Artifacts of the openapi workflow on master hold the baselines when the
+      # merge base doesn't build.
       actions: read
       contents: read
       pull-requests: read
     outputs:
       api_docs: ${{ steps.changes.outputs.api_docs }}
+      # build, artifact or release, i.e where the baseline came from
+      baseline_kind: ${{ steps.baseline.outputs.kind }}
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
@@ -79,14 +82,17 @@ jobs:
           sparse-checkout: .github/workflows/scripts
           persist-credentials: false
 
-      - name: Fetch the merge-base's schemas
+      - name: Build the merge-base's schemas
+        id: baseline
         if: steps.changes.outputs.api_docs == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BUILD_BASELINE: '1'
         run: |
           "$MERGE_SCRIPTS/.github/workflows/scripts/openapi-diff.sh" baseline "$BASELINE_DIR"
+          echo "kind=$(cat "$BASELINE_DIR/kind")" >> "$GITHUB_OUTPUT"
 
       - name: Upload the schemas to compare
         if: steps.changes.outputs.api_docs == 'true'
@@ -153,7 +159,8 @@ jobs:
   api-breaking:
     name: Public API removed response fields
     needs: build
-    if: needs.build.outputs.api_docs == 'true'
+    # only a spec built from the merge base is exact, so the comment job says it skipped otherwise
+    if: needs.build.outputs.api_docs == 'true' && needs.build.outputs.baseline_kind == 'build'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -205,9 +212,9 @@ jobs:
     uses: $/.github/workflows/api-findings-comment.yml
     with:
       tool: schema-diff
-      # a build that fails before its paths filter runs leaves `api_docs`
-      # empty, which would otherwise read as nothing to diff
-      check-failed: ${{ needs.build.result == 'failure' || needs.api-breaking.result == 'failure' || needs.api-breaking.outputs.outcome == 'failure' }}
+      # a build that fails before its paths filter runs leaves `api_docs` empty, which would
+      # otherwise read as nothing to diff. Skipped when the merge base didn't build, see api-breaking
+      check-outcome: ${{ (needs.build.result == 'failure' || needs.api-breaking.result == 'failure' || needs.api-breaking.outputs.outcome == 'failure') && 'failed' || (needs.build.outputs.api_docs == 'true' && needs.build.outputs.baseline_kind != 'build') && 'skipped' || 'ran' }}
 
   # Labels the PR when it changes what @sentry/api ships, so Craft puts it in
   # the package's changelog (`includeLabels` in .craft.yml), and unlabels it

@@ -40,11 +40,18 @@ export const Tool = {FLAKE8: 'flake8', SCHEMA_DIFF: 'schema-diff'} as const;
 export type Tool = (typeof Tool)[keyof typeof Tool];
 const TOOLS = Object.values(Tool);
 
+// what happened to a tool's check on this run, from the workflow's CHECK_OUTCOME env
+export const CheckOutcome = {RAN: 'ran', FAILED: 'failed', SKIPPED: 'skipped'} as const;
+export type CheckOutcome = (typeof CheckOutcome)[keyof typeof CheckOutcome];
+const CHECK_OUTCOMES = Object.values(CheckOutcome);
+
 const SectionState = {
   FINDINGS: 'findings',
   FAILED: 'failed',
   CLEAN: 'clean',
   RUNNING: 'running',
+  // the tool had nothing to compare with, so it didn't check, and the section counts as reported
+  SKIPPED: 'skipped',
 } as const;
 type SectionState = (typeof SectionState)[keyof typeof SectionState];
 const SECTION_STATES = Object.values(SectionState);
@@ -123,7 +130,7 @@ interface SyncArgs {
   // the tool whose findings these are, so only its section of the comment is rewritten
   tool: Tool;
   findingsPath: string;
-  checkFailed: boolean;
+  checkOutcome: CheckOutcome;
   // defaults to JUNIOR_PINGS_ENABLED, set by tests to cover both
   pingsEnabled?: boolean;
 }
@@ -651,7 +658,7 @@ export async function syncNewApiFindingsComment({
   core,
   tool,
   findingsPath,
-  checkFailed,
+  checkOutcome,
   pingsEnabled = JUNIOR_PINGS_ENABLED,
 }: SyncArgs): Promise<void> {
   // the Tool type only holds inside this file. The value comes from the workflow's TOOL env,
@@ -659,13 +666,19 @@ export async function syncNewApiFindingsComment({
   if (!TOOLS.includes(tool)) {
     throw new Error(`Unknown tool "${tool}", expected one of: ${TOOLS.join(', ')}`);
   }
+  // the same goes for CHECK_OUTCOME, where a typo would read as a check that ran
+  if (!CHECK_OUTCOMES.includes(checkOutcome)) {
+    throw new Error(
+      `Unknown check outcome "${checkOutcome}", expected one of: ${CHECK_OUTCOMES.join(', ')}`
+    );
+  }
   const {owner, repo} = context.repo;
   const pr = context.payload.pull_request;
   const head = pr.head.sha;
 
   const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
 
-  const findings = checkFailed ? [] : readFindings(findingsPath);
+  const findings = checkOutcome === CheckOutcome.RAN ? readFindings(findingsPath) : [];
 
   const comments = await github.paginate<IssueComment>(github.rest.issues.listComments, {
     owner,
@@ -678,7 +691,7 @@ export async function syncNewApiFindingsComment({
     comment.body?.includes(NEW_API_FINDINGS_MARKER)
   );
   // nothing to say, and the other tools write their own sections
-  if (!existing && !checkFailed && findings.length === 0) {
+  if (!existing && checkOutcome !== CheckOutcome.FAILED && findings.length === 0) {
     core.info('No new API findings.');
     return;
   }
@@ -694,7 +707,15 @@ export async function syncNewApiFindingsComment({
   const sections = existing
     ? readSections(existing.body ?? '')
     : new Map<Tool, Section>();
-  if (checkFailed) {
+  if (checkOutcome === CheckOutcome.SKIPPED) {
+    // reported on the head commit with nothing found, so it doesn't hold up resolving or pinging
+    sections.set(tool, {
+      state: SectionState.SKIPPED,
+      sha: head,
+      data: {newSignatures: [], ping: '', pingSignatures: [], askedSignatures: []},
+      content: `⏭️ **${TOOL_LABELS[tool]}** - skipped, no base spec to compare with`,
+    });
+  } else if (checkOutcome === CheckOutcome.FAILED) {
     sections.set(tool, {
       state: SectionState.FAILED,
       sha: head,
