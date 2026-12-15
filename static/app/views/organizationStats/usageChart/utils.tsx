@@ -2,7 +2,7 @@ import moment from 'moment-timezone';
 
 import {parseStatsPeriod} from 'sentry/components/pageFilters/parse';
 import type {DataCategory, IntervalPeriod} from 'sentry/types/core';
-import {getUserTimezone, shouldUse24Hours} from 'sentry/utils/dates';
+import {getUserTimezone, getUtcDateString, shouldUse24Hours} from 'sentry/utils/dates';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {formatUsageWithUnits} from 'sentry/views/organizationStats/utils';
 
@@ -81,6 +81,41 @@ export function getXAxisDates(
   }
 
   return range;
+}
+
+/**
+ * Converts a range of selected x-axis indices into the dates that the
+ * selected bars cover. The end date includes the whole last bar.
+ */
+export function getZoomDateRange({
+  startIndex,
+  endIndex,
+  dateStart,
+  interval,
+}: {
+  dateStart: moment.MomentInput;
+  endIndex: number;
+  interval: IntervalPeriod;
+  startIndex: number;
+}): {end: string; start: string} | null {
+  const parsedInterval = parseStatsPeriod(interval);
+  const base = moment.utc(dateStart);
+  if (!parsedInterval || !base.isValid()) {
+    return null;
+  }
+
+  const period = Number(parsedInterval.period);
+  const firstBar = Math.max(0, Math.round(startIndex));
+  const lastBar = Math.max(firstBar, Math.round(endIndex));
+
+  return {
+    start: getUtcDateString(
+      moment(base).add(firstBar * period, parsedInterval.periodLength)
+    ),
+    end: getUtcDateString(
+      moment(base).add((lastBar + 1) * period, parsedInterval.periodLength)
+    ),
+  };
 }
 
 export function getTooltipFormatter(dataCategory: DataCategory) {

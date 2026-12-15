@@ -2,7 +2,7 @@ import moment from 'moment-timezone';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 
-import {getDateFromMoment, getXAxisDates} from './utils';
+import {getDateFromMoment, getXAxisDates, getZoomDateRange} from './utils';
 
 const TS_START = 1531094400000; // 2018 July 9, 12am UTC
 const TS_END = 1531180800000; // 2018 July 10, 12am UTC
@@ -144,5 +144,35 @@ describe('getXAxisDates', () => {
 
     const dates2 = getXAxisDates('sentry', '2021-01-01');
     expect(dates2).toEqual([]);
+  });
+});
+
+describe('getZoomDateRange()', () => {
+  it('returns the dates covered by the selected daily bars', () => {
+    expect(
+      getZoomDateRange({
+        startIndex: 2,
+        endIndex: 4,
+        dateStart: '2018-07-01T00:00:00Z',
+        interval: '1d',
+      })
+    ).toEqual({start: '2018-07-03T00:00:00', end: '2018-07-06T00:00:00'});
+  });
+
+  it('includes the whole bar when a single hourly bar is selected', () => {
+    expect(
+      getZoomDateRange({
+        startIndex: 5,
+        endIndex: 5,
+        dateStart: '2018-07-01T00:00:00Z',
+        interval: '1h',
+      })
+    ).toEqual({start: '2018-07-01T05:00:00', end: '2018-07-01T06:00:00'});
+  });
+
+  it('returns null for an invalid start date', () => {
+    expect(
+      getZoomDateRange({startIndex: 0, endIndex: 1, dateStart: '', interval: '1d'})
+    ).toBeNull();
   });
 });
