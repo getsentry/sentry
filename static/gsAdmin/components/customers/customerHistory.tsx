@@ -248,10 +248,17 @@ function ReceiptHistory({inPanel, orgId}: {inPanel: Props['inPanel']; orgId: str
   } else {
     body = (
       <Fragment>
-        {openPeriod && <TopAlignedRow>{historyRowCells(openPeriod)}</TopAlignedRow>}
+        {openPeriod && (
+          // A contract's plan id is its package's, which means nothing here.
+          <TopAlignedRow>{historyRowCells({...openPeriod, plan: ''})}</TopAlignedRow>
+        )}
         {billedReceipts?.map(receipt => (
           <TopAlignedRow key={receipt.id}>
-            {historyRowCells(receiptAsHistory(receipt))}
+            {historyRowCells({
+              ...receiptAsHistory(receipt),
+              // Name the categories as the open period's plan does.
+              planDetails: current.data?.planDetails,
+            })}
           </TopAlignedRow>
         ))}
       </Fragment>
