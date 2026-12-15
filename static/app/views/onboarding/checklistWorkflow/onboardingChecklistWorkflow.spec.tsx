@@ -98,6 +98,15 @@ describe('OnboardingChecklistWorkflow', () => {
             confidence: 'high',
             priority: 1,
             bytes: 100,
+            paths: ['packages/app'],
+          },
+          {
+            platform: 'bun',
+            language: 'TypeScript',
+            confidence: 'high',
+            priority: 1,
+            bytes: 100,
+            paths: ['packages/runtime-host', 'packages/launcher'],
           },
         ],
       },
@@ -169,7 +178,17 @@ describe('OnboardingChecklistWorkflow', () => {
     const detected = await within(frameworkStep).findByRole('table', {
       name: 'Frameworks detected in example-org/web',
     });
-    expect(await within(detected).findByText('1 framework')).toBeInTheDocument();
+    expect(await within(detected).findByText('2 frameworks')).toBeInTheDocument();
+    // One row for each folder, in folder order.
+    expect(
+      within(detected)
+        .getAllByRole('button')
+        .map(row => row.getAttribute('aria-label'))
+    ).toEqual([
+      'React in packages/app',
+      'Bun in packages/launcher',
+      'Bun in packages/runtime-host',
+    ]);
     expect(detected).toHaveTextContent('Detected from example-org/web');
     expect(
       within(frameworkStep).getByText('Not what you’re building? Pick another.')
@@ -178,7 +197,9 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(
       within(frameworkStep).getByRole('searchbox', {name: 'Filter frameworks'})
     ).toBeInTheDocument();
-    await userEvent.click(within(detected).getByRole('button', {name: 'React'}));
+    await userEvent.click(
+      within(detected).getByRole('button', {name: 'React in packages/app'})
+    );
     // The picked framework shows under the set up stage.
     expect(currentStage()).toHaveTextContent('Set up SentryReact');
 

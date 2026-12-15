@@ -17,6 +17,11 @@ export interface DetectedPlatform {
   language: string;
   platform: PlatformKey;
   priority: number;
+  /**
+   * Repo-relative folders where the framework was found, "" for the repo root.
+   * Absent from scans that predate folder detection.
+   */
+  paths?: string[];
 }
 
 // Platform detection reads repo contents through the provider API, which only

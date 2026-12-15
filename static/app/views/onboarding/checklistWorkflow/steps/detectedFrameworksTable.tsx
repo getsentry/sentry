@@ -4,7 +4,7 @@ import {IconCheckmark} from '@sentry/icons/checkmark';
 import {PlatformIcon} from 'platformicons';
 
 import {Tag} from '@sentry/scraps/badge';
-import {Flex} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {StatusIndicator} from '@sentry/scraps/statusIndicator';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
@@ -19,6 +19,28 @@ import {onActivateKey, ProviderHeaderCell, RowToggle} from './repoPickerTable';
 
 const COLUMNS: TableColumnConfig[] = [{key: 'name', width: 'minmax(0, 1fr)'}];
 const PLACEHOLDER_ROWS = 3;
+
+interface DetectedRow {
+  /**
+   * Null when the scan did not say where it found the framework.
+   */
+  path: string | null;
+  platform: PlatformKey;
+}
+
+/**
+ * One row for each folder a framework was found in, ordered by folder so a
+ * monorepo reads like its layout.
+ */
+function getRows(detected: DetectedPlatform[]): DetectedRow[] {
+  const withPaths = detected.flatMap(item =>
+    (item.paths ?? []).map(path => ({path, platform: item.platform}))
+  );
+  const withoutPaths = detected
+    .filter(item => !item.paths?.length)
+    .map(item => ({path: null, platform: item.platform}));
+  return [...withPaths.toSorted((a, b) => a.path.localeCompare(b.path)), ...withoutPaths];
+}
 
 interface DetectedFrameworksTableProps {
   /**
@@ -77,11 +99,11 @@ export function DetectedFrameworksTable({
           ? Array.from({length: PLACEHOLDER_ROWS}, (_, index) => (
               <PlaceholderRow key={index} />
             ))
-          : detected.map(item => (
+          : getRows(detected).map(row => (
               <FrameworkRow
-                key={item.platform}
-                item={item}
-                isSelected={item.platform === selectedPlatform}
+                key={`${row.platform}:${row.path}`}
+                row={row}
+                isSelected={row.platform === selectedPlatform}
                 onPick={onPick}
               />
             ))}
@@ -92,15 +114,16 @@ export function DetectedFrameworksTable({
 
 function FrameworkRow({
   isSelected,
-  item,
   onPick,
+  row,
 }: {
   isSelected: boolean;
-  item: DetectedPlatform;
   onPick: (platform: PlatformKey) => void;
+  row: DetectedRow;
 }) {
-  const name = platforms.find(p => p.id === item.platform)?.name ?? item.platform;
-  const pick = () => onPick(item.platform);
+  const name = platforms.find(p => p.id === row.platform)?.name ?? row.platform;
+  const folder = row.path === '' ? t('Repository root') : row.path;
+  const pick = () => onPick(row.platform);
 
   return (
     <Table.Row>
@@ -108,7 +131,7 @@ function FrameworkRow({
         <RowToggle
           role="button"
           tabIndex={0}
-          aria-label={name}
+          aria-label={folder === null ? name : t('%s in %s', name, folder)}
           aria-current={isSelected ? 'true' : undefined}
           onClick={pick}
           onKeyDown={event => onActivateKey(event, pick)}
@@ -118,8 +141,19 @@ function FrameworkRow({
           padding="lg xl"
         >
           <Flex align="center" gap="md" minWidth={0}>
-            <PlatformIcon platform={item.platform} size={20} format="lg" alt="" />
-            <Text bold>{name}</Text>
+            <PlatformIcon platform={row.platform} size={24} format="lg" alt="" />
+            {folder === null ? (
+              <Text bold>{name}</Text>
+            ) : (
+              <Stack gap="2xs" minWidth={0}>
+                <Text bold monospace ellipsis>
+                  {folder}
+                </Text>
+                <Text size="sm" variant="muted">
+                  {name}
+                </Text>
+              </Stack>
+            )}
           </Flex>
           {isSelected ? (
             <IconCheckmark variant="accent" />
@@ -132,15 +166,18 @@ function FrameworkRow({
   );
 }
 
-// Rows of the same height as the framework rows, so the table does not jump
-// when the scan finishes.
+// Rows of the same height as the folder rows, so the table does not jump when
+// the scan finishes.
 function PlaceholderRow() {
   return (
     <Table.Row>
       <Table.FullWidthCell>
         <Flex align="center" gap="md" padding="lg xl">
-          <Placeholder width="20px" height="20px" />
-          <Placeholder width="120px" height="14px" />
+          <Placeholder width="24px" height="24px" />
+          <Stack gap="2xs">
+            <Placeholder width="160px" height="15px" />
+            <Placeholder width="72px" height="14px" />
+          </Stack>
         </Flex>
       </Table.FullWidthCell>
     </Table.Row>
