@@ -1,19 +1,11 @@
-import {uuid4} from '@sentry/core';
-
 import {t} from 'sentry/locale';
 import {apiFetch} from 'sentry/utils/api/apiFetch';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {fetchMutation} from 'sentry/utils/queryClient';
 
-import type {
-  AskSeerPollingResponse,
-  AskSeerStrategy,
-  QueryTokensProps,
-  SeerRawResponse,
-} from './types';
+import type {AskSeerPollingResponse, QueryTokensProps, SeerRawResponse} from './types';
 
-const AGENT = 'assisted_query';
+export const ASSISTED_QUERY_AGENT = 'assisted_query';
 
 interface AssistedQueryFeed {
   messages: Array<{
@@ -28,48 +20,28 @@ interface AssistedQueryFeed {
   }>;
 }
 
-export async function startAssistedQuery(
-  orgSlug: string,
-  query: string,
-  parameters: {
-    crossEvent: boolean;
-    projectIds: number[];
-    strategy: AskSeerStrategy;
-    timezone: string;
-    transformationCapabilities: {datasets: string[]};
-    metricContext?: unknown;
-  }
-) {
-  const response = await fetchMutation<{conversation: {id: string}}>({
-    method: 'POST',
-    url: getApiUrl('/organizations/$organizationIdOrSlug/agents/$agent/conversations/', {
-      path: {organizationIdOrSlug: orgSlug, agent: AGENT},
-    }),
-    data: {message: {content: [{type: 'text', text: query}]}, parameters},
-    options: {headers: {'Idempotency-Key': uuid4()}},
-  });
-  return response.conversation?.id;
-}
-
-export function assistedQueryApiOptions<T extends QueryTokensProps>(
+export function harnessV2AssistedQueryPollingOptions<T extends QueryTokensProps>(
   orgSlug: string,
   conversationId: string
 ) {
   const options = apiOptions.as<AskSeerPollingResponse<T>>()(
     '/organizations/$organizationIdOrSlug/agents/$agent/conversations/$conversationId/messages/',
-    {path: {organizationIdOrSlug: orgSlug, agent: AGENT, conversationId}, staleTime: 0}
+    {
+      path: {organizationIdOrSlug: orgSlug, agent: ASSISTED_QUERY_AGENT, conversationId},
+      staleTime: 0,
+    }
   );
 
   return {
     ...options,
     queryFn: async () => {
       const {json, ...response} = await apiFetch<AssistedQueryFeed>(options);
-      return {...response, json: {session: getSession<T>(json)}};
+      return {...response, json: {session: toAskSeerSession<T>(json)}};
     },
   };
 }
 
-function getSession<T extends QueryTokensProps>({
+function toAskSeerSession<T extends QueryTokensProps>({
   events,
   messages,
 }: AssistedQueryFeed): NonNullable<AskSeerPollingResponse<T>['session']> {

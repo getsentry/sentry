@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {uuid4} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
@@ -6,10 +7,14 @@ import {useTimezone} from '@sentry/scraps/dateTime';
 
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {fetchMutation} from 'sentry/utils/queryClient';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {assistedQueryApiOptions, startAssistedQuery} from './assistedQuery';
+import {
+  ASSISTED_QUERY_AGENT,
+  harnessV2AssistedQueryPollingOptions,
+} from './assistedQuery';
 import type {
   AskSeerPollingResponse,
   AskSeerReferrer,
@@ -27,14 +32,14 @@ const TRANSFORMATION_DATASET_FLAGS = {
   tracemetrics: 'tracemetrics-enabled',
 };
 
-type SearchRun = {id: string | number; viaProxy: boolean};
+type SearchRun = {id: string | number; usesHarnessV2AssistedQuery: boolean};
 
 function askSeerApiOptions<T extends QueryTokensProps>(
   orgSlug: string,
   run: SearchRun | null
 ) {
-  if (run?.viaProxy) {
-    return assistedQueryApiOptions<T>(orgSlug, String(run.id));
+  if (run?.usesHarnessV2AssistedQuery) {
+    return harnessV2AssistedQueryPollingOptions<T>(orgSlug, String(run.id));
   }
   return apiOptions.as<AskSeerPollingResponse<T>>()(
     '/organizations/$organizationIdOrSlug/search-agent/state/$runId/',
@@ -85,8 +90,6 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
   const organization = useOrganization();
   const {slug: orgSlug, features} = organization;
   const timezone = useTimezone();
-  // Use devtoolbar to toggle frontend FF value and pass this as an override (toggle for internal testing)
-  const codeModeToggle = features.includes('seer-assisted-query-codemode');
 
   const [run, setRun] = useState<SearchRun | null>(null);
   const [waitingForResponse, setWaitingForResponse] = useState(false);
@@ -113,7 +116,7 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
       }
       const sessionData = query.state.data?.json?.session ?? null;
       if (isPolling(sessionData, waitingForResponse)) {
-        return run?.viaProxy ? PROXY_POLL_INTERVAL : POLL_INTERVAL;
+        return run?.usesHarnessV2AssistedQuery ? PROXY_POLL_INTERVAL : POLL_INTERVAL;
       }
       return false;
     },
@@ -133,7 +136,7 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
 
       try {
         // The legacy endpoint resolves the all-access-projects sentinel and model overrides.
-        const viaProxy =
+        const usesHarnessV2AssistedQuery =
           features.includes('enable-harness-v2') &&
           features.includes('use-harness-v2-for-assisted-query') &&
           (options.strategy !== 'Issues' || features.includes('gen-ai-issues-search')) &&
@@ -141,20 +144,32 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
           options.projectIds.every(id => Number.isInteger(id) && id > 0) &&
           options.options?.model_name === undefined;
         let newRunId: number | string | null | undefined;
-        if (viaProxy) {
+        if (usesHarnessV2AssistedQuery) {
           const datasets = features.includes('explore-interpolation-and-smoothing')
             ? Object.entries(TRANSFORMATION_DATASET_FLAGS)
                 .filter(([, flag]) => features.includes(flag))
                 .map(([dataset]) => dataset)
             : [];
-          newRunId = await startAssistedQuery(orgSlug, query, {
-            strategy: options.strategy,
-            projectIds: options.projectIds,
-            timezone,
-            crossEvent: features.includes('seer-assisted-query-cross-event-explorer'),
-            transformationCapabilities: {datasets},
-            metricContext: options.options?.metric_context,
+          const response = await fetchMutation<{conversation: {id: string}}>({
+            method: 'POST',
+            url: getApiUrl(
+              '/organizations/$organizationIdOrSlug/agents/$agent/conversations/',
+              {path: {organizationIdOrSlug: orgSlug, agent: ASSISTED_QUERY_AGENT}}
+            ),
+            data: {
+              message: {content: [{type: 'text', text: query}]},
+              parameters: {
+                strategy: options.strategy,
+                projectIds: options.projectIds,
+                timezone,
+                crossEvent: features.includes('seer-assisted-query-cross-event-explorer'),
+                transformationCapabilities: {datasets},
+                metricContext: options.options?.metric_context,
+              },
+            },
+            options: {headers: {'Idempotency-Key': uuid4()}},
           });
+          newRunId = response.conversation?.id;
         } else {
           const response = (await api.requestPromise(
             getApiUrl('/organizations/$organizationIdOrSlug/search-agent/start/', {
@@ -167,7 +182,7 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
                 project_ids: options.projectIds,
                 strategy: options.strategy,
                 referrer: options.referrer,
-                options: {...options.options, code_mode: codeModeToggle},
+                options: options.options,
               },
             }
           )) as AskSeerStartResponse;
@@ -179,7 +194,7 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
           // oxlint-disable-next-line react/todo
           throw new Error('Search agent start response missing run ID');
         }
-        const newRun = {id: newRunId, viaProxy};
+        const newRun = {id: newRunId, usesHarnessV2AssistedQuery};
         setRun(newRun);
 
         // Invalidate to start polling
@@ -195,7 +210,7 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
         options.onError?.(startErr);
       }
     },
-    [api, orgSlug, options, queryClient, codeModeToggle, features, timezone]
+    [api, orgSlug, options, queryClient, features, timezone]
   );
 
   useEffect(() => {
