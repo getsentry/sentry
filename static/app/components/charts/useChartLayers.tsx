@@ -133,6 +133,7 @@ export function useChartLayers({
   return {
     droppedData,
     annotationCounts: annotations.annotationCounts,
+    isAnnotationsLoading: annotations.isLoading,
     pinnedAnnotations: annotations.pinnedAnnotations,
     layerControl,
     onAnnotationClick,

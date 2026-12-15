@@ -386,6 +386,7 @@ function Chart({
     droppedData,
     annotationCounts,
     pinnedAnnotations,
+    isAnnotationsLoading,
     layerControl,
     onAnnotationClick,
     showAnomalies,
@@ -641,6 +642,7 @@ function Chart({
               isDroppedDataLoading={droppedData.isLoading}
               annotationCounts={annotationCounts}
               pinnedAnnotations={pinnedAnnotations}
+              isAnnotationsLoading={isAnnotationsLoading}
               onAnnotationClick={onAnnotationClick}
               showConfidence={showConfidence}
               chartXRangeSelection={
