@@ -287,6 +287,7 @@ def test_project_config_custom_inbound_filters_v2(
         {
             "projects:custom-inbound-filters": has_custom_filters,
             "organizations:inbound-filters-v2": has_inbound_filters_v2,
+            "organizations:inbound-filters-data-type-guard": True,
         }
     ):
         project_cfg = get_project_config(default_project)
@@ -301,7 +302,24 @@ def test_project_config_custom_inbound_filters_v2(
             {
                 "id": f"{CUSTOM_INBOUND_FILTER_ID_PREFIX}{active_filter.id}",
                 "isEnabled": True,
-                "condition": {"op": "glob", "name": "event.release", "value": ["1.2.3"]},
+                "condition": {
+                    "op": "and",
+                    "inner": [
+                        {
+                            "op": "eq",
+                            "name": "$datatype",
+                            "value": [
+                                "error",
+                                "default",
+                                "csp",
+                                "feedback",
+                                "event",
+                                "session",
+                            ],
+                        },
+                        {"op": "glob", "name": "event.release", "value": ["1.2.3"]},
+                    ],
+                },
             }
         ]
     else:

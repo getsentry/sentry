@@ -3,7 +3,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -108,7 +108,7 @@ export function SentryAppUpdateModal(props: Props) {
   return (
     <form.AppForm form={form}>
       <Header>
-        <Heading as="h2">Update Sentry App</Heading>
+        <Heading as="h4">Update Sentry App</Heading>
       </Header>
       <Body>
         <Stack gap="lg">
@@ -149,10 +149,8 @@ export function SentryAppUpdateModal(props: Props) {
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Save</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Save</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

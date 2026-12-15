@@ -691,6 +691,23 @@ def make_delete_grouping_records_by_project_request(
     )
 
 
+def make_agent_details_request(
+    agent: str,
+    *,
+    timeout: int | float | None = None,
+    viewer_context: SeerViewerContext | None = None,
+) -> BaseHTTPResponse:
+    return make_signed_seer_api_request(
+        seer_autofix_default_connection_pool,
+        f"/v1/agents/{quote(agent, safe='')}/",
+        body=b"",
+        method="GET",
+        timeout=timeout,
+        viewer_context=viewer_context,
+        metrics_endpoint="/v1/agents/:agent/",
+    )
+
+
 def make_agent_conversations_request(
     method: Literal["GET", "POST"],
     agent: str,

@@ -14,6 +14,7 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Select} from '@sentry/scraps/select';
 import type {SelectValue} from '@sentry/scraps/select';
+import {Heading} from '@sentry/scraps/text';
 import type {Theme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -732,7 +733,7 @@ export function DataWidgetViewerModal(props: Props) {
       <Header closeButton>
         <Stack gap="md">
           <Flex align="center" gap="sm">
-            <h3>{widget.title}</h3>
+            <Heading as="h4">{widget.title}</Heading>
           </Flex>
           {widget.description && (
             <Tooltip

@@ -16,6 +16,7 @@ import {DrawerBody, useDrawer} from '@sentry/scraps/drawer';
 import {GlobalModal, openModal} from '@sentry/scraps/modal';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {ROOT_ELEMENT} from 'sentry/constants';
 
 function ThrowingModal({error}: {error: Error}): React.ReactNode {
   throw error;
@@ -70,6 +71,31 @@ describe('GlobalModal', () => {
     router.navigate('/second/');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('hides the app root but not a browser extension prompt', () => {
+    const app = document.createElement('div');
+    app.id = ROOT_ELEMENT;
+    const appAction = document.createElement('button');
+    appAction.textContent = 'App action';
+    app.append(appAction);
+    // Password managers render their prompts in nodes they append to the body.
+    const extension = document.createElement('password-manager-prompt');
+    const extensionAction = document.createElement('button');
+    extensionAction.textContent = 'Use passkey';
+    extension.append(extensionAction);
+    document.body.append(app, extension);
+    render(<GlobalModal />);
+    try {
+      act(() => openModal(({Body}) => <Body>Confirm password</Body>));
+
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'App action'})).not.toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Use passkey'})).toBeInTheDocument();
+    } finally {
+      app.remove();
+      extension.remove();
+    }
   });
 
   it('keeps the drawer and its scroll lock when the modal is used and closed', async () => {
