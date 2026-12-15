@@ -43,7 +43,7 @@ seer_workflow_outputs: 0001_initial
 
 sentry: 1288_backfill_deploy_new_environment_id
 
-service_accounts: 0008_add_owner_kind
+service_accounts: 0010_backfill_serviceaccount_public_user_id
 
 social_auth: 0001_squashed_0003_social_auth_json_field
 
