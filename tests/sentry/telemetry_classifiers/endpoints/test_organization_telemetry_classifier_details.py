@@ -166,13 +166,19 @@ class OrganizationTelemetryClassifierDetailsPutTest(APITestCase):
         invalid.refresh_from_db()
         assert invalid.status == "enabled"
 
+    def test_renames(self) -> None:
+        with self.feature(self.features):
+            response = self.get_success_response(
+                self.organization.slug, self.classifier.id, name="Renamed"
+            )
+
+        assert response.data["name"] == "Renamed"
+        self.classifier.refresh_from_db()
+        assert self.classifier.name == "Renamed"
+        assert self.classifier.status == "enabled"
+
     def test_requires_valid_status(self) -> None:
         with self.feature(self.features):
-            response = self.get_error_response(
-                self.organization.slug, self.classifier.id, status_code=400
-            )
-            assert "status" in response.data
-
             response = self.get_error_response(
                 self.organization.slug, self.classifier.id, status="paused", status_code=400
             )
@@ -184,13 +190,13 @@ class OrganizationTelemetryClassifierDetailsPutTest(APITestCase):
                 self.organization.slug,
                 self.classifier.id,
                 status="disabled",
-                name="Renamed",
+                resultAttribute="renamed",
                 status_code=400,
             )
 
-        assert response.data["nonFieldErrors"] == ["Only status can be updated."]
+        assert response.data["nonFieldErrors"] == ["Only name and status can be updated."]
         self.classifier.refresh_from_db()
-        assert self.classifier.name == "Refusals"
+        assert self.classifier.result_attribute == "refusal"
         assert self.classifier.status == "enabled"
 
     def test_member_can_update(self) -> None:
