@@ -703,7 +703,7 @@ def test_a_leaf_outage_doesnt_raise_its_parents_baselines(client: Client) -> Non
     assert score_window(16, 200, region_baseline.failing_share, 200.0, SETTINGS).suspect
 
 
-def test_transitions_are_logged_once_when_a_write_fails(
+def test_transitions_are_logged_when_a_write_after_the_save_fails(
     client: Client, caplog: pytest.LogCaptureFixture
 ) -> None:
     warm_baseline(client, "stripe")
@@ -712,14 +712,20 @@ def test_transitions_are_logged_once_when_a_write_fails(
 
     with caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"):
         with (
-            mock.patch.object(detector_module, "save_states", side_effect=TimeoutError),
+            mock.patch.object(detector_module, "record_windows", side_effect=TimeoutError),
+            mock.patch("sentry.outage_detector.detector.metrics.incr") as incr,
             pytest.raises(TimeoutError),
         ):
             detector(client).score_ready_windows(W0 + WINDOW + 10)
         detector(client).score_ready_windows(W0 + WINDOW + 10)
 
+    assert cursor(client) == W0
     transitions = [r for r in caplog.records if r.message == "outage_detector.transition"]
     assert [r.__dict__["to"] for r in transitions] == ["suspected"]
+    incr.assert_any_call(
+        "outage_detector.detector.transition",
+        tags={"class": "backend", "from": "healthy", "to": "suspected"},
+    )
 
 
 def test_counts_a_run_that_finds_no_saved_states(client: Client) -> None:

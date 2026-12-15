@@ -206,7 +206,8 @@ class ClassDetector:
         skey = state_key(size, name)
         states, saved_bucket = load_states(self.client, skey)
         if saved_bucket is not None and saved_bucket >= bucket:
-            # This is a retry after the states were saved, so everything else is already written.
+            # The states were saved, so scoring again would advance them twice. Writes after the
+            # save are lost if they failed.
             metrics.incr("outage_detector.detector.already_scored", tags={"class": name})
             return
         if saved_bucket is None:
@@ -225,9 +226,9 @@ class ClassDetector:
         )
         run = _Run(bucket, readiness, now, leaves, with_rollups(leaves))
         self._score_all(run, states)
-        self._write(run, skey)
-        # Send these after the window is saved, so a retry doesn't send them twice.
+        # A retry skips windows whose states are saved, so send these first.
         self._emit(run)
+        self._write(run, skey)
 
     def _score_all(self, run: _Run, states: Mapping[str, OutageState]) -> None:
         # Forget states for dependencies that aren't listed.
