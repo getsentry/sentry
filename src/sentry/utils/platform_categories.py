@@ -122,6 +122,7 @@ BACKEND = {
     "ruby-rails",
     "rust",
     "rust-actix",
+    "rust-axum",
     "rust-laravel",
     "rust-tracing",
 }
