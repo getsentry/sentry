@@ -2047,6 +2047,28 @@ describe('SearchQueryBuilder', () => {
       ).toHaveTextContent('bro');
     });
 
+    it('promotes a key below the search result limit before trimming the menu', async () => {
+      const keys = Array.from({length: 12}, (_, index) => 'custom.field.' + index);
+      const filterKeys = Object.fromEntries(
+        keys.map(key => [key, {key, name: key, kind: FieldKind.TAG}])
+      );
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          filterKeys={filterKeys}
+          filterKeySections={[]}
+          prioritizedFilterKeys={['custom.field.11']}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('custom');
+      const options = await screen.findAllByRole('option');
+      expect(options).toHaveLength(8);
+      expect(options[0]).toHaveAccessibleName('custom.field.11');
+      expect(options[1]).toHaveAccessibleName('custom.field.0');
+    });
+
     it('sorts prioritized filter keys above better scoring matches', async () => {
       // Options render the key followed by its value type, e.g. "agedate".
       const keyOrder = () =>
