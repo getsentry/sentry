@@ -5,7 +5,7 @@
  * other's findings. A section a tool hasn't written for the head commit shows as
  * running, so the comment never resolves before every tool reports. Once they all
  * have, findings the PR hasn't had before get one comment asking Junior to suggest
- * fixes.
+ * fixes, and earlier asks whose findings are all fixed get hidden.
  *
  * Invoked via actions/github-script from `.github/workflows/api-findings-comment.yml`,
  * which each tool's workflow calls after uploading its findings file.
@@ -57,6 +57,12 @@ interface SectionData {
   // the ping lines for the findings Junior hasn't been asked about, sent once every section
   // reports, or empty when there are none
   ping: string;
+  // the signatures the ping lines list, which is all a ping records, so a ping past
+  // MAX_LISTED stays the same size
+  pingSignatures: string[];
+  // the signatures of its findings an earlier ping asked about, so a ping can be hidden
+  // once none are left. Only these, to keep the comment under its size limit
+  askedSignatures: string[];
 }
 
 interface Section {
@@ -71,6 +77,7 @@ interface Section {
 
 interface IssueComment {
   id: number;
+  node_id: string;
   body?: string;
 }
 
@@ -104,6 +111,7 @@ interface SyncArgs {
       checks: {listForRef: unknown};
     };
     paginate: <T>(route: unknown, params: Record<string, unknown>) => Promise<T[]>;
+    graphql: <T>(query: string, variables: Record<string, unknown>) => Promise<T>;
   };
   context: {
     repo: {owner: string; repo: string};
@@ -131,6 +139,8 @@ const SIGNATURES_MARKER_PREFIX = '<!-- NEW_API_FINDINGS_SIGNATURES: ';
 const MARKER_SUFFIX = ' -->';
 // the jr automation only answers comments with this marker, and the cap counts them
 const PING_MARKER = '<!-- NEW_API_FINDINGS_PING -->';
+// the signatures a ping asked about, so it can be hidden once they're all fixed
+const PING_SIGNATURES_MARKER_PREFIX = '<!-- NEW_API_FINDINGS_PING_SIGNATURES: ';
 const MAX_PINGS = 3;
 // turns the Junior pings off if its suggestions are bad. Signatures are still recorded
 // while it's off, so turning it back on doesn't ping old findings
@@ -170,6 +180,13 @@ const CONTACT_LINE =
 // keeps the comment well under githubs character limit since a renamed file's
 // findings all show as new
 const MAX_LISTED = 50;
+
+const PING_STATES_QUERY = `query($ids: [ID!]!) {
+  nodes(ids: $ids) { ... on IssueComment { id isMinimized } }
+}`;
+const HIDE_PING_MUTATION = `mutation($id: ID!) {
+  minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { clientMutationId }
+}`;
 
 /**
  * The name of a tool's comment job. Keep in sync with the job name in
@@ -262,11 +279,18 @@ function readSectionData(raw: string | undefined): SectionData | null {
     typeof data !== 'object' ||
     data === null ||
     !isSignatureList(data.newSignatures) ||
-    typeof data.ping !== 'string'
+    typeof data.ping !== 'string' ||
+    !isSignatureList(data.pingSignatures) ||
+    !isSignatureList(data.askedSignatures)
   ) {
     return null;
   }
-  return {newSignatures: data.newSignatures, ping: data.ping};
+  return {
+    newSignatures: data.newSignatures,
+    ping: data.ping,
+    pingSignatures: data.pingSignatures,
+    askedSignatures: data.askedSignatures,
+  };
 }
 
 /**
@@ -297,7 +321,7 @@ function cleanSection(tool: Tool, sha: string): Section {
   return {
     state: SectionState.CLEAN,
     sha,
-    data: {newSignatures: [], ping: ''},
+    data: {newSignatures: [], ping: '', pingSignatures: [], askedSignatures: []},
     content: `✅ **${tool}** - no new findings`,
   };
 }
@@ -536,15 +560,89 @@ function pingLines(findings: Finding[], blobUrl: string): string {
 /**
  * The comment asking Junior to suggest fixes
  * `parts` each tool's ping lines
+ * `signatures` the signatures the lines list
  * Returns the body, listing only the new findings so Junior doesn't redo the old ones
  */
-function pingBody(parts: string[]): string {
+function pingBody(parts: string[], signatures: Set<string>): string {
+  const sorted = [...signatures].sort();
   return `${PING_MARKER}
+${PING_SIGNATURES_MARKER_PREFIX}${markerJson(sorted)}${MARKER_SUFFIX}
 @sentry-junior please suggest fixes for these new API findings. Use \`suggestion\` blocks on lines in the diff, and a regular comment with a diff for anything outside it.
 
 If a finding looks like a false positive, don't suggest a fix for it. Reply with one line starting with "this may be a false positive:" and why, and still suggest fixes for the others. Don't react to any comment.
 
 ${parts.join('\n')}`;
+}
+
+/**
+ * The signatures the PR's pings asked about
+ * `comments` the PR's comments
+ * Returns them. A ping from before the marker can't say, so it adds none and is never hidden
+ */
+function pingedSignatures(comments: IssueComment[]): Set<string> {
+  const asked = new Set<string>();
+  for (const comment of comments) {
+    const body = comment.body ?? '';
+    if (!body.includes(PING_MARKER)) {
+      continue;
+    }
+    for (const signature of readSignatures(body, PING_SIGNATURES_MARKER_PREFIX) ?? []) {
+      asked.add(signature);
+    }
+  }
+  return asked;
+}
+
+/**
+ * Hides the pings whose findings are all fixed, so the PR only shows asks that still matter
+ * `args` the github client
+ * `comments` the PR's comments, without the ping this run posted since its findings are open
+ * `sections` every tool's section
+ */
+async function hideFixedPings(
+  {github, core}: Pick<SyncArgs, 'github' | 'core'>,
+  comments: IssueComment[],
+  sections: Map<Tool, Section>
+): Promise<void> {
+  const open = new Set<string>();
+  for (const section of sections.values()) {
+    // a section that can't say what it found could still have a ping's finding
+    if (section.data === null) {
+      return;
+    }
+    for (const signature of section.data.askedSignatures) {
+      open.add(signature);
+    }
+  }
+  const fixed: string[] = [];
+  for (const comment of comments) {
+    const body = comment.body ?? '';
+    const signatures = readSignatures(body, PING_SIGNATURES_MARKER_PREFIX);
+    if (!body.includes(PING_MARKER) || signatures === null) {
+      continue;
+    }
+    let anyOpen = false;
+    for (const signature of signatures) {
+      anyOpen ||= open.has(signature);
+    }
+    if (!anyOpen) {
+      fixed.push(comment.node_id);
+    }
+  }
+  if (fixed.length === 0) {
+    return;
+  }
+  // github lists comments without whether they're hidden, so check before hiding again
+  const {nodes} = await github.graphql<{
+    nodes: Array<{id: string; isMinimized: boolean}>;
+  }>(PING_STATES_QUERY, {ids: fixed});
+  for (const node of nodes) {
+    if (node.isMinimized) {
+      continue;
+    }
+    await github.graphql(HIDE_PING_MUTATION, {id: node.id});
+    core.info(`Hid the Junior ping ${node.id}, its findings are all fixed.`);
+  }
 }
 
 export async function syncNewApiFindingsComment({
@@ -604,9 +702,14 @@ export async function syncNewApiFindingsComment({
       content: `❌ **${tool}** - couldn't run the ${TOOL_CHECKS[tool]} check, see [the run](${runUrl}).`,
     });
   } else if (findings.length > 0) {
+    const askedByPings = pingedSignatures(comments);
     const newSignatures = new Set<string>();
+    const askedSignatures = new Set<string>();
     const fresh: Finding[] = [];
     for (const finding of findings) {
+      if (askedByPings.has(finding.signature)) {
+        askedSignatures.add(finding.signature);
+      }
       if (previous === null) {
         handled.add(finding.signature);
       } else if (!handled.has(finding.signature)) {
@@ -614,12 +717,19 @@ export async function syncNewApiFindingsComment({
         fresh.push(finding);
       }
     }
+    // the same findings pingLines lists
+    const pingSignatures = new Set<string>();
+    for (const finding of fresh.slice(0, MAX_LISTED)) {
+      pingSignatures.add(finding.signature);
+    }
     sections.set(tool, {
       state: SectionState.FINDINGS,
       sha: head,
       data: {
         newSignatures: [...newSignatures].sort(),
         ping: fresh.length > 0 ? pingLines(fresh, blobUrl) : '',
+        pingSignatures: [...pingSignatures].sort(),
+        askedSignatures: [...askedSignatures].sort(),
       },
       content: findingsContent(tool, findings, blobUrl, runUrl),
     });
@@ -660,6 +770,7 @@ export async function syncNewApiFindingsComment({
   // Junior is asked once, after every section reports, so one ping covers every tool
   const pingParts: string[] = [];
   const pinged = new Set<string>();
+  const listed = new Set<string>();
   if (!anyRunning) {
     for (const [sectionTool, section] of sections) {
       if (section.data === null) {
@@ -668,10 +779,16 @@ export async function syncNewApiFindingsComment({
       for (const signature of section.data.newSignatures) {
         pinged.add(signature);
       }
+      for (const signature of section.data.pingSignatures) {
+        listed.add(signature);
+      }
       if (section.data.ping !== '') {
         pingParts.push(section.data.ping);
       }
-      sections.set(sectionTool, {...section, data: {newSignatures: [], ping: ''}});
+      sections.set(sectionTool, {
+        ...section,
+        data: {...section.data, newSignatures: [], ping: '', pingSignatures: []},
+      });
     }
     for (const signature of pinged) {
       handled.add(signature);
@@ -711,7 +828,8 @@ export async function syncNewApiFindingsComment({
     core.info(`Posted the new API findings comment on #${pr.number}.`);
   }
 
-  await pingJunior({github, context, core}, comments, pingParts, pingsEnabled);
+  await pingJunior({github, context, core}, comments, pingParts, listed, pingsEnabled);
+  await hideFixedPings({github, core}, comments, sections);
 }
 
 /**
@@ -719,12 +837,14 @@ export async function syncNewApiFindingsComment({
  * `args` the github client and PR
  * `comments` the PR's comments, to count earlier pings
  * `parts` each tool's ping lines, empty when nothing is new
+ * `signatures` the signatures the lines list
  * `pingsEnabled` whether pings are on
  */
 async function pingJunior(
   {github, context, core}: Pick<SyncArgs, 'github' | 'context' | 'core'>,
   comments: IssueComment[],
   parts: string[],
+  signatures: Set<string>,
   pingsEnabled: boolean
 ): Promise<void> {
   const {owner, repo} = context.repo;
@@ -751,7 +871,7 @@ async function pingJunior(
     owner,
     repo,
     issue_number: pr.number,
-    body: pingBody(parts),
+    body: pingBody(parts, signatures),
   });
   core.info(`Asked Junior to suggest fixes on #${pr.number}.`);
 }

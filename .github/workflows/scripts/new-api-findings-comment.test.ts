@@ -86,11 +86,14 @@ function writeFindings(findings: unknown): string {
 interface FakeComment {
   body: string;
   id: number;
+  node_id?: string;
 }
 
 interface RunOptions {
   checkFailed?: boolean;
   comments?: FakeComment[];
+  // the pings already hidden, by node id
+  hidden?: string[];
   pingsEnabled?: boolean;
   sha?: string;
   tool?: Tool;
@@ -104,13 +107,18 @@ async function run(
   {
     comments = [],
     checkFailed = false,
+    hidden = [],
     pingsEnabled = false,
     sha = 'deadbeef',
     tool = Tool.FLAKE8,
     toolsDone = Object.values(Tool),
   }: RunOptions = {}
 ) {
-  const calls = {create: [] as CommentCall[], update: [] as CommentCall[]};
+  const calls = {
+    create: [] as CommentCall[],
+    update: [] as CommentCall[],
+    hide: [] as string[],
+  };
   // named the way github names a called workflow's job, after the calling job
   const checkRuns: Array<{name: string; conclusion: string}> = [];
   for (const done of toolsDone) {
@@ -133,6 +141,17 @@ async function run(
       checks: {listForRef: 'listForRef'},
     },
     paginate: async (route: string) => (route === 'listForRef' ? checkRuns : comments),
+    graphql: async (query: string, variables: {id?: string; ids?: string[]}) => {
+      if (query.includes('minimizeComment')) {
+        calls.hide.push(variables.id!);
+        return {};
+      }
+      const nodes: Array<{id: string; isMinimized: boolean}> = [];
+      for (const id of variables.ids!) {
+        nodes.push({id, isMinimized: hidden.includes(id)});
+      }
+      return {nodes};
+    },
   };
   const context = {
     repo: {owner: 'getsentry', repo: 'sentry'},
@@ -328,7 +347,7 @@ describe('syncNewApiFindingsComment', () => {
 
     const calls = await run(writeFindings([]), {comments: [resolved]});
 
-    assert.deepEqual(calls, {create: [], update: []});
+    assert.deepEqual(calls, {create: [], update: [], hide: []});
   });
 
   it('stays unfixed on later clean runs after a failed one', async () => {
@@ -337,7 +356,7 @@ describe('syncNewApiFindingsComment', () => {
 
     const calls = await run(writeFindings([]), {comments: [resolved]});
 
-    assert.deepEqual(calls, {create: [], update: []});
+    assert.deepEqual(calls, {create: [], update: [], hide: []});
   });
 
   it('brings the findings back after a resolved comment', async () => {
@@ -354,7 +373,7 @@ describe('syncNewApiFindingsComment', () => {
   it('does nothing when there are no findings and no comment', async () => {
     const calls = await run(writeFindings([]));
 
-    assert.deepEqual(calls, {create: [], update: []});
+    assert.deepEqual(calls, {create: [], update: [], hide: []});
   });
 
   it('asks Junior to fix the first findings', async () => {
@@ -486,7 +505,7 @@ describe('syncNewApiFindingsComment', () => {
       tool: Tool.SCHEMA_DIFF,
     });
 
-    assert.deepEqual(flake8Clean, {create: [], update: []});
+    assert.deepEqual(flake8Clean, {create: [], update: [], hide: []});
     assert.ok(schemaDiffClean.update[0]!.body!.includes('No new API findings left'));
   });
 
@@ -582,6 +601,79 @@ describe('syncNewApiFindingsComment', () => {
     assert.ok(schemaDiff.create[0]!.body!.startsWith(PING_MARKER));
     assert.ok(schemaDiff.create[0]!.body!.includes('example.py#L12'));
     assert.ok(schemaDiff.create[0]!.body!.includes('`200:role`'));
+  });
+
+  it('hides a ping once all its findings are fixed', async () => {
+    const flake8 = await run(writeFindings([FINDING]), {pingsEnabled: true});
+    const sticky = {id: 99, body: flake8.create[0]!.body!};
+    const ping = {id: 100, node_id: 'ping-node', body: flake8.create[1]!.body!};
+
+    const calls = await run(writeFindings([]), {comments: [sticky, ping]});
+
+    assert.deepEqual(calls.hide, ['ping-node']);
+  });
+
+  it('keeps a ping up while one of its findings is still open', async () => {
+    const flake8 = await run(writeFindings([FINDING, OTHER_FINDING]), {
+      pingsEnabled: true,
+    });
+    const sticky = {id: 99, body: flake8.create[0]!.body!};
+    const ping = {id: 100, node_id: 'ping-node', body: flake8.create[1]!.body!};
+
+    const calls = await run(writeFindings([OTHER_FINDING]), {comments: [sticky, ping]});
+
+    assert.deepEqual(calls.hide, []);
+  });
+
+  it("doesn't hide a ping again", async () => {
+    const flake8 = await run(writeFindings([FINDING]), {pingsEnabled: true});
+    const sticky = {id: 99, body: flake8.create[0]!.body!};
+    const ping = {id: 100, node_id: 'ping-node', body: flake8.create[1]!.body!};
+
+    const calls = await run(writeFindings([]), {
+      comments: [sticky, ping],
+      hidden: ['ping-node'],
+    });
+
+    assert.deepEqual(calls.hide, []);
+  });
+
+  it("keeps a ping up while a tool hasn't reported", async () => {
+    const flake8 = await run(writeFindings([FINDING]), {pingsEnabled: true});
+    const sticky = {id: 99, body: flake8.create[0]!.body!};
+    const ping = {id: 100, node_id: 'ping-node', body: flake8.create[1]!.body!};
+
+    const calls = await run(writeFindings([]), {
+      comments: [sticky, ping],
+      sha: 'cafef00d',
+    });
+
+    assert.deepEqual(calls.hide, []);
+  });
+
+  it('hides a ping once the findings it lists are fixed, past the listed ones', async () => {
+    // one more than a ping lists, so the last one is left out of it
+    const many: Array<typeof FINDING> = [];
+    for (let line = 1; line <= 51; line++) {
+      many.push({
+        ...FINDING,
+        signature: signature({
+          rule: 'S026',
+          path: 'src/sentry/api/endpoints/example.py',
+          scope: 'ExampleEndpoint.get',
+          key: `query:param${line}`,
+        }),
+        line,
+        key: `query:param${line}`,
+      });
+    }
+    const flake8 = await run(writeFindings(many), {pingsEnabled: true});
+    const sticky = {id: 99, body: flake8.create[0]!.body!};
+    const ping = {id: 100, node_id: 'ping-node', body: flake8.create[1]!.body!};
+
+    const calls = await run(writeFindings([many[50]]), {comments: [sticky, ping]});
+
+    assert.deepEqual(calls.hide, ['ping-node']);
   });
 
   it('rejects a tool it has no section for', async () => {
