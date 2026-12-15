@@ -10,21 +10,6 @@ from sentry.integrations.msteams.card_builder.block import AdaptiveCard
 from sentry.integrations.msteams.utils import get_user_conversation_id
 from sentry.integrations.notifications import get_context, get_integrations_by_channel_by_recipient
 from sentry.integrations.types import ExternalProviders
-from sentry.notifications.notifications.activity.assigned import AssignedActivityNotification
-from sentry.notifications.notifications.activity.base import GroupActivityNotification
-from sentry.notifications.notifications.activity.escalating import EscalatingActivityNotification
-from sentry.notifications.notifications.activity.referenced_in_commit import (
-    ReferencedInCommitActivityNotification,
-)
-from sentry.notifications.notifications.activity.regression import RegressionActivityNotification
-from sentry.notifications.notifications.activity.resolved import ResolvedActivityNotification
-from sentry.notifications.notifications.activity.resolved_in_commit import (
-    ResolvedInCommitActivityNotification,
-)
-from sentry.notifications.notifications.activity.resolved_in_release import (
-    ResolvedInReleaseActivityNotification,
-)
-from sentry.notifications.notifications.activity.unassigned import UnassignedActivityNotification
 from sentry.notifications.notifications.base import BaseNotification
 from sentry.notifications.notifications.rules import AlertRuleNotification
 from sentry.notifications.notify import register_notification_provider
@@ -39,17 +24,7 @@ from .client import MsTeamsClient
 
 logger = logging.getLogger("sentry.notifications.msteams")
 
-SUPPORTED_NOTIFICATION_TYPES = [
-    AssignedActivityNotification,
-    UnassignedActivityNotification,
-    AlertRuleNotification,
-    ResolvedActivityNotification,
-    ResolvedInCommitActivityNotification,
-    ReferencedInCommitActivityNotification,
-    ResolvedInReleaseActivityNotification,
-    RegressionActivityNotification,
-    EscalatingActivityNotification,
-]
+SUPPORTED_NOTIFICATION_TYPES = [AlertRuleNotification]
 
 BASE_MESSAGE_BUILDERS = {
     "SlackNotificationsMessageBuilder": MSTeamsNotificationsMessageBuilder,
@@ -71,7 +46,7 @@ def is_supported_notification_type(notification: BaseNotification) -> bool:
 
 
 def get_group_notification_card(
-    notification: GroupActivityNotification | AlertRuleNotification,
+    notification: AlertRuleNotification,
     context: Mapping[str, Any],
     recipient: Actor,
 ) -> AdaptiveCard:
@@ -118,9 +93,7 @@ def send_notification_as_msteams(
                 with traces.start_span(
                     name="gen_attachments", attributes={"sentry.op": "notification.send_msteams"}
                 ):
-                    if isinstance(notification, GroupActivityNotification) or isinstance(
-                        notification, AlertRuleNotification
-                    ):
+                    if isinstance(notification, AlertRuleNotification):
                         card = get_group_notification_card(notification, context, recipient)
                     else:
                         card = get_base_notification_card(notification, context, recipient)
