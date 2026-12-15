@@ -84,6 +84,9 @@ function getAttributeScopeHash(queryKey: ApiQueryKey) {
   ]);
 }
 
+// A stable selector lets React Query reuse the parsed attributes until the response changes.
+const selectAllAttributes = selectTraceItemTagCollection();
+
 function useTraceItemAttributeConfig({
   traceItemType,
   enabled,
@@ -117,7 +120,7 @@ function useTraceItemAttributeConfig({
       previousQuery && getAttributeScopeHash(previousQuery.queryKey) === scopeHash
         ? previousData
         : undefined,
-    select: selectTraceItemTagCollection(),
+    select: selectAllAttributes,
   });
 
   const allNumberAttributes = useMemo(() => {
