@@ -94,39 +94,38 @@ export function SearchQueryBuilderConditionalAggregateParameters({
       }
       committedRef.current = true;
 
+      const buildArgumentsValue = () => {
+        const values = parameters.map((parameter, i) => {
+          const arg = argsRef.current[i]?.trim() ?? '';
+          if (isSearchFilterParameter(parameter)) {
+            return wrapSearchFilterArgument(arg);
+          }
+          if (parameter.kind === 'column') {
+            return resolveFilterKey({key: arg, filterKeys, getSuggestedFilterKey});
+          }
+          return arg;
+        });
+        // Leave out trailing optional arguments that were cleared.
+        while (values.length > 1 && !values[values.length - 1]) {
+          values.pop();
+        }
+        return values.join(',');
+      };
+
+      const originalValue = token.key.args?.text ?? '';
       // Rewriting arguments that were not edited could still change the query, such
       // as resolving a column alias.
-      if (argsRef.current.every((arg, i) => arg === initialArgs[i])) {
-        onCommit();
-        return;
-      }
+      const value = argsRef.current.every((arg, i) => arg === initialArgs[i])
+        ? originalValue
+        : buildArgumentsValue();
+      const focusOverride =
+        focusValue && state.selectionManager.focusedKey
+          ? {itemKey: `${state.selectionManager.focusedKey}`, part: 'value' as const}
+          : undefined;
 
-      const values = parameters.map((parameter, i) => {
-        const arg = argsRef.current[i]?.trim() ?? '';
-        if (isSearchFilterParameter(parameter)) {
-          return wrapSearchFilterArgument(arg);
-        }
-        if (parameter.kind === 'column') {
-          return resolveFilterKey({key: arg, filterKeys, getSuggestedFilterKey});
-        }
-        return arg;
-      });
-      // Leave out trailing optional arguments that were cleared.
-      while (values.length > 1 && !values[values.length - 1]) {
-        values.pop();
-      }
-
-      const value = values.join(',');
-      if (value !== (token.key.args?.text ?? '')) {
-        dispatch({
-          type: 'UPDATE_AGGREGATE_ARGS',
-          token,
-          value,
-          focusOverride:
-            focusValue && state.selectionManager.focusedKey
-              ? {itemKey: `${state.selectionManager.focusedKey}`, part: 'value'}
-              : undefined,
-        });
+      // Unchanged arguments are dispatched too when Enter moves focus to the value.
+      if (value !== originalValue || focusOverride) {
+        dispatch({type: 'UPDATE_AGGREGATE_ARGS', token, value, focusOverride});
       }
       onCommit();
     },

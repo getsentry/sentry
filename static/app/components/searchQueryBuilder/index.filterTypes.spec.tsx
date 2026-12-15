@@ -3144,6 +3144,26 @@ describe('SearchQueryBuilder', () => {
           ).toBeInTheDocument();
         });
 
+        it('focuses the value on enter when the arguments are unchanged', async () => {
+          const onChange = jest.fn();
+          render(
+            <SearchQueryBuilder
+              {...conditionalDefaultProps}
+              initialQuery="count_if(`timesSeen:5`,transaction.duration):>100"
+              onChange={onChange}
+            />
+          );
+          await userEvent.click(
+            await screen.findByRole('button', {
+              name: 'Edit parameters for filter: count_if',
+            })
+          );
+          await userEvent.keyboard('{Enter}{Enter}');
+
+          expect(await screen.findByLabelText('Edit filter value')).toHaveFocus();
+          expect(onChange).not.toHaveBeenCalled();
+        });
+
         it('marks an empty filter invalid and keeps enter on it', async () => {
           render(
             <SearchQueryBuilder
