@@ -64,7 +64,9 @@ export function ChecklistSidebar() {
           </Flex>
           <SetupStages />
           <ConnectedSummary />
-          <Stack gap="2xl">
+          {/* The border sets Sentry's promises about code apart from the
+              setup details above. */}
+          <Stack gap="2xl" borderColor="primary" radius="xl" padding="xl">
             <ScmRepositoryAccessInfo />
           </Stack>
         </Stack>
