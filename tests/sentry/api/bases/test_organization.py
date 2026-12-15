@@ -622,12 +622,17 @@ TRACE_ITEM_SCOPES = set(TRACE_ITEM_TYPE_READ_SCOPES.values())
 
 
 class OrganizationTraceItemPermissionTest(TestCase):
-    def has_perm(self, scope_list: list[str], params: dict[str, str]) -> bool:
+    def has_perm(self, scope_list: list[str], params: dict[str, str] | str) -> bool:
+        """`params` is a dict of query parameters, or a query string for repeated ones."""
         with assume_test_silo_mode(SiloMode.CONTROL):
             token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
-        request = drf_request_from_request(
-            self.make_request(user=self.user, auth=token, method="GET", GET=params)
-        )
+        if isinstance(params, str):
+            raw_request = self.make_request(
+                user=self.user, auth=token, method="GET", path=f"/?{params}"
+            )
+        else:
+            raw_request = self.make_request(user=self.user, auth=token, method="GET", GET=params)
+        request = drf_request_from_request(raw_request)
         permission = OrganizationTraceItemPermission()
         return permission.has_permission(request, APIView()) and permission.has_object_permission(
             request, APIView(), self.organization
@@ -642,10 +647,32 @@ class OrganizationTraceItemPermissionTest(TestCase):
                 for other_scope in TRACE_ITEM_SCOPES - {scope}:
                     assert not self.has_perm([other_scope], params), (params, other_scope)
 
-    def test_dataset_wins_over_item_type(self) -> None:
-        params = {"dataset": "replays", "itemType": "spans"}
-        assert self.has_perm(["replay:read"], params)
-        assert not self.has_perm(["telemetry:read"], params)
+    def test_every_requested_item_type_must_be_readable(self) -> None:
+        params: dict[str, str] | str
+        for params in (
+            {"dataset": "replays", "itemType": "spans"},
+            "dataset=replays&dataset=spans",
+        ):
+            assert not self.has_perm(["replay:read"], params), params
+            assert not self.has_perm(["telemetry:read"], params), params
+            assert self.has_perm(["replay:read", "telemetry:read"], params), params
+            assert self.has_perm(["org:read"], params), params
+
+    def test_member_needs_every_requested_item_type_scope(self) -> None:
+        request = drf_request_from_request(
+            self.make_request(user=self.user, method="GET", path="/?dataset=replays&dataset=spans")
+        )
+        permission = OrganizationTraceItemPermission()
+        with mock.patch.object(
+            OrganizationMember, "get_scopes", return_value=frozenset({"replay:read"})
+        ):
+            assert not permission.has_object_permission(request, APIView(), self.organization)
+        with mock.patch.object(
+            OrganizationMember,
+            "get_scopes",
+            return_value=frozenset({"replay:read", "telemetry:read"}),
+        ):
+            assert permission.has_object_permission(request, APIView(), self.organization)
 
     def test_missing_or_unknown_item_type_fails(self) -> None:
         # The same errors as the endpoints' serializers give.

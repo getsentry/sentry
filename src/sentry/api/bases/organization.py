@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, overload
 
@@ -245,18 +245,25 @@ TRACE_ITEM_TYPE_READ_SCOPES: dict[SupportedTraceItemType, str] = {
 }
 
 
-def requested_trace_item_type(request: Request, params: tuple[str, ...]) -> SupportedTraceItemType:
-    """The trace item type named by the first of `params` that the request sets. Without a valid
-    type there's no scope to check, so the request fails with the error the endpoint's
-    serializer would give."""
+def requested_trace_item_types(
+    request: Request, params: tuple[str, ...]
+) -> set[SupportedTraceItemType]:
+    """Every trace item type that any value of any of `params` names. Without a valid type
+    there's no scope to check, so the request fails with the error the endpoint's serializer
+    would give."""
+    item_types = set()
     for param in params:
-        if value := request.GET.get(param):
+        for value in request.GET.getlist(param):
+            if not value:
+                continue
             if value not in SupportedTraceItemType:
                 raise ValidationError(
                     {param: [f'"{value}" is not a valid choice.']}, code="invalid_choice"
                 )
-            return SupportedTraceItemType(value)
-    raise ValidationError({params[0]: ["This field is required."]}, code="required")
+            item_types.add(SupportedTraceItemType(value))
+    if not item_types:
+        raise ValidationError({params[0]: ["This field is required."]}, code="required")
+    return item_types
 
 
 def token_has_any_scope(request: Request, scopes: set[str]) -> bool:
@@ -269,22 +276,34 @@ def token_has_any_scope(request: Request, scopes: set[str]) -> bool:
 
 
 class TraceItemTypePermission(OrganizationPermission):
-    """For GET endpoints that read the trace item type named by one of `item_type_params`. The
-    token and the member both need one of `broad_scopes`, which read every type, or the type's
-    scope in `TRACE_ITEM_TYPE_READ_SCOPES`."""
+    """For GET endpoints that read the trace item types named by `item_type_params`. The token
+    and the member both need one of `broad_scopes`, which read every type, or the scope in
+    `TRACE_ITEM_TYPE_READ_SCOPES` of every requested type."""
 
     item_type_params: tuple[str, ...]
     broad_scopes: frozenset[str]
 
-    def item_type_scopes(self, request: Request) -> set[str]:
-        item_type = requested_trace_item_type(request, self.item_type_params)
-        return {*self.broad_scopes, TRACE_ITEM_TYPE_READ_SCOPES[item_type]}
+    def item_type_scopes(self, request: Request, holds: Callable[[str], bool]) -> set[str]:
+        """The scopes, any one of which reads every requested type for a caller that `holds`
+        the scopes it does. The types' own scopes count only when the caller holds them all."""
+        needed = {
+            TRACE_ITEM_TYPE_READ_SCOPES[item_type]
+            for item_type in requested_trace_item_types(request, self.item_type_params)
+        }
+        if len(needed) == 1 or all(holds(scope) for scope in needed):
+            return {*self.broad_scopes, *needed}
+        return set(self.broad_scopes)
 
     def has_permission(self, request: Request, view: APIView) -> bool:
         # The token's scopes, here, and the member's scopes, in `get_allowed_scopes`, must
-        # both read the item type.
-        return super().has_permission(request, view) and token_has_any_scope(
-            request, self.item_type_scopes(request)
+        # both read the item types.
+        if not super().has_permission(request, view):
+            return False
+        if request.auth is None:
+            return True
+        token_scopes = request.auth.get_scopes()
+        return token_has_any_scope(
+            request, self.item_type_scopes(request, lambda scope: scope in token_scopes)
         )
 
     def get_allowed_scopes(
@@ -293,11 +312,13 @@ class TraceItemTypePermission(OrganizationPermission):
         organization: Organization | RpcOrganization | RpcUserOrganizationContext,
     ) -> set[str]:
         allowed_scopes = super().get_allowed_scopes(request, organization)
-        return allowed_scopes & self.item_type_scopes(request)
+        return allowed_scopes & self.item_type_scopes(
+            request, lambda scope: request.access.has_scope(scope)
+        )
 
 
 class OrganizationTraceItemPermission(TraceItemTypePermission):
-    # `dataset` replaces `itemType` and wins when both are set, as in the endpoints.
+    # The endpoints read `dataset`, else `itemType`, so both must be readable.
     item_type_params = ("dataset", "itemType")
     broad_scopes = frozenset({"org:read", "org:write", "org:admin"})
     scope_map = {
