@@ -25,6 +25,7 @@ from sentry.integrations.services.integration import integration_service
 from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.integrations.services.repository.model import RpcRepository, RpcRepositoryRename
 from sentry.integrations.services.repository.service import repository_service
+from sentry.integrations.source_code_management.constants import SYNC_DEADLINE_SECONDS
 from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionEvent,
     SCMIntegrationInteractionType,
@@ -140,10 +141,6 @@ def _halt_broken_integration(
             "reason": reason,
         },
     )
-
-
-# Large orgs list thousands of repos one page at a time, which takes minutes.
-SYNC_DEADLINE_SECONDS = 10 * 60
 
 
 @instrumented_task(
