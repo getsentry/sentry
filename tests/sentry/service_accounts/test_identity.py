@@ -4,9 +4,10 @@ from unittest.mock import patch
 
 from django.db import router
 
+from sentry.service_accounts.identity import get_service_account
 from sentry.service_accounts.models import ServiceAccount, reserve_public_user_id
 from sentry.service_accounts.tokens import generate_token, stored_token_fields
-from sentry.testutils.cases import APITestCase
+from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import cell_silo_test, control_silo_test
 
@@ -155,3 +156,21 @@ class CreatedByTest(APITestCase):
         self.assert_is_account(dashboard["createdBy"])
         details = self.client.get(f"{path}{response.data['id']}/")
         self.assert_is_account(details.data["createdBy"])
+
+
+@control_silo_test
+class GetServiceAccountTest(TestCase):
+    def test_only_the_public_id_finds_the_account(self) -> None:
+        account = self.create_service_account(organization=self.organization)
+        assert get_service_account(self.organization.id, str(account.public_user_id)) == account
+        assert account.id != account.public_user_id
+        assert get_service_account(self.organization.id, str(account.id)) is None
+
+    def test_only_the_orgs_active_accounts(self) -> None:
+        account = self.create_service_account(organization=self.organization)
+        other = self.create_organization()
+        assert get_service_account(other.id, account.public_user_id) is None
+        account.deactivate()
+        assert get_service_account(self.organization.id, account.public_user_id) is None
+        assert get_service_account(self.organization.id, "me") is None
+        assert get_service_account(self.organization.id, 2**63 + 1) is None

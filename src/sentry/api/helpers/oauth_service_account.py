@@ -26,6 +26,7 @@ from sentry.service_accounts.audit import oauth_approval_audit_log_data
 from sentry.service_accounts.endpoints.organization_service_accounts import (
     reaches_account_projects,
 )
+from sentry.service_accounts.identity import get_service_account
 from sentry.service_accounts.models import ServiceAccount
 from sentry.users.services.user.service import user_service
 from sentry.utils.audit import create_audit_entry
@@ -125,17 +126,13 @@ def resolve_service_account_selection(
 
     try:
         organization_id = int(selected_organization_id)
-        service_account_id = int(selected_service_account_id)
     except ValueError:
         raise InvalidServiceAccountSelection("Invalid service account selection.")
 
     user_access = _get_manager_access(request, organization_id)
 
-    try:
-        service_account = ServiceAccount.objects.get(
-            id=service_account_id, organization_id=organization_id, is_active=True
-        )
-    except ServiceAccount.DoesNotExist:
+    service_account = get_service_account(organization_id, selected_service_account_id)
+    if service_account is None:
         raise InvalidServiceAccountSelection("Invalid service account selection.")
 
     requested = set(scopes)

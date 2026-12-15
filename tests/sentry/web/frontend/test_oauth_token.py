@@ -974,7 +974,7 @@ class OAuthTokenServiceAccountTest(TestCase):
         assert token.refresh_token_hashed == hash_token(data["refresh_token"])
         assert data["access_token"].startswith(SERVICE_ACCOUNT_TOKEN_PREFIX)
         assert data["refresh_token"].startswith(SERVICE_ACCOUNT_TOKEN_PREFIX)
-        assert data["service_account_id"] == str(self.service_account.id)
+        assert data["service_account_id"] == str(self.service_account.public_user_id)
         assert data["organization_id"] == str(self.organization.id)
         assert data["scope"] == "org:read"
         assert data["expires_in"] > 0
@@ -1011,7 +1011,7 @@ class OAuthTokenServiceAccountTest(TestCase):
 
         assert resp.status_code == 200
         refreshed = json.loads(resp.content)
-        assert refreshed["service_account_id"] == str(self.service_account.id)
+        assert refreshed["service_account_id"] == str(self.service_account.public_user_id)
         assert refreshed["user"]["kind"] == "service_account"
         assert refreshed["access_token"] != issued["access_token"]
         assert refreshed["refresh_token"] != issued["refresh_token"]
@@ -1098,7 +1098,7 @@ class OAuthTokenServiceAccountTest(TestCase):
 
         assert resp.status_code == 200
         data = json.loads(resp.content)
-        assert data["service_account_id"] == str(self.service_account.id)
+        assert data["service_account_id"] == str(self.service_account.public_user_id)
         assert data["user"]["kind"] == "service_account"
         token = ServiceAccountToken.objects.get(application=self.application)
         assert token.created_by_id == self.user.id

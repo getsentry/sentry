@@ -53,6 +53,7 @@ from sentry.organizations.services.organization import (
     organization_service,
 )
 from sentry.service_accounts.audit import token_audit_log_data
+from sentry.service_accounts.identity import get_service_account, public_user_id
 from sentry.service_accounts.models import (
     GRANTABLE_SCOPES,
     MAX_NAME_LENGTH,
@@ -84,7 +85,7 @@ ADD_SCOPES_HIDDEN_PROJECTS_ERROR = (
 
 SERVICE_ACCOUNT_ID = OpenApiParameter(
     name="service_account_id",
-    description="The ID of the service account.",
+    description="The ID of the service account, as the API returns it.",
     required=True,
     type=str,
     location="path",
@@ -131,7 +132,7 @@ class ServiceAccountSerializer(Serializer[ServiceAccountResponse]):
         self, obj: ServiceAccount, attrs: Mapping[str, Any], user: Any, **kwargs: Any
     ) -> ServiceAccountResponse:
         return {
-            "id": str(obj.id),
+            "id": public_user_id(obj),
             "name": obj.name,
             "scopes": sorted(obj.scope_list),
             "projectIds": [str(project_id) for project_id in attrs["project_ids"]],
@@ -405,14 +406,12 @@ class ServiceAccountScopedEndpointBase(OrganizationServiceAccountEndpointBase):
         self, request: Request, *args: Any, **kwargs: Any
     ) -> tuple[tuple[Any, ...], dict[str, Any]]:
         args, kwargs = super().convert_args(request, *args, **kwargs)
-        try:
-            kwargs["service_account"] = ServiceAccount.objects.get(
-                organization_id=kwargs["organization"].id,
-                id=kwargs.pop("service_account_id"),
-                is_active=True,
-            )
-        except ServiceAccount.DoesNotExist:
+        service_account = get_service_account(
+            kwargs["organization"].id, kwargs.pop("service_account_id")
+        )
+        if service_account is None:
             raise ResourceDoesNotExist
+        kwargs["service_account"] = service_account
         return args, kwargs
 
 
