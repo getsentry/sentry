@@ -16,7 +16,7 @@ it('shares layout defaults across drawers, headers, and slide-over panels', asyn
         <SlideOverPanel position="right" mode="passive" ariaLabel="Panel">
           Panel content
         </SlideOverPanel>
-        <DrawerPanel mode="blocking" ariaLabel="Drawer">
+        <DrawerPanel mode="passive" ariaLabel="Drawer">
           Drawer content
         </DrawerPanel>
       </OverlayContextProvider>
