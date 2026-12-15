@@ -23,6 +23,11 @@ import {LOGS_SORT_BYS_KEY} from 'sentry/views/explore/contexts/logs/sortBys';
 import {SAMPLING_MODE} from 'sentry/views/explore/hooks/useProgressiveQuery';
 import {useSetQueryParamsQuery} from 'sentry/views/explore/queryParams/context';
 
+import {
+  LOCAL_LOG_ROWS_FOR_EXPANDED_INFINITE_PAGES,
+  MAX_LOGS_INFINITE_QUERY_PAGES,
+  MAX_LOGS_INFINITE_QUERY_PAGES_EXPANDED,
+} from './constants';
 import type {LogsFrozenContextProviderProps} from './logsFrozenContext';
 import type {LogPageParam} from './logsInfinitePageParams';
 import {LogsQueryParamsProvider} from './logsQueryParamsProvider';
@@ -411,6 +416,35 @@ describe('useInfiniteLogsQuery', () => {
     expect(cachedData.pageParams).toHaveLength(1);
 
     expect(result.current.hasNextPage).toBe(true);
+  });
+
+  it('lowers the page limit once enough rows are loaded', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: createMockLogsData(
+        Array.from({length: LOCAL_LOG_ROWS_FOR_EXPANDED_INFINITE_PAGES}, (_, i) => ({
+          id: String(i),
+          timestamp: String(i),
+          timestamp_precise: String(i),
+        }))
+      ),
+      headers: linkHeaders,
+    });
+
+    const {result} = renderHookWithProviders(() => useInfiniteLogsQuery(), {
+      additionalWrapper: createWrapper(),
+      organization,
+    });
+    const getQueryOptions = () =>
+      queryClient.getQueryCache().find({queryKey: result.current.queryKey})?.options;
+
+    expect(getQueryOptions()).toHaveProperty(
+      'maxPages',
+      MAX_LOGS_INFINITE_QUERY_PAGES_EXPANDED
+    );
+    await waitFor(() =>
+      expect(getQueryOptions()).toHaveProperty('maxPages', MAX_LOGS_INFINITE_QUERY_PAGES)
+    );
   });
 
   it('triggers the high accuracy request when there is no data and a partial scan', async () => {

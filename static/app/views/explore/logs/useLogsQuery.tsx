@@ -1,6 +1,6 @@
-import {useCallback, useEffect, useMemo} from 'react';
+import {useCallback, useEffect, useMemo, useSyncExternalStore} from 'react';
 import type {DefaultError, InfiniteData, QueryClient} from '@tanstack/react-query';
-import {useInfiniteQuery, useQueryClient} from '@tanstack/react-query';
+import {notifyManager, useInfiniteQuery, useQueryClient} from '@tanstack/react-query';
 
 import {apiFetch, type ApiResponse} from 'sentry/utils/api/apiFetch';
 import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
@@ -38,10 +38,6 @@ import {
 import {prepareLogRows, useVirtualStreaming} from './useVirtualStreaming';
 import {getTimeBasedSortBy} from './utils';
 
-/**
- * `maxPages` is evaluated before `useInfiniteQuery` returns `data`, so we base it on the
- * query cache (same snapshot React Query will use for this key).
- */
 function maxPagesForLogsInfiniteQuery(
   client: QueryClient,
   queryKey: LogsInfiniteQueryKey
@@ -54,9 +50,28 @@ function maxPagesForLogsInfiniteQuery(
     : MAX_LOGS_INFINITE_QUERY_PAGES;
 }
 
+/**
+ * `maxPages` is evaluated before `useInfiniteQuery` returns `data`, so we base it on the
+ * query cache (same snapshot React Query will use for this key).
+ *
+ * This subscribes to the cache because the limit changes as pages load. With a plain read during
+ * render, the React Compiler would keep the first value for as long as the query key is the same.
+ */
+function useMaxPages(queryKey: LogsInfiniteQueryKey): number {
+  const queryClient = useQueryClient();
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      queryClient.getQueryCache().subscribe(notifyManager.batchCalls(onChange)),
+    [queryClient]
+  );
+  return useSyncExternalStore(subscribe, () =>
+    maxPagesForLogsInfiniteQuery(queryClient, queryKey)
+  );
+}
+
 export function useInfiniteLogsQuery({
   disabled,
-  highFidelity,
+  highFidelity: requestedHighFidelity,
   staleTime: staleTimeOverride,
 }: {disabled?: boolean; highFidelity?: boolean; staleTime?: number} = {}) {
   const _referrer = 'api.explore.logs-table';
@@ -74,7 +89,7 @@ export function useInfiniteLogsQuery({
     queryKey: anchoredApiOptions.queryKey,
   });
 
-  highFidelity = anchor ? false : highFidelity;
+  const highFidelity = anchor ? false : requestedHighFidelity;
 
   const {
     infiniteApiOptions: baseApiOptions,
@@ -120,6 +135,8 @@ export function useInfiniteLogsQuery({
     () => getInitialLogPageParam(autoRefresh, sortBys, anchor),
     [anchor, autoRefresh, sortBys]
   );
+
+  const maxPages = useMaxPages(queryKeyWithInfinite);
 
   // Without these, react-query types `data.pageParams` as `unknown[]`.
   const queryResult = useInfiniteQuery<
@@ -196,7 +213,7 @@ export function useInfiniteLogsQuery({
     staleTime:
       staleTimeOverride ??
       (autoRefresh ? Infinity : getStaleTimeForEventView(other.eventView)),
-    maxPages: maxPagesForLogsInfiniteQuery(queryClient, queryKeyWithInfinite),
+    maxPages,
     refetchIntervalInBackground: true, // Don't refetch when tab is not visible
   });
 
@@ -298,10 +315,8 @@ export function useInfiniteLogsQuery({
     [rowsAt, virtualStreamedTimestamp]
   );
 
-  const pageCount = data?.pages?.length;
   const _meta = useMemo<EventsMetaType>(() => {
     return (
-      // oxlint-disable-next-line react/memo-dependencies
       data?.pages.reduce(
         (acc, page) => {
           return {
@@ -313,8 +328,7 @@ export function useInfiniteLogsQuery({
         {fields: {}, units: {}}
       ) ?? {fields: {}, units: {}}
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageCount]);
+  }, [data]);
 
   const _fetchPreviousPage = useCallback(() => {
     if (autoRefresh || hasPreviousPage) {
