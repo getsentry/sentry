@@ -5,6 +5,7 @@ from django.test import override_settings
 from urllib3 import HTTPResponse
 from urllib3.exceptions import TimeoutError
 
+from sentry.seer.agent import conversation_permissions
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 
@@ -78,6 +79,23 @@ class OrganizationSeerAgentDetailsEndpointTest(OrganizationSeerAgentConversation
 
 class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConversationsTestBase):
     endpoint = "sentry-api-0-organization-seer-agent-conversations"
+
+    @patch.dict(conversation_permissions._AGENT_PERMISSIONS)
+    @patch(REQUEST_PATH)
+    def test_registration_defaults_to_base_access(self, mock_request: MagicMock) -> None:
+        conversation_permissions.register_agent("example")
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        mock_request.return_value = seer_response({}, status=201)
+        headers = {"HTTP_IDEMPOTENCY_KEY": "example-1"}
+        self.get_success_response(
+            self.organization.slug, "example", method="post", status_code=201, extra_headers=headers
+        )
+        self.organization.update_option("sentry:hide_ai_features", True)
+        self.get_error_response(
+            self.organization.slug, "example", method="post", status_code=403, extra_headers=headers
+        )
+        mock_request.assert_called_once()
 
     @patch(REQUEST_PATH)
     def test_chat_requires_open_membership(self, mock_request: MagicMock) -> None:

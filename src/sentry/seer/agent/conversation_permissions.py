@@ -82,10 +82,17 @@ class AssistedQueryPermission(BaseAgentPermission):
         return {**body, "parameters": parameters}
 
 
-_AGENT_PERMISSIONS: dict[str, type[BaseAgentPermission]] = {
-    "chat": ChatPermission,
-    "assisted_query": AssistedQueryPermission,
-}
+_AGENT_PERMISSIONS: dict[str, type[BaseAgentPermission]] = {}
+
+
+def register_agent(name: str, permission: type[BaseAgentPermission] = BaseAgentPermission) -> None:
+    if name in _AGENT_PERMISSIONS:
+        raise ValueError(f"Agent {name!r} is already registered")
+    _AGENT_PERMISSIONS[name] = permission
+
+
+register_agent("chat", ChatPermission)
+register_agent("assisted_query", AssistedQueryPermission)
 
 
 def authorize_agent(
