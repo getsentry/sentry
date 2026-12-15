@@ -1,10 +1,8 @@
-import {Fragment, type ReactNode} from 'react';
 import {IconCircle} from '@sentry/icons/circle';
 import {IconCircleCheckmark} from '@sentry/icons/circleCheckmark';
 import {IconCircleFill} from '@sentry/icons/circleFill';
 
 import {OrganizationAvatar} from '@sentry/scraps/avatar';
-import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
@@ -21,17 +19,9 @@ import {
 } from './checklistContext';
 import {useChecklistData} from './checklistDataContext';
 
-function SectionLabel({children}: {children: ReactNode}) {
-  return (
-    <Text size="sm" bold variant="muted">
-      {children}
-    </Text>
-  );
-}
-
 /**
- * The overview beside every step: where the user is in the setup, what is
- * already connected, and the ways to leave the flow early.
+ * The overview beside every step: where the user is in the setup, how Sentry
+ * uses code access, and the ways to leave the flow early.
  */
 export function ChecklistSidebar() {
   const organization = useOrganization();
@@ -66,7 +56,6 @@ export function ChecklistSidebar() {
           <Container paddingBottom="xl">
             <SetupStages />
           </Container>
-          <ConnectedSummary />
           <Stack gap="2xl">
             <ScmRepositoryAccessInfo />
           </Stack>
@@ -162,13 +151,19 @@ function StageSummary({stage}: {stage: ChecklistStageId}) {
   let summary: string;
   switch (stage) {
     case 'connect-code': {
+      // Fills in as the user goes: the connected providers, then the repo.
       const integration = scm.selectedIntegration;
+      const providerNames = [
+        ...new Set(scm.providers.activeIntegrations.map(i => i.provider.name)),
+      ];
       if (integration && selections.repo) {
         summary = [integration.provider.name, selections.repo.identifier].join(' • ');
-      } else if (step === 'connect-code') {
-        summary = t('GitHub, GitLab and more');
-      } else {
+      } else if (step !== 'connect-code') {
         summary = t('Skipped');
+      } else if (providerNames.length > 0) {
+        summary = providerNames.join(', ');
+      } else {
+        summary = t('Waiting');
       }
       break;
     }
@@ -186,41 +181,5 @@ function StageSummary({stage}: {stage: ChecklistStageId}) {
     <Text size="md" variant="muted">
       {summary}
     </Text>
-  );
-}
-
-function ConnectedSummary() {
-  const {scm} = useChecklistData();
-  const {providers, integrationRepos} = scm;
-  const integrations = providers.activeIntegrations;
-  if (integrations.length === 0) {
-    return null;
-  }
-
-  const providerNames = [...new Set(integrations.map(i => i.provider.name))];
-  const reposLoaded =
-    integrationRepos.length > 0 && integrationRepos.every(entry => !entry.isPending);
-  const repoCount = integrationRepos.reduce((sum, entry) => sum + entry.repos.length, 0);
-
-  return (
-    <Stack gap="md">
-      <SectionLabel>{t('Already connected')}</SectionLabel>
-      <DescriptionList columns="max-content 1fr" gap="sm xl" terms="muted">
-        <DescriptionList.Term>{t('Provider')}</DescriptionList.Term>
-        <DescriptionList.Details>{providerNames.join(', ')}</DescriptionList.Details>
-        <DescriptionList.Term>{t('Account')}</DescriptionList.Term>
-        <DescriptionList.Details>
-          {integrations.map(i => i.name).join(', ')}
-        </DescriptionList.Details>
-        {reposLoaded ? (
-          <Fragment>
-            <DescriptionList.Term>{t('Repos')}</DescriptionList.Term>
-            <DescriptionList.Details>
-              {t('%s visible to Sentry', repoCount)}
-            </DescriptionList.Details>
-          </Fragment>
-        ) : null}
-      </DescriptionList>
-    </Stack>
   );
 }

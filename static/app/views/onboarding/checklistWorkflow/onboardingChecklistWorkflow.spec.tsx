@@ -129,7 +129,7 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(screen.getByText('Step 1 of 3')).toBeInTheDocument();
     expect(currentStage()).toHaveTextContent('Connect code');
     const account = await screen.findByRole('table', {name: 'GitHub'});
-    expect(await screen.findByText('12 visible to Sentry')).toBeInTheDocument();
+    expect(currentStage()).toHaveTextContent('Connect codeGitHub');
     expect(within(account).getByText('example-org')).toBeInTheDocument();
     expect(currentStep('Connect code')).toHaveTextContent('Connect codeStep 1 of 3');
     expect(
@@ -213,6 +213,7 @@ describe('OnboardingChecklistWorkflow', () => {
     render(<OnboardingChecklistWorkflow />);
 
     expect(await screen.findByText('Connect a provider')).toBeInTheDocument();
+    expect(currentStage()).toHaveTextContent('Connect codeWaiting');
     expect(screen.getByRole('button', {name: 'GitHub'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Azure DevOps'})).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'More providers'}));
