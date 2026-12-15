@@ -75,6 +75,10 @@ jobs:
         id: typecheck
         run: pnpm run typecheck
 
+      - name: Type check MDX with tsrs
+        id: typecheck-mdx
+        run: pnpm run typecheck:mdx
+
   oxlint:
     if: needs.files-changed.outputs.frontend_lint == 'true'
     needs: files-changed
