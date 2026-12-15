@@ -207,14 +207,12 @@ describe('TopBar', () => {
 
   describe('feedback slot', () => {
     const seerExplorerOpen: SeerExplorerContextValue = {
-      autoOpenSeerExplorer: jest.fn(),
       closeSeerExplorer: jest.fn(),
       hideSidebar: jest.fn(),
       isOpen: true,
       markSidebarInteracted: jest.fn(),
       openChatPrompt: jest.fn(),
       openSeerExplorer: jest.fn(),
-      registerAutoOpenPage: jest.fn(() => jest.fn()),
       sessionState: 'inactive',
       sidebarContainerRef: {current: null},
       setSidebarPosition: jest.fn(),

@@ -1,4 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {useMatches} from 'react-router';
+import {useTheme} from '@emotion/react';
 
 import {useHotkeys} from '@sentry/scraps/hotkey';
 import {useModal} from '@sentry/scraps/modal';
@@ -14,7 +16,6 @@ import {
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getDateFromTimestampAssumeUtc} from 'sentry/utils/dates';
 import {useIsSeerExplorerSidebarEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
-import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSessionStorage} from 'sentry/utils/useSessionStorage';
@@ -26,8 +27,14 @@ import {
 } from './components/drawer/useSeerExplorerDrawer';
 import {SeerExplorerContent} from './components/seerExplorerContent';
 import {SeerExplorerErrorBoundary} from './components/seerExplorerErrorBoundary';
-import {setSeerExplorerAutoOpenDismissed} from './hooks/useAutoOpenSeerExplorer';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
+import {
+  isSeerExplorerAutoOpenDismissed,
+  isUntouchedAutoOpen,
+  routeAutoOpensSeerExplorer,
+  setSeerExplorerAutoOpenDismissed,
+  setUntouchedAutoOpen,
+} from './autoOpen';
 import {serializeChatPromptContext} from './chatPrompt';
 import {
   useSeerExplorerChatDispatch,
@@ -46,28 +53,6 @@ import {
   useSeerExplorerDeepLink,
   useSyncSeerExplorerRunIdToUrl,
 } from './utils';
-
-// Set while the sidebar is open only because a page auto-opened it and the user
-// hasn't touched it since. Such a panel closes again once the user moves to a
-// page that doesn't auto-open it. Kept in sessionStorage next to the open state,
-// so a reload doesn't turn an untouched auto-opened panel into a kept one.
-const UNTOUCHED_AUTO_OPEN_KEY = 'seer-explorer-sidebar-untouched-auto-open';
-
-function isUntouchedAutoOpen() {
-  return sessionStorageWrapper.getItem(UNTOUCHED_AUTO_OPEN_KEY) === 'true';
-}
-
-function setUntouchedAutoOpen(untouched: boolean) {
-  try {
-    if (untouched) {
-      sessionStorageWrapper.setItem(UNTOUCHED_AUTO_OPEN_KEY, 'true');
-    } else {
-      sessionStorageWrapper.removeItem(UNTOUCHED_AUTO_OPEN_KEY);
-    }
-  } catch {
-    // Best effort: without storage the panel just stays open on other pages.
-  }
-}
 
 export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const {runId, chatStates} = useSeerExplorerChatState();
@@ -131,8 +116,6 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
   const {pipWindow, closePipWindow} = usePictureInPicture();
   const isPoppedOut = pipWindow !== null;
-
-  const autoOpenPageCountRef = useRef(0);
 
   const openSidebar = useCallback(
     ({autoFocus = true, referrer}: {autoFocus?: boolean; referrer?: string} = {}) => {
@@ -266,26 +249,6 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     ]
   );
 
-  const autoOpenSeerExplorer = useCallback(
-    ({referrer}: {referrer: string}) => {
-      if (!isSidebarMode || isSidebarOpenRef.current || pipWindow) {
-        return;
-      }
-      // The page's own effects run before the provider's referrer ref catches up
-      // with a client-side navigation, so the page passes its route explicitly.
-      openSidebar({autoFocus: false, referrer});
-      setUntouchedAutoOpen(true);
-    },
-    [isSidebarMode, pipWindow, openSidebar]
-  );
-
-  const registerAutoOpenPage = useCallback(() => {
-    autoOpenPageCountRef.current += 1;
-    return () => {
-      autoOpenPageCountRef.current -= 1;
-    };
-  }, []);
-
   const markSidebarInteracted = useCallback(() => {
     setUntouchedAutoOpen(false);
   }, []);
@@ -321,20 +284,58 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     setLastViewedAt(Date.now());
   }, [setIsSidebarOpen]);
 
-  // Runs after the pages' own effects, so the next page has registered by now
-  // if it auto-opens too. Hiding isn't a dismissal: the next auto-open page
-  // still opens the panel.
+  // Opens the sidebar on routes marked with `SEER_AUTO_OPEN_HANDLE`, and closes
+  // an untouched auto-opened one on other routes. Decided once per route, from
+  // the route match rather than the page, so a page still loading its code
+  // doesn't count as a page that doesn't auto-open. Re-deciding when the open
+  // state changes would reopen the panel right after the user closes it.
+  // Hiding isn't a dismissal: the next auto-open route opens the panel again.
+  const theme = useTheme();
+  const matches = useMatches();
+  const routeAutoOpens = routeAutoOpensSeerExplorer(matches);
   const routeString = usePageRouteString();
-  const lastRouteStringRef = useRef(routeString);
+  const decidedRouteStringRef = useRef<string | null>(null);
   useEffect(() => {
-    if (lastRouteStringRef.current === routeString) {
+    if (!organization || decidedRouteStringRef.current === routeString) {
       return;
     }
-    lastRouteStringRef.current = routeString;
-    if (isUntouchedAutoOpen() && autoOpenPageCountRef.current === 0) {
-      hideSidebar();
+    decidedRouteStringRef.current = routeString;
+
+    if (!routeAutoOpens) {
+      if (isUntouchedAutoOpen()) {
+        // Closing reacts to a navigation, an external event.
+        // oxlint-disable-next-line react/set-state-in-effect
+        hideSidebar();
+      }
+      return;
     }
-  }, [routeString, hideSidebar]);
+    if (
+      !organization.features.includes('seer-explorer-auto-open') ||
+      !isSidebarMode ||
+      isSidebarOpen ||
+      pipWindow ||
+      isSeerExplorerAutoOpenDismissed()
+    ) {
+      return;
+    }
+    // Below `lg` the panel docks to the bottom or crowds the page.
+    if (!window.matchMedia?.(`(min-width: ${theme.breakpoints.lg})`).matches) {
+      return;
+    }
+    openSidebar({autoFocus: false, referrer: routeString});
+    setUntouchedAutoOpen(true);
+    trackAnalytics('seer.explorer.global_panel.auto_opened', {organization});
+  }, [
+    organization,
+    routeString,
+    routeAutoOpens,
+    isSidebarMode,
+    isSidebarOpen,
+    pipWindow,
+    theme,
+    hideSidebar,
+    openSidebar,
+  ]);
 
   const closeSeerExplorer = useCallback(() => {
     if (pipWindow) {
@@ -474,14 +475,12 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
   const contextValue = useMemo<SeerExplorerContextValue>(
     () => ({
-      autoOpenSeerExplorer,
       isOpen,
       markSidebarInteracted,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,
       hideSidebar,
-      registerAutoOpenPage,
       toggleSeerExplorer,
       sessionState,
       sidebarContainerRef,
@@ -494,14 +493,12 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       unreadCount,
     }),
     [
-      autoOpenSeerExplorer,
       isOpen,
       markSidebarInteracted,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,
       hideSidebar,
-      registerAutoOpenPage,
       toggleSeerExplorer,
       sessionState,
       sidebarAppendInitialQuery,

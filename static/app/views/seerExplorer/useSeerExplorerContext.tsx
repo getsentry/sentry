@@ -6,12 +6,6 @@ import type {SeerExplorerSidebarPosition} from './types';
 type SeerExplorerSessionState = 'inactive' | 'thinking' | 'done-thinking';
 
 export type SeerExplorerContextValue = {
-  /**
-   * Opens the sidebar without a user action, for pages that show Seer by default.
-   * Leaves focus on the page, and attributes the open to `referrer`, the route of
-   * the page that asked. Sidebar mode only.
-   */
-  autoOpenSeerExplorer: (options: {referrer: string}) => void;
   closeSeerExplorer: () => void;
   /**
    * Hides the sidebar while its content moves to the popped-out window. Unlike
@@ -21,7 +15,7 @@ export type SeerExplorerContextValue = {
   isOpen: boolean;
   /**
    * Records that the user used the sidebar, so an auto-opened panel stays open
-   * when they leave the page that opened it.
+   * when they leave the route that opened it.
    */
   markSidebarInteracted: () => void;
   /**
@@ -30,11 +24,6 @@ export type SeerExplorerContextValue = {
    */
   openChatPrompt: (options: {prompt: string; context?: unknown}) => void;
   openSeerExplorer: (options?: OpenSeerExplorerDrawerOptions) => void;
-  /**
-   * Marks the mounted page as one that auto-opens the sidebar, so an untouched
-   * auto-opened panel stays open on it. Returns the cleanup that unregisters it.
-   */
-  registerAutoOpenPage: () => () => void;
   sessionState: SeerExplorerSessionState;
   /**
    * Persisted sidebar dock preference. Only meaningful in sidebar mode.
@@ -66,14 +55,12 @@ export type SeerExplorerContextValue = {
 };
 
 export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
-  autoOpenSeerExplorer: () => {},
   closeSeerExplorer: () => {},
   hideSidebar: () => {},
   isOpen: false,
   markSidebarInteracted: () => {},
   openChatPrompt: () => {},
   openSeerExplorer: () => {},
-  registerAutoOpenPage: () => () => {},
   sessionState: 'inactive',
   sidebarContainerRef: {current: null},
   setSidebarPosition: () => {},

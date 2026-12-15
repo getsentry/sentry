@@ -129,14 +129,12 @@ describe('SeerDrawerNextStep', () => {
     jest
       .mocked(useSeerExplorerContext)
       .mockReturnValue({
-        autoOpenSeerExplorer: jest.fn(),
         closeSeerExplorer: jest.fn(),
         hideSidebar: jest.fn(),
         isOpen: false,
         markSidebarInteracted: jest.fn(),
         openChatPrompt,
         openSeerExplorer: jest.fn(),
-        registerAutoOpenPage: jest.fn(() => jest.fn()),
         sessionState: 'inactive',
         sidebarContainerRef: {current: null},
         setSidebarPosition: jest.fn(),
