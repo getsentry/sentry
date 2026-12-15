@@ -144,6 +144,38 @@ function getValueSuggestionsFromSearchResult(
   };
 }
 
+// Preserve fuzzy search order within each group.
+function rankFilterKeyMatches({
+  results,
+  allKeysLookup,
+  prioritizedKeys,
+  asyncOnlyKeys,
+}: {
+  allKeysLookup: TagCollection;
+  asyncOnlyKeys: ReadonlySet<string>;
+  prioritizedKeys: ReadonlySet<string>;
+  results: Array<FuseResult<FilterKeySearchItem>>;
+}): FilterKeySearchItem[] {
+  const prioritized: FilterKeySearchItem[] = [];
+  const staticMatches: FilterKeySearchItem[] = [];
+  const asyncMatches: FilterKeySearchItem[] = [];
+  for (const {item} of results) {
+    const key = item.item.key;
+    if (item.type === 'value' || (item.type === 'key' && !allKeysLookup[key])) {
+      continue;
+    }
+    if (prioritizedKeys.has(key)) {
+      prioritized.push(item);
+    } else if (asyncOnlyKeys.has(key)) {
+      asyncMatches.push(item);
+    } else {
+      staticMatches.push(item);
+    }
+  }
+
+  return [...prioritized, ...staticMatches, ...asyncMatches];
+}
+
 export function useSortedFilterKeyItems({
   enabled = true,
   inputValue,
@@ -309,26 +341,13 @@ export function useSortedFilterKeyItems({
 
     const searched = search.search(stripArrayMembershipOperator(filterValue));
 
-    // Rank before creating menu items. A prioritized match can come from
-    // anywhere in the fuzzy results, including after the visible cutoff.
-    const prioritized: FilterKeySearchItem[] = [];
-    const staticMatches: FilterKeySearchItem[] = [];
-    const asyncMatches: FilterKeySearchItem[] = [];
-    for (const {item} of searched) {
-      const key = item.item.key;
-      if (item.type === 'value' || (item.type === 'key' && !allKeysLookup[key])) {
-        continue;
-      }
-      if (prioritizedKeys.has(key)) {
-        prioritized.push(item);
-      } else if (asyncOnlyKeys.has(key)) {
-        asyncMatches.push(item);
-      } else {
-        staticMatches.push(item);
-      }
-    }
-
-    const matches = [...prioritized, ...staticMatches, ...asyncMatches];
+    // A prioritized match can come from anywhere in the results, even below the cutoff.
+    const matches = rankFilterKeyMatches({
+      results: searched,
+      allKeysLookup,
+      prioritizedKeys,
+      asyncOnlyKeys,
+    });
     // A manually typed key can still refer to a tag below the menu limit.
     const hiddenTags = matches
       .slice(maxOptions)
