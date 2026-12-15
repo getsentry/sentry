@@ -20,7 +20,12 @@ from sentry.issues.auto_source_code_config.derived_code_mappings_endpoint import
     get_code_mapping_from_request,
     get_file_and_repo_matches,
 )
-from sentry.issues.auto_source_code_config.errors import NeedsExtension, UnsupportedFrameInfo
+from sentry.issues.auto_source_code_config.errors import (
+    DoesNotFollowJavaPackageNamingConvention,
+    MissingModuleOrAbsPath,
+    NeedsExtension,
+    UnsupportedFrameInfo,
+)
 from sentry.issues.auto_source_code_config.integration_utils import (
     InstallationCannotGetTreesError,
     InstallationNotFoundError,
@@ -92,6 +97,17 @@ class OrganizationDeriveCodeMappingsEndpoint(OrganizationEndpoint):
         except UnsupportedFrameInfo:
             return self.respond(
                 {"text": "Unsupported frame info"}, status=status.HTTP_400_BAD_REQUEST
+            )
+        except MissingModuleOrAbsPath:
+            # Some JVM frames (e.g. Clojure) have no module, so the path can't be derived from it.
+            return self.respond(
+                {"text": "The frame needs both a module and an absolute path"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except DoesNotFollowJavaPackageNamingConvention:
+            return self.respond(
+                {"text": "The frame's module does not follow Java package naming conventions"},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
     def post(self, request: Request, organization: Organization) -> Response:

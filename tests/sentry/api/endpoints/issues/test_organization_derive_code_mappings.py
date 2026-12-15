@@ -230,6 +230,27 @@ class OrganizationDeriveCodeMappingsTest(APITestCase):
         response = self.client.get(self.url, data=config_data, format="json")
         assert response.status_code == 404, response.content
 
+    def test_get_java_frame_without_module(self) -> None:
+        config_data = {
+            "absPath": "data_request_svc.clj",
+            "platform": "java",
+            "projectId": str(self.project.id),
+            "stacktraceFilename": "data_request_svc.clj",
+        }
+        response = self.client.get(self.url, data=config_data, format="json")
+        assert response.status_code == 400, response.content
+
+    def test_get_java_frame_module_without_package(self) -> None:
+        config_data = {
+            "absPath": "Foo.java",
+            "module": "Foo",
+            "platform": "java",
+            "projectId": str(self.project.id),
+            "stacktraceFilename": "Foo.java",
+        }
+        response = self.client.get(self.url, data=config_data, format="json")
+        assert response.status_code == 400, response.content
+
     @patch("sentry.integrations.github.integration.GitHubIntegration.get_trees_for_org")
     def test_get_single_file_path(self, mock_get_trees_for_org: Any) -> None:
         config_data = {
