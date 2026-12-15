@@ -114,6 +114,7 @@ class JavaScriptSdkLoader(View):
             }
 
         is_v7_sdk = sdk_version >= Version("7.0.0") and sdk_version < Version("8.0.0")
+        is_greater_or_equal_v6_sdk = sdk_version >= Version("6.0.0")
         is_greater_or_equal_v7_sdk = sdk_version >= Version("7.0.0")
         is_greater_or_equal_v10_sdk = sdk_version >= Version("10.0.0")
 
@@ -204,8 +205,11 @@ class JavaScriptSdkLoader(View):
         if is_v7_sdk and not has_replay and not has_feedback:
             bundle_kind_modifier += ".es5"
 
-        if has_debug:
+        # v4 and v5 never published debug bundles, so `.debug` would point at a missing file.
+        if is_greater_or_equal_v6_sdk and has_debug:
             bundle_kind_modifier += ".debug"
+        else:
+            has_debug = False
 
         return {
             "bundleKindModifier": bundle_kind_modifier,

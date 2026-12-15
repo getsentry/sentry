@@ -22,7 +22,7 @@ function CloseButton(p: Omit<ButtonProps, 'aria-label'>) {
   );
 }
 
-const ModalBody = styled('section')`
+export const ModalBody = styled('section')`
   font-size: ${p => p.theme.font.size.md};
 
   p:last-child {
@@ -34,12 +34,14 @@ const ModalBody = styled('section')`
   }
 `;
 
-const ModalFooter = styled((props: React.HTMLAttributes<HTMLElement>) => {
+export const ModalFooter = styled((props: React.HTMLAttributes<HTMLElement>) => {
   return (
     <Flex
       {...props}
       as="footer"
       justify="end"
+      align="center"
+      gap="md"
       borderTopColor="primary"
       padding={{zero: '2xl xl', '3xl': '2xl 3xl'}}
       css={(theme: Theme) => css`
@@ -60,7 +62,7 @@ interface ClosableHeaderProps extends React.HTMLAttributes<HTMLHeadingElement> {
    */
   closeButton?: boolean;
 }
-const makeClosableHeader = (closeModal: () => void) => {
+export const makeClosableHeader = (closeModal: () => void) => {
   function ClosableHeader({closeButton, children, ...props}: ClosableHeaderProps) {
     return (
       <Flex
@@ -102,9 +104,7 @@ const makeClosableHeader = (closeModal: () => void) => {
   return ClosableHeader;
 };
 
-const makeCloseButton = (closeModal: () => void) =>
+export const makeCloseButton = (closeModal: () => void) =>
   function (props: Omit<ButtonProps, 'aria-label'>) {
     return <CloseButton onClick={closeModal} {...props} />;
   };
-
-export {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter};

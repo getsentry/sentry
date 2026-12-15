@@ -189,7 +189,7 @@ const LOADING_OR_FALLBACK_MEMORY_CHART = FlamegraphChartModel.Empty;
 
 const noopFormatDuration = () => '';
 
-function Flamegraph(): ReactElement {
+export function Flamegraph(): ReactElement {
   const devicePixelRatio = useDevicePixelRatio();
   const transactionResult = useProfileTransaction();
   const dispatch = useDispatchFlamegraphState();
@@ -1515,5 +1515,3 @@ function Flamegraph(): ReactElement {
     </Fragment>
   );
 }
-
-export {Flamegraph};

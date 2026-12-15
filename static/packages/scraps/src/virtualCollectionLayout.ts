@@ -3,9 +3,10 @@ import type {Key, Node} from '@react-types/shared';
 import type {FormSize} from '@sentry/scraps/theme';
 
 export const ROW_HEIGHT_ESTIMATES = {
-  xs: {regular: 25, withDetails: 42},
-  sm: {regular: 32, withDetails: 49},
-  md: {regular: 36, withDetails: 53},
+  // MenuListItem has a 24px content box plus vertical padding on both sides.
+  xs: {regular: 32, withDetails: 42},
+  sm: {regular: 36, withDetails: 49},
+  md: {regular: 32, withDetails: 53},
 } as const satisfies Record<FormSize, {regular: number; withDetails: number}>;
 
 /**

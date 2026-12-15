@@ -411,6 +411,25 @@ describe('DropdownMenu', () => {
     expect(onAction).toHaveBeenCalled();
   });
 
+  it('checks only the items marked as selected', async () => {
+    render(
+      <DropdownMenu
+        items={[
+          {key: 'one', label: 'Item One', isSelected: true},
+          {key: 'two', label: 'Item Two', isSelected: false},
+          {key: 'three', label: 'Item Three'},
+        ]}
+        triggerLabel="Menu"
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Menu'}));
+
+    expect(screen.getByRole('menuitemradio', {name: 'Item One'})).toBeChecked();
+    expect(screen.getByRole('menuitemradio', {name: 'Item Two'})).not.toBeChecked();
+  });
+
   it('renders disabled items', async () => {
     const onAction = jest.fn();
 
@@ -1514,14 +1533,13 @@ describe('DropdownMenu', () => {
               submenu: true,
               children: [{key: 'first-child', label: 'First child'}],
             },
-            ...manyItems.slice(0, 100),
+            ...manyItems,
             {
               key: 'second',
               label: 'Second submenu',
               submenu: true,
               children: [{key: 'second-child', label: 'Second child'}],
             },
-            ...manyItems.slice(100),
           ]}
         />,
         {wrapper: ThemeWrapper}
@@ -1544,7 +1562,7 @@ describe('DropdownMenu', () => {
       await act(() => new Promise(resolve => requestAnimationFrame(resolve)));
 
       // The second trigger mounts while the first submenu is still open.
-      rootMenu.scrollTop = 3_950;
+      rootMenu.scrollTop = rootMenu.scrollHeight - rootMenu.clientHeight;
       fireEvent.scroll(rootMenu);
       const second = await screen.findByRole('menuitem', {name: 'Second submenu'});
 

@@ -222,7 +222,7 @@ class SecretScanningPartnerEndpointTest(TestCase):
         }
 
     @responses.activate
-    def test_records_unrecognized_and_unsupported_tokens(self) -> None:
+    def test_records_unrecognized_and_unknown_tokens(self) -> None:
         publish_keys(CONFIG.keys_url, self.key.entry())
         body = orjson.dumps(
             [
@@ -239,7 +239,7 @@ class SecretScanningPartnerEndpointTest(TestCase):
         assert [(r.finding_id, r.token_type, r.outcome, r.resolved_at is None) for r in rows] == [
             # Not a Sentry token, so nothing is owed for it.
             ("a", "unrecognized", PartnerFindingOutcome.UNRECOGNIZED, False),
-            ("b", "sntrya_", PartnerFindingOutcome.SKIPPED_UNSUPPORTED, True),
+            ("b", "sntrya_", PartnerFindingOutcome.NOT_FOUND, True),
             ("c", "sntrys_", PartnerFindingOutcome.NOT_FOUND, True),
         ]
         assert not mail.outbox
