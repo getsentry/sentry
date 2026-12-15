@@ -65,6 +65,27 @@ class ExposedTokenNoticesTest(TestCase):
                 [ExposedToken.from_plaintext(t) for t in tokens], reference=REFERENCE, dry_run=False
             )
 
+    def test_integration_token_revocations_wait_for_their_notice(self) -> None:
+        app = self.create_internal_integration(organization=self.organization, name="deploy-bot")
+        with outbox_runner():
+            token = self.create_internal_integration_token(
+                user=self.owner, internal_integration=app
+            )
+        org_plaintext, _ = self.create_org_token(self.organization.id, "ci")
+        self.revoke([token.token, org_plaintext])
+
+        with self.tasks():
+            summary = send_exposed_token_notices(REFERENCE, dry_run=False)
+
+        assert summary == NoticeSummary(sent=1)
+        statuses = dict(
+            ExposedTokenRevocation.objects.values_list("token_type", "notification_status")
+        )
+        assert statuses == {
+            "sntryi_": ExposedTokenNotificationStatus.PENDING,
+            "sntrys_": ExposedTokenNotificationStatus.SENT,
+        }
+
     def test_one_notice_per_org_to_its_owners(self) -> None:
         first, first_token = self.create_org_token(self.organization.id, "ci")
         second, _ = self.create_org_token(self.organization.id, "deploys")

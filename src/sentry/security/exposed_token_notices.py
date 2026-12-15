@@ -197,8 +197,9 @@ def _preview_domain() -> str:
 
 def _pending_groups(reference: str) -> list[list[ExposedTokenRevocation]]:
     groups: dict[tuple[str, int | None], list[ExposedTokenRevocation]] = defaultdict(list)
+    # Notices for integration and OAuth tokens aren't written yet; their rows wait.
     rows = ExposedTokenRevocation.objects.filter(
-        reference=reference, notification_status__in=_UNNOTIFIED
+        reference=reference, notification_status__in=_UNNOTIFIED, token_kind__isnull=True
     ).order_by("id")
     for row in rows:
         key = ("org", row.organization_id) if row.organization_id else ("user", row.user_id)
