@@ -5,7 +5,7 @@ import os
 from tempfile import NamedTemporaryFile
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 from sentry.models.organization import Organization
 from sentry.preprod.snapshots.manifest import SnapshotManifest

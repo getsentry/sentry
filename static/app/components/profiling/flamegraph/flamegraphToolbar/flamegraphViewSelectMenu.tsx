@@ -12,7 +12,7 @@ export interface FlamegraphViewSelectMenuProps {
   view: FlamegraphPreferences['view'];
 }
 
-function FlamegraphViewSelectMenu({
+export function FlamegraphViewSelectMenu({
   view,
   onViewChange,
   sorting,
@@ -46,8 +46,6 @@ function FlamegraphViewSelectMenu({
     </FlamegraphViewSelectMenuWrap>
   );
 }
-
-export {FlamegraphViewSelectMenu};
 
 const FlamegraphViewSelectMenuWrap = styled('div')`
   display: grid;

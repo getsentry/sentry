@@ -1,7 +1,7 @@
 from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from urllib3.response import HTTPResponse
 

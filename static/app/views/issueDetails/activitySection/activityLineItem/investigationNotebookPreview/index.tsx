@@ -33,6 +33,7 @@ export function InvestigationNotebookPreview({
       aria-label={t('Investigation details')}
       marginTop="sm"
       padding="md"
+      background="primary"
       borderColor="secondary"
       radius="md"
       gap="md"

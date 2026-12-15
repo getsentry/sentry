@@ -13,6 +13,7 @@ import {
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
 import {getShortEventId} from 'sentry/utils/events';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -26,7 +27,6 @@ import {
   useQueryParamsSearch,
   useSetQueryParamsQuery,
 } from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {useEventLogsUrl} from './useEventLogsUrl';
 

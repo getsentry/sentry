@@ -255,6 +255,9 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             VisibilityParams.Y_AXIS,
             VisibilityParams.TRANSFORMATIONS,
             VisibilityParams.EXPLORE_QUERY,
+            VisibilityParams.SPAN_QUERY,
+            VisibilityParams.LOG_QUERY,
+            VisibilityParams.METRIC_QUERY,
             VisibilityParams.DISABLE_AGGREGATE_EXTRAPOLATION,
             VisibilityParams.PREVENT_METRIC_AGGREGATES,
             VisibilityParams.EXCLUDE_OTHER,
@@ -451,6 +454,9 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 extrapolation_mode=extrapolation_mode,
                 disable_array_attributes=disable_array_attributes,
                 saved_formulas=saved_formulas,
+                otlp_histograms=features.has(
+                    "organizations:tracemetrics-otlp-histograms", organization, actor=request.user
+                ),
             )
         elif dataset == PreprodSize:
             return PreprodSizeSearchResolverConfig(

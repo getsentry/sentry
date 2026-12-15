@@ -1750,11 +1750,11 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
         assert len(response.data["spans"]) == 1
 
     @patch(
-        "sentry.ai_monitoring.endpoints.organization_ai_conversation_details.fetch_conversation_title",
+        "sentry.ai_monitoring.endpoints.organization_ai_conversation_details.fetch_conversation_titles",
         side_effect=Exception("metadata unavailable"),
     )
     def test_survives_a_failing_title_lookup(
-        self, mock_fetch_conversation_title: MagicMock
+        self, mock_fetch_conversation_titles: MagicMock
     ) -> None:
         now = before_now(days=5).replace(microsecond=0)
         conversation_id = uuid4().hex
@@ -1771,4 +1771,4 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
         assert response.status_code == 200
         assert response.data["title"] is None
         assert len(response.data["spans"]) == 1
-        assert mock_fetch_conversation_title.call_count == 1
+        assert mock_fetch_conversation_titles.call_count == 1

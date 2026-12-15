@@ -13,15 +13,13 @@ import {
 
 import {
   BooleanOperator,
+  CROSS_ATTRIBUTE_KEY,
   FilterType,
   regexOperators,
   TermOperator,
   Token,
   wildcardOperators,
-  type WildcardOperator,
 } from './tokens';
-import {getKeyName} from './utils';
-
 export {
   BooleanOperator,
   FilterType,
@@ -29,8 +27,9 @@ export {
   TermOperator,
   Token,
   wildcardOperators,
-};
-export type {WildcardOperator};
+} from './tokens';
+export type {WildcardOperator} from './tokens';
+import {getKeyName} from './utils';
 
 type TextFn = () => string;
 type LocationFn = () => LocationRange;
@@ -805,6 +804,8 @@ export class TokenConverter {
   predicateTextOperator = (key: TextFilter['key']) =>
     this.config.textOperatorKeys.has(getKeyName(key));
 
+  predicateCrossAttributeKey = () => this.config.allowCrossAttribute;
+
   /**
    * When flattenParenGroups is enabled, paren groups should not be parsed,
    * instead parsing the parens and inner group as individual tokens.
@@ -905,12 +906,15 @@ export class TokenConverter {
     negated: FilterMap[T]['negated'],
     operator: FilterMap[T]['operator']
   ) => {
+    const keyName = getKeyName(key);
+
     // Text filter is the "fall through" filter that will match when other
     // filter predicates fail.
     if (
       this.config.validateKeys &&
       this.config.supportedTags &&
-      !Object.hasOwn(this.config.supportedTags, getKeyName(key))
+      keyName !== CROSS_ATTRIBUTE_KEY &&
+      !Object.hasOwn(this.config.supportedTags, keyName)
     ) {
       return {
         type: InvalidReason.INVALID_KEY,
@@ -1392,6 +1396,7 @@ export type AggregateFilter = AggregateFilterType & {
  * Configures behavior of search parsing
  */
 export type SearchConfig = {
+  allowCrossAttribute: boolean;
   /**
    * Whether key://pattern// values are parsed as regex filters rather than literals
    */
@@ -1517,6 +1522,7 @@ export const defaultConfig: SearchConfig = {
   sizeKeys: new Set(),
   disallowedLogicalOperators: new Set(),
   disallowFreeText: false,
+  allowCrossAttribute: false,
   allowRegex: false,
   disallowWildcard: false,
   disallowNegation: false,

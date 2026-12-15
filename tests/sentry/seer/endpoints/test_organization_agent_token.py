@@ -1719,6 +1719,8 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         if placeholder == "block_id":
             return str(self._resource("notebook_block").id)
         if placeholder == "key":
+            if endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint":
+                return "permission_matrix_attribute"
             return "environment"
         if placeholder == "filter_id":
             if endpoint.endpoint_name == "CustomInboundFilterDetailsEndpoint":
@@ -1850,6 +1852,14 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             return {"service_span": "permission-matrix-span", "project_id": self.project.id}
         if endpoint.endpoint_name == "OrganizationTraceItemAttributesEndpoint":
             return {"dataset": "spans", "project": [self.project.id]}
+        if (
+            endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint"
+            and isinstance(endpoint, PublicMutationEndpoint)
+            and endpoint.method == "DELETE"
+        ):
+            return {"dataset": "spans", "attributeType": "string", "project": self.project.id}
+        if endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint":
+            return {"project": self.project.id}
         if endpoint.endpoint_name == "OrganizationOpenPeriodsEndpoint":
             return {"groupId": self._resource("group").id}
         if endpoint.endpoint_name == "OrganizationGroupIndexStatsEndpoint":
@@ -1920,6 +1930,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             "OrganizationProfilingFlamegraphEndpoint": "organizations:profiling",
             "OrganizationStarredServiceSpansEndpoint": "organizations:insights-modules-use-eap",
             "OrganizationTimeseriesAnnotationEndpoint": "organizations:timeseries-annotations",
+            "OrganizationTraceItemAttributeContextEndpoint": "organizations:visibility-explore-view",
             "OrganizationTraceItemAttributesEndpoint": "organizations:visibility-explore-view",
             "OrganizationTraceItemMetricsEndpoint": "organizations:visibility-explore-view",
             "ProjectProfilingProfileEndpoint": "organizations:profiling",
@@ -2267,6 +2278,11 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                 "service_span": "permission-matrix-span",
                 "project_id": self.project.id,
             },
+            ("OrganizationTraceItemAttributeContextEndpoint", "PUT"): {
+                "dataset": "spans",
+                "attributeType": "string",
+                "brief": "A custom attribute set by the permission matrix test.",
+            },
             ("ProjectReleaseFileDetailsEndpoint", "PUT"): {"name": "updated-matrix.js"},
             ("ProjectReleaseFilesEndpoint", "POST"): {
                 "name": "https://example.com/permission-matrix.js"
@@ -2455,7 +2471,6 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         return payloads.get(key, {})
 
     def _create_matrix_service_account(self) -> None:
-        self.enterContext(self.feature("organizations:service-accounts"))
         # Before any control-silo override, so the cell replica is written.
         service_account = self.create_service_account(
             organization=self.org,
@@ -2894,6 +2909,12 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                     "identifier": "1",
                     "webUrl": "https://example.com/issues/1",
                 },
+            )
+        if endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint":
+            return patch(
+                "sentry.api.endpoints.organization_trace_item_attribute_context."
+                "attribute_exists_in_storage",
+                return_value=True,
             )
         return nullcontext()
 

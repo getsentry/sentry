@@ -12,6 +12,7 @@ import {ReplayTable} from 'sentry/components/replays/table/replayTable';
 import {useReplayTableSort} from 'sentry/components/replays/table/useReplayTableSort';
 import {usePlaylistQuery} from 'sentry/components/replays/usePlaylistQuery';
 import {t, tct} from 'sentry/locale';
+import type {ReplayListRecord} from 'sentry/types/replay';
 import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {
@@ -27,7 +28,6 @@ import {
   DeadRageSelectorCards,
   DeadRageSelectorCardsPlaceholder,
 } from 'sentry/views/explore/replays/selectors/deadRageSelectorCards';
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
 import {useSeerSelectionContext} from 'sentry/views/seerExplorer/contexts/seerSelection';
 
 import {BulkDeleteAlert} from './bulkDeleteAlert';

@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, NamedTuple
 
 from django.db.models import F
+from sentry_sdk import traces
 from snuba_sdk import (
     And,
     BooleanCondition,
@@ -220,6 +221,7 @@ def new_failure_thresholds(shapes: DailyShapes) -> NewFailureThresholds:
     return NewFailureThresholds(shapes.users)
 
 
+@traces.trace
 def collect_new_failure_modes(
     organization: Organization,
     projects: Sequence[Project],
@@ -293,7 +295,7 @@ def collect_new_failure_modes(
             sample_rate=1.0,
         )
     return sorted(
-        new_episodes, key=lambda episode: (episode.detected_at or episode.start, episode.key)
+        new_episodes, key=lambda episode: (episode.detected_at or episode.start, episode.series_key)
     )
 
 
@@ -690,7 +692,7 @@ def _collect_title_crossings(
         if not scope.start < detected_at <= scope.end:
             continue
         yield Episode(
-            key=SeriesKey(
+            series_key=SeriesKey(
                 scope.project.id,
                 scope.environment,
                 Signal.NEW_ISSUE,

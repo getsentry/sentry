@@ -2297,6 +2297,7 @@ describe('SeerExplorerContent', () => {
             },
             projectIds: [1],
           },
+          query: {version: 2},
         })
       );
       expect(sendMessage).not.toHaveBeenCalled();
@@ -2332,6 +2333,7 @@ describe('SeerExplorerContent', () => {
               }),
               projectIds: [2],
             }),
+            query: {version: 2},
           })
         )
       );

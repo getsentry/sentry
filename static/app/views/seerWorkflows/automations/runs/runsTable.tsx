@@ -4,7 +4,6 @@ import {IconClock} from '@sentry/icons/clock';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconPlay} from '@sentry/icons/play';
 import {IconSiren} from '@sentry/icons/siren';
-import upperFirst from 'lodash/upperFirst';
 import {useQueryState} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -25,6 +24,7 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
 import {getPaginationProps} from 'sentry/utils/pagination';
+import {upperFirst} from 'sentry/utils/string/upperFirst';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {useUserFromId} from 'sentry/utils/useUserFromId';

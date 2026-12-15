@@ -14,6 +14,7 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 
+import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 import type {Subscription} from 'getsentry/types';
 import {getPlanCategoryName} from 'getsentry/utils/dataCategory';
 
@@ -28,7 +29,7 @@ type ModalProps = Props & ModalRenderProps;
 const schema = z.object({
   selectedBudgetId: z.string().min(1, 'Select a reserved budget'),
   giftAmount: z.number().positive().max(10000),
-  ticketUrl: z.union([z.literal(''), z.url()]),
+  ticketUrl: ticketUrlSchema,
   notes: z.string().min(1).max(500),
 });
 

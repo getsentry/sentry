@@ -9,6 +9,37 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {lightTheme} from '@sentry/scraps/theme';
 
 describe('CompositeSelect', () => {
+  it('renders the menu in a portal with usePortal', async () => {
+    const onChange = jest.fn();
+    const {container} = render(
+      <CompositeSelect
+        usePortal
+        trigger={props => (
+          <OverlayTrigger.Button {...props}>Open menu</OverlayTrigger.Button>
+        )}
+      >
+        <CompositeSelect.Region
+          label="Region 1"
+          value="choice_one"
+          onChange={onChange}
+          options={[
+            {value: 'choice_one', label: 'Choice One'},
+            {value: 'choice_two', label: 'Choice Two'},
+          ]}
+        />
+      </CompositeSelect>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open menu'}));
+
+    const listbox = screen.getByRole('listbox', {name: 'Region 1'});
+    expect(container).not.toContainElement(listbox);
+
+    await userEvent.click(screen.getByRole('option', {name: 'Choice Two'}));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({value: 'choice_two'}));
+  });
+
   it('renders', async () => {
     render(
       <CompositeSelect
