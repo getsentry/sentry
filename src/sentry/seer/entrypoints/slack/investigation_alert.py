@@ -9,7 +9,7 @@ from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.action_kinds.connect_telemetry import (
     CONNECT_TELEMETRY_ACTION,
-    TELEMETRY_PROVIDERS,
+    TelemetrySuggestionFilter,
 )
 from sentry.investigations.types import NEXT_STEPS_NODE
 from sentry.locks import locks
@@ -156,24 +156,26 @@ def _get_next_step_text(run: WorkflowRun, *, organization_id: int) -> str | None
     if step is None:
         return None
     text = escape_slack_text(truncatechars(step, MAX_LINE_LENGTH))
-    provider = _get_telemetry_provider(output.get("suggestions"))
-    if provider is not None:
-        # The alert text is the first suggestion, so link it to where that provider is connected.
+    # The alert text is the first suggestion.
+    action = _get_first_action(output.get("suggestions"))
+    if action is not None and action.get("kind") == CONNECT_TELEMETRY_ACTION:
+        # The investigation page hides this suggestion once the provider is connected.
+        if not TelemetrySuggestionFilter().should_show(organization_id, action):
+            return None
         organization = Organization.objects.get_from_cache(id=organization_id)
-        url = organization.absolute_url(f"/settings/{organization.slug}/integrations/{provider}/")
+        url = organization.absolute_url(
+            f"/settings/{organization.slug}/integrations/{action['provider']}/"
+        )
         text = f"<{url}|{text}>"
     return f"*Next steps:* {text}"
 
 
-def _get_telemetry_provider(suggestions: object) -> str | None:
+def _get_first_action(suggestions: object) -> dict[str, object] | None:
     if not isinstance(suggestions, list) or not suggestions:
         return None
     first = suggestions[0]
     action = first.get("action") if isinstance(first, dict) else None
-    if not isinstance(action, dict) or action.get("kind") != CONNECT_TELEMETRY_ACTION:
-        return None
-    provider = action.get("provider")
-    return provider if provider in TELEMETRY_PROVIDERS else None
+    return action if isinstance(action, dict) else None
 
 
 def get_alert_lines(run_id: int) -> AlertLines | None:

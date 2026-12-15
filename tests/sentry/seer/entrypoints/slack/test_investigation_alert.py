@@ -1,5 +1,8 @@
 from unittest.mock import patch
 
+from cryptography.fernet import Fernet
+from django.test import override_settings
+
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.workflow_runtime import update_checkpoint
 from sentry.notifications.models.notificationthread import NotificationThread
@@ -17,6 +20,10 @@ CHART = "sentry.integrations.slack.work_objects.investigations.get_investigation
 CHART_URL = "https://charts.example.com/breach.png"
 CHANNEL_ID = "CXXXXXXXXX3"
 ALERT_TS = "1712345678.111111"
+CONNECT_DATADOG: dict[str, object] = {
+    "title": "Connect Datadog",
+    "action": {"kind": "connect_telemetry", "provider": "datadog"},
+}
 
 
 @cell_silo_test
@@ -245,7 +252,7 @@ class InvestigationAlertNextStepTest(TestCase):
             channel_id=CHANNEL_ID,
         )
 
-    def send_next_step(self, suggestion: dict[str, object]) -> str:
+    def send_next_step(self, suggestion: dict[str, object]) -> list[str]:
         self.create_workflow_node_run(
             self.workflow_run,
             "notebook/next_steps",
@@ -257,23 +264,29 @@ class InvestigationAlertNextStepTest(TestCase):
             },
         )
         send_alert_replies(investigation=self.investigation, run=self.workflow_run)
-        _, reply = self.post.call_args_list
-        return reply.kwargs["text"]
+        _, *replies = self.post.call_args_list
+        return [reply.kwargs["text"] for reply in replies]
 
     def test_connect_telemetry_step_links_to_the_provider_integration(self) -> None:
-        text = self.send_next_step(
-            {
-                "title": "Connect Datadog",
-                "action": {"kind": "connect_telemetry", "provider": "datadog"},
-            }
-        )
+        (text,) = self.send_next_step(CONNECT_DATADOG)
 
         url = self.organization.absolute_url(
             f"/settings/{self.organization.slug}/integrations/datadog/"
         )
         assert text == f"*Next steps:* <{url}|Connect Datadog to identify the caller of the 404s>"
 
+    @override_settings(SEER_GHE_ENCRYPT_KEY=Fernet.generate_key().decode("utf-8"))
+    def test_connect_telemetry_step_is_not_sent_once_the_provider_is_connected(self) -> None:
+        self.create_integration(
+            organization=self.organization,
+            provider="datadog",
+            external_id="dd-org",
+            metadata={"api_key": "key", "app_key": "app", "site": "datadoghq.com"},
+        )
+
+        assert self.send_next_step(CONNECT_DATADOG) == []
+
     def test_text_step_is_not_linked(self) -> None:
-        text = self.send_next_step({"title": "Connect Datadog"})
+        (text,) = self.send_next_step({"title": "Connect Datadog"})
 
         assert text == "*Next steps:* Connect Datadog to identify the caller of the 404s"
