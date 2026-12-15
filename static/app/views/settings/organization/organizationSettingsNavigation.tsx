@@ -5,7 +5,7 @@ import {SettingsNavigation} from 'sentry/views/settings/components/settingsNavig
 
 import {getUserOrgNavigationConfiguration} from './userOrgNavigationConfiguration';
 
-function OrganizationSettingsNavigation() {
+export function OrganizationSettingsNavigation() {
   const organization = useOrganization();
   const useBillingNavConfig =
     getOverride('react-hook:use-billing-navigation-config') ?? (() => null);
@@ -23,5 +23,3 @@ function OrganizationSettingsNavigation() {
     />
   );
 }
-
-export {OrganizationSettingsNavigation};

@@ -1243,7 +1243,6 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         mock_trigger_explorer.assert_called_once()
 
     @override_settings(SEER_API_SHARED_SECRET=AGENT_TOKEN_SECRET)
-    @with_feature("organizations:service-accounts")
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
     def test_post_service_account_starts_run_without_user(
         self, mock_trigger_explorer: MagicMock
@@ -1275,7 +1274,6 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.status_code == 202, response.data
         assert mock_trigger_explorer.call_args.kwargs["user"] is None
 
-    @with_feature("organizations:service-accounts")
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
     def test_post_service_account_token_is_user_required(
         self, mock_trigger_explorer: MagicMock

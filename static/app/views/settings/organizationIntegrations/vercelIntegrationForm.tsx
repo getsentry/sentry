@@ -448,20 +448,18 @@ function LinkProjectModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex justify="end" gap="md">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.Subscribe
-            selector={state =>
-              state.values.vercelProjectId !== '' && state.values.sentryProjectId !== ''
-            }
-          >
-            {hasSelection => (
-              <form.SubmitButton disabled={!hasSelection}>
-                {t('Link Project')}
-              </form.SubmitButton>
-            )}
-          </form.Subscribe>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.Subscribe
+          selector={state =>
+            state.values.vercelProjectId !== '' && state.values.sentryProjectId !== ''
+          }
+        >
+          {hasSelection => (
+            <form.SubmitButton disabled={!hasSelection}>
+              {t('Link Project')}
+            </form.SubmitButton>
+          )}
+        </form.Subscribe>
       </Footer>
     </form.AppForm>
   );

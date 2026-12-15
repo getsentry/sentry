@@ -1,7 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ReplayRecordFixture} from 'sentry-fixture/replayRecord';
 
-import {render, waitFor} from 'sentry-test/reactTestingLibrary';
+import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {NewTraceView} from './trace';
 
@@ -73,5 +73,29 @@ describe('NewTraceView', () => {
         query: expect.objectContaining({query: expect.stringContaining('trace:trace1')}),
       })
     );
+  });
+
+  it('shows invalid-request copy when the first trace fails and the replay has many spans', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-meta/trace1/',
+      body: {
+        errorsCount: 0,
+        logsCount: 0,
+        metricsCount: 0,
+        performanceIssuesCount: 0,
+        spansCount: 150_000,
+        spansCountMap: {},
+        uptimeCount: 0,
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace/trace1/',
+      statusCode: 500,
+    });
+
+    render(<NewTraceView replay={replayRecord} />, {organization});
+
+    expect(await screen.findByText(/The request was invalid/i)).toBeInTheDocument();
+    expect(screen.queryByText(/too many to load/i)).not.toBeInTheDocument();
   });
 });

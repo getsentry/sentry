@@ -143,7 +143,7 @@ export function DocIntegrationDetails() {
     help: '🚨 Delete this Doc Integration FOREVER (irreversible) 🚨',
     confirmModalOpts: {
       showAuditFields: false,
-      priority: 'danger',
+      variant: 'danger',
       confirmText: 'Delete Doc Integration 😨',
     },
     onAction: () => onDeleteMutation.mutate(),

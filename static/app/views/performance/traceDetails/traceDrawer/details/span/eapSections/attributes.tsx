@@ -32,9 +32,8 @@ import type {AttributesFieldRendererProps} from 'sentry/views/explore/components
 import {AttributesTree} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {SpanFields} from 'sentry/views/insights/types';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import {
   getTraceAttributesTreeActions,
   sortAttributes,
@@ -79,8 +78,8 @@ interface AttributesProps {
 
 export function AttributesSection(props: AttributesProps) {
   return (
-    <FoldSection
-      sectionKey={SectionKey.SPAN_ATTRIBUTES}
+    <TraceDrawerSection
+      sectionKey="span-attributes"
       title={
         <TraceDrawerComponents.SectionTitleWithQuestionTooltip
           title={t('Attributes')}
@@ -89,10 +88,9 @@ export function AttributesSection(props: AttributesProps) {
           )}
         />
       }
-      disableCollapsePersistence
     >
       <AttributesContent {...props} />
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }
 

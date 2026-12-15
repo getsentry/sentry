@@ -190,7 +190,7 @@ collapse transition.
 export function TransitionDemo() {
   const [start] = useState(() => new Date());
   const [title, setTitle] = useState('Searching spans...');
-  const [end, setEnd] = useState(undefined);
+  const [end, setEnd] = useState(/** @type {Date | undefined} */ (undefined));
   useEffect(() => {
     const t1 = setTimeout(() => setTitle('Found trace, pulling waterfall...'), 3000);
     const t2 = setTimeout(() => {

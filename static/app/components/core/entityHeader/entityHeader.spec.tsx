@@ -788,6 +788,63 @@ describe('EntityHeader', () => {
       expect(onClick).toHaveBeenCalledTimes(1);
     });
 
+    it('passes the click event to a link half, so it can prevent navigation', async () => {
+      const {router} = render(
+        <EntityHeader
+          title={{type: 'text', label: 'Investigation', value: 'Checkout errors'}}
+          stats={{
+            label: 'Investigation stats',
+            items: [
+              {
+                label: 'Findings',
+                value: {
+                  type: 'link',
+                  content: 4,
+                  to: {hash: '#findings'},
+                  onClick: event => event.preventDefault(),
+                },
+              },
+            ],
+          }}
+        />,
+        {initialRouterConfig: {location: {pathname: '/investigations/1/'}}}
+      );
+
+      await userEvent.click(screen.getByRole('link', {name: '4'}));
+      expect(router.location.hash).toBe('');
+    });
+
+    it('passes the click event to an external link half', async () => {
+      const onClick = jest.fn((event: React.MouseEvent<HTMLAnchorElement>) =>
+        event.preventDefault()
+      );
+
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Build', value: '1.0.0'}}
+          stats={{
+            label: 'Build stats',
+            items: [
+              {
+                label: 'Install Size',
+                value: {
+                  type: 'link',
+                  content: '12 MB',
+                  externalHref: 'https://github.com/getsentry/sentry/pull/1',
+                  onClick,
+                },
+              },
+            ],
+          }}
+        />
+      );
+
+      await userEvent.click(screen.getByRole('link', {name: '12 MB'}));
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({defaultPrevented: true})
+      );
+    });
+
     it('keeps the same element when a value link receives its value', () => {
       const build = (content: number): EntityHeaderProps => ({
         title: {type: 'text', label: 'Replay user', value: 'Session'},
@@ -1877,6 +1934,44 @@ describe('EntityHeader', () => {
 
       expect(isInaccessible(screen.getByText('Tools'))).toBe(true);
       expect(screen.getByRole('list', {name: 'Tools'})).toBeInTheDocument();
+    });
+
+    it("keeps each entry's graphic beside its value, after the full mode label", () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
+          metadata={{
+            label: 'Conversation properties',
+            items: [
+              {
+                label: 'Tools',
+                type: 'list',
+                mode: 'full',
+                items: ['search', 'fetch'].map(name => ({
+                  key: name,
+                  type: 'text',
+                  value: name,
+                  leadingGraphic: <IconStar data-test-id={`${name}-graphic`} />,
+                })),
+              },
+            ],
+          }}
+        />
+      );
+
+      const [first, second] = within(
+        screen.getByRole('list', {name: 'Tools'})
+      ).getAllByRole('listitem');
+      const label = within(first!).getByText('Tools');
+      const graphic = within(first!).getByTestId('search-graphic');
+      const value = within(first!).getByText('search');
+      expect(label.compareDocumentPosition(graphic)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+      expect(graphic.compareDocumentPosition(value)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+      expect(within(second!).getByTestId('fetch-graphic')).toBeInTheDocument();
     });
 
     it.each([undefined, tools.length])(

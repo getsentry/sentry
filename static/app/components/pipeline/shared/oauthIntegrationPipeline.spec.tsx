@@ -11,6 +11,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {linearIntegrationPipeline} from 'sentry/components/pipeline/integrationLinear';
+import {planetScaleIntegrationPipeline} from 'sentry/components/pipeline/integrationPlanetScale';
 import {supabaseIntegrationPipeline} from 'sentry/components/pipeline/integrationSupabase';
 import {openPipelineModal} from 'sentry/components/pipeline/modal';
 import {
@@ -39,6 +40,14 @@ describe.each([
     description: /which a Supabase organization owner must authorize/,
     canceledMessage:
       'Supabase authorization was canceled. Authorize your organization to try again.',
+  },
+  {
+    pipeline: planetScaleIntegrationPipeline,
+    name: 'PlanetScale',
+    oauthUrl: 'https://app.planetscale.com/oauth/authorize?client_id=sentry-app-id',
+    description: /Select one organization when PlanetScale asks/,
+    canceledMessage:
+      'PlanetScale authorization was canceled. Authorize your organization to try again.',
   },
 ])(
   '$name integration pipeline',

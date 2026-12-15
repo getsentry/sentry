@@ -28,6 +28,22 @@ class OperationStatus(models.TextChoices):
     NEEDS_ATTENTION = "needs_attention"
 
 
+class OperationFailureReason(models.TextChoices):
+    MOVE_RETRIES_EXHAUSTED = "move_retries_exhausted"
+    SOURCE_REFRESH_RETRIES_EXHAUSTED = "source_refresh_retries_exhausted"
+    SNUBA_MOVE_CONFIRMATION_TIMED_OUT = "snuba_move_confirmation_timed_out"
+    SELECTED_FINGERPRINTS_UNAVAILABLE = "selected_fingerprints_unavailable"
+    NO_UNLOCKED_FINGERPRINT_WOULD_REMAIN = "no_unlocked_fingerprint_would_remain"
+    DESTINATION_MISSING = "destination_missing"
+    NO_MATCHING_EVENTS = "no_matching_events"
+    END_MERGE_UNSUPPORTED = "end_merge_unsupported"
+    END_UNMERGE_INPUTS_MISSING = "end_unmerge_inputs_missing"
+    SOURCE_ISSUE_MISSING_DURING_REFRESH = "source_issue_missing_during_refresh"
+    SOURCE_MISSING = "source_missing"
+    LEGACY_KILLSWITCH = "legacy_killswitch"
+    HISTORICAL_CUTOFF_MISSING = "historical_cutoff_missing"
+
+
 REFRESH_READY_TO_CLAIM = Q(status=OperationStatus.REFRESHING_SOURCE) & (
     Q(lease_expires_at__isnull=True) | Q(lease_expires_at__lte=Now())
 )
@@ -57,6 +73,7 @@ class BaseIssueOperation(DefaultFieldsModel):
     status = models.CharField(
         max_length=32, choices=OperationStatus, default=OperationStatus.QUEUED
     )
+    failure_reason = models.CharField(max_length=64, choices=OperationFailureReason, null=True)
     worker_token = models.UUIDField(null=True)
     lease_expires_at = models.DateTimeField(null=True, db_index=True)
     retries_without_progress = models.PositiveIntegerField(default=0)
@@ -228,25 +245,47 @@ class IssueUnmergeOperation(BaseIssueOperation):
         )
 
 
-def release_claim(
-    operation: IssueMergeOperation | IssueUnmergeOperation, token: UUID, status: OperationStatus
-) -> bool:
-    """Return whether this worker released its claim."""
-    owned = type(operation).objects.filter(
+def _claimed_move(
+    operation: IssueMergeOperation | IssueUnmergeOperation, token: UUID
+) -> models.QuerySet[IssueMergeOperation | IssueUnmergeOperation]:
+    return type(operation).objects.filter(
         project_id=operation.project_id,
         id=operation.id,
         status=OperationStatus.MOVING,
         worker_token=token,
     )
-    # Pausing just gives up ownership. A failure must still apply to the current batch.
-    if status != OperationStatus.QUEUED:
-        owned = owned.filter(
-            lease_expires_at__gt=Now(),
-            batch_cursor=operation.batch_cursor,
-            destination_group_id=operation.destination_group_id,
-        )
-    updated = owned.update(
-        status=status, worker_token=None, lease_expires_at=None, date_updated=Now()
+
+
+def release_claim(operation: IssueMergeOperation | IssueUnmergeOperation, token: UUID) -> bool:
+    """Requeue a paused move, even if its lease expired, while this worker still owns it."""
+    updated = _claimed_move(operation, token).update(
+        status=OperationStatus.QUEUED,
+        failure_reason=None,
+        worker_token=None,
+        lease_expires_at=None,
+        date_updated=Now(),
+    )
+    return updated == 1
+
+
+def release_claim_with_failure(
+    operation: IssueMergeOperation | IssueUnmergeOperation,
+    token: UUID,
+    *,
+    failure_reason: OperationFailureReason,
+) -> bool:
+    """Record a failure only while the worker holds a live lease on the batch that failed."""
+    batch = _claimed_move(operation, token).filter(
+        lease_expires_at__gt=Now(),
+        batch_cursor=operation.batch_cursor,
+        destination_group_id=operation.destination_group_id,
+    )
+    updated = batch.update(
+        status=OperationStatus.NEEDS_ATTENTION,
+        failure_reason=failure_reason,
+        worker_token=None,
+        lease_expires_at=None,
+        date_updated=Now(),
     )
     return updated == 1
 

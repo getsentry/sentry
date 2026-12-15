@@ -1028,12 +1028,15 @@ class FromSentryAppTest(AccessFactoryTestCase):
         assert result.has_scope("team:write") is True
         assert result.has_scope("team:admin") is False
 
-    def _org_read_app_access(self) -> Access:
-        app = self.create_sentry_app(name="OrgReadApp", organization=self.org)
+    def _app_access(self, scope_list: list[str]) -> Access:
+        app = self.create_sentry_app(name="ScopedApp", organization=self.org)
         with assume_test_silo_mode(SiloMode.CONTROL):
-            app.update(scope_list=["org:read"])
+            app.update(scope_list=scope_list)
         self.create_sentry_app_installation(organization=self.org, slug=app.slug, user=self.user)
         return self.from_request(self.make_request(user=app.proxy_user), self.org)
+
+    def _org_read_app_access(self) -> Access:
+        return self._app_access(["org:read"])
 
     @override_options({"auth.deprecated-scope-translation.enabled": True})
     def test_deprecated_scope_not_translated_without_granular_scopes(self) -> None:
@@ -1051,6 +1054,34 @@ class FromSentryAppTest(AccessFactoryTestCase):
         assert result.has_scope("dashboard:write")
         assert result.has_scope("saved_query:write")
         assert not result.has_scope("user_preference:write")
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_project_read_does_not_grant_attachment_read(self) -> None:
+        assert not self._app_access(["project:read"]).has_scope("attachment:read")
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_explicit_attachment_read_grant(self) -> None:
+        result = self._app_access(["project:read", "attachment:read"])
+        assert result.has_scope("attachment:read")
+        assert not result.has_scope("attachment:write")
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_explicit_attachment_write_grant_is_dropped(self) -> None:
+        assert not self._app_access(["project:admin", "attachment:write"]).has_scope(
+            "attachment:write"
+        )
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_attachment_read_dropped_above_default_attachments_role(self) -> None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.org.update_option("sentry:attachments_role", "admin")
+        result = self._app_access(["project:read", "attachment:read"])
+        assert not result.has_scope("attachment:read")
+        assert result.has_scope("project:read")
 
 
 @all_silo_test

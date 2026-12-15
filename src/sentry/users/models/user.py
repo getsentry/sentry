@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import secrets
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from string import ascii_letters, digits
 from typing import Any, ClassVar
 
@@ -58,6 +58,13 @@ MAX_USERNAME_LENGTH = 128
 MAX_EMAIL_LENGTH = 200
 RANDOM_PASSWORD_ALPHABET = ascii_letters + digits
 RANDOM_PASSWORD_LENGTH = 32
+
+
+def _writes_staff_access(written_fields: Iterable[str] | None) -> bool:
+    # None means a full save, which writes every field
+    if written_fields is None:
+        return True
+    return "is_staff" in written_fields
 
 
 class UserManager(BaseManager["User"], DjangoUserManager["User"]):
@@ -218,9 +225,14 @@ class User(Model, AbstractBaseUser):
             transaction.atomic(using=router.db_for_write(User)),
             flush=False,
         ):
-            for outbox in self.outboxes_for_update():
+            if _writes_staff_access(kwds.keys()):
+                was_staff = User.read_staff_access(self.pk)
+            else:
+                was_staff = self.is_staff
+            result = super().update(*args, **kwds)
+            for outbox in self.outboxes_for_update(was_staff=was_staff):
                 outbox.save()
-            return super().update(*args, **kwds)
+            return result
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         is_test_user = kwargs.pop("is_test_user", False)
@@ -246,8 +258,13 @@ class User(Model, AbstractBaseUser):
                             if User.objects.filter(email=self.email).count() == 1
                             else None
                         )
+                written_fields = kwargs.get("update_fields")
+                if self.pk is not None and _writes_staff_access(written_fields):
+                    was_staff = User.read_staff_access(self.pk)
+                else:
+                    was_staff = self.is_staff
                 result = super().save(*args, **kwargs)
-                for outbox in self.outboxes_for_update():
+                for outbox in self.outboxes_for_update(was_staff=was_staff):
                     outbox.save()
                 return result
         except IntegrityError:
@@ -356,17 +373,34 @@ class User(Model, AbstractBaseUser):
         for email in email_list:
             self.send_confirm_email_singular(email, is_new_user)
 
-    def outboxes_for_update(self, is_user_delete: bool = False) -> list[ControlOutboxBase]:
-        return User.outboxes_for_user_update(self.id, is_user_delete=is_user_delete)
+    @staticmethod
+    def read_staff_access(user_id: int) -> bool:
+        stored_row = User.objects.filter(pk=user_id).values_list("is_staff", flat=True)
+        stored_is_staff = stored_row.first()
+        if stored_is_staff is None:
+            return False
+        return stored_is_staff
+
+    def outboxes_for_update(
+        self, is_user_delete: bool = False, was_staff: bool = False
+    ) -> list[ControlOutboxBase]:
+        involves_staff = was_staff or self.is_staff
+        return User.outboxes_for_user_update(
+            self.id, is_user_delete=is_user_delete, involves_staff=involves_staff
+        )
 
     @staticmethod
     def outboxes_for_user_update(
-        identifier: int, is_user_delete: bool = False
+        identifier: int, is_user_delete: bool = False, involves_staff: bool = False
     ) -> list[ControlOutboxBase]:
         # User deletions must fan out to all cells to ensure cascade behavior
         # of anything with a HybridCloudForeignKey, even if the user is no longer
         # a member of any organizations in that cell.
         if is_user_delete:
+            user_cells = set(find_all_cell_names())
+        # Staff can open _admin in any cell, so any cell may cache them, including
+        # a user whose staff access this change removes.
+        elif involves_staff:
             user_cells = set(find_all_cell_names())
         else:
             user_cells = find_cells_for_user(identifier)
