@@ -228,31 +228,30 @@ class OrganizationTelemetryPermission(OrganizationPermission):
     }
 
 
-# The permission resource of each trace item type. Every type has one, so nothing is left that
-# only the broad org or project scopes read.
-TRACE_ITEM_TYPE_RESOURCES: dict[SupportedTraceItemType, str] = {
-    SupportedTraceItemType.LOGS: "telemetry",
-    SupportedTraceItemType.SPANS: "telemetry",
-    SupportedTraceItemType.UPTIME_RESULTS: "telemetry",
-    SupportedTraceItemType.TRACEMETRICS: "telemetry",
-    SupportedTraceItemType.PROFILE_FUNCTIONS: "telemetry",
-    SupportedTraceItemType.PREPROD: "telemetry",
-    SupportedTraceItemType.PROCESSING_ERRORS: "telemetry",
-    SupportedTraceItemType.OCCURRENCES: "telemetry",
-    SupportedTraceItemType.ENRICHMENT_ATTRIBUTES: "telemetry",
-    SupportedTraceItemType.ATTACHMENTS: "attachment",
-    SupportedTraceItemType.REPLAYS: "replay",
+# The scope that reads each trace item type, besides the broad org or project scopes. Every type
+# has an entry, so adding a type means choosing its scope.
+TRACE_ITEM_TYPE_READ_SCOPES: dict[SupportedTraceItemType, str] = {
+    SupportedTraceItemType.LOGS: "telemetry:read",
+    SupportedTraceItemType.SPANS: "telemetry:read",
+    SupportedTraceItemType.UPTIME_RESULTS: "telemetry:read",
+    SupportedTraceItemType.TRACEMETRICS: "telemetry:read",
+    SupportedTraceItemType.PROFILE_FUNCTIONS: "telemetry:read",
+    SupportedTraceItemType.PREPROD: "telemetry:read",
+    SupportedTraceItemType.PROCESSING_ERRORS: "telemetry:read",
+    SupportedTraceItemType.OCCURRENCES: "telemetry:read",
+    SupportedTraceItemType.ENRICHMENT_ATTRIBUTES: "telemetry:read",
+    SupportedTraceItemType.ATTACHMENTS: "attachment:read",
+    SupportedTraceItemType.REPLAYS: "replay:read",
 }
 
 
 def trace_item_type_scopes(item_type: str | None, broad_scopes: frozenset[str]) -> set[str]:
-    """The scopes that read `item_type`: `broad_scopes`, which read every type, and the read
-    scope of the type's resource. A missing or unknown type gets only `broad_scopes`, and the
-    endpoint rejects it."""
-    scopes = set(broad_scopes)
+    """The scopes that read `item_type`: `broad_scopes`, which read every type, and the type's
+    scope in `TRACE_ITEM_TYPE_READ_SCOPES`. A missing or unknown type gets `telemetry:read`, and
+    the endpoint rejects it."""
     if item_type in SupportedTraceItemType:
-        scopes.add(f"{TRACE_ITEM_TYPE_RESOURCES[SupportedTraceItemType(item_type)]}:read")
-    return scopes
+        return {*broad_scopes, TRACE_ITEM_TYPE_READ_SCOPES[SupportedTraceItemType(item_type)]}
+    return {*broad_scopes, "telemetry:read"}
 
 
 def token_has_any_scope(request: Request, scopes: set[str]) -> bool:
@@ -266,8 +265,8 @@ def token_has_any_scope(request: Request, scopes: set[str]) -> bool:
 
 class OrganizationTraceItemPermission(OrganizationPermission):
     """For GET endpoints that read the trace item type named by `dataset` or `itemType`. The
-    token and the member both need an org scope, or the read scope of the type's resource in
-    `TRACE_ITEM_TYPE_RESOURCES`."""
+    token and the member both need an org scope, or the type's scope in
+    `TRACE_ITEM_TYPE_READ_SCOPES`."""
 
     broad_scopes = frozenset({"org:read", "org:write", "org:admin"})
     scope_map = {

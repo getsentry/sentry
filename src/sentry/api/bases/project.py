@@ -178,8 +178,8 @@ class ProjectTelemetryPermission(ProjectPermission):
 
 class ProjectTraceItemPermission(ProjectPermission):
     """For project GET endpoints that read the trace item type named by `item_type`. The
-    token and the member both need a project scope, or the read scope of the type's resource in
-    `TRACE_ITEM_TYPE_RESOURCES`."""
+    token and the member both need a project scope, or the type's scope in
+    `TRACE_ITEM_TYPE_READ_SCOPES`."""
 
     broad_scopes = frozenset({"project:read", "project:write", "project:admin"})
     scope_map = {

@@ -19,7 +19,7 @@ from rest_framework.views import APIView
 
 from sentry.api.authentication import ViewerContextAuthentication
 from sentry.api.bases.organization import (
-    TRACE_ITEM_TYPE_RESOURCES,
+    TRACE_ITEM_TYPE_READ_SCOPES,
     ControlSiloOrganizationEndpoint,
     FilterParams,
     FilterParamsDateNotNull,
@@ -618,7 +618,7 @@ class OrganizationTelemetryPermissionTest(TestCase):
         assert not self.has_perm(["event:read"])
 
 
-TRACE_ITEM_SCOPES = {f"{resource}:read" for resource in TRACE_ITEM_TYPE_RESOURCES.values()}
+TRACE_ITEM_SCOPES = set(TRACE_ITEM_TYPE_READ_SCOPES.values())
 
 
 class OrganizationTraceItemPermissionTest(TestCase):
@@ -634,8 +634,7 @@ class OrganizationTraceItemPermissionTest(TestCase):
         )
 
     def test_reads_item_type_with_its_scope_or_org_read(self) -> None:
-        for item_type, resource in TRACE_ITEM_TYPE_RESOURCES.items():
-            scope = f"{resource}:read"
+        for item_type, scope in TRACE_ITEM_TYPE_READ_SCOPES.items():
             for param in ("dataset", "itemType"):
                 params = {param: item_type.value}
                 assert self.has_perm([scope], params), params
@@ -648,10 +647,11 @@ class OrganizationTraceItemPermissionTest(TestCase):
         assert self.has_perm(["replay:read"], params)
         assert not self.has_perm(["telemetry:read"], params)
 
-    def test_missing_or_unknown_item_type_needs_org_scope(self) -> None:
+    def test_missing_or_unknown_item_type_defaults_to_telemetry(self) -> None:
         for params in ({}, {"dataset": "unknown"}):
             assert self.has_perm(["org:read"], params), params
-            assert not self.has_perm(["telemetry:read"], params), params
+            assert self.has_perm(["telemetry:read"], params), params
+            assert not self.has_perm(["replay:read"], params), params
 
     def test_member_scopes_must_read_item_type(self) -> None:
         request = drf_request_from_request(
@@ -663,8 +663,8 @@ class OrganizationTraceItemPermissionTest(TestCase):
         assert allowed_scopes == {"org:read", "org:write", "org:admin", "replay:read"}
 
 
-def test_every_trace_item_type_has_a_resource() -> None:
-    assert set(TRACE_ITEM_TYPE_RESOURCES) == set(SupportedTraceItemType)
+def test_every_trace_item_type_has_a_read_scope() -> None:
+    assert set(TRACE_ITEM_TYPE_READ_SCOPES) == set(SupportedTraceItemType)
     for permission_cls in (OrganizationTraceItemPermission, ProjectTraceItemPermission):
         assert (
             set(permission_cls.scope_map["GET"]) == permission_cls.broad_scopes | TRACE_ITEM_SCOPES
