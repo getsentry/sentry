@@ -72,7 +72,7 @@ export function TraceRowConnectors(props: {
   manager: VirtualizedViewManager;
   node: BaseNode;
 }) {
-  const hasChildren = props.node.connectorChildren.length > 0;
+  const hasChildren = props.node.directVisibleChildren.length > 0;
   const nodeDepth = getNodeDepth(props.node);
 
   return (

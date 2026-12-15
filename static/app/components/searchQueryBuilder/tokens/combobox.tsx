@@ -203,31 +203,34 @@ function menuIsOpen({
 function useComboboxItems<T extends SelectOptionOrSectionWithKey<string>>({
   items,
   filterValue,
+  hasStaticChildren,
   maxOptions,
   shouldFilterResults,
 }: {
   filterValue: string;
+  hasStaticChildren: boolean;
   items: T[];
   maxOptions?: number;
   shouldFilterResults?: boolean;
 }) {
-  const hiddenOptions = useMemo(() => {
-    const {hidden} = getHiddenOptions(
+  return useMemo(() => {
+    const {hidden: hiddenOptions} = getHiddenOptions(
       items,
       shouldFilterResults ? filterValue : '',
       maxOptions
     );
 
-    return hidden;
-  }, [filterValue, items, maxOptions, shouldFilterResults]);
-
-  // React Stately builds a node for every item passed to the combobox.
-  // Keep hidden keys for the size-limit hint and the full list for selection.
-  const collectionItems = useMemo(() => {
-    if (!hiddenOptions.size) {
-      return items;
+    // Static children define the collection independently of the items prop.
+    // Disable hidden keys so keyboard navigation skips them as well.
+    if (hasStaticChildren || !hiddenOptions.size) {
+      return {
+        collectionItems: items,
+        hiddenOptions,
+        disabledKeys: [...getDisabledOptions(items), ...hiddenOptions],
+      };
     }
 
+    // With a render function, omit hidden items before React Stately builds nodes.
     const visible: T[] = [];
     for (const item of items) {
       if ('options' in item) {
@@ -239,15 +242,12 @@ function useComboboxItems<T extends SelectOptionOrSectionWithKey<string>>({
         visible.push(item);
       }
     }
-    return visible;
-  }, [items, hiddenOptions]);
-
-  const disabledKeys = useMemo(
-    () => getDisabledOptions(collectionItems),
-    [collectionItems]
-  );
-
-  return {collectionItems, hiddenOptions, disabledKeys};
+    return {
+      collectionItems: visible,
+      hiddenOptions,
+      disabledKeys: getDisabledOptions(visible),
+    };
+  }, [filterValue, hasStaticChildren, items, maxOptions, shouldFilterResults]);
 }
 
 function OverlayContent<T extends SelectOptionOrSectionWithKey<string>>({
@@ -396,6 +396,7 @@ export function SearchQueryBuilderCombobox<
   const preventOverflowOptions = useMemo(() => ({boundary: document.body}), []);
 
   const {collectionItems, hiddenOptions, disabledKeys} = useComboboxItems({
+    hasStaticChildren: defined(children) && typeof children !== 'function',
     items,
     filterValue,
     maxOptions,
