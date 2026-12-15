@@ -1,3 +1,4 @@
+import pytest
 from django.conf import settings
 from django.utils import timezone
 
@@ -9,11 +10,13 @@ from sentry.notifications.platform.target import (
     IntegrationNotificationTarget,
 )
 from sentry.notifications.platform.templates.deploy import (
+    CommitPullRequest,
     DeployReleaseCommit,
     DeployReleaseData,
     DeployReleaseTemplate,
     build_deploy_release_data,
     create_target_specific_deploy_data,
+    get_commit_pull_request,
 )
 from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import (
@@ -339,3 +342,39 @@ class BuildDeployReleaseDataTest(TestCase):
 
         assert commit.get("url") == f"https://bitbucket.org/acme/repo/commits/{'a' * 40}"
         assert commit.get("pull_request_url") is None
+
+
+COMMIT_URL = "https://github.com/acme/repo/commit/a1b2c3d"
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        (
+            "fix(auth): Correct the redirect (#123)",
+            {"title": "fix(auth): Correct the redirect", "number": "123", "url": COMMIT_URL},
+        ),
+        (
+            "fix(auth): Correct the redirect (#123)  ",
+            {"title": "fix(auth): Correct the redirect", "number": "123", "url": COMMIT_URL},
+        ),
+        # Only the trailing reference is linked.
+        (
+            'Revert "feat: Add a thing (#12)" (#34)',
+            {"title": 'Revert "feat: Add a thing (#12)"', "number": "34", "url": COMMIT_URL},
+        ),
+        ("fix(parser): Handle #123 in messages", None),
+        ("fix(parser): Handle (#123) mid-message", None),
+        ("fix(parser): Handle a trailing #123", None),
+    ],
+)
+def test_get_commit_pull_request(message: str, expected: CommitPullRequest | None) -> None:
+    commit: DeployReleaseCommit = {
+        "author_name": "alice",
+        "date": "2026-01-01T06:00:40+00:00",
+        "sha": "a1b2c3d",
+        "message": message,
+        "url": COMMIT_URL,
+    }
+
+    assert get_commit_pull_request(commit) == expected

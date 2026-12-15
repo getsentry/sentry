@@ -23,6 +23,7 @@ from sentry.notifications.platform.types import (
         (["Release", "`v1`", "deployed"], "Release `v1` deployed"),
         (["first", "\n", "second"], "first\nsecond"),
         (["\n", "first", "\n"], "\nfirst\n"),
+        (["first", "\nsecond"], "first\nsecond"),
     ],
 )
 def test_join_rendered_text(texts: list[str], expected: str) -> None:

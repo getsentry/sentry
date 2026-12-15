@@ -29,7 +29,6 @@ from sentry.notifications.platform.types import (
     NotificationTargetResourceType,
     NotificationTextBlock,
     NotificationTextBlockType,
-    add_affixes,
     join_rendered_text,
 )
 from sentry.organizations.services.organization.model import RpcOrganizationSummary
@@ -155,15 +154,15 @@ class MSTeamsRenderer(NotificationRenderer[MSTeamsRenderable]):
         texts = []
         for block in blocks:
             if block.type == NotificationTextBlockType.PLAIN_TEXT:
-                texts.append(add_affixes(block, block.text))
+                texts.append(block.add_affixes(block.text))
             elif block.type == NotificationTextBlockType.BOLD_TEXT:
-                texts.append(add_affixes(block, f"**{block.text}**"))
+                texts.append(block.add_affixes(f"**{block.text}**"))
             elif block.type == NotificationTextBlockType.ITALIC_TEXT:
-                texts.append(add_affixes(block, f"_{block.text}_"))
+                texts.append(block.add_affixes(f"_{block.text}_"))
             elif block.type == NotificationTextBlockType.CODE:
-                texts.append(add_affixes(block, f"`{block.text}`"))
+                texts.append(block.add_affixes(f"`{block.text}`"))
             elif block.type == NotificationTextBlockType.LINK and isinstance(block, LinkTextBlock):
-                texts.append(add_affixes(block, f"[{block.text}]({block.url})"))
+                texts.append(block.add_affixes(f"[{block.text}]({block.url})"))
             elif block.type == NotificationTextBlockType.LINE_BREAK:
                 texts.append("\n")
         return join_rendered_text(texts)

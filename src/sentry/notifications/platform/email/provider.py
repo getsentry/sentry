@@ -28,7 +28,6 @@ from sentry.notifications.platform.types import (
     NotificationTargetResourceType,
     NotificationTextBlock,
     NotificationTextBlockType,
-    add_affixes,
     join_rendered_text,
 )
 from sentry.organizations.services.organization.model import RpcOrganizationSummary
@@ -137,17 +136,17 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
             escaped_text = escape(block.text)
 
             if block.type == NotificationTextBlockType.PLAIN_TEXT:
-                texts.append(add_affixes(block, escaped_text, escape))
+                texts.append(block.add_affixes(escaped_text, escape))
             elif block.type == NotificationTextBlockType.BOLD_TEXT:
-                texts.append(add_affixes(block, f"<strong>{escaped_text}</strong>", escape))
+                texts.append(block.add_affixes(f"<strong>{escaped_text}</strong>", escape))
             elif block.type == NotificationTextBlockType.ITALIC_TEXT:
-                texts.append(add_affixes(block, f"<em>{escaped_text}</em>", escape))
+                texts.append(block.add_affixes(f"<em>{escaped_text}</em>", escape))
             elif block.type == NotificationTextBlockType.CODE:
-                texts.append(add_affixes(block, f"<code>{escaped_text}</code>", escape))
+                texts.append(block.add_affixes(f"<code>{escaped_text}</code>", escape))
             elif block.type == NotificationTextBlockType.LINK and isinstance(block, LinkTextBlock):
                 escaped_url = escape(block.url)
                 texts.append(
-                    add_affixes(block, f'<a href="{escaped_url}">{escaped_text}</a>', escape)
+                    block.add_affixes(f'<a href="{escaped_url}">{escaped_text}</a>', escape)
                 )
             elif block.type == NotificationTextBlockType.LINE_BREAK:
                 texts.append("<br>")
@@ -173,15 +172,15 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
         texts = []
         for block in blocks:
             if block.type == NotificationTextBlockType.PLAIN_TEXT:
-                texts.append(add_affixes(block, block.text))
+                texts.append(block.add_affixes(block.text))
             elif block.type == NotificationTextBlockType.BOLD_TEXT:
-                texts.append(add_affixes(block, f"**{block.text}**"))
+                texts.append(block.add_affixes(f"**{block.text}**"))
             elif block.type == NotificationTextBlockType.ITALIC_TEXT:
-                texts.append(add_affixes(block, f"_{block.text}_"))
+                texts.append(block.add_affixes(f"_{block.text}_"))
             elif block.type == NotificationTextBlockType.CODE:
-                texts.append(add_affixes(block, f"`{block.text}`"))
+                texts.append(block.add_affixes(f"`{block.text}`"))
             elif block.type == NotificationTextBlockType.LINK and isinstance(block, LinkTextBlock):
-                texts.append(add_affixes(block, f"{block.text} ({block.url})"))
+                texts.append(block.add_affixes(f"{block.text} ({block.url})"))
             elif block.type == NotificationTextBlockType.LINE_BREAK:
                 texts.append("\n")
         return join_rendered_text(texts)

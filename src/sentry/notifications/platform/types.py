@@ -308,11 +308,11 @@ class NotificationRenderedTemplate:
         text = []
         for block in blocks:
             if isinstance(block, LinkTextBlock):
-                text.append(add_affixes(block, f"{block.text} ({block.url})"))
+                text.append(block.add_affixes(f"{block.text} ({block.url})"))
             elif block.type == NotificationTextBlockType.LINE_BREAK:
                 text.append(block.text)
             else:
-                text.append(add_affixes(block, block.text))
+                text.append(block.add_affixes(block.text))
         return join_rendered_text(text)
 
     @property
@@ -472,6 +472,12 @@ class NotificationTextBlock(Protocol):
     Plain text rendered right after the block, with no space between, e.g. ")".
     """
 
+    def add_affixes(self, text: str, escape: Callable[[str], str] = str) -> str:
+        """
+        Wraps the block's rendered text in its prefix and suffix, passed through `escape`.
+        """
+        return f"{escape(self.prefix)}{text}{escape(self.suffix)}"
+
 
 @dataclass
 class ParagraphSection(NotificationSection):
@@ -562,17 +568,10 @@ def join_rendered_text(texts: list[str], line_break: str = "\n") -> str:
     """
     result = ""
     for text in texts:
-        if result and text != line_break and not result.endswith(line_break):
+        if result and not text.startswith(line_break) and not result.endswith(line_break):
             result += " "
         result += text
     return result
-
-
-def add_affixes(block: NotificationTextBlock, text: str, escape: Callable[[str], str] = str) -> str:
-    """
-    Wraps a block's rendered text in its prefix and suffix, passed through `escape`.
-    """
-    return f"{escape(block.prefix)}{text}{escape(block.suffix)}"
 
 
 class NotificationTemplate[T: NotificationData](abc.ABC):
