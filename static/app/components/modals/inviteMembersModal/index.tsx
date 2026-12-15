@@ -2,6 +2,7 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {LoadingError} from 'sentry/components/loadingError';
@@ -101,7 +102,7 @@ export function InviteMembersModal({
             >
               <Header closeButton>
                 <ErrorAlert />
-                <Heading>{t('Invite New Members')}</Heading>
+                <Heading as="h4">{t('Invite New Members')}</Heading>
               </Header>
               <Body>
                 <InviteMessage />
@@ -126,13 +127,6 @@ export const modalCss = css`
   width: 100%;
   max-width: 900px;
   margin: 50px auto;
-`;
-
-const Heading = styled('h1')`
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  font-size: ${p => p.theme.font.size.xl};
-  margin-top: 0;
-  margin-bottom: ${p => p.theme.space.sm};
 `;
 
 const StyledInviteRow = styled(InviteRowControl)`

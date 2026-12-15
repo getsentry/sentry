@@ -35,7 +35,6 @@ from sentry.issues.grouptype import (
     PerformanceUncompressedAssetsGroupType,
     ProfileFunctionRegressionType,
     QueryInjectionVulnerabilityGroupType,
-    WebVitalsGroup,
 )
 from sentry.models.project import Project
 
@@ -85,8 +84,6 @@ class ConfigurableThresholds(Enum):
     HTTP_OVERHEAD_REQUEST_DELAY = "http_request_delay_threshold"
     DB_QUERY_INJECTION = "db_query_injection_detection_enabled"
     SQL_INJECTION_QUERY_VALUE_LENGTH = "sql_injection_query_value_length_threshold"
-    WEB_VITALS = "web_vitals_detection_enabled"
-    WEB_VITALS_COUNT = "web_vitals_count"
     AI_ISSUE_DETECTION = "ai_issue_detection_enabled"
     AI_DETECTED_HTTP = "ai_detected_http_enabled"
     AI_DETECTED_DB = "ai_detected_db_enabled"
@@ -111,7 +108,6 @@ project_settings_to_group_map: dict[str, type[GroupType]] = {
     InternalProjectOptions.TRANSACTION_DURATION_REGRESSION.value: PerformanceP95EndpointRegressionGroupType,
     InternalProjectOptions.FUNCTION_DURATION_REGRESSION.value: ProfileFunctionRegressionType,
     ConfigurableThresholds.DB_QUERY_INJECTION.value: QueryInjectionVulnerabilityGroupType,
-    ConfigurableThresholds.WEB_VITALS.value: WebVitalsGroup,
     ConfigurableThresholds.AI_ISSUE_DETECTION.value: AIDetectedGeneralGroupType,
 }
 """
@@ -134,7 +130,6 @@ thresholds_to_manage_map: dict[str, str] = {
     ConfigurableThresholds.CONSECUTIVE_HTTP_SPANS_MIN_TIME_SAVED.value: ConfigurableThresholds.CONSECUTIVE_HTTP_SPANS.value,
     ConfigurableThresholds.HTTP_OVERHEAD_REQUEST_DELAY.value: ConfigurableThresholds.HTTP_OVERHEAD.value,
     ConfigurableThresholds.SQL_INJECTION_QUERY_VALUE_LENGTH.value: ConfigurableThresholds.DB_QUERY_INJECTION.value,
-    ConfigurableThresholds.WEB_VITALS_COUNT.value: ConfigurableThresholds.WEB_VITALS.value,
     ConfigurableThresholds.AI_DETECTED_HTTP.value: ConfigurableThresholds.AI_ISSUE_DETECTION.value,
     ConfigurableThresholds.AI_DETECTED_DB.value: ConfigurableThresholds.AI_ISSUE_DETECTION.value,
     ConfigurableThresholds.AI_DETECTED_RUNTIME_PERFORMANCE.value: ConfigurableThresholds.AI_ISSUE_DETECTION.value,
@@ -199,7 +194,6 @@ class ProjectPerformanceIssueSettingsSerializer(serializers.Serializer):
         min_value=200,
         max_value=TEN_SECONDS,  # ms
     )
-    web_vitals_count = serializers.IntegerField(required=False, min_value=5, max_value=100)
     uncompressed_assets_detection_enabled = serializers.BooleanField(required=False)
     consecutive_http_spans_detection_enabled = serializers.BooleanField(required=False)
     large_http_payload_detection_enabled = serializers.BooleanField(required=False)
@@ -214,7 +208,6 @@ class ProjectPerformanceIssueSettingsSerializer(serializers.Serializer):
     transaction_duration_regression_detection_enabled = serializers.BooleanField(required=False)
     function_duration_regression_detection_enabled = serializers.BooleanField(required=False)
     db_query_injection_detection_enabled = serializers.BooleanField(required=False)
-    web_vitals_detection_enabled = serializers.BooleanField(required=False)
     ai_issue_detection_enabled = serializers.BooleanField(required=False)
     ai_detected_http_enabled = serializers.BooleanField(required=False)
     ai_detected_db_enabled = serializers.BooleanField(required=False)

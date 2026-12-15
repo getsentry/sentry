@@ -215,6 +215,18 @@ class OrganizationEventPermission(OrganizationPermission):
     }
 
 
+class OrganizationTelemetryPermission(OrganizationPermission):
+    """For endpoints that only read telemetry: errors, transactions, spans, logs, trace
+    metrics, profiles, and issue occurrences, such as performance issues and user feedback.
+
+    Issues themselves, such as their status and assignment, aren't telemetry.
+    """
+
+    scope_map = {
+        "GET": ["org:read", "org:write", "org:admin", "telemetry:read"],
+    }
+
+
 # These are based on ProjectReleasePermission
 # additional checks to limit actions to releases
 # associated with projects people have access to

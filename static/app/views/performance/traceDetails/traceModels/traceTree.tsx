@@ -49,6 +49,7 @@ import {traceChronologicalSort} from './traceTreeNode/utils';
 import {
   applyClockDriftCorrection,
   getRecordedSubtreeSpace,
+  hasClockDriftCorrectionFeature,
   removeClockDriftCorrection,
 } from './clockDriftCorrection';
 import {makeExampleTraceData} from './makeExampleTraceData';
@@ -450,10 +451,12 @@ export class TraceTree extends TraceTreeEventDispatcher {
       let node: BaseNode;
 
       if (isEAPSpan(value)) {
-        node = new EapSpanNode(parent, value, {
-          organization: options.organization,
-          replayTraceSlug: options.replayTraceSlug,
-        });
+        node = new EapSpanNode(
+          parent,
+          value,
+          {organization: options.organization, replayTraceSlug: options.replayTraceSlug},
+          'append'
+        );
 
         tree.eap_spans_count++;
 
@@ -480,6 +483,10 @@ export class TraceTree extends TraceTreeEventDispatcher {
       if (node.value && 'children' in node.value) {
         for (const child of node.value.children) {
           visit(node, child);
+        }
+        // Sort once per parent. Re-sorting after each insertion is quadratic on wide traces.
+        if (node.children.length > 1) {
+          node.children.sort(traceChronologicalSort);
         }
       }
     }
@@ -511,7 +518,10 @@ export class TraceTree extends TraceTreeEventDispatcher {
 
     // Runs before we compute the trace space, so it does not stretch to where the misaligned
     // spans were recorded, and after the pageload swap, so it sees the same tree as a later toggle.
-    if (options.preferences?.clock_drift_correction) {
+    if (
+      options.preferences?.clock_drift_correction &&
+      hasClockDriftCorrectionFeature(options.organization)
+    ) {
       tree.clock_drift_correction_count = applyClockDriftCorrection(tree.root);
     }
 

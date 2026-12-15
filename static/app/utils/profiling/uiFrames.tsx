@@ -17,7 +17,7 @@ function sortFramesByStartedTime(a: UIFrameMeasurement, b: UIFrameMeasurement) {
   return a.elapsed - a.value - (b.elapsed - b.value);
 }
 
-class UIFrames {
+export class UIFrames {
   frames: readonly UIFrameNode[] = [];
   toUnit = 'nanoseconds';
   minFrameDuration: number = Number.MAX_SAFE_INTEGER;
@@ -100,5 +100,3 @@ class UIFrames {
     return frames;
   }
 }
-
-export {UIFrames};

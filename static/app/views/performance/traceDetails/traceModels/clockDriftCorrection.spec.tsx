@@ -19,7 +19,9 @@ import {
 import {TraceTree} from './traceTree';
 import {makeEAPSpan, makeEAPTrace} from './traceTreeTestUtils';
 
-const organization = OrganizationFixture();
+const organization = OrganizationFixture({
+  features: ['trace-waterfall-clock-drift-correction'],
+});
 
 const T = 1_700_000_000;
 const ms = (value: number) => value / 1e3;
@@ -245,6 +247,33 @@ describe('clock drift correction', () => {
           [20, 50],
         ])
       ).toEqual([0, 0]);
+    });
+
+    it('counts touching endpoints and zero-width ranges as overlapping', () => {
+      expect(
+        getClockDriftShifts([
+          [10, 20],
+          [20, 20],
+          [20, 30],
+        ])
+      ).toEqual([20, 20, 20]);
+    });
+
+    it('keeps the first equally close majority when consensus is tied', () => {
+      expect(
+        getClockDriftShifts([
+          [-20, -10],
+          [10, 20],
+          [-20, 20],
+        ])
+      ).toEqual([-10, null, -10]);
+      expect(
+        getClockDriftShifts([
+          [10, 20],
+          [-20, -10],
+          [-20, 20],
+        ])
+      ).toEqual([10, null, 10]);
     });
 
     it('skips requests that cannot be aligned', () => {
