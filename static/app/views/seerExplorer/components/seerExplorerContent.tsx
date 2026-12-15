@@ -138,6 +138,7 @@ export function SeerExplorerContent({
   appendInitialQuery,
   autoFocusComposer = true,
   onClose,
+  onDraftChange,
   onPopOut,
   renderHeader,
   sidebarPosition,
@@ -151,6 +152,8 @@ export function SeerExplorerContent({
   /** Focus the composer on mount. Off when Seer opened without a user action. */
   autoFocusComposer?: boolean;
   initialQuery?: string;
+  /** Called with whether the composer holds unsent text. */
+  onDraftChange?: (hasDraft: boolean) => void;
   /**
    * Hides the current surface once its content moves to the popped-out window.
    * Defaults to `onClose`.
@@ -275,6 +278,12 @@ export function SeerExplorerContent({
     }),
     [storedInputValue]
   );
+
+  const hasDraft = inputValue.text.trim().length > 0;
+  useEffect(() => {
+    onDraftChange?.(hasDraft);
+    return () => onDraftChange?.(false);
+  }, [hasDraft, onDraftChange]);
 
   // Put a message that failed to send back in the composer, unless the user has
   // already started typing something else.

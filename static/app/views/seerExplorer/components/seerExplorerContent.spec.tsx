@@ -704,6 +704,30 @@ describe('SeerExplorerContent', () => {
       expect(textarea).toHaveTextContent('Test message');
     });
 
+    it('reports whether the composer holds a draft', async () => {
+      const onDraftChange = jest.fn();
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onDraftChange={onDraftChange}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+      expect(onDraftChange).toHaveBeenLastCalledWith(false);
+
+      const textarea = await getSeerExplorerInput();
+      await userEvent.type(textarea, 'Test message');
+      expect(onDraftChange).toHaveBeenLastCalledWith(true);
+
+      await userEvent.clear(textarea);
+      expect(onDraftChange).toHaveBeenLastCalledWith(false);
+    });
+
     it('calls sendMessage and clears input when send button is clicked', async () => {
       const sendMessage = jest.fn();
       jest

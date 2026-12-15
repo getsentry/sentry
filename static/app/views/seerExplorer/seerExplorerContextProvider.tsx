@@ -250,9 +250,19 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     ]
   );
 
-  const markSidebarInteracted = useCallback(() => {
-    setUntouchedAutoOpen(false);
+  // Read when leaving an auto-open route, so it doesn't need to re-render.
+  const sidebarHasDraftRef = useRef(false);
+  const setSidebarHasDraft = useCallback((hasDraft: boolean) => {
+    sidebarHasDraftRef.current = hasDraft;
   }, []);
+
+  // A session the user started, by sending a message or picking a suggested
+  // prompt, keeps the panel, even if they later clear it with a new chat.
+  useEffect(() => {
+    if (runId !== null) {
+      setUntouchedAutoOpen(false);
+    }
+  }, [runId]);
 
   const openChatPrompt = useCallback(
     ({prompt, context}: {prompt: string; context?: unknown}) => {
@@ -286,7 +296,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   }, [setIsSidebarOpen]);
 
   // Opens the sidebar on routes marked with `SEER_AUTO_OPEN_HANDLE`, and closes
-  // an untouched auto-opened one on other routes. Decided once per route, from
+  // an auto-opened one on other routes unless it shows a session or a draft. Decided once per route, from
   // the route match rather than the page, so a page still loading its code
   // doesn't count as a page that doesn't auto-open. Re-deciding when the open
   // state changes would reopen the panel right after the user closes it.
@@ -303,9 +313,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     decidedRouteStringRef.current = routeString;
 
     if (!routeAutoOpens) {
-      if (isUntouchedAutoOpen()) {
-        // Closing reacts to a navigation, an external event.
-        // oxlint-disable-next-line react/set-state-in-effect
+      if (isUntouchedAutoOpen() && runId === null && !sidebarHasDraftRef.current) {
         hideSidebar();
       }
       return;
@@ -323,6 +331,8 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     if (!window.matchMedia?.(`(min-width: ${theme.breakpoints.lg})`).matches) {
       return;
     }
+    // Opening reacts to a navigation, an external event.
+    // oxlint-disable-next-line react/set-state-in-effect
     openSidebar({autoFocus: false, referrer: routeString});
     setUntouchedAutoOpen(true);
     trackAnalytics('seer.explorer.global_panel.auto_opened', {organization});
@@ -330,6 +340,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     organization,
     routeString,
     routeAutoOpens,
+    runId,
     isSidebarMode,
     isSidebarOpen,
     pipWindow,
@@ -476,7 +487,6 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const contextValue = useMemo<SeerExplorerContextValue>(
     () => ({
       isOpen,
-      markSidebarInteracted,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,
@@ -489,12 +499,12 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       sidebarInitialQuery,
       sidebarKey,
       sidebarPosition,
+      setSidebarHasDraft,
       setSidebarPosition,
       unreadCount,
     }),
     [
       isOpen,
-      markSidebarInteracted,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,
@@ -506,6 +516,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       sidebarInitialQuery,
       sidebarKey,
       sidebarPosition,
+      setSidebarHasDraft,
       setSidebarPosition,
       unreadCount,
     ]

@@ -7,7 +7,10 @@ import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 import {PictureInPictureProvider} from '@sentry/scraps/pictureInPicture';
 
 import {SEER_AUTO_OPEN_HANDLE} from './autoOpen';
-import {SeerExplorerChatStateProvider} from './seerExplorerChatStateContext';
+import {
+  SeerExplorerChatStateProvider,
+  useSeerExplorerChatDispatch,
+} from './seerExplorerChatStateContext';
 import {SeerExplorerContextProvider} from './seerExplorerContextProvider';
 import {SeerExplorerSessionsProvider} from './seerExplorerSessionContext';
 import {useSeerExplorerContext} from './useSeerExplorerContext';
@@ -41,8 +44,9 @@ function SeerProviders({children}: {children?: React.ReactNode}) {
 }
 
 function SeerState() {
-  const {isOpen, hideSidebar, markSidebarInteracted, toggleSeerExplorer} =
+  const {isOpen, hideSidebar, setSidebarHasDraft, toggleSeerExplorer} =
     useSeerExplorerContext();
+  const dispatch = useSeerExplorerChatDispatch();
   return (
     <Fragment>
       <button type="button" onClick={toggleSeerExplorer}>
@@ -51,8 +55,14 @@ function SeerState() {
       <button type="button" onClick={hideSidebar}>
         pop out
       </button>
-      <button type="button" onClick={markSidebarInteracted}>
-        use seer
+      <button type="button" onClick={() => dispatch({type: 'set run id', payload: 1})}>
+        send message
+      </button>
+      <button type="button" onClick={() => dispatch({type: 'set run id', payload: null})}>
+        new chat
+      </button>
+      <button type="button" onClick={() => setSidebarHasDraft(true)}>
+        type draft
       </button>
     </Fragment>
   );
@@ -114,6 +124,10 @@ describe('Seer Explorer auto-open', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/runs/`,
       body: [],
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/explorer-chat/1/`,
+      body: {session: null},
     });
   });
 
@@ -201,11 +215,32 @@ describe('Seer Explorer auto-open', () => {
     expect(await screen.findByRole('button', {name: 'seer closed'})).toBeInTheDocument();
   });
 
-  it('keeps the panel open once the user has used it', async () => {
+  it('keeps the panel open once the user has started a session', async () => {
     const {router} = renderRoutes();
     expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', {name: 'use seer'}));
+    await userEvent.click(screen.getByRole('button', {name: 'send message'}));
+    navigate(router, 'issues');
+
+    expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+  });
+
+  it('keeps the panel open after the user clears their session', async () => {
+    const {router} = renderRoutes();
+    expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'send message'}));
+    await userEvent.click(screen.getByRole('button', {name: 'new chat'}));
+    navigate(router, 'issues');
+
+    expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+  });
+
+  it('keeps the panel open while the composer holds a draft', async () => {
+    const {router} = renderRoutes();
+    expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'type draft'}));
     navigate(router, 'issues');
 
     expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();

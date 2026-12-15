@@ -132,7 +132,6 @@ describe('SeerDrawerNextStep', () => {
         closeSeerExplorer: jest.fn(),
         hideSidebar: jest.fn(),
         isOpen: false,
-        markSidebarInteracted: jest.fn(),
         openChatPrompt,
         openSeerExplorer: jest.fn(),
         sessionState: 'inactive',
@@ -143,6 +142,7 @@ describe('SeerDrawerNextStep', () => {
         sidebarInitialQuery: undefined,
         sidebarKey: 0,
         sidebarPosition: 'auto',
+        setSidebarHasDraft: jest.fn(),
         toggleSeerExplorer: jest.fn(),
         unreadCount: 0,
       });

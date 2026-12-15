@@ -14,17 +14,17 @@ export type SeerExplorerContextValue = {
   hideSidebar: () => void;
   isOpen: boolean;
   /**
-   * Records that the user used the sidebar, so an auto-opened panel stays open
-   * when they leave the route that opened it.
-   */
-  markSidebarInteracted: () => void;
-  /**
    * Opens Explorer on an "Ask Seer" question from Seer and sends nothing until the user
    * replies. `context` is any JSON-serializable value describing what the question is about.
    */
   openChatPrompt: (options: {prompt: string; context?: unknown}) => void;
   openSeerExplorer: (options?: OpenSeerExplorerDrawerOptions) => void;
   sessionState: SeerExplorerSessionState;
+  /**
+   * Reports whether the sidebar's composer holds unsent text. An auto-opened
+   * panel with a draft stays open when the user leaves the route that opened it.
+   */
+  setSidebarHasDraft: (hasDraft: boolean) => void;
   /**
    * Persisted sidebar dock preference. Only meaningful in sidebar mode.
    */
@@ -58,7 +58,6 @@ export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
   closeSeerExplorer: () => {},
   hideSidebar: () => {},
   isOpen: false,
-  markSidebarInteracted: () => {},
   openChatPrompt: () => {},
   openSeerExplorer: () => {},
   sessionState: 'inactive',
@@ -69,6 +68,7 @@ export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
   sidebarInitialQuery: undefined,
   sidebarKey: 0,
   sidebarPosition: 'auto',
+  setSidebarHasDraft: () => {},
   toggleSeerExplorer: () => {},
   unreadCount: 0,
 });
