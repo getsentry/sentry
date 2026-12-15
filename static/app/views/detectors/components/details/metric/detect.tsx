@@ -1,14 +1,12 @@
 import {Fragment} from 'react';
 
+import {Chip} from '@sentry/scraps/chip';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {
-  FilterWrapper,
-  ProvidedFormattedQuery,
-} from 'sentry/components/searchQueryBuilder/formattedQuery';
+import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import {Container} from 'sentry/components/workflowEngine/ui/container';
 import {t} from 'sentry/locale';
 import {
@@ -200,10 +198,10 @@ export function MetricDetectorDetailsDetect({detector}: {detector: MetricDetecto
                   title={<AggregateSummaryTable summary={aggregateSummary} />}
                   maxWidth={400}
                 >
-                  <FilterWrapper>{aggregateSummary.expression}</FilterWrapper>
+                  <Chip size="sm" value={aggregateSummary.expression} />
                 </Tooltip>
               ) : (
-                <FilterWrapper>{aggregateText}</FilterWrapper>
+                <Chip size="sm" value={aggregateText} />
               )}
             </Flex>
           </DescriptionList.Details>
