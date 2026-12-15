@@ -41,11 +41,11 @@ class ConsecutiveHTTPSpanDetector(PerformanceDetector):
 
         self.consecutive_http_spans: list[Span] = []
         self.lcp = None
-        self.gen_ai_spans: list[str] = [
-            span.get("span_id")
+        self.gen_ai_spans: set[str] = {
+            span_id
             for span in event.get("spans", [])
-            if (span.get("op") or "").startswith("gen_ai.")
-        ]
+            if (span_id := span.get("span_id")) and (span.get("op") or "").startswith("gen_ai.")
+        }
 
         lcp_value = get_path(self.event(), "measurements", "lcp", "value")
         lcp_unit = get_path(self.event(), "measurements", "lcp", "unit")
