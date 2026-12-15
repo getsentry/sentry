@@ -55,6 +55,13 @@ function currentStep(title: string) {
   return screen.getByRole('region', {name: title});
 }
 
+// The state icon of each task in a stage, in order.
+function taskStates(stage: HTMLElement | undefined) {
+  return within(stage!)
+    .getAllByRole('img')
+    .map(icon => icon.getAttribute('aria-label'));
+}
+
 function currentStage() {
   const setup = screen.getByRole('complementary', {name: 'Your setup'});
   return within(setup)
@@ -214,6 +221,7 @@ describe('OnboardingChecklistWorkflow', () => {
     );
     // The picked framework shows under the set up stage.
     expect(currentStage()).toHaveTextContent('Set up SentryReactChoose features');
+    expect(taskStates(currentStage())).toEqual(['Done', 'In progress', 'To do']);
 
     // Products the framework supports. Error monitoring cannot be unticked.
     const productsStep = currentStep('Choose features');
@@ -226,6 +234,7 @@ describe('OnboardingChecklistWorkflow', () => {
       within(productsStep).getByRole('checkbox', {name: 'session-replay'})
     );
     await userEvent.click(within(productsStep).getByRole('button', {name: 'Submit'}));
+    expect(taskStates(currentStage())).toEqual(['Done', 'Done', 'In progress']);
 
     // Install, for the project and products picked along the way.
     const installStep = currentStep('Set up Sentry');
@@ -261,7 +270,7 @@ describe('OnboardingChecklistWorkflow', () => {
     render(<OnboardingChecklistWorkflow />);
 
     expect(await screen.findByText('Connect a provider')).toBeInTheDocument();
-    expect(currentStage()).toHaveTextContent('Connect codeNo providers');
+    expect(currentStage()).toHaveTextContent('Connect codeAdd a provider');
     expect(screen.getByRole('button', {name: 'GitHub'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Azure DevOps'})).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'More providers'}));

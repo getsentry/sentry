@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import {IconCircle} from '@sentry/icons/circle';
 import {IconCircleCheckmark} from '@sentry/icons/circleCheckmark';
 import {IconCircleFill} from '@sentry/icons/circleFill';
@@ -16,9 +17,11 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {
   CHECKLIST_STAGES,
+  CHECKLIST_STEPS,
   useChecklistSelections,
   useChecklistStep,
   type ChecklistStageId,
+  type ChecklistStepId,
 } from './checklistContext';
 import {useChecklistData} from './checklistDataContext';
 import {openOrganizationAvatarModal} from './organizationAvatarModal';
@@ -123,26 +126,11 @@ function SetupStages() {
             <Text bold={isCurrent} size="lg" variant={isCurrent ? undefined : 'muted'}>
               {getStageTitle(stage)}
             </Text>
-            {/* Under the title, not the number, so the state icon lines up with
+            {/* Under the title, not the number, so the state icons line up with
                 the title. */}
-            <Flex column="2" align="center" gap="sm">
-              {index < currentIndex ? (
-                <IconCircleCheckmark
-                  role="img"
-                  aria-label={t('Done')}
-                  variant="success"
-                />
-              ) : isCurrent ? (
-                <IconCircleFill
-                  role="img"
-                  aria-label={t('In progress')}
-                  variant="accent"
-                />
-              ) : (
-                <IconCircle role="img" aria-label={t('To do')} variant="muted" />
-              )}
-              <StageSummary stage={stage} />
-            </Flex>
+            <Stack column="2" gap="xs">
+              <StageTasks stage={stage} />
+            </Stack>
           </Grid>
         );
       })}
@@ -163,57 +151,90 @@ function getStageTitle(stage: ChecklistStageId): string {
   }
 }
 
-function StageSummary({stage}: {stage: ChecklistStageId}) {
+interface StageTask {
+  content: ReactNode;
+  key: string;
+  /**
+   * The step where the user does the task. Null for a task that no step covers
+   * yet, which stays to do.
+   */
+  step: ChecklistStepId | null;
+}
+
+// One state icon for each task, so every pick gets its own checkmark.
+function StageTasks({stage}: {stage: ChecklistStageId}) {
+  const {step} = useChecklistStep();
+  const tasks = useStageTasks(stage);
+  const currentStepIndex = CHECKLIST_STEPS.indexOf(step);
+
+  return tasks.map(task => {
+    const taskStepIndex = task.step === null ? -1 : CHECKLIST_STEPS.indexOf(task.step);
+    return (
+      <Flex key={task.key} align="center" gap="sm">
+        {taskStepIndex === -1 || taskStepIndex > currentStepIndex ? (
+          <IconCircle role="img" aria-label={t('To do')} variant="muted" />
+        ) : taskStepIndex === currentStepIndex ? (
+          <IconCircleFill role="img" aria-label={t('In progress')} variant="accent" />
+        ) : (
+          <IconCircleCheckmark role="img" aria-label={t('Done')} variant="success" />
+        )}
+        {typeof task.content === 'string' ? (
+          <Text size="md" variant="muted">
+            {task.content}
+          </Text>
+        ) : (
+          task.content
+        )}
+      </Flex>
+    );
+  });
+}
+
+function useStageTasks(stage: ChecklistStageId): StageTask[] {
   const {selections} = useChecklistSelections();
   const {step} = useChecklistStep();
   const {scm} = useChecklistData();
 
-  let summary: string;
   switch (stage) {
     case 'connect-code': {
       // Says what the user does next until there is a repo to show.
       const integration = scm.selectedIntegration;
+      let content: string;
       if (integration && selections.repo) {
-        summary = [integration.provider.name, selections.repo.identifier].join(' • ');
+        content = [integration.provider.name, selections.repo.identifier].join(' • ');
       } else if (step !== 'connect-code') {
-        summary = t('Skipped');
+        content = t('Skipped');
       } else if (scm.providers.activeIntegrations.length > 0) {
-        summary = t('Pick a provider');
+        content = t('Pick a provider');
       } else {
-        summary = t('No providers');
+        content = t('Add a provider');
       }
-      break;
+      return [{key: 'code', step: 'connect-code', content}];
     }
     case 'set-up': {
       const framework = platforms.find(p => p.id === selections.platform);
-      if (framework) {
-        return (
-          <Stack gap="xs">
+      return [
+        {
+          key: 'framework',
+          step: 'framework',
+          content: framework ? (
             <Flex align="center" gap="xs">
               <PlatformIcon platform={framework.id} size={16} alt="" />
               <Text size="md" variant="muted">
                 {framework.name}
               </Text>
             </Flex>
-            <Text size="md" variant="muted">
-              {t('Choose features')}
-            </Text>
-          </Stack>
-        );
-      }
-      summary = t('Pick a framework');
-      break;
+          ) : (
+            t('Pick a framework')
+          ),
+        },
+        {key: 'features', step: 'products', content: t('Choose features')},
+        {key: 'install', step: 'install', content: t('Install the SDK')},
+      ];
     }
     case 'verify':
-      summary = t('Send your first event');
-      break;
+      return [{key: 'event', step: null, content: t('Send your first event')}];
     default:
-      summary = '';
+      return [];
   }
-
-  return (
-    <Text size="md" variant="muted">
-      {summary}
-    </Text>
-  );
 }

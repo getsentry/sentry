@@ -5,9 +5,14 @@ import type {PlatformKey} from 'sentry/types/platform';
 import type {ChecklistProduct} from './getPlatformProducts';
 import type {RepoSelection} from './useChecklistScmData';
 
-const CHECKLIST_STEPS = ['connect-code', 'framework', 'products', 'install'] as const;
+export const CHECKLIST_STEPS = [
+  'connect-code',
+  'framework',
+  'products',
+  'install',
+] as const;
 
-type ChecklistStepId = (typeof CHECKLIST_STEPS)[number];
+export type ChecklistStepId = (typeof CHECKLIST_STEPS)[number];
 
 /**
  * The stages the user sees. Steps are the finer screens inside them. Verify has
