@@ -56,7 +56,7 @@ class SecretScanningPartnerEndpoint(View):
         metrics.incr(
             "secret_scanning.partner.requests",
             tags={"partner": config.slug if config else "unknown", "status": response.status_code},
-            skip_internal=False,
+            sample_rate=1.0,
         )
         return response
 

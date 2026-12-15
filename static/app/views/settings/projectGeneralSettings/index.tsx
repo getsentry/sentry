@@ -614,10 +614,8 @@ function TransferProjectModal({
         </form.AppField>
       </Body>
       <Footer>
-        <Flex gap="sm" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton variant="danger">{t('Transfer project')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton variant="danger">{t('Transfer project')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

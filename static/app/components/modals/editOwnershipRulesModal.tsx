@@ -20,9 +20,7 @@ export function EditOwnershipRulesModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4" size="xl">
-          {t('Edit Ownership Rules')}
-        </Heading>
+        <Heading as="h4">{t('Edit Ownership Rules')}</Heading>
       </Header>
       <Body>
         <EditOwnershipRules {...props} onSave={onSave} onCancel={closeModal} />

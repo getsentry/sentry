@@ -1,11 +1,14 @@
 import re
 from collections.abc import Iterator
+from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
+import meteorjson as orjson
 import pytest
 import responses
 from slack_sdk.web import SlackResponse
 
+from sentry.integrations.slack.message_builder.prompt import LINK_IDENTITY_MESSAGE
 from sentry.integrations.slack.unfurl.types import Handler, make_type_coercer
 from sentry.integrations.slack.utils.errors import TypedSlackApiError
 from sentry.integrations.types import EventLifecycleOutcome
@@ -32,6 +35,43 @@ class LinkSharedEventTest(BaseEventTest):
             ),
         ) as self.mock_unfurl:
             yield
+
+    def issue_link_event(self) -> dict[str, Any]:
+        group = self.create_group(project=self.project)
+        url = f"http://testserver/organizations/{self.organization.slug}/issues/{group.id}/"
+        return {**LINK_SHARED_EVENT, "links": [{"domain": "testserver", "url": url}]}
+
+    def test_share_issue_link_unlinked_user(self, mock_record: MagicMock) -> None:
+        with patch("slack_sdk.web.client.WebClient.chat_postEphemeral") as mock_post:
+            resp = self.post_webhook(event_data=self.issue_link_event())
+
+        assert resp.status_code == 200, resp.content
+        assert not self.mock_unfurl.called
+        assert mock_post.call_count == 1
+        kwargs = mock_post.call_args[1]
+        assert kwargs["channel"] == LINK_SHARED_EVENT["channel"]
+        assert kwargs["user"] == LINK_SHARED_EVENT["user"]
+        assert kwargs["text"] == LINK_IDENTITY_MESSAGE
+        blocks = orjson.loads(kwargs["blocks"])
+        assert blocks[0]["text"]["text"] == LINK_IDENTITY_MESSAGE
+        assert [button["text"]["text"] for button in blocks[1]["elements"]] == ["Link", "Cancel"]
+
+    @patch(
+        "sentry.integrations.slack.unfurl.issues.SlackIssuesMessageBuilder.build",
+        return_value={"blocks": []},
+    )
+    def test_share_issue_link_linked_user(
+        self, mock_build: MagicMock, mock_record: MagicMock
+    ) -> None:
+        self.link_identity(slack_user_id=LINK_SHARED_EVENT["user"])
+        event = self.issue_link_event()
+
+        resp = self.post_webhook(event_data=event)
+
+        assert resp.status_code == 200, resp.content
+        assert self.mock_unfurl.call_args[1]["unfurls"] == {
+            event["links"][0]["url"]: {"blocks": []}
+        }
 
     @responses.activate
     @patch(
@@ -217,6 +257,8 @@ class WorkObjectLinkSharedEventTest(BaseEventTest):
         ["organizations:investigations-first-class-slack", "organizations:investigations"]
     )
     def test_investigation_and_issue_links(self, mock_unfurl: MagicMock) -> None:
+        # Issue links only unfurl for users who've linked their Slack identity.
+        self.link_identity(slack_user_id=LINK_SHARED_EVENT["user"])
         group = self.create_group(project=self.project)
         issue_url = f"http://testserver/organizations/{self.organization.slug}/issues/{group.id}/"
 
@@ -248,6 +290,8 @@ class WorkObjectLinkSharedEventTest(BaseEventTest):
         ["organizations:investigations-first-class-slack", "organizations:investigations"]
     )
     def test_rejected_work_object_keeps_issue_unfurls(self, mock_unfurl: MagicMock) -> None:
+        # Issue links only unfurl for users who've linked their Slack identity.
+        self.link_identity(slack_user_id=LINK_SHARED_EVENT["user"])
         group = self.create_group(project=self.project)
         issue_url = f"http://testserver/organizations/{self.organization.slug}/issues/{group.id}/"
         ok = mock_unfurl.return_value

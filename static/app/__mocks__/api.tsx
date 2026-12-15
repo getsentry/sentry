@@ -87,7 +87,7 @@ afterEach(() => {
   Client.clearMockResponses();
 });
 
-class Client implements ApiNamespace.Client {
+export class Client implements ApiNamespace.Client {
   activeRequests: Record<string, ApiNamespace.Request> = {};
   baseUrl = '';
   // uses the default client json headers. Sadly, we cannot refernce the real client
@@ -307,5 +307,3 @@ class Client implements ApiNamespace.Client {
 
   handleRequestError = RealApi.Client.prototype.handleRequestError;
 }
-
-export {Client};

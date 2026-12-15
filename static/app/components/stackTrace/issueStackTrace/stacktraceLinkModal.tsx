@@ -296,10 +296,8 @@ export function StacktraceLinkModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Save mapping')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Save mapping')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

@@ -575,10 +575,12 @@ type SpanResponseRaw = {
     // which produced a 56×56 = 3,136 key cartesian product. In practice only
     // mobile frame rate fields are divided, so we restrict the domain here.
     // If you need to divide a new field, add it to DivisibleSpanFields below.
-  } & Record<`division(${DivisibleSpanFields},${DivisibleSpanFields})`, number> & {
+  } & Record<`division(${DivisibleSpanFields},${DivisibleSpanFields})`, number> &
+  Record<`equation|${string}`, number> & {
     // TODO: This should include all valid HTTP codes or just all integers
     [Property in HttpResponseFunctions as `${Property}(${number})`]: number;
   } & {
+    'min(timestamp)': number;
     'ttfd_contribution_rate()': number;
     'ttid_contribution_rate()': number;
   } & CustomResponseFields & {

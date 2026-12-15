@@ -7,6 +7,7 @@ from sentry.telemetry_classifiers.definitions import (
     resolve_classifier_definition,
 )
 from sentry.telemetry_classifiers.models import TelemetryClassifier
+from sentry.telemetry_classifiers.processors import user_and_assistant_messages
 from sentry.telemetry_classifiers.types import (
     Dataset,
     ResolvedDefinition,
@@ -34,6 +35,7 @@ class ResolveClassifierDefinitionTest(TestCase):
             dataset=Dataset.CONVERSATION,
             output_type=TelemetryClassifierOutputType.BINARY,
             binary_threshold=0.8,
+            processor=user_and_assistant_messages,
         )
 
     def test_rejects_custom_classifier(self) -> None:

@@ -72,7 +72,7 @@ def _should_be_blocked(deprecation_date: datetime, now: datetime, key: str) -> b
 
     The `-duration` option defines how long brownouts will last in seconds.
     """
-    if now < deprecation_date:
+    if not settings.SENTRY_API_DEPRECATION_BROWNOUTS or now < deprecation_date:
         return False
 
     # Will need to check redis if the hour fits into the brownout period
