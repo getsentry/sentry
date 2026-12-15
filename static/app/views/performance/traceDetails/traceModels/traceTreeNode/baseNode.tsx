@@ -306,7 +306,7 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
   /**
    * Called repeatedly in hot loops for tree traversal and row depth/connector lookups.
    * Overrides should keep reads cheap: cache expensive computations and clear those
-   * caches in invalidate().
+   * caches in invalidateVisibleState().
    */
   get directVisibleChildren(): BaseNode[] {
     if (!this.expanded) {
@@ -422,10 +422,25 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
     return this.id === id || hasMatchingErrors || hasMatchingOccurrences;
   }
 
-  invalidate() {
+  /**
+   * Discards visible-tree caches stored on this node only. Does not update tree.list
+   * or invalidate other nodes whose visible state depends on this node.
+   */
+  invalidateVisibleState() {
     this.connectors = undefined;
     this.depth = undefined;
     this.visibleParent = undefined;
+  }
+
+  /**
+   * Discards visible-tree caches on this node and all descendants, including nodes
+   * hidden by collapsed transactions or autogroups. Does not update tree.list.
+   * Choose a subtree that contains all affected parent and sibling relationships;
+   * ancestors and siblings outside it are not invalidated.
+   */
+  invalidateSubtreeVisibleState() {
+    this.invalidateVisibleState();
+    this.forEachChild(child => child.invalidateVisibleState());
   }
 
   getNextTraversalNodes(): BaseNode[] {
@@ -568,8 +583,7 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
       this.expanded = expanding;
     }
 
-    this.invalidate();
-    this.forEachChild(child => child.invalidate());
+    this.invalidateSubtreeVisibleState();
     return true;
   }
 
