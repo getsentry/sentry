@@ -1,5 +1,5 @@
 import {Fragment, useEffect, useState} from 'react';
-import {ThemeProvider, useTheme} from '@emotion/react';
+import {ThemeProvider} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import Cookies from 'js-cookie';
 import snakeCase from 'lodash/snakeCase';
@@ -144,7 +144,6 @@ function NoticeModal({
   whichModal,
   billingPermissions,
 }: NoticeModalProps) {
-  const theme = useTheme();
   const navigate = useNavigate();
   const closeModalAndContinue = (link: string) => {
     closeModal();
@@ -221,7 +220,6 @@ function NoticeModal({
         <Button
           variant="primary"
           onClick={() => closeModalAndContinue(link)}
-          style={{marginLeft: theme.space.xl}}
           data-test-id="modal-continue-button"
         >
           {primaryButtonMessage}
