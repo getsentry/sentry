@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from sentry.telemetry_classifiers.models import TelemetryClassifier
 from sentry.telemetry_classifiers.prebuilt import PREBUILT_CLASSIFIERS
+from sentry.telemetry_classifiers.processors import messages
 from sentry.telemetry_classifiers.types import (
     Dataset,
     PrebuiltClassifier,
@@ -192,6 +193,7 @@ class OrganizationTelemetryClassifiersTest(APITestCase):
             name="Spans",
             description="Classifies spans.",
             result_attribute="spans",
+            processor=messages,
             binary_threshold=0.8,
         )
         conversation = self.create_telemetry_classifier(result_attribute="conversation")
