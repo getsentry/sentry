@@ -99,7 +99,7 @@ def parse_findings(payload: bytes) -> list[ParsedFinding]:
         try:
             findings.append(_parse_finding(item))
         except InvalidPayload:
-            metrics.incr("secret_scanning.partner.invalid_findings")
+            metrics.incr("secret_scanning.partner.invalid_findings", sample_rate=1.0)
     return findings
 
 
@@ -198,7 +198,7 @@ def process_findings(finding_ids: Sequence[int]) -> None:
         if finding is None or not _claim(finding):
             continue
         try:
-            outcome = _process(finding, dry_run=dry_run)
+            result = _process(finding, dry_run=dry_run)
         except Exception:
             logger.exception(
                 "secret_scanning.partner.finding-failure", extra={"finding": finding.id}
@@ -211,15 +211,30 @@ def process_findings(finding_ids: Sequence[int]) -> None:
             continue
         if dry_run:
             _release(finding)
-            logger.info(
-                "secret_scanning.partner.dry-run",
-                extra={"finding": finding.id, "partner": finding.partner, "outcome": outcome},
-            )
         else:
-            _finish(finding, outcome)
+            _finish(finding, result.outcome)
+        # The organization stays out of the metric tags to keep them low cardinality.
+        logger.info(
+            "secret_scanning.partner.finding-processed",
+            extra={
+                "finding": finding.id,
+                "partner": finding.partner,
+                "outcome": result.outcome,
+                "token_type": result.token_type,
+                "organization_id": result.organization_id,
+                "dry_run": dry_run,
+                "source": finding.source,
+            },
+        )
         metrics.incr(
             "secret_scanning.partner.findings",
-            tags={"partner": finding.partner, "outcome": outcome, "dry_run": dry_run},
+            tags={
+                "partner": finding.partner,
+                "outcome": result.outcome,
+                "token_type": result.token_type,
+                "dry_run": dry_run,
+            },
+            sample_rate=1.0,
         )
 
 
@@ -233,9 +248,16 @@ def _claim(finding: ExposedTokenPartnerFinding) -> bool:
     )
 
 
-def _process(finding: ExposedTokenPartnerFinding, *, dry_run: bool) -> PartnerFindingOutcome:
+@dataclass(frozen=True)
+class _ProcessedFinding:
+    outcome: PartnerFindingOutcome
+    token_type: str
+    organization_id: int | None = None
+
+
+def _process(finding: ExposedTokenPartnerFinding, *, dry_run: bool) -> _ProcessedFinding:
     if finding.token_type == UNRECOGNIZED_TOKEN_TYPE:
-        return PartnerFindingOutcome.UNRECOGNIZED
+        return _ProcessedFinding(PartnerFindingOutcome.UNRECOGNIZED, finding.token_type)
 
     reference = f"{PARTNER_REFERENCE_PREFIX}{finding.partner}:{timezone.now().date().isoformat()}"
     (result,) = revoke_exposed_tokens(
@@ -252,7 +274,7 @@ def _process(finding: ExposedTokenPartnerFinding, *, dry_run: bool) -> PartnerFi
         # Revoking a personal token deletes it, so a later report of the same
         # token finds nothing.
         outcome = PartnerFindingOutcome.ALREADY_INACTIVE
-    return outcome
+    return _ProcessedFinding(outcome, result.token_type, result.organization_id)
 
 
 def _finish(finding: ExposedTokenPartnerFinding, outcome: PartnerFindingOutcome) -> None:
@@ -376,7 +398,12 @@ def report_overdue_findings(now: datetime) -> dict[str, Counter[str]]:
         )
         report[slug] = counts
         total = sum(counts.values())
-        metrics.gauge("secret_scanning.partner.overdue_findings", total, tags={"partner": slug})
+        metrics.gauge(
+            "secret_scanning.partner.overdue_findings",
+            total,
+            tags={"partner": slug},
+            sample_rate=1.0,
+        )
         if total:
             logger.warning(
                 "secret_scanning.partner.overdue-findings",

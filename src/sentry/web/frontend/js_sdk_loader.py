@@ -239,7 +239,11 @@ class JavaScriptSdkLoader(View):
                 "userEnabledFeedback": False,
             }
 
-        has_debug = get_dynamic_sdk_loader_option(key, DynamicSdkLoaderOption.HAS_DEBUG)
+        # v4 and v5 never published debug bundles, so leave debug off rather than set
+        # `debug: true` on a bundle that has no debug logging.
+        has_debug = sdk_version >= Version("6.0.0") and get_dynamic_sdk_loader_option(
+            key, DynamicSdkLoaderOption.HAS_DEBUG
+        )
         requested = frozenset(
             feature
             for feature, (option, min_version) in _BUNDLE_FEATURE_OPTIONS.items()

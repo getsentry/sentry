@@ -1701,7 +1701,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
     def test_slack_create_pr_turns_on_pull_requests(self, mock_client_cls: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", True)
 
-        with self.feature("organizations:ask-seer-create-pr"):
+        with self.feature("organizations:scm-git-endpoint"):
             self._trigger_slack(mock_client_cls)
 
         kwargs = mock_client_cls.call_args.kwargs
@@ -1712,7 +1712,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
     def test_slack_create_pr_defaults_coding_on_when_option_unset(
         self, mock_client_cls: MagicMock
     ) -> None:
-        with self.feature("organizations:ask-seer-create-pr"):
+        with self.feature("organizations:scm-git-endpoint"):
             self._trigger_slack(mock_client_cls)
 
         kwargs = mock_client_cls.call_args.kwargs
@@ -1723,7 +1723,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
     def test_slack_create_pr_needs_the_coding_option(self, mock_client_cls: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", False)
 
-        with self.feature("organizations:ask-seer-create-pr"):
+        with self.feature("organizations:scm-git-endpoint"):
             self._trigger_slack(mock_client_cls)
 
         kwargs = mock_client_cls.call_args.kwargs
