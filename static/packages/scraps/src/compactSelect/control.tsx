@@ -416,11 +416,14 @@ export function Control<Value extends SelectKey>({
    */
   const [menuFullWidth, setMenuFullWidth] = useState<number>();
   const menuRef = useRef<HTMLDivElement>(null);
+  // Search may already be focused when options load. Measure the longest
+  // label without the previous width or the current search filter.
+  const measuring = !!onMeasureMenuWidth;
   useLayoutEffect(() => {
     if (overlayIsOpen && onMeasureMenuWidth && menuRef.current) {
-      onMeasureMenuWidth(menuFullWidth ?? menuRef.current.offsetWidth + 1);
+      onMeasureMenuWidth(menuRef.current.offsetWidth + 1);
     }
-  }, [overlayIsOpen, onMeasureMenuWidth, menuFullWidth]);
+  }, [overlayIsOpen, onMeasureMenuWidth]);
 
   const [tooltipContainer, setTooltipContainer] = useState<HTMLDivElement | null>(null);
   // When search box is focused, read the menu's width and lock it at that value to
@@ -484,7 +487,7 @@ export function Control<Value extends SelectKey>({
     return {
       overlayState: {isOpen: overlayIsOpen, open, close, setOpen, toggle},
       overlayIsOpen,
-      search,
+      search: measuring ? '' : search,
       searchable: searchEnabled,
       size,
       disabled,
@@ -497,6 +500,7 @@ export function Control<Value extends SelectKey>({
     setOpen,
     toggle,
     overlayIsOpen,
+    measuring,
     search,
     searchEnabled,
     size,
@@ -532,7 +536,7 @@ export function Control<Value extends SelectKey>({
           <TooltipContext value={{container: tooltipContainer}}>
             <StyledOverlay
               ref={menuRef}
-              width={menuWidth ?? menuFullWidth}
+              width={measuring ? undefined : (menuWidth ?? menuFullWidth)}
               height={menuHeight}
               minWidth={menuMinWidth ?? overlayProps.style?.minWidth}
               maxWidth={

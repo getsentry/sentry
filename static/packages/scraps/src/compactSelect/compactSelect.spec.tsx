@@ -778,7 +778,7 @@ describe('CompactSelect', () => {
         }
       });
 
-      it('keeps search focused and shows the full list when options load after opening', async () => {
+      it('preserves the active search when late options trigger virtualization', async () => {
         const options = [
           {value: 'a', label: 'Apple'},
           {value: 'b', label: 'Banana'},
@@ -797,11 +797,16 @@ describe('CompactSelect', () => {
         await userEvent.click(screen.getByRole('button'));
         const search = screen.getByRole('searchbox');
         await waitFor(() => expect(search).toHaveFocus());
+        await userEvent.keyboard('app');
 
         rerender(<CompactSelect {...props} options={options} />);
 
         expect(search).toHaveFocus();
+        expect(search).toHaveValue('app');
         expect(screen.getByRole('option', {name: 'Apple'})).toBeInTheDocument();
+        expect(screen.queryByRole('option', {name: 'Banana'})).not.toBeInTheDocument();
+
+        await userEvent.clear(search);
         expect(screen.getByRole('option', {name: 'Banana'})).toBeInTheDocument();
       });
 
