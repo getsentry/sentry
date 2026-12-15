@@ -549,14 +549,9 @@ export function useHoverOverlay({
    */
   const wrapTrigger = useCallback(
     (triggerChildren: React.ReactNode) => {
-      const shouldInteract =
-        !showOnlyOnOverflow ||
-        isOverflowing ||
-        forceVisible === true ||
-        forceVisible === 'delayed';
       const providedProps = {
         // !!These props are always overridden!!
-        'aria-describedby': shouldInteract && isOpen ? describeById : undefined,
+        'aria-describedby': isOpen ? describeById : undefined,
         ref: setTriggerElementRef,
         // The following props are composed from the componentProps trigger props
         onFocus: handleFocus,
@@ -624,14 +619,11 @@ export function useHoverOverlay({
       handleMouseLeave,
       isOpen,
       showUnderline,
-      showOnlyOnOverflow,
       skipWrapper,
       describeById,
-      forceVisible,
       style,
       theme,
       underlineColor,
-      isOverflowing,
       setTriggerElementRef,
       mergeTriggerRef,
     ]
@@ -647,9 +639,11 @@ export function useHoverOverlay({
     }
   }, [commitStatus, group]);
 
-  // A cooling overlay is already on its way out after blur or unhover, so
-  // Escape belongs to whatever took focus, such as a modal the trigger opened.
-  const isDismissable = isOpen && status === 'open' && forceVisible !== true;
+  // Escape dismisses only an overlay the user opened. A forced one is the
+  // caller's to close, and a cooling one is already on its way out after blur
+  // or unhover, so Escape belongs to whatever took focus, such as a modal the
+  // trigger opened.
+  const isDismissable = status === 'open' && typeof forceVisible !== 'boolean';
   useEffect(() => {
     if (!isDismissable) {
       return;
