@@ -96,7 +96,10 @@ describe('InvestigationFixtureApi', () => {
     renderGlobalModal();
 
     expect(
-      await screen.findByRole('heading', {level: 2, name: investigation.title})
+      await screen.findByRole('heading', {
+        level: 2,
+        name: `Investigation, ${investigation.title}`,
+      })
     ).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Investigation actions'}));

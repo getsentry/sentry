@@ -385,9 +385,20 @@ class OrganizationCodeMappingsTest(APITestCase):
         assert response.status_code == 400
         assert response.data == {
             "nonFieldErrors": [
-                "Code path config already exists with this project, stack trace root, and source root"
+                "Code path config already exists with this project, repository, stack trace root, and source root"
             ]
         }
+
+    def test_same_roots_in_another_repo(self) -> None:
+        repo2 = self.create_repo(
+            project=self.project1, name="example2", integration_id=self.integration.id
+        )
+        assert self.make_post().status_code == 201
+
+        response = self.make_post({"repositoryId": repo2.id})
+
+        assert response.status_code == 201, response.content
+        assert response.data["repoId"] == str(repo2.id)
 
     def test_space_in_stack_root(self) -> None:
         response = self.make_post({"stackRoot": "has space"})

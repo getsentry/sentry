@@ -138,7 +138,7 @@ type PropertyOption = {label: string; value: ConditionType};
 // The data a filter matches against. It decides which condition properties the
 // filter can use. `all` is the catch-all: it matches every data type, so it takes only
 // the properties every data type carries a field for.
-type FilterDataType = 'all' | 'error' | 'metric' | 'log' | 'span';
+type FilterDataType = 'all' | 'error' | 'metric' | 'log' | 'span' | 'replay';
 
 type DataTypeOption = {label: string; value: FilterDataType};
 
@@ -172,6 +172,7 @@ const DATA_TYPES: Record<FilterDataType, DataTypeSpec> = {
   metric: {label: t('Metrics'), feature: 'tracemetrics-ingestion'},
   log: {label: t('Logs'), feature: 'ourlogs-ingestion'},
   span: {label: t('Spans')},
+  replay: {label: t('Replays')},
 };
 
 type ConditionSpec = {
@@ -241,10 +242,10 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
       log: t('Matches the release attribute of the log.'),
       metric: t('Matches the release attribute of the metric.'),
       span: t('Matches the release attribute of the span.'),
+      replay: t('Matches the release of the replay.'),
     },
   },
   environment: {
-    feature: 'inbound-filters-environment-condition',
     label: t('Environment'),
     placeholder: t('Glob pattern, e.g. staging'),
     description: {
@@ -253,6 +254,7 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
       log: t('Matches the environment attribute of the log.'),
       metric: t('Matches the environment attribute of the metric.'),
       span: t('Matches the environment attribute of the span.'),
+      replay: t('Matches the environment of the replay.'),
     },
   },
   ip_address: {
@@ -264,7 +266,6 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
     ),
   },
   browser_name: {
-    feature: 'inbound-filters-browser-condition',
     label: t('Browser'),
     placeholder: t('Glob pattern, e.g. Chrome*'),
     description: t(
@@ -273,7 +274,6 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
   },
   browser_version: {
     comparable: true,
-    feature: 'inbound-filters-browser-condition',
     label: t('Browser Version'),
     placeholder: t('Glob pattern, e.g. 120.*'),
     description: t(

@@ -287,8 +287,8 @@ importers:
         specifier: 3.1.1
         version: 3.1.1(supports-color@8.1.1)
       '@sentry/decision-model-linter':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.4.0
+        version: 0.4.0
       '@tanstack/eslint-plugin-query':
         specifier: 5.101.4
         version: 5.101.4(@typescript/typescript6@6.0.2)(eslint@10.8.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)
@@ -681,8 +681,8 @@ importers:
         specifier: 5.1.1
         version: 5.1.1
       platformicons:
-        specifier: ^9.10.1
-        version: 9.10.1(react@19.3.0)
+        specifier: ^9.11.0
+        version: 9.11.0(react@19.3.0)
       prismjs:
         specifier: ^1.30.0
         version: 1.30.0
@@ -707,9 +707,6 @@ importers:
       react-grid-layout:
         specifier: 1.5.3
         version: 1.5.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      react-lazyload:
-        specifier: ^3.2.1
-        version: 3.2.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react-router:
         specifier: 8.5.3
         version: 8.5.3(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -780,9 +777,6 @@ importers:
       '@types/react-grid-layout':
         specifier: ^1.3.6
         version: 1.3.6
-      '@types/react-lazyload':
-        specifier: 3.2.3
-        version: 3.2.3
       expect-type:
         specifier: 1.4.0
         version: 1.4.0
@@ -841,8 +835,8 @@ importers:
         specifier: ^5.3.2
         version: 5.3.2
       platformicons:
-        specifier: ^9.10.1
-        version: 9.10.1(react@19.3.0)
+        specifier: ^9.11.0
+        version: 9.11.0(react@19.3.0)
       react:
         specifier: 19.3.0
         version: 19.3.0
@@ -4028,8 +4022,8 @@ packages:
     resolution: {integrity: sha512-XOWLFj4ffYQTlLTSggrXW4dUgRv8FGvnGgQ2M9NoVw0frdpiXvuugmp3zWzVh3vq2qzE06kPlvFTr9lU2i/K2Q==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/decision-model-linter@0.2.0':
-    resolution: {integrity: sha512-z7ywhtYPZcQ2tJZQ0GXjIb4mroRODyDLd+JvI4km/Ziyd3Ry9xkHhG0isVDS/XyFrYY8BsLI3Yehs8H3FNgZQA==}
+  '@sentry/decision-model-linter@0.4.0':
+    resolution: {integrity: sha512-icpuLOpk4iKfOLlj04n/RdAhgzjpkvjRTBUKK58Z4b3scceoDWxterJMp8z3+oPb/aWPXACJA5nbite/Xq99/w==}
     engines: {node: '>=24'}
     hasBin: true
 
@@ -4913,9 +4907,6 @@ packages:
 
   '@types/react-grid-layout@1.3.6':
     resolution: {integrity: sha512-Cw7+sb3yyjtmxwwJiXtEXcu5h4cgs+sCGkHwHXsFmPyV30bf14LeD/fa2LwQovuD2HWxCcjIdNhDlcYGj95qGA==}
-
-  '@types/react-lazyload@3.2.3':
-    resolution: {integrity: sha512-s03gWlHXiFqZr7TEFDTx8Lkl+ZEYrwTkXP9MNZ3Z3blzsPrnkYjgeSK2tjfzVv/TYVCnDk6TZwNRDHQlHy/1Ug==}
 
   '@types/react@19.3.0':
     resolution: {integrity: sha512-N0rFCuH9YoxG9/m61l9MfpJKfmLOVU0em7ipIz6TRgSSkvReLB9vL85GB+yr8Bs5leqpvg96JSwF4ZS1s4viQg==}
@@ -7959,8 +7950,8 @@ packages:
     resolution: {integrity: sha512-Oo/NZcSWccq8KyoG7gLE9fnltgHns+pNCjCAp/WmjsUySi+sX7y4z4Xqu4fVb42CDHzRPl33fjzT15V1wvcyhA==}
     engines: {node: '>=16.0.0'}
 
-  platformicons@9.10.1:
-    resolution: {integrity: sha512-q098gtB6i/352SzBX+ebhUf6oWTKGiK/zPOEAh4Rk4BesLATiLqEAcMsdp3lWChUzHjEMe5COhNslA+FGUpcjg==}
+  platformicons@9.11.0:
+    resolution: {integrity: sha512-CS6DX3uoGEha3jT0FMFtLzawONuQV9rzsTZ/I+zW88/NBWdCl2EMUGs/94c6VT19ObZtE+cUVRiegPNtoQdGvw==}
     peerDependencies:
       react: '*'
 
@@ -8158,12 +8149,6 @@ packages:
 
   react-is@19.3.0:
     resolution: {integrity: sha512-UpMYezM4v5/18F28aC66AEsjXIgE02kyEMH6yLdgLXu/UTfa1Ntwck/nNLrbqJsEXW7gPb0coNO9FQse9WTovA==}
-
-  react-lazyload@3.2.1:
-    resolution: {integrity: sha512-oDLlLOI/rRLY0fUh/HYFCy4CqCe7zdJXv6oTl2pC30tN3ezWxvwcdHYfD/ZkrGOMOOT5pO7hNLSvg7WsmAij1w==}
-    peerDependencies:
-      react: ^0.14.0 || ^15.0.0 || ^16.0.0 || ^17.0.0 || ^18.0.0
-      react-dom: ^0.14.0 || ^15.0.0 || ^16.0.0 || ^17.0.0 || ^18.0.0
 
   react-list@0.8.16:
     resolution: {integrity: sha512-LSxfvdwB9Ip+E+8NBtLPW2pcIngzuV0rSoH9nMt9C2lFjZEbnoBY/ib/Zx121jPgFgg3xYkMlMXSzx5gaiP5ig==}
@@ -11669,7 +11654,7 @@ snapshots:
     dependencies:
       '@sentry/conventions': 0.38.0
 
-  '@sentry/decision-model-linter@0.2.0': {}
+  '@sentry/decision-model-linter@0.4.0': {}
 
   '@sentry/feedback@11.27.0':
     dependencies:
@@ -12523,10 +12508,6 @@ snapshots:
       '@types/react': 19.3.0
 
   '@types/react-grid-layout@1.3.6':
-    dependencies:
-      '@types/react': 19.3.0
-
-  '@types/react-lazyload@3.2.3':
     dependencies:
       '@types/react': 19.3.0
 
@@ -16314,7 +16295,7 @@ snapshots:
       pvutils: 1.2.0
       tslib: 2.8.1
 
-  platformicons@9.10.1(react@19.3.0):
+  platformicons@9.11.0(react@19.3.0):
     dependencies:
       '@types/node': 26.6.4
       '@types/react': 19.3.0
@@ -16505,11 +16486,6 @@ snapshots:
   react-is@18.3.1: {}
 
   react-is@19.3.0: {}
-
-  react-lazyload@3.2.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0):
-    dependencies:
-      react: 19.3.0
-      react-dom: 19.3.0(react@19.3.0)
 
   react-list@0.8.16(react@19.3.0):
     dependencies:

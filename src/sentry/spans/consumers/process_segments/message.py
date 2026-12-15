@@ -88,12 +88,16 @@ EVIDENCE_SPAN_DATA_KEYS = frozenset(
         "code.filepath",
         "code.function",
         "code.lineno",
-        "http.query",
         "http.request.request_start",
         "http.request.response_start",
-        "http.response_content_length",
+        "http.response.body.size",
         "sentry.category",
         "sentry.group",
+        "url.full",
+        "url.query",
+        # Deprecated keys sent by older SDKs
+        "http.query",
+        "http.response_content_length",
         "url",
     )
 )
