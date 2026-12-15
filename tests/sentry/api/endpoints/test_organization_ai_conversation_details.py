@@ -1555,6 +1555,14 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
         assert occurrence_issue["issue_id"] == group_info.group.id
         assert occurrence_issue["description"] == "File IO on Main Thread"
 
+        # Issue occurrences are telemetry, so a telemetry:read token gets them too.
+        token = self.create_user_auth_token(user=self.user, scope_list=["telemetry:read"])
+        response = self.do_request(
+            conversation_id, query, HTTP_AUTHORIZATION=f"Bearer {token.token}"
+        )
+        assert response.status_code == 200
+        assert response.data["spans"][0]["occurrences"] == span_data["occurrences"]
+
     def test_response_envelope_shape(self) -> None:
         now = before_now(days=5).replace(microsecond=0)
         conversation_id = uuid4().hex
