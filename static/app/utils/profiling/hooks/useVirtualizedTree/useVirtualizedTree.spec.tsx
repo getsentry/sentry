@@ -81,6 +81,30 @@ describe('useVirtualizedTree', () => {
     expect(result.current.items).toHaveLength(5);
   });
 
+  it('updates the rendered rows when renderRow keeps its identity', () => {
+    // renderHook passes the same renderRow on every render, like a component
+    // compiled with the React Compiler does.
+    const {result} = renderHook(useVirtualizedTree, {
+      initialProps: {
+        rowHeight: 10,
+        scrollContainer: makeScrollContainerMock({height: 100}),
+        overscroll: 0,
+        tree: [chain('child', 5)],
+        renderRow: () => <div />,
+      },
+    });
+
+    expect(result.current.renderedItems).toHaveLength(1);
+
+    act(() => {
+      result.current.handleExpandTreeNode(result.current.tree.roots[0]!, true, {
+        expandChildren: true,
+      });
+    });
+
+    expect(result.current.renderedItems).toHaveLength(5);
+  });
+
   it('shows first 10 items', () => {
     const mockScrollContainer = makeScrollContainerMock({height: 100});
 
