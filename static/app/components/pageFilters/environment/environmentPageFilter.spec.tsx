@@ -4,10 +4,13 @@ import {ProjectFixture} from 'sentry-fixture/project';
 
 import {act, fireEvent, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {updateEnvironments} from 'sentry/components/pageFilters/actions';
+import {updateEnvironments, updateProjects} from 'sentry/components/pageFilters/actions';
+import {getPageFilterStorage} from 'sentry/components/pageFilters/persistence';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {useLocation} from 'sentry/utils/useLocation';
+import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {EnvironmentPageFilter} from './environmentPageFilter';
 
@@ -80,6 +83,57 @@ describe('EnvironmentPageFilter', () => {
       expect.objectContaining({environment: ['prod', 'stage']})
     );
   });
+
+  it.each([
+    {selected: ['staging'], next: [], expected: []},
+    {selected: ['staging', 'prod'], next: [], expected: ['prod']},
+    {selected: ['staging'], next: ['stage'], expected: ['stage']},
+  ])(
+    'revalidates $selected after switching to a project with $next selected',
+    async ({selected, next, expected}) => {
+      updateProjects([1], undefined, undefined, {environments: []});
+
+      function Filters() {
+        const location = useLocation();
+        const navigate = useNavigate();
+        return (
+          <EnvironmentPageFilter
+            onChange={() => {
+              queueMicrotask(() => {
+                updateProjects([2], location, navigate, {environments: next, save: true});
+              });
+            }}
+          />
+        );
+      }
+
+      const {router} = render(<Filters />, {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: '/organizations/org-slug/issues/', query: {project: '1'}},
+        },
+      });
+
+      await userEvent.click(screen.getByRole('button', {name: 'All Envs'}));
+      for (const environment of selected) {
+        fireEvent.click(screen.getByRole('checkbox', {name: `Select ${environment}`}));
+      }
+      await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
+      await act(async () => tick());
+
+      expect(router.location.query).toEqual(
+        expected.length ? {project: '2', environment: expected[0]} : {project: '2'}
+      );
+      expect(PageFiltersStore.getState().selection).toMatchObject({
+        projects: [2],
+        environments: expected,
+      });
+      expect(getPageFilterStorage(organization.slug).state).toMatchObject({
+        project: [2],
+        environment: expected,
+      });
+    }
+  );
 
   it('handles reset', async () => {
     const onReset = jest.fn();

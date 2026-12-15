@@ -10,9 +10,11 @@ import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {updateEnvironments} from 'sentry/components/pageFilters/actions';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
 import {t, tct} from 'sentry/locale';
+import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -124,10 +126,19 @@ export function EnvironmentPageFilter({
         organization,
       });
 
-      // Wait for the menu to close before calling onChange
+      // The project selection can change while the menu closes.
       await new Promise(resolve => setTimeout(resolve, 0));
 
-      updateEnvironments(newValue, location, navigate, {
+      const available = getAvailableEnvironments(
+        ProjectsStore.getState().projects,
+        new Set(PageFiltersStore.getState().selection.projects)
+      );
+      const validEnvironments = newValue.filter(env => available.has(env));
+      if (newValue.length > 0 && validEnvironments.length === 0) {
+        return;
+      }
+
+      updateEnvironments(validEnvironments, location, navigate, {
         save: true,
         resetParams: resetParamsOnChange,
         storageNamespace,
