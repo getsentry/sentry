@@ -957,6 +957,31 @@ describe('useInfiniteLogsQuery', () => {
         })
       );
     });
+
+    it('includes descendant span ids when frozen to a span with children', async () => {
+      const mockRequest = mockTraceLogsRequest();
+      const spanId = 'b'.repeat(16);
+      const childSpanId = 'c'.repeat(16);
+      const grandchildSpanId = 'd'.repeat(16);
+      const spanIds = `[${spanId},${childSpanId},${grandchildSpanId}]`;
+
+      renderHookWithProviders(() => useInfiniteLogsQuery(), {
+        additionalWrapper: createTraceWrapper({
+          span: {traceId, spanId, descendantSpanIds: [childSpanId, grandchildSpanId]},
+        }),
+        organization,
+      });
+
+      await waitFor(() => expect(mockRequest).toHaveBeenCalled());
+      expect(mockRequest).toHaveBeenCalledWith(
+        traceLogsEndpoint,
+        expect.objectContaining({
+          query: expect.objectContaining({
+            query: `trace:${traceId} ( span_id:${spanIds} OR trace.parent_span_id:${spanIds} )`,
+          }),
+        })
+      );
+    });
   });
 
   describe('high fidelity', () => {

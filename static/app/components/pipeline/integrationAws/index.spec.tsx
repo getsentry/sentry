@@ -40,6 +40,9 @@ describe('AWS role setup', () => {
       'href',
       'https://console.aws.amazon.com/cloudformation/home#/stacks/create/template'
     );
+    expect(
+      screen.getByText(/You need permission to create IAM roles in that account/)
+    ).toBeInTheDocument();
   });
 
   it('advances to verification with only the role and region', async () => {

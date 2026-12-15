@@ -3,7 +3,7 @@ import {useMutation} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -53,7 +53,9 @@ export function RelocationRetryModal({
 
   return (
     <Fragment>
-      <Header closeButton>Retry Relocation</Header>
+      <Header closeButton>
+        <Heading as="h4">Retry Relocation</Heading>
+      </Header>
       <Body>
         <Text as="p">
           Trigger a new relocation with all of the same user submitted data as its

@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import datetime
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from arroyo.backends.kafka import KafkaPayload
 from arroyo.processing.strategies.batching import ValuesBatch

@@ -146,7 +146,7 @@ function openKeyboardShortcutsModal() {
     ({Header, Body}) => (
       <Fragment>
         <Header closeButton>
-          <Heading as="h3">{t('Keyboard shortcuts')}</Heading>
+          <Heading as="h4">{t('Keyboard shortcuts')}</Heading>
         </Header>
         <Body>
           <KeyboardShortcutsList columns={{zero: '1fr', sm: '1fr 1fr'}} />
