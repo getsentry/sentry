@@ -1895,6 +1895,27 @@ class CustomInboundFilterUpdatedByTest(APITestCase):
         self.login_as(user=self.user)
         assert self.get_filter(created["id"])["updatedBy"] is None
 
+    def test_list_omits_a_deleted_editor_before_the_tombstone_jobs_run(self) -> None:
+        editor = self.create_user()
+        self.create_member(organization=self.organization, user=editor, role="owner")
+        self.login_as(user=editor)
+        orphaned = self.create_filter()
+        self.login_as(user=self.user)
+        edited = self.create_filter()
+        editor_id = editor.id
+
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            editor.delete()
+
+        # The tombstone jobs haven't cleared the id of the deleted user yet.
+        assert CustomInboundFilter.objects.get(id=orphaned["id"]).updated_by_id == editor_id
+        with self.feature(self.features):
+            response = self.client.get(self.list_url(), format="json")
+        assert response.status_code == 200, response.content
+        updated_by = {f["id"]: f["updatedBy"] for f in response.data}
+        assert updated_by[orphaned["id"]] is None
+        self.assert_user_editor(updated_by[edited["id"]], self.user)
+
     def list_query_count(self) -> tuple[int, int]:
         """The queries of a list request, on the cell and on the control database."""
         with (
