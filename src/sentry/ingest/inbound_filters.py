@@ -715,12 +715,14 @@ _CONDITION_MATCHERS: Mapping[
         DataType.ERROR: _release_matcher("event.release"),
         DataType.LOG: _release_matcher("log.attributes.sentry.release.value"),
         DataType.METRIC: _release_matcher("trace_metric.attributes.sentry.release.value"),
+        DataType.REPLAY: _release_matcher("replay.release"),
         DataType.SPAN: _release_matcher("span.attributes.sentry.release.value"),
     },
     ConditionType.ENVIRONMENT: {
         DataType.ERROR: _field_matcher("event.environment"),
         DataType.LOG: _field_matcher("log.attributes.sentry.environment.value"),
         DataType.METRIC: _field_matcher("trace_metric.attributes.sentry.environment.value"),
+        DataType.REPLAY: _field_matcher("replay.environment"),
         DataType.SPAN: _field_matcher("span.attributes.sentry.environment.value"),
     },
     ConditionType.IP_ADDRESS: _client_ip_matcher,
@@ -729,19 +731,21 @@ _CONDITION_MATCHERS: Mapping[
         DataType.ERROR: _field_matcher("event.user.geo.country_code"),
     },
     # Relay fills the browser from the user agent before filtering, unless the SDK sent
-    # one. Errors carry it in the browser context, the other data types in the
+    # one. Errors and replays carry it in the browser context, the other data types in the
     # `browser.name` and `browser.version` convention attributes, which Relay also
     # backfills from the deprecated `sentry.browser.*` ones.
     ConditionType.BROWSER_NAME: {
         DataType.ERROR: _field_matcher("event.contexts.browser.name"),
         DataType.LOG: _field_matcher("log.attributes.browser.name.value"),
         DataType.METRIC: _field_matcher("trace_metric.attributes.browser.name.value"),
+        DataType.REPLAY: _field_matcher("replay.contexts.browser.name"),
         DataType.SPAN: _field_matcher("span.attributes.browser.name.value"),
     },
     ConditionType.BROWSER_VERSION: {
         DataType.ERROR: _release_matcher("event.contexts.browser.version"),
         DataType.LOG: _release_matcher("log.attributes.browser.version.value"),
         DataType.METRIC: _release_matcher("trace_metric.attributes.browser.version.value"),
+        DataType.REPLAY: _release_matcher("replay.contexts.browser.version"),
         DataType.SPAN: _release_matcher("span.attributes.browser.version.value"),
     },
 }
@@ -799,9 +803,9 @@ def get_supported_operators(condition_type: ConditionType) -> list[ConditionOper
 # an item type that Relay adds later is not dropped until it is listed.
 #
 # Relay answers the `event.*` paths of an error filter for more than errors: for every
-# event type, and for some fields of replays, sessions and profiles. Replays and sessions
-# are listed to keep what an error filter drops as it was. Transactions and profiles are
-# not: an error filter no longer drops them.
+# event type, and for some fields of replays, sessions and profiles. Sessions are listed:
+# an error filter drops them alongside errors. Replays have a data type of their own.
+# Transactions and profiles are not listed: an error filter no longer drops them.
 _RELAY_DATA_TYPES: Mapping[DataType, list[str]] = {
     DataType.ERROR: [
         "error",
@@ -810,11 +814,11 @@ _RELAY_DATA_TYPES: Mapping[DataType, list[str]] = {
         "feedback",
         # An event that has no type yet.
         "event",
-        "replay",
         "session",
     ],
     DataType.LOG: ["log"],
     DataType.METRIC: ["trace_metric"],
+    DataType.REPLAY: ["replay"],
     DataType.SPAN: ["span"],
     DataType.ALL: [
         "error",
