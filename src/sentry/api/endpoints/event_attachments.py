@@ -7,7 +7,7 @@ from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint
+from sentry.api.bases.project import ProjectEndpoint, ProjectPermission
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.eventattachment import EventAttachmentSerializerResponse
@@ -32,10 +32,31 @@ EVENT_ATTACHMENTS_QUERY_PARAM = OpenApiParameter(
 )
 
 
+class EventAttachmentsPermission(ProjectPermission):
+    """
+    Listing returns attachment metadata, not file contents, so unlike the download it
+    doesn't compare the caller's role with the attachments role. Callers only hold
+    attachment:read where they meet that role.
+    """
+
+    scope_map = {
+        "GET": [
+            "project:read",
+            "project:write",
+            "project:admin",
+            "org:read",
+            "org:write",
+            "org:admin",
+            "attachment:read",
+        ],
+    }
+
+
 @extend_schema(tags=["Events"])
 @cell_silo_endpoint
 class EventAttachmentsEndpoint(ProjectEndpoint):
     owner = ApiOwner.FOUNDATIONAL_STORAGE
+    permission_classes = (EventAttachmentsPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }

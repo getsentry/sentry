@@ -1,3 +1,5 @@
+from typing import Any
+
 from sentry.models.eventattachment import EventAttachment
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
@@ -107,3 +109,38 @@ class EventAttachmentsTest(APITestCase):
             assert attachment["event_id"] == event1.event_id
             # foo.png will not be included
             assert attachment["name"] in ["screenshot.png", "crash_screenshot.png"]
+
+
+class EventAttachmentsScopeTest(APITestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        event = self.store_event(
+            data={"timestamp": before_now(minutes=1).isoformat()}, project_id=self.project.id
+        )
+        self.attachment = EventAttachment.objects.create(
+            project_id=event.project_id,
+            event_id=event.event_id,
+            type="event.attachment",
+            name="hello.png",
+            content_type="image/png",
+            size=18,
+        )
+        self.path = f"/api/0/projects/{self.organization.slug}/{self.project.slug}/events/{event.event_id}/attachments/"
+
+    def get_with_token(self, scope: str) -> Any:
+        token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+        with self.feature("organizations:event-attachments"):
+            return self.client.get(self.path, HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+    def test_attachment_read_token(self) -> None:
+        response = self.get_with_token("attachment:read")
+        assert response.status_code == 200, response.content
+        assert [attachment["id"] for attachment in response.data] == [str(self.attachment.id)]
+
+    def test_org_read_token(self) -> None:
+        response = self.get_with_token("org:read")
+        assert response.status_code == 200, response.content
+        assert [attachment["id"] for attachment in response.data] == [str(self.attachment.id)]
+
+    def test_token_without_read_scope(self) -> None:
+        assert self.get_with_token("event:read").status_code == 403
