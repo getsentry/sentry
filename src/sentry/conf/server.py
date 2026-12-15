@@ -2250,6 +2250,7 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
             "dashboard:read",
             "event:read",
             "inbox:read",
+            "integration:read",
             "replay:read",
             "saved_query:read",
             "seer:read",
