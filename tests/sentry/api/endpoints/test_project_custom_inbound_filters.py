@@ -1085,7 +1085,7 @@ class CustomInboundFilterDetailsTest(APITestCase):
             legacy_filter=LegacyFilter.ERROR_MESSAGE,
         )
 
-    def test_legacy_row_rejects_a_data_type_that_sorts_before_its_own(self) -> None:
+    def test_error_message_row_keeps_its_data_type(self) -> None:
         # The release row already holds `all`, the first data type, so this uses the
         # error message row to send one that sorts earlier.
         legacy_row = self.create_error_message_row()
@@ -1106,7 +1106,7 @@ class CustomInboundFilterDetailsTest(APITestCase):
         legacy_row.refresh_from_db()
         assert legacy_row.data_type == "error"
 
-    def test_legacy_row_rejects_a_new_condition_type_alone(self) -> None:
+    def test_legacy_row_keeps_its_condition_type(self) -> None:
         # Every other condition type sorts before `release`, so this uses the error message
         # row, where one type sorts before `error_message` and one after.
         legacy_row = self.create_error_message_row()
@@ -1129,7 +1129,7 @@ class CustomInboundFilterDetailsTest(APITestCase):
             {"type": "error_message", "operator": "glob", "value": ["Timeout*"]}
         ]
 
-    def test_legacy_row_rejects_a_new_operator_alone(self) -> None:
+    def test_legacy_row_keeps_its_operator(self) -> None:
         # The existing check sends `starts_with`, which sorts after `glob`; `equals` sorts
         # before it.
         legacy_row = self.create_legacy_row()
