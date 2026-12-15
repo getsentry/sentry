@@ -7,7 +7,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import features
+from sentry import audit_log, features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -24,6 +24,7 @@ from sentry.apidocs.constants import (
 )
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.incidents.metric_issue_detector import MetricIssueDetectorValidator
 from sentry.models.organization import Organization
 from sentry.telemetry_classifiers.definitions import has_valid_definition
 from sentry.telemetry_classifiers.endpoints.organization_telemetry_classifiers import (
@@ -35,6 +36,10 @@ from sentry.telemetry_classifiers.serializers import (
     TelemetryClassifierSerializer,
     TelemetryClassifierUpdateRequestSerializer,
 )
+from sentry.utils.audit import create_audit_entry
+from sentry.workflow_engine.endpoints.validators.utils import can_delete_detectors
+from sentry.workflow_engine.models import Detector
+from sentry.workflow_engine.types import DetectorType
 
 CLASSIFIER_ID_PARAM = OpenApiParameter(
     name="classifier_id",
@@ -159,10 +164,27 @@ class OrganizationTelemetryClassifierDetailsEndpoint(OrganizationEndpoint):
         self, request: Request, organization: Organization, classifier: TelemetryClassifier
     ) -> Response:
         """
-        Delete a telemetry classifier on a project the caller can access.
+        Delete a telemetry classifier on a project the caller can access, and its monitors.
         """
         if not request.access.has_project_scope(classifier.project, "project:read"):
             raise PermissionDenied
 
+        monitors = Detector.objects.filter(
+            project_id=classifier.project_id,
+            type=DetectorType.METRIC_ISSUE,
+            config__classifier_id=classifier.id,
+        )
+        if not can_delete_detectors(monitors, request):
+            raise PermissionDenied
+
+        for monitor in monitors:
+            MetricIssueDetectorValidator(instance=monitor, context={"request": request}).delete()
+            create_audit_entry(
+                request=request,
+                organization=organization,
+                target_object=monitor.id,
+                event=audit_log.get_event_id("DETECTOR_REMOVE"),
+                data=monitor.get_audit_log_data(),
+            )
         classifier.delete()
         return self.respond(status=204)

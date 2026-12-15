@@ -176,6 +176,11 @@ export type SignupResult =
   | {nextUrl: string}
   | {pendingVerification: true; verifyUrl: string};
 
+/**
+ * Where a signup started, recorded with the new account for attribution.
+ */
+export type SignupAttribution = {referrer: string; href?: string; referrerUrl?: string};
+
 // Users can have SSO providers of their own (social login with github)
 // and organizations can have SSO configuration for SAML/google domain/okta.
 // https://github.com/getsentry/sentry/pull/52469#discussion_r1258387880

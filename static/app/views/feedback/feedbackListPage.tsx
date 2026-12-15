@@ -27,7 +27,10 @@ import {makeAutomationCreatePathname} from 'sentry/utils/url/automationPathnames
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {serializeAutomationDraftParams} from 'sentry/views/automations/automationDraftParams';
 import {TopBar} from 'sentry/views/navigation/topBar';
+
+import {getFeedbackAlertDraft} from './getFeedbackAlertDraft';
 
 const userFeedbackFeedbackOptions = {
   messagePlaceholder: t('How can we improve the Feedback experience?'),
@@ -35,24 +38,25 @@ const userFeedbackFeedbackOptions = {
 };
 
 function PageContent({
-  feedbackProjectSlug,
   hasFeedbackContent,
   hideTop,
   content,
 }: {
   content: ReactNode;
-  feedbackProjectSlug: string;
   hasFeedbackContent: boolean;
   hideTop: boolean;
 }) {
   const organization = useOrganization();
   const {projects} = useProjects();
-  const feedbackProjectId = projects.find(p => p.slug === feedbackProjectSlug)?.id;
+  const {selection} = usePageFilters();
   const createAlertAction = {
     icon: <IconSiren />,
     to: {
       pathname: makeAutomationCreatePathname(organization.slug),
-      query: {referrer: 'feedback-list-page', project: feedbackProjectId},
+      search: serializeAutomationDraftParams({
+        referrer: 'feedback-list-page',
+        draft: getFeedbackAlertDraft({organization, projects, selection}),
+      }),
     },
   };
 
@@ -143,7 +147,6 @@ export default function FeedbackListPage() {
 
   const [feedbackSlug] = useFeedbackSlug();
   const feedbackId = feedbackSlug?.feedbackId ?? '';
-  const feedbackProjectSlug = feedbackSlug?.projectSlug ?? '';
   const hasSlug = Boolean(feedbackId);
 
   const {query: locationQuery} = useLocation();
@@ -248,7 +251,6 @@ export default function FeedbackListPage() {
           />
           <TopBar.Slot name="feedback" feedbackOptions={userFeedbackFeedbackOptions} />
           <PageContent
-            feedbackProjectSlug={feedbackProjectSlug}
             hasFeedbackContent={hasFeedbackContent}
             hideTop={showItemPreview}
             content={pageContent}

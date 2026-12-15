@@ -943,7 +943,6 @@ class WorkflowStorageTest(APITestCase):
         assert report["phase"] == "workflow"
         assert not report["awaitingHypotheses"]
 
-    @with_feature("organizations:service-accounts")
     def test_service_account_owns_its_run_and_notebook(self) -> None:
         account = self.create_service_account(
             organization=self.organization, scope_list=["org:read"], all_projects=True
@@ -970,7 +969,6 @@ class WorkflowStorageTest(APITestCase):
         assert owner_view(owner=account.id) == 404
         assert owner_view(owner="None") == 404
 
-    @with_feature("organizations:service-accounts")
     def test_revoking_project_access_hides_the_run_from_its_owner(self) -> None:
         account = self.create_service_account(
             organization=self.organization, project_ids=[self.project.id], all_projects=False

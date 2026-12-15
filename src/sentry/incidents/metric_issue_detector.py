@@ -6,6 +6,7 @@ from parsimonious.exceptions import ParseError
 from rest_framework import serializers
 from urllib3.exceptions import MaxRetryError, TimeoutError
 
+from sentry.api.utils import to_valid_int_id
 from sentry.auth.principal import has_user
 from sentry.incidents.logic import (
     DEFAULT_CMP_ALERT_RULE_RESOLUTION_MULTIPLIER,
@@ -35,6 +36,7 @@ from sentry.snuba.models import (
 )
 from sentry.snuba.snuba_query_validator import SnubaQueryValidator
 from sentry.snuba.subscriptions import update_snuba_query
+from sentry.telemetry_classifiers.models import TelemetryClassifier
 from sentry.workflow_engine.endpoints.validators.base import (
     BaseDataConditionGroupValidator,
     BaseDetectorTypeValidator,
@@ -196,7 +198,9 @@ def format_extrapolation_mode(
 
 
 class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
-    data_sources = serializers.ListField(child=SnubaQueryValidator(), required=False)
+    data_sources = serializers.ListField(
+        child=SnubaQueryValidator(), required=False, allow_empty=False
+    )
     condition_group = MetricIssueConditionGroupValidator(required=True)
 
     def validate_eap_rule(self, attrs: dict[str, Any]) -> None:
@@ -212,6 +216,12 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
             ):
                 aggregate = data_source.get("aggregate")
                 validate_trace_metrics_aggregate(aggregate)
+            elif (
+                SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT in event_types
+                and self.instance is None
+                and "classifier_id" not in attrs.get("config", {})
+            ):
+                raise serializers.ValidationError({"config": ["`classifierId` is required."]})
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         attrs = super().validate(attrs)
@@ -221,12 +231,11 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
             if len(conditions) > 3:
                 raise serializers.ValidationError("Too many conditions")
 
-        if "data_sources" in attrs:
-            self.validate_eap_rule(attrs)
-            self._validate_metric_subscription_allowed(attrs)
-
         if "config" in attrs:
             self._validate_config(attrs["config"])
+
+        if "data_sources" in attrs:
+            self._validate_data_sources(attrs)
 
         return attrs
 
@@ -257,13 +266,27 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
                 f"{extrapolation_mode.name.lower()} extrapolation mode is not supported for new detectors. Allowed modes are: client_and_server_weighted, unknown."
             )
 
+    def _validate_data_sources(self, attrs: dict[str, Any]) -> None:
+        self.validate_eap_rule(attrs)
+        self._validate_metric_subscription_allowed(attrs)
+
     def _validate_config(self, config: Any) -> None:
         if not isinstance(config, dict):
             raise serializers.ValidationError({"config": ["`config` must be an object."]})
 
-        # Ensure that all percent-type detectors have a lookback (`comparison_delta`) value and that
-        # no other detector types do
         detection_type = config.get("detection_type")
+        if not detection_type:
+            raise serializers.ValidationError({"config": ["`detectionType` is required."]})
+
+        self._validate_comparison_delta(detection_type, config)
+
+    def _validate_comparison_delta(
+        self, detection_type: AlertRuleDetectionType, config: dict[str, Any]
+    ) -> None:
+        """
+        Ensure that all percent-type detectors have a lookback (`comparison_delta`) value and that
+        no other detector types do
+        """
         has_comparison_delta = config.get("comparison_delta") is not None
         if detection_type == AlertRuleDetectionType.PERCENT and not has_comparison_delta:
             raise serializers.ValidationError(
@@ -278,6 +301,14 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
                     ]
                 }
             )
+
+        if "classifier_id" in config:
+            # `config` is raw JSON, so the value can be of any type.
+            classifier_id = to_valid_int_id("config", str(config["classifier_id"]))
+            if not TelemetryClassifier.objects.filter(
+                id=classifier_id, project=self.context["project"]
+            ).exists():
+                raise serializers.ValidationError({"config": ["Classifier not found in project."]})
 
     def _clean_config(self, config: dict[str, Any]) -> None:
         """
@@ -492,6 +523,9 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
 
         if "config" in validated_data:
             self._clean_config(validated_data["config"])
+            # A monitor on classifier results always belongs to the classifier it was created for.
+            if "classifier_id" in instance.config:
+                validated_data["config"]["classifier_id"] = instance.config["classifier_id"]
 
         # Handle anomaly detection changes first in case we need to exit before saving so that the instance values do not get updated
         seer_updated = self.update_anomaly_detection(instance, validated_data)

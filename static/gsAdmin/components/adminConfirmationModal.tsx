@@ -4,10 +4,10 @@ import {z} from 'zod';
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 export type AdminConfirmParams = {
   /**
@@ -111,7 +111,11 @@ function AdminConfirmModal({
 
   return (
     <form.AppForm form={form}>
-      {header && <Header closeButton>{header}</Header>}
+      {header && (
+        <Header closeButton>
+          {typeof header === 'string' ? <Heading as="h4">{header}</Heading> : header}
+        </Header>
+      )}
       <Body>
         <Stack gap="xl">
           <Container>
@@ -159,10 +163,8 @@ function AdminConfirmModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex align="center" gap="xl">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton variant={variant}>{confirmText}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton variant={variant}>{confirmText}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );
