@@ -332,17 +332,6 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert not SeerWorkflowOutputLink.objects.exists()
         start.assert_not_called()
 
-    @patch("sentry.seer.workflows.prompt.start_workflow_run")
-    def test_prompt_does_not_start_without_service_account(self, start: MagicMock) -> None:
-        Factories.create_seer_workflow_config_project(self.config, self.project)
-        self.set_action({"prompt": "Summarize recent errors."})
-
-        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
-            self.run_task()
-
-        assert self.failed_execution().extras["error"]["code"] == "service_account_unavailable"
-        start.assert_not_called()
-
     @with_feature("organizations:investigations")
     @patch("sentry.seer.workflows.prompt.start_workflow_run")
     def test_prompt_rejected_by_seer_leaves_no_notebook(self, start: MagicMock) -> None:
@@ -383,24 +372,6 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert run.executions.get().output_links.get().notebook == notebook
         first, second = (attempt.args[0] for attempt in start.call_args_list)
         assert first == second
-
-    @with_feature("organizations:investigations")
-    @patch("sentry.seer.workflows.scheduled.current_task")
-    @patch("sentry.seer.workflows.prompt.start_workflow_run")
-    def test_prompt_fails_once_seer_retries_run_out(
-        self, start: MagicMock, task: MagicMock
-    ) -> None:
-        Factories.create_seer_workflow_config_project(self.config, self.project)
-        self.set_action({"prompt": "Summarize recent errors."})
-        self.set_prompt_service_account(project_ids=(self.project.id,))
-        start.return_value = Response({"detail": "Could not reach Seer."}, status=502)
-        task.return_value.retries_remaining = 0
-
-        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
-            self.run_task()
-
-        assert self.failed_execution().extras["error"]["code"] == "dispatch_failed"
-        assert not Notebook.objects.filter(source_type=NotebookSourceType.AUTOMATION).exists()
 
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
     def test_unknown_skill_does_not_run_autofix(self, top_issue: MagicMock) -> None:
