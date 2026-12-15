@@ -611,6 +611,7 @@ from sentry.seer.endpoints.organization_seer_agent_conversations import (
     OrganizationSeerAgentConversationDetailsEndpoint,
     OrganizationSeerAgentConversationMessagesEndpoint,
     OrganizationSeerAgentConversationsEndpoint,
+    OrganizationSeerAgentDetailsEndpoint,
 )
 from sentry.seer.endpoints.organization_seer_agent_update import (
     OrganizationSeerAgentUpdateEndpoint,
@@ -2646,6 +2647,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/seer/explorer-chat/(?P<run_id>[^/]+)/$",
         OrganizationSeerAgentChatEndpoint.as_view(),
         name="sentry-api-0-organization-seer-explorer-chat-run-id",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/$",
+        OrganizationSeerAgentDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-agent-details",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/conversations/$",

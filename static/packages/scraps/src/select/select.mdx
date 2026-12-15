@@ -23,25 +23,31 @@ import {Text} from '@sentry/scraps/text';
 import {IconGraphBar} from '@sentry/icons/graphBar';
 import * as Storybook from 'sentry/stories';
 
-export function SingleSelectDemo({initialValue = null, ...props}) {
+export function SingleSelectDemo(
+  /** @type {Record<string, any>} */ {initialValue = null, options, ...props}
+) {
   const [value, setValue] = useState(initialValue);
   return (
     <Select
       {...props}
+      options={options}
       value={value}
       onChange={option => setValue(option?.value ?? null)}
     />
   );
 }
 
-export function MultipleSelectDemo({initialValue = [], ...props}) {
+export function MultipleSelectDemo(
+  /** @type {Record<string, any>} */ {initialValue = [], options, ...props}
+) {
   const [value, setValue] = useState(initialValue);
   return (
     <Select
       {...props}
+      options={options}
       multiple
       value={value}
-      onChange={options => setValue(options.map(option => option.value))}
+      onChange={selected => setValue(selected.map(option => option.value))}
     />
   );
 }

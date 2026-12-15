@@ -201,6 +201,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write # used to comment the removed response fields
+      checks: read # used to tell a tool that found nothing apart from one still running
     uses: $/.github/workflows/api-findings-comment.yml
     with:
       tool: schema-diff
