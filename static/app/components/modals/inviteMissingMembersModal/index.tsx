@@ -21,6 +21,7 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {InviteStatus} from 'sentry/components/modals/inviteMembersModal/types';
 import type {InviteModalRenderFunc} from 'sentry/components/modals/memberInviteModalCustomization';
 import {InviteModalHook} from 'sentry/components/modals/memberInviteModalCustomization';
+import {NotAvailable} from 'sentry/components/notAvailable';
 import {RoleSelectControl} from 'sentry/components/roleSelectControl';
 import {TeamSelector} from 'sentry/components/teamSelector';
 import {t, tct, tn} from 'sentry/locale';
@@ -88,7 +89,7 @@ function InviteRowStatus({pending, status}: InviteRowStatusProps) {
     return <Tag variant="muted">{t('Sending')}</Tag>;
   }
 
-  return null;
+  return <NotAvailable />;
 }
 
 interface InviteStatusMessageProps {

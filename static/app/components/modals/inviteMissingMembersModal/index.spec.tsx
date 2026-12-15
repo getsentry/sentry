@@ -332,6 +332,8 @@ describe('InviteMissingMembersModal', () => {
       asyncDelay: promise,
     });
 
+    expect(screen.getAllByText('\u2014')).toHaveLength(5);
+
     await userEvent.click(screen.getByLabelText('Send Invites'));
 
     expect(screen.getByText('Sending organization invitations…')).toBeInTheDocument();
