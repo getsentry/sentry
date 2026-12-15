@@ -206,22 +206,6 @@ def _escape_property(value: str) -> str:
     return _escape_data(value).replace(":", "%3A").replace(",", "%2C")
 
 
-def format_finding(finding: ApiEnforcementFinding) -> str:
-    """One new finding as a github warning annotation that shows on that line of the PR
-    `finding` the finding
-    Returns a line like "::warning file=src/sentry/x.py,line=12,title=New API finding S026::S026 xyz"
-    """
-    rule = finding.rule
-    message = (
-        f"{rule} {RULES[rule].summary}. If it's intentional, mark it with "
-        f"`# api-exception: {rule} <status> - <reason>` (this doesn't silence the warning yet)"
-    )
-    properties = (
-        f"file={_escape_property(finding.path)},line={finding.line},title=New API finding {rule}"
-    )
-    return f"::warning {properties}::{_escape_data(message)}"
-
-
 @dataclass(frozen=True)
 class Flake8ApiEnforcementTool(ApiEnforcementTool):
     """The baselined flake8 findings a PR adds to the files it changes
@@ -278,6 +262,19 @@ class Flake8ApiEnforcementTool(ApiEnforcementTool):
             )
         return findings
 
+    def format_finding(self, finding: ApiEnforcementFinding) -> str:
+        """One new finding as a github warning annotation that shows on that line of the PR
+        `finding` the finding
+        Returns a line like "::warning file=src/sentry/x.py,line=12,title=New API finding S026::S026 xyz"
+        """
+        rule = finding.rule
+        message = (
+            f"{rule} {RULES[rule].summary}. If it's intentional, mark it with "
+            f"`# api-exception: {rule} <status> - <reason>` (this doesn't silence the warning yet)"
+        )
+        properties = f"file={_escape_property(finding.path)},line={finding.line},title=New API finding {rule}"
+        return f"::warning {properties}::{_escape_data(message)}"
+
 
 def main(root: Path = _REPO_ROOT) -> int:
     """Prints the CHANGED_FILES findings that aren't at MERGE_BASE and writes them to FINDINGS_PATH
@@ -301,8 +298,7 @@ def main(root: Path = _REPO_ROOT) -> int:
         print(f"Couldn't read the changed files at {merge_base}, so no files were checked")
         return 1
 
-    for finding in findings:
-        print(format_finding(finding))
+    tool.print_findings(findings)
     print(f"{len(findings)} new API findings in {len(paths)} checked files")
     write_findings(root / FINDINGS_PATH, findings)
     return 0

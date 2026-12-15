@@ -245,9 +245,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("::error::No merge-base spec to compare with, so no response fields were checked")
         return 1
 
-    findings = SchemaDiffApiEnforcementTool(base=args.base, head=args.head).pr_findings()
-    for finding in findings:
-        print(f"{finding.rule} {finding.scope} {finding.key}")
+    tool = SchemaDiffApiEnforcementTool(base=args.base, head=args.head)
+    findings = tool.pr_findings()
+    tool.print_findings(findings)
     print(f"{len(findings)} response fields removed without a deprecation")
     write_findings(args.out, findings)
     return 0

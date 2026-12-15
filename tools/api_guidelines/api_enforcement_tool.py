@@ -20,3 +20,18 @@ class ApiEnforcementTool(ABC):
     @abstractmethod
     def pr_findings(self) -> list[ApiEnforcementFinding]:
         """Returns the findings the PR adds"""
+
+    def print_findings(self, findings: list[ApiEnforcementFinding]) -> None:
+        """Prints each finding to the job log, one line each
+        `findings` the findings pr_findings returned
+        """
+        for finding in findings:
+            print(self.format_finding(finding))
+
+    def format_finding(self, finding: ApiEnforcementFinding) -> str:
+        """One finding as a line for the job log. A tool overrides it to show its findings
+        somewhere else, i.e flake8's as annotations on the PR's lines
+        `finding` the finding
+        Returns its rule, scope and key, i.e "S039 GET /api/0/organizations/{org}/ 200:role"
+        """
+        return f"{finding.rule} {finding.scope} {finding.key}"
