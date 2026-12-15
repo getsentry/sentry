@@ -390,10 +390,8 @@ class OrganizationCodeMappingsTest(APITestCase):
         }
 
     def test_same_roots_in_another_repo(self) -> None:
-        repo2 = Repository.objects.create(
-            name="example2",
-            organization_id=self.organization.id,
-            integration_id=self.integration.id,
+        repo2 = self.create_repo(
+            project=self.project1, name="example2", integration_id=self.integration.id
         )
         assert self.make_post().status_code == 201
 
