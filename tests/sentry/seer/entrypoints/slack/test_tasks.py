@@ -914,7 +914,7 @@ class LinkedMessagesContextTest(TestCase):
 
         # We didn't try to fetch the message from a private channel.
         self.mock_entrypoint.install.get_thread_history.assert_not_called()
-        assert self.mock_operator.trigger_agent.call_args[1]["on_page_context"] is None
+        assert self.mock_operator.trigger_agent.call_args[1]["on_page_context"] == CHANNEL_CONTEXT
 
         renderable_text = self.mock_entrypoint.install.send_threaded_ephemeral_message.call_args[1][
             "renderable"
@@ -937,7 +937,7 @@ class LinkedMessagesContextTest(TestCase):
             inclusive=True,
             limit=1,
         )
-        assert self.mock_operator.trigger_agent.call_args[1]["on_page_context"] is None
+        assert self.mock_operator.trigger_agent.call_args[1]["on_page_context"] == CHANNEL_CONTEXT
 
         self.mock_entrypoint.install.send_threaded_ephemeral_message.assert_called_once()
         call_kwargs = self.mock_entrypoint.install.send_threaded_ephemeral_message.call_args[1]
@@ -1019,7 +1019,7 @@ class LinkedMessagesContextTest(TestCase):
 
         self.mock_entrypoint.install.get_thread_history.assert_not_called()
         self.mock_entrypoint.install.send_threaded_ephemeral_message.assert_not_called()
-        assert self.mock_operator.trigger_agent.call_args[1]["on_page_context"] is None
+        assert self.mock_operator.trigger_agent.call_args[1]["on_page_context"] == CHANNEL_CONTEXT
 
 
 class BuildInaccessibleLinksRenderableTest(TestCase):
