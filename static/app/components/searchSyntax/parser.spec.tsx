@@ -779,6 +779,18 @@ describe('searchSyntax/parser', () => {
     });
   });
 
+  it('validates keys when only aliases are configured', () => {
+    const config = {
+      validateKeys: true,
+      supportedTagAliases: {alias: {key: 'original', name: 'original'}},
+    };
+
+    expect(parseFilter('alias:foo', config).invalid).toBeNull();
+    expect(parseFilter('unknown:foo', config).invalid?.type).toBe(
+      InvalidReason.INVALID_KEY
+    );
+  });
+
   describe('cross-attribute filters', () => {
     const parseCrossAttributeFilter = (
       query: string,

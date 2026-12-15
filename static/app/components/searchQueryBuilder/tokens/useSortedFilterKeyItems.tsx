@@ -7,7 +7,7 @@ import {useSearchQueryBuilderConfig} from 'sentry/components/searchQueryBuilder/
 import type {FieldDefinitionGetter} from 'sentry/components/searchQueryBuilder/types';
 import {stripArrayMembershipOperator} from 'sentry/components/searchSyntax/utils';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
-import type {Tag} from 'sentry/types/group';
+import type {Tag, TagCollection} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
 import {FieldKey, FieldKind} from 'sentry/utils/fields';
 import {useFuzzySearch} from 'sentry/utils/fuzzySearch';
@@ -31,6 +31,9 @@ type FilterKeySearchItem = {
   key?: string;
   value?: string;
 };
+
+const EMPTY_KEY_VALUES: ReadonlySet<string> = new Set();
+const EMPTY_FILTER_KEYS: TagCollection = {};
 
 const FUZZY_SEARCH_OPTIONS: IFuseOptions<FilterKeySearchItem> = {
   keys: [
@@ -144,6 +147,7 @@ function getValueSuggestionsFromSearchResult(
 }
 
 export function useSortedFilterKeyItems({
+  enabled = true,
   inputValue,
   filterValue,
   includeSuggestions,
@@ -151,9 +155,10 @@ export function useSortedFilterKeyItems({
   filterValue: string;
   includeSuggestions: boolean;
   inputValue: string;
+  enabled?: boolean;
 }): {isLoading: boolean; items: SearchKeyItem[]} {
   const {
-    filterKeys,
+    filterKeys: staticKeys,
     getFieldDefinition,
     filterKeySections,
     disallowFreeText,
@@ -166,11 +171,11 @@ export function useSortedFilterKeyItems({
   } = useSearchQueryBuilderConfig();
 
   // Async key fetching with debounce when getTagKeys is provided
-  const shouldFetchAsync = !!getTagKeys;
+  const shouldFetchAsync = enabled && !!getTagKeys;
   const [debouncedFilterValue] = useDebouncedValue(filterValue, {
     wait: DEFAULT_DEBOUNCE_DURATION,
   });
-  const {data: asyncKeys, isLoading: isQueryLoading} = useQuery({
+  const {data: fetchedKeys, isLoading: isQueryLoading} = useQuery({
     queryKey: [
       'search-query-builder-tag-keys',
       filterKeyRegistryQueryKey,
@@ -181,15 +186,20 @@ export function useSortedFilterKeyItems({
       return getTagKeys!(typeof searchQuery === 'string' ? searchQuery : '');
     },
     enabled: shouldFetchAsync,
+    subscribed: shouldFetchAsync,
   });
 
   const isLoading = shouldFetchAsync && isQueryLoading;
+  const filterKeys = enabled ? staticKeys : EMPTY_FILTER_KEYS;
+  const asyncKeys = shouldFetchAsync ? fetchedKeys : undefined;
 
-  // Set of Tag.key values from static filterKeys, used consistently for deduplication.
-  const staticKeyValues = useMemo(
-    () => new Set(Object.values(filterKeys).map(k => k.key)),
-    [filterKeys]
-  );
+  // Only async results need to be deduplicated against static keys.
+  const staticKeyValues = useMemo(() => {
+    if (!shouldFetchAsync) {
+      return EMPTY_KEY_VALUES;
+    }
+    return new Set(Object.values(filterKeys).map(k => k.key));
+  }, [filterKeys, shouldFetchAsync]);
 
   const flatKeys = useMemo(() => {
     const keys = Object.values(filterKeys);
@@ -209,7 +219,7 @@ export function useSortedFilterKeyItems({
   // Used to partition results so async-only keys always render below static keys.
   const asyncOnlyKeys = useMemo(() => {
     if (!asyncKeys?.length) {
-      return new Set<string>();
+      return EMPTY_KEY_VALUES;
     }
     return new Set(asyncKeys.filter(k => !staticKeyValues.has(k.key)).map(k => k.key));
   }, [asyncKeys, staticKeyValues]);
@@ -230,7 +240,11 @@ export function useSortedFilterKeyItems({
     return merged;
   }, [filterKeys, asyncKeys, staticKeyValues]);
 
-  const searchableItems = useMemo<FilterKeySearchItem[]>(() => {
+  const searchableItems = useMemo<FilterKeySearchItem[] | null>(() => {
+    if (!enabled) {
+      return null;
+    }
+
     const searchKeyItems: FilterKeySearchItem[] = flatKeys.map(key => {
       const fieldDef = getFieldDefinition(key.key);
 
@@ -254,11 +268,21 @@ export function useSortedFilterKeyItems({
     }
 
     return [...searchKeyItems, ...logicFilterItems];
-  }, [disallowLogicalOperators, flatKeys, getFieldDefinition, includeSuggestions]);
+  }, [
+    disallowLogicalOperators,
+    enabled,
+    flatKeys,
+    getFieldDefinition,
+    includeSuggestions,
+  ]);
 
   const search = useFuzzySearch(searchableItems, FUZZY_SEARCH_OPTIONS);
 
   const items = useMemo(() => {
+    if (!enabled) {
+      return [];
+    }
+
     if (!filterValue || !search) {
       if (!filterKeySections.length) {
         const allItems = flatKeys.map(key =>
@@ -422,6 +446,7 @@ export function useSortedFilterKeyItems({
     allKeysLookup,
     asyncOnlyKeys,
     disallowFreeText,
+    enabled,
     filterKeySections,
     filterValue,
     flatKeys,
