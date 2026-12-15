@@ -5,14 +5,9 @@ import type {PlatformKey} from 'sentry/types/platform';
 import type {ChecklistProduct} from './getPlatformProducts';
 import type {RepoSelection} from './useChecklistScmData';
 
-export const CHECKLIST_STEPS = [
-  'connect-code',
-  'framework',
-  'products',
-  'install',
-] as const;
+const CHECKLIST_STEPS = ['connect-code', 'framework', 'products', 'install'] as const;
 
-export type ChecklistStepId = (typeof CHECKLIST_STEPS)[number];
+type ChecklistStepId = (typeof CHECKLIST_STEPS)[number];
 
 /**
  * The stages the user sees. Steps are the finer screens inside them. Verify has
@@ -34,7 +29,7 @@ const STAGE_OF_STEP: Record<ChecklistStepId, ChecklistStageId> = {
  * code. The current step tells the two apart. The provider is the repo's
  * integration's, so it is not stored apart.
  */
-export interface ChecklistSelections {
+interface ChecklistSelections {
   platform: PlatformKey | null;
   products: ChecklistProduct[] | null;
   repo: RepoSelection | null;

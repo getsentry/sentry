@@ -1,6 +1,6 @@
 import {ProjectFixture} from 'sentry-fixture/project';
 
-import {getProjectSignals, isDefaultPlatform, pickOnboardingProject} from './pickProject';
+import {isDefaultPlatform, pickOnboardingProject} from './pickProject';
 
 function project(slug: string, overrides: Parameters<typeof ProjectFixture>[0] = {}) {
   return ProjectFixture({
@@ -71,19 +71,5 @@ describe('isDefaultPlatform', () => {
     expect(isDefaultPlatform(undefined)).toBe(true);
     expect(isDefaultPlatform('other')).toBe(true);
     expect(isDefaultPlatform('javascript-react')).toBe(false);
-  });
-});
-
-describe('getProjectSignals', () => {
-  it('lists the data a project already received', () => {
-    expect(
-      getProjectSignals(
-        project('p', {
-          firstEvent: '2026-02-01T00:00:00Z',
-          hasLogs: true,
-          platform: 'python',
-        })
-      )
-    ).toEqual(['first error', 'first log', 'has platform']);
   });
 });

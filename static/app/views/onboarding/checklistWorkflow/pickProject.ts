@@ -21,27 +21,17 @@ export function isDefaultPlatform(platform: Project['platform'] | null | undefin
  * the next signal.
  */
 const DATA_SIGNALS = [
-  {label: 'first error', test: (p: Project) => p.firstEvent !== null},
-  {label: 'first span', test: (p: Project) => p.firstTransactionEvent},
-  {label: 'first log', test: (p: Project) => p.hasLogs},
-  {label: 'first metric', test: (p: Project) => p.hasTraceMetrics},
-  {label: 'first replay', test: (p: Project) => p.hasReplays},
-  {label: 'first profile', test: (p: Project) => p.hasProfiles},
+  (p: Project) => p.firstEvent !== null,
+  (p: Project) => p.firstTransactionEvent,
+  (p: Project) => p.hasLogs,
+  (p: Project) => p.hasTraceMetrics,
+  (p: Project) => p.hasReplays,
+  (p: Project) => p.hasProfiles,
 ] as const;
 
-export function getProjectSignals(project: Project): string[] {
-  const signals: string[] = DATA_SIGNALS.filter(signal => signal.test(project)).map(
-    signal => signal.label
-  );
-  if (!isDefaultPlatform(project.platform)) {
-    signals.push('has platform');
-  }
-  return signals;
-}
-
 function compareProjects(a: Project, b: Project) {
-  for (const signal of DATA_SIGNALS) {
-    const diff = Number(signal.test(b)) - Number(signal.test(a));
+  for (const hasSignal of DATA_SIGNALS) {
+    const diff = Number(hasSignal(b)) - Number(hasSignal(a));
     if (diff !== 0) {
       return diff;
     }
