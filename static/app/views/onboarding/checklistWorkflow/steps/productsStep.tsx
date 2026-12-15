@@ -1,16 +1,19 @@
 import {useState} from 'react';
 
 import {Button} from '@sentry/scraps/button';
-import {Checkbox} from '@sentry/scraps/checkbox';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {ToggleCard} from '@sentry/scraps/toggleCard';
 
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {t} from 'sentry/locale';
 import {useChecklistSelections} from 'sentry/views/onboarding/checklistWorkflow/checklistContext';
 import {useChecklistData} from 'sentry/views/onboarding/checklistWorkflow/checklistDataContext';
 import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
-import type {ChecklistProduct} from 'sentry/views/onboarding/checklistWorkflow/getPlatformProducts';
+import {
+  getProductInfo,
+  type ChecklistProduct,
+} from 'sentry/views/onboarding/checklistWorkflow/getPlatformProducts';
 
 export function ProductsStep() {
   const {availableProducts} = useChecklistData();
@@ -32,7 +35,9 @@ export function ProductsStep() {
   return (
     <ChecklistStep
       title={t('Choose features')}
-      description={t('Error monitoring is always included.')}
+      description={t(
+        'For the next 14 days your organization is on an unlimited trial. Turn on every feature to collect data and see how it all connects, so debugging is faster.'
+      )}
       footerEnd={
         <Button
           variant="primary"
@@ -50,28 +55,48 @@ export function ProductsStep() {
         </Button>
       }
     >
-      <Stack gap="sm">
+      <Grid
+        role="group"
+        aria-label={t('Features')}
+        columns={{zero: '1fr', md: 'repeat(2, minmax(0, 1fr))'}}
+        gap="lg"
+      >
         {availableProducts.map(product => {
-          // Error monitoring is what every install sets up.
+          // Errors are what every install sets up.
           const isRequired = product === ProductSolution.ERROR_MONITORING;
+          const {description, icon: Icon, label} = getProductInfo(product);
           return (
-            <Flex key={product} as="label" gap="sm" align="center">
-              <Checkbox
-                checked={isRequired || checked.includes(product)}
-                disabled={isRequired}
-                onChange={event =>
-                  setChecked(current =>
-                    event.target.checked
-                      ? [...current, product]
-                      : current.filter(item => item !== product)
-                  )
-                }
-              />
-              <Text bold={false}>{product}</Text>
-            </Flex>
+            <ToggleCard
+              key={product}
+              variant="checkbox"
+              checked={isRequired || checked.includes(product)}
+              disabled={isRequired}
+              onChange={event =>
+                setChecked(current =>
+                  event.target.checked
+                    ? [...current, product]
+                    : current.filter(item => item !== product)
+                )
+              }
+            >
+              <Stack gap="md">
+                <Flex align="center" justify="between" gap="md">
+                  <Flex align="center" gap="md" minWidth={0}>
+                    <Flex flexShrink={0}>
+                      <Icon size="md" variant="secondary" aria-hidden />
+                    </Flex>
+                    <Text bold>{label}</Text>
+                  </Flex>
+                  <ToggleCard.Indicator />
+                </Flex>
+                <Text variant="muted" textWrap="pretty">
+                  {description}
+                </Text>
+              </Stack>
+            </ToggleCard>
           );
         })}
-      </Stack>
+      </Grid>
     </ChecklistStep>
   );
 }

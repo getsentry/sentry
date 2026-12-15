@@ -223,21 +223,26 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(currentStage()).toHaveTextContent('Set up SentryReactChoose features');
     expect(taskStates(currentStage())).toEqual(['Done', 'In progress', 'To do']);
 
-    // Products the framework supports. Error monitoring cannot be unticked.
+    // Features the framework supports, as cards. Errors cannot be unticked.
     const productsStep = currentStep('Choose features');
-    const errorMonitoring = within(productsStep).getByRole('checkbox', {
-      name: 'error-monitoring',
-    });
-    expect(errorMonitoring).toBeChecked();
-    expect(errorMonitoring).toBeDisabled();
+    expect(within(productsStep).getByText(/unlimited trial/)).toBeInTheDocument();
+    const errors = within(productsStep).getByRole('checkbox', {name: /^Errors/});
+    expect(errors).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(errors);
+    expect(errors).toBeChecked();
+    expect(
+      within(productsStep).getByRole('checkbox', {
+        name: /Watch real user sessions to see what went wrong/,
+      })
+    ).toBeChecked();
     await userEvent.click(
-      within(productsStep).getByRole('checkbox', {name: 'session-replay'})
+      within(productsStep).getByRole('checkbox', {name: /^Session Replay/})
     );
     await userEvent.click(within(productsStep).getByRole('button', {name: 'Submit'}));
     expect(taskStates(currentStage())).toEqual(['Done', 'Done', 'In progress']);
     // The chosen features replace "Choose features", without the unticked one.
-    expect(currentStage()).toHaveTextContent(/Error monitoring, Tracing.*User Feedback/);
-    expect(currentStage()).not.toHaveTextContent('Session replay');
+    expect(currentStage()).toHaveTextContent(/Errors, Tracing.*User Feedback/);
+    expect(currentStage()).not.toHaveTextContent('Session Replay');
     expect(currentStage()).not.toHaveTextContent('Choose features');
 
     // Install, for the project and products picked along the way.
