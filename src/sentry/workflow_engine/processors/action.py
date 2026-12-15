@@ -275,6 +275,8 @@ def fire_actions(
     event_data: WorkflowEventData,
     workflow_uuid_map: dict[WorkflowId, str],
     action_to_workflow_id: dict[ActionId, WorkflowId],
+    *,
+    activity_detector_id: int | None = None,
 ) -> None:
     """Dispatch the eligible actions returned by get_eligible_actions."""
     deduped_actions = get_unique_active_actions(actions, event_data)
@@ -284,6 +286,8 @@ def fire_actions(
         task_params = build_trigger_action_task_params(
             action, event_data, workflow_uuid_map, workflow_id=workflow_id
         )
+        if activity_detector_id is not None:
+            task_params["detector_id"] = activity_detector_id
         trigger_action.apply_async(kwargs=task_params, headers={"sentry-propagate-traces": False})
 
 
@@ -395,6 +399,7 @@ def trigger_actions(
     *,
     is_delayed: bool,
     start_timestamp: datetime | None,
+    activity_detector_id: int | None = None,
 ) -> TriggeredActions:
     """Record eligible workflows before dispatching their actions."""
     actions, action_to_workflow_id, eligible_workflow_ids = get_eligible_actions(
@@ -414,6 +419,7 @@ def trigger_actions(
         event_data,
         workflow_uuid_map=workflow_uuid_map,
         action_to_workflow_id=action_to_workflow_id,
+        activity_detector_id=activity_detector_id,
     )
     return TriggeredActions(actions, action_to_workflow_id, histories)
 
