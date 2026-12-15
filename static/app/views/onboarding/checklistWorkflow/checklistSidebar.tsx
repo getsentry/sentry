@@ -1,6 +1,7 @@
 import {IconCircle} from '@sentry/icons/circle';
 import {IconCircleCheckmark} from '@sentry/icons/circleCheckmark';
 import {IconCircleFill} from '@sentry/icons/circleFill';
+import {PlatformIcon} from 'platformicons';
 
 import {OrganizationAvatar} from '@sentry/scraps/avatar';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -8,6 +9,7 @@ import {Link} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
 import {ScmRepositoryAccessInfo} from 'sentry/components/onboarding/scm/scmRepositoryAccessInfo';
+import {platforms} from 'sentry/data/platforms';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -171,9 +173,21 @@ function StageSummary({stage}: {stage: ChecklistStageId}) {
       }
       break;
     }
-    case 'set-up':
+    case 'set-up': {
+      const framework = platforms.find(p => p.id === selections.platform);
+      if (framework) {
+        return (
+          <Flex align="center" gap="xs">
+            <PlatformIcon platform={framework.id} size={16} alt="" />
+            <Text size="md" variant="muted">
+              {framework.name}
+            </Text>
+          </Flex>
+        );
+      }
       summary = t('Coding agent, CLI or manual');
       break;
+    }
     case 'verify':
       summary = t('Send your first event');
       break;

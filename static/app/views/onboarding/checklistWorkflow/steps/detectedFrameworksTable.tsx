@@ -1,4 +1,5 @@
 import {IconArrow} from '@sentry/icons/arrow';
+import {IconBroadcast} from '@sentry/icons/broadcast';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {PlatformIcon} from 'platformicons';
 
@@ -10,9 +11,8 @@ import {Text} from '@sentry/scraps/text';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {platforms} from 'sentry/data/platforms';
-import {t, tn} from 'sentry/locale';
+import {t, tct, tn} from 'sentry/locale';
 import type {PlatformKey} from 'sentry/types/platform';
-import {getIntegrationIcon} from 'sentry/utils/integrationUtil';
 import type {DetectedPlatform} from 'sentry/views/onboarding/checklistWorkflow/useChecklistScmData';
 
 import {onActivateKey, ProviderHeaderCell, RowToggle} from './repoPickerTable';
@@ -26,7 +26,6 @@ interface DetectedFrameworksTableProps {
    */
   detected: DetectedPlatform[] | null;
   onPick: (platform: PlatformKey) => void;
-  providerKey: string | undefined;
   repoIdentifier: string;
   selectedPlatform: PlatformKey | null;
 }
@@ -34,7 +33,6 @@ interface DetectedFrameworksTableProps {
 export function DetectedFrameworksTable({
   detected,
   onPick,
-  providerKey,
   repoIdentifier,
   selectedPlatform,
 }: DetectedFrameworksTableProps) {
@@ -50,8 +48,16 @@ export function DetectedFrameworksTable({
           <ProviderHeaderCell>
             <Flex align="center" justify="between" gap="sm" flexGrow={1}>
               <Flex align="center" gap="sm">
-                {providerKey ? getIntegrationIcon(providerKey, 'sm') : null}
-                <Text bold>{repoIdentifier}</Text>
+                <IconBroadcast size="sm" variant="muted" aria-hidden />
+                <Text variant="muted">
+                  {tct('Detected from [repo]', {
+                    repo: (
+                      <Text as="span" bold variant="primary">
+                        {repoIdentifier}
+                      </Text>
+                    ),
+                  })}
+                </Text>
               </Flex>
               {detected === null ? (
                 <Tag variant="muted" icon={<StatusIndicator variant="accent" />}>

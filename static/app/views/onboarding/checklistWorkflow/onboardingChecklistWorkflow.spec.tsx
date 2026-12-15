@@ -170,11 +170,17 @@ describe('OnboardingChecklistWorkflow', () => {
       name: 'Frameworks detected in example-org/web',
     });
     expect(await within(detected).findByText('1 framework')).toBeInTheDocument();
+    expect(detected).toHaveTextContent('Detected from example-org/web');
+    expect(
+      within(frameworkStep).getByText('Not what you’re building? Pick another.')
+    ).toBeInTheDocument();
     expect(scanRequest).toHaveBeenCalledTimes(1);
     expect(
-      within(frameworkStep).getByRole('combobox', {name: 'Framework'})
+      within(frameworkStep).getByRole('searchbox', {name: 'Filter frameworks'})
     ).toBeInTheDocument();
     await userEvent.click(within(detected).getByRole('button', {name: 'React'}));
+    // The picked framework shows under the set up stage.
+    expect(currentStage()).toHaveTextContent('Set up SentryReact');
 
     // Products the framework supports. Error monitoring cannot be unticked.
     const productsStep = currentStep('Choose products');
@@ -298,7 +304,9 @@ describe('OnboardingChecklistWorkflow', () => {
         'api is not linked to Sentry yet. Linking it is a write, so it is not scanned here.'
       )
     ).toBeInTheDocument();
-    expect(within(frameworkStep).queryByRole('table')).not.toBeInTheDocument();
+    expect(
+      within(frameworkStep).queryByRole('table', {name: /^Frameworks detected in/})
+    ).not.toBeInTheDocument();
     expect(scanRequest).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', {name: 'Back'}));
@@ -366,11 +374,19 @@ describe('OnboardingChecklistWorkflow', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Skipped')).toBeInTheDocument();
 
+    const allFrameworks = within(frameworkStep).getByRole('table', {name: 'Frameworks'});
+    expect(within(allFrameworks).getByText('Popular')).toBeInTheDocument();
+    expect(
+      within(allFrameworks).getByRole('button', {name: 'Django'})
+    ).toBeInTheDocument();
     await userEvent.type(
-      within(frameworkStep).getByRole('combobox', {name: 'Framework'}),
+      within(frameworkStep).getByRole('searchbox', {name: 'Filter frameworks'}),
       'React'
     );
-    await userEvent.click(await screen.findByRole('option', {name: 'React'}));
+    expect(
+      within(allFrameworks).queryByRole('button', {name: 'Django'})
+    ).not.toBeInTheDocument();
+    await userEvent.click(within(allFrameworks).getByRole('button', {name: 'React'}));
     expect(currentStep('Choose products')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Back'}));
