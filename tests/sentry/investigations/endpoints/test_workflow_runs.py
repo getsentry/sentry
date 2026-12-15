@@ -201,7 +201,6 @@ class OrganizationWorkflowRunsTest(APITestCase):
         assert response.data == {"detail": "Request ID already used."}
 
     @override_settings(SEER_API_SHARED_SECRET=SECRET)
-    @with_feature("organizations:service-accounts")
     def test_service_account_reads_only_its_own_runs(self) -> None:
         account = self.create_service_account(
             organization=self.organization, scope_list=["org:read"], all_projects=True

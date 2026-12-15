@@ -3,9 +3,8 @@ import {useTheme} from '@emotion/react';
 import {mergeProps, mergeRefs} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
 import {IconBuilding} from '@sentry/icons/building';
+import {IconCreditCard} from '@sentry/icons/creditCard';
 import {IconSettings} from '@sentry/icons/settings';
-import omit from 'lodash/omit';
-import orderBy from 'lodash/orderBy';
 import partition from 'lodash/partition';
 
 import {getOrganizationAvatarProps, ProjectAvatar} from '@sentry/scraps/avatar';
@@ -24,6 +23,7 @@ import {t} from 'sentry/locale';
 import type {Organization, OrganizationSummary} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {omit} from 'sentry/utils/object/omit';
 import {getOrganizationItemProps} from 'sentry/utils/organization/getOrganizationItemProps';
 import {
   type CreateOrganizationLink,
@@ -42,6 +42,7 @@ import {
   SettingsNavigationTourElement,
   useSettingsNavigationTour,
 } from 'sentry/views/navigation/settingsNavigationTour';
+import {useSubscriptionNavItem} from 'sentry/views/settings/organization/useSubscriptionNavItem';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
 
 import {NavigationMenuHeader} from './navigationMenuHeader';
@@ -72,6 +73,7 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
   }, []);
 
   const organization = useOrganization();
+  const subscriptionNavItem = useSubscriptionNavItem();
   const settingsTour = useSettingsNavigationTour();
   const [isMenuOpen, setMenuOpen] = useState(false);
   const isProjectTourActive = settingsTour?.currentStepId === 'projects';
@@ -98,7 +100,7 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
       setPendingBookmarks(prev => ({...prev, [project.id]: isBookmarked}));
     },
     onSettled: ({project}) => {
-      setPendingBookmarks(prev => omit(prev, project.id));
+      setPendingBookmarks(prev => omit(prev, [project.id]));
     },
   });
 
@@ -244,6 +246,21 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
                     props.hideCurrentOrganizationLinks ||
                     !organization.access?.includes('org:read'),
                 },
+                ...(subscriptionNavItem && !props.hideCurrentOrganizationLinks
+                  ? [
+                      {
+                        key: 'subscription',
+                        label: subscriptionNavItem.title,
+                        leadingItems: <IconCreditCard />,
+                        to: subscriptionNavItem.to,
+                        onAction: () =>
+                          trackAnalytics('settings.entry_point_clicked', {
+                            organization,
+                            entry_point: 'org_menu_subscription',
+                          }),
+                      },
+                    ]
+                  : []),
                 {
                   key: 'switch-organization',
                   label: t('Switch'),
@@ -253,16 +270,20 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
                   children: [
                     {
                       key: 'active-orgs',
-                      children: orderBy(activeOrgs, ['name']).map(
-                        makeOrganizationMenuItem
-                      ),
+                      children: activeOrgs
+                        .toSorted((a, b) =>
+                          a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+                        )
+                        .map(makeOrganizationMenuItem),
                       hidden: activeOrgs.length === 0,
                     },
                     {
                       key: 'inactive-orgs',
-                      children: orderBy(inactiveOrgs, ['name']).map(
-                        makeOrganizationMenuItem
-                      ),
+                      children: inactiveOrgs
+                        .toSorted((a, b) =>
+                          a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+                        )
+                        .map(makeOrganizationMenuItem),
                       hidden: inactiveOrgs.length === 0,
                     },
                   ],

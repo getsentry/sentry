@@ -1,6 +1,5 @@
 import type {MouseEvent} from 'react';
 import {Fragment, useMemo} from 'react';
-import {useTheme} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconClock} from '@sentry/icons/clock';
 import {IconCopy} from '@sentry/icons/copy';
@@ -214,7 +213,6 @@ export function GroupActions({
   ].includes(getGroupReprocessingStatus(group));
   const {openModal} = useModal();
 
-  const theme = useTheme();
   const api = useApi({persistInFlight: true});
   const organization = useOrganization();
   const navigate = useNavigate();
@@ -434,12 +432,7 @@ export function GroupActions({
             </Body>
             <Footer>
               <Button onClick={closeModal}>{t('Cancel')}</Button>
-              <Button
-                style={{marginLeft: theme.space.md}}
-                variant="primary"
-                onClick={onDiscard}
-                disabled={!hasFeature}
-              >
+              <Button variant="primary" onClick={onDiscard} disabled={!hasFeature}>
                 {t('Discard Future Events')}
               </Button>
             </Footer>

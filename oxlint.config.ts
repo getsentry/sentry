@@ -248,6 +248,8 @@ const config = defineConfig({
     'fixtures/artifact_bundle_duplicated_debug_ids/**/*',
     'fixtures/profiles/embedded.js',
     'api-docs/**/*',
+    // Atlassian Forge apps, built and deployed by the Forge CLI rather than with Sentry.
+    'src/sentry/integrations/*/forge/**/*',
     'src/sentry/static/sentry/js/**/*',
     'src/sentry/templates/sentry/**/*',
     'stylelint.config.js',
@@ -446,6 +448,7 @@ const config = defineConfig({
         'tests/js/*-transform.*',
         'tests/js/test-*/*',
         'tests/js/sentry-test/testCountReporter.ts',
+        'tests/js/sentry-test/snapshots/buildAppStylesheet.ts',
       ],
       rules: {'@sentry/no-default-exports-outside-routes': 'off'},
     },

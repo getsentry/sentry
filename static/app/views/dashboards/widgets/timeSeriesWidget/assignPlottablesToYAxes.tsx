@@ -1,6 +1,4 @@
 import * as Sentry from '@sentry/react';
-import groupBy from 'lodash/groupBy';
-import mapValues from 'lodash/mapValues';
 
 import {uniq} from 'sentry/utils/array/uniq';
 import type {AggregationOutputType} from 'sentry/utils/discover/fields';
@@ -32,7 +30,7 @@ type YAxisAssignment = {
  * the UI does.
  */
 export function assignPlottablesToYAxes(plottables: Plottable[]): YAxisAssignment {
-  const plottablesByType = groupBy(plottables, plottable => plottable.dataType);
+  const plottablesByType = Object.groupBy(plottables, plottable => plottable.dataType);
 
   // Get unique axis types in order of first appearance, treating the first
   // aggregate as primary. This avoids axis flipping when thresholds or other
@@ -83,27 +81,32 @@ export function assignPlottablesToYAxes(plottables: Plottable[]): YAxisAssignmen
         : FALLBACK_TYPE;
 
   // Create a map of used units by plottable data type
-  const unitsByType = mapValues(plottablesByType, ofType =>
-    uniq(ofType.map(plottable => plottable.dataUnit))
+  const unitsByType = Object.fromEntries(
+    Object.entries(plottablesByType).map(([type, ofType]) => [
+      type,
+      uniq(ofType.map(plottable => plottable.dataUnit)),
+    ])
   );
 
   // Narrow down to just one unit for each plottable data type
-  const unitForType = mapValues(unitsByType, (relevantUnits, type) => {
-    if (relevantUnits.length === 1) {
-      // All plottables of this type have the same unit
-      return relevantUnits[0]!;
-    }
+  const unitForType = Object.fromEntries(
+    Object.entries(unitsByType).map(([type, relevantUnits]) => {
+      if (relevantUnits.length === 1) {
+        // All plottables of this type have the same unit
+        return [type, relevantUnits[0]!];
+      }
 
-    if (relevantUnits.length === 0) {
-      // None of the plottables of this type supplied a unit
-      return FALLBACK_UNIT_FOR_FIELD_TYPE[type as AggregationOutputType];
-    }
+      if (relevantUnits.length === 0) {
+        // None of the plottables of this type supplied a unit
+        return [type, FALLBACK_UNIT_FOR_FIELD_TYPE[type as AggregationOutputType]];
+      }
 
-    // Plottables of this type has mismatched units. Return a fallback. It
-    // would also be acceptable to return the unit of the _first_ plottable,
-    // probably
-    return FALLBACK_UNIT_FOR_FIELD_TYPE[type as AggregationOutputType];
-  });
+      // Plottables of this type has mismatched units. Return a fallback. It
+      // would also be acceptable to return the unit of the _first_ plottable,
+      // probably
+      return [type, FALLBACK_UNIT_FOR_FIELD_TYPE[type as AggregationOutputType]];
+    })
+  );
 
   const getYAxisPosition = (plottable: Plottable): 'left' | 'right' => {
     let yAxisPosition: 'left' | 'right' = 'left';

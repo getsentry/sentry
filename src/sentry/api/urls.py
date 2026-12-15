@@ -32,6 +32,9 @@ from sentry.api.endpoints.organization_fork import OrganizationForkEndpoint
 from sentry.api.endpoints.organization_insights_tree import OrganizationInsightsTreeEndpoint
 from sentry.api.endpoints.organization_intercom_jwt import OrganizationIntercomJwtEndpoint
 from sentry.api.endpoints.organization_missing_org_members import OrganizationMissingMembersEndpoint
+from sentry.api.endpoints.organization_monitoring_provider_aws_verify_connection import (
+    OrganizationMonitoringProviderAwsVerifyConnectionEndpoint,
+)
 from sentry.api.endpoints.organization_monitoring_provider_details import (
     OrganizationMonitoringProviderDetailsEndpoint,
 )
@@ -307,7 +310,6 @@ from sentry.investigations.endpoints.organization_investigation_candidates impor
     OrganizationInvestigationCandidatesEndpoint,
 )
 from sentry.investigations.endpoints.organization_investigation_orchestration import (
-    OrganizationInvestigationOrchestrationCommandsEndpoint,
     OrganizationInvestigationOrchestrationEndpoint,
 )
 from sentry.investigations.endpoints.organization_investigation_start import (
@@ -609,6 +611,7 @@ from sentry.seer.endpoints.organization_seer_agent_conversations import (
     OrganizationSeerAgentConversationDetailsEndpoint,
     OrganizationSeerAgentConversationMessagesEndpoint,
     OrganizationSeerAgentConversationsEndpoint,
+    OrganizationSeerAgentDetailsEndpoint,
 )
 from sentry.seer.endpoints.organization_seer_agent_update import (
     OrganizationSeerAgentUpdateEndpoint,
@@ -932,6 +935,9 @@ from .endpoints.project_custom_inbound_filters import (
 from .endpoints.project_filter_details import ProjectFilterDetailsEndpoint
 from .endpoints.project_filters import ProjectFiltersEndpoint
 from .endpoints.project_member_index import ProjectMemberIndexEndpoint
+from .endpoints.project_native_tools_metadata import (
+    ProjectNativeToolsMetadataEndpoint,
+)
 from .endpoints.project_performance_general_settings import (
     ProjectPerformanceGeneralSettingsEndpoint,
 )
@@ -2056,6 +2062,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-monitoring-providers",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/monitoring-providers/aws/verify-connection/$",
+        OrganizationMonitoringProviderAwsVerifyConnectionEndpoint.as_view(),
+        name="sentry-api-0-organization-monitoring-provider-aws-verify-connection",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/monitoring-providers/gcp/verify-connection/$",
         OrganizationMonitoringProviderVerifyConnectionEndpoint.as_view(),
         name="sentry-api-0-organization-monitoring-provider-gcp-verify-connection",
@@ -2481,11 +2492,6 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-investigation-orchestration",
     ),
     re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/investigations/(?P<notebook_id>[^/]+)/orchestration/commands/$",
-        OrganizationInvestigationOrchestrationCommandsEndpoint.as_view(),
-        name="sentry-api-0-organization-investigation-orchestration-commands",
-    ),
-    re_path(
         rf"^(?P<organization_id_or_slug>[^/]+)/investigation-workflows/storage/(?P<key>{UUIDConverter.regex})/$",
         WorkflowStorageEndpoint.as_view(),
         name="sentry-api-0-workflow-storage",
@@ -2641,6 +2647,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/seer/explorer-chat/(?P<run_id>[^/]+)/$",
         OrganizationSeerAgentChatEndpoint.as_view(),
         name="sentry-api-0-organization-seer-explorer-chat-run-id",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/$",
+        OrganizationSeerAgentDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-agent-details",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/conversations/$",
@@ -3144,6 +3155,11 @@ PROJECT_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/events/(?P<event_id>[^/]+)/attachments/$",
         EventAttachmentsEndpoint.as_view(),
         name="sentry-api-0-event-attachments",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/native-tools/(?P<event_id>[^/]+)/metadata/$",
+        ProjectNativeToolsMetadataEndpoint.as_view(),
+        name="sentry-api-0-project-native-tools-metadata",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/events/(?P<event_id>[^/]+)/reprocessable/$",

@@ -3,8 +3,6 @@ import {createLoader, type inferParserType, type ParserMap} from 'nuqs';
 
 import * as qs from './qs';
 
-export type QueryParamsValues<Parsers extends ParserMap> = inferParserType<Parsers>;
-
 /**
  * Changes to apply to a page's query params.
  *  - `undefined` leaves a key as is

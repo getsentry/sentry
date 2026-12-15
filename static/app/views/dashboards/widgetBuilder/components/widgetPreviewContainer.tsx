@@ -2,13 +2,13 @@ import {Fragment, type CSSProperties} from 'react';
 import {useDraggable, useDroppable} from '@dnd-kit/core';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {motion, type MotionNodeAnimationOptions} from 'framer-motion';
-import omit from 'lodash/omit';
+import {motion, type MotionNodeAnimationOptions} from 'motion/react';
 
 import {Container} from '@sentry/scraps/layout';
 import {useMedia} from '@sentry/scraps/useMedia';
 
 import {t} from 'sentry/locale';
+import {omit} from 'sentry/utils/object/omit';
 import {useLocation} from 'sentry/utils/useLocation';
 import {
   DisplayType,
@@ -321,8 +321,6 @@ const TemplateWidgetPreviewPlaceholder = styled('div')`
 const FilterBarContainer = styled(motion.div)`
   max-width: 100%;
   margin-top: ${p => p.theme.space.md};
-  background-color: ${p => p.theme.tokens.background.primary};
-  border-radius: ${p => p.theme.radius.md};
 
   @media (min-width: ${p => p.theme.breakpoints.sm}) {
     width: 40vw;

@@ -3,7 +3,7 @@ import {useMutation} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -55,7 +55,9 @@ export function RelocationAbortModal({
 
   return (
     <Fragment>
-      <Header closeButton>Abort Relocation</Header>
+      <Header closeButton>
+        <Heading as="h4">Abort Relocation</Heading>
+      </Header>
       <Body>
         <Text as="p">
           This is a potentially dangerous, irreversible operation! Please be sure that you

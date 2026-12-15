@@ -38,7 +38,12 @@ export interface CommitRowProps {
   project?: AvatarProject;
 }
 
-function CommitRow({commit, onPullRequestClick, onCommitClick, project}: CommitRowProps) {
+export function CommitRow({
+  commit,
+  onPullRequestClick,
+  onCommitClick,
+  project,
+}: CommitRowProps) {
   const user = useUser();
   const organization = useOrganization();
   const handleInviteClick = useCallback(() => {
@@ -219,5 +224,3 @@ const AuthorWrapper = styled('span')`
     }
   }
 `;
-
-export {CommitRow};

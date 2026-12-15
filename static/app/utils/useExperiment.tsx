@@ -86,6 +86,8 @@ function useNoopExperiment(options: UseExperimentOptions): UseExperimentResult {
  *   // ...
  * }
  * ```
+ *
+ * @public The shared experiment hook. Keep it when no experiment calls it.
  */
 export function useExperiment(options: UseExperimentOptions): UseExperimentResult {
   const useExperimentHook = getOverride('react-hook:use-experiment') ?? useNoopExperiment; // oxlint-disable-line react/hooks -- Hook comes from the override registry, which is populated before React renders.

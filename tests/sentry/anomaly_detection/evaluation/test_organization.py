@@ -15,7 +15,6 @@ from sentry.anomaly_detection.contracts import (
     Signal,
     utc_minute,
 )
-from sentry.anomaly_detection.correlation.correlator import episode_key
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.deviations import (
     DeviationTracker,
@@ -367,14 +366,14 @@ def test_unusual_escalation_promotes_routine_episode() -> None:
         key, ChangeType.SLOWDOWN, minute(0), 40, 10, 0.9, detected_at=minute(0), open_ratio=4
     )
     evaluator = OrgEvaluator(NoFootprints(), projects=(1,))
-    evaluator.state.admission.routine[episode_key(episode)] = episode
+    evaluator.state.admission.routine[episode.key] = episode
     episode.escalations.append((minute(5), 12.0))
 
     with mock.patch.object(Novelty, "judge", return_value=mock.Mock(unusual=True)):
         actions, promotions = evaluator.admission.judge(minute(6), [("escalate", episode)])
 
     assert actions == [("open", episode)]
-    assert promotions == {episode_key(episode): Promotion(minute(6), 12.0, minute(5))}
+    assert promotions == {episode.key: Promotion(minute(6), 12.0, minute(5))}
     assert not evaluator.state.admission.routine
     # The episode keeps what its detector reported.
     assert (episode.open_ratio, episode.detected_at) == (4, minute(0))
