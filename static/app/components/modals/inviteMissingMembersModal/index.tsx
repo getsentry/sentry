@@ -105,7 +105,7 @@ function InviteStatusMessage({
 }: InviteStatusMessageProps) {
   if (sendingInvites) {
     return (
-      <Flex gap="md" align="center">
+      <Flex gap="md" align="center" paddingTop="md">
         <LoadingIndicator mini relative size={16} />
         {t('Sending organization invitations\u2026')}
       </Flex>
@@ -121,7 +121,7 @@ function InviteStatusMessage({
     const tctComponents = {invites, failed: errorCount};
 
     return (
-      <Flex gap="md" align="center">
+      <Flex gap="md" align="center" paddingTop="md">
         <IconCheckmark size="sm" />
         <span>
           {errorCount > 0
@@ -388,35 +388,31 @@ export function InviteMissingMembersModal({
             })}
           </Table.Body>
         </Table>
+        <InviteStatusMessage
+          complete={complete}
+          inviteStatus={inviteStatus}
+          sendingInvites={sendingInvites}
+        />
       </Body>
       <Footer>
-        <Flex justify="between" align="center" flex="1">
-          <Container>
-            <InviteStatusMessage
-              complete={complete}
-              inviteStatus={inviteStatus}
-              sendingInvites={sendingInvites}
-            />
-          </Container>
-          <Flex align="center" gap="md">
-            <Button
-              size="sm"
-              onClick={() => {
-                closeModal();
-              }}
-            >
-              {t('Cancel')}
-            </Button>
-            <form.SubmitButton
-              size="sm"
-              aria-label={t('Send Invites')}
-              analyticsEventName="Github Invite Modal: Invite"
-              analyticsEventKey="github_invite_modal.invite"
-              analyticsParams={{invited_all: selectedAll, invited_count: selectedCount}}
-            >
-              {inviteButtonLabel()}
-            </form.SubmitButton>
-          </Flex>
+        <Flex justify="end" align="center" gap="md" flex="1">
+          <Button
+            size="sm"
+            onClick={() => {
+              closeModal();
+            }}
+          >
+            {t('Cancel')}
+          </Button>
+          <form.SubmitButton
+            size="sm"
+            aria-label={t('Send Invites')}
+            analyticsEventName="Github Invite Modal: Invite"
+            analyticsEventKey="github_invite_modal.invite"
+            analyticsParams={{invited_all: selectedAll, invited_count: selectedCount}}
+          >
+            {inviteButtonLabel()}
+          </form.SubmitButton>
         </Flex>
       </Footer>
     </Fragment>
