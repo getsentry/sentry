@@ -99,6 +99,18 @@ def test_every_rule_has_a_summary() -> None:
     )
 
 
+def test_every_rule_with_a_title_has_a_fix_and_a_docs_url() -> None:
+    missing: list[str] = []
+    for rule, config in RULES.items():
+        # a title means the PR comment shows the rule, with its fix and docs link under it
+        if config.title and not (config.fix and config.docs_url):
+            missing.append(str(rule))
+    assert not missing, (
+        f"{sorted(missing)} have no fix or docs link. Add them to their RuleConfig in "
+        "tools/api_guidelines/rules.py, since the PR comment shows both under the title"
+    )
+
+
 def test_every_structured_rule_has_a_trigger() -> None:
     missing: list[str] = []
     for rule, config in RULES.items():

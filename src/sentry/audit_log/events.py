@@ -138,6 +138,15 @@ class ProjectEditAuditLogEvent(AuditLogEvent):
             return "renamed project slug from {old_slug} to {new_slug}".format(
                 **audit_log_entry.data
             )
+        # TODO(Leander): Worth splitting off into a separate audit log entry if impact has legs
+        if "new_impact_assessment_project_context" in audit_log_entry.data:
+            old = audit_log_entry.data.get("old_impact_assessment_project_context")
+            new = audit_log_entry.data["new_impact_assessment_project_context"]
+            if old is None:
+                return f'set impact guidance to "{new}"'
+            if new is None:
+                return f'removed impact guidance "{old}"'
+            return f'changed impact guidance from "{old}" to "{new}"'
         # Historical entries may contain the raw token.
         items_string = " ".join(
             f"in {key} to {'[Filtered]' if key == 'sentry:token' else value}"

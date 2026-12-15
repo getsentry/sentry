@@ -75,10 +75,10 @@ describe('handleXhrErrorResponse', () => {
     const setTagsSpy = jest.spyOn(mockScope, 'setTags');
     jest
       .spyOn(Sentry, 'withScope')
-      // @ts-expect-error this is fine...
-      .mockImplementation((callback: (scope: Sentry.Scope) => any) => {
-        return callback(mockScope);
-      });
+      .mockImplementation(
+        (callback: Sentry.Scope | ((scope: Sentry.Scope) => unknown) | undefined) =>
+          typeof callback === 'function' ? callback(mockScope) : undefined
+      );
 
     handleXhrErrorResponse("Can't fetch ball", err);
 

@@ -1,11 +1,13 @@
+import dataclasses
 from typing import Any, cast
 from unittest import mock
 
 import pytest
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE_METADATA, ATTRIBUTE_NAMES, AttributeType
 from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 
 from sentry.spans.consumers.process_segments.shim import (
+    REQUEST_FIELDS_BY_ATTRIBUTE_NAME,
     SENTRY_EVENT_SERIALIZED_TAGS,
     build_shim_event_data,
     make_compatible,
@@ -133,6 +135,145 @@ class TestBuildShimEventData:
         assert event["start_timestamp"] == segment_span["start_timestamp"]
         assert event["timestamp"] == segment_span["end_timestamp"]
         assert event["transaction"] == attribute_value(segment_span, "sentry.segment.name")
+
+    def test_value_normalization(self) -> None:
+        with (
+            # Add to the list of fields we pull in order to demonstrate cases we don't currently hit
+            mock.patch.dict(
+                REQUEST_FIELDS_BY_ATTRIBUTE_NAME,
+                {
+                    ATTRIBUTE_NAMES.HTTP_REQUEST_BODY_SIZE: "body_size",
+                    ATTRIBUTE_NAMES.HTTP_REQUEST_CONNECT_START: "connect_start",
+                    ATTRIBUTE_NAMES.HTTP_REQUEST_DURATION: "duration",
+                    ATTRIBUTE_NAMES.HTTP_REQUEST_RESEND_COUNT: "resend_count",
+                    ATTRIBUTE_NAMES.HTTP_REQUEST_RESPONSE_END: "response_end",
+                    ATTRIBUTE_NAMES.HTTP_REQUEST_RESPONSE_START: "response_start",
+                    ATTRIBUTE_NAMES.HTTP_REQUEST_SAME_ORIGIN: "same_origin",
+                    ATTRIBUTE_NAMES.HTTP_REQUEST_WORKER_START: "worker_start",
+                    ATTRIBUTE_NAMES.HTTP_RESPONSE_BODY_DECODED_SIZE: "decoded_size",
+                    ATTRIBUTE_NAMES.SENTRY_HTTP_PREFETCH: "prefetch",
+                    "http.client_ip": "client_ip",
+                    "dogs_are_great": "dogs_are_great",
+                },
+            ),
+            # Switch one of the fields we pull to be `any`-typed to show that behavior, since no
+            # attributes registered in `sentry_conventions` currently use that type designation
+            mock.patch.dict(
+                ATTRIBUTE_METADATA,
+                {
+                    "http.request.connect_start": dataclasses.replace(
+                        ATTRIBUTE_METADATA["http.request.connect_start"], type=AttributeType.ANY
+                    )
+                },
+            ),
+        ):
+            segment_span = build_segment_span(
+                attributes={
+                    # Attributes sent as their expected type - used as is
+                    "http.request.duration": {"value": 415, "type": "integer"},
+                    "http.request.response_start": {"value": 908.13, "type": "double"},
+                    "os.rooted": {"value": False, "type": "boolean"},
+                    "sentry.sdk.name": {"value": "sentry.python", "type": "string"},
+                    "sentry.sdk.version": {"value": "11.21", "type": "string"},
+                    "sentry.sdk.integrations": {"value": ["fetch_integration"], "type": "array"},
+                    # Attribute with expected type `any`` - used as is
+                    "http.request.connect_start": {"value": "4:15", "type": "string"},
+                    # Unrecognized attribute - used as is
+                    "dogs_are_great": {"value": True, "type": "boolean"},
+                    # Attributes with wrong but fixable types - converted
+                    "sentry.release": {"value": 12.31, "type": "double"},
+                    "user.id": {"value": 1231908, "type": "integer"},
+                    "http.client_ip": {"value": False, "type": "boolean"},
+                    "http.request.response_end": {"value": 2012, "type": "integer"},
+                    # Attributes with wrong and unfixable types - dropped (first two should be
+                    # bools, next three should be ints, last should be a double)
+                    "http.request.same_origin": {"value": "false", "type": "string"},
+                    "sentry.http.prefetch": {"value": 0, "type": "integer"},
+                    "http.request.body.size": {"value": 20.13, "type": "double"},
+                    "http.response.body.decoded_size": {"value": "1121415", "type": "string"},
+                    "http.request.resend_count": {"value": False, "type": "boolean"},
+                    "http.request.worker_start": {"value": "809.514", "type": "string"},
+                }
+            )
+            event = build_shim_event_data(segment_span, [segment_span])
+
+            # Types as expected - values used as is
+            assert event["contexts"]["os"] == {"rooted": False, "type": "os"}
+            assert event["sdk"] == {
+                "name": "sentry.python",
+                "version": "11.21",
+                "integrations": ["fetch_integration"],
+            }
+            # Fixable types - values stringified
+            assert event["release"] == "12.31"
+            assert segment_span["sentry_tags"]["release"] == "12.31"
+            assert event["user"] == {"id": "1231908"}
+            # Everything we patched in: `duration` and `response_start` (already expected type),
+            # `connect_start` (typed as `any`), and `dogs_are_great` (unrecognized) all used as is,
+            # `client_ip` stringified, `response_end` floatified, all others dropped as unfixable.
+            # The type check on `response_end` is to assure the conversion actually happened, since
+            # 2012 and 2012.0 would pass the same equality checks.
+            assert event["request"] == {
+                "duration": 415,
+                "response_start": 908.13,
+                "dogs_are_great": True,
+                "connect_start": "4:15",
+                "client_ip": "False",
+                "response_end": 2012.0,
+            }
+            assert isinstance(event["request"]["response_end"], float)
+
+    def test_handles_falsy_values_appropriately(self) -> None:
+        # Add to the list of fields we pull in order to demonstrate cases we don't currently hit
+        with mock.patch.dict(
+            REQUEST_FIELDS_BY_ATTRIBUTE_NAME,
+            {
+                ATTRIBUTE_NAMES.HTTP_REQUEST_RESEND_COUNT: "resend_count",
+                ATTRIBUTE_NAMES.HTTP_REQUEST_RESPONSE_START: "response_start",
+                ATTRIBUTE_NAMES.HTTP_REQUEST_RESPONSE_END: "response_end",
+                ATTRIBUTE_NAMES.HTTP_REQUEST_SAME_ORIGIN: "same_origin",
+            },
+        ):
+            segment_span = build_segment_span(
+                attributes={
+                    # Correctly a boolean, int, and double, respectively - will be kept
+                    "os.rooted": {"value": False, "type": "boolean"},
+                    "http.request.resend_count": {"value": 0, "type": "integer"},
+                    "http.request.response_start": {"value": 0.0, "type": "double"},
+                    # Will be stringified and floatified, respectively
+                    "sentry.release": {"value": False, "type": "boolean"},
+                    "http.request.response_end": {"value": 0, "type": "integer"},
+                    # Bool expected - will be dropped
+                    "http.request.same_origin": {"value": 0, "type": "integer"},
+                    # Empty - will be dropped
+                    "http.request.method": {"value": "", "type": "string"},
+                    "sentry.sdk.integrations": {"value": [], "type": "array"},
+                    # Not part of the test - only here so the SDK data isn't dropped
+                    "sentry.sdk.name": {"value": "sentry.python", "type": "string"},
+                    "sentry.sdk.version": {"value": "11.21", "type": "string"},
+                }
+            )
+            event = build_shim_event_data(segment_span, [segment_span])
+
+            # `rooted` kept as a bool
+            assert event["contexts"]["os"] == {"rooted": False, "type": "os"}
+            # `release` stringified
+            assert event["release"] == "False"
+            assert segment_span["sentry_tags"]["release"] == "False"
+            # `resend_count` and `response_start` kept as is, `response_end` floatified, `method`
+            # dropped because it's empty, `same_origin` dropped because it's the wrong type. The
+            # type checks are to ensure the conversions happened, since 0, 0.0, and False all would
+            # pass the same equality checks.
+            assert event["request"] == {
+                "resend_count": 0,
+                "response_start": 0.0,
+                "response_end": 0.0,
+            }
+            assert type(event["request"]["resend_count"]) is int
+            assert type(event["request"]["response_start"]) is float
+            assert type(event["request"]["response_end"]) is float
+            # `integrations` dropped because it's empty
+            assert event["sdk"] == {"name": "sentry.python", "version": "11.21"}
 
     def test_defaults_platform_to_other(self) -> None:
         segment_span_empty_platform = build_segment_span(
@@ -324,7 +465,7 @@ class TestBuildShimEventData:
 
         assert event["sdk"] == {"name": "sentry.python", "version": "4.15.13"}
 
-    def test_sdk_fields_are_all_or_none(self) -> None:
+    def test_sdk_fields_only_kept_if_name_and_version_present(self) -> None:
         # The `sdk` dict must have both `name` and `version` or the event data on the occurrence
         # will fail schema validation, so we only include it if we have both
         no_version_segment_span = build_segment_span(
@@ -339,14 +480,29 @@ class TestBuildShimEventData:
         no_name_event = build_shim_event_data(no_name_segment_span, [no_name_segment_span])
         assert "sdk" not in no_name_event
 
+        only_integrations_segment_span = build_segment_span(
+            attributes={
+                "sentry.sdk.integrations": {"value": ["fetch_integration"], "type": "array"}
+            }
+        )
+        only_integrations_event = build_shim_event_data(
+            only_integrations_segment_span, [only_integrations_segment_span]
+        )
+        assert "sdk" not in only_integrations_event
+
         with_both_segment_span = build_segment_span(
             attributes={
                 "sentry.sdk.name": {"value": "sentry.python", "type": "string"},
                 "sentry.sdk.version": {"value": "4.15.13", "type": "string"},
+                "sentry.sdk.integrations": {"value": ["fetch_integration"], "type": "array"},
             }
         )
         with_both_event = build_shim_event_data(with_both_segment_span, [with_both_segment_span])
-        assert with_both_event["sdk"] == {"name": "sentry.python", "version": "4.15.13"}
+        assert with_both_event["sdk"] == {
+            "name": "sentry.python",
+            "version": "4.15.13",
+            "integrations": ["fetch_integration"],
+        }
 
     def test_reconstructs_request(self) -> None:
         segment_span = build_segment_span(

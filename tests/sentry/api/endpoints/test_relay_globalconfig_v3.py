@@ -3,7 +3,7 @@ from copy import deepcopy
 from typing import Any
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
 from django.urls import reverse
@@ -62,6 +62,7 @@ def call_endpoint(client: Any, relay: Any, private_key: SecretKey) -> Any:
         },
         "relay.attachment-inline.limit": 123,
         "relay.upload-max-chunk.size": 123,
+        "relay.otel-metrics.max-histogram-buckets": 16,
     }
 )
 def test_global_config(inbound_filters_custom_error_values: list[str]) -> None:

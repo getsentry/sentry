@@ -172,6 +172,8 @@ class UserOption(Model):
         - which orgs to not send weekly reports to
      - seen_release_broadcast
         - unused
+     - seer_chat_model_selection
+        - per organization: the model and reasoning effort the user last picked for Seer chat
      - self_assign_issue
         - "Claim Unassigned Issues I've Resolved"
      - self_notifications

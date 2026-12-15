@@ -44,10 +44,6 @@ describe('DetectorsList', () => {
       body: UserFixture(),
     });
     MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/prompts-activity/',
-      body: {},
-    });
-    MockApiClient.addMockResponse({
       url: '/organizations/org-slug/detectors/',
       body: [MetricDetectorFixture({name: 'Detector 1'})],
     });
@@ -384,10 +380,6 @@ describe('DetectorsList', () => {
         url: '/organizations/org-slug/users/1/',
         body: UserFixture(),
       });
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/prompts-activity/',
-        body: {},
-      });
       // Set up multiple detectors with different states
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/detectors/',
@@ -413,6 +405,36 @@ describe('DetectorsList', () => {
         ],
       });
       PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [1]}));
+    });
+
+    it('tells Seer which monitors are selected', async () => {
+      let getLLMContext: ReturnType<typeof useLLMContext>['getLLMContext'] | undefined;
+      function Component() {
+        ({getLLMContext} = useLLMContext());
+        return <AllMonitors />;
+      }
+      const readSelection = () =>
+        getLLMContext!()
+          .nodes.find(node => node.nodeType === 'monitor-list')
+          ?.children.find(node => node.nodeType === 'selection')?.data;
+
+      render(<Component />, {organization});
+      await screen.findByText('Enabled Detector');
+      expect(readSelection()).toBeUndefined();
+
+      const rows = screen.getAllByTestId('detector-list-row');
+      await userEvent.click(within(rows[0]!).getByRole('checkbox'));
+
+      await waitFor(() =>
+        expect(readSelection()).toEqual(
+          expect.objectContaining({
+            itemType: 'monitor',
+            selectedCount: 1,
+            allSelected: false,
+            selectedItems: [expect.objectContaining({id: '1', name: 'Enabled Detector'})],
+          })
+        )
+      );
     });
 
     it('can select detectors', async () => {

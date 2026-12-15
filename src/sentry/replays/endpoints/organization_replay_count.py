@@ -34,6 +34,7 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.ratelimits.config import RateLimitConfig
+from sentry.replays.endpoints.organization_replay_endpoint import OrganizationReplayPermission
 from sentry.replays.permissions import has_replay_permission
 from sentry.replays.usecases.replay_counts import get_replay_counts
 from sentry.search.eap.types import SupportedTraceItemType
@@ -84,6 +85,7 @@ class OrganizationReplayCountEndpoint(OrganizationEventsEndpointBase):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
+    permission_classes = (OrganizationReplayPermission,)
 
     enforce_rate_limit = True
     rate_limits = RateLimitConfig(

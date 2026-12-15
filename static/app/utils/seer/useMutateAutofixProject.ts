@@ -29,8 +29,12 @@ type TVariables = {
   agentOption: AutofixAgentSelectOption;
   project: Project;
   repoEntries: Array<{branch: string; repoId: string}>;
-  stoppingPoint: UserFacingStoppingPoint;
   prIteration?: boolean;
+  /**
+   * Leave undefined to keep the project's automation tuning, stopping point and
+   * coding agent PR setting as they are.
+   */
+  stoppingPoint?: UserFacingStoppingPoint;
 };
 
 /**
@@ -65,19 +69,25 @@ export function useMutateAutofixProject() {
       stoppingPoint,
       prIteration,
     }: TVariables): Promise<void> => {
-      const tuning = getTuningFromStoppingPoint(stoppingPoint);
       const {agent, integrationId} = parseAgentOption(agentOption, knownAgents);
-      const {stoppingPointValue} = resolveStoppingPoint(stoppingPoint, undefined);
       // For an external coding agent, whether it auto-opens a PR is the handoff's
       // auto_create_pr flag. Seat-based orgs derive this server-side from the
       // stopping point, but legacy orgs do not — so send it explicitly. Seat-based
       // ignores the unknown field and uses its own derivation, so this is safe for
       // both. (Returns undefined for Seer, which has no handoff.)
-      const handoff = buildHandoffPayload(
-        agent,
-        integrationId,
-        stoppingPoint === 'create_pr'
-      );
+      const automation =
+        stoppingPoint === undefined
+          ? undefined
+          : {
+              tuning: getTuningFromStoppingPoint(stoppingPoint),
+              stoppingPointValue: resolveStoppingPoint(stoppingPoint, undefined)
+                .stoppingPointValue,
+              handoff: buildHandoffPayload(
+                agent,
+                integrationId,
+                stoppingPoint === 'create_pr'
+              ),
+            };
 
       const repos = repoEntries
         .filter(e => Boolean(e.repoId))
@@ -119,9 +129,13 @@ export function useMutateAutofixProject() {
           data: {
             agent,
             ...(integrationId ? {integrationId} : {}),
-            automationTuning: tuning,
-            ...(stoppingPointValue ? {stoppingPoint: stoppingPointValue} : {}),
-            ...(handoff ? {autoCreatePr: handoff.auto_create_pr} : {}),
+            ...(automation ? {automationTuning: automation.tuning} : {}),
+            ...(automation?.stoppingPointValue
+              ? {stoppingPoint: automation.stoppingPointValue}
+              : {}),
+            ...(automation?.handoff
+              ? {autoCreatePr: automation.handoff.auto_create_pr}
+              : {}),
             ...(prIteration === undefined ? {} : {prIteration}),
           },
         });
@@ -131,6 +145,9 @@ export function useMutateAutofixProject() {
     },
     onSuccess: (_data, variables) => {
       const {project, stoppingPoint} = variables;
+      if (stoppingPoint === undefined) {
+        return;
+      }
       const tuning = getTuningFromStoppingPoint(stoppingPoint);
 
       const updatedProject = {...project, autofixAutomationTuning: tuning};

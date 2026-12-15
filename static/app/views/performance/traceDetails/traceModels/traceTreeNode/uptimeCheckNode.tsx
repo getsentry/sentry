@@ -2,7 +2,7 @@ import type {Theme} from '@emotion/react';
 
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
 import {t} from 'sentry/locale';
-import {TraceItemDataset} from 'sentry/views/explore/types';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {TraceRowProps} from 'sentry/views/performance/traceDetails/traceRow/traceRow';
 import {TraceUptimeCheckNodeRow} from 'sentry/views/performance/traceDetails/traceRow/traceUptimeCheckNode';

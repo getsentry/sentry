@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+from threading import Barrier
+from uuid import UUID, uuid4
+
 import pytest
 from django.db import IntegrityError, close_old_connections, router, transaction
 
+from sentry.api.exceptions import ConflictError
 from sentry.api.helpers.creator import CreatorReference
 from sentry.notebooks.models import Notebook, NotebookProject, NotebookSourceType, NotebookStatus
 from sentry.notebooks.services.notebooks import (
@@ -15,6 +19,7 @@ from sentry.notebooks.services.notebooks import (
     lock_notebook,
     update_notebook_row,
 )
+from sentry.notebooks.services.workflow import open_workflow_notebook
 from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 
@@ -98,6 +103,51 @@ class ProjectLinkScopingTest(TestCase):
             )
 
         assert not NotebookProject.objects.filter(project_id=foreign_project.id).exists()
+
+
+class WorkflowNotebookEvidenceScopeTest(TestCase):
+    def open(
+        self, run_id: UUID, project_ids: list[int], destination: Notebook | None = None
+    ) -> Notebook:
+        return open_workflow_notebook(
+            self.organization,
+            run_id,
+            destination=destination,
+            creator=user_creator(self.user.id),
+            title="breached_metrics",
+            project_ids=project_ids,
+        )
+
+    def test_writer_reopen_widens_the_launch_scope_to_its_evidence(self) -> None:
+        related = self.create_project(organization=self.organization)
+        run_id = uuid4()
+        launched = self.open(run_id, [self.project.id])
+
+        notebook = self.open(run_id, [self.project.id, related.id])
+
+        assert notebook.id == launched.id
+        assert notebook.version == launched.version + 1
+        assert set(notebook.projects.values_list("id", flat=True)) == {self.project.id, related.id}
+        assert set(notebook.workflow_evidence_project_ids() or []) == {
+            self.project.id,
+            related.id,
+        }
+
+    def test_first_open_into_a_destination_keeps_its_projects(self) -> None:
+        related = self.create_project(organization=self.organization)
+        destination = create_manual_notebook(
+            organization=self.organization,
+            creator=user_creator(self.user.id),
+            title="Chosen",
+            project_ids=[self.project.id],
+            filters={},
+        )
+
+        with pytest.raises(NotebookValidationError) as excinfo:
+            self.open(uuid4(), [self.project.id, related.id], destination=destination)
+
+        assert "projectIds" in excinfo.value.errors
+        assert list(destination.projects.values_list("id", flat=True)) == [self.project.id]
 
 
 def test_default_title_names_the_notebook_type() -> None:
@@ -299,3 +349,31 @@ class ConcurrentSourceNotebookTest(TransactionTestCase):
         assert list(
             Notebook.objects.filter(source_key=self.source_key).values_list("title", flat=True)
         ) == ["Winner"]
+
+    def test_racing_workflows_cannot_both_claim_a_notebook(self) -> None:
+        notebook = self.create_revision(1, "Shared")
+        user_id = self.create_user().id
+        barrier = Barrier(2)
+
+        def open_destination() -> bool:
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                open_workflow_notebook(
+                    self.org,
+                    uuid4(),
+                    destination=notebook,
+                    title="Shared",
+                    creator=user_creator(user_id),
+                    project_ids=[],
+                )
+                return True
+            except ConflictError:
+                return False
+            finally:
+                close_old_connections()
+
+        with ContextPropagatingThreadPoolExecutor(max_workers=2) as executor:
+            results = [executor.submit(open_destination) for _ in range(2)]
+            assert sorted(result.result(timeout=15) for result in results) == [False, True]
+        assert notebook.notebookworkflowrun_set.count() == 1

@@ -32,10 +32,10 @@ import {useAddIntegration} from 'sentry/utils/integrations/useAddIntegration';
 import {getIntegrationFeatureGate} from 'sentry/utils/integrationUtil';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import * as qs from 'sentry/utils/url/qs';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useParams} from 'sentry/utils/useParams';
-import {parseAsSingleScalar} from 'sentry/views/explore/queryParams/parsers';
 import {RouteError} from 'sentry/views/routeError';
 import {IntegrationLayout} from 'sentry/views/settings/organizationIntegrations/detailedView/integrationLayout';
 

@@ -65,10 +65,10 @@ from sentry.utils.audit import create_audit_entry
 from sentry.workflow_engine.endpoints.serializers.detector_serializer import (
     DetectorSerializerResponse,
 )
+from sentry.workflow_engine.endpoints.utils.detector_filters import get_excluded_detector_types
 from sentry.workflow_engine.endpoints.utils.filters import (
     apply_filter,
     exclude_disallowed_metric_detectors,
-    get_excluded_detector_types,
 )
 from sentry.workflow_engine.endpoints.validators.base import BaseDetectorTypeValidator
 from sentry.workflow_engine.endpoints.validators.detector_workflow_mutation import (
@@ -89,7 +89,7 @@ from sentry.workflow_engine.types import DetectorType, WorkflowEngineAPIOperatio
 detector_search_config = SearchConfig.create_from(
     default_config,
     text_operator_keys={"name", "type", "workflow"},
-    allowed_keys={"name", "type", "assignee", "workflow"},
+    allowed_keys={"name", "type", "assignee", "workflow", "classifier"},
     allow_boolean=False,
     free_text_key="query",
 )
@@ -309,6 +309,17 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
                             queryset = queryset.filter(
                                 detectorworkflow__workflow_id__in=workflow_ids
                             ).distinct()
+                    case SearchFilter(key=SearchKey("classifier")):
+                        # Bulk edit and delete use this too, so never skip an unsupported filter.
+                        if filter.operator not in ("=", "IN"):
+                            raise ValidationError({"query": ["`classifier` can't be negated."]})
+                        values = (
+                            filter.value.value
+                            if isinstance(filter.value.value, list)
+                            else [filter.value.value]
+                        )
+                        classifier_ids = to_valid_int_id_list("classifier", values)
+                        queryset = queryset.filter(config__classifier_id__in=classifier_ids)
                     case SearchFilter(key=SearchKey("query"), operator="="):
                         # 'query' is our free text key; all free text gets returned here
                         # as '=', and we search any relevant fields for it.

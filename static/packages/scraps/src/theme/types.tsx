@@ -101,6 +101,8 @@ export type BorderVariant = BorderToken | 'none';
  */
 export type BackgroundToken = TokenPath<(typeof lightTheme)['tokens']['background']>;
 
+export type BorderWidthToken = keyof (typeof lightTheme)['border'];
+
 // Component Variants (should be moved locally, aligned to SemanticVariant)
 
 /**

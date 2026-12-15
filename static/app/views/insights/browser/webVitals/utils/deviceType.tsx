@@ -1,4 +1,4 @@
-import type {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {SpanFields} from 'sentry/views/insights/types';
 
 import {BrowserType} from './queryParameterDecoders/browserType';
@@ -31,18 +31,19 @@ export function getSharedDeviceType(browserTypes: BrowserType[]): DeviceType | u
   return deviceTypes.size === 1 ? [...deviceTypes][0] : undefined;
 }
 
+type BrowserFilter = {key: string; values: string[]};
+
 /**
- * Adds the `browser.name` filter for the selected browsers, narrowed to
- * `deviceType` when one is given. With no browsers selected, `deviceType`
- * alone picks every browser Relay scores on that device type's curve.
- * `deviceType` must match at least one selected browser, which `useDeviceType`
- * guarantees.
+ * Returns the `browser.name` filter for the selected browsers, narrowed to
+ * `deviceType` when one is given, or `undefined` when nothing needs filtering.
+ * With no browsers selected, `deviceType` alone picks every browser Relay
+ * scores on that device type's curve. `deviceType` must match at least one
+ * selected browser, which `useDeviceType` guarantees.
  */
-export function addBrowserFilter(
-  search: MutableSearch,
+export function getBrowserFilter(
   browserTypes: BrowserType[] = [],
   deviceType?: DeviceType
-) {
+): BrowserFilter | undefined {
   const selected = browserTypes.filter(
     browserType =>
       browserType !== BrowserType.ALL &&
@@ -50,10 +51,30 @@ export function addBrowserFilter(
   );
 
   if (selected.length) {
-    search.addFilterValueList(SpanFields.BROWSER_NAME, selected);
-  } else if (deviceType === 'mobile') {
-    search.addFilterValueList(SpanFields.BROWSER_NAME, MOBILE_BROWSER_TYPES);
-  } else if (deviceType === 'desktop') {
-    search.addFilterValueList(`!${SpanFields.BROWSER_NAME}`, MOBILE_BROWSER_TYPES);
+    return {key: SpanFields.BROWSER_NAME, values: selected};
   }
+  if (deviceType === 'mobile') {
+    return {key: SpanFields.BROWSER_NAME, values: [...MOBILE_BROWSER_TYPES]};
+  }
+  if (deviceType === 'desktop') {
+    return {key: `!${SpanFields.BROWSER_NAME}`, values: [...MOBILE_BROWSER_TYPES]};
+  }
+  return undefined;
+}
+
+/**
+ * Search for the trace metrics variant of the panels: the dashboard's filters
+ * plus the device type.
+ */
+export function getMetricsSearch(
+  metricsQuery = '',
+  browserTypes?: BrowserType[],
+  deviceType?: DeviceType
+) {
+  const search = new MutableSearch('');
+  const browserFilter = getBrowserFilter(browserTypes, deviceType);
+  if (browserFilter) {
+    search.addFilterValueList(browserFilter.key, browserFilter.values);
+  }
+  return `${metricsQuery} ${search.formatString()}`.trim();
 }

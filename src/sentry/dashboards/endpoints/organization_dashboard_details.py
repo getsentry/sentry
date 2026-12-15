@@ -11,11 +11,12 @@ from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import audit_log, features
+from sentry import audit_log
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
+from sentry.api.client_kind import ClientKind, get_client_kind
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.dashboard import (
@@ -230,7 +231,12 @@ class OrganizationDashboardDetailsEndpoint(OrganizationDashboardBase):
         snapshot = _take_dashboard_snapshot(dashboard, request.user)
 
         revision_source = request.data.get("revisionSource", "edit")
-        if revision_source not in ("edit", "edit-with-agent"):
+        client_kind = get_client_kind(request)
+        if client_kind == ClientKind.MCP:
+            revision_source = "edit-with-mcp"
+        elif client_kind not in (ClientKind.FRONTEND, ClientKind.SEER):
+            revision_source = "edit-with-api"
+        elif revision_source not in ("edit", "edit-with-agent"):
             revision_source = "edit"
 
         try:
@@ -259,11 +265,9 @@ class OrganizationDashboardDetailsEndpoint(OrganizationDashboardBase):
 
 class OrganizationDashboardVisitPermission(OrganizationDashboardsPermission):
     # Anyone who can read a dashboard can record a visit to it. A visit only updates
-    # metadata (visit count and last visited times), not the dashboard itself.
-    scope_map = {
-        **OrganizationDashboardsPermission.scope_map,
-        "POST": OrganizationDashboardsPermission.scope_map["GET"],
-    }
+    # metadata (visit count and last visited times), not the dashboard itself. Only the
+    # UI records visits, so the endpoint accepts dashboard:read alone; every role grants it.
+    scope_map = {"POST": ["dashboard:read"]}
 
 
 @extend_schema(tags=["Dashboards"])
@@ -273,6 +277,7 @@ class OrganizationDashboardVisitEndpoint(OrganizationDashboardBase):
         "POST": ApiPublishStatus.PRIVATE,
     }
     permission_classes = (OrganizationDashboardVisitPermission,)
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     @extend_schema(
         operation_id="visitOrganizationDashboard",
@@ -296,14 +301,8 @@ class OrganizationDashboardVisitEndpoint(OrganizationDashboardBase):
         dashboard.last_visited = timezone.now()
         dashboard.save(update_fields=["visits", "last_visited"])
 
-        # TODO: Only keep the last_visited per user logic once `dashboards-user-last-visited` is fully rolled out
         user_id = acting_user_id(request.user)
-        if (
-            features.has(
-                "organizations:dashboards-user-last-visited", organization, actor=request.user
-            )
-            and user_id is not None
-        ):
+        if user_id is not None:
             DashboardLastVisited.objects.update_or_create(
                 user_id=user_id,
                 dashboard=dashboard,
@@ -366,30 +365,17 @@ class OrganizationDashboardFavoriteEndpoint(OrganizationDashboardBase):
         should_favorite = request.data.get("shouldFavorite", request.data.get("isFavorited"))
         user_id = require_user(request).id
 
-        if features.has("organizations:dashboards-starred", organization, actor=request.user):
-            if should_favorite:
-                DashboardFavoriteUser.objects.insert_favorite_dashboard(
-                    organization=organization,
-                    user_id=user_id,
-                    dashboard=dashboard,
-                )
-            else:
-                DashboardFavoriteUser.objects.unfavorite_dashboard(
-                    organization=organization,
-                    user_id=user_id,
-                    dashboard=dashboard,
-                )
-            return Response(status=204)
-
-        current_favorites = set(dashboard.favorited_by)
-
-        if should_favorite and user_id not in current_favorites:
-            current_favorites.add(user_id)
-        elif not should_favorite and user_id in current_favorites:
-            current_favorites.remove(user_id)
+        if should_favorite:
+            DashboardFavoriteUser.objects.insert_favorite_dashboard(
+                organization=organization,
+                user_id=user_id,
+                dashboard=dashboard,
+            )
         else:
-            return Response(status=204)
-
-        dashboard.favorited_by = current_favorites
+            DashboardFavoriteUser.objects.unfavorite_dashboard(
+                organization=organization,
+                user_id=user_id,
+                dashboard=dashboard,
+            )
 
         return Response(status=204)

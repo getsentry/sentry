@@ -1,4 +1,4 @@
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {StorySearch} from './storySearch';
 
@@ -58,9 +58,31 @@ describe('StorySearch', () => {
     expect(
       await screen.findByRole('option', {name: 'Badge › FeatureBadge'})
     ).toBeInTheDocument();
-    await userEvent.keyboard('{ArrowDown}{Enter}');
+    await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(router.location.hash).toBe('#featurebadge'));
     expect(router.location.pathname).toContain('/scraps/core/badge/');
+  });
+
+  it('displays the current story and section as the URL changes', async () => {
+    const {router} = render(<StorySearch />, {
+      initialRouterConfig: {
+        location: {pathname: '/organizations/org-slug/scraps/core/badge/#featurebadge'},
+      },
+    });
+    const input = screen.getByRole('combobox', {name: 'Search stories'});
+    expect(input).toHaveAccessibleDescription('Selected: Badge › FeatureBadge');
+
+    await userEvent.click(input);
+    expect(await screen.findByRole('option', {name: 'Badge'})).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', {name: 'Badge › FeatureBadge', selected: true})
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: /Accessibility/})).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('option', {name: 'Tag'}));
+    expect(input).toHaveAccessibleDescription('Selected: Tag');
+
+    act(() => router.navigate(-1));
+    expect(input).toHaveAccessibleDescription('Selected: Badge › FeatureBadge');
   });
 
   it('distinguishes repeated section titles and navigates to the chosen anchor', async () => {

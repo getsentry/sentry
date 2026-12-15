@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal, NotRequired, TypedDict, assert_never
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.conf import settings
 from django.db import router, transaction
@@ -693,6 +693,10 @@ def _get_repo_definitions_by_project(
             .prefetch_related(
                 "branch_overrides", "project_repository__repositoryprojectpathconfig_set"
             )
+            # Keep the order the repos were configured in. Without it Postgres returns
+            # the rows in whatever order the plan reads them, so "the first configured
+            # repo" changes between reads.
+            .order_by("id")
         ):
             repo_def = build_seer_repo_definition(
                 seer_project_repo.project_repository, seer_project_repo
@@ -1286,6 +1290,10 @@ def get_agentic_triage_cohort(organization: Organization) -> AgenticTriageCohort
     try:
         cohort = AgenticTriageCohort(organization.get_option(AGENTIC_TRIAGE_COHORT_OPTION))
     except ValueError:
+        return None
+    if cohort is AgenticTriageCohort.FREE and features.has(
+        "organizations:agentic-triage-free-cohort-killswitch", organization
+    ):
         return None
     is_token_billed = features.has("organizations:token-billed-seer-enabled", organization)
     if is_token_billed:

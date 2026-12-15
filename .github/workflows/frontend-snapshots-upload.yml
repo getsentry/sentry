@@ -11,10 +11,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.workflow_run.id }}
   cancel-in-progress: false
 
-permissions:
-  contents: read
-  actions: read
-  statuses: write
+permissions: {}
 
 env:
   SNAPSHOT_OUTPUT_DIR: .artifacts/snapshots
@@ -25,6 +22,10 @@ jobs:
     name: upload snapshots
     if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      statuses: write
     timeout-minutes: 10
     steps:
       - name: Download snapshots artifact
@@ -95,7 +96,7 @@ jobs:
           STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh api "repos/${{ github.repository }}/statuses/$COMMIT_SHA" \
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$COMMIT_SHA" \
             -f state="$STATE" \
             -f context="snapshots/upload" \
             -f description="Snapshot upload $STATE" \

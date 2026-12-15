@@ -1,8 +1,9 @@
 import type React from 'react';
 import isPropValid from '@emotion/is-prop-valid';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {Tagged} from 'type-fest';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 // eslint-disable-next-line @sentry/no-relative-import-paths
 import {baseAvatarStyles, type BaseAvatarStyleProps} from '../avatarComponentStyles';
@@ -18,7 +19,7 @@ export interface LetterAvatarProps
 }
 
 export function LetterAvatar({configuration, ...props}: LetterAvatarProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   return (
     <LetterAvatarComponent viewBox="0 0 120 120" {...props}>
       <rect

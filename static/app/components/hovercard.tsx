@@ -2,7 +2,7 @@ import {createContext, Fragment, useContext, useMemo} from 'react';
 import {createPortal} from 'react-dom';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {AnimatePresence} from 'framer-motion';
+import {AnimatePresence} from 'motion/react';
 
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
 import type {UseHoverOverlayProps} from '@sentry/scraps/useHoverOverlay';
@@ -89,7 +89,7 @@ function HovercardContent({
   );
 }
 
-function Hovercard({
+export function Hovercard({
   body,
   bodyClassName,
   children,
@@ -160,7 +160,7 @@ function Hovercard({
 
 const StyledHovercard = styled(Overlay)`
   width: 295px;
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   h6 {
     color: ${p => p.theme.tokens.content.secondary};
     font-size: ${p => p.theme.font.size.xs};
@@ -169,7 +169,7 @@ const StyledHovercard = styled(Overlay)`
   }
 `;
 
-const Header = styled('div')`
+export const Header = styled('div')`
   font-size: ${p => p.theme.font.size.md};
   background: ${p => p.theme.tokens.background.secondary};
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
@@ -178,10 +178,8 @@ const Header = styled('div')`
   padding: ${p => p.theme.space.lg};
 `;
 
-const Body = styled('div')`
+export const Body = styled('div')`
   padding: ${p => p.theme.space.xl};
   min-height: 30px;
   word-wrap: break-word;
 `;
-
-export {Hovercard, Header, Body};

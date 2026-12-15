@@ -17,6 +17,7 @@ import {DragReorderButton} from 'sentry/components/dnd/dragReorderButton';
 import {SPAN_PROPS_DOCS_URL} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
 import {
   classifyTagKey,
@@ -33,7 +34,6 @@ import {
 import {DragNDropContext} from 'sentry/views/explore/contexts/dragNDropContext';
 import type {Column} from 'sentry/views/explore/hooks/useDragNDropColumns';
 import {useTraceItemDatasetAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {removeHiddenKeys} from 'sentry/views/explore/utils';
 import {
   sortKnownAttributes,

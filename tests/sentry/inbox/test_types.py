@@ -18,7 +18,7 @@ from sentry.inbox.event_data import (
     NotebookParticipantAddedDataResponse,
 )
 from sentry.inbox.event_retention import cleanup_inbox_item_events
-from sentry.inbox.issue import ISSUE_USER_MENTIONED, IssueMentionedData
+from sentry.inbox.issue import ISSUE_USER_MENTIONED, IssueMentionedData, IssueMentionedEventType
 from sentry.inbox.item_retention import cleanup_inbox_items
 from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_type_registry
 from sentry.inbox.response_types import (
@@ -30,7 +30,6 @@ from sentry.inbox.response_types import (
 from sentry.inbox.types import (
     SYSTEM_ACTOR,
     InboxActor,
-    InboxEventSummary,
     InboxEventType,
     InboxItemType,
     InboxSubject,
@@ -70,6 +69,12 @@ class StubItemType[SubjectT](InboxItemType[SubjectT]):
 
     def filter_recipients(self, *, subject: SubjectT, user_ids: Sequence[int]) -> list[int]:
         return list(user_ids)
+
+
+@dataclass(frozen=True, kw_only=True)
+class StubEventType[SubjectT, DataT: InboxEventData](InboxEventType[SubjectT, DataT]):
+    def get_summary(self, *, data: DataT, actor_name: str | None) -> str:
+        return "Test event"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -123,15 +128,14 @@ def test_idempotency_key_uses_only_event_data() -> None:
     data = IssueMentionedData(comment_id=123)
     key = ISSUE_USER_MENTIONED.get_idempotency_key(data=data)
 
-    event_type = replace(ISSUE_USER_MENTIONED, summary=InboxEventSummary.ISSUE_TEAM_MENTIONED)
+    event_type = replace(ISSUE_USER_MENTIONED, recipient="team")
     assert key == event_type.get_idempotency_key(data=data)
     assert key != ISSUE_USER_MENTIONED.get_idempotency_key(data=replace(data, comment_id=456))
 
 
 def test_idempotency_key_sorts_nested_data() -> None:
-    event_type = InboxEventType(
+    event_type = StubEventType(
         event_type="test.structured",
-        summary=InboxEventSummary.NOTEBOOK_USER_MENTIONED,
         item_type=StubItemType[Group]("test.issue"),
         data_class=StructuredData,
         notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
@@ -158,16 +162,14 @@ class LinkedItemType(StubItemType[SubjectReference]):
 def test_event_url() -> None:
     organization = Organization(id=1, slug="org-slug")
     item_type = LinkedItemType("test.reference")
-    plain = InboxEventType(
+    plain = StubEventType(
         event_type="test.reference.mentioned",
-        summary=InboxEventSummary.ISSUE_USER_MENTIONED,
         item_type=item_type,
         data_class=MentionedData,
         notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
     )
-    linked = InboxEventType(
+    linked = StubEventType(
         event_type="test.reference.linked",
-        summary=InboxEventSummary.ISSUE_USER_MENTIONED,
         item_type=item_type,
         data_class=LinkedMentionData,
         notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
@@ -225,22 +227,20 @@ def test_subject_response_schema() -> None:
 def test_register_types() -> None:
     issue_type = StubItemType[Group]("test.issue")
     reference_type = StubItemType[SubjectReference]("test.reference")
-    issue_event = InboxEventType(
+    issue_event = StubEventType(
         event_type="test.issue.user_mentioned",
-        summary=InboxEventSummary.ISSUE_USER_MENTIONED,
         item_type=issue_type,
         data_class=MentionedData,
         notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
     )
-    reference_event = InboxEventType(
+    reference_event = StubEventType(
         event_type="test.reference.mentioned",
-        summary=InboxEventSummary.NOTEBOOK_USER_MENTIONED,
         item_type=reference_type,
         data_class=MentionedData,
         notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
     )
-    assert_type(issue_event, InboxEventType[Group, MentionedData])
-    assert_type(reference_event, InboxEventType[SubjectReference, MentionedData])
+    assert_type(issue_event, StubEventType[Group, MentionedData])
+    assert_type(reference_event, StubEventType[SubjectReference, MentionedData])
     data = issue_event.data_class(comment_id=123)
     assert_type(data, MentionedData)
 
@@ -261,10 +261,12 @@ def test_registered_event_notification_settings() -> None:
         for event_type, registered in inbox_item_event_type_registry.registrations.items()
     } == {
         "issue.user_assigned": NotificationSettingEnum.INBOX_ASSIGNMENTS,
-        "issue.team_assigned": NotificationSettingEnum.INBOX_ASSIGNMENTS,
+        "issue.team_assigned": NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS,
         "issue.user_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
         "issue.team_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
         "issue.pr_ready_for_review": NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
+        "issue.user_pr_ready_for_review": NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
+        "issue.team_pr_ready_for_review": NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
         "notebook.completed": NotificationSettingEnum.INBOX_COMPLETION_STATUS,
         "notebook.user_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
         "notebook.team_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
@@ -415,7 +417,9 @@ class InboxItemRetentionTest(TestCase):
 
     def test_cleanup_trims_only_the_target_inbox_in_batches(self) -> None:
         timestamp = before_now(days=1)
-        overflow = self.create_inbox_item(subject_id="overflow", last_activity_at=timestamp)
+        overflow = self.create_inbox_item(
+            subject_id="overflow", last_activity_at=timestamp, is_archived=True
+        )
         newest = self.create_inbox_item(subject_id="newest", last_activity_at=timestamp)
         oldest = self.create_inbox_item(subject_id="oldest", last_activity_at=before_now(days=2))
         event = self.create_inbox_item_event(overflow)
@@ -697,9 +701,8 @@ class RecordTest(TestCase):
 
     def test_value_object_subject(self) -> None:
         item_type = ReferenceItemType("test.reference")
-        event_type = InboxEventType(
+        event_type = StubEventType(
             event_type="test.reference.updated",
-            summary=InboxEventSummary.ISSUE_USER_MENTIONED,
             item_type=item_type,
             data_class=EmptyData,
             notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
@@ -725,6 +728,7 @@ class RecordTest(TestCase):
             last_read_at=read_at,
             last_activity_at=before_now(days=2),
             status=ObjectStatus.PENDING_DELETION,
+            is_archived=True,
         )
         previous = self.create_inbox_item_event(item, data={})
         foreign = self.create_inbox_item(
@@ -748,6 +752,7 @@ class RecordTest(TestCase):
         assert item.last_read_at == read_at
         assert item.last_activity_at > read_at
         assert item.status == ObjectStatus.ACTIVE
+        assert not item.is_archived
         assert foreign.date_updated == foreign_updated_at
         assert not foreign.events.exists()
         assert event.actor_type == InboxActorType.SYSTEM
@@ -811,7 +816,7 @@ class RecordTest(TestCase):
         group = self.group
         user_ids = [self.user.id]
         for comment_id in (123, 456):
-            with self.assertNumQueries(7):
+            with self.assertNumQueries(8):
                 ISSUE_USER_MENTIONED.record(
                     subject=group,
                     data=IssueMentionedData(comment_id=comment_id),
@@ -835,7 +840,7 @@ class RecordTest(TestCase):
         item.refresh_from_db()
         assert item.last_activity_at == activity_at
 
-    def test_duplicate_preserves_event_and_refreshes_item(self) -> None:
+    def test_duplicate_preserves_event_and_last_activity(self) -> None:
         data = IssueMentionedData(comment_id=123)
         with freeze_time(before_now(minutes=1)):
             ISSUE_USER_MENTIONED.record(
@@ -846,7 +851,7 @@ class RecordTest(TestCase):
             )
         item = InboxItem.objects.get()
         read_at = item.last_activity_at
-        item.update(status=ObjectStatus.PENDING_DELETION, last_read_at=read_at)
+        item.update(status=ObjectStatus.PENDING_DELETION, is_archived=True, last_read_at=read_at)
         before_event = InboxItemEvent.objects.values().get()
         other_actor = self.create_user()
 
@@ -860,18 +865,18 @@ class RecordTest(TestCase):
         assert recorded == []
         item.refresh_from_db()
         assert item.status == ObjectStatus.ACTIVE
+        assert item.is_archived
         assert item.last_read_at == read_at
-        assert item.last_activity_at > read_at
+        assert item.last_activity_at == read_at
         assert InboxItemEvent.objects.values().get() == before_event
 
     def test_custom_event_type_controls_idempotency(self) -> None:
-        class CommentEventType(InboxEventType[Group, IssueMentionedData]):
+        class CommentEventType(IssueMentionedEventType):
             def get_idempotency_key(self, *, data: IssueMentionedData) -> str:
                 return str(data.comment_id)
 
         event_type = CommentEventType(
             event_type="test.comment",
-            summary=InboxEventSummary.ISSUE_USER_MENTIONED,
             item_type=ISSUE_USER_MENTIONED.item_type,
             data_class=IssueMentionedData,
             notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
@@ -908,12 +913,16 @@ class RecordTest(TestCase):
     def test_replayed_fanout_only_records_new_recipients(self) -> None:
         first, second, third = [self.create_user() for _ in range(3)]
         data = IssueMentionedData(comment_id=123)
-        ISSUE_USER_MENTIONED.record(
-            subject=self.group,
-            data=data,
-            recipient_user_ids=[first.id, second.id],
-            actor=SYSTEM_ACTOR,
-        )
+        with freeze_time(before_now(minutes=1)):
+            ISSUE_USER_MENTIONED.record(
+                subject=self.group,
+                data=data,
+                recipient_user_ids=[first.id, second.id],
+                actor=SYSTEM_ACTOR,
+            )
+        duplicate_item = InboxItem.objects.get(user_id=second.id)
+        original_activity_at = duplicate_item.last_activity_at
+        duplicate_item.update(is_archived=True)
         recorded = ISSUE_USER_MENTIONED.record(
             subject=self.group,
             data=data,
@@ -923,6 +932,10 @@ class RecordTest(TestCase):
 
         assert len(recorded) == 1
         assert recorded[0].inbox_item.user_id == third.id
+        assert recorded[0].inbox_item.last_activity_at > original_activity_at
+        duplicate_item.refresh_from_db()
+        assert duplicate_item.last_activity_at == original_activity_at
+        assert duplicate_item.is_archived
         assert InboxItemEvent.objects.count() == 3
 
     def test_rollback_does_not_count_processed_events(self) -> None:

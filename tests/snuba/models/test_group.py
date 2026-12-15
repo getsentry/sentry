@@ -34,8 +34,8 @@ def _get_latest_non_null(g: Group, environments: Sequence[str] = ()) -> GroupEve
     return ret
 
 
-def _get_oldest_non_null(g: Group, environments: Sequence[str] = ()) -> GroupEvent:
-    ret = g.get_oldest_event_for_environments(environments)
+def _get_oldest_non_null(g: Group, conditions: Sequence[Condition] = ()) -> GroupEvent:
+    ret = g.get_oldest_event(conditions=conditions)
     assert ret is not None
     return ret
 
@@ -177,8 +177,10 @@ class GroupTestSnuba(TestCase, SnubaTestCase, PerformanceIssueTestCase, SearchIs
         assert group.get_latest_event_for_environments(["staging"]) is None
         assert _get_latest_non_null(group, ["production"]).event_id == "b" * 32
         assert _get_oldest_non_null(group).event_id == "a" * 32
-        assert _get_oldest_non_null(group, ["staging", "production"]).event_id == "a" * 32
-        assert group.get_oldest_event_for_environments(["staging"]) is None
+        conditions = [Condition(Column("environment"), Op.IN, ["staging", "production"])]
+        assert _get_oldest_non_null(group, conditions).event_id == "a" * 32
+        conditions = [Condition(Column("environment"), Op.IN, ["staging"])]
+        assert group.get_oldest_event(conditions=conditions) is None
 
     def test_error_issue_get_helpful_for_environments(self) -> None:
         project = self.create_project()

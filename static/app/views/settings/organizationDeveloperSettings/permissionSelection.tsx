@@ -232,7 +232,7 @@ export function PermissionSelection({
       state.hasContinuousIntegration
     );
     // Only run on mount to mirror the previous componentDidMount behavior.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const save = (stateUpdate: Partial<State>) => {

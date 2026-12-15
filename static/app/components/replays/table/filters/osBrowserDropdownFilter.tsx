@@ -3,10 +3,8 @@ import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 
 import {t, tct} from 'sentry/locale';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
-import {ActionMenuTrigger, generateAction} from './utils';
+import {ActionMenuTrigger, useGenerateAction} from './utils';
 
 export function OSBrowserDropdownFilter({
   type,
@@ -17,8 +15,7 @@ export function OSBrowserDropdownFilter({
   type: 'browser' | 'os';
   version: string | null;
 }) {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const generateAction = useGenerateAction();
 
   return (
     <DropdownMenu
@@ -30,22 +27,12 @@ export function OSBrowserDropdownFilter({
             {
               key: 'name_add',
               label: t('Add to filter'),
-              onAction: generateAction({
-                key: `${type}.name`,
-                value: name ?? '',
-                location,
-                navigate,
-              }),
+              onAction: generateAction({key: `${type}.name`, value: name ?? ''}),
             },
             {
               key: 'name_exclude',
               label: t('Exclude from filter'),
-              onAction: generateAction({
-                key: `!${type}.name`,
-                value: name ?? '',
-                location,
-                navigate,
-              }),
+              onAction: generateAction({key: `!${type}.name`, value: name ?? ''}),
             },
           ],
         },
@@ -60,22 +47,12 @@ export function OSBrowserDropdownFilter({
             {
               key: 'version_add',
               label: t('Add to filter'),
-              onAction: generateAction({
-                key: `${type}.version`,
-                value: version ?? '',
-                location,
-                navigate,
-              }),
+              onAction: generateAction({key: `${type}.version`, value: version ?? ''}),
             },
             {
               key: 'version_exclude',
               label: t('Exclude from filter'),
-              onAction: generateAction({
-                key: `!${type}.version`,
-                value: version ?? '',
-                location,
-                navigate,
-              }),
+              onAction: generateAction({key: `!${type}.version`, value: version ?? ''}),
             },
           ],
         },

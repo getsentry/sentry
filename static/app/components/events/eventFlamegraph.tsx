@@ -92,7 +92,7 @@ function EventFlamegraphContent({event, project}: Props) {
   }
 
   return (
-    <FoldSection sectionKey={SectionKey.FLAMEGRAPH_ATTACHMENT} title={t('Flamegraph')}>
+    <FoldSection sectionKey={SectionKey.FLAMEGRAPH_ATTACHMENT} title={t('Flame Graph')}>
       <Stack gap="md">
         {attachments.length > 1 && (
           <Container maxWidth="400px">

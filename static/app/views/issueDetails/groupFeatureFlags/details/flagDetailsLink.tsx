@@ -3,10 +3,9 @@ import styled from '@emotion/styled';
 import {Link} from '@sentry/scraps/link';
 
 import {useLocation} from 'sentry/utils/useLocation';
+import {makeDistributionsDrawerLocation} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
 import {DrawerTab} from 'sentry/views/issueDetails/groupDistributions/types';
 import type {GroupTag} from 'sentry/views/issueDetails/groupTags/useGroupTags';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
-import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 
 interface Props {
   children: React.ReactNode;
@@ -15,14 +14,14 @@ interface Props {
 
 export function FlagDetailsLink({flag, children}: Props) {
   const location = useLocation();
-  const {baseUrl} = useGroupDetailsRoute();
 
   return (
     <StyledLink
-      to={{
-        pathname: `${baseUrl}${TabPaths[Tab.DISTRIBUTIONS]}${flag.key}/`,
-        query: {...location.query, tab: DrawerTab.FEATURE_FLAGS},
-      }}
+      to={makeDistributionsDrawerLocation({
+        location,
+        query: {tab: DrawerTab.FEATURE_FLAGS},
+        tagKey: flag.key,
+      })}
     >
       {children}
     </StyledLink>

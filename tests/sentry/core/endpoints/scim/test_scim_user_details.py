@@ -351,6 +351,80 @@ class SCIMMemberRoleUpdateTests(SCIMTestCase):
         assert self.unrestricted_custom_role_member.role == same_role
         assert self.unrestricted_custom_role_member.flags["idp:role-restricted"]
 
+    def test_unchanged_member_is_not_saved(self) -> None:
+        member = self.unrestricted_default_role_member
+        member.flags["idp:provisioned"] = True
+        member.save()
+
+        with patch.object(OrganizationMember, "save", autospec=True) as mock_save:
+            self.get_success_response(
+                self.organization.slug, member.id, **generate_put_data(member)
+            )
+        assert not mock_save.called
+
+    def test_unchanged_owner_is_not_saved(self) -> None:
+        owner = self.create_member(
+            user=self.create_user(), organization=self.organization, role="owner"
+        )
+        owner.flags["idp:provisioned"] = True
+        owner.save()
+
+        with patch.object(OrganizationMember, "save", autospec=True) as mock_save:
+            self.get_success_response(self.organization.slug, owner.id, **generate_put_data(owner))
+        assert not mock_save.called
+
+    def test_first_provision_is_saved(self) -> None:
+        member = self.unrestricted_default_role_member
+        assert not member.flags["idp:provisioned"]
+
+        self.get_success_response(self.organization.slug, member.id, **generate_put_data(member))
+        member.refresh_from_db()
+        assert member.flags["idp:provisioned"]
+
+    def _provisioned(self, member: OrganizationMember) -> OrganizationMember:
+        member.flags["idp:provisioned"] = True
+        member.save()
+        return member
+
+    def test_provisioned_role_change_is_saved(self) -> None:
+        member = self._provisioned(self.restricted_default_role_member)
+
+        self.get_success_response(
+            self.organization.slug, member.id, **generate_put_data(member, role="manager")
+        )
+        member.refresh_from_db()
+        assert member.role == "manager"
+        assert member.flags["idp:role-restricted"]
+
+    def test_provisioned_restriction_set_is_saved(self) -> None:
+        member = self._provisioned(self.unrestricted_default_role_member)
+
+        self.get_success_response(
+            self.organization.slug, member.id, **generate_put_data(member, role="member")
+        )
+        member.refresh_from_db()
+        assert member.role == "member"
+        assert member.flags["idp:role-restricted"]
+
+    def test_provisioned_restriction_clear_is_saved(self) -> None:
+        member = self._provisioned(self.restricted_default_role_member)
+
+        self.get_success_response(self.organization.slug, member.id, **generate_put_data(member))
+        member.refresh_from_db()
+        assert member.role == "member"
+        assert not member.flags["idp:role-restricted"]
+
+    def test_provisioned_restricted_owner_is_saved(self) -> None:
+        owner = self.create_member(
+            user=self.create_user(), organization=self.organization, role="owner"
+        )
+        owner.flags["idp:role-restricted"] = True
+        self._provisioned(owner)
+
+        self.get_success_response(self.organization.slug, owner.id, **generate_put_data(owner))
+        owner.refresh_from_db()
+        assert not owner.flags["idp:role-restricted"]
+
     def test_cannot_set_partnership_member_role(self) -> None:
         self.partnership_member = self.create_member(
             user=self.create_user(),

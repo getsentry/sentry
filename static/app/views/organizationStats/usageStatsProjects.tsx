@@ -19,10 +19,9 @@ import {
 import {DATA_CATEGORY_INFO, DEFAULT_STATS_PERIOD} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {DataCategoryInfo} from 'sentry/types/core';
-import {DataCategoryExact, Outcome} from 'sentry/types/core';
+import {Outcome} from 'sentry/types/core';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {hasDynamicSamplingCustomFeature} from 'sentry/utils/dynamicSampling/features';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -82,14 +81,6 @@ export function UsageStatsProjects({
     const groupBy = ['outcome', 'project'];
     const category: string[] = [dataCategory.name];
 
-    if (
-      hasDynamicSamplingCustomFeature(organization) &&
-      dataCategory.name === DataCategoryExact.SPAN
-    ) {
-      groupBy.push('category');
-      category.push(DataCategoryExact.SPAN_INDEXED);
-    }
-
     // We do not need more granularity in the data so interval is '1d'
     return {
       ...queryDatetime,
@@ -100,7 +91,7 @@ export function UsageStatsProjects({
       project: isSingleProject ? [ALL_ACCESS_PROJECTS] : projectIds,
       category,
     };
-  }, [organization, dataDatetime, dataCategory, isSingleProject, projectIds]);
+  }, [dataDatetime, dataCategory, isSingleProject, projectIds]);
 
   const {
     data: projectStats,
@@ -221,7 +212,7 @@ export function UsageStatsProjects({
 
   const seriesData = useMemo(() => {
     if (!projectStats) {
-      return {tableStats: [], hasStoredOutcome: false};
+      return {tableStats: []};
     }
 
     const stats: Record<string | number, any> = {};
@@ -283,16 +274,8 @@ export function UsageStatsProjects({
       });
 
       // For projects without stats, fill in with zero
-      let hasStoredOutcome = false;
       const tableStats: TableStat[] = projectList.map(proj => {
         const stat = stats[proj.id] ?? {...baseStat};
-        if (
-          stat[SortBy.ACCEPTED_STORED] > 0 &&
-          stat[SortBy.ACCEPTED_STORED] !== stat[SortBy.ACCEPTED]
-        ) {
-          // oxlint-disable-next-line react/immutability
-          hasStoredOutcome = true;
-        }
         return {project: {...proj}, ...getProjectLink(proj), ...stat};
       });
 
@@ -309,18 +292,16 @@ export function UsageStatsProjects({
 
       const offset = tableOffset;
 
-      return {
-        tableStats: tableStats.slice(offset, offset + MAX_ROWS_USAGE_TABLE),
-        hasStoredOutcome,
-      };
+      return {tableStats: tableStats.slice(offset, offset + MAX_ROWS_USAGE_TABLE)};
     } catch (err) {
       Sentry.withScope(scope => {
         scope.setContext('query', endpointQuery);
         scope.setContext('body', {...projectStats});
+        // oxlint-disable-next-line react/invariant
         Sentry.captureException(err);
       });
 
-      return {tableStats: [], hasStoredOutcome: false, error: err};
+      return {tableStats: [], error: err};
     }
   }, [
     endpointQuery,
@@ -331,94 +312,82 @@ export function UsageStatsProjects({
     getProjectLink,
   ]);
 
-  const getTableHeader = useCallback(
-    ({showStoredOutcome}: {showStoredOutcome: boolean}) => {
-      const {key, direction} = tableSort;
+  const getTableHeader = useCallback(() => {
+    const {key, direction} = tableSort;
 
-      const getArrowDirection = (linkKey: SortBy): SortDirection | undefined => {
-        if (linkKey !== key) {
-          return undefined;
-        }
+    const getArrowDirection = (linkKey: SortBy): SortDirection | undefined => {
+      if (linkKey !== key) {
+        return undefined;
+      }
 
-        return direction > 0 ? 'desc' : 'asc';
-      };
+      return direction > 0 ? 'desc' : 'asc';
+    };
 
-      return [
-        {
-          key: SortBy.PROJECT,
-          title: t('Project'),
-          align: 'left',
-          direction: getArrowDirection(SortBy.PROJECT),
-          onClick: () => handleChangeSort(SortBy.PROJECT),
-        },
-        {
-          key: SortBy.TOTAL,
-          title: t('Total'),
-          align: 'right',
-          direction: getArrowDirection(SortBy.TOTAL),
-          onClick: () => handleChangeSort(SortBy.TOTAL),
-        },
-        {
-          key: SortBy.ACCEPTED,
-          title: showStoredOutcome ? t('Accepted (Stored)') : t('Accepted'),
-          align: 'right',
-          direction: getArrowDirection(SortBy.ACCEPTED),
-          onClick: () => handleChangeSort(SortBy.ACCEPTED),
-        },
-        {
-          key: SortBy.FILTERED,
-          title: t('Filtered'),
-          align: 'right',
-          direction: getArrowDirection(SortBy.FILTERED),
-          onClick: () => handleChangeSort(SortBy.FILTERED),
-        },
-        {
-          key: SortBy.RATE_LIMITED,
-          title: t('Rate Limited'),
-          align: 'right',
-          direction: getArrowDirection(SortBy.RATE_LIMITED),
-          onClick: () => handleChangeSort(SortBy.RATE_LIMITED),
-        },
-        {
-          key: SortBy.INVALID,
-          title: t('Invalid'),
-          align: 'right',
-          direction: getArrowDirection(SortBy.INVALID),
-          onClick: () => handleChangeSort(SortBy.INVALID),
-        },
-      ]
-        .map(h => {
-          const Cell = h.key === SortBy.PROJECT ? CellProject : CellStat;
+    return [
+      {
+        key: SortBy.PROJECT,
+        title: t('Project'),
+        align: 'left',
+        direction: getArrowDirection(SortBy.PROJECT),
+        onClick: () => handleChangeSort(SortBy.PROJECT),
+      },
+      {
+        key: SortBy.TOTAL,
+        title: t('Total'),
+        align: 'right',
+        direction: getArrowDirection(SortBy.TOTAL),
+        onClick: () => handleChangeSort(SortBy.TOTAL),
+      },
+      {
+        key: SortBy.ACCEPTED,
+        title: t('Accepted'),
+        align: 'right',
+        direction: getArrowDirection(SortBy.ACCEPTED),
+        onClick: () => handleChangeSort(SortBy.ACCEPTED),
+      },
+      {
+        key: SortBy.FILTERED,
+        title: t('Filtered'),
+        align: 'right',
+        direction: getArrowDirection(SortBy.FILTERED),
+        onClick: () => handleChangeSort(SortBy.FILTERED),
+      },
+      {
+        key: SortBy.RATE_LIMITED,
+        title: t('Rate Limited'),
+        align: 'right',
+        direction: getArrowDirection(SortBy.RATE_LIMITED),
+        onClick: () => handleChangeSort(SortBy.RATE_LIMITED),
+      },
+      {
+        key: SortBy.INVALID,
+        title: t('Invalid'),
+        align: 'right',
+        direction: getArrowDirection(SortBy.INVALID),
+        onClick: () => handleChangeSort(SortBy.INVALID),
+      },
+    ]
+      .map(h => {
+        const Cell = h.key === SortBy.PROJECT ? CellProject : CellStat;
 
-          return (
-            <Cell key={h.key}>
-              <SortableHeaderCell
-                align={h.align as ColumnAlign}
-                direction={h.direction}
-                to={h.onClick()}
-              >
-                {h.title}
-              </SortableHeaderCell>
-            </Cell>
-          );
-        })
-        .concat([<CellStat key="empty" />]); // Extra column for displaying buttons etc.
-    },
-    [handleChangeSort, tableSort]
-  );
+        return (
+          <Cell key={h.key}>
+            <SortableHeaderCell
+              align={h.align as ColumnAlign}
+              direction={h.direction}
+              to={h.onClick()}
+            >
+              {h.title}
+            </SortableHeaderCell>
+          </Cell>
+        );
+      })
+      .concat([<CellStat key="empty" />]); // Extra column for displaying buttons etc.
+  }, [handleChangeSort, tableSort]);
 
   const tableData = useMemo(() => {
-    const showStoredOutcome =
-      hasDynamicSamplingCustomFeature(organization) &&
-      dataCategory.name === DataCategoryExact.SPAN &&
-      seriesData.hasStoredOutcome;
-
-    return {
-      headers: getTableHeader({showStoredOutcome}),
-      showStoredOutcome,
-      ...seriesData,
-    };
-  }, [organization, dataCategory, seriesData, getTableHeader]);
+    return {headers: getTableHeader(), ...seriesData};
+  }, [seriesData, getTableHeader]);
 
   /**
    * OrganizationStatsEndpointV2 does not have any performance issues. We use
@@ -431,7 +400,7 @@ export function UsageStatsProjects({
     return getPaginationPageLink({numRows, pageSize: MAX_ROWS_USAGE_TABLE, offset});
   }, [tableOffset, filteredProjects]);
 
-  const {headers, tableStats, showStoredOutcome} = tableData;
+  const {headers, tableStats} = tableData;
 
   return (
     <Fragment>
@@ -459,7 +428,6 @@ export function UsageStatsProjects({
           headers={headers}
           dataCategory={dataCategory}
           usageStats={tableStats}
-          showStoredOutcome={showStoredOutcome}
         />
         <Pagination {...getPaginationProps(pageLink)} />
       </Container>

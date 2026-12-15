@@ -58,6 +58,12 @@ describe('ReplayDetailsProviders', () => {
       url: '/organizations/org-slug/seer/setup-check/',
       body: {},
     });
+    for (const replayId of ['test-replay-id', 'other-replay-id']) {
+      MockApiClient.addMockResponse({
+        url: `/projects/org-slug/project-slug/replays/${replayId}/summarize/`,
+        body: {},
+      });
+    }
     markAsViewedMock = MockApiClient.addMockResponse({
       url: '/projects/org-slug/project-slug/replays/test-replay-id/viewed-by/',
       method: 'POST',

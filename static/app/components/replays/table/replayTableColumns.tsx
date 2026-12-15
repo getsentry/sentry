@@ -6,13 +6,13 @@ import {IconCursorArrow} from '@sentry/icons/cursorArrow';
 import {IconOpen} from '@sentry/icons/open';
 import {IconPlay} from '@sentry/icons/play';
 import type {LocationDescriptor} from 'history';
-import invariant from 'invariant';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Duration} from 'sentry/components/duration/duration';
@@ -22,9 +22,9 @@ import {ReplayBadge} from 'sentry/components/replays/replayBadge';
 import {ReplayErrorCount} from 'sentry/components/replays/replayErrorCount';
 import {ReplayPlatformIcon} from 'sentry/components/replays/replayPlatformIcon';
 import {ReplayPlayPauseButton} from 'sentry/components/replays/replayPlayPauseButton';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {UnreadIndicator} from 'sentry/components/unreadIndicator';
 import {t, tct} from 'sentry/locale';
+import type {ReplayListRecord, ReplayRecordNestedFieldName} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {spanOperationRelativeBreakdownRenderer} from 'sentry/utils/discover/fieldRenderers';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
@@ -35,10 +35,6 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
-import type {
-  ReplayListRecord,
-  ReplayRecordNestedFieldName,
-} from 'sentry/views/explore/replays/types';
 import type {ReplayListRecordWithTx} from 'sentry/views/performance/transactionSummary/transactionReplays/useReplaysWithTxData';
 
 import {NumericDropdownFilter} from './filters/numericDropdownFilter';
@@ -64,13 +60,13 @@ interface CellProps {
 export interface ReplayTableColumn {
   /**
    * Render the content
-   * Content will be automatically wrapped with `<SimpleTable.RowCell>`
+   * Content will be automatically wrapped with `<Table.RowCell>`
    */
   Component: (props: CellProps) => ReactNode;
 
   /**
    * Render the header
-   * Header will be automatically wrapped with `<SimpleTable.HeaderCell>`
+   * Header will be automatically wrapped with `<Table.HeaderCell>`
    */
   Header: string | ((props: HeaderProps) => ReactNode);
 
@@ -296,10 +292,11 @@ export const ReplayDurationColumn: ReplayTableColumn = {
     if (replay.is_archived) {
       return null;
     }
-    invariant(
-      replay.duration,
-      'For TypeScript: replay.duration is implied because replay.is_archived is false'
-    );
+    if (!replay.duration) {
+      throw new Error(
+        'For TypeScript: replay.duration is implied because replay.is_archived is false'
+      );
+    }
     return (
       <DropdownContainer key="duration">
         <Duration duration={[replay.duration.asMilliseconds(), 'ms']} precision="sec" />
@@ -452,10 +449,11 @@ export const ReplaySessionColumn: ReplayTableColumn = {
       return <ReplayBadge replay={replay} />;
     }
 
-    invariant(
-      replay.started_at,
-      'For TypeScript: replay.started_at is implied because replay.is_archived is false'
-    );
+    if (!replay.started_at) {
+      throw new Error(
+        'For TypeScript: replay.started_at is implied because replay.is_archived is false'
+      );
+    }
 
     const trackNavigationEvent = () =>
       trackAnalytics('replay.list-navigate-to-details', {
@@ -523,13 +521,13 @@ const TabularNumber = styled('div')`
 `;
 
 const CellLink = styled(Link)`
-  ${SimpleTable.rowLinkStyle}
+  ${Table.rowLinkStyle}
 
   flex-grow: 1;
 `;
 
 const PlayPauseButtonContainer = styled(Flex)`
-  ${SimpleTable.rowLinkStyle}
+  ${Table.rowLinkStyle}
 
   z-index: 1; /* Raise above any ReplaySessionColumn in the row */
   flex-direction: column;

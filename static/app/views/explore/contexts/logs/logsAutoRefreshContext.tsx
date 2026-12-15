@@ -3,14 +3,14 @@ import {useQueryClient} from '@tanstack/react-query';
 import {parseAsInteger} from 'nuqs';
 
 import {navigateIfQueryChanged} from 'sentry/utils/navigateIfQueryChanged';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
-import {useLogsApiOptionsWithInfinite} from 'sentry/views/explore/logs/useLogsApiOptions';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {
   applyQueryParamsUpdates,
   loadQueryParamsFromLocation,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
+} from 'sentry/utils/url/queryParamsFromLocation';
+import {useLocation} from 'sentry/utils/useLocation';
+import {useNavigate} from 'sentry/utils/useNavigate';
+import {useLogsApiOptionsWithInfinite} from 'sentry/views/explore/logs/useLogsApiOptions';
 
 import {LOGS_ANCHOR_TIMESTAMP_KEY} from './logsPageParams';
 

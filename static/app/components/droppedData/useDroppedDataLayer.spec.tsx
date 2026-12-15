@@ -5,13 +5,10 @@ import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
-import {trackAnalytics} from 'sentry/utils/analytics';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import type {OutcomeRow} from './types';
 import {useDroppedDataLayer} from './useDroppedDataLayer';
-
-jest.mock('sentry/utils/analytics');
 
 const organization = OrganizationFixture({
   features: ['explore-data-fidelity-annotations'],
@@ -36,7 +33,7 @@ describe('useDroppedDataLayer', () => {
     PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
   });
 
-  it('returns the band, filter note, and layer control when data was dropped', async () => {
+  it('returns the band and filter note when data was dropped', async () => {
     mockDroppedData();
 
     const {result} = renderHookWithProviders(
@@ -56,18 +53,6 @@ describe('useDroppedDataLayer', () => {
       onClick: expect.any(Function),
     });
     expect(result.current.filterNote).toEqual({dataset: DiscoverDatasets.SPANS});
-    expect(result.current.layerControl).toEqual({
-      layers: [
-        {
-          value: 'dropped-data',
-          label: 'Dropped Spans',
-          selected: true,
-          disabled: false,
-          tooltip: undefined,
-        },
-      ],
-      onChange: expect.any(Function),
-    });
   });
 
   it('reports loading until the dropped data arrives', async () => {
@@ -83,7 +68,9 @@ describe('useDroppedDataLayer', () => {
     );
 
     expect(result.current.isLoading).toBe(true);
+    expect(result.current.isLoaded).toBe(false);
     await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.isLoaded).toBe(true);
     expect(result.current.band).toBeDefined();
   });
 
@@ -100,51 +87,6 @@ describe('useDroppedDataLayer', () => {
     );
 
     expect(result.current.isLoading).toBe(false);
-  });
-
-  it('removes the band and filter note when the layer is turned off', async () => {
-    mockDroppedData();
-
-    const {result} = renderHookWithProviders(
-      () =>
-        useDroppedDataLayer(
-          {dataset: DiscoverDatasets.SPANS, interval: '1h'},
-          {source: 'explore'}
-        ),
-      {organization}
-    );
-
-    await waitFor(() => expect(result.current.band).toBeDefined());
-    act(() => result.current.layerControl!.onChange('dropped-data', false));
-
-    expect(result.current.band).toBeUndefined();
-    expect(result.current.filterNote).toBeUndefined();
-    expect(result.current.layerControl!.layers).toEqual([
-      expect.objectContaining({selected: false, disabled: false}),
-    ]);
-  });
-
-  it('tracks layer toggles with the source', async () => {
-    mockDroppedData();
-
-    const {result} = renderHookWithProviders(
-      () =>
-        useDroppedDataLayer(
-          {dataset: DiscoverDatasets.ERRORS, interval: '1h'},
-          {source: 'discover'}
-        ),
-      {organization}
-    );
-
-    await waitFor(() => expect(result.current.layerControl).toBeDefined());
-    act(() => result.current.layerControl!.onChange('dropped-data', false));
-
-    expect(trackAnalytics).toHaveBeenCalledWith('explore.dropped_data.layer_toggled', {
-      organization,
-      dataset: DiscoverDatasets.ERRORS,
-      source: 'discover',
-      selected: false,
-    });
   });
 
   it('opens the drawer from the band', async () => {
@@ -165,8 +107,8 @@ describe('useDroppedDataLayer', () => {
     await waitFor(() => expect(router.location.query.droppedData).toBe('spans'));
   });
 
-  it('keeps the layer control but hides the band and filter note when hidden', async () => {
-    mockDroppedData();
+  it('hides the band and filter note when hidden', async () => {
+    const request = mockDroppedData();
 
     const {result} = renderHookWithProviders(
       () =>
@@ -177,15 +119,13 @@ describe('useDroppedDataLayer', () => {
       {organization}
     );
 
-    await waitFor(() => expect(result.current.layerControl).toBeDefined());
-    expect(result.current.layerControl!.layers).toEqual([
-      expect.objectContaining({selected: true, disabled: false}),
-    ]);
+    await waitFor(() => expect(result.current.isLoaded).toBe(true));
+    expect(request).toHaveBeenCalled();
     expect(result.current.band).toBeUndefined();
     expect(result.current.filterNote).toBeUndefined();
   });
 
-  it('disables the layer control when nothing significant was dropped', async () => {
+  it('draws no band when nothing significant was dropped', async () => {
     mockDroppedData([]);
 
     const {result} = renderHookWithProviders(
@@ -197,16 +137,7 @@ describe('useDroppedDataLayer', () => {
       {organization}
     );
 
-    await waitFor(() => expect(result.current.layerControl).toBeDefined());
-    expect(result.current.layerControl!.layers).toEqual([
-      {
-        value: 'dropped-data',
-        label: 'Dropped Spans',
-        selected: false,
-        disabled: true,
-        tooltip: 'No significant dropped spans in this time range',
-      },
-    ]);
+    await waitFor(() => expect(result.current.isLoaded).toBe(true));
     expect(result.current.band).toBeUndefined();
     expect(result.current.filterNote).toBeUndefined();
   });
@@ -227,8 +158,8 @@ describe('useDroppedDataLayer', () => {
     expect(result.current).toEqual({
       band: undefined,
       filterNote: undefined,
+      isLoaded: false,
       isLoading: false,
-      layerControl: undefined,
       openContextDrawer: expect.any(Function),
     });
   });
@@ -249,8 +180,8 @@ describe('useDroppedDataLayer', () => {
     expect(result.current).toEqual({
       band: undefined,
       filterNote: undefined,
+      isLoaded: false,
       isLoading: false,
-      layerControl: undefined,
       openContextDrawer: expect.any(Function),
     });
   });

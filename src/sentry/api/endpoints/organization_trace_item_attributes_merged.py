@@ -113,6 +113,16 @@ def sort_merged_attributes(
     ]
 
 
+def _context_precedence(context: TraceItemAttributeContext | None) -> int:
+    if not context:
+        return -1
+    if "isConvention" in context:
+        return 3
+    if context.get("isCustom"):
+        return 2 if context.get("isProjectScoped") else 1
+    return 0
+
+
 def merge_attributes_across_datasets(
     attributes_by_dataset: dict[str, list[TraceItemAttributeKey]],
 ) -> list[MergedTraceItemAttribute]:
@@ -136,8 +146,11 @@ def merge_attributes_across_datasets(
 
             if dataset not in existing["datasets"]:
                 existing["datasets"].append(dataset)
-            if attribute.get("context") and not existing.get("context"):
-                existing["context"] = attribute["context"]
+            context = attribute.get("context")
+            if context and _context_precedence(context) > _context_precedence(
+                existing.get("context")
+            ):
+                existing["context"] = context
 
     return list(merged.values())
 
@@ -176,9 +189,6 @@ def list_attributes_by_dataset(
 
     include_internal = is_active_superuser(request) or is_active_staff(request)
     include_internal_convention_attributes = request.user.is_staff or request.user.is_superuser
-    include_custom_context = include_context and features.has(
-        "organizations:data-browsing-attribute-context", organization, actor=request.user
-    )
     max_attributes = options.get("explore.trace-items.keys.max")
 
     tasks = []
@@ -228,7 +238,7 @@ def list_attributes_by_dataset(
             result_attributes, _ = future.result()
             attributes_by_dataset[dataset].extend(result_attributes)
 
-    if include_custom_context:
+    if include_context:
         project_ids = [project.id for project in snuba_params.projects]
         for dataset, attributes in attributes_by_dataset.items():
             attach_custom_attribute_context(

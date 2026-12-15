@@ -20,7 +20,6 @@ export function TraceResetZoomButton(props: {
 
   return (
     <ResetZoomButton
-      // oxlint-disable-next-line react/refs
       hide={props.viewManager.reset_zoom_button?.disabled !== false}
       size="xs"
       onClick={onResetZoom}

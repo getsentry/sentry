@@ -1,4 +1,5 @@
 import {useCallback} from 'react';
+import {useQueryStates} from 'nuqs';
 
 import {useDrawer} from '@sentry/scraps/drawer';
 
@@ -6,24 +7,24 @@ import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SimilarIssuesDrawer} from 'sentry/views/issueDetails/groupSimilarIssues/similarIssuesDrawer';
+import {
+  issueDrawerQueryParsers,
+  shouldCloseIssueDrawer,
+} from 'sentry/views/issueDetails/issueDrawer';
+import {IssueDrawer} from 'sentry/views/issueDetails/types';
 
 export function useSimilarIssuesDrawer({
-  getReturnPath,
   group,
   project,
 }: {
-  getReturnPath: () => string;
   group: Group;
   project: Project;
 }) {
   const {openDrawer} = useDrawer();
-  const navigate = useNavigate();
-  const location = useLocation();
   const organization = useOrganization();
+  const [, setDrawerQuery] = useQueryStates(issueDrawerQueryParsers);
 
   const openSimilarIssuesDrawer = useCallback(() => {
     trackAnalytics('issue_details.similar_issues.drawer_opened', {
@@ -36,14 +37,12 @@ export function useSimilarIssuesDrawer({
       ariaLabel: t('Similar Issues'),
       shouldCloseOnInteractOutside: () => false,
       onClose: () => {
-        // Remove drawer state from URL
-        navigate(
-          {pathname: getReturnPath(), query: {...location.query, cursor: undefined}},
-          {replace: true, preventScrollReset: true}
-        );
+        void setDrawerQuery(null, {history: 'replace'});
       },
+      shouldCloseOnLocationChange: nextLocation =>
+        shouldCloseIssueDrawer({drawer: IssueDrawer.SIMILAR_ISSUES, nextLocation}),
     });
-  }, [openDrawer, group, project, getReturnPath, navigate, location.query, organization]);
+  }, [openDrawer, group, project, setDrawerQuery, organization]);
 
   return {openSimilarIssuesDrawer};
 }

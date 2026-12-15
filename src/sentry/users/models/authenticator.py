@@ -12,6 +12,7 @@ from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 from fido2.ctap2 import AuthenticatorData
 
+from sentry import options
 from sentry.auth.authenticators import (
     AUTHENTICATOR_CHOICES,
     AUTHENTICATOR_INTERFACES,
@@ -30,10 +31,8 @@ from sentry.db.models import (
     control_silo_model,
 )
 from sentry.db.models.manager.base import BaseManager
-from sentry.hybridcloud.models.outbox import ControlOutboxBase
+from sentry.hybridcloud.models.outbox import ControlOutboxBase, outbox_context
 from sentry.hybridcloud.outbox.base import ControlOutboxProducingModel
-from sentry.hybridcloud.outbox.category import OutboxCategory
-from sentry.types.cell import find_cells_for_user
 
 if TYPE_CHECKING:
     from sentry.users.models.user import User
@@ -184,12 +183,11 @@ class Authenticator(ControlOutboxProducingModel):
         unique_together = (("user", "type"),)
 
     def outboxes_for_update(self, shard_identifier: int | None = None) -> list[ControlOutboxBase]:
-        cells = find_cells_for_user(self.user_id)
-        return OutboxCategory.USER_UPDATE.as_control_outboxes(
-            cell_names=cells,
-            shard_identifier=self.user_id,
-            object_identifier=self.user_id,
-        )
+        # lazy import: user.py imports this module
+        from sentry.users.models.user import User
+
+        involves_staff = self.user.is_staff
+        return User.outboxes_for_user_update(self.user_id, involves_staff=involves_staff)
 
     @cached_property
     def interface(self) -> OtpMixin | AuthenticatorInterface:
@@ -197,7 +195,13 @@ class Authenticator(ControlOutboxProducingModel):
 
     def mark_used(self, save: bool = True) -> None:
         self.last_used_at = timezone.now()
-        if save:
+        if not save:
+            return
+
+        if options.get("hybridcloud.outbox.authenticator_mark_used_async.enabled"):
+            with outbox_context(flush=False):
+                self.save()
+        else:
             self.save()
 
     def reset_fields(self, save: bool = True) -> None:

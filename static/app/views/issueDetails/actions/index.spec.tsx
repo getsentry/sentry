@@ -46,7 +46,6 @@ import {
 import type {CollectionTreeNode} from 'sentry/components/commandPalette/ui/collection';
 import {CommandPaletteSlot} from 'sentry/components/commandPalette/ui/commandPaletteSlot';
 import {CommandPaletteHotkeys} from 'sentry/components/commandPalette/ui/commandPaletteStateContext';
-import {mockTour} from 'sentry/components/tours/testUtils';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {GroupStatus, IssueCategory, PriorityLevel, type Group} from 'sentry/types/group';
@@ -71,11 +70,6 @@ const issuePlatformGroup = GroupFixture({
 });
 
 const organization = OrganizationFixture({id: '4660', slug: 'org'});
-
-jest.mock('sentry/views/issueDetails/issueDetailsTour', () => ({
-  ...jest.requireActual('sentry/views/issueDetails/issueDetailsTour'),
-  useIssueDetailsTour: () => mockTour(),
-}));
 
 function CommandPaletteTree({
   onTree,

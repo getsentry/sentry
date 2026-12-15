@@ -4,7 +4,7 @@ import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {MEPSettingProvider} from 'sentry/utils/performance/contexts/metricsEnhancedSetting';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-function PerformanceContainer() {
+export default function PerformanceContainer() {
   const organization = useOrganization();
 
   return (
@@ -15,5 +15,3 @@ function PerformanceContainer() {
     </NoProjectMessage>
   );
 }
-
-export default PerformanceContainer;

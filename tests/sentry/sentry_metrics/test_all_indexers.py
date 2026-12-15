@@ -21,6 +21,7 @@ from sentry.sentry_metrics.indexer.mock import RawSimpleIndexer
 from sentry.sentry_metrics.indexer.postgres.postgres_v2 import PGStringIndexerV2
 from sentry.sentry_metrics.indexer.strings import SHARED_STRINGS, StaticStringIndexer
 from sentry.sentry_metrics.use_case_id_registry import UseCaseID
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 
 BACKENDS = [
@@ -379,6 +380,10 @@ def test_read_when_bulk_record(indexer: StringIndexer, use_case_id: UseCaseID) -
         )
 
 
+# The writes limiter counts in fixed 10-second windows aligned to the clock. Freeze
+# the clock so every bulk_record call lands in the same window, instead of the
+# second call getting a fresh quota when the test runs across a window boundary.
+@freeze_time("2000-01-01")
 def test_rate_limited(
     indexer: StringIndexer,
     indexer_cache: StringIndexerCache,

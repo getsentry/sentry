@@ -1,6 +1,6 @@
 import logging
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from pydantic import ValidationError
 from sentry_sdk import traces

@@ -125,7 +125,7 @@ interface TableWidgetVisualizationProps {
    */
   onTriggerCellAction?: (
     action: Actions,
-    value: string | number,
+    value: TableDataRow[string] | undefined,
     dataRow: TabularRow
   ) => void;
   /**
@@ -335,7 +335,7 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
               key={`${rowIndex}-${columnIndex}:${tableColumn.name}`}
               column={formattedColumn}
               dataRow={dataRow as TableDataRow}
-              handleCellAction={(action: Actions, value: string | number) => {
+              handleCellAction={(action, value) => {
                 onTriggerCellAction?.(action, value, dataRow);
                 switch (action) {
                   case Actions.COPY_TO_CLIPBOARD:

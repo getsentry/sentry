@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 _PRODUCER = "feature_flag_change"
 _MAX_DESCRIPTION_LEN = 500
+# Matches TimeseriesAnnotation.title's column; a longer flag name is trimmed to fit.
+_MAX_TITLE_LEN = 200
 _PROVIDER_LABELS = {
     "launchdarkly": "LaunchDarkly",
     "unleash": "Unleash",
@@ -260,6 +262,7 @@ def record_feature_flag_change_as_annotation(flag_log: FlagAuditLogModel) -> Non
                 scope=AnnotationScope.GLOBAL,
                 severity=Severity.LOW,
                 interval_type=IntervalType.POINT,
+                title=f"{flag_log.flag} {action}"[:_MAX_TITLE_LEN],
                 description=description,
                 start_timestamp=flag_log.created_at,
                 tags=_annotation_tags(flag_log, action, provider, enriched),

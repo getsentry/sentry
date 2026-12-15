@@ -134,7 +134,7 @@ describe('SeerProjectTable', () => {
     // The agent dropdown renders its current value, "Seer".
     await userEvent.click(await screen.findByText('Seer'));
     await userEvent.click(
-      await screen.findByRole('menuitemradio', {name: 'Cursor Cloud Agent'})
+      await screen.findByRole('option', {name: 'Cursor Cloud Agent'})
     );
 
     await waitFor(() =>
@@ -177,7 +177,7 @@ describe('SeerProjectTable', () => {
 
     await userEvent.click(await screen.findByText('Seer'));
     await userEvent.click(
-      await screen.findByRole('menuitemradio', {name: 'Cursor Cloud Agent'})
+      await screen.findByRole('option', {name: 'Cursor Cloud Agent'})
     );
 
     // The guard drains every page, so the second-page GitLab repo still blocks.
@@ -202,7 +202,7 @@ describe('SeerProjectTable', () => {
 
     await userEvent.click(await screen.findByText('Seer'));
     await userEvent.click(
-      await screen.findByRole('menuitemradio', {name: 'Cursor Cloud Agent'})
+      await screen.findByRole('option', {name: 'Cursor Cloud Agent'})
     );
 
     // The check passes, so the selection is persisted and no warning is shown.
@@ -442,7 +442,7 @@ describe('SeerProjectTable', () => {
     // Change project-slug's row from "Root Cause" to "PR drafted".
     await userEvent.click(await screen.findByText('Stop after Root Cause'));
     await userEvent.click(
-      await screen.findByRole('menuitemradio', {name: 'Stop after PR drafted'})
+      await screen.findByRole('option', {name: 'Stop after PR drafted'})
     );
     await waitFor(() =>
       expect(rowPuts['project-slug']).toHaveBeenCalledWith(
@@ -660,6 +660,45 @@ describe('SeerProjectTable', () => {
           expect.objectContaining({data: expect.objectContaining({openPrs: false})})
         )
       );
+    });
+  });
+
+  describe('Automation Steps', () => {
+    it('shows Automation Steps to orgs that are not token-billed', async () => {
+      render(<SeerProjectTable />, {organization});
+
+      expect(await screen.findByText('Auto-Iterate on PRs')).toBeInTheDocument();
+      expect(screen.getByText('Automation Steps')).toBeInTheDocument();
+    });
+
+    it('shows Automation Steps to token-billed orgs in an agentic triage cohort', async () => {
+      render(<SeerProjectTable />, {
+        organization: OrganizationFixture({
+          access: ['org:write'],
+          features: ['token-billed-seer-enabled'],
+          agenticTriageCohort: 'seat',
+        }),
+      });
+
+      expect(await screen.findByText('Auto-Iterate on PRs')).toBeInTheDocument();
+      expect(screen.getByText('Automation Steps')).toBeInTheDocument();
+    });
+
+    it('hides Automation Steps from token-billed orgs without a cohort', async () => {
+      render(<SeerProjectTable />, {
+        organization: OrganizationFixture({
+          access: ['org:write'],
+          features: ['token-billed-seer-enabled'],
+          agenticTriageCohort: null,
+        }),
+      });
+
+      expect(await screen.findByText('Auto-Iterate on PRs')).toBeInTheDocument();
+      expect(screen.queryByText('Automation Steps')).not.toBeInTheDocument();
+      await selectAllProjects();
+      expect(
+        screen.queryByRole('button', {name: 'Automation Steps'})
+      ).not.toBeInTheDocument();
     });
   });
 

@@ -261,6 +261,7 @@ export function useInfiniteLogsQuery({
   const lastPage = data?.pages?.[data?.pages?.length - 1];
   useEffect(() => {
     if (!lastPage) {
+      // oxlint-disable-next-line react/set-state-in-effect
       setTotalBytesScanned(0);
       return;
     }
@@ -298,6 +299,7 @@ export function useInfiniteLogsQuery({
   const pageCount = data?.pages?.length;
   const _meta = useMemo<EventsMetaType>(() => {
     return (
+      // oxlint-disable-next-line react/memo-dependencies
       data?.pages.reduce(
         (acc, page) => {
           return {

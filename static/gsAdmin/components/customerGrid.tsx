@@ -3,11 +3,11 @@ import moment from 'moment-timezone';
 import {OrganizationAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ResultGrid, type ResultGridColumn} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 import {CustomerContact} from 'admin/components/customerContact';
 import {CustomerName} from 'admin/components/customerName';
@@ -60,7 +60,7 @@ const columns: ResultGridColumn[] = [
 ];
 
 const getRow = (row: Subscription) => [
-  <SimpleTable.RowCell key="customer">
+  <Table.RowCell key="customer">
     <CustomerName>
       <OrganizationAvatar size={36} organization={row as any} />
       <div>
@@ -84,8 +84,8 @@ const getRow = (row: Subscription) => [
         )}
       </div>
     </CustomerName>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="events" direction="column" gap="xs">
+  </Table.RowCell>,
+  <Table.RowCell key="events" direction="column" gap="xs">
     {row.stats?.events30d.toLocaleString()}
     <Text size="xs">
       {row.stats ? (
@@ -94,25 +94,25 @@ const getRow = (row: Subscription) => [
         'Unknown'
       )}
     </Text>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="members" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="members" justify="center">
     {row.totalMembers?.toLocaleString()}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="status" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="status" justify="center">
     <Text align="center">
       <CustomerStatus customer={row} />
     </Text>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="ondemand" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="ondemand" justify="center">
     {displayPrice({cents: row.onDemandSpendUsed || 0})}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="acv" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="acv" justify="center">
     {row.acv ? displayPrice({cents: row.acv}) : 'unknown'}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="joined" direction="column" align="end" gap="xs">
+  </Table.RowCell>,
+  <Table.RowCell key="joined" direction="column" align="end" gap="xs">
     {moment(row.dateJoined).format('MMMM YYYY')}
     <Text size="xs">{moment(row.dateJoined).fromNow()}</Text>
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function CustomerGrid(props: Props) {

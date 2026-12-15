@@ -1,3 +1,4 @@
+from django.utils.functional import lazy
 from drf_spectacular.plumbing import build_array_type, build_basic_type
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter
@@ -5,7 +6,7 @@ from drf_spectacular.utils import OpenApiParameter
 from sentry import constants
 from sentry.api.helpers.projects import PROJECT_ID_OR_SLUG_SCHEMA
 from sentry.snuba.sessions import STATS_PERIODS
-from sentry.workflow_engine.models.workflow import VISIBLE_WORKFLOW_TYPES
+from sentry.workflow_engine.endpoints.utils.workflow_filters import get_queryable_workflow_types
 
 # NOTE: Please add new params by path vs query, then in alphabetical order
 
@@ -334,26 +335,79 @@ class ReleaseParams:
         type=str,
         description="The project ID to filter by.",
     )
+    START = OpenApiParameter(
+        name="start",
+        location="query",
+        required=False,
+        type=OpenApiTypes.DATETIME,
+        description="Only return releases created at or after this time, expected in ISO-8601 format. For example, `2001-12-14T12:34:56Z`. Must be sent together with `end`, and be earlier than it.",
+    )
+    END = OpenApiParameter(
+        name="end",
+        location="query",
+        required=False,
+        type=OpenApiTypes.DATETIME,
+        description="Only return releases created at or before this time, expected in ISO-8601 format. For example, `2001-12-15T12:34:56Z`. Must be sent together with `start`, and be later than it.",
+    )
+    LIST_SORT = OpenApiParameter(
+        name="sort",
+        location="query",
+        required=False,
+        type=str,
+        default="date",
+        enum=[
+            "date",
+            "build",
+            "semver",
+            "adoption",
+            "sessions",
+            "users",
+            "crash_free_sessions",
+            "crash_free_users",
+            "sessions_24h",
+            "users_24h",
+        ],
+        description="""The order to return releases in. By default, this is `date`.
+- `date`: most recently created first.
+- `build`: highest build number first. Only releases with a numeric build number are returned, which needs a version of the form `package@version+build`.
+- `semver`: highest semantic version first. Releases whose version is not semver of the form `package@version` come last.
+- `adoption`: most recently adopted first, never adopted last. A release can be returned more than once unless you send exactly one `project` and one `environment`.
+- `sessions`, `users`: most sessions or users in the last 14 days first.
+- `crash_free_sessions`, `crash_free_users`: highest session or user crash rate in the last 14 days first.
+- `sessions_24h`, `users_24h`: most sessions or users in the last 24 hours first.
+
+The six session-based values only work with `flatten=1`, and return a 400 without it. They do not return every release. Releases with session data in that period come first, one item per release and project. After them come releases with no session data in the last 90 days, most recently created first, one item per release with all of its projects. A release that has session data in the last 90 days but is not in the ranking is left out, for example when its sessions are older than that period or in another environment. Do not combine a session-based value with `start` and `end`, or `statsPeriod`: the session ranking ignores that time window, so more releases can be left out and some can appear twice.""",
+    )
+    FLATTEN = OpenApiParameter(
+        name="flatten",
+        location="query",
+        required=False,
+        type=str,
+        enum=["0", "1"],
+        description="Set to `1` to return one item per release and project instead of one item per release. A release in two projects is then returned twice, each time with a single entry in `projects`. Only `1` turns it on. Required by the session-based `sort` values, which do not split every release this way. See `sort`.",
+    )
     HEALTH = OpenApiParameter(
         name="health",
         location="query",
         required=False,
-        type=bool,
-        description="Whether or not to include health data with the release. By default, this is false.",
+        type=str,
+        enum=["0", "1"],
+        description="Set to `1` to include release health in `projects[].healthData`, such as crash-free sessions and users, session and user counts, and adoption. Only `1` turns it on; `true` is ignored. `crashFreeSessions`, `crashFreeUsers`, `totalSessions`, `totalUsers`, `sessionsCrashed` and `sessionsErrored` cover `summaryStatsPeriod`. `adoption`, `sessionsAdoption` and the `*24h` totals always cover the last 24 hours.",
     )
     ADOPTION_STAGES = OpenApiParameter(
         name="adoptionStages",
         location="query",
         required=False,
-        type=bool,
-        description="Whether or not to include adoption stages with the release. By default, this is false.",
+        type=str,
+        enum=["0", "1"],
+        description="Set to `1` to include the adoption stage of the release in each project. Only `1` turns it on; `true` is ignored.",
     )
     SUMMARY_STATS_PERIOD = OpenApiParameter(
         name="summaryStatsPeriod",
         location="query",
         required=False,
         type=str,
-        description="The period of time used to query summary stats for the release. By default, this is 14d.",
+        description="The period of time used to query summary stats for the release, such as the crash-free rates and totals in `healthData`, but not adoption or the `*24h` totals. It also sets the window and resolution of the `healthData.stats` series. By default, this is 14d.",
         enum=list(STATS_PERIODS.keys()),
     )
     HEALTH_STATS_PERIOD = OpenApiParameter(
@@ -361,8 +415,17 @@ class ReleaseParams:
         location="query",
         required=False,
         type=str,
-        description="The period of time used to query health stats for the release. By default, this is 24h if health is enabled.",
+        description='Set to include the `healthData.stats` time series, keyed by this value. The series covers `summaryStatsPeriod`, not this period: with `summaryStatsPeriod=14d&healthStatsPeriod=1h`, `stats["1h"]` holds 14 days of data. By default, this is 24h if health is enabled.',
         enum=list(STATS_PERIODS.keys()),
+    )
+    HEALTH_STAT = OpenApiParameter(
+        name="healthStat",
+        location="query",
+        required=False,
+        type=str,
+        default="sessions",
+        enum=["sessions", "users"],
+        description="Whether the time series in `healthData.stats` counts sessions or users. By default, this is `sessions`.",
     )
     SORT = OpenApiParameter(
         name="sort",
@@ -379,6 +442,37 @@ class ReleaseParams:
         type=str,
         description="Release statuses that you can filter by.",
         enum=["open", "archived"],
+    )
+
+
+class DeployParams:
+    START = OpenApiParameter(
+        name="start",
+        location="query",
+        required=False,
+        type=OpenApiTypes.DATETIME,
+        description="Only return deploys that finished at or after this time, expected in ISO-8601 format. For example, `2001-12-14T12:34:56Z`. Must be sent together with `end`, and be earlier than it.",
+    )
+    END = OpenApiParameter(
+        name="end",
+        location="query",
+        required=False,
+        type=OpenApiTypes.DATETIME,
+        description="Only return deploys that finished before this time, expected in ISO-8601 format. For example, `2001-12-15T12:34:56Z`. Must be sent together with `start`, and be later than it.",
+    )
+    STATS_PERIOD = OpenApiParameter(
+        name="statsPeriod",
+        location="query",
+        required=False,
+        type=str,
+        description="""Only return deploys that finished in this period of time up to now. Overrides `start` and `end`. A number followed by one of:
+- `d` for days
+- `h` for hours
+- `m` for minutes
+- `s` for seconds
+- `w` for weeks
+
+For example, `24h` returns deploys that finished in the last 24 hours. Defaults to `90d` when neither `statsPeriod` nor `start` and `end` are sent.""",
     )
 
 
@@ -457,9 +551,9 @@ class IssueParams:
 
     ORGANIZATION_VIEW_SORT = OpenApiParameter(
         name="sort",
-        description="The sort order of the view. Options include 'Last Seen' (`date`), 'First Seen' (`new`), 'Trends' (`trends`), 'Events' (`freq`), 'Users' (`user`), 'Date Added' (`inbox`), and 'Recommended' (`recommended`).",
+        description="The sort order of the view. Options include 'Last Seen' (`date`), 'First Seen' (`new`), 'Trends' (`trends`), 'Events' (`freq`), 'Users' (`user`), and 'Recommended' (`recommended`).",
         default="date",
-        enum=["date", "new", "trends", "freq", "user", "inbox", "recommended"],
+        enum=["date", "new", "trends", "freq", "user", "recommended"],
         location=OpenApiParameter.QUERY,
         type=OpenApiTypes.STR,
         required=False,
@@ -690,6 +784,11 @@ Prefix with `-` to sort in descending order.
     )
 
 
+# The WorkflowSettingsRegistry is initially empty and populated after this module is imported
+# We must call `get_queryable_workflow_types` lazily or its return value will be empty
+get_queryable_workflow_types_lazily = lazy(get_queryable_workflow_types, list)
+
+
 class WorkflowParams:
     WORKFLOW_ID = OpenApiParameter(
         name="workflow_id",
@@ -714,7 +813,7 @@ class WorkflowParams:
         required=False,
         type=str,
         many=True,
-        enum=sorted(workflow_type.value for workflow_type in VISIBLE_WORKFLOW_TYPES),
+        enum=get_queryable_workflow_types_lazily(),
         description="The type of workflow you'd like to query. If not specified, all types are returned.",
     )
 
@@ -850,6 +949,23 @@ class SentryAppStatusParams:
     )
 
 
+def _cross_trace_query_param(name: str, item: str, example: str) -> OpenApiParameter:
+    """A filter on other items in the same trace, read by `get_additional_queries`."""
+    return OpenApiParameter(
+        name=name,
+        location="query",
+        required=False,
+        type=str,
+        many=True,
+        description=f"""Only return results from traces that also contain {item} matching this [query](/concepts/search/).
+Pass the parameter more than once to require more matches: a trace must match every `spanQuery`, `logQuery`, and `metricQuery`, each with any of its items.
+Aggregate conditions aren't supported. Ignored by the `errors` dataset.
+
+Example: `{name}={example}`
+""",
+    )
+
+
 class VisibilityParams:
     ALLOW_AGGREGATE_CONDITIONS = OpenApiParameter(
         name="allowAggregateConditions",
@@ -878,12 +994,17 @@ Example: `query=(transaction:foo AND release:abc) OR (transaction:[bar,baz] AND 
 Example: `query=(transaction:foo AND release:abc) OR (transaction:[bar,baz] AND release:def)`
 
 With the `logs` dataset, a string attribute can also be matched against a regular expression written as `key://pattern//`, and excluded with `!key://pattern//`.
-Patterns use [RE2 syntax](https://github.com/google/re2/wiki/Syntax), match anywhere in the value unless anchored with `^` or `$`, are case sensitive unless they start with `(?i)`, and are limited to 64 characters. A query can contain up to 16 regular expressions.
+Patterns use [RE2 syntax](https://github.com/google/re2/wiki/Syntax), match anywhere in the value unless anchored with `^` or `$`, are case sensitive unless they start with `(?i)`, and are limited to 256 characters. A query can contain up to 16 regular expressions.
 To search for a literal value that starts with `//`, quote it: `key:"//value"`.
 See [regular expressions](/concepts/search/#regular-expressions-logs-only) for more details.
 
 Example: `query=message://^Timeout after \\d+ms//`
 """,
+    )
+    SPAN_QUERY = _cross_trace_query_param("spanQuery", "a span", "span.op:db span.duration:>1s")
+    LOG_QUERY = _cross_trace_query_param("logQuery", "a log", "severity:error")
+    METRIC_QUERY = _cross_trace_query_param(
+        "metricQuery", "a metric sample", "metric.name:checkout.failed"
     )
     FIELD = OpenApiParameter(
         name="field",
@@ -1035,7 +1156,8 @@ number returned may be less than the actual values sent to Sentry""",
         location="query",
         required=False,
         type=str,
-        description="Whether to throw an error when aggregates are passed in the query or groupBy",
+        deprecated=True,
+        description="The API ignores this parameter.",
         enum=["0", "1"],
     )
     EXCLUDE_OTHER = OpenApiParameter(

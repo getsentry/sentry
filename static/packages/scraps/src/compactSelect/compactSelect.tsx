@@ -1,10 +1,12 @@
 import type * as React from 'react';
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {Item, Section} from '@react-stately/collections';
-import * as Sentry from '@sentry/react';
 import type {DistributedOmit} from 'type-fest';
 
 import {useTranslation} from '@sentry/scraps/translation';
+import {DEFAULT_VIRTUALIZE_THRESHOLD} from '@sentry/scraps/useVirtualCollection';
+
+import {useDiagnostics} from '../diagnostics/context';
 
 import {Control, type ControlProps} from './control';
 import type {MultipleListProps, SingleListProps} from './list';
@@ -15,11 +17,14 @@ import type {
   SelectOption,
   SelectOptionOrSection,
   SelectOptionOrSectionWithKey,
+} from './types';
+export type {
+  SelectOption,
+  SelectOptionOrSection,
   SelectSection,
+  SelectKey,
 } from './types';
 import {getDuplicateOptionKeysInfo, getItemsWithKeys, shouldCloseOnSelect} from './utils';
-
-export type {SelectOption, SelectOptionOrSection, SelectSection, SelectKey};
 
 interface BaseSelectProps<Value extends SelectKey> extends Omit<
   ControlProps,
@@ -81,6 +86,7 @@ export function CompactSelect<Value extends SelectKey>({
   ...controlProps
 }: SelectProps<Value>) {
   const {t} = useTranslation();
+  const diagnostics = useDiagnostics();
   const generatedTriggerId = useId();
   const triggerId = controlProps.triggerId ?? generatedTriggerId;
 
@@ -146,7 +152,7 @@ export function CompactSelect<Value extends SelectKey>({
     }
     lastLoggedDuplicateKeySignatureRef.current = duplicateOptionKeySignature;
 
-    Sentry.logger.error('CompactSelect has duplicate option keys', {
+    diagnostics.logger.error('CompactSelect has duplicate option keys', {
       component_title: componentTitle,
       duplicate_option_key_count: duplicateOptionKeys.length,
       duplicate_option_key_signature: duplicateOptionKeySignature,
@@ -154,7 +160,7 @@ export function CompactSelect<Value extends SelectKey>({
       option_count: optionCount,
       virtualize_threshold: virtualizeThreshold ?? 150,
     });
-  }, [allItemsWithKey, componentTitle, virtualizeThreshold]);
+  }, [allItemsWithKey, componentTitle, diagnostics, virtualizeThreshold]);
 
   return (
     <Control
@@ -223,7 +229,7 @@ export function CompactSelect<Value extends SelectKey>({
 
 function shouldVirtualize<Value extends SelectKey>(
   items: Array<SelectOptionOrSection<Value>>,
-  virtualizeThreshold = 150
+  virtualizeThreshold = DEFAULT_VIRTUALIZE_THRESHOLD
 ) {
   const optionCount = items.reduce(
     (count, item) => count + ('options' in item ? item.options.length : 1),

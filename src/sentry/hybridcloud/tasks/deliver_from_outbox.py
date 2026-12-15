@@ -314,7 +314,6 @@ def process_outbox_batch(
                         {
                             "shard_identifier": e.outbox.shard_identifier,
                             "object_identifier": e.outbox.object_identifier,
-                            "payload": e.outbox.payload,
                         },
                     )
                 sentry_sdk.capture_exception(e)

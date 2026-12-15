@@ -5,14 +5,17 @@
     "properties": {
       "dateCreated": {
         "type": "string",
-        "format": "date-time"
+        "format": "date-time",
+        "description": "When the commit was made."
       },
       "id": {
-        "type": "string"
+        "type": "string",
+        "description": "Commit SHA."
       },
       "message": {
         "type": "string",
-        "nullable": true
+        "nullable": true,
+        "description": "Commit message."
       }
     }
   }

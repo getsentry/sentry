@@ -75,7 +75,7 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         agent: str,
         conversation_id: str | None = None,
         *,
-        messages: bool = False,
+        suffix: Literal["messages", "cancel"] | None = None,
     ) -> Response:
         self.check_access(request, organization)
         if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
@@ -102,7 +102,7 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
                 method,
                 agent,
                 conversation_id,
-                messages=messages,
+                suffix=suffix,
                 query=query,
                 body=body,
                 timeout=SEER_TIMEOUT,
@@ -177,9 +177,23 @@ class OrganizationSeerAgentConversationMessagesEndpoint(
     def get(
         self, request: Request, organization: Organization, agent: str, conversation_id: str
     ) -> Response:
-        return self.proxy(request, organization, "GET", agent, conversation_id, messages=True)
+        return self.proxy(request, organization, "GET", agent, conversation_id, suffix="messages")
 
     def post(
         self, request: Request, organization: Organization, agent: str, conversation_id: str
     ) -> Response:
-        return self.proxy(request, organization, "POST", agent, conversation_id, messages=True)
+        return self.proxy(request, organization, "POST", agent, conversation_id, suffix="messages")
+
+
+@cell_silo_endpoint
+class OrganizationSeerAgentConversationCancelEndpoint(
+    OrganizationSeerAgentConversationEndpointBase
+):
+    publish_status = {
+        "POST": ApiPublishStatus.PRIVATE,
+    }
+
+    def post(
+        self, request: Request, organization: Organization, agent: str, conversation_id: str
+    ) -> Response:
+        return self.proxy(request, organization, "POST", agent, conversation_id, suffix="cancel")

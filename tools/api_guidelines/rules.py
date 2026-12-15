@@ -11,7 +11,8 @@ class ApiRule(StrEnum):
     The flake rules are defined, with their messages, in tools/flake8_plugin.py. S021-S023
     and S034 are listed for reference: they're always enforced and have no baseline. Only
     S025-S028 are baselined. S036-S037 come from the OpenAPI response check, whose findings
-    live in tests/apidocs/openapi-response-baseline.json. Later stages add their codes here
+    live in tests/apidocs/openapi-response-baseline.json. S039 comes from diffing the public spec
+    in tools/api_guidelines/schema_diff.py. Later stages add their codes here
     """
 
     S021 = "S021"
@@ -24,6 +25,7 @@ class ApiRule(StrEnum):
     S034 = "S034"
     S036 = "S036"
     S037 = "S037"
+    S039 = "S039"
 
 
 class RuleSource(StrEnum):
@@ -33,6 +35,8 @@ class RuleSource(StrEnum):
     FLAKE8 = "flake8"
     # the test responses src/sentry/testutils/pytest/openapi_responses.py checks against the schema
     OPENAPI_RESPONSE = "openapi_response"
+    # tools/api_guidelines/schema_diff.py, diffing the public spec at the merge base and the head
+    SCHEMA_DIFF = "schema_diff"
 
 
 @dataclass(frozen=True)
@@ -41,10 +45,12 @@ class RuleConfig:
     `summary` one line shared by the report card legend, the Slack post and PR warnings so they say
     the same thing. The full messages are in the rule's source
     `source` where the rule's findings come from
-    `baselined` whether existing findings are kept in exceptions.json as legacy debt. Rules that are
-    always enforced (S021-S023, S034) have no baseline
-    `title` a plain-words heading for the PR comment, which only lists baselined rules
+    `baselined` whether existing findings are kept in exceptions.json as legacy debt. S021-S023 and
+    S034 are always enforced and have no baseline. Neither does S039, which only sees the PR's own
+    removals
+    `title` a plain-words heading for the PR comment, set for every rule the comment shows
     `fix` one line on how to fix it, shown under `title`
+    `docs_url` a link to the docs on how to fix it, shown after `fix`
     """
 
     summary: str
@@ -52,7 +58,13 @@ class RuleConfig:
     baselined: bool = False
     title: str = ""
     fix: str = ""
+    docs_url: str = ""
 
+
+# how to declare inputs in @extend_schema, which is the fix for every input rule
+METHOD_DECORATOR_DOCS = "https://develop.sentry.dev/backend/api/public/#5-method-decorator"
+# no docs on deprecating a single field yet, so this links the endpoint deprecation policy
+DEPRECATION_DOCS = "https://develop.sentry.dev/backend/api/deprecation-policy/"
 
 RULES: dict[ApiRule, RuleConfig] = {
     ApiRule.S021: RuleConfig(
@@ -72,13 +84,15 @@ RULES: dict[ApiRule, RuleConfig] = {
         baselined=True,
         title="Validated input that isn't in the schema",
         fix="Add the serializer to `@extend_schema(parameters=...)` or `request=`.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
     ApiRule.S026: RuleConfig(
         "query or body param read without a declared serializer",
         source=RuleSource.FLAKE8,
         baselined=True,
         title="Params read straight off the request",
-        fix="Read them through a serializer declared in `@extend_schema` so they show up in the docs.",
+        fix="Read them through a serializer declared in `@extend_schema` (`parameters=` for query params, `request=` for the body). An `OpenApiParameter` only documents a param but doesn't validate it.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
     ApiRule.S027: RuleConfig(
         "query or body param read with a computed key",
@@ -86,6 +100,7 @@ RULES: dict[ApiRule, RuleConfig] = {
         baselined=True,
         title="Params read with a computed key",
         fix="Read them through a serializer declared in `@extend_schema`, since no schema can document a computed key.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
     ApiRule.S028: RuleConfig(
         "the whole query string or body is passed into a call",
@@ -93,6 +108,7 @@ RULES: dict[ApiRule, RuleConfig] = {
         baselined=True,
         title="The whole query string or body passed into a call",
         fix="Validate it with a serializer declared in `@extend_schema` before passing it on.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
     ApiRule.S034: RuleConfig(
         "a returned status code isn't declared in @extend_schema responses",
@@ -105,6 +121,13 @@ RULES: dict[ApiRule, RuleConfig] = {
     ApiRule.S037: RuleConfig(
         "a test got a response body that doesn't match the schema",
         source=RuleSource.OPENAPI_RESPONSE,
+    ),
+    ApiRule.S039: RuleConfig(
+        "a response field is removed without being deprecated first",
+        source=RuleSource.SCHEMA_DIFF,
+        title="Response field removed without a deprecation",
+        fix="Put the field back and add a `DeprecatedField` for it to `deprecate=` on its `@sentry_schema_serializer`. Remove it after the brownouts.",
+        docs_url=DEPRECATION_DOCS,
     ),
 }
 

@@ -1,3 +1,4 @@
+import threading
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -24,6 +25,7 @@ from sentry.seer.agent.client_models import (
 )
 from sentry.seer.autofix.analytics import record_autofix_event
 from sentry.seer.autofix.autofix_agent import (
+    _REPO_PIN_MAX_WORKERS,
     SEER_FIXES_SENTRY_ISSUE_MARKER,
     _build_repo_pins,
     build_pr_description_suffix,
@@ -55,6 +57,7 @@ from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
 from sentry.types.activity import ActivityType
 from sentry.utils import json
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 
 
 def mirror_autofix_run(
@@ -950,7 +953,12 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
         )
 
         assert _trigger_attempts(mock_incr) == [
-            {"referrer": "api.group_ai_autofix", "step": "code_changes", "outcome": "success"}
+            {
+                "referrer": "api.group_ai_autofix",
+                "step": "code_changes",
+                "outcome": "success",
+                "reason": "none",
+            }
         ]
 
     def test_counts_declined_when_no_quota(
@@ -975,6 +983,7 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
                 "referrer": "issue_summary.post_process_fixability",
                 "step": "root_cause",
                 "outcome": "declined",
+                "reason": "no_quota",
             }
         ]
 
@@ -1004,6 +1013,7 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
                 "referrer": "issue_summary.post_process_fixability",
                 "step": "root_cause",
                 "outcome": "declined",
+                "reason": "out_of_credits",
             }
         ]
 
@@ -1027,7 +1037,7 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
             )
 
         assert _trigger_attempts(mock_incr) == [
-            {"referrer": "slack", "step": "code_changes", "outcome": "error"}
+            {"referrer": "slack", "step": "code_changes", "outcome": "error", "reason": "none"}
         ]
 
 
@@ -1147,6 +1157,82 @@ class TestBuildRepoPins(TestCase):
                 "base_branch": "main",
             }
         }
+
+    @patch("sentry.scm.factory.new")
+    def test_resolves_repos_concurrently_in_preference_order(self, mock_scm_new: MagicMock) -> None:
+        for i in range(3):
+            self._make_repo_and_projectrepo(name=f"repo-{i}", external_id=str(i))
+
+        # The first repo's lookup only finishes once the last repo's has, which
+        # can't happen if the repos are resolved one after another.
+        last_resolved = threading.Event()
+
+        def first_branch(branch: str) -> dict[str, Any]:
+            if not last_resolved.wait(timeout=5):
+                raise TimeoutError("repos were resolved one after another")
+            return {"data": {"sha": "sha-0"}}
+
+        def last_branch(branch: str) -> dict[str, Any]:
+            last_resolved.set()
+            return {"data": {"sha": "sha-2"}}
+
+        scms = [
+            _make_scm_mock(get_repository={"data": {"default_branch": "main"}}) for _ in range(3)
+        ]
+        scms[0].get_branch.side_effect = first_branch
+        scms[1].get_branch.return_value = {"data": {"sha": "sha-1"}}
+        scms[2].get_branch.side_effect = last_branch
+        mock_scm_new.side_effect = scms
+
+        result = _build_repo_pins(self.group, AutofixReferrer.UNKNOWN)
+
+        assert result is not None
+        assert list(result) == ["owner/repo-0", "owner/repo-1", "owner/repo-2"]
+        assert [pin.sha for pin in result.values()] == ["sha-0", "sha-1", "sha-2"]
+
+    @patch(
+        "sentry.seer.autofix.autofix_agent.ContextPropagatingThreadPoolExecutor",
+        wraps=ContextPropagatingThreadPoolExecutor,
+    )
+    @patch("sentry.scm.factory.new")
+    def test_caps_the_pool_and_queues_the_other_repos(
+        self, mock_scm_new: MagicMock, mock_executor: MagicMock
+    ) -> None:
+        repo_count = _REPO_PIN_MAX_WORKERS + 2
+        for i in range(repo_count):
+            self._make_repo_and_projectrepo(name=f"repo-{i}", external_id=str(i))
+        mock_scm_new.return_value = _make_scm_mock(
+            get_repository={"data": {"default_branch": "main"}},
+            get_branch={"data": {"sha": "abc"}},
+        )
+
+        result = _build_repo_pins(self.group, AutofixReferrer.UNKNOWN)
+
+        assert mock_executor.call_args.kwargs["max_workers"] == _REPO_PIN_MAX_WORKERS
+        assert result is not None
+        assert list(result) == [f"owner/repo-{i}" for i in range(repo_count)]
+
+    @patch("sentry.seer.autofix.autofix_agent.logger")
+    @patch("sentry.scm.factory.new")
+    def test_skips_repo_when_branch_lookup_raises(
+        self, mock_scm_new: MagicMock, mock_logger: MagicMock
+    ) -> None:
+        self._make_repo_and_projectrepo(name="repo-ok", external_id="1")
+        self._make_repo_and_projectrepo(name="repo-bad", external_id="2")
+
+        ok_scm = _make_scm_mock(
+            get_repository={"data": {"default_branch": "main"}},
+            get_branch={"data": {"sha": "sha-ok"}},
+        )
+        bad_scm = _make_scm_mock(get_repository={"data": {"default_branch": "main"}})
+        bad_scm.get_branch.side_effect = Exception("boom")
+        mock_scm_new.side_effect = [ok_scm, bad_scm]
+
+        result = _build_repo_pins(self.group, AutofixReferrer.UNKNOWN)
+
+        assert result is not None
+        assert list(result) == ["owner/repo-ok"]
+        mock_logger.exception.assert_called_once()
 
 
 @with_feature("organizations:token-billed-seer-enabled")
@@ -1622,6 +1708,7 @@ class TestTriggerCodingAgentHandoff(TestCase):
                     data={
                         "headline": "Checkout crashes on empty carts",
                         "cause": "The total is read before the cart loads.",
+                        "details": "`get_total` in cart.py reads `items` before `load` sets it.",
                         "relevant_repos": ["owner/relevant-repo", "owner/other-repo"],
                     },
                     reason="test",
@@ -1646,6 +1733,9 @@ class TestTriggerCodingAgentHandoff(TestCase):
         assert "## Root Cause Analysis" in call_kwargs["prompt"]
         assert "Checkout crashes on empty carts" in call_kwargs["prompt"]
         assert "The total is read before the cart loads." in call_kwargs["prompt"]
+        assert (
+            "`get_total` in cart.py reads `items` before `load` sets it." in call_kwargs["prompt"]
+        )
 
     @patch("sentry.seer.autofix.autofix_agent.SeerAgentClient")
     def test_single_run_handoff_skips_relevant_repos_the_project_lacks(

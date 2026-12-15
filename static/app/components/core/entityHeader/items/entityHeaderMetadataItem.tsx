@@ -8,8 +8,8 @@ import type {UserAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
 import {DateTime, parseDate} from '@sentry/scraps/dateTime';
 import {
-  METADATA_ROW_HEIGHT,
-  METADATA_TEXT_HEIGHT,
+  CONTEXT_ROW_HEIGHT,
+  CONTEXT_TEXT_HEIGHT,
   METADATA_TEXT_STYLES,
 } from '@sentry/scraps/entityHeader/constants';
 import {InfoText} from '@sentry/scraps/info';
@@ -227,7 +227,7 @@ export function MetadataDivider() {
       width="1px"
       height="14px"
       flexShrink={0}
-      borderLeft="primary"
+      borderLeftColor="primary"
       aria-hidden
       data-test-id="metadata-divider"
     />
@@ -242,7 +242,7 @@ function MetadataGraphic({children}: {children?: React.ReactNode}) {
   return (
     <Flex
       width="16px"
-      height={METADATA_TEXT_HEIGHT}
+      height={CONTEXT_TEXT_HEIGHT}
       align="center"
       justify="center"
       flexShrink={0}
@@ -275,7 +275,7 @@ function MetadataItemFrame({children, ref, tabIndex, trailing}: MetadataItemFram
       align="center"
       gap="md"
       minWidth={0}
-      minHeight={METADATA_ROW_HEIGHT}
+      minHeight={CONTEXT_ROW_HEIGHT}
     >
       <Flex align="center" gap="xs" minWidth={0}>
         {children}
@@ -298,7 +298,7 @@ export function EntityHeaderMetadataItemSkeleton({
   return (
     <MetadataItemFrame trailing={trailing}>
       {hasGraphic && <MetadataGraphic />}
-      <Placeholder width="120px" height={METADATA_TEXT_HEIGHT} />
+      <Placeholder width="120px" height={CONTEXT_TEXT_HEIGHT} />
     </MetadataItemFrame>
   );
 }
@@ -430,10 +430,13 @@ function MetadataEntry({
   tabIndex,
   trailing,
 }: MetadataEntryProps) {
+  const graphic = entry.leadingGraphic ? (
+    <MetadataGraphic>{entry.leadingGraphic}</MetadataGraphic>
+  ) : null;
   return (
     <MetadataItemFrame ref={ref} tabIndex={tabIndex} trailing={trailing}>
       {leadGraphic}
-      {entry.leadingGraphic && <MetadataGraphic>{entry.leadingGraphic}</MetadataGraphic>}
+      {!leadLabel && graphic}
       {/*
         Each text part takes its natural width while there is room. In a
         narrow header the long parts share what is left equally and truncate,
@@ -447,6 +450,8 @@ function MetadataEntry({
         minWidth={0}
       >
         {leadLabel}
+        {/* After the list's label, so the graphic stays beside its own value. */}
+        {leadLabel && graphic}
         <MetadataValue value={entry} />
       </Grid>
     </MetadataItemFrame>

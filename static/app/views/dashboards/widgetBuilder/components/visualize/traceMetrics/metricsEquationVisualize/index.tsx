@@ -82,7 +82,7 @@ export function MetricsEquationVisualize({
     }
     metricQueries.push(defaultMetricQuery({type: 'equation'}));
     return metricQueries;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
   }, []);
 
   const [selectedLabel, setSelectedLabel] = useState<string | undefined>(() => {

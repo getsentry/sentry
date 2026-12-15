@@ -1,5 +1,7 @@
-import {Fragment, useMemo} from 'react';
+import {useMemo} from 'react';
 import styled from '@emotion/styled';
+
+import {Stack} from '@sentry/scraps/layout';
 
 import {Hovercard} from 'sentry/components/hovercard';
 import {t} from 'sentry/locale';
@@ -67,14 +69,14 @@ export function SpanDescriptionCell({
       <WiderHovercard
         position="right"
         body={
-          <Fragment>
-            <TitleWrapper>{t('Example')}</TitleWrapper>
+          <Stack gap="md">
+            <div>{t('Example')}</div>
             <FullSpanDescription
               group={group}
               shortDescription={rawDescription}
               moduleName={moduleName}
             />
-          </Fragment>
+          </Stack>
         }
       >
         {descriptionLink}
@@ -100,8 +102,4 @@ export const WiderHovercard = styled(
     width: auto;
     max-width: 550px;
   }
-`;
-
-const TitleWrapper = styled('div')`
-  margin-bottom: ${p => p.theme.space.md};
 `;

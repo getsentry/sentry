@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const FIXTURES_ROOT = path.join(__dirname, '../../../fixtures');
+const FIXTURES_ROOT = path.join(import.meta.dirname, '../../../fixtures');
 
 type Options = {
   /**

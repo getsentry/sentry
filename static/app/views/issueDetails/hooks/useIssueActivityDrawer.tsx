@@ -1,26 +1,24 @@
 import {useCallback} from 'react';
+import {parseAsString, useQueryStates} from 'nuqs';
 
 import {useDrawer} from '@sentry/scraps/drawer';
 
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
+import {
+  issueDrawerQueryParsers,
+  shouldCloseIssueDrawer,
+} from 'sentry/views/issueDetails/issueDrawer';
 import {ActivityDrawer} from 'sentry/views/issueDetails/sidebar/activityDrawer';
+import {IssueDrawer} from 'sentry/views/issueDetails/types';
 
-interface UseIssueActivityDrawerProps {
-  getReturnPath: () => string;
-  group: Group;
-}
+// Cleared with the drawer when it closes.
+const activityDrawerQueryParsers = {...issueDrawerQueryParsers, filter: parseAsString};
 
-export function useIssueActivityDrawer({
-  getReturnPath,
-  group,
-}: UseIssueActivityDrawerProps) {
+export function useIssueActivityDrawer({group}: {group: Group}) {
   const {openDrawer} = useDrawer();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const [, setDrawerQuery] = useQueryStates(activityDrawerQueryParsers);
 
   const openIssueActivityDrawer = useCallback(() => {
     openDrawer(
@@ -33,17 +31,13 @@ export function useIssueActivityDrawer({
         ariaLabel: t('Issue Activity'),
         drawerKey: 'issue-activity-drawer',
         onClose: () => {
-          navigate(
-            {pathname: getReturnPath(), query: {...location.query, filter: undefined}},
-            {replace: true, preventScrollReset: true}
-          );
+          void setDrawerQuery(null, {history: 'replace'});
         },
-        shouldCloseOnLocationChange: newLocation => {
-          return !newLocation.pathname.includes('/activity');
-        },
+        shouldCloseOnLocationChange: nextLocation =>
+          shouldCloseIssueDrawer({drawer: IssueDrawer.ACTIVITY, nextLocation}),
       }
     );
-  }, [openDrawer, getReturnPath, navigate, location.query, group.id]);
+  }, [openDrawer, setDrawerQuery, group.id]);
 
   return {openIssueActivityDrawer};
 }

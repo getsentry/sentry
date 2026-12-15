@@ -83,7 +83,7 @@ function byRepo(...states: RepoPRState[]): Record<string, RepoPRState> {
 
 function Frame({children}: {children: React.ReactNode}) {
   return (
-    <Container width="520px" border="primary" radius="md" padding="lg 0">
+    <Container width="520px" borderColor="primary" radius="md" padding="lg 0">
       {children}
     </Container>
   );
@@ -210,10 +210,7 @@ function SimulatedPanel() {
 
   return (
     <OrganizationContext.Provider
-      value={{
-        ...organization,
-        features: [...organization.features, 'ask-seer-create-pr'],
-      }}
+      value={{...organization, features: [...organization.features, 'scm-git-endpoint']}}
     >
       <QueryClientProvider client={queryClient}>
         <SeerExplorerChatStateProvider>

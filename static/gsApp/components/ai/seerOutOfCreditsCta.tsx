@@ -42,7 +42,9 @@ export function SeerOutOfCreditsCta({
       variant={variant}
       escalation={escalation}
       autoReloadEnabled={autoTopUp?.enabled}
-      onConfigureAutoReload={() => openSeerAutoTopUpModal({organization})}
+      onConfigureAutoReload={() =>
+        openSeerAutoTopUpModal({organization, source: 'notice'})
+      }
       onRequestCredits={() => requestCredits(denialReason)}
       isRequestingCredits={isRequesting}
       hasRequestedCredits={hasRequested}

@@ -1,10 +1,10 @@
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 import type {BarSeriesOption, LegendComponentOption, SeriesOption} from 'echarts';
 
 import type {SelectValue} from '@sentry/scraps/select';
 import type {Theme} from '@sentry/scraps/theme';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {BaseChartProps} from 'sentry/components/charts/baseChart';
 import {BaseChart} from 'sentry/components/charts/baseChart';
@@ -273,7 +273,7 @@ function UsageChartBody({
   legendSelected,
   onLegendSelectChanged,
 }: UsageChartProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   if (isLoading) {
     return (

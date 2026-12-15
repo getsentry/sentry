@@ -1,6 +1,12 @@
 import {expectTypeOf} from 'expect-type';
 
-import {darkTheme, lightTheme} from './index';
+import {
+  darkTheme,
+  darkVariableTheme,
+  lightTheme,
+  lightVariableTheme,
+  themeVariables,
+} from './index';
 
 describe.each([lightTheme, darkTheme])('$type theme', theme => {
   describe('getColorPalette', () => {
@@ -57,3 +63,29 @@ it.each([lightTheme, darkTheme])(
     expect(theme.motion.smooth.fast).toBe('120ms cubic-bezier(0.72, 0, 0.16, 1)');
   }
 );
+
+describe.each([
+  {theme: lightTheme, variableTheme: lightVariableTheme},
+  {theme: darkTheme, variableTheme: darkVariableTheme},
+])('$theme.type variable theme', ({theme, variableTheme}) => {
+  it('reads tokens and shadows from the theme.css variables', () => {
+    expect(variableTheme.tokens).toBe(themeVariables.tokens);
+    expect(variableTheme.shadow).toBe(themeVariables.shadow);
+  });
+
+  it('builds focus styles from the variables', () => {
+    expect(variableTheme.focusRing()).toEqual({
+      outline: 'none',
+      boxShadow:
+        '0 0 0 0 var(--scraps-background-primary), 0 0 0 2px var(--scraps-focus-default)',
+    });
+  });
+
+  it('keeps the literal values that JavaScript reads', () => {
+    expect(variableTheme.type).toBe(theme.type);
+    expect(variableTheme.chart).toBe(theme.chart);
+    expect(variableTheme.swatch).toBe(theme.swatch);
+    expect(variableTheme.colors).toBe(theme.colors);
+    expect(variableTheme.level).toBe(theme.level);
+  });
+});

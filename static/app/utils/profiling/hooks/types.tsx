@@ -1,7 +1,7 @@
-import type {DURATION_UNITS, SIZE_UNITS} from 'sentry/utils/discover/fieldUnits';
+import type {DurationUnitName, SizeUnitName} from 'sentry/utils/discover/fieldUnits';
 import type {FieldValueType} from 'sentry/utils/fields';
 
-type Unit = keyof typeof DURATION_UNITS | keyof typeof SIZE_UNITS | null;
+type Unit = DurationUnitName | SizeUnitName | null;
 
 type BaseReference =
   | Profiling.BaseTransactionProfileReference
@@ -48,7 +48,7 @@ export type FunctionTrend = {
 
 type EpochTime = number;
 type DataPoint = {count: number};
-type FunctionTrendStatsData = [EpochTime, DataPoint];
+type FunctionTrendStatsData = [EpochTime, [DataPoint]];
 
 type FunctionTrendStats = {data: FunctionTrendStatsData[]; end: number; start: number};
 

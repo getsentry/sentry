@@ -28,6 +28,11 @@ type TraceTimeCompressionOptions = {
   nodes: BaseNode[];
   physicalWidth: number;
   traceSpace: [start: number, duration: number];
+  /**
+   * The pixels to keep clear on each side of a node for its duration label. Never less than a
+   * buffer that fits a short label.
+   */
+  labelBufferPx?: (node: BaseNode) => number;
 };
 
 export class TraceTimeCompression {
@@ -175,14 +180,8 @@ function collectVisibleIntervals(options: TraceTimeCompressionOptions): Interval
     traceDuration * MARKER_PADDING_RATIO,
     MARKER_PADDING_MAX_MS
   );
-  const durationLabelBuffer =
-    options.physicalWidth > 0
-      ? (traceDuration / options.physicalWidth) * DURATION_LABEL_BUFFER_PX
-      : 0;
-  const zeroDurationBuffer =
-    options.physicalWidth > 0
-      ? (traceDuration / options.physicalWidth) * COLLAPSED_GAP_WIDTH_PX
-      : 0;
+  const msPerPx = options.physicalWidth > 0 ? traceDuration / options.physicalWidth : 0;
+  const zeroDurationBuffer = msPerPx * COLLAPSED_GAP_WIDTH_PX;
   const intervals: Interval[] = [];
 
   for (const node of options.nodes) {
@@ -196,6 +195,8 @@ function collectVisibleIntervals(options: TraceTimeCompressionOptions): Interval
         : [];
     // Match AutogroupedTraceBar, including its fallback to the full node space.
     const spaces = segments.length > 1 ? segments : [node.space];
+    const durationLabelBuffer =
+      msPerPx * Math.max(DURATION_LABEL_BUFFER_PX, options.labelBufferPx?.(node) ?? 0);
 
     for (const [timestamp, duration] of spaces) {
       const start = clampTimestamp(timestamp, traceStart, traceEnd);

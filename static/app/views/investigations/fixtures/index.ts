@@ -8,7 +8,6 @@ import type {
   InvestigationListItem,
   InvestigationOrchestration,
   InvestigationQueryOutput,
-  InvestigationTitleGeneration,
   InvestigationTranscriptBlock,
   InvestigationVerificationStep,
 } from 'sentry/views/investigations/types';
@@ -32,7 +31,6 @@ export function InvestigationListItemFixture(
     // Manual by default: an agentic investigation carries a summary here, and
     // that is what gates the hypothesis row.
     orchestration: null,
-    titleGeneration: {status: null},
     ...overrides,
   };
 }
@@ -153,7 +151,6 @@ export function InvestigationDetailFixture(
     // Manual by default: an agentic investigation carries a summary here, and
     // that is what gates the hypothesis row.
     orchestration: null,
-    titleGeneration: {status: null},
     ...detailOverrides,
     blocks,
   };
@@ -209,12 +206,6 @@ export function InvestigationExecutionDetailFixture(
     error: null,
     ...overrides,
   };
-}
-
-export function InvestigationTitleGenerationFixture(
-  overrides: Partial<InvestigationTitleGeneration> = {}
-): InvestigationTitleGeneration {
-  return {status: 'completed', preview: null, ...overrides};
 }
 
 export function InvestigationActionRequestFixture(
@@ -360,7 +351,6 @@ export function InvestigationRunningDetailFixture(
 ): InvestigationDetail & {blocks: InvestigationBlock[]} {
   return InvestigationDetailFixture({
     title: 'Untitled investigation',
-    titleGeneration: {status: 'running'},
     sourceType: 'metric_open_period',
     summary: null,
     summaryDescription: null,

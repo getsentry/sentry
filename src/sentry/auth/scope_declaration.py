@@ -37,11 +37,16 @@ def _qualified_name(value: object) -> str:
     return f"{value_type.__module__}.{value_type.__qualname__}"
 
 
-def _expand_scope_hierarchy(scopes: Iterable[str]) -> frozenset[str]:
-    return frozenset(
-        effective_scope
-        for scope in scopes
-        for effective_scope in settings.SENTRY_SCOPE_HIERARCHY_MAPPING.get(scope, (scope,))
+def _effective_scopes(declared_scopes: Iterable[str]) -> frozenset[str]:
+    implied_scopes = frozenset(
+        implied_scope
+        for scope in declared_scopes
+        for implied_scope in settings.SENTRY_SCOPE_HIERARCHY_MAPPING.get(scope, (scope,))
+    )
+    # Code that moves to granular scopes checks the deprecated scope first and then its
+    # replacement (e.g. `has_member_scope`). Declaring the deprecated scope covers both checks.
+    return implied_scopes.union(
+        *(settings.DEPRECATED_SCOPE_TRANSLATIONS.get(scope, ()) for scope in implied_scopes)
     )
 
 
@@ -79,7 +84,7 @@ def bind_endpoint_scope_declaration(
             permission_classes=tuple(permission_class_names),
             permission_scopes=permission_scopes,
             declared_scopes=frozen_declared_scopes,
-            effective_scopes=_expand_scope_hierarchy(frozen_declared_scopes),
+            effective_scopes=_effective_scopes(frozen_declared_scopes),
         )
     )
     try:
@@ -108,7 +113,7 @@ def update_permission_scope_declaration(
         for scope in permission_scopes
     )
     declaration.declared_scopes = declared_scopes
-    declaration.effective_scopes = _expand_scope_hierarchy(declared_scopes)
+    declaration.effective_scopes = _effective_scopes(declared_scopes)
 
 
 def check_scope_declaration(scope: str) -> None:

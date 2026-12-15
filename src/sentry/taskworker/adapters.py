@@ -14,7 +14,7 @@ import threading
 from collections.abc import Iterator, MutableMapping
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from arroyo.backends.kafka import KafkaProducer
 from django.conf import settings
 from django.core.cache.backends.base import BaseCache

@@ -1,4 +1,5 @@
-import {LineItemTag, type BillingMetricHistory} from 'getsentry/types';
+import type {BillingMetricHistory} from 'getsentry/types';
+import {isTokenBilledSeer} from 'getsentry/utils/billing';
 
 /**
  * Token-billed Seer usage is broken down per feature on the Seer usage stats
@@ -7,5 +8,5 @@ import {LineItemTag, type BillingMetricHistory} from 'getsentry/types';
 export function isShownInUsageOverview(
   metricHistory: BillingMetricHistory | undefined
 ): boolean {
-  return !metricHistory?.tags?.includes(LineItemTag.GEN_AI_USAGE);
+  return !isTokenBilledSeer(metricHistory);
 }

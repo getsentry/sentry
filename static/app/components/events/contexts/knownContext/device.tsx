@@ -59,7 +59,7 @@ function formatStorage(
   return storage;
 }
 
-const commonDisplayResolutions = {
+const commonDisplayResolutions: Record<string, string> = {
   '640x360': 'nHD',
   '800x600': 'SVGA',
   '1024x768': 'XGA',
@@ -81,13 +81,12 @@ const commonDisplayResolutions = {
   '3840x2160': '4K UHD',
 };
 
-function getInferredData(data: DeviceContext) {
+function getInferredData(data: DeviceContext): DeviceContext {
   const screenResolution = data[DeviceContextKey.SCREEN_RESOLUTION];
   const screenWidth = data[DeviceContextKey.SCREEN_WIDTH_PIXELS];
   const screenHeight = data[DeviceContextKey.SCREEN_HEIGHT_PIXELS];
 
   if (screenResolution) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     const displayResolutionDescription = commonDisplayResolutions[screenResolution];
 
     const commonData = {
@@ -114,7 +113,6 @@ function getInferredData(data: DeviceContext) {
 
   if (defined(screenWidth) && defined(screenHeight)) {
     const displayResolution = `${screenWidth}x${screenHeight}`;
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     const displayResolutionDescription = commonDisplayResolutions[displayResolution];
 
     return {
@@ -129,15 +127,16 @@ function getInferredData(data: DeviceContext) {
 }
 
 export function getDeviceContextData({
-  data,
+  data: rawData,
   event,
   meta,
 }: {
   data: DeviceContext;
   event?: Event;
-  meta?: Record<keyof DeviceContext, any>;
+  meta?: Record<string, Record<string, unknown> | undefined>;
 }): KeyValueListData {
-  return getContextKeys({data: getInferredData(data)}).map(ctxKey => {
+  const data = getInferredData(rawData);
+  return getContextKeys({data}).map(ctxKey => {
     switch (ctxKey) {
       case DeviceContextKey.NAME:
         return {key: ctxKey, subject: t('Name'), value: data.name};
@@ -367,9 +366,7 @@ export function getDeviceContextData({
         return {
           key: ctxKey,
           subject: ctxKey,
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          value: data[ctxKey],
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+          value: data[ctxKey as keyof typeof data],
           meta: meta?.[ctxKey]?.[''],
         };
     }

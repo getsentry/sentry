@@ -27,6 +27,7 @@ from sentry.integrations.github.constants import (
 from sentry.integrations.github.integration import (
     GitHubIntegrationProvider,
     build_repository_query,
+    token_mint_status,
 )
 from sentry.integrations.github.issue_sync import GitHubIssueSyncSpec
 from sentry.integrations.github.issues import GitHubIssuesSpec
@@ -38,6 +39,10 @@ from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.services.repository import RpcRepository
 from sentry.integrations.source_code_management.commit_context import CommitContextIntegration
+from sentry.integrations.source_code_management.repo_sync_status import (
+    RepoSyncTrigger,
+    record_sync_requested,
+)
 from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
@@ -233,23 +238,14 @@ class GitHubEnterpriseIntegration(
         return False
 
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
+        mint_status = token_mint_status(exc)
         # The app was uninstalled on GitHub's side, so the installation token
         # can't be minted anymore.
-        if (
-            isinstance(exc, ApiError)
-            and exc.code == 404
-            and exc.url
-            and exc.url.endswith("/access_tokens")
-        ):
+        if mint_status == 404:
             return "installation_not_found"
         # The configured host isn't a GitHub Enterprise API (e.g. a bare nginx
         # rejecting the POST), so the token can never be minted.
-        if (
-            isinstance(exc, ApiError)
-            and exc.code == 405
-            and exc.url
-            and exc.url.endswith("/access_tokens")
-        ):
+        if mint_status == 405:
             return "configuration_error"
         if isinstance(exc, ApiForbiddenError):
             if self.is_rate_limited_error(exc):
@@ -717,7 +713,10 @@ class GitHubEnterpriseIntegrationProvider(GitHubIntegrationProvider):
             )
             return
 
-        sync_repos_for_org.apply_async(kwargs={"organization_integration_id": org_integration.id})
+        record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
+        sync_repos_for_org.apply_async(
+            kwargs={"organization_integration_id": org_integration.id, "track_status": True}
+        )
 
     def _get_ghe_installation_info(
         self,

@@ -1,6 +1,12 @@
 import {useCallback, useEffect, useMemo} from 'react';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {fetchTagValues, loadOrganizationTags} from 'sentry/actionCreators/tags';
+import {toast} from '@sentry/scraps/toast';
+
+import {
+  MAX_ORGANIZATION_TAGS,
+  organizationTagValuesApiOptions,
+} from 'sentry/actionCreators/tags';
 import {
   STATIC_FIELD_TAGS_WITHOUT_ERROR_FIELDS,
   STATIC_SEMVER_TAGS,
@@ -13,7 +19,8 @@ import type {GetTagValues} from 'sentry/components/searchQueryBuilder';
 import type {CallbackSearchState} from 'sentry/components/searchQueryBuilder/types';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
-import {SavedSearchType, type TagCollection} from 'sentry/types/group';
+import {SavedSearchType, type Tag, type TagCollection} from 'sentry/types/group';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
 import {
   ALL_INSIGHTS_FILTER_KEY_SECTIONS,
@@ -23,9 +30,7 @@ import {
 import {DEVICE_CLASS_TAG_VALUES, FieldKind, isDeviceClass} from 'sentry/utils/fields';
 import {getMeasurements} from 'sentry/utils/measurements/measurements';
 import {getHasTag} from 'sentry/utils/tag';
-import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useTags} from 'sentry/utils/useTags';
 import {useGlobalAlerts} from 'sentry/views/app/globalAlerts';
 
 interface TransactionSearchQueryBuilderProps {
@@ -43,15 +48,45 @@ export function TransactionSearchQueryBuilder({
   projects,
   disallowFreeText = true,
 }: TransactionSearchQueryBuilderProps) {
-  const api = useApi();
-  const organization = useOrganization();
+  const {slug: orgSlug} = useOrganization();
   const {selection} = usePageFilters();
-  const tags = useTags();
+  const queryClient = useQueryClient();
   const {addAlert} = useGlobalAlerts();
 
+  const {data: organizationTags, isError} = useQuery({
+    ...apiOptions.as<Tag[]>()('/organizations/$organizationIdOrSlug/tags/', {
+      path: {organizationIdOrSlug: orgSlug},
+      query: {
+        ...normalizeDateTimeParams(selection.datetime),
+        project: selection.projects.map(String),
+        use_cache: '1',
+      },
+      staleTime: 5 * 60_000,
+    }),
+    retry: false,
+  });
+
+  const tagCount = organizationTags?.length ?? 0;
   useEffect(() => {
-    loadOrganizationTags(api, organization.slug, selection, addAlert);
-  }, [api, organization.slug, selection, addAlert]);
+    if (isError) {
+      toast.error(t('Unable to load tags'));
+    } else if (tagCount > MAX_ORGANIZATION_TAGS) {
+      addAlert({
+        message: t('You have too many unique tags and some have been truncated'),
+        variant: 'warning',
+      });
+    }
+  }, [addAlert, isError, tagCount]);
+
+  const tags = useMemo<TagCollection>(
+    () =>
+      Object.fromEntries(
+        (organizationTags ?? [])
+          .slice(0, MAX_ORGANIZATION_TAGS)
+          .map(tag => [tag.key, {values: [], ...tag}])
+      ),
+    [organizationTags]
+  );
 
   const filterTags = useMemo(() => {
     const measurements = getMeasurements();
@@ -98,15 +133,17 @@ export function TransactionSearchQueryBuilder({
       }
 
       try {
-        const results = await fetchTagValues({
-          api,
-          orgSlug: organization.slug,
-          tagKey: tag.key,
-          search: searchQuery,
-          projectIds: projects?.map(String) ?? selection.projects?.map(String),
-          includeTransactions: true,
-          sort: '-count',
-          endpointParams: normalizeDateTimeParams(selection.datetime),
+        const {json: results} = await queryClient.fetchQuery({
+          ...organizationTagValuesApiOptions({
+            orgSlug,
+            tagKey: tag.key,
+            search: searchQuery,
+            projectIds: (projects ?? selection.projects).map(String),
+            includeTransactions: true,
+            sort: '-count',
+            endpointParams: normalizeDateTimeParams(selection.datetime),
+          }),
+          retry: false,
         });
 
         return results.filter(({name}) => defined(name)).map(({name}) => name);
@@ -114,7 +151,7 @@ export function TransactionSearchQueryBuilder({
         throw new Error(`Unable to fetch event field values: ${e}`);
       }
     },
-    [api, organization, projects, selection.datetime, selection.projects]
+    [orgSlug, projects, queryClient, selection.datetime, selection.projects]
   );
 
   return (

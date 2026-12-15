@@ -6,6 +6,7 @@ from django.http import HttpRequest
 
 from sentry.auth.principal import is_owned_by_acting_user
 from sentry.auth.superuser import superuser_has_permission
+from sentry.models.apiscopes import ApiScopes
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.orgauthtoken import is_org_auth_token_auth
@@ -14,6 +15,8 @@ from sentry.sentry_apps.services.app import app_service
 
 if TYPE_CHECKING:
     from sentry.models.organization import Organization
+
+REPLAY_SCOPES = frozenset(ApiScopes.replay)
 
 
 def has_replay_permission(request: HttpRequest, organization: Organization) -> bool:
@@ -59,6 +62,16 @@ def has_replay_permission(request: HttpRequest, organization: Organization) -> b
     has_access = OrganizationMemberReplayAccess.objects.filter(organizationmember=member).exists()
 
     return has_access
+
+
+def member_has_replay_access(member: OrganizationMember) -> bool:
+    """
+    Whether the organization's replay permissions let the member see replays. When granular
+    replay permissions are on, only members on the allowlist can; an empty allowlist means no one.
+    """
+    if not member.organization.get_option("sentry:granular-replay-permissions"):
+        return True
+    return OrganizationMemberReplayAccess.objects.filter(organizationmember_id=member.id).exists()
 
 
 def is_sentry_app_with_permission(user: Any, organization: Organization) -> bool:

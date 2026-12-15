@@ -1,0 +1,6 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "sentry",
+  "homepage": "https://github.com/getsentry/sentry/tree/master/static/packages/scraps",
+  "include": ["static/packages/scraps/registry.json"]
+}

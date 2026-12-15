@@ -36,6 +36,7 @@ interface Options<Fields> {
   orderby?: string | string[];
   samplingMode?: SamplingMode;
   search?: AnyMutableSearch;
+  skipCache?: boolean;
   spanQuery?: string[];
   topEvents?: number;
   transformations?: ReadonlyArray<readonly string[]>;
@@ -62,6 +63,7 @@ export const useSortedTimeSeries = <
     caseInsensitive,
     logQuery,
     metricQuery,
+    skipCache,
     spanQuery,
     transformations,
   } = options;
@@ -120,6 +122,7 @@ export const useSortedTimeSeries = <
       spanQuery,
       interval,
       sampling: samplingMode,
+      skipCache,
       extrapolate: !disableAggregateExtrapolation,
       queryOptions: {enabled: enabled && pageFilters.isReady, staleTime},
     },

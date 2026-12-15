@@ -5,6 +5,7 @@ import logging
 import time
 from abc import ABCMeta, abstractmethod
 from collections.abc import Callable, Collection, Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from datetime import datetime, timedelta
@@ -15,7 +16,9 @@ from typing import Any, TypedDict, cast
 
 import sentry_sdk
 from django.db.models import F
+from django.db.utils import OperationalError
 from django.utils import timezone
+from psycopg2.errors import QueryCanceled
 from sentry_sdk import traces
 from snuba_sdk.query import Query
 
@@ -49,12 +52,14 @@ from sentry.models.project import Project
 from sentry.models.team import Team
 from sentry.search.eap.occurrences.rollout_utils import EAPOccurrencesComparator
 from sentry.search.eap.occurrences.search_executor import EAP_SORT_STRATEGIES, run_eap_group_search
+from sentry.search.events.constants import EQUALITY_OPERATORS
 from sentry.search.events.filter import convert_search_filter_to_snuba_query, format_search_filter
 from sentry.snuba.dataset import Dataset
 from sentry.types.activity import ActivityType
 from sentry.types.group import GroupSubStatus
 from sentry.utils import json, metrics
 from sentry.utils.cursors import Cursor, CursorResult
+from sentry.utils.db import statement_timeout
 from sentry.utils.snuba import (
     EmptyGroupIdIntersectionError,
     SnubaQueryParams,
@@ -131,7 +136,6 @@ POSTGRES_ONLY_SEARCH_FIELDS = [
     "linked",
     "subscribed_by",
     "regressed_in_release",
-    "for_review",
 ]
 
 
@@ -314,6 +318,13 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
 
         return converted_filters
 
+    def _aggregation_aliases_in(self, expr: Any) -> set[str]:
+        if isinstance(expr, str):
+            return {expr} if expr in self.aggregation_defs else set()
+        if isinstance(expr, Sequence):
+            return set().union(*(self._aggregation_aliases_in(item) for item in expr))
+        return set()
+
     def _prepare_aggregations(
         self,
         sort_field: str,
@@ -326,8 +337,7 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
         extra_aggregations = self.dependency_aggregations.get(sort_field, [])
         required_aggregations = set([sort_field, "total"] + extra_aggregations)
         for h in having:
-            alias = h[0]
-            required_aggregations.add(alias)
+            required_aggregations.update(self._aggregation_aliases_in(h))
 
         aggregations = []
         for alias in required_aggregations:
@@ -1218,6 +1228,33 @@ def progress_strategy() -> PostgresSortStrategy:
     )
 
 
+def _fetch_candidate_ids(
+    group_queryset: BaseQuerySet[Group], max_candidates: int, *, source: str, sort_by: str
+) -> list[int] | None:
+    """Fetch up to ``max_candidates + 1`` group ids from the replica.
+
+    Returns None when the query exceeds ``snuba.search.candidate-query-timeout-ms``; callers
+    treat that like having more than ``max_candidates`` candidates.
+    """
+    queryset = group_queryset.using_replica().values_list("id", flat=True)[: max_candidates + 1]
+    timeout_ms = options.get("snuba.search.candidate-query-timeout-ms")
+    try:
+        with (
+            metrics.timer("snuba.search.candidate_query", tags={"source": source, "sort": sort_by}),
+            statement_timeout(queryset.db, timedelta(milliseconds=timeout_ms))
+            if timeout_ms
+            else nullcontext(),
+        ):
+            return list(queryset)
+    except OperationalError as e:
+        if not isinstance(e.__cause__, QueryCanceled):
+            raise
+        with sentry_sdk.new_scope() as scope:
+            scope.set_context("candidate_query", {"source": source, "error": str(e)})
+            sentry_sdk.capture_message("Issue search candidate query timed out", level="info")
+        return None
+
+
 class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
     ISSUE_FIELD_NAME = "group_id"
 
@@ -1273,6 +1310,13 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
         group_queryset: BaseQuerySet[Group],
         search_filters: Sequence[SearchFilter] | None,
     ) -> BaseQuerySet[Group]:
+        # The queryset builder already applied any positive issue.category or issue.type filter.
+        # Repeating that type IN makes Postgres pick the bare type index and scan every org.
+        if any(
+            sf.key.name in ("issue.category", "issue.type") and sf.operator in EQUALITY_OPERATORS
+            for sf in search_filters or ()
+        ):
+            return group_queryset
         return group_queryset.filter(type__in=group_types_from(search_filters))
 
     def _execute_postgres_sort(
@@ -1348,15 +1392,17 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
             name="search.postgres_sort.candidates",
             attributes={"sentry.op": "search.postgres_sort.candidates"},
         ) as span:
-            candidate_ids = list(
-                group_queryset.using_replica().values_list("id", flat=True)[: max_candidates + 1]
+            candidate_ids = _fetch_candidate_ids(
+                group_queryset, max_candidates, source="postgres_sort", sort_by=sort_by
             )
-            span.set_attribute("candidate_count", len(candidate_ids))
+            if candidate_ids is not None:
+                span.set_attribute("candidate_count", len(candidate_ids))
 
-        if not candidate_ids:
+        if candidate_ids == []:
             return self.empty_result
 
-        if len(candidate_ids) > max_candidates:
+        # A timed-out candidate query (None) is treated like too many candidates.
+        if candidate_ids is None or len(candidate_ids) > max_candidates:
             # Too many candidates to score in memory. If the strategy can order natively in
             # Postgres, invert the Snuba chunked loop: walk GroupDerivedData in score order
             # (Postgres is the sort authority) and use Snuba only as a membership filter per
@@ -1883,19 +1929,21 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
         with traces.start_span(
             name="snuba_group_query", attributes={"sentry.op": "snuba_group_query"}
         ) as span:
-            group_ids = list(
-                group_queryset.using_replica().values_list("id", flat=True)[: max_candidates + 1]
+            group_ids = _fetch_candidate_ids(
+                group_queryset, max_candidates, source="snuba_group_query", sort_by=sort_by
             )
             span.set_attribute("Max Candidates", max_candidates)
-            span.set_attribute("Result Size", len(group_ids))
-        metrics.distribution("snuba.search.num_candidates", len(group_ids))
+            if group_ids is not None:
+                span.set_attribute("Result Size", len(group_ids))
+                metrics.distribution("snuba.search.num_candidates", len(group_ids))
         too_many_candidates = False
         original_group_ids: list[int] | None = None
-        if not group_ids:
+        if group_ids == []:
             # no matches could possibly be found from this point on
             metrics.incr("snuba.search.no_candidates", skip_internal=False)
             return self.empty_result
-        elif len(group_ids) > max_candidates:
+        # A timed-out candidate query (None) is treated like too many candidates.
+        elif group_ids is None or len(group_ids) > max_candidates:
             original_group_ids = group_ids
 
             # If the pre-filter query didn't include anything to significantly
@@ -1947,6 +1995,10 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
                 metrics.incr("snuba.search.hits_zero_fallback_to_truncation", skip_internal=False)
                 group_ids = original_group_ids[:max_candidates]
                 too_many_candidates = False
+                hits = None
+            elif too_many_candidates:
+                # The candidate query timed out, so there's nothing to truncate. Let the
+                # chunked loop post-filter rather than trusting the sampled estimate.
                 hits = None
             else:
                 return self.empty_result

@@ -9,8 +9,7 @@ export interface InboxRouteHandle {
 }
 
 export const INBOX_RECIPIENTS = ['team', 'user'] as const;
-
-export type InboxRecipient = (typeof INBOX_RECIPIENTS)[number];
+export const DEFAULT_INBOX_RECIPIENT = 'user';
 
 export const INBOX_EVENT_TYPES = [
   'issue.user_assigned',
@@ -39,7 +38,7 @@ interface InboxIssueAssignedData {
 }
 
 interface InboxEventDataByType {
-  'issue.pr_ready_for_review': {prUrl: string; seerRunId: string};
+  'issue.pr_ready_for_review': {prUrls: string[]; seerRunId: string};
   'issue.team_assigned': InboxIssueAssignedData;
   'issue.team_mentioned': {commentId: string};
   'issue.user_assigned': InboxIssueAssignedData;
@@ -98,10 +97,4 @@ export interface InboxItem {
   subtitle: string;
   unreadEventCount: number;
   url: string;
-}
-
-export interface InboxFilters {
-  eventType: InboxEventType[];
-  recipient: InboxRecipient[];
-  subjectType: InboxSubjectType[];
 }

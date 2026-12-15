@@ -167,7 +167,7 @@ const AutoResizeParent = styled('div')`
   container-name: auto-resize-parent;
 
   * {
-    line-height: 1;
+    line-height: ${p => p.theme.font.lineHeight.compressed};
     text-align: left !important;
   }
 `;

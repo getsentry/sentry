@@ -48,7 +48,7 @@ type MergedProps = Omit<PublicProps, 'endpointOptions'> & InternalProps;
  * We can either have a list of ids, or have all selected.
  * When all is selected we may, or may not, have all ids loaded into the browser
  */
-type State = {ids: Set<string>} | {all: true};
+type State = {ids: Set<string>; lastToggledId?: string} | {all: true};
 
 export interface ListItemCheckboxState {
   /**
@@ -112,10 +112,10 @@ export interface ListItemCheckboxState {
   selectedIds: 'all' | string[];
 
   /**
-   * Toggle if a feedback is selected or not
-   * It's not possible to toggle when all are selected, but not all are loaded
+   * Toggle items, or select or clear the range from the last toggle.
+   * Individual toggles require all items to be loaded after selectAll.
    */
-  toggleSelected: (id: string | string[]) => void;
+  toggleSelected: (id: string | string[], selectRange?: boolean) => void;
 }
 
 const defaultQueryKeyRef: ListCheckboxQueryKeyRef = {current: undefined};
@@ -139,7 +139,9 @@ export function ListItemCheckboxProvider({
 
   const serializedEndpointOptions = JSON.stringify(endpointOptions);
   useEffect(() => {
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     endpointOptionsRef.current = endpointOptions;
+    // oxlint-disable-next-line react/set-state-in-effect
     setState({ids: new Set()});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serializedEndpointOptions]);
@@ -168,33 +170,47 @@ export function useListItemCheckboxContext(): ListItemCheckboxState {
   }, [setState]);
 
   const toggleSelected = useCallback(
-    (id: string | string[]) => {
+    (id: string | string[], selectRange = false) => {
       setState(prev => {
-        if ('all' in prev && hits !== knownIds.length) {
+        const allSelected = 'all' in prev;
+        if (allSelected && hits !== knownIds.length) {
           // Unable to toggle individual items when "all" are selected, but not
           // all items are loaded. We can't omit one item from this virtual list.
           return prev;
         }
 
-        const ids = toArray(id);
-
-        // If all is selected, then we're toggling these off
-        if ('all' in prev) {
-          const cloneKnownIds = new Set(knownIds);
-          ids.forEach(i => cloneKnownIds.delete(i));
-          return {ids: cloneKnownIds};
+        const lastToggledId = typeof id === 'string' ? id : undefined;
+        if (
+          selectRange &&
+          !allSelected &&
+          lastToggledId !== undefined &&
+          prev.lastToggledId !== undefined
+        ) {
+          const anchorIndex = knownIds.indexOf(prev.lastToggledId);
+          const targetIndex = knownIds.indexOf(lastToggledId);
+          if (anchorIndex !== -1 && targetIndex !== -1) {
+            const range = new Set(
+              knownIds.slice(
+                Math.min(anchorIndex, targetIndex),
+                Math.max(anchorIndex, targetIndex) + 1
+              )
+            );
+            const ids = prev.ids.has(lastToggledId)
+              ? prev.ids.difference(range)
+              : prev.ids.union(range);
+            return {ids, lastToggledId};
+          }
         }
 
-        // We have a list of ids, so we enable/disable as needed
-        const clonePrevIds = new Set(prev.ids);
-        ids.forEach(i => {
-          if (clonePrevIds.has(i)) {
-            clonePrevIds.delete(i);
+        const ids = new Set(allSelected ? knownIds : prev.ids);
+        for (const itemId of toArray(id)) {
+          if (allSelected || ids.has(itemId)) {
+            ids.delete(itemId);
           } else {
-            clonePrevIds.add(i);
+            ids.add(itemId);
           }
-        });
-        return {ids: clonePrevIds};
+        }
+        return {ids, lastToggledId};
       });
     },
     [hits, knownIds, setState]
