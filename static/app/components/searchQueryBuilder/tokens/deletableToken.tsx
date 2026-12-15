@@ -1,6 +1,5 @@
 import type React from 'react';
 import {useRef} from 'react';
-import styled from '@emotion/styled';
 import {mergeProps} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Node} from '@react-types/shared';
@@ -13,6 +12,11 @@ import type {
   InvalidReason,
   ParseResultToken,
 } from 'sentry/components/searchSyntax/parser';
+import {
+  DeletableTokenCloseButton,
+  DeletableTokenHoverFocusBorder,
+  DeletableTokenWrapper,
+} from 'sentry/components/tokenizedInput/token/deletableToken';
 import {t} from 'sentry/locale';
 
 import {InvalidTokenTooltip} from './invalidTokenTooltip';
@@ -56,15 +60,15 @@ export function DeletableToken({
   const isInvalid = Boolean(invalid);
 
   return (
-    <Wrapper
+    <DeletableTokenWrapper
       {...mergeProps(rowProps, shiftFocusProps, {onKeyDown, onClick})}
       aria-invalid={isInvalid}
       ref={ref}
     >
       {children}
       <InvalidTokenTooltip token={token} state={state} item={item}>
-        <HoverFocusBorder>
-          <FloatingCloseButton
+        <DeletableTokenHoverFocusBorder>
+          <DeletableTokenCloseButton
             {...gridCellProps}
             tabIndex={-1}
             aria-label={t('Delete %s', label)}
@@ -75,90 +79,9 @@ export function DeletableToken({
           >
             <InteractionStateLayer />
             <IconClose legacySize="10px" />
-          </FloatingCloseButton>
-        </HoverFocusBorder>
+          </DeletableTokenCloseButton>
+        </DeletableTokenHoverFocusBorder>
       </InvalidTokenTooltip>
-    </Wrapper>
+    </DeletableTokenWrapper>
   );
 }
-
-const FloatingCloseButton = styled('button')`
-  background: ${p => p.theme.tokens.background.primary};
-  outline: none;
-  user-select: none;
-  padding: 0;
-  border: none;
-  color: ${p => p.theme.tokens.content.secondary};
-  border-radius: 2px 2px 0 0;
-  /* oxlint-disable-next-line @sentry/scraps/use-semantic-token */
-  box-shadow: 0 0 0 1px ${p => p.theme.tokens.border.secondary};
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: absolute;
-  top: -14px;
-  height: 14px;
-  width: 100%;
-
-  &:focus,
-  &:hover {
-    outline: none;
-    border: none;
-    background: ${p => p.theme.tokens.background.primary};
-  }
-
-  &:focus-visible {
-    box-shadow: 0 0 0 1px ${p => p.theme.tokens.focus.default};
-  }
-`;
-
-const Wrapper = styled('div')`
-  position: relative;
-  height: 24px;
-  border-radius: 2px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: fit-content;
-
-  &:focus {
-    outline: none;
-  }
-
-  &[aria-selected='true'] {
-    background-color: ${p => p.theme.colors.gray100};
-  }
-
-  &[aria-invalid='true'] {
-    color: ${p => p.theme.colors.red500};
-  }
-
-  /* Need to hide visually but keep focusable */
-  &:not(:hover):not(:focus-within) {
-    color: ${p => p.theme.tokens.content.secondary};
-
-    &[aria-invalid='true'] {
-      color: ${p => p.theme.colors.red500};
-    }
-
-    ${FloatingCloseButton} {
-      ${p => p.theme.visuallyHidden}
-    }
-  }
-`;
-
-const HoverFocusBorder = styled('div')`
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  height: 33px;
-  transform: translate(-50%, -50%);
-  border-radius: 0 0 2px 2px;
-  min-width: 14px;
-  width: calc(100% + 4px);
-
-  &:focus-within,
-  &:hover {
-    box-shadow: 0 0 0 1px ${p => p.theme.tokens.focus.default};
-  }
-`;
