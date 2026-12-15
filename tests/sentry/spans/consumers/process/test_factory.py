@@ -169,6 +169,7 @@ def test_decode_extracts_outage_detector_attributes() -> None:
             "sentry.server_sample_rate": {"type": "integer", "value": 1},
             "sentry.platform": {"type": "string", "value": "python"},
             "sentry.sdk.name": {"type": "string", "value": "sentry.python.django"},
+            "sentry.origin": {"type": "string", "value": "auto.http.httpx"},
         }
     )
     attributes = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(payload)).attributes
@@ -187,6 +188,7 @@ def test_decode_extracts_outage_detector_attributes() -> None:
     assert attributes.platform is not None and attributes.platform.value == "python"
     assert attributes.sdk_name is not None
     assert attributes.sdk_name.value == "sentry.python.django"
+    assert attributes.origin is not None and attributes.origin.value == "auto.http.httpx"
 
 
 def test_decode_without_outage_detector_attributes() -> None:
@@ -202,6 +204,7 @@ def test_decode_without_outage_detector_attributes() -> None:
     assert attributes.server_sample_rate is None
     assert attributes.platform is None
     assert attributes.sdk_name is None
+    assert attributes.origin is None
 
 
 @pytest.mark.parametrize(
@@ -213,6 +216,10 @@ def test_decode_without_outage_detector_attributes() -> None:
         ("-1", None),
         ("9" * 5000, None),
         (None, None),
+        (True, None),
+        (False, None),
+        (200.0, 200),
+        (200.5, None),
     ],
 )
 def test_status_code_as_int(value: object, expected: int | None) -> None:
@@ -227,8 +234,7 @@ def test_status_code_as_int(value: object, expected: int | None) -> None:
     [
         ("url.full", 1),
         ("sentry.op", ["http.client"]),
-        ("http.response.status_code", 503.0),
-        ("http.response.status_code", True),
+        ("http.response.status_code", [503]),
         ("sentry.client_sample_rate", "0.5"),
     ],
 )

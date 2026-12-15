@@ -12,8 +12,6 @@ export const CLASSIFIER_LIST_STATS_INTERVAL = '1h';
 
 export const CLASSIFIER_LIST_STATS_PERIOD = '24h';
 
-export const CLASSIFIER_PREVIEW_PER_PAGE = 10;
-
 export const ENRICHMENT_ATTRIBUTE_PREFIX = 'sentry.enrichment.';
 
 export enum Referrer {

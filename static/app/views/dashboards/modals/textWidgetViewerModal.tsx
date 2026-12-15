@@ -64,7 +64,7 @@ export function TextWidgetViewerModal(props: Props) {
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h3">{widget.title}</Heading>
+        <Heading as="h4">{widget.title}</Heading>
       </Header>
       <Body>
         <Flex maxHeight={`${HALF_CONTAINER_HEIGHT}px`} overflowY="auto">

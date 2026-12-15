@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
+from tools.api_guidelines.api_enforcement_tool import ApiEnforcementTool
 from tools.api_guidelines.findings import (
     ApiEnforcementFindingRow,
     ApiEnforcementToolName,
@@ -20,8 +21,8 @@ from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import INPUT_CHECKED_STATUSES, ApiInputViolation, PublishStatus
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-# the comment step in .github/workflows/pre-commit.yml reads it from NEW_API_FINDINGS_PATH
-FINDINGS_PATH = Path(".artifacts/new-api-findings.json")
+# .github/workflows/api-findings-comment.yml looks the rows up by this name
+FINDINGS_PATH = Path(".artifacts/api-findings-flake8.json")
 
 Finding = tuple[str, ApiInputViolation]
 
@@ -246,7 +247,7 @@ def _row(path: str, violation: ApiInputViolation) -> ApiEnforcementFindingRow:
 
 
 @dataclass(frozen=True)
-class Flake8ApiEnforcementTool:
+class Flake8ApiEnforcementTool(ApiEnforcementTool):
     """The baselined flake8 findings a PR adds to the files it changes
     `root` the checkout to scan, which is the PR's head in CI
     `merge_base` the commit the PR branched from

@@ -542,8 +542,8 @@ CSP_SCRIPT_SRC = [
     "'strict-dynamic'",  # Trust scripts loaded by nonce'd scripts
 ]
 CSP_FONT_SRC = [
-    "'self'",
     "data:",
+    "*",  # required for replays
 ]
 CSP_CONNECT_SRC = [
     "'self'",
@@ -1052,7 +1052,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.symbolication",
     "sentry.tasks.unmerge",
     "sentry.tasks.user_report",
-    "sentry.tasks.web_vitals_issue_detection",
     "sentry.tasks.weekly_escalating_forecast",
     "sentry.tempest.tasks",
     "sentry.uptime.autodetect.tasks",
@@ -1325,10 +1324,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "preprod-detect-expired-artifacts": {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
-    },
-    "web-vitals-issue-detection": {
-        "task": "issues:sentry.tasks.web_vitals_issue_detection.run_web_vitals_issue_detection",
-        "schedule": crontab("0", "0", "*", "1,15", "*"),
     },
     "heal-stale-derived-data": {
         "task": "issues:sentry.issues.derived.tasks.heal_stale_derived_data",
@@ -2042,6 +2037,7 @@ SENTRY_SCOPES = {
     "seer:write",
     "service_account:read",
     "service_account:write",
+    "telemetry:read",
     "user_preference:read",
     "user_preference:write",
     "bundle:read_only",
@@ -2067,6 +2063,7 @@ SENTRY_READONLY_SCOPES = {
     "saved_query:read",
     "seer:read",
     "service_account:read",
+    "telemetry:read",
     "user_preference:read",
     "bundle:read_only",
 }
@@ -2118,6 +2115,7 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     "service_account:read": {"service_account:read"},
     # Explicit by design: holding write does not grant read.
     "service_account:write": {"service_account:write"},
+    "telemetry:read": {"telemetry:read"},
     "user_preference:read": {"user_preference:read"},
     "user_preference:write": {"user_preference:write"},
     "bundle:read_only": {"bundle:read_only"},
@@ -2145,6 +2143,7 @@ GRANULAR_SCOPES = frozenset(
     [
         "dashboard:read",
         "dashboard:write",
+        "telemetry:read",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
         "membership:write",
@@ -2165,6 +2164,8 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            # Errors, spans, logs, trace metrics, profiles and issue occurrences.
+            "telemetry:read",
         ]
     ),
     "member:read": frozenset(
@@ -2196,8 +2197,13 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "membership:admin",
         ]
     ),
-    # No granular replacements yet.
-    "project:read": frozenset(["project:read"]),
+    "project:read": frozenset(
+        [
+            # Removed once project:read has a full 1:1 translation to granular scopes.
+            "project:read",
+            "attachment:read",
+        ]
+    ),
 }
 
 # API attribution tags whether a caller still holds one (see sentry.api.caller_scopes).
@@ -2209,19 +2215,21 @@ DEPRECATED_SCOPES = frozenset(DEPRECATED_SCOPE_TRANSLATIONS)
 SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
     # Add a scope here only if it reliably means read-only: every endpoint method that accepts
     # it reads and changes nothing. A `:read` name alone isn't enough, since many read scopes
-    # also allow writes (membership:read can remove a member). The only exceptions are the
-    # /visit/ endpoints and replay viewed-by, which record a visit or view, and dashboard
-    # generation, a POST that saves nothing. tests/sentry/auth/test_scope_bundles.py checks
-    # every endpoint.
+    # also allow writes (membership:read can remove a member). The only exceptions are non-safe
+    # methods an endpoint adds to `read_only_methods`. tests/sentry/auth/test_scope_bundles.py
+    # checks every endpoint.
     "bundle:read_only": frozenset(
         [
             "alerts:read",
+            "attachment:read",
             "dashboard:read",
+            "event:read",
             "inbox:read",
             "replay:read",
             "saved_query:read",
             "seer:read",
             "team:read",
+            "telemetry:read",
             "user_preference:read",
         ]
     ),
@@ -2316,6 +2324,12 @@ SENTRY_SCOPE_SETS = (
         ("service_account:read", "Read access to service accounts."),
     ),
     (
+        (
+            "telemetry:read",
+            "Read access to errors, spans, logs, trace metrics, profiles, and issue occurrences.",
+        ),
+    ),
+    (
         ("inbox:write", "Archive or unarchive inbox items and mark them as read or unread."),
         ("inbox:read", "View items and activity in your personal inbox."),
     ),
@@ -2332,9 +2346,9 @@ SENTRY_SCOPE_SETS = (
     (
         (
             "bundle:read_only",
-            "Read access to alerts, dashboards, saved queries, session replays, Seer automations, "
-            "teams, and your own inbox, stars, recent searches, and dismissed prompts. Sentry may "
-            "add more read-only access to this bundle.",
+            "Read access to alerts, dashboards, events and issues, saved queries, session replays, "
+            "Seer automations, teams, and your own inbox, stars, recent searches, and dismissed "
+            "prompts. Sentry may add more read-only access to this bundle.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
@@ -2385,6 +2399,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "replay:read",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
     },
     {
@@ -2432,6 +2447,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
         "is_retired": True,
     },
@@ -2473,6 +2489,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2523,6 +2540,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2617,6 +2635,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "replay:read",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
     },
     {
@@ -2664,6 +2683,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
         "is_retired": True,
     },
@@ -2705,6 +2725,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2755,6 +2776,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2866,9 +2888,13 @@ STATUS_PAGE_API_HOST = "statuspage.io"
 SENTRY_SELF_HOSTED = SENTRY_MODE == SentryMode.SELF_HOSTED
 
 SENTRY_SELF_HOSTED_ERRORS_ONLY = False
+
+# Return 410 from deprecated endpoints and drop deprecated fields during their brownout windows.
+SENTRY_API_DEPRECATION_BROWNOUTS = True
+
 # only referenced in getsentry to provide the stable beacon version
 # updated with scripts/bump-version.sh
-SELF_HOSTED_STABLE_VERSION = "26.11.0"
+SELF_HOSTED_STABLE_VERSION = "26.12.0"
 
 # Whether we should look at X-Forwarded-For header or not
 # when checking REMOTE_ADDR ip addresses
@@ -3466,9 +3492,6 @@ KAFKA_TOPIC_TO_CLUSTER: dict[str, str] = {
     "profiles-call-tree": "default",
     "snuba-profile-chunks": "default",
     "processed-profiles": "default",
-    "ingest-performance-metrics": "default",
-    "ingest-generic-metrics-dlq": "default",
-    "snuba-generic-metrics": "default",
     "ingest-replay-events": "default",
     "ingest-replay-recordings": "default",
     "ingest-occurrences": "default",
@@ -3687,6 +3710,11 @@ SEER_AUTOFIX_FORCE_USE_REPOS: list[dict[str, object]] = []
 
 # For encrypting the access token for the GHE integration
 SEER_GHE_ENCRYPT_KEY: str | None = os.getenv("SEER_GHE_ENCRYPT_KEY")
+
+# AWS for Seer: the IAM role this cell's workload assumes, which customer roles trust.
+# Each cell has its own role, so the deployment sets this per cell. Empty means AWS for
+# Seer is not configured in this cell.
+AWS_SEER_PRINCIPAL_ARN: str = os.getenv("AWS_SEER_PRINCIPAL_ARN", "")
 
 # This is the URL to the profiling service
 SENTRY_VROOM = os.getenv("VROOM", "http://127.0.0.1:8085")
@@ -4071,29 +4099,3 @@ if (val := os.environ.get("SYNAPSE_HMAC_SECRET")) is not None:
 
 if SILO_DEVSERVER or IS_DEV:
     SYNAPSE_HMAC_SECRET = ["synapse-dev-secret"]
-
-if IS_DEV and os.environ.get("SENTRY_CELL_ROUTING"):
-    # Pair with `devservices --mode cell-routing`. Cell-scoped API XHRs cross
-    # to Synapse on :13000; UI HTML and control API stay on the devserver.
-    SENTRY_REGION_API_URL_TEMPLATE = "http://dev.getsentry.net:13000"
-    SENTRY_ORGANIZATION_BASE_HOSTNAME = "{slug}.dev.getsentry.net:8000"
-    SENTRY_ORGANIZATION_URL_TEMPLATE = "http://{hostname}"
-    SENTRY_FEATURES["system:multi-region"] = True
-    SENTRY_LOCAL_CELL = SENTRY_LOCAL_CELL or "--monolith--"
-
-    # Synapse's ingest-router fronts the cell relays and signs its upstream
-    # requests to Sentry with its own credentials (started with --credentials-path
-    # relay-credentials.json). Register it as a static, internal relay: static auth
-    # is an alternative to the register/challenge handshake, so synapse is trusted
-    # by relay_id directly from config without ever registering. Values come from
-    # synapse's relay-credentials.json. Dev-only, gated behind cell-routing.
-    SENTRY_RELAY_STATIC_AUTH = {
-        "7835bea9-7df4-42d7-ab67-d344d026f9f6": {
-            "public_key": "Pr9zR1197orWo8Ekw85tTje4zjAGpMdIg9DgrVhFQ70",
-            "internal": True,
-        },
-    }
-    # The browser sits on the org subdomain ({slug}.dev.getsentry.net:8000) while
-    # cell-scoped API XHRs cross to Synapse on :13000, so Django's CSRF origin check
-    # needs the page origin trusted explicitly.
-    CSRF_TRUSTED_ORIGINS = ["http://*.dev.getsentry.net:8000", "http://dev.getsentry.net:8000"]
