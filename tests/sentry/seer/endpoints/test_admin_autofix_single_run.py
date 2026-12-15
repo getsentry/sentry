@@ -263,6 +263,16 @@ class SeerAdminMetricBreachesTest(BaseMetricIssueTest, APITestCase):
         assert response.data == {"detail": "Test issue creation is unavailable."}
 
     @patch("sentry.issues.ingest.send_issue_occurrence_to_eventstream")
+    def test_test_breach_evidence_has_no_data_packet_timestamp(self, publish: MagicMock) -> None:
+        self.get_success_response(
+            organizationId=self.organization.id, monitorId=self.detector.id, status_code=201
+        )
+
+        occurrence = publish.call_args.args[1]
+
+        assert occurrence.evidence_data["data_packet_timestamp"] is None
+
+    @patch("sentry.issues.ingest.send_issue_occurrence_to_eventstream")
     def test_anomaly_monitor_bypasses_evaluation(self, publish: MagicMock) -> None:
         self.detector.update(config={"detection_type": AlertRuleDetectionType.DYNAMIC.value})
         self.critical_detector_trigger.update(

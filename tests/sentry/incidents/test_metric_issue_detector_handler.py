@@ -6,18 +6,28 @@ from typing import Any, Literal, Union, get_args, get_origin, get_type_hints, is
 from uuid import UUID
 
 from sentry.api.serializers import serialize
-from sentry.incidents.grouptype import MetricIssue, MetricIssueDetectorHandler
+from sentry.incidents.grouptype import (
+    MetricIssue,
+    MetricIssueDetectorHandler,
+    MetricIssueEvidenceData,
+)
 from sentry.incidents.typings.metric_issue_evidence import MetricIssueOccurrenceResponse
 from sentry.incidents.utils.types import (
     DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION,
     ProcessedSubscriptionUpdate,
 )
 from sentry.issues.issue_occurrence import IssueOccurrence
+from sentry.issues.status_change_message import StatusChangeMessage
 from sentry.services.eventstore.models import Event
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQueryEventType
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.workflow_engine.models import DataCondition, DataPacket, DetectorState
+from sentry.workflow_engine.models import (
+    AlertRuleDetector,
+    DataCondition,
+    DataPacket,
+    DetectorState,
+)
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.processors.data_packet import process_data_packet
 from tests.sentry.incidents.utils.test_metric_issue_base import BaseMetricIssueTest
@@ -66,6 +76,7 @@ class TestEvaluateMetricDetector(BaseMetricIssueTest):
     def generate_evidence_data(
         self,
         value: int,
+        data_packet_timestamp: float,
         detector_trigger: DataCondition,
         extra_trigger: DataCondition | None = None,
     ) -> dict[str, object]:
@@ -94,6 +105,7 @@ class TestEvaluateMetricDetector(BaseMetricIssueTest):
             "detector_id": self.detector.id,
             "value": value,
             "alert_id": self.alert_rule.id,
+            "data_packet_timestamp": data_packet_timestamp,
             "data_packet_source_id": str(self.query_subscription.id),
             "conditions": conditions,
             "config": self.detector.config,
@@ -147,7 +159,10 @@ class TestEvaluateMetricDetector(BaseMetricIssueTest):
         value = self.critical_detector_trigger.comparison + 1
         data_packet = self.create_subscription_packet(value)
         evidence_data = self.generate_evidence_data(
-            value, self.critical_detector_trigger, self.warning_detector_trigger
+            value,
+            data_packet.packet.timestamp.timestamp(),
+            self.critical_detector_trigger,
+            self.warning_detector_trigger,
         )
 
         occurrence = self.process_packet_and_return_result(data_packet)
@@ -158,12 +173,65 @@ class TestEvaluateMetricDetector(BaseMetricIssueTest):
     def test_warning_level(self) -> None:
         value = self.warning_detector_trigger.comparison + 1
         data_packet = self.create_subscription_packet(value)
-        evidence_data = self.generate_evidence_data(value, self.warning_detector_trigger)
+        evidence_data = self.generate_evidence_data(
+            value, data_packet.packet.timestamp.timestamp(), self.warning_detector_trigger
+        )
 
         occurrence = self.process_packet_and_return_result(data_packet)
         assert isinstance(occurrence, IssueOccurrence)
 
         self.verify_issue_occurrence(occurrence, evidence_data, self.warning_detector_trigger)
+
+    def test_occurrence_evidence_records_the_data_packet_timestamp(self) -> None:
+        data_packet = self.create_subscription_packet(self.critical_detector_trigger.comparison + 1)
+
+        occurrence = self.process_packet_and_return_result(data_packet)
+
+        assert isinstance(occurrence, IssueOccurrence)
+
+        evidence_data = MetricIssueEvidenceData(**occurrence.evidence_data)
+
+        assert evidence_data.data_packet_timestamp == data_packet.packet.timestamp.timestamp()
+
+    def test_evidence_records_the_data_packet_timestamp_without_an_alert_rule(self) -> None:
+        AlertRuleDetector.objects.filter(detector=self.detector).delete()
+
+        data_packet = self.create_subscription_packet(self.critical_detector_trigger.comparison + 1)
+
+        occurrence = self.process_packet_and_return_result(data_packet)
+
+        assert isinstance(occurrence, IssueOccurrence)
+
+        assert occurrence.evidence_data["alert_id"] is None
+
+        assert (
+            occurrence.evidence_data["data_packet_timestamp"]
+            == data_packet.packet.timestamp.timestamp()
+        )
+
+    def test_resolve_activity_records_the_data_packet_timestamp(self) -> None:
+        firing_data_packet = self.create_subscription_packet(
+            self.critical_detector_trigger.comparison + 1, time_jump=1
+        )
+
+        self.process_packet_and_return_result(firing_data_packet)
+
+        resolving_data_packet = self.create_subscription_packet(
+            self.resolve_detector_trigger.comparison - 1, time_jump=2
+        )
+
+        status_change_message = self.process_packet_and_return_result(resolving_data_packet)
+
+        assert isinstance(status_change_message, StatusChangeMessage)
+
+        assert status_change_message.activity_data is not None
+
+        evidence_data = MetricIssueEvidenceData(**status_change_message.activity_data)
+
+        assert (
+            evidence_data.data_packet_timestamp
+            == resolving_data_packet.packet.timestamp.timestamp()
+        )
 
     def test_does_not_trigger(self) -> None:
         value = self.warning_detector_trigger.comparison - 1
@@ -201,7 +269,9 @@ class TestEvaluateMetricDetector(BaseMetricIssueTest):
         self.critical_detector_trigger.update(type=Condition.LESS)
         value = self.critical_detector_trigger.comparison - 1
         data_packet = self.create_subscription_packet(value)
-        evidence_data = self.generate_evidence_data(value, self.critical_detector_trigger)
+        evidence_data = self.generate_evidence_data(
+            value, data_packet.packet.timestamp.timestamp(), self.critical_detector_trigger
+        )
 
         occurrence = self.process_packet_and_return_result(data_packet)
         assert isinstance(occurrence, IssueOccurrence)

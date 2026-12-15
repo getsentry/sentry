@@ -67,9 +67,14 @@ class MetricIssueDetectorHandler(StatefulDetectorHandler[MetricUpdate, MetricRes
         data_packet: DataPacket[MetricUpdate],
         priority: DetectorPriorityLevel,
     ) -> dict[str, Any]:
+        data_packet_timestamp = data_packet.packet.timestamp.timestamp()
+
         try:
             alert_rule_detector = AlertRuleDetector.objects.get(detector=self.detector)
-            return {"alert_id": alert_rule_detector.alert_rule_id}
+            return {
+                "alert_id": alert_rule_detector.alert_rule_id,
+                "data_packet_timestamp": data_packet_timestamp,
+            }
         except AlertRuleDetector.DoesNotExist:
             logger.warning(
                 "No alert rule detector found for detector id %s",
@@ -78,7 +83,7 @@ class MetricIssueDetectorHandler(StatefulDetectorHandler[MetricUpdate, MetricRes
                     "detector_id": self.detector.id,
                 },
             )
-            return {"alert_id": None}
+            return {"alert_id": None, "data_packet_timestamp": data_packet_timestamp}
 
     def create_occurrence(
         self,

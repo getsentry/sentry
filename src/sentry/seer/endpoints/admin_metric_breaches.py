@@ -191,6 +191,7 @@ def create_synthetic_breach(context: SyntheticBreachContext) -> tuple[Group, str
         detection_time=breach_start,
         evidence_data={
             **occurrence.evidence_data,
+            "data_packet_timestamp": None,
             "conditions": [
                 dict(condition.get_snapshot())
                 for condition in context.detector.get_conditions()

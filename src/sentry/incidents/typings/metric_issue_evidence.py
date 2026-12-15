@@ -101,6 +101,14 @@ class MetricIssueEvidenceDataResponse(TypedDict):
     dataPacketSourceId: Annotated[
         str, ApiDescription("ID of the query subscription that sent the data")
     ]
+    dataPacketTimestamp: NotRequired[
+        Annotated[
+            float | None,
+            ApiDescription(
+                "End of the time window the metric value covers, as a Unix timestamp in seconds. Null when the value was not measured"
+            ),
+        ]
+    ]
     conditions: Annotated[
         list[MetricIssueConditionResponse], ApiDescription("Conditions of the detector")
     ]
