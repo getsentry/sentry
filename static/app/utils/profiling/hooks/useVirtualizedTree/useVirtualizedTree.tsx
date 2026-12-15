@@ -144,6 +144,7 @@ export function useVirtualizedTree<T extends TreeLike>(
     index: number;
     scrollTop: number;
   } | null>(null);
+  const pendingFocusIndexRef = useRef<number | null>(null);
 
   const [state, dispatch] = useReducer(VirtualizedTreeReducer, {
     scrollTop: 0,
@@ -196,6 +197,44 @@ export function useVirtualizedTree<T extends TreeLike>(
     latestItemsRef.current = items;
     flattenedHistory.current = tree.flattened;
   }, [state, tree, items]);
+
+  // Keyboard navigation needs the selected row to have focus. A row outside of the
+  // rendered range gets it once it's scrolled into view.
+  const focusRow = useCallback((index: number) => {
+    const element = latestItemsRef.current.find(item => item.key === index)?.ref;
+    pendingFocusIndexRef.current = element ? null : index;
+    element?.focus({preventScroll: true});
+  }, []);
+
+  useLayoutEffect(() => {
+    if (pendingFocusIndexRef.current === null) {
+      return;
+    }
+
+    // Another row was selected before this one was rendered
+    if (pendingFocusIndexRef.current !== state.selectedNodeIndex) {
+      pendingFocusIndexRef.current = null;
+      return;
+    }
+
+    const element = items.find(item => item.key === state.selectedNodeIndex)?.ref;
+    if (!element) {
+      return;
+    }
+
+    pendingFocusIndexRef.current = null;
+
+    // The browser moves focus to the body when the focused row is scrolled out of the rendered
+    // range. If it's on anything else outside of the tree, the user moved it there.
+    const isFocusAvailable =
+      document.activeElement === document.body ||
+      [props.scrollContainer]
+        .flat()
+        .some(container => container?.contains(document.activeElement));
+    if (isFocusAvailable) {
+      element.focus({preventScroll: true});
+    }
+  }, [items, state.selectedNodeIndex, props.scrollContainer]);
 
   useEffect(() => {
     markRowAsClicked(state.selectedNodeIndex, items, {
@@ -415,10 +454,7 @@ export function useVirtualizedTree<T extends TreeLike>(
           scrollTop: latestStateRef.current.scrollTop,
           theme,
         });
-        // Keyboard navigation needs the selected row to have focus
-        latestItemsRef.current
-          .find(item => item.key === index)
-          ?.ref?.focus({preventScroll: true});
+        focusRow(index);
       }
     };
 
@@ -458,7 +494,7 @@ export function useVirtualizedTree<T extends TreeLike>(
       removeListenerFromContainer(scrollContainer, 'click', handleClick);
       removeListenerFromContainer(scrollContainer, 'mousemove', handleMouseMove);
     };
-  }, [props.rowHeight, props.scrollContainer, theme]);
+  }, [focusRow, props.rowHeight, props.scrollContainer, theme]);
 
   // When mouseleave is triggered on the contianer,
   // we need to hide the ghost row to avoid an orphaned row
@@ -624,6 +660,7 @@ export function useVirtualizedTree<T extends TreeLike>(
             scrollTop: latestStateRef.current.scrollTop,
             theme,
           });
+          focusRow(index);
           return;
         }
 
@@ -653,7 +690,7 @@ export function useVirtualizedTree<T extends TreeLike>(
           if (!node) {
             throw new RangeError('Tree nextIndex is out of range of rendered items');
           }
-          node.ref?.focus({preventScroll: true});
+          focusRow(node.key);
           if (onScrollToNode) {
             onScrollToNode(node, props.scrollContainer);
           } else {
@@ -684,6 +721,7 @@ export function useVirtualizedTree<T extends TreeLike>(
             scrollTop: latestStateRef.current.scrollTop,
             theme,
           });
+          focusRow(0);
           return;
         }
 
@@ -719,7 +757,7 @@ export function useVirtualizedTree<T extends TreeLike>(
           if (!node) {
             throw new RangeError('Tree nextIndex is out of range of rendered items');
           }
-          node.ref?.focus({preventScroll: true});
+          focusRow(node.key);
           if (onScrollToNode) {
             onScrollToNode(node, props.scrollContainer);
           } else {
@@ -728,7 +766,14 @@ export function useVirtualizedTree<T extends TreeLike>(
         }
       }
     },
-    [handleExpandTreeNode, props.rowHeight, props.scrollContainer, onScrollToNode, theme]
+    [
+      focusRow,
+      handleExpandTreeNode,
+      props.rowHeight,
+      props.scrollContainer,
+      onScrollToNode,
+      theme,
+    ]
   );
 
   const handleScrollTo = useCallback(

@@ -1,11 +1,18 @@
 import {makeFlamegraph} from 'sentry-test/profiling/utils';
-import {act, render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  userEvent,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {CanvasPoolManager, CanvasScheduler} from 'sentry/utils/profiling/canvasScheduler';
 
 import {FlamegraphTreeTable} from './flamegraphTreeTable';
 
-const flamegraph = makeFlamegraph(
+const shortFlamegraph = makeFlamegraph(
   {
     endValue: 10,
     events: [
@@ -22,7 +29,19 @@ const flamegraph = makeFlamegraph(
   [{name: 'root'}, {name: 'parent'}, {name: 'child'}, {name: 'another'}]
 );
 
-function renderTreeTable() {
+// Has more rows than the table renders at once
+const longFlamegraph = makeFlamegraph(
+  {
+    endValue: 20,
+    events: Array.from({length: 20}, (_, frame) => [
+      {type: 'O' as const, at: frame, frame},
+      {type: 'C' as const, at: frame + 1, frame},
+    ]).flat(),
+  },
+  Array.from({length: 20}, (_, frame) => ({name: `frame-${frame}`}))
+);
+
+function renderTreeTable(flamegraph = shortFlamegraph) {
   const canvasPoolManager = new CanvasPoolManager();
   const canvasScheduler = new CanvasScheduler();
 
@@ -105,6 +124,55 @@ describe('FlamegraphTreeTable', () => {
     expect(getRow('child')).toHaveFocus();
   });
 
+  it('moves focus with the selection when Cmd and an arrow key jump to the last or first row', async () => {
+    renderTreeTable();
+    await userEvent.click(within(getRow('root')).getByRole('button', {name: 'Expand'}));
+    await userEvent.click(getRow('parent'));
+
+    await userEvent.keyboard('{Meta>}{ArrowDown}{/Meta}');
+    expect(getRow('another')).toHaveAttribute('aria-selected', 'true');
+    expect(getRow('another')).toHaveFocus();
+
+    await userEvent.keyboard('{Meta>}{ArrowUp}{/Meta}');
+    expect(getRow('root')).toHaveAttribute('aria-selected', 'true');
+    expect(getRow('root')).toHaveFocus();
+  });
+
+  it('focuses the last row once it is scrolled into view when Cmd and the down arrow jump to it', async () => {
+    renderTreeTable(longFlamegraph);
+    await userEvent.click(getRow('frame-0'));
+    await userEvent.keyboard('{Meta>}{ArrowDown}{/Meta}');
+    expect(screen.queryByRole('row', {name: /frame-19/})).not.toBeInTheDocument();
+
+    fireEvent.scroll(screen.getByRole('treegrid'), {target: {scrollTop: 480}});
+
+    expect(await screen.findByRole('row', {name: /frame-19/})).toHaveFocus();
+  });
+
+  it('keeps a newer selection when the row that Cmd and the down arrow jumped to is scrolled into view', async () => {
+    renderTreeTable(longFlamegraph);
+    await userEvent.click(getRow('frame-0'));
+    await userEvent.keyboard('{Meta>}{ArrowDown}{/Meta}');
+    await userEvent.click(getRow('frame-2'));
+
+    fireEvent.scroll(screen.getByRole('treegrid'), {target: {scrollTop: 480}});
+
+    expect(await screen.findByRole('row', {name: /frame-19/})).not.toHaveFocus();
+    expect(getRow('frame-19')).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('leaves focus outside of the table when the row that Cmd and the down arrow jumped to is scrolled into view', async () => {
+    renderTreeTable(longFlamegraph);
+    await userEvent.click(getRow('frame-0'));
+    await userEvent.keyboard('{Meta>}{ArrowDown}{/Meta}');
+    render(<input aria-label="outside" autoFocus />);
+
+    fireEvent.scroll(screen.getByRole('treegrid'), {target: {scrollTop: 480}});
+
+    expect(await screen.findByRole('row', {name: /frame-19/})).toBeInTheDocument();
+    expect(screen.getByRole('textbox', {name: 'outside'})).toHaveFocus();
+  });
+
   it('selects the first row when it is tabbed to without a selection', async () => {
     renderTreeTable();
 
@@ -180,7 +248,7 @@ describe('FlamegraphTreeTable', () => {
 
   it('selects and reveals a frame when the flamegraph shows it in the table', () => {
     const {canvasScheduler} = renderTreeTable();
-    const child = flamegraph.frames.find(frame => frame.frame.name === 'child')!;
+    const child = shortFlamegraph.frames.find(frame => frame.frame.name === 'child')!;
 
     act(() => canvasScheduler.dispatch('show in table view', child));
 
@@ -196,7 +264,7 @@ describe('FlamegraphTreeTable', () => {
     await userEvent.click(screen.getByRole('menuitem', {name: 'Show on flamegraph'}));
 
     expect(dispatch).toHaveBeenCalledWith('zoom at frame', [
-      flamegraph.root.children[0],
+      shortFlamegraph.root.children[0],
       'exact',
     ]);
   });
