@@ -176,11 +176,13 @@ def get_detectors_for_event_data(
                 Detector.get_issue_stream_detector_for_project(event_data.group.project_id)
             )
     except Detector.DoesNotExist:
-        metrics.incr("workflow_engine.detectors.error", tags={"detector_type": "issue_stream"})
-        logger.exception(
-            "Issue stream detector not found for event",
-            extra={"project_id": event_data.group.project_id, "group_id": event_data.group_id},
-        )
+        # Activities without a preferred detector can use the organization fallback.
+        if detector is not None or not isinstance(event_data.event, Activity):
+            metrics.incr("workflow_engine.detectors.error", tags={"detector_type": "issue_stream"})
+            logger.exception(
+                "Issue stream detector not found for event",
+                extra={"project_id": event_data.group.project_id, "group_id": event_data.group_id},
+            )
 
     organization_id = event_data.get_organization().id
     if in_rollout_group("workflow_engine.all_projects_detectors.rollout-rate", organization_id):

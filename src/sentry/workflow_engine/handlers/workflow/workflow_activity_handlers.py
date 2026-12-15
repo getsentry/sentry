@@ -12,11 +12,14 @@ from sentry.workflow_engine.handlers.condition.activity_type_in_handler import (
     get_issue_activity_kind,
 )
 from sentry.workflow_engine.models import Detector
-from sentry.workflow_engine.processors.detector import get_preferred_detector
-from sentry.workflow_engine.processors.workflow import is_activity_workflow_enabled
+from sentry.workflow_engine.processors.detector import get_detector_for_group
+from sentry.workflow_engine.processors.workflow import (
+    INBOX_ONLY_ACTIVITY_TYPES,
+    is_activity_workflow_enabled,
+)
 from sentry.workflow_engine.registry import workflow_activity_registry
 from sentry.workflow_engine.tasks.workflows import process_workflow_activity
-from sentry.workflow_engine.types import DetectorId, GroupId, WorkflowEventData
+from sentry.workflow_engine.types import DetectorId, GroupId
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +70,12 @@ def _schedule_gated_activity(
     return True
 
 
+def _get_activity_detector(group: Group, detector_id: DetectorId | None) -> Detector | None:
+    if detector_id is not None:
+        return Detector.objects.get_or_none(pk=detector_id)
+    return get_detector_for_group(group)
+
+
 @workflow_activity_registry.register("seer_activity")
 def seer_activity_handler(
     group: Group,
@@ -91,19 +100,12 @@ def seer_activity_handler(
     if activity_type not in SEER_WORKFLOW_ACTIVITIES:
         return
 
-    event_data = WorkflowEventData(event=activity, group=group)
-
-    try:
-        if detector_id is not None:
-            detector = Detector.objects.get(pk=detector_id)
-        else:
-            detector = get_preferred_detector(event_data=event_data)
-    except Detector.DoesNotExist:
-        if _schedule_gated_activity(group, activity, None):
-            return
-        logger.exception(
-            "workflow_engine.seer_activity_handler.missing_detector", extra=logging_ctx
-        )
+    detector = _get_activity_detector(group, detector_id)
+    if detector is None:
+        if not _schedule_gated_activity(group, activity, None):
+            logger.error(
+                "workflow_engine.seer_activity_handler.missing_detector", extra=logging_ctx
+            )
         return
 
     logging_ctx["detector_id"] = detector.id
@@ -204,25 +206,15 @@ def activity_handler(
     if activity_type not in SUPPORTED_ACTIVITIES:
         return
 
-    if activity_type in (ActivityType.ASSIGNED, ActivityType.NOTE):
+    if activity.type in INBOX_ONLY_ACTIVITY_TYPES:
         if get_issue_activity_kind(activity) is not None:
             _schedule_gated_activity(group, activity, detector_id)
         return
 
-    event_data = WorkflowEventData(event=activity, group=group)
-
-    try:
-        if detector_id is not None:
-            detector = Detector.objects.get(pk=detector_id)
-        else:
-            detector = get_preferred_detector(event_data=event_data)
-    except Detector.DoesNotExist:
-        if _schedule_gated_activity(group, activity, None):
-            return
-        logger.exception(
-            "workflow_engine.activity_handler.missing_detector",
-            extra=logging_ctx,
-        )
+    detector = _get_activity_detector(group, detector_id)
+    if detector is None:
+        if not _schedule_gated_activity(group, activity, None):
+            logger.error("workflow_engine.activity_handler.missing_detector", extra=logging_ctx)
         return
 
     logging_ctx["detector_id"] = detector.id

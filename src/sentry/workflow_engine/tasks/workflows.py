@@ -18,7 +18,6 @@ from sentry.services.eventstore.models import GroupEvent
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker import namespaces
-from sentry.types.activity import ActivityType
 from sentry.utils import metrics
 from sentry.utils.exceptions import quiet_redis_noise, quiet_retriable_timeouts
 from sentry.utils.locking import UnableToAcquireLock
@@ -50,6 +49,7 @@ def process_workflow_activity(
     """Evaluate a persisted issue activity with its linked or organization workflows."""
     from sentry.workflow_engine.processors.detector import get_detector_for_group
     from sentry.workflow_engine.processors.workflow import (
+        INBOX_ONLY_ACTIVITY_TYPES,
         is_activity_workflow_enabled,
         process_workflows,
     )
@@ -74,7 +74,7 @@ def process_workflow_activity(
     activity = event_data.event
     assert isinstance(activity, Activity)
     organization = event_data.get_organization()
-    if detector is None or activity.type in (ActivityType.ASSIGNED.value, ActivityType.NOTE.value):
+    if detector is None or activity.type in INBOX_ONLY_ACTIVITY_TYPES:
         if not is_activity_workflow_enabled(organization):
             return
     if detector is None:

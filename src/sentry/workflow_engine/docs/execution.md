@@ -268,8 +268,10 @@ The processor resolves the event environment, then
 [`select_workflows`](../processors/workflow.py) selects:
 
 - `GroupEvent`: detector-linked workflows.
-- `Activity`: detector-linked workflows plus the organization's Inbox workflows
-  when `organizations:workflow-engine-activity-workflows` is enabled.
+- Assignments and notes: only the organization's gated Inbox workflows. The persisted
+  activity type determines the route even if a comment's mentions change before execution.
+- Resolution and Seer activities: detector-linked workflows, plus the organization's
+  Inbox workflows when `organizations:workflow-engine-activity-workflows` is enabled.
 
 Candidates must be enabled and either global (`environment=None`) or match the
 event's environment. Each workflow is evaluated once. Workflow conditions decide
