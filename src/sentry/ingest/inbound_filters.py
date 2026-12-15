@@ -795,7 +795,8 @@ def get_supported_operators(condition_type: ConditionType) -> list[ConditionOper
 
 
 # The Relay item types, as Relay reports them in `$datatype`, that a filter of each data
-# type applies to. A filter on all data types has no entry and applies to every item.
+# type applies to. A filter on all data types applies to every item type known here, so
+# an item type that Relay adds later is not dropped until it is listed.
 #
 # Relay answers the `event.*` paths of an error filter for more than errors: for every
 # event type, and for some fields of replays, sessions and profiles. Replays and sessions
@@ -815,6 +816,20 @@ _RELAY_DATA_TYPES: Mapping[DataType, list[str]] = {
     DataType.LOG: ["log"],
     DataType.METRIC: ["trace_metric"],
     DataType.SPAN: ["span"],
+    DataType.ALL: [
+        "error",
+        "default",
+        "csp",
+        "feedback",
+        "event",
+        "transaction",
+        "replay",
+        "session",
+        "profile",
+        "span",
+        "log",
+        "trace_metric",
+    ],
 }
 
 
@@ -845,9 +860,10 @@ def _custom_filter_condition(
     matchers = _MATCHERS_BY_DATA_TYPE[filter_data_type]
 
     rule_conditions: list[RuleCondition] = []
-    relay_data_types = _RELAY_DATA_TYPES.get(filter_data_type) if limit_to_data_type else None
-    if relay_data_types is not None:
-        rule_conditions.append({"op": "eq", "name": "$datatype", "value": relay_data_types})
+    if limit_to_data_type:
+        rule_conditions.append(
+            {"op": "eq", "name": "$datatype", "value": _RELAY_DATA_TYPES[filter_data_type]}
+        )
 
     for condition in conditions:
         try:

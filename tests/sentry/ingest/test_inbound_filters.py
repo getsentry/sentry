@@ -989,6 +989,20 @@ RELAY_DATA_TYPES = {
     "log": ["log"],
     "metric": ["trace_metric"],
     "span": ["span"],
+    "all": [
+        "error",
+        "default",
+        "csp",
+        "feedback",
+        "event",
+        "transaction",
+        "replay",
+        "session",
+        "profile",
+        "span",
+        "log",
+        "trace_metric",
+    ],
 }
 
 
@@ -997,16 +1011,17 @@ def limited_to_data_type(
 ) -> dict[str, object]:
     """
     ``condition``, the translation of ``conditions``, as a filter of ``data_type`` sends it:
-    behind the item types of the data type. A filter on all data types has no such limit.
+    behind the item types of the data type.
     """
-    relay_data_types = RELAY_DATA_TYPES.get(data_type)
-    if relay_data_types is None:
-        return condition
-
-    data_type_condition = {"op": "eq", "name": "$datatype", "value": relay_data_types}
+    data_type_condition = {"op": "eq", "name": "$datatype", "value": RELAY_DATA_TYPES[data_type]}
     inner = condition["inner"] if len(conditions) > 1 else [condition]
     assert isinstance(inner, list)
     return {"op": "and", "inner": [data_type_condition, *inner]}
+
+
+def test_catch_all_item_types_cover_every_data_type() -> None:
+    for data_type, relay_data_types in RELAY_DATA_TYPES.items():
+        assert set(relay_data_types) <= set(RELAY_DATA_TYPES["all"]), data_type
 
 
 def test_catch_all_condition_types_are_stable() -> None:
