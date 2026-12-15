@@ -45,7 +45,7 @@ interface Options {
   sticky?: boolean;
 }
 
-function useTimelineCursor<E extends HTMLElement>({
+export function useTimelineCursor<E extends HTMLElement>({
   enabled = true,
   sticky,
   offsets,
@@ -202,5 +202,3 @@ const CursorLabel = styled(Overlay)<{
 const StickyLabel = styled(Sticky)`
   z-index: 2;
 `;
-
-export {useTimelineCursor};

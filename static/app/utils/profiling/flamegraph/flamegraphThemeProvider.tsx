@@ -24,7 +24,7 @@ interface FlamegraphThemeProviderProps {
   children: React.ReactNode;
 }
 
-function FlamegraphThemeProvider(
+export function FlamegraphThemeProvider(
   props: FlamegraphThemeProviderProps
 ): React.ReactElement {
   const theme = useResolvedTheme();
@@ -56,5 +56,3 @@ function FlamegraphThemeProvider(
     </FlamegraphThemeMutationContext>
   );
 }
-
-export {FlamegraphThemeProvider};

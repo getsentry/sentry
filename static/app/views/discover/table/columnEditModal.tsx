@@ -3,9 +3,9 @@ import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 import {DISCOVER2_DOCS_URL} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
@@ -132,7 +132,7 @@ export function ColumnEditModal(props: Props) {
   return (
     <Fragment>
       <Header closeButton>
-        <h4>{t('Edit Columns')}</h4>
+        <Heading as="h4">{t('Edit Columns')}</Heading>
       </Header>
       <Body>
         <Instruction>
@@ -164,14 +164,12 @@ export function ColumnEditModal(props: Props) {
         />
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <LinkButton variant="secondary" href={DISCOVER2_DOCS_URL} external>
-            {t('Read the Docs')}
-          </LinkButton>
-          <Button aria-label={t('Apply')} variant="primary" onClick={handleApply}>
-            {t('Apply')}
-          </Button>
-        </Grid>
+        <LinkButton variant="secondary" href={DISCOVER2_DOCS_URL} external>
+          {t('Read the Docs')}
+        </LinkButton>
+        <Button aria-label={t('Apply')} variant="primary" onClick={handleApply}>
+          {t('Apply')}
+        </Button>
       </Footer>
     </Fragment>
   );
@@ -181,11 +179,9 @@ const Instruction = styled('div')`
   margin-bottom: ${p => p.theme.space['3xl']};
 `;
 
-const modalCss = (theme: Theme) => css`
+export const modalCss = (theme: Theme) => css`
   @media (min-width: ${theme.container['3xl']}) {
     width: auto;
     max-width: 900px;
   }
 `;
-
-export {modalCss};
