@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import type {ComponentProps} from 'react';
 import {
   useCallback,
   useEffect,
@@ -9,6 +10,7 @@ import {
   useState,
 } from 'react';
 import {css, useTheme} from '@emotion/react';
+import {useDialog} from '@react-aria/dialog';
 import {Overlay, UNSAFE_PortalProvider} from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
 import {AnimatePresence, motion, useIsPresent} from 'motion/react';
@@ -29,7 +31,6 @@ import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import {useRegisterOverlayHost} from '../overlayHosts';
 import {useModalOverlay} from '../useModalOverlay';
-import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 
 import {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
 import {DefaultModalBoundary} from './errorBoundary';
@@ -192,13 +193,10 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                     select text in them. */}
                 <TooltipContext value={{container}}>
                   {/* Let clicks on the transparent padding reach the backdrop. */}
-                  <MotionContainer
+                  <ModalDialog
                     ref={panelRef}
-                    role="dialog"
-                    aria-modal
                     aria-labelledby={titleId}
                     aria-describedby={descriptionId}
-                    tabIndex={-1}
                     width="640px"
                     maxWidth="100%"
                     pointerEvents="none"
@@ -241,7 +239,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                         </Container>
                       )}
                     </Surface>
-                  </MotionContainer>
+                  </ModalDialog>
                 </TooltipContext>
               </UNSAFE_PortalProvider>
             </ModalUnderlay>
@@ -249,6 +247,30 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
         )}
       </AnimatePresence>
     </ContainerQueryProvider>
+  );
+}
+
+function ModalDialog({
+  'aria-labelledby': ariaLabelledBy,
+  ref,
+  ...props
+}: Omit<ComponentProps<typeof MotionContainer>, 'ref'> & {
+  ref: React.RefObject<HTMLDivElement | null>;
+}) {
+  // Focuses the dialog itself on open, unless something inside already has
+  // focus, so screen readers announce its title first.
+  const {dialogProps} = useDialog({'aria-labelledby': ariaLabelledBy}, ref);
+
+  return (
+    <MotionContainer
+      {...props}
+      ref={ref}
+      role={dialogProps.role}
+      tabIndex={dialogProps.tabIndex}
+      aria-labelledby={dialogProps['aria-labelledby']}
+      aria-modal
+      onBlur={dialogProps.onBlur}
+    />
   );
 }
 
@@ -287,8 +309,6 @@ function ModalUnderlay({
     onBackdropClick,
     onEscape,
   });
-
-  useOverlayInitialFocus(underlayRef, {target: 'first-tabbable-or-focusable'});
 
   useEffect(() => {
     if (!isPresent) {
