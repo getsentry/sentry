@@ -82,7 +82,9 @@ export function FrameworkStep() {
         </Flex>
       ) : (
         <Stack gap="md">
-          <Text bold>{t('All frameworks')}</Text>
+          <Heading as="h2" size="lg">
+            {t('All frameworks')}
+          </Heading>
           <FrameworkPicker autoFocus={showAll} />
         </Stack>
       )}
