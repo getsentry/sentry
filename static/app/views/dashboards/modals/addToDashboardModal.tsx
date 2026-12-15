@@ -5,7 +5,7 @@ import type {Location} from 'history';
 
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
 import type {SelectValue} from '@sentry/scraps/select';
@@ -419,9 +419,7 @@ export function AddToDashboardModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4" size="xl">
-          {t('Add to Dashboard')}
-        </Heading>
+        <Heading as="h4">{t('Add to Dashboard')}</Heading>
       </Header>
       <Body>
         <Container marginBottom="xl">
@@ -496,39 +494,37 @@ export function AddToDashboardModal({
       </Body>
 
       <Footer>
-        <Flex gap="lg" justify="end">
-          {actions.includes('add-and-stay-on-current-page') && (
-            <Button
-              onClick={handleAddAndStayOnCurrentPage}
-              disabled={!canSubmit || selectedDashboardId === NEW_DASHBOARD_ID}
-              tooltipProps={{title: canSubmit ? undefined : SELECT_DASHBOARD_MESSAGE}}
-            >
-              {t('Add + Stay on this Page')}
-            </Button>
-          )}
-          {actions.includes('add-and-open-dashboard') && (
-            <Button
-              variant={hasMultipleWidgets ? 'primary' : 'secondary'}
-              onClick={handleAddAndOpenDashboard}
-              disabled={!canSubmit}
-              tooltipProps={{title: canSubmit ? undefined : SELECT_DASHBOARD_MESSAGE}}
-            >
-              {t('Add + Open Dashboard')}
-            </Button>
-          )}
-          {actions.includes('open-in-widget-builder') && !hasMultipleWidgets && (
-            <Button
-              variant="primary"
-              onClick={() => goToDashboard('builder')}
-              disabled={!canSubmit}
-              tooltipProps={{title: canSubmit ? undefined : SELECT_DASHBOARD_MESSAGE}}
-            >
-              {shouldOpenWidgetLibrary
-                ? t('Open in Widget Library')
-                : t('Open in Widget Builder')}
-            </Button>
-          )}
-        </Flex>
+        {actions.includes('add-and-stay-on-current-page') && (
+          <Button
+            onClick={handleAddAndStayOnCurrentPage}
+            disabled={!canSubmit || selectedDashboardId === NEW_DASHBOARD_ID}
+            tooltipProps={{title: canSubmit ? undefined : SELECT_DASHBOARD_MESSAGE}}
+          >
+            {t('Add + Stay on this Page')}
+          </Button>
+        )}
+        {actions.includes('add-and-open-dashboard') && (
+          <Button
+            variant={hasMultipleWidgets ? 'primary' : 'secondary'}
+            onClick={handleAddAndOpenDashboard}
+            disabled={!canSubmit}
+            tooltipProps={{title: canSubmit ? undefined : SELECT_DASHBOARD_MESSAGE}}
+          >
+            {t('Add + Open Dashboard')}
+          </Button>
+        )}
+        {actions.includes('open-in-widget-builder') && !hasMultipleWidgets && (
+          <Button
+            variant="primary"
+            onClick={() => goToDashboard('builder')}
+            disabled={!canSubmit}
+            tooltipProps={{title: canSubmit ? undefined : SELECT_DASHBOARD_MESSAGE}}
+          >
+            {shouldOpenWidgetLibrary
+              ? t('Open in Widget Library')
+              : t('Open in Widget Builder')}
+          </Button>
+        )}
       </Footer>
     </Fragment>
   );

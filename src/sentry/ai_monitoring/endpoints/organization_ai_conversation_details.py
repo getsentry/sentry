@@ -16,7 +16,7 @@ from sentry.ai_monitoring.conversation_aggregates import (
     AIConversationAggregates,
     parse_conversation_aggregates,
 )
-from sentry.ai_monitoring.conversation_titles import fetch_conversation_title
+from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
 from sentry.ai_monitoring.utils import (
     MAX_RETENTION_DAYS,
     ConversationProject,
@@ -524,7 +524,9 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             return None
 
         try:
-            stored_title = fetch_conversation_title(conversation_id, project_ids)
+            titles = fetch_conversation_titles(
+                [(conversation_id, project_id) for project_id in project_ids]
+            )
         except Exception:
             logger.exception(
                 "Failed to resolve title for AI conversation",
@@ -532,7 +534,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             )
             return None
 
-        return stored_title.title if stored_title else None
+        return titles.get(conversation_id)
 
     @traces.trace
     def _annotate_issues(

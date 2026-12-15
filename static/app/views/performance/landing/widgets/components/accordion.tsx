@@ -20,7 +20,7 @@ interface Props {
 /**
  * Accordion used in performance widgets
  */
-function Accordion({expandedIndex, setExpandedIndex, items}: Props) {
+export function Accordion({expandedIndex, setExpandedIndex, items}: Props) {
   return (
     <AccordionContainer>
       {items.map((item, index) => (
@@ -65,5 +65,3 @@ const AccordionHeader = styled('div')`
   padding: ${p => p.theme.space.md} ${p => p.theme.space.xl};
   font-size: ${p => p.theme.font.size.md};
 `;
-
-export {Accordion};

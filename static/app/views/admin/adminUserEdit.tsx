@@ -78,12 +78,10 @@ function RemoveUserModal({user, onRemove, closeModal, Footer}: RemoveModalProps)
         ]}
       />
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button variant="danger" onClick={handleRemove}>
-            {deleteType === 'delete' ? t('Permanently Delete User') : t('Disable User')}
-          </Button>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button variant="danger" onClick={handleRemove}>
+          {deleteType === 'delete' ? t('Permanently Delete User') : t('Disable User')}
+        </Button>
       </Footer>
     </Fragment>
   );

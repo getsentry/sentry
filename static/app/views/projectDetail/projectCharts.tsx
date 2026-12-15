@@ -22,7 +22,6 @@ import {
   TWENTY_FOUR_HOURS,
   TWO_WEEKS,
 } from 'sentry/components/charts/utils';
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {Panel} from 'sentry/components/panels/panel';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
@@ -82,7 +81,6 @@ export function ProjectCharts({
   query,
 }: Props) {
   const api = useApi();
-  const {selection} = usePageFilters();
   const theme = useResolvedTheme();
   const [totalValues, setTotalValues] = useState<number | null>(null);
   const chartParsers = useMemo(
@@ -282,9 +280,6 @@ export function ProjectCharts({
     setChartParams({[chartId]: value}, {history: 'push'});
   };
 
-  // Keep this handler referentially stable. It is passed as `onTotalValuesChange`
-  // to the chart request components, which compare props to decide whether to
-  // refetch. Recreating it every render would trigger redundant session fetches.
   const handleTotalValuesChange = useCallback((value: number | null) => {
     setTotalValues(prev => (prev === value ? prev : value));
   }, []);
@@ -311,7 +306,6 @@ export function ProjectCharts({
                 yAxis="apdex(span.duration,300)"
                 field={['apdex(span.duration,300)']}
                 api={api}
-                selection={selection}
                 location={location}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
@@ -332,7 +326,6 @@ export function ProjectCharts({
                 yAxis="failure_rate()"
                 field={['failure_rate()']}
                 api={api}
-                selection={selection}
                 location={location}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
@@ -353,7 +346,6 @@ export function ProjectCharts({
                 yAxis="tpm()"
                 field={['tpm()']}
                 api={api}
-                selection={selection}
                 location={location}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
@@ -375,7 +367,6 @@ export function ProjectCharts({
                   yAxis="count()"
                   field={['count()']}
                   api={api}
-                  selection={selection}
                   location={location}
                   organization={organization}
                   onTotalValuesChange={handleTotalValuesChange}
@@ -404,7 +395,6 @@ export function ProjectCharts({
                 yAxis="count()"
                 field={['count()']}
                 api={api}
-                selection={selection}
                 location={location}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
@@ -421,7 +411,6 @@ export function ProjectCharts({
               <ProjectBaseSessionsChart
                 title={t('Crash Free Sessions')}
                 help={getSessionTermDescription(SessionTerm.STABILITY, null)}
-                api={api}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
                 displayMode={displayMode}
@@ -435,7 +424,6 @@ export function ProjectCharts({
                   SessionTerm.ANR_RATE,
                   project?.platform || null
                 )}
-                api={api}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
                 displayMode={displayMode}
@@ -450,7 +438,6 @@ export function ProjectCharts({
                     SessionTerm.FOREGROUND_ANR_RATE,
                     project?.platform || null
                   )}
-                  api={api}
                   organization={organization}
                   onTotalValuesChange={handleTotalValuesChange}
                   displayMode={displayMode}
@@ -461,7 +448,6 @@ export function ProjectCharts({
               <ProjectBaseSessionsChart
                 title={t('Crash Free Users')}
                 help={getSessionTermDescription(SessionTerm.CRASH_FREE_USERS, null)}
-                api={api}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
                 displayMode={displayMode}
@@ -471,7 +457,6 @@ export function ProjectCharts({
             {displayMode === DisplayModes.SESSIONS && (
               <ProjectBaseSessionsChart
                 title={t('Number of Sessions')}
-                api={api}
                 organization={organization}
                 onTotalValuesChange={handleTotalValuesChange}
                 displayMode={displayMode}

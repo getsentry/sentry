@@ -2,6 +2,7 @@ import {Fragment} from 'react';
 import {css} from '@emotion/react';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import type {Theme} from '@sentry/scraps/theme';
 
 import {IssueDiff} from 'sentry/components/issueDiff';
@@ -36,7 +37,7 @@ export function DiffModal({
   return (
     <Fragment>
       <Header closeButton>
-        <h4>{t('Issue Diff')}</h4>
+        <Heading as="h4">{t('Issue Diff')}</Heading>
       </Header>
       <Body>
         <IssueDiff
@@ -48,7 +49,7 @@ export function DiffModal({
   );
 }
 
-const modalCss = (theme: Theme) => css`
+export const modalCss = (theme: Theme) => css`
   position: absolute;
   padding: 0;
   inset: ${theme.space['2xl']};
@@ -67,5 +68,3 @@ const modalCss = (theme: Theme) => css`
     }
   }
 `;
-
-export {modalCss};

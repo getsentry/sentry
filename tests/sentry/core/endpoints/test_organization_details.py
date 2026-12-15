@@ -449,7 +449,6 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
         )
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_has_access_only_to_linked_projects(self) -> None:
         self.organization.flags.allow_joinleave = True
         self.organization.save()
@@ -1995,7 +1994,6 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         assert response.data["replayAccessMembers"] == []
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_update(self) -> None:
         project = self.create_project(organization=self.organization)
         service_account = self.create_service_account(
@@ -2060,7 +2058,6 @@ class OrganizationDeleteTest(OrganizationDetailsTestBase):
     method = "delete"
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_remove(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["org:admin"]

@@ -50,6 +50,7 @@ import {useChatSuggestions} from 'sentry/views/seerExplorer/hooks/useChatSuggest
 import {useCopySessionDataToClipboard} from 'sentry/views/seerExplorer/hooks/useCopySessionDataToClipboard';
 import {usePendingUserInput} from 'sentry/views/seerExplorer/hooks/usePendingUserInput';
 import {useSeerExplorer} from 'sentry/views/seerExplorer/hooks/useSeerExplorer';
+import {useSeerHarnessV2Chat} from 'sentry/views/seerExplorer/hooks/useSeerHarnessV2Chat';
 import {useStartInvestigation} from 'sentry/views/seerExplorer/hooks/useStartInvestigation';
 import {
   useSeerExplorerChatDispatch,
@@ -65,6 +66,7 @@ import type {
 import {
   getExplorerFeedbackOptions,
   getExplorerUrl,
+  isHarnessConversationId,
   useSeerExplorerDeepLink,
   useSeerExplorerResumeDeepLink,
 } from 'sentry/views/seerExplorer/utils';
@@ -214,6 +216,15 @@ export function SeerExplorerContent({
   }, []);
 
   // - Session data and mutators ----------------------------------------------
+  const explorerChat = useSeerExplorer();
+  const harnessV2Chat = useSeerHarnessV2Chat();
+  // New chats start on harness v2; earlier Explorer chats stay on Explorer.
+  const isHarnessV2Enabled = !!organization?.features.includes(
+    'use-harness-v2-for-ask-seer'
+  );
+  const isHarnessV2Chat =
+    isHarnessV2Enabled &&
+    (explorerChat.runId === null || isHarnessConversationId(explorerChat.runId));
   const {
     runId,
     sessionData,
@@ -225,7 +236,7 @@ export function SeerExplorerContent({
     hasSessionLoadError,
     errorStatusCode,
     isTimedOut,
-    sendMessage,
+    sendMessage: sendToOpenChat,
     requestError,
     startNewSession,
     switchToRun,
@@ -233,7 +244,17 @@ export function SeerExplorerContent({
     interruptRun,
     hasSentInterrupt,
     chatModelSelection,
-  } = useSeerExplorer();
+  } = isHarnessV2Chat ? harnessV2Chat : explorerChat;
+  const sendHarnessV2Message = harnessV2Chat.sendMessage;
+  // An explicit `null` run id starts a new chat. If `use-harness-v2-for-ask-seer` is
+  // enabled, that chat goes to harness v2 even from an Explorer chat.
+  const sendMessage = useCallback(
+    (...args: Parameters<typeof sendToOpenChat>) =>
+      args[2] === null && isHarnessV2Enabled
+        ? sendHarnessV2Message(...args)
+        : sendToOpenChat(...args),
+    [isHarnessV2Enabled, sendHarnessV2Message, sendToOpenChat]
+  );
 
   // Persist the input draft per-run so drawer closes / run switches
   // don't lose the user's in-progress text.
@@ -628,7 +649,8 @@ export function SeerExplorerContent({
   const canSendMessage =
     !readOnly &&
     !showLoadError &&
-    !isPolling &&
+    // Harness v2 queues messages sent mid-run, once the conversation exists.
+    (!isPolling || (isHarnessV2Chat && runId !== null)) &&
     !isSendBlocked &&
     !!inputValue.text.trim();
   const restartInFlightRef = useRef(false);

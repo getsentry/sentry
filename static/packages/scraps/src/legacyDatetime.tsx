@@ -1,6 +1,7 @@
 import type * as React from 'react';
 
-import {DateTimeProvider as Provider, useClock, useTimezone} from './dateTime';
+import {DateTimeProvider as Provider, useClock} from './dateTime';
+export {useTimezone} from './dateTime';
 
 /**
  * Published 0.4.0 and 0.5.0 exported this API from `@sentry/scraps/datetime`.
@@ -30,7 +31,6 @@ export function DateTimeProvider({
 }
 
 /** @deprecated Use `useTimezone` from `@sentry/scraps/dateTime`. */
-export {useTimezone};
 
 /** @deprecated Use `useClock` from `@sentry/scraps/dateTime`. */
 export const useClockDisplay = useClock;

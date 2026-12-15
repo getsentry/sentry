@@ -1,6 +1,8 @@
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 
+import {Text} from '@sentry/scraps/text';
+
 import {
   ColorizedRating,
   getPolarity,
@@ -10,7 +12,7 @@ import {
 import {DEFAULT_FIELD} from 'sentry/views/dashboards/widgets/common/settings';
 import type {TabularRow} from 'sentry/views/dashboards/widgets/common/types';
 
-import {DEEMPHASIS_VARIANT, LOADING_PLACEHOLDER} from './settings';
+import {LOADING_PLACEHOLDER} from './settings';
 
 interface DifferenceToPreviousPeriodValueProps {
   previousPeriodValue: number;
@@ -28,7 +30,7 @@ export function DifferenceToPreviousPeriodValue({
   renderer,
 }: DifferenceToPreviousPeriodValueProps) {
   if (typeof currentValue !== 'number' || typeof previousValue !== 'number') {
-    return <Deemphasize>{LOADING_PLACEHOLDER}</Deemphasize>;
+    return <Text variant="secondary">{LOADING_PLACEHOLDER}</Text>;
   }
 
   const difference = currentValue - previousValue;
@@ -42,8 +44,8 @@ export function DifferenceToPreviousPeriodValue({
 
   return (
     <Difference rating={rating}>
-      <Text>{directionMarker}</Text>
-      <Text>{renderer(differenceAsDatum)}</Text>
+      <DifferenceText>{directionMarker}</DifferenceText>
+      <DifferenceText>{renderer(differenceAsDatum)}</DifferenceText>
     </Difference>
   );
 }
@@ -58,16 +60,12 @@ const Difference = styled(ColorizedRating)`
   }
 `;
 
-const Text = styled('div')`
+const DifferenceText = styled('div')`
   font-size: ${p => p.theme.font.size.md};
 
   @container (min-height: 50px) {
     font-size: clamp(14px, calc(10px + 4cqi), 30cqh);
   }
-`;
-
-const Deemphasize = styled('span')`
-  color: ${p => p.theme.tokens.content[DEEMPHASIS_VARIANT]};
 `;
 
 function getDifferenceDirectionMarker(difference: number) {
