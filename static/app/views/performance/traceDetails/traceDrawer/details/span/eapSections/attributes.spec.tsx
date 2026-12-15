@@ -60,6 +60,40 @@ describe('AttributesContent', () => {
     expect(searchParams.get('node')).toBe('span-span-id');
   });
 
+  it('keeps the range of the open trace when it differs from the page filters', () => {
+    const pageStart = '2026-01-01T00:00:00.000';
+    const pageEnd = '2026-01-02T00:00:00.000';
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({datetime: {period: '7d', start: null, end: null, utc: null}})
+    );
+    render(
+      <TraceStateProvider initialPreferences={DEFAULT_TRACE_VIEW_PREFERENCES}>
+        <AttributesContent
+          node={new EapSpanNode(null, makeEAPSpan({event_id: 'span-id'}), {organization})}
+          attributes={[{name: 'trace', type: 'str', value: 'trace-id'}]}
+          theme={theme}
+          location={LocationFixture({
+            query: {
+              pageStart,
+              pageEnd,
+              project: ['1', '2'],
+              environment: ['prod', 'test'],
+            },
+          })}
+          organization={organization}
+          project={project}
+        />
+      </TraceStateProvider>
+    );
+    const link = screen.getByRole<HTMLAnchorElement>('link', {name: 'trace-id'});
+    const {searchParams} = new URL(link.href);
+    expect(searchParams.get('pageStart')).toBe(pageStart);
+    expect(searchParams.get('pageEnd')).toBe(pageEnd);
+    expect(searchParams.has('statsPeriod')).toBe(false);
+    expect(searchParams.getAll('project')).toEqual(['1', '2']);
+    expect(searchParams.getAll('environment')).toEqual(['prod', 'test']);
+  });
+
   it.each(['precise.start_ts', 'precise.finish_ts'])(
     'keeps the raw %s value visible with a human-readable card on hover',
     name => {

@@ -6,8 +6,12 @@ import {ThemeFixture} from 'sentry-fixture/theme';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import type {TraceItemResponseLink} from 'sentry/views/explore/hooks/useTraceItemDetails';
+import {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
-import {makeEAPSpan} from 'sentry/views/performance/traceDetails/traceModels/traceTreeTestUtils';
+import {
+  makeEAPSpan,
+  makeEAPTrace,
+} from 'sentry/views/performance/traceDetails/traceModels/traceTreeTestUtils';
 import {DEFAULT_TRACE_VIEW_PREFERENCES} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
 import {TraceStateProvider} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
 
@@ -87,6 +91,37 @@ describe('TraceSpanLinks', () => {
     expect(new URL(span.href).searchParams.getAll('node')).toEqual([
       'span-' + link.itemId,
     ]);
+  });
+
+  it('scrolls to a linked span in the open trace without navigating', async () => {
+    const link = {...makeLink('aaaaaaaaaaaaaaaa'), traceId: TRACE_ID};
+    const tree = TraceTree.FromTrace(
+      makeEAPTrace([makeEAPSpan({event_id: link.itemId, is_transaction: true})]),
+      {organization, replay: null}
+    );
+    const onTabScrollToNode = jest.fn();
+    const {router} = render(
+      <TraceStateProvider initialPreferences={DEFAULT_TRACE_VIEW_PREFERENCES}>
+        <TraceSpanLinks
+          links={[link]}
+          location={location}
+          node={node}
+          onTabScrollToNode={onTabScrollToNode}
+          organization={organization}
+          theme={theme}
+          traceId={TRACE_ID}
+          tree={tree}
+        />
+      </TraceStateProvider>
+    );
+    const initialLocation = router.location;
+    await userEvent.click(screen.getByRole('button', {name: /^Links/}));
+    await userEvent.click(screen.getByRole('link', {name: 'aaaaaaaa'}));
+
+    expect(onTabScrollToNode).toHaveBeenCalledWith(
+      expect.objectContaining({id: link.itemId})
+    );
+    expect(router.location).toEqual(initialLocation);
   });
 
   it('gives each link its own group, named after its link type', async () => {
