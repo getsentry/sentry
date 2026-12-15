@@ -53,7 +53,6 @@ import {CustomerStatsFilters} from 'admin/components/customers/customerStatsFilt
 import {OrganizationStatus} from 'admin/components/customers/organizationStatus';
 import {PendingChanges} from 'admin/components/customers/pendingChanges';
 import {openUpdateRetentionSettingsModal} from 'admin/components/customers/updateRetentionSettingsModal';
-import {deleteBillingMetricHistory} from 'admin/components/deleteBillingMetricHistory';
 import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
 import {ForkCustomerAction} from 'admin/components/forkCustomer';
@@ -496,9 +495,6 @@ export function CustomerDetails() {
 
   const orgFeatures = organization?.features ?? [];
   const hasAdminTestFeatures = orgFeatures.includes('add-billing-metric-usage-admin');
-  const hasAdminDeleteBillingMetricHistory = orgFeatures.includes(
-    'delete-billing-metric-history-admin'
-  );
 
   // Billing platform trials run in whole UTC days: ending one early stops it at the next
   // 00:00 UTC, and no other subscription trial can start while it runs.
@@ -1004,15 +1000,6 @@ export function CustomerDetails() {
             help: 'Record LLM usage without calling an LLM. test_paid usage is billed, so refund it afterwards.',
             skipConfirmModal: true,
             onAction: () => triggerSimulateLlmUsageModal({orgId, onSuccess: reloadData}),
-          },
-          {
-            key: 'deleteBillingMetricHistory',
-            name: 'Delete Billing Metric History',
-            help: 'Delete billing metric history for a specific data category.',
-            skipConfirmModal: true,
-            visible: hasAdminDeleteBillingMetricHistory,
-            onAction: () =>
-              deleteBillingMetricHistory({onSuccess: reloadData, organization}),
           },
           {
             key: 'refundVercel',
