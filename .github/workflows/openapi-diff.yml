@@ -159,7 +159,7 @@ jobs:
   api-breaking:
     name: Public API removed response fields
     needs: build
-    # only a spec built from the merge base is exact, so the comment job says it skipped otherwise
+    # only a spec built from the merge base is exact, so the comment job says it couldn't run otherwise
     if: needs.build.outputs.api_docs == 'true' && needs.build.outputs.baseline_kind == 'build'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -213,8 +213,9 @@ jobs:
     with:
       tool: schema-diff
       # a build that fails before its paths filter runs leaves `api_docs` empty, which would
-      # otherwise read as nothing to diff. Skipped when the merge base didn't build, see api-breaking
-      check-outcome: ${{ (needs.build.result == 'failure' || needs.api-breaking.result == 'failure' || needs.api-breaking.outputs.outcome == 'failure') && 'failed' || (needs.build.outputs.api_docs == 'true' && needs.build.outputs.baseline_kind != 'build') && 'skipped' || 'ran' }}
+      # otherwise read as nothing to diff. A merge base that didn't build fails too, see
+      # api-breaking, so the author knows to re-run it
+      check-failed: ${{ needs.build.result == 'failure' || needs.api-breaking.result == 'failure' || needs.api-breaking.outputs.outcome == 'failure' || (needs.build.outputs.api_docs == 'true' && needs.build.outputs.baseline_kind != 'build') }}
 
   # Labels the PR when it changes what @sentry/api ships, so Craft puts it in
   # the package's changelog (`includeLabels` in .craft.yml), and unlabels it
