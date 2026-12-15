@@ -6,6 +6,8 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from django.db import IntegrityError
+
 from sentry.integrations.tasks.kick_off_status_syncs import kick_off_status_syncs
 from sentry.issues.ignored import IGNORED_CONDITION_FIELDS
 from sentry.issues.ongoing import TRANSITION_AFTER_DAYS
@@ -21,7 +23,7 @@ from sentry.types.activity import ActivityType
 from sentry.types.group import GroupSubStatus
 from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
-from sentry.utils import json
+from sentry.utils import json, metrics
 
 logger = logging.getLogger(__name__)
 
@@ -141,13 +143,23 @@ def handle_status_update(
         group.status = new_status
         group.substatus = new_substatus
 
-        activity = Activity.objects.create(
-            project=project_lookup[group.project_id],
-            group=group,
-            type=activity_type,
-            user_id=acting_user.id if acting_user else None,
-            data=activity_data,
-        )
+        try:
+            activity = Activity.objects.create(
+                project=project_lookup[group.project_id],
+                group=group,
+                type=activity_type,
+                user_id=acting_user.id if acting_user else None,
+                data=activity_data,
+            )
+        except IntegrityError:
+            # The caller commits the status change before this loop, so a concurrent delete
+            # or merge can remove the group before its Activity is written. A removed group
+            # never comes back, so checking after the failed insert cannot race. Any other
+            # constraint failure still raises.
+            if Group.objects.filter(id=group.id, project_id=group.project_id).exists():
+                raise
+            metrics.incr("issues.status_change.group_missing", sample_rate=1.0)
+            continue
         record_group_history_from_activity_type(group, activity_type, actor=acting_user)
 
         if update_open_period:

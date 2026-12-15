@@ -4,13 +4,17 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+from django.db import IntegrityError
+
 from sentry.incidents.grouptype import MetricIssue
 from sentry.issues.ignored import IGNORED_CONDITION_FIELDS
 from sentry.issues.status_change import handle_status_update, infer_substatus
 from sentry.models.activity import Activity
-from sentry.models.group import GroupStatus
+from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphistory import GroupHistory, GroupHistoryStatus
-from sentry.testutils.cases import TestCase
+from sentry.models.groupsubscription import GroupSubscription
+from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.types.activity import ActivityType
 from sentry.types.group import GroupSubStatus
 
@@ -200,3 +204,61 @@ class HandleStatusChangeTest(TestCase):
         assert GroupHistory.objects.filter(
             group=self.group, status=GroupHistoryStatus.IGNORED
         ).exists()
+
+    @patch("sentry.signals.issue_ignored.send_robust")
+    def test_integrity_error_for_existing_group_is_raised(self, issue_ignored: Any) -> None:
+        self.create_issue(GroupStatus.UNRESOLVED)
+
+        with (
+            patch(
+                "sentry.issues.status_change.Activity.objects.create", side_effect=IntegrityError
+            ),
+            pytest.raises(IntegrityError),
+        ):
+            handle_status_update(
+                self.group_list,
+                self.projects,
+                self.project_lookup,
+                acting_user=self.user,
+                new_status=GroupStatus.IGNORED,
+                new_substatus=GroupSubStatus.UNTIL_ESCALATING,
+                is_bulk=False,
+                status_details={"ignoreUntilEscalating": True},
+                sender=self,
+            )
+
+        assert not GroupHistory.objects.filter(group=self.group).exists()
+
+
+class HandleStatusChangeDeletedGroupTest(TransactionTestCase):
+    # `TestCase` never commits, so it would never check the deferred foreign key.
+    @patch("sentry.issues.status_change.metrics.incr")
+    @patch("sentry.issues.status_change.kick_off_status_syncs.apply_async")
+    @patch("sentry.signals.issue_unignored.send_robust")
+    def test_unresolve_skips_deleted_group(
+        self, issue_unignored: Any, kick_off_status_syncs: Any, mock_incr: Any
+    ) -> None:
+        group = self.create_group(status=GroupStatus.IGNORED)
+        group_id = group.id
+        # The caller's status transaction has committed, so the group can be deleted before
+        # its Activity is written.
+        Group.objects.filter(id=group_id).delete()
+
+        handle_status_update(
+            [group],
+            [group.project],
+            {group.project_id: group.project},
+            acting_user=self.user,
+            new_status=GroupStatus.UNRESOLVED,
+            new_substatus=GroupSubStatus.ONGOING,
+            is_bulk=False,
+            status_details={},
+            sender=self,
+        )
+
+        assert issue_unignored.called
+        mock_incr.assert_any_call("issues.status_change.group_missing", sample_rate=1.0)
+        assert not Activity.objects.filter(group_id=group_id).exists()
+        assert not GroupHistory.objects.filter(group_id=group_id).exists()
+        assert not GroupSubscription.objects.filter(group_id=group_id).exists()
+        assert not kick_off_status_syncs.called

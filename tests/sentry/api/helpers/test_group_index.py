@@ -44,6 +44,7 @@ from sentry.models.group import Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupbookmark import GroupBookmark
 from sentry.models.grouphash import GroupHash
+from sentry.models.grouphistory import GroupHistory, GroupHistoryStatus
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupresolution import GroupResolution
 from sentry.models.groupseen import GroupSeen
@@ -53,7 +54,7 @@ from sentry.models.groupsubscription import GroupSubscription
 from sentry.models.release import ReleaseStatus
 from sentry.notifications.types import GroupSubscriptionReason
 from sentry.snuba.referrer import Referrer
-from sentry.testutils.cases import TestCase
+from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.action_log import action_log_activity_enabled
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
@@ -935,6 +936,50 @@ class UpdateGroupsTest(TestCase):
         # the COMMENT only exists in the log, so its absence means Activity was served
         activity = response.data["activity"]
         assert "note" not in [entry["type"] for entry in activity]
+
+
+class UpdateGroupsDeletedGroupTest(TransactionTestCase):
+    # `TestCase` never commits, so it would never check the deferred foreign key.
+    def test_bulk_archive_skips_group_deleted_after_status_update(self) -> None:
+        deleted_group = self.create_group(status=GroupStatus.UNRESOLVED)
+        surviving_group = self.create_group(status=GroupStatus.UNRESOLVED)
+        deleted_group_id = deleted_group.id
+
+        request = _wrap_request(
+            self.make_request(user=self.user, method="GET"),
+            data={"status": "ignored", "substatus": "archived_until_escalating"},
+        )
+
+        def delete_group(**kwargs: Any) -> list[Any]:
+            Group.objects.filter(id=deleted_group_id).delete()
+            return []
+
+        # issue_ignored is sent after the status transaction commits and before any Activity
+        # is written. The deleted group comes first, so the survivor is only reached after it.
+        with patch(
+            "sentry.signals.issue_ignored.send_robust", side_effect=delete_group
+        ) as send_robust:
+            update_groups(request, [deleted_group, surviving_group])
+
+        assert send_robust.call_count == 1
+        assert not Activity.objects.filter(group_id=deleted_group_id).exists()
+        assert not GroupHistory.objects.filter(group_id=deleted_group_id).exists()
+
+        surviving_group.refresh_from_db()
+        assert surviving_group.status == GroupStatus.IGNORED
+        assert surviving_group.substatus == GroupSubStatus.UNTIL_ESCALATING
+        assert (
+            Activity.objects.filter(
+                group=surviving_group, type=ActivityType.SET_IGNORED.value
+            ).count()
+            == 1
+        )
+        assert (
+            GroupHistory.objects.filter(
+                group=surviving_group, status=GroupHistoryStatus.ARCHIVED_UNTIL_ESCALATING
+            ).count()
+            == 1
+        )
 
 
 @patch("sentry.issues.attributes.produce_snapshot_to_kafka")
