@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from urllib3 import BaseHTTPResponse
 from urllib3.exceptions import HTTPError
 
+from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -19,7 +20,8 @@ from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPerm
 from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
-from sentry.seer.agent.agent_registry import authorize_agent
+from sentry.seer.agent.agent_registry import AGENT_PERMISSIONS
+from sentry.seer.agent.conversation_permissions import BaseAgentPermission
 from sentry.seer.endpoints.utils import refuse_service_account_token
 from sentry.seer.signed_seer_api import (
     SeerViewerContext,
@@ -47,8 +49,23 @@ class OrganizationSeerAgentConversationPermission(OrganizationPermission):
             refuse_service_account_token(request)
         return super().has_permission(request, view)
 
+    def has_object_permission(self, request: Request, view: Any, organization: Any) -> bool:
+        if not super().has_object_permission(request, view, organization):
+            return False
+
+        permission_class = AGENT_PERMISSIONS.get(view.kwargs["agent"])
+        if permission_class is None or not features.has(
+            "organizations:enable-harness-v2", organization, actor=request.user
+        ):
+            raise NotFound
+        permission = permission_class(request, organization)
+        permission.check_access()
+        view.agent_permission = permission
+        return True
+
 
 class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
+    agent_permission: BaseAgentPermission
     owner = ApiOwner.ML_AI
     permission_classes = (OrganizationSeerAgentConversationPermission,)
     enforce_rate_limit = True
@@ -75,7 +92,6 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         *,
         suffix: Literal["messages", "cancel"] | None = None,
     ) -> Response:
-        permission = authorize_agent(request, organization, agent)
         if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
             raise NotFound
 
@@ -88,7 +104,11 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
             idempotency_key = request.headers.get("Idempotency-Key")
             if not idempotency_key:
                 return Response({"detail": "The Idempotency-Key header is required."}, status=400)
-            body = permission.authorize_create(self, data) if conversation_id is None else data
+            body = (
+                self.agent_permission.authorize_create(self, data)
+                if conversation_id is None
+                else data
+            )
 
         query = request.GET.dict()
 
@@ -151,7 +171,6 @@ class OrganizationSeerAgentDetailsEndpoint(OrganizationSeerAgentConversationEndp
     }
 
     def get(self, request: Request, organization: Organization, agent: str) -> Response:
-        authorize_agent(request, organization, agent)
         return self.forward(
             agent,
             lambda: make_agent_details_request(
