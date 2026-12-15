@@ -1668,6 +1668,14 @@ def test_rejects_an_invalid_regex_pattern(query: str, expected_message: str) -> 
         pytest.param(
             r"(?s)(?:\p{L}|\p{N}|\p{P}){350}Z", id="repeated alternation of unicode classes"
         ),
+        pytest.param(
+            "(?:[ᏺ-\U0001041b][ᏺ-\U0001041b][ȧ-Կ][ȧ-Կ][ȧ-Կ][ȧ-Կ][ȧ-Կ][ȧ-Կ][\x80-Կ]){1000}",
+            id="case folding grows the program",
+        ),
+        pytest.param(
+            "[" + "".join(chr(c) for c in range(0x100, 0x170, 2)) + "]{1000}",
+            id="case folding shrinks the program",
+        ),
     ],
 )
 def test_rejects_a_regex_pattern_when_it_compiles_too_large(pattern: str) -> None:

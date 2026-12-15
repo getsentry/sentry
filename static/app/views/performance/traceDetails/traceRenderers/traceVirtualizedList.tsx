@@ -242,6 +242,13 @@ export const useVirtualizedList = (
     styleCache.current.clear();
     renderCache.current.clear();
 
+    // When the list shrinks, the browser clamps scrollTop and fires a scroll
+    // event later. Until then a stale scrollTop past the end renders no rows.
+    scrollTopRef.current = Math.min(
+      scrollTopRef.current,
+      Math.max(0, props.items.length * 24 - scrollHeightRef.current)
+    );
+
     const recomputedItems = findRenderedItems({
       scrollTop: scrollTopRef.current,
       items: props.items,

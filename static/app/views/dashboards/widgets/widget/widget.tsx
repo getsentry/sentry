@@ -130,14 +130,12 @@ function WidgetLayout(props: Widget) {
 // `Object.assign` ensures correct types by intersection the component with the
 // extra properties. This allows rendering `<Widget>` as well as
 // `<Widget.Description` and others
-const exported = Object.assign(WidgetLayout, {
+export const Widget = Object.assign(WidgetLayout, {
   WidgetDescription,
   WidgetTitle,
   WidgetToolbar,
   WidgetError,
 });
-
-export {exported as Widget};
 
 const HEADER_HEIGHT = '26px';
 

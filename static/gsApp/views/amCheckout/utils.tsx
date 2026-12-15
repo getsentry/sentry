@@ -490,7 +490,6 @@ export function getContentForPlan(plan: Plan): PlanContent {
       description: t('For teams that need more powerful debugging'),
       features: {
         discover: t('Advanced analytics with Discover'),
-        enhanced_priority_alerts: t('Enhanced issue priority and alerting'),
         dashboard: t('Unlimited custom dashboards'),
         ...(plan.categories.includes(DataCategory.SPANS) && {
           application_insights: t('Application Insights'),

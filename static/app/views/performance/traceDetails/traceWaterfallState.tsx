@@ -14,7 +14,7 @@ import type {TraceQueryResult} from './traceApi/useTrace';
 import {useTraceQueryParams} from './useTraceQueryParams';
 
 const TEN_MINUTES_IN_MS = 10 * 60 * 1000;
-const LARGE_TRACE_SPANS_COUNT = 100_000;
+export const LARGE_TRACE_SPANS_COUNT = 100_000;
 
 interface TraceWaterfallStateProps {
   trace: TraceQueryResult;
