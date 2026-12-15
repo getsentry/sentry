@@ -44,6 +44,16 @@ export function smartRound(value: number): number {
   return value;
 }
 
+export function shiftAnomalyThresholdsToBucketEnd(
+  anomalyThresholds: AnomalyThresholdDataPoint[],
+  intervalSeconds: number
+): AnomalyThresholdDataPoint[] {
+  return anomalyThresholds.map(point => ({
+    ...point,
+    timestamp: point.timestamp + intervalSeconds,
+  }));
+}
+
 interface CreateAnomalyThresholdSeriesOptions {
   anomalyThresholds: AnomalyThresholdDataPoint[];
   series: Series[];

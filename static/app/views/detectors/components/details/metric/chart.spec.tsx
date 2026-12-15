@@ -25,6 +25,26 @@ import {
 
 import {MetricDetectorDetailsChart, useMetricDetectorChart} from './chart';
 
+const anomalyDetector = MetricDetectorFixture({
+  config: {detectionType: 'dynamic'},
+  conditionGroup: {
+    id: '1',
+    logicType: DataConditionGroupLogicType.ANY,
+    conditions: [
+      {
+        id: '1',
+        type: DataConditionType.ANOMALY_DETECTION,
+        comparison: {
+          sensitivity: AlertRuleSensitivity.HIGH,
+          seasonality: 'auto',
+          thresholdType: AlertRuleThresholdType.ABOVE_AND_BELOW,
+        },
+        conditionResult: DetectorPriorityLevel.HIGH,
+      },
+    ],
+  },
+});
+
 describe('MetricDetectorDetailsChart', () => {
   const detector = MetricDetectorFixture();
 
@@ -51,26 +71,6 @@ describe('MetricDetectorDetailsChart', () => {
 
   describe('anomaly threshold cutoff message', () => {
     const organization = OrganizationFixture({features: ['visibility-explore-view']});
-
-    const anomalyDetector = MetricDetectorFixture({
-      config: {detectionType: 'dynamic'},
-      conditionGroup: {
-        id: '1',
-        logicType: DataConditionGroupLogicType.ANY,
-        conditions: [
-          {
-            id: '1',
-            type: DataConditionType.ANOMALY_DETECTION,
-            comparison: {
-              sensitivity: AlertRuleSensitivity.HIGH,
-              seasonality: 'auto',
-              thresholdType: AlertRuleThresholdType.ABOVE_AND_BELOW,
-            },
-            conditionResult: DetectorPriorityLevel.HIGH,
-          },
-        ],
-      },
-    });
 
     const baseTimestamp = Date.now() / 1000;
     const CUTOFF_MESSAGE = 'Some anomaly thresholds are outside the chart area';
@@ -226,6 +226,63 @@ describe('useMetricDetectorChart', () => {
         [metricLineTimestamps?.[0], expect.closeTo(8.8)],
         [metricLineTimestamps?.[1], expect.closeTo(17.6)],
       ],
+    });
+  });
+
+  it('plots anomaly bounds at the same timestamps as the metric line', async () => {
+    const intervalSeconds = anomalyDetector.dataSources[0].queryObj.snubaQuery.timeWindow;
+
+    const lastBucketStartSeconds = Date.parse('2026-09-22T17:30:00Z') / 1000;
+
+    const bucketStartsSeconds = [
+      lastBucketStartSeconds - intervalSeconds,
+      lastBucketStartSeconds,
+    ];
+
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: EventsStatsFixture({
+        data: bucketStartsSeconds.map(timestamp => [timestamp, [{count: 10}]]),
+      }),
+    });
+
+    MockApiClient.addMockResponse({
+      url: `/organizations/org-slug/detectors/${anomalyDetector.id}/anomaly-data/`,
+      body: {
+        data: bucketStartsSeconds.map(timestamp => ({
+          external_alert_id: 1,
+          timestamp,
+          value: 10,
+          yhat_upper: 20,
+          yhat_lower: 5,
+        })),
+      },
+    });
+
+    const {result} = renderHookWithProviders(() =>
+      useMetricDetectorChart({detector: anomalyDetector, openPeriods: []})
+    );
+
+    await waitFor(() => {
+      expect(
+        result.current.chartProps?.additionalSeries?.find(
+          series => series.name === 'Upper Threshold'
+        )
+      ).toBeDefined();
+    });
+
+    const metricLineTimestamps = result.current.chartProps?.series[0]?.data.map(
+      point => point.name
+    );
+
+    const upperBound = result.current.chartProps?.additionalSeries?.find(
+      series => series.name === 'Upper Threshold'
+    );
+
+    expect(metricLineTimestamps).toHaveLength(2);
+
+    expect(upperBound).toMatchObject({
+      data: metricLineTimestamps?.map(timestamp => [timestamp, 20]),
     });
   });
 });

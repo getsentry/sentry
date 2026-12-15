@@ -185,7 +185,8 @@ export function useMetricQueryChart({
     detectionType,
     startTimestamp: metricTimestamps.start,
     endTimestamp: metricTimestamps.end,
-    series,
+    series: chartSeries,
+    bucketEndIntervalSeconds: snubaQuery.timeWindow,
   });
 
   const filteredAnomalyThresholdSeries = useFilteredAnomalyThresholdSeries({
