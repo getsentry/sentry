@@ -18,15 +18,23 @@ export function ChecklistLayout({children}: {children: ReactNode}) {
     // Responsive props are container queries, and nothing above this page is a
     // container, so the page measures itself.
     <Container containerType="inline-size">
+      {/* On wide screens the step scrolls in its own box and the window does
+          not scroll. Modals lock scrolling with overflow: hidden on <html>,
+          which turns <body> into a scroll box that never scrolls, so a sticky
+          sidebar would move up by the page's scroll distance. */}
       <Grid
         columns={{xs: '1fr', md: 'minmax(0, 1fr) minmax(320px, 36%)'}}
+        rows={{xs: 'auto', md: 'minmax(0, 1fr)'}}
         minHeight="100vh"
+        height={{xs: 'auto', md: '100vh'}}
       >
         <Flex
           as="main"
           justify="center"
+          align="start"
           background="primary"
           padding={{xs: 'xl', md: '3xl'}}
+          overflowY={{xs: 'visible', md: 'auto'}}
         >
           <Stack width="100%" maxWidth="520px" paddingTop={{xs: '0', md: '3xl'}}>
             {children}

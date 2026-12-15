@@ -39,18 +39,14 @@ export function ChecklistSidebar() {
     projectPick && projectPick.kind !== 'create' ? projectPick.project : null;
 
   return (
-    // On wide screens the sidebar stays in view while the step scrolls. Its
-    // footer holds the ways out of setup, so it is pinned and only the content
-    // above it scrolls.
+    // The footer holds the ways out of setup, so on wide screens it is pinned
+    // and only the content above it scrolls.
     <Stack
       as="aside"
       aria-label={t('Your setup')}
       background="secondary"
       borderLeftColor="primary"
-      position={{xs: 'static', md: 'sticky'}}
-      top="0"
-      alignSelf="start"
-      height={{xs: 'auto', md: '100vh'}}
+      minHeight="0"
     >
       <Container
         flexGrow={1}
