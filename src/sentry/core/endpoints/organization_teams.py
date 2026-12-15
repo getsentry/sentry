@@ -51,10 +51,10 @@ class _ConflictingSlugResponse(TypedDict):
     detail: str
 
 
-# OrganizationPermission + team:write
+# OrganizationPermission + team:read and team:write
 class OrganizationTeamsPermission(OrganizationPermission):
     scope_map = {
-        "GET": ["org:read", "org:write", "org:admin"],
+        "GET": ["org:read", "org:write", "org:admin", "team:read"],
         "POST": ["org:write", "org:admin", "team:write"],
         "PUT": ["org:write", "org:admin", "team:write"],
         "DELETE": ["org:admin", "team:write"],

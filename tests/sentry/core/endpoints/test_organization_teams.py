@@ -199,6 +199,24 @@ class OrganizationTeamsListTest(APITestCase):
         assert projects[linked.id]["hasAccess"] is True
         assert projects[unlinked.id]["hasAccess"] is False
 
+    def test_team_read_token(self) -> None:
+        team = self.create_team(organization=self.organization)
+        token = self.create_user_auth_token(user=self.user, scope_list=["team:read"])
+        response = self.client.get(
+            f"/api/0/organizations/{self.organization.slug}/teams/",
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+        assert response.status_code == 200, response.content
+        assert [t["id"] for t in response.data] == [str(team.id)]
+
+    def test_token_without_read_scope(self) -> None:
+        token = self.create_user_auth_token(user=self.user, scope_list=["event:read"])
+        response = self.client.get(
+            f"/api/0/organizations/{self.organization.slug}/teams/",
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+        assert response.status_code == 403
+
 
 class OrganizationTeamsCreateTest(APITestCase):
     endpoint = "sentry-api-0-organization-teams"
