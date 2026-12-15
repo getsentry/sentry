@@ -477,9 +477,28 @@ def _framework_match_scopes(
     return scopes & some_scopes()
 
 
-def _ordered_paths(scopes: set[str]) -> list[str]:
-    """Shallowest first so the cap keeps the root and top-level workspaces."""
-    return sorted(scopes, key=lambda p: (p.count("/"), p))[:MAX_DETECTED_PATHS]
+def _is_ancestor_dir(parent: str, child: str) -> bool:
+    return parent != child and (parent == "" or child.startswith(parent + "/"))
+
+
+def _detected_paths(scopes: set[str], existence_scopes: set[str]) -> list[str]:
+    """Order and trim the directories reported for one platform.
+
+    A directory that matched only through a dependency or file content is
+    dropped when a directory below it also matched: a root requirements.txt or
+    workspace-root package.json usually serves an app that lives deeper, and
+    reporting both would list one app twice. A directory with its own
+    file/dir signal (manage.py, next.config.js) is a project in its own right
+    and is kept.
+
+    Shallowest first so the cap keeps the root and top-level workspaces.
+    """
+    kept = {
+        scope
+        for scope in scopes
+        if scope in existence_scopes or not any(_is_ancestor_dir(scope, o) for o in scopes)
+    }
+    return sorted(kept, key=lambda p: (p.count("/"), p))[:MAX_DETECTED_PATHS]
 
 
 def detect_platforms_multi(
@@ -529,6 +548,9 @@ def detect_platforms_multi(
     # a framework found by a config file in one workspace and by a dependency
     # in another reports both.
     scopes_by_platform: dict[str, set[str]] = defaultdict(set)
+    # Pass 1 sees no file contents, so its scopes are the directories with a
+    # file/dir signal of their own.
+    existence_scopes_by_platform: dict[str, set[str]] = defaultdict(set)
 
     # Pass 1: existence-only high matches (no API reads beyond the tree).
     # Co-location enforcement ensures every-rules all fire within the same
@@ -548,6 +570,7 @@ def detect_platforms_multi(
             if scopes:
                 platform_id = fw["platform"]
                 scopes_by_platform[platform_id] |= scopes
+                existence_scopes_by_platform[platform_id] |= scopes
                 if platform_id not in seen_platforms:
                     seen_platforms.add(platform_id)
                     results.append(
@@ -623,7 +646,9 @@ def detect_platforms_multi(
                 )
 
     for r in results:
-        r["paths"] = _ordered_paths(scopes_by_platform[r["platform"]])
+        r["paths"] = _detected_paths(
+            scopes_by_platform[r["platform"]], existence_scopes_by_platform[r["platform"]]
+        )
 
     # Supersession runs after both high-confidence passes so a framework
     # detected via content reads can supersede an existence match.

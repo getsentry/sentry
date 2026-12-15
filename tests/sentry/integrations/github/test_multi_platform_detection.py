@@ -664,6 +664,31 @@ class TestDetectPlatformsMultiPaths:
         platforms = {p["platform"]: p for p in detect_platforms_multi(client, "o/r")["platforms"]}
         assert platforms["javascript-nextjs"]["paths"] == ["apps/marketing", "apps/web"]
 
+    def test_dependency_only_root_is_dropped_when_app_is_nested(self) -> None:
+        client = _make_client(
+            languages={"Python": 80000},
+            tree=[_make_tree_entry("backend/manage.py"), _make_tree_entry("requirements.txt")],
+            contents={"requirements.txt": "Django==4.2\n"},
+        )
+        platforms = {p["platform"]: p for p in detect_platforms_multi(client, "o/r")["platforms"]}
+        assert platforms["python-django"]["paths"] == ["backend"]
+
+    def test_workspace_root_manifest_is_dropped_when_workspace_also_matches(self) -> None:
+        react = json.dumps({"dependencies": {"react": "18.0.0"}})
+        client = _make_client(
+            languages={"JavaScript": 80000},
+            tree=[_make_tree_entry("package.json"), _make_tree_entry("apps/web/package.json")],
+            contents={"package.json": react, "apps/web/package.json": react},
+        )
+        platforms = {p["platform"]: p for p in detect_platforms_multi(client, "o/r")["platforms"]}
+        assert platforms["javascript-react"]["paths"] == ["apps/web"]
+
+    def test_root_with_its_own_config_file_is_kept_beside_nested_app(self) -> None:
+        tree = [_make_tree_entry("next.config.js"), _make_tree_entry("docs/next.config.mjs")]
+        client = _make_client(languages={"JavaScript": 60000}, tree=tree, contents={})
+        platforms = {p["platform"]: p for p in detect_platforms_multi(client, "o/r")["platforms"]}
+        assert platforms["javascript-nextjs"]["paths"] == ["", "docs"]
+
     def test_paths_are_capped_shallowest_first(self) -> None:
         deep = [f"packages/app{i:02d}/next.config.js" for i in range(MAX_DETECTED_PATHS)]
         tree = [_make_tree_entry(p) for p in ["next.config.js", *deep]]
