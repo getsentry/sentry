@@ -22,6 +22,7 @@ def test_read_only_bundle_scopes() -> None:
         "saved_query:read",
         "seer:read",
         "team:read",
+        "telemetry:read",
         "user_preference:read",
     }
 
