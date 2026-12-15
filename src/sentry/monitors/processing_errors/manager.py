@@ -58,7 +58,7 @@ def _get_entity_identifier_from_error(
     error: CheckinProcessingError,
     monitor: Monitor | None = None,
 ) -> str:
-    # The consumer only reports MONITOR_NOT_FOUND after its own lookup missed
+    # MONITOR_NOT_FOUND means the consumer found no monitor, or the slug is marked missing.
     monitor_missing = any(
         process_error["type"] == ProcessingErrorType.MONITOR_NOT_FOUND
         for process_error in error.errors
