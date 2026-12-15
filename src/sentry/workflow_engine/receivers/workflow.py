@@ -9,15 +9,13 @@ from sentry.workflow_engine.caches.workflow import (
     invalidate_processing_workflows,
 )
 from sentry.workflow_engine.models import Detector, Workflow
-from sentry.workflow_engine.registry import workflow_settings_registry
 
 
 @receiver(pre_save, sender=Workflow)
 def enforce_workflow_config_schema(
     sender: type[Workflow], instance: Workflow, **kwargs: Any
 ) -> None:
-    settings = workflow_settings_registry.get(instance.type)
-    instance.validate_config(settings.config_schema)
+    instance.validate_config(instance.settings.config_schema)
 
 
 @receiver(pre_delete, sender=Workflow)
