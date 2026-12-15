@@ -16,7 +16,7 @@ it('shares layout defaults across drawers, headers, and slide-over panels', asyn
         <SlideOverPanel position="right" mode="passive" ariaLabel="Panel">
           Panel content
         </SlideOverPanel>
-        <DrawerPanel mode="passive" ariaLabel="Drawer">
+        <DrawerPanel mode="blocking" ariaLabel="Drawer">
           Drawer content
         </DrawerPanel>
       </OverlayContextProvider>
@@ -24,8 +24,9 @@ it('shares layout defaults across drawers, headers, and slide-over panels', asyn
   );
 
   expect(await screen.findByText('Drawer content')).toBeInTheDocument();
+  expect(screen.getByRole('complementary')).toHaveAccessibleName('Drawer');
   expect(headerRef.current).toHaveStyle({'--drawer-header-height': '64px'});
-  expect(screen.getByRole('complementary', {name: 'Panel'})).toHaveStyle({top: '80px'});
+  expect(screen.getByLabelText('Panel')).toHaveStyle({top: '80px'});
 });
 
 it('updates header and panel layout without replacing their DOM nodes', async () => {
