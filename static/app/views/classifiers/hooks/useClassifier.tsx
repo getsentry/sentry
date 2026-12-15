@@ -20,6 +20,11 @@ export function useUpdateClassifier(classifierId: string) {
   const queryClient = useQueryClient();
   const options = classifierDetailsApiOptions(organization.slug, classifierId);
 
+  const setCachedName = (name: string) =>
+    queryClient.setQueryData(options.queryKey, prev =>
+      prev ? {...prev, json: {...prev.json, name}} : prev
+    );
+
   return useMutation({
     mutationFn: (data: UpdateClassifierPayload) =>
       fetchMutation<TelemetryClassifier>({
@@ -28,17 +33,16 @@ export function useUpdateClassifier(classifierId: string) {
         data,
       }),
     onMutate: ({name}) => {
-      const previous = queryClient.getQueryData(options.queryKey);
-      if (previous && name) {
-        queryClient.setQueryData(options.queryKey, {
-          ...previous,
-          json: {...previous.json, name},
-        });
+      const previousName = queryClient.getQueryData(options.queryKey)?.json.name;
+      if (name) {
+        setCachedName(name);
       }
-      return previous;
+      return name ? previousName : undefined;
     },
-    onError: (_error, _data, previous) => {
-      queryClient.setQueryData(options.queryKey, previous);
+    onError: (_error, _data, previousName) => {
+      if (previousName) {
+        setCachedName(previousName);
+      }
     },
     onSuccess: classifier => {
       queryClient.setQueryData(options.queryKey, prev =>
