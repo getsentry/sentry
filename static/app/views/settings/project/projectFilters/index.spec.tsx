@@ -1850,7 +1850,7 @@ describe('ProjectFilters', () => {
     // The catch-all can only match a field every data type carries, so the
     // key menu narrows to those and the note says why.
     expect(
-      within(dialog).getByText(/applies to every data type Sentry ingests/)
+      within(dialog).getByText(/Applies to every data type Sentry ingests/)
     ).toBeInTheDocument();
     await userEvent.click(
       within(dialog).getAllByRole('combobox', {name: 'Add a search term'}).at(-1)!
@@ -1879,6 +1879,23 @@ describe('ProjectFilters', () => {
         })
       )
     );
+  });
+
+  it('says what an error filter and a span filter apply to', async () => {
+    renderInboundFilters([]);
+    expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText(/It does not apply to transactions, replays or profiles/)
+    ).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('combobox', {name: 'Data Type'}));
+    await userEvent.click(within(dialog).getByRole('option', {name: 'Spans'}));
+    expect(
+      within(dialog).getByText('Applies to spans and transactions.')
+    ).toBeInTheDocument();
   });
 
   it('creates a replay filter', async () => {
