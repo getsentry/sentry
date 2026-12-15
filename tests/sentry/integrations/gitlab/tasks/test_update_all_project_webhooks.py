@@ -13,7 +13,6 @@ from fixtures.gitlab import GitLabTestCase
 from sentry.constants import ObjectStatus
 from sentry.integrations.gitlab.metrics import GitLabWebhookUpdateHaltReason
 from sentry.integrations.gitlab.tasks import (
-    MAX_RATE_LIMIT_DEFERRALS,
     WEBHOOK_RECONCILIATION_DEFERRAL_CLAIM_SLACK_SECONDS,
     WEBHOOK_RECONCILIATION_REPOSITORY_COST,
     WebhookReconciliationRedisError,
@@ -758,6 +757,7 @@ class UpdateProjectWebhookTest(GitLabTestCase):
                 repository_id=self.repo.id,
             )
 
+    @override_options({"gitlab.webhook-reconcile.rate-limit.max-deferrals": 3})
     @patch("sentry.integrations.gitlab.tasks.metrics.incr")
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     def test_task_halts_after_rate_limit_deferral_budget_is_exhausted(
@@ -770,13 +770,27 @@ class UpdateProjectWebhookTest(GitLabTestCase):
                 integration_id=self.integration.id,
                 organization_id=self.organization.id,
                 repository_id=self.repo.id,
-                rate_limit_deferrals=MAX_RATE_LIMIT_DEFERRALS,
+                rate_limit_deferrals=3,
             )
 
         apply_async.assert_not_called()
         assert self.redis.get(self.deferral_key) is None
         incr.assert_any_call("gitlab.project_webhook.deferral_budget_exhausted")
         assert_slo_metric(record_event, event_outcome=EventLifecycleOutcome.HALTED)
+
+    @override_options({"gitlab.webhook-reconcile.rate-limit.max-deferrals": 3})
+    def test_task_defers_below_the_rate_limit_deferral_budget(self) -> None:
+        self._exhaust_capacity()
+
+        with patch.object(update_project_webhook, "apply_async") as apply_async:
+            update_project_webhook(
+                integration_id=self.integration.id,
+                organization_id=self.organization.id,
+                repository_id=self.repo.id,
+                rate_limit_deferrals=2,
+            )
+
+        assert apply_async.call_args.kwargs["kwargs"]["rate_limit_deferrals"] == 3
 
     @responses.activate
     def test_task_does_not_call_gitlab_when_rate_limit_redis_is_unavailable(self) -> None:

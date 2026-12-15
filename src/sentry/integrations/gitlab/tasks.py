@@ -44,7 +44,7 @@ from sentry.utils.redis import load_redis_script, redis_clusters
 logger = logging.getLogger(__name__)
 release_debounce = load_redis_script("utils/locking/delete_lock.lua")
 
-MAX_RATE_LIMIT_DEFERRALS = 100
+MAX_RATE_LIMIT_DEFERRALS = 1000
 # The limiter is cell-local and scoped by GitLab host. These caps keep two active
 # cells at a combined best-effort ceiling of 20 burst and 4 tokens per second per host.
 WEBHOOK_RECONCILIATION_MAX_BURST = 10
@@ -250,6 +250,13 @@ def _webhook_reconciliation_retry_delay_seconds() -> int:
     )
 
 
+def _webhook_reconciliation_max_deferrals() -> int:
+    return min(
+        MAX_RATE_LIMIT_DEFERRALS,
+        max(0, options.get("gitlab.webhook-reconcile.rate-limit.max-deferrals")),
+    )
+
+
 def _webhook_reconciliation_forced_fanout_jitter_max_seconds() -> int:
     return min(
         WEBHOOK_RECONCILIATION_MAX_FORCED_FANOUT_JITTER_SECONDS,
@@ -285,7 +292,7 @@ def _defer_update_project_webhook(
     rate_limit_deferrals: int,
     countdown: int,
 ) -> GitLabWebhookUpdateHaltReason:
-    if rate_limit_deferrals >= MAX_RATE_LIMIT_DEFERRALS:
+    if rate_limit_deferrals >= _webhook_reconciliation_max_deferrals():
         metrics.incr("gitlab.project_webhook.deferral_budget_exhausted")
         return GitLabWebhookUpdateHaltReason.DEFERRAL_BUDGET_EXHAUSTED
 
