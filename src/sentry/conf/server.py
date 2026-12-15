@@ -2867,6 +2867,10 @@ STATUS_PAGE_API_HOST = "statuspage.io"
 SENTRY_SELF_HOSTED = SENTRY_MODE == SentryMode.SELF_HOSTED
 
 SENTRY_SELF_HOSTED_ERRORS_ONLY = False
+
+# Return 410 from deprecated endpoints and drop deprecated fields during their brownout windows.
+SENTRY_API_DEPRECATION_BROWNOUTS = True
+
 # only referenced in getsentry to provide the stable beacon version
 # updated with scripts/bump-version.sh
 SELF_HOSTED_STABLE_VERSION = "26.11.0"
