@@ -499,8 +499,6 @@ def _validate_legacy_row_change(
 def _validate_feature_conditions_of_organization_for_inbound_filter(
     conditions: list[CustomInboundFilterCondition], organization: Any, request: Request
 ) -> None:
-    # Only gated condition types are checked, so where an ungated type sorts among them
-    # cannot end the check early.
     gated_condition_types = _REQUIRED_FEATURE_BY_CONDITION_TYPE.keys() & {
         ConditionType(c["type"]) for c in conditions
     }
