@@ -50,13 +50,7 @@ const makeScrollContainerMock = ({height}: {height: number}) => {
 describe('useVirtualizedTree', () => {
   it('returns a tree', () => {
     const results = renderHook(useVirtualizedTree, {
-      initialProps: {
-        overscroll: 0,
-        rowHeight: 10,
-        tree: [],
-        scrollContainer: null,
-        renderRow: () => <div />,
-      },
+      initialProps: {overscroll: 0, rowHeight: 10, tree: [], scrollContainer: null},
     });
 
     expect(results.result.current.items).toEqual([]);
@@ -74,35 +68,10 @@ describe('useVirtualizedTree', () => {
         scrollContainer: mockScrollContainer,
         overscroll: 0,
         tree,
-        renderRow: () => <div />,
       },
     });
 
     expect(result.current.items).toHaveLength(5);
-  });
-
-  it('updates the rendered rows when renderRow keeps its identity', () => {
-    // renderHook passes the same renderRow on every render, like a component
-    // compiled with the React Compiler does.
-    const {result} = renderHook(useVirtualizedTree, {
-      initialProps: {
-        rowHeight: 10,
-        scrollContainer: makeScrollContainerMock({height: 100}),
-        overscroll: 0,
-        tree: [chain('child', 5)],
-        renderRow: () => <div />,
-      },
-    });
-
-    expect(result.current.renderedItems).toHaveLength(1);
-
-    act(() => {
-      result.current.handleExpandTreeNode(result.current.tree.roots[0]!, true, {
-        expandChildren: true,
-      });
-    });
-
-    expect(result.current.renderedItems).toHaveLength(5);
   });
 
   it('shows first 10 items', () => {
@@ -116,7 +85,6 @@ describe('useVirtualizedTree', () => {
         scrollContainer: mockScrollContainer,
         overscroll: 0,
         tree,
-        renderRow: () => <div />,
       },
     });
 
@@ -145,7 +113,6 @@ describe('useVirtualizedTree', () => {
         scrollContainer: mockScrollContainer,
         overscroll: 0,
         tree,
-        renderRow: () => <div />,
       },
     });
 
@@ -178,7 +145,6 @@ describe('useVirtualizedTree', () => {
         scrollContainer: mockScrollContainer,
         overscroll: 0,
         tree,
-        renderRow: () => <div />,
       },
     });
 
@@ -211,7 +177,6 @@ describe('useVirtualizedTree', () => {
         scrollContainer: mockScrollContainer,
         overscroll: 2,
         tree,
-        renderRow: () => <div />,
       },
     });
 
@@ -242,7 +207,6 @@ describe('useVirtualizedTree', () => {
         scrollContainer: mockScrollContainer,
         overscroll: 0,
         tree,
-        renderRow: () => <div />,
       },
     });
 
@@ -299,6 +263,35 @@ describe('useVirtualizedTree', () => {
       scrollContainer,
       {top: 160, depth: 15},
     ]);
+  });
+
+  it('selects and focuses the row beside a click in the scroll container', () => {
+    const scrollContainer = document.createElement('div');
+    const row = document.createElement('button');
+    document.body.append(scrollContainer);
+    scrollContainer.append(row);
+    jest
+      .spyOn(scrollContainer, 'getBoundingClientRect')
+      .mockReturnValue({...new DOMRect(), top: 0, height: 100});
+
+    const {result} = renderHook(useVirtualizedTree, {
+      initialProps: {
+        expanded: true,
+        rowHeight: 10,
+        scrollContainer,
+        overscroll: 0,
+        tree: [chain('child', 3)],
+      },
+    });
+    result.current.items[1]!.ref = row;
+
+    act(() => {
+      scrollContainer.dispatchEvent(new MouseEvent('click', {clientY: 15}));
+    });
+
+    expect(result.current.selectedNodeIndex).toBe(1);
+    expect(row).toHaveFocus();
+    scrollContainer.remove();
   });
 
   it('keeps the first row selected when it is expanded', () => {

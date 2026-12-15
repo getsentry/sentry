@@ -10,7 +10,11 @@ export class VirtualizedTree<T extends TreeLike> {
     flattenedList?: Array<VirtualizedTreeNode<T>>
   ) {
     this.roots = roots;
-    this.flattened = flattenedList || VirtualizedTree.toExpandedList(this.roots);
+    // Expanding a node changes the list in place, so copy it. useVirtualizedTree only
+    // updates its rows when a new tree comes with a new list.
+    this.flattened = flattenedList
+      ? [...flattenedList]
+      : VirtualizedTree.toExpandedList(this.roots);
   }
 
   // Rebuilds the tree
