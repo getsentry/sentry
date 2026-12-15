@@ -23,6 +23,7 @@ from sentry.service_accounts.models import (
     ServiceAccountToken,
     ServiceAccountTokenReplica,
     parse_grantable_scopes,
+    reserve_public_user_id,
     validate_grantable_scopes,
 )
 from sentry.service_accounts.services.service_account import service_account_service
@@ -32,6 +33,7 @@ from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import all_silo_test, assume_test_silo_mode, control_silo_test
+from sentry.users.models.user import User
 
 
 def test_validate_grantable_scopes_accepts_api_scopes() -> None:
@@ -59,6 +61,57 @@ def test_parse_grantable_scopes_rejects_non_grantable(scope: str) -> None:
     with pytest.raises(InvalidScopeError) as excinfo:
         parse_grantable_scopes(["org:read", scope])
     assert excinfo.value.messages == [f"{scope} is not a scope a service account can hold."]
+
+
+@control_silo_test
+class ServiceAccountPublicUserIdTest(TestCase):
+    """
+    The API shows a service account as a user with `public_user_id` as its id, so that id
+    must never belong to a user.
+    """
+
+    def test_users_and_accounts_share_a_database(self) -> None:
+        # The id comes from the user id sequence through the account's connection.
+        assert router.db_for_write(User) == router.db_for_write(ServiceAccount)
+
+    def test_new_account_takes_an_id_from_the_user_sequence(self) -> None:
+        before = self.create_user()
+        first = self.create_service_account(organization=self.organization, name="first")
+        second = self.create_service_account(organization=self.organization, name="second")
+        after = self.create_user()
+
+        assert first.public_user_id is not None and second.public_user_id is not None
+        assert before.id < first.public_user_id < second.public_user_id < after.id
+        assert not User.objects.filter(
+            id__in=[first.public_user_id, second.public_user_id]
+        ).exists()
+
+    def test_saving_keeps_the_id(self) -> None:
+        account = self.create_service_account(organization=self.organization)
+        public_user_id = account.public_user_id
+
+        account.name = "renamed"
+        account.save()
+
+        account.refresh_from_db()
+        assert account.public_user_id == public_user_id
+
+    def test_saving_an_account_without_an_id_assigns_one(self) -> None:
+        # As for an account the backfill hasn't reached yet.
+        account = self.create_service_account(organization=self.organization)
+        ServiceAccount.objects.filter(id=account.id).update(public_user_id=None)
+        account.refresh_from_db()
+
+        account.name = "renamed"
+        account.save(update_fields=["name"])
+
+        account.refresh_from_db()
+        assert account.public_user_id is not None
+        assert not User.objects.filter(id=account.public_user_id).exists()
+
+    def test_reserved_ids_are_never_reused(self) -> None:
+        reserved = reserve_public_user_id(router.db_for_write(ServiceAccount))
+        assert self.create_user().id > reserved
 
 
 @control_silo_test
