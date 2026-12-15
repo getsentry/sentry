@@ -108,22 +108,21 @@ class ProviderCases(SpecCases, IntegrationTestCase):
         provider.set_pipeline(self.pipeline)
         organization = {"external_id": self.spec.external_id, "name": "Example"}
         assert provider.build_integration(
-            {"oauth_data": {"organizations": [organization], "token": self.token_metadata}}
+            {
+                "oauth_data": {"token": self.token_metadata},
+                "oauth_organizations": [organization],
+            }
         ) == {
             "external_id": self.spec.external_id,
             "name": f"{self.spec.app.name} (Example)",
             "metadata": self.metadata,
         }
 
-    def test_build_integration_accepts_state_bound_before_several_organizations(self) -> None:
+    def test_build_integration_requires_organizations(self) -> None:
         provider = self.provider()
         provider.set_pipeline(self.pipeline)
-        organization = {"external_id": self.spec.external_id, "name": "Example"}
-        integration = provider.build_integration(
-            {"oauth_data": {"organization": organization, "token": self.token_metadata}}
-        )
-        assert integration["external_id"] == self.spec.external_id
-        assert integration["metadata"] == self.metadata
+        with pytest.raises(IntegrationConfigurationError):
+            provider.build_integration({"oauth_data": {"token": self.token_metadata}})
 
     def test_instructions_name_the_provider(self) -> None:
         installation = self.installation(self.create_grant())

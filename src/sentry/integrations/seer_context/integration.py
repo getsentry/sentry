@@ -145,9 +145,9 @@ class SeerContextOAuthApiStep:
             organizations = self.app.fetch_organizations(token.access_token.get_secret_value())
         except IntegrationConfigurationError as error:
             return PipelineStepResult.error(str(error))
-        pipeline.bind_state(
-            "oauth_data", {"token": token.as_metadata(), "organizations": organizations}
-        )
+        # Kept apart from the tokens: organization ids aren't secrets.
+        pipeline.bind_state("oauth_data", {"token": token.as_metadata()})
+        pipeline.bind_state("oauth_organizations", organizations)
         return PipelineStepResult.advance()
 
 
@@ -220,13 +220,10 @@ class SeerContextIntegrationProvider(IntegrationProvider):
 
     def build_integration(self, state: Mapping[str, Any]) -> IntegrationData:
         data = state.get("oauth_data")
-        if not data:
+        organizations: list[SeerContextOrganization] | None = state.get("oauth_organizations")
+        if not data or not organizations:
             raise IntegrationConfigurationError(f"Missing {self.app.name} authorization data.")
         assert self.pipeline.organization is not None
-        # State bound before a grant could cover several organizations has one.
-        organizations: list[SeerContextOrganization] = data.get("organizations") or [
-            data["organization"]
-        ]
         integration_external_id = external_id(organizations)
         if (
             OrganizationIntegration.objects.filter(
