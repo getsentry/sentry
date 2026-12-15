@@ -1,4 +1,5 @@
 import {
+  ensureSearchFilterArgument,
   isSearchFilterParameter,
   unwrapSearchFilterArgument,
 } from 'sentry/components/arithmeticBuilder/conditionalFilter/conditionalFilter';
@@ -354,28 +355,36 @@ export function getAggregateArgTexts(token: AggregateFilter): string[] {
 /**
  * Split aggregate parameter text on commas. Commas inside explicit tags
  * (`tags[foo,number]`), quoted values, and backtick-delimited `_if` filters
- * (`` `span.op:[db,http]` ``) do not split.
+ * (`` `span.op:[db,http]` ``) do not split. A backtick inside a quoted value of an
+ * `_if` filter does not end the filter.
  */
 export function splitAggregateParameters(text: string): string[] {
   const parameters: string[] = [];
-  let closingDelimiter: string | null = null;
+  let inQuote = false;
+  let closingDelimiter: '`' | ']' | null = null;
   let start = 0;
 
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (closingDelimiter) {
-      if (c === '\\' && closingDelimiter === '"') {
+    if (inQuote) {
+      if (c === '\\') {
         i++;
-      } else if (c === closingDelimiter) {
-        closingDelimiter = null;
+      } else if (c === '"') {
+        inQuote = false;
       }
       continue;
     }
 
-    if (c === '[') {
+    if (c === '"') {
+      inQuote = true;
+    } else if (closingDelimiter) {
+      if (c === closingDelimiter) {
+        closingDelimiter = null;
+      }
+    } else if (c === '[') {
       closingDelimiter = ']';
-    } else if (c === '"' || c === '`') {
-      closingDelimiter = c;
+    } else if (c === '`') {
+      closingDelimiter = '`';
     } else if (c === ',') {
       parameters.push(text.slice(start, i));
       start = i + 1;
@@ -385,6 +394,40 @@ export function splitAggregateParameters(text: string): string[] {
   parameters.push(text.slice(start));
 
   return parameters;
+}
+
+/**
+ * Wrap a search filter in backticks for the first argument of an `_if` aggregate.
+ * The search grammar allows backticks inside quoted values
+ * (`` `span.description:"a `b` c"` ``), so only backticks outside quotes are
+ * removed. The equation builder's grammar does not allow them anywhere, so it uses
+ * `ensureSearchFilterArgument` instead.
+ */
+export function wrapSearchFilterArgument(filter: string): string {
+  let result = '';
+  let inQuote = false;
+
+  for (let i = 0; i < filter.length; i++) {
+    const c = filter[i]!;
+    if (inQuote) {
+      result += c;
+      if (c === '\\' && i + 1 < filter.length) {
+        result += filter[++i];
+      } else if (c === '"') {
+        inQuote = false;
+      }
+      continue;
+    }
+    if (c === '"') {
+      inQuote = true;
+    }
+    if (c !== '`') {
+      result += c;
+    }
+  }
+
+  // An unclosed quote would let a backtick end the filter early.
+  return inQuote ? ensureSearchFilterArgument(filter) : `\`${result.trim()}\``;
 }
 
 /**

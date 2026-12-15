@@ -6,6 +6,7 @@ import {
   convertTokenTypeToValueType,
   escapeTagValue,
   escapeTagValueForSearch,
+  getAggregateArgTexts,
   getArgsToken,
   splitAggregateParameters,
   unescapeAsteriskSearchValue,
@@ -948,9 +949,18 @@ function updateAggregateArgs(
   }
 
   const newValueType = fieldDefinition.parameterDependentValueType(newArgs);
-  const oldValueType = convertTokenTypeToValueType(action.token.value.type);
+  const oldArgs = getAggregateArgTexts(action.token);
+  const oldValueType = getFieldDefinition(getKeyName(action.token.key), {
+    aggregateArgs: oldArgs,
+  })?.parameterDependentValueType?.(oldArgs);
 
-  if (newValueType === oldValueType) {
+  // Keep the value when the aggregate's type did not change, even if the parsed
+  // value has another type (a bare `500` on a duration aggregate), or when the
+  // value already fits the new type.
+  if (
+    newValueType === oldValueType ||
+    newValueType === convertTokenTypeToValueType(action.token.value.type)
+  ) {
     return {
       ...state,
       query: replaceQueryToken(state.query, getArgsToken(action.token), action.value),

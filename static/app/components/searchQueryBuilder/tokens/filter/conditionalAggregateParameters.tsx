@@ -8,7 +8,6 @@ import type {SelectOptionWithKey} from '@sentry/scraps/compactSelect';
 import {Flex} from '@sentry/scraps/layout';
 
 import {
-  ensureSearchFilterArgument,
   isFilterKeySuggestion,
   isSearchFilterParameter,
   replaceConditionalFilterClause,
@@ -34,12 +33,17 @@ import type {AggregateParameter, FieldDefinition} from 'sentry/utils/fields';
 import {FieldKind} from 'sentry/utils/fields';
 
 import {useParameterSuggestions} from './parametersCombobox';
-import {getAggregateArgTexts, getConditionalAggregateArgumentLabel} from './utils';
+import {
+  getAggregateArgTexts,
+  getConditionalAggregateArgumentLabel,
+  wrapSearchFilterArgument,
+} from './utils';
 
 type ConditionalAggregateParametersProps = {
   definition: FieldDefinition;
+  /** Stop editing without saving. */
+  onCancel: () => void;
   onCommit: () => void;
-  onDelete: () => void;
   state: ListState<ParseResultToken>;
   token: AggregateFilter;
 };
@@ -53,8 +57,8 @@ export function SearchQueryBuilderConditionalAggregateParameters({
   definition,
   state,
   token,
+  onCancel,
   onCommit,
-  onDelete,
 }: ConditionalAggregateParametersProps) {
   const {dispatch} = useSearchQueryBuilderState();
   const {filterKeys, getSuggestedFilterKey} = useSearchQueryBuilderConfig();
@@ -64,13 +68,16 @@ export function SearchQueryBuilderConditionalAggregateParameters({
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const committedRef = useRef(false);
 
-  const [args, setArgs] = useState(() => {
+  const filterIndex = parameters.findIndex(isSearchFilterParameter);
+
+  const [initialArgs] = useState(() => {
     const argTexts = getAggregateArgTexts(token);
     return parameters.map((parameter, i) => {
       const text = argTexts[i] ?? '';
       return isSearchFilterParameter(parameter) ? unwrapSearchFilterArgument(text) : text;
     });
   });
+  const [args, setArgs] = useState(initialArgs);
   // Commit reads the latest arguments in the same event that changed them.
   const argsRef = useRef(args);
 
@@ -87,10 +94,17 @@ export function SearchQueryBuilderConditionalAggregateParameters({
       }
       committedRef.current = true;
 
+      // Rewriting arguments that were not edited could still change the query, such
+      // as resolving a column alias.
+      if (argsRef.current.every((arg, i) => arg === initialArgs[i])) {
+        onCommit();
+        return;
+      }
+
       const values = parameters.map((parameter, i) => {
         const arg = argsRef.current[i]?.trim() ?? '';
         if (isSearchFilterParameter(parameter)) {
-          return ensureSearchFilterArgument(arg);
+          return wrapSearchFilterArgument(arg);
         }
         if (parameter.kind === 'column') {
           return resolveFilterKey({key: arg, filterKeys, getSuggestedFilterKey});
@@ -116,7 +130,16 @@ export function SearchQueryBuilderConditionalAggregateParameters({
       }
       onCommit();
     },
-    [dispatch, filterKeys, getSuggestedFilterKey, onCommit, parameters, state, token]
+    [
+      dispatch,
+      filterKeys,
+      getSuggestedFilterKey,
+      initialArgs,
+      onCommit,
+      parameters,
+      state,
+      token,
+    ]
   );
 
   const focusArgument = useCallback((index: number) => {
@@ -131,11 +154,14 @@ export function SearchQueryBuilderConditionalAggregateParameters({
     (index: number) => {
       if (index + 1 < parameters.length) {
         focusArgument(index + 1);
+      } else if (filterIndex >= 0 && !argsRef.current[filterIndex]?.trim()) {
+        // The backend rejects an empty filter, so Enter goes back to it instead.
+        focusArgument(filterIndex);
       } else {
         commit({focusValue: true});
       }
     },
-    [commit, focusArgument, parameters.length]
+    [commit, filterIndex, focusArgument, parameters.length]
   );
 
   const shouldCloseOnInteractOutside = useCallback(
@@ -154,10 +180,15 @@ export function SearchQueryBuilderConditionalAggregateParameters({
         input.selectionStart === input.value.length &&
         input.selectionEnd === input.value.length;
 
+      if (e.key === 'Escape') {
+        committedRef.current = true;
+        onCancel();
+        return;
+      }
       if (e.key === 'Backspace' && atStart) {
         if (index === 0) {
           committedRef.current = true;
-          onDelete();
+          onCancel();
         } else {
           focusArgument(index - 1);
         }
@@ -171,7 +202,7 @@ export function SearchQueryBuilderConditionalAggregateParameters({
         focusArgument(index + 1);
       }
     },
-    [focusArgument, onDelete, parameters.length]
+    [focusArgument, onCancel, parameters.length]
   );
 
   return (
@@ -364,6 +395,8 @@ function ValueArgumentInput({
   value,
 }: ArgumentInputProps) {
   const [inputValue, setInputValue] = useState('');
+  // The argument before typing started, restored when the typed text is cleared.
+  const valueBeforeTypingRef = useRef(value);
   const suggestions = useParameterSuggestions({parameterDefinition: parameter});
 
   const items = useMemo(
@@ -375,9 +408,16 @@ function ValueArgumentInput({
     [parameter, suggestions]
   );
 
-  const applyInputValue = () => {
-    const typed = inputValue.trim();
+  // Typed text updates the argument right away, so it is kept however the editor is
+  // left, including after moving to another argument first.
+  const onInputChange = (text: string) => {
+    if (!inputValue) {
+      valueBeforeTypingRef.current = value;
+    }
+    setInputValue(text);
+    const typed = text.trim();
     if (!typed) {
+      onChange(valueBeforeTypingRef.current);
       return;
     }
     // Typing the default label (`spans`) selects its column.
@@ -388,7 +428,6 @@ function ValueArgumentInput({
         ? parameter.defaultValue
         : typed
     );
-    setInputValue('');
   };
 
   return (
@@ -406,21 +445,15 @@ function ValueArgumentInput({
         token={token}
         maxOptions={20}
         shouldCloseOnInteractOutside={shouldCloseOnInteractOutside}
-        onInputChange={e => setInputValue(e.target.value)}
+        onInputChange={e => onInputChange(e.target.value)}
         onKeyDown={onKeyDown}
         onOptionSelected={option => {
           onChange(option.value);
           setInputValue('');
           onNext();
         }}
-        onCustomValueCommitted={() => {
-          applyInputValue();
-          onNext();
-        }}
-        onCustomValueBlurred={() => {
-          applyInputValue();
-          onBlurOutside();
-        }}
+        onCustomValueCommitted={onNext}
+        onCustomValueBlurred={onBlurOutside}
         onExit={onExit}
       >
         {item => (

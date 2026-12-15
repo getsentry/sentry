@@ -280,6 +280,7 @@ describe('searchSyntax/parser', () => {
     'span.description:"hello world"',
     'gen_ai.tool.name:["search docs",calculator]',
     'span.description:"say \\"hello\\""',
+    'span.description:"a `b` c"',
   ])('parses backtick-delimited `_if` filter argument %s', predicate => {
     const result = parseSearch(`count_if(\`${predicate}\`,span.duration):>0`);
 
@@ -297,6 +298,15 @@ describe('searchSyntax/parser', () => {
           ],
         },
       },
+    });
+  });
+
+  it.each(['', ' '])('marks an empty `_if` filter argument %p invalid', predicate => {
+    const result = parseSearch(`count_if(\`${predicate}\`,span.duration):>0`);
+
+    expect(result![1]).toMatchObject({
+      type: Token.FILTER,
+      invalid: {type: InvalidReason.EMPTY_PARAMETER_NOT_ALLOWED},
     });
   });
 

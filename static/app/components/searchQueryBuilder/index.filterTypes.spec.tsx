@@ -2984,6 +2984,34 @@ describe('SearchQueryBuilder', () => {
 
       describe('filter-first conditional aggregates', () => {
         const conditionalGetFieldDefinition: FieldDefinitionGetter = (key, options) => {
+          if (key === 'p95_if') {
+            return {
+              desc: 'p95_if() description',
+              kind: FieldKind.FUNCTION,
+              valueType: null,
+              parameterDependentValueType: parameters => {
+                const column = parameters[1];
+                const fieldDef = column ? getFieldDefinition(column) : null;
+                return fieldDef?.valueType ?? FieldValueType.NUMBER;
+              },
+              parameters: [
+                {
+                  name: 'filter',
+                  kind: 'value' as const,
+                  dataType: FieldValueType.STRING,
+                  defaultValue: '``',
+                  required: true,
+                },
+                {
+                  name: 'column',
+                  kind: 'column' as const,
+                  columnTypes: [FieldValueType.DURATION],
+                  defaultValue: 'transaction.duration',
+                  required: true,
+                },
+              ],
+            };
+          }
           if (key !== 'count_if') {
             return aggregateGetFieldDefinition(key, options);
           }
@@ -3114,6 +3142,134 @@ describe('SearchQueryBuilder', () => {
               name: 'count_if(`timesSeen:5 lastSeen:-24h`,transaction.duration):>100',
             })
           ).toBeInTheDocument();
+        });
+
+        it('marks an empty filter invalid and keeps enter on it', async () => {
+          render(
+            <SearchQueryBuilder
+              {...conditionalDefaultProps}
+              initialQuery="count_if(``,transaction.duration):>100"
+            />
+          );
+
+          expect(
+            await screen.findByRole('row', {
+              name: 'count_if(``,transaction.duration):>100',
+            })
+          ).toHaveAttribute('aria-invalid', 'true');
+
+          await userEvent.click(
+            screen.getByRole('button', {name: 'Edit parameters for filter: count_if'})
+          );
+          await userEvent.keyboard('{Enter}{Enter}');
+
+          expect(screen.getByRole('combobox', {name: 'Add a filter'})).toHaveFocus();
+        });
+
+        it('keeps the threshold when only the filter changes', async () => {
+          render(
+            <SearchQueryBuilder
+              {...conditionalDefaultProps}
+              initialQuery="p95_if(`timesSeen:5`,transaction.duration):>500"
+            />
+          );
+          await userEvent.click(
+            await screen.findByRole('button', {
+              name: 'Edit parameters for filter: p95_if',
+            })
+          );
+          await userEvent.keyboard('{Backspace}6');
+          await userEvent.click(document.body);
+
+          expect(
+            await screen.findByRole('row', {
+              name: 'p95_if(`timesSeen:6`,transaction.duration):>500',
+            })
+          ).toBeInTheDocument();
+        });
+
+        it('keeps backticks inside quoted filter values', async () => {
+          const query = 'count_if(`message:"a `b` c"`,transaction.duration):>100';
+          const onChange = jest.fn();
+          render(
+            <SearchQueryBuilder
+              {...conditionalDefaultProps}
+              initialQuery={query}
+              onChange={onChange}
+            />
+          );
+          await userEvent.click(
+            await screen.findByRole('button', {
+              name: 'Edit parameters for filter: count_if',
+            })
+          );
+          await userEvent.click(document.body);
+
+          expect(await screen.findByRole('row', {name: query})).toBeInTheDocument();
+          expect(onChange).not.toHaveBeenCalled();
+
+          await userEvent.click(
+            screen.getByRole('button', {name: 'Edit parameters for filter: count_if'})
+          );
+          await userEvent.keyboard('{End} timesSeen:5');
+          await userEvent.click(document.body);
+
+          expect(
+            await screen.findByRole('row', {
+              name: 'count_if(`message:"a `b` c" timesSeen:5`,transaction.duration):>100',
+            })
+          ).toBeInTheDocument();
+        });
+
+        it('keeps a typed column after moving back to the filter', async () => {
+          render(
+            <SearchQueryBuilder
+              {...conditionalDefaultProps}
+              initialQuery="count_if(`timesSeen:5`,transaction.duration):>100"
+            />
+          );
+          await userEvent.click(
+            await screen.findByRole('button', {
+              name: 'Edit parameters for filter: count_if',
+            })
+          );
+          await userEvent.click(
+            screen.getByRole('combobox', {name: 'Select an attribute'})
+          );
+          await userEvent.keyboard('measurements.lcp');
+          await userEvent.click(screen.getByRole('combobox', {name: 'Add a filter'}));
+          await userEvent.click(document.body);
+
+          expect(
+            await screen.findByRole('row', {
+              name: 'count_if(`timesSeen:5`,measurements.lcp):>100',
+            })
+          ).toBeInTheDocument();
+        });
+
+        it('discards edits on escape', async () => {
+          const query = 'count_if(`timesSeen:5`,transaction.duration):>100';
+          const onChange = jest.fn();
+          render(
+            <SearchQueryBuilder
+              {...conditionalDefaultProps}
+              initialQuery={query}
+              onChange={onChange}
+            />
+          );
+          await userEvent.click(
+            await screen.findByRole('button', {
+              name: 'Edit parameters for filter: count_if',
+            })
+          );
+          await userEvent.keyboard(' lastSeen:-24h');
+          await userEvent.click(
+            screen.getByRole('combobox', {name: 'Select an attribute'})
+          );
+          await userEvent.keyboard('measurements.lcp{Escape}');
+
+          expect(await screen.findByRole('row', {name: query})).toBeInTheDocument();
+          expect(onChange).not.toHaveBeenCalled();
         });
       });
     });

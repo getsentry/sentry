@@ -99,7 +99,7 @@ export function AggregateKey({
               definition={definition}
               state={state}
               token={token}
-              onDelete={onDelete}
+              onCancel={onDelete}
               onCommit={onCommit}
             />
           ) : (
