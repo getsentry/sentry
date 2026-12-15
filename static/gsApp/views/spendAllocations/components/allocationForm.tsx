@@ -5,7 +5,7 @@ import {IconChevron} from '@sentry/icons/chevron';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {Container, Flex, Grid} from '@sentry/scraps/layout';
+import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Table} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -360,7 +360,7 @@ export function AllocationForm({
           </form>
         </Container>
       </Container>
-      <Container marginTop="xl">
+      <Stack marginTop="xl" gap="xl">
         <Table
           header={
             <Table.HeaderRow>
@@ -470,8 +470,6 @@ export function AllocationForm({
             </Table.RowCell>
           </Table.Row>
         </Table>
-      </Container>
-      <Footer>
         {((exhaustedEvents && !overBudgetedEvents) ||
           (initializedData && allocationVolume < initializedData.consumedQuantity)) && (
           // attempting to increase, but remaining available events have been exhausted (but still under budget)
@@ -505,6 +503,8 @@ export function AllocationForm({
             </div>
           </Alert>
         )}
+      </Stack>
+      <Footer>
         <Button onClick={closeModal}>{t('Cancel')}</Button>
         <Button
           data-test-id="spend-allocation-submit"
