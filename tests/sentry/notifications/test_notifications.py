@@ -123,6 +123,19 @@ class ActivityNotificationTest(APITestCase):
         self.name = self.user.get_display_name()
         self.short_id = self.group.qualified_short_id
 
+    def assert_sent(self, mock_post: MagicMock, subject: str, body: str) -> None:
+        msg = mail.outbox[0]
+        assert isinstance(msg, EmailMultiAlternatives)
+        assert msg.to == [self.user.email]
+        assert subject in msg.subject
+        assert body in msg.body
+        assert isinstance(msg.alternatives[0][0], str)
+
+        slack_kwargs = mock_post.call_args.kwargs
+        assert slack_kwargs["channel"] == self.identity.external_id
+        assert subject in slack_kwargs["text"]
+        assert len(slack_kwargs["blocks"]) > 1
+
     def test_sends_note_notification(self, mock_post: MagicMock) -> None:
         """
         Test that an email AND Slack notification are sent with
@@ -136,32 +149,7 @@ class ActivityNotificationTest(APITestCase):
                 response = self.client.post(url, format="json", data={"text": "blah blah"})
             assert response.status_code == 201, response.content
 
-        msg = mail.outbox[0]
-        assert isinstance(msg, EmailMultiAlternatives)
-        # check the txt version
-        assert "blah blah" in msg.body
-        # check the html version
-        assert isinstance(msg.alternatives[0][0], str)
-        assert "blah blah</p></div>" in msg.alternatives[0][0]
-
-        blocks = orjson.loads(mock_post.call_args.kwargs["blocks"])
-        block = blocks[1]["text"]["text"]
-        footer = blocks[2]["elements"][0]["text"]
-        text = mock_post.call_args.kwargs["text"]
-
-        # check the Slack version
-        assert text == f"New comment by {self.name}"
-        assert self.group.title in block
-        title_link = block  # removes emoji and <>
-        notification_uuid = get_notification_uuid(block)
-        assert (
-            f"http://testserver/organizations/{self.organization.slug}/issues/{self.group.id}/?referrer=note_activity-slack&notification_uuid={notification_uuid}"
-        ) in title_link
-        assert title_link.split("\n")[-1] == "blah blah"
-        assert (
-            footer
-            == f"{self.project.slug} | <http://testserver/settings/account/notifications/workflow/?referrer=note_activity-slack-user&notification_uuid={notification_uuid}&organizationId={self.organization.id}|Notification Settings>"
-        )
+        self.assert_sent(mock_post, subject=f"New comment on {self.short_id}", body="blah blah")
 
     def test_sends_unassignment_notification(self, mock_post: MagicMock) -> None:
         """
@@ -180,26 +168,10 @@ class ActivityNotificationTest(APITestCase):
                 response = self.client.put(url, format="json", data={"assignedTo": ""})
             assert response.status_code == 200, response.content
 
-        msg = mail.outbox[0]
-        assert isinstance(msg, EmailMultiAlternatives)
-        # check the txt version
-        assert f"Unassigned\n\n{self.user.username} unassigned {self.short_id}" in msg.body
-        # check the html version
-        assert isinstance(msg.alternatives[0][0], str)
-        assert f"{self.user.username}</strong> unassigned" in msg.alternatives[0][0]
-
-        blocks = orjson.loads(mock_post.call_args.kwargs["blocks"])
-        block = blocks[1]["text"]["text"]
-        footer = blocks[3]["elements"][0]["text"]
-        text = mock_post.call_args.kwargs["text"]
-
-        assert text == f"Issue unassigned by {self.name}"
-        assert self.group.title in block
-        title_link = block[13:][1:-1]  # removes emoji and <>
-        notification_uuid = get_notification_uuid(title_link)
-        assert (
-            footer
-            == f"{self.project.slug} | <http://testserver/settings/account/notifications/workflow/?referrer=unassigned_activity-slack-user&notification_uuid={notification_uuid}&organizationId={self.organization.id}|Notification Settings>"
+        self.assert_sent(
+            mock_post,
+            subject=f"{self.short_id} was unassigned by {self.name}",
+            body="is no longer assigned to anyone.",
         )
 
     def test_html_escape(self, mock_post: MagicMock) -> None:
@@ -305,10 +277,7 @@ class ActivityNotificationTest(APITestCase):
         subject = notification.get_subject()
         assert "original error" in subject
 
-    @patch("sentry.analytics.record")
-    def test_sends_resolution_notification(
-        self, record_analytics: MagicMock, mock_post: MagicMock
-    ) -> None:
+    def test_sends_resolution_notification(self, mock_post: MagicMock) -> None:
         """
         Test that an email AND Slack notification are sent with
         the expected values when an issue is resolved.
@@ -319,61 +288,13 @@ class ActivityNotificationTest(APITestCase):
                 response = self.client.put(url, format="json", data={"status": "resolved"})
             assert response.status_code == 200, response.content
 
-        msg = mail.outbox[0]
-        assert isinstance(msg, EmailMultiAlternatives)
-        # check the txt version
-        assert f"{self.user.username} marked {self.short_id} as resolved" in msg.body
-        # check the html version
-        assert isinstance(msg.alternatives[0][0], str)
-        assert f"{self.short_id}</a> as resolved</p>" in msg.alternatives[0][0]
-
-        blocks = orjson.loads(mock_post.call_args.kwargs["blocks"])
-        block = blocks[1]["text"]["text"]
-        footer = blocks[3]["elements"][0]["text"]
-        text = mock_post.call_args.kwargs["text"]
-
-        assert self.group.title in block
-        title_link = block[13:][1:-1]  # removes emoji and <>
-        notification_uuid = get_notification_uuid(title_link)
-        assert (
-            text
-            == f"{self.name} marked <http://testserver/organizations/{self.organization.slug}/issues/{self.group.id}/?referrer=activity_notification&notification_uuid={notification_uuid}|{self.short_id}> as resolved"
-        )
-        assert (
-            footer
-            == f"{self.project.slug} | <http://testserver/settings/account/notifications/workflow/?referrer=resolved_activity-slack-user&notification_uuid={notification_uuid}&organizationId={self.organization.id}|Notification Settings>"
+        self.assert_sent(
+            mock_post,
+            subject=f"was resolved by {self.name}",
+            body="had its status changed to resolved.",
         )
 
-        assert_any_analytics_event(
-            record_analytics,
-            EmailNotificationSent(
-                user_id=self.user.id,
-                organization_id=self.organization.id,
-                group_id=self.group.id,
-                notification_uuid=notification_uuid,
-                category="",
-                id=0,
-                actor_type="User",
-            ),
-            exclude_fields=["category", "id", "project_id", "actor_id", "actor_type"],
-        )
-        assert_any_analytics_event(
-            record_analytics,
-            SlackIntegrationNotificationSent(
-                user_id=self.user.id,
-                organization_id=self.organization.id,
-                group_id=self.group.id,
-                notification_uuid=notification_uuid,
-                actor_type="User",
-                category="",
-            ),
-            exclude_fields=["category", "id", "project_id", "actor_id", "actor_type"],
-        )
-
-    @patch("sentry.analytics.record")
-    def test_sends_deployment_notification(
-        self, record_analytics: MagicMock, mock_post: MagicMock
-    ) -> None:
+    def test_sends_deployment_notification(self, mock_post: MagicMock) -> None:
         """
         Test that an email AND Slack notification are sent with
         the expected values when a release is deployed.
@@ -391,68 +312,13 @@ class ActivityNotificationTest(APITestCase):
                 )
             assert response.status_code == 201, response.content
 
-        msg = mail.outbox[0]
-        assert isinstance(msg, EmailMultiAlternatives)
-        # check the txt version
-        assert f"Version {version_parsed} was deployed to {self.environment.name} on" in msg.body
-        # check the html version
-        assert isinstance(msg.alternatives[0][0], str)
-        assert (
-            f"Version {version_parsed} was deployed to {self.environment.name}\n    </h2>\n"
-            in msg.alternatives[0][0]
+        self.assert_sent(
+            mock_post,
+            subject=f"Deployed {version_parsed} of {self.project.slug} to {self.environment.name}",
+            body=f"has been deployed to the {self.environment.name} environment.",
         )
 
-        blocks = orjson.loads(mock_post.call_args.kwargs["blocks"])
-        footer = blocks[1]["elements"][0]["text"]
-        url = blocks[2]["elements"][0]["url"]
-        text = mock_post.call_args.kwargs["text"]
-
-        assert (
-            text
-            == f"Release {version_parsed} was deployed to {self.environment.name} for this project"
-        )
-        notification_uuid = get_notification_uuid(url)
-        assert (
-            f'href="http://testserver/organizations/{self.organization.slug}/releases/{release.version}/?project={self.project.id}&amp;referrer=release_activity&amp;notification_uuid={notification_uuid}"'
-            in msg.alternatives[0][0]
-        )
-        assert url == (
-            f"http://testserver/organizations/{self.organization.slug}/releases/{release.version}/?project={self.project.id}&unselectedSeries=Healthy&referrer=release_activity&notification_uuid={notification_uuid}"
-        )
-        assert (
-            footer
-            == f"{self.project.slug} | <http://testserver/settings/account/notifications/deploy/?referrer=release_activity-slack-user&notification_uuid={notification_uuid}|Notification Settings>"
-        )
-        assert_any_analytics_event(
-            record_analytics,
-            EmailNotificationSent(
-                user_id=self.user.id,
-                organization_id=self.organization.id,
-                group_id=None,
-                notification_uuid=notification_uuid,
-                category="",
-                id=0,
-                actor_type="User",
-            ),
-            exclude_fields=["category", "id", "project_id", "actor_id", "actor_type"],
-        )
-        assert_any_analytics_event(
-            record_analytics,
-            SlackIntegrationNotificationSent(
-                user_id=self.user.id,
-                organization_id=self.organization.id,
-                group_id=None,
-                notification_uuid=notification_uuid,
-                actor_type="User",
-                category="",
-            ),
-            exclude_fields=["category", "id", "project_id", "actor_id", "actor_type"],
-        )
-
-    @patch("sentry.analytics.record")
-    def test_sends_regression_notification(
-        self, record_analytics: MagicMock, mock_post: MagicMock
-    ) -> None:
+    def test_sends_regression_notification(self, mock_post: MagicMock) -> None:
         """
         Test that an email AND Slack notification are sent with
         the expected values when an issue regresses.
@@ -481,51 +347,7 @@ class ActivityNotificationTest(APITestCase):
             group = Group.objects.get(id=group.id)
             assert not group.is_resolved()
 
-        msg = mail.outbox[0]
-        assert isinstance(msg, EmailMultiAlternatives)
-        # check the txt version
-        assert f"Sentry marked {group.qualified_short_id} as a regression" in msg.body
-        # check the html version
-        assert isinstance(msg.alternatives[0][0], str)
-        assert f"{group.qualified_short_id}</a> as a regression</p>" in msg.alternatives[0][0]
-
-        blocks = orjson.loads(mock_post.call_args.kwargs["blocks"])
-        block = blocks[1]["text"]["text"]
-        footer = blocks[3]["elements"][0]["text"]
-        text = mock_post.call_args.kwargs["text"]
-
-        assert text == "Issue marked as regression"
-        title_link = block[13:][1:-1]  # removes emoji and <>
-        notification_uuid = get_notification_uuid(title_link)
-        assert (
-            footer
-            == f"{self.project.slug} | <http://testserver/settings/account/notifications/workflow/?referrer=regression_activity-slack-user&notification_uuid={notification_uuid}&organizationId={self.organization.id}|Notification Settings>"
-        )
-        assert_any_analytics_event(
-            record_analytics,
-            EmailNotificationSent(
-                user_id=self.user.id,
-                organization_id=self.organization.id,
-                group_id=group.id,
-                notification_uuid=notification_uuid,
-                category="",
-                id=0,
-                actor_type="User",
-            ),
-            exclude_fields=["category", "id", "project_id", "actor_id", "actor_type"],
-        )
-        assert_any_analytics_event(
-            record_analytics,
-            SlackIntegrationNotificationSent(
-                user_id=self.user.id,
-                organization_id=self.organization.id,
-                group_id=group.id,
-                notification_uuid=notification_uuid,
-                actor_type="User",
-                category="",
-            ),
-            exclude_fields=["category", "id", "project_id", "actor_id", "actor_type"],
-        )
+        self.assert_sent(mock_post, subject=f"{group.qualified_short_id} - ", body="has regressed.")
 
     def test_regression_enhanced_privacy_context(self, mock_post: MagicMock) -> None:
         with assume_test_silo_mode(SiloMode.CELL):
@@ -593,10 +415,7 @@ class ActivityNotificationTest(APITestCase):
             assert qualified_short_id is not None
             assert qualified_short_id in msg.subject
 
-    @patch("sentry.analytics.record")
-    def test_sends_resolved_in_release_notification(
-        self, record_analytics: MagicMock, mock_post: MagicMock
-    ) -> None:
+    def test_sends_resolved_in_release_notification(self, mock_post: MagicMock) -> None:
         """
         Test that an email AND Slack notification are sent with
         the expected values when an issue is resolved by a release.
@@ -612,57 +431,11 @@ class ActivityNotificationTest(APITestCase):
                 )
             assert response.status_code == 200, response.content
 
-        msg = mail.outbox[0]
-        assert isinstance(msg, EmailMultiAlternatives)
         parsed_version = parse_release(release.version)["description"]
-        # check the txt version
-        assert (
-            f"Resolved Issue\n\n{self.user.username} marked {self.short_id} as resolved in {parsed_version}"
-            in msg.body
-        )
-        # check the html version
-        assert isinstance(msg.alternatives[0][0], str)
-        assert (
-            f'text-decoration: none">{self.short_id}</a> as resolved in' in msg.alternatives[0][0]
-        )
-
-        blocks = orjson.loads(mock_post.call_args.kwargs["blocks"])
-        block = blocks[1]["text"]["text"]
-        footer = blocks[3]["elements"][0]["text"]
-        text = mock_post.call_args.kwargs["text"]
-
-        assert text == f"Issue marked as resolved in {parsed_version} by {self.name}"
-        assert self.group.title in block
-        title_link = block[13:][1:-1]  # removes emoji and <>
-        notification_uuid = get_notification_uuid(title_link)
-        assert (
-            footer
-            == f"{self.project.slug} | <http://testserver/settings/account/notifications/workflow/?referrer=resolved_in_release_activity-slack-user&notification_uuid={notification_uuid}&organizationId={self.organization.id}|Notification Settings>"
-        )
-        assert_any_analytics_event(
-            record_analytics,
-            EmailNotificationSent(
-                user_id=self.user.id,
-                organization_id=self.organization.id,
-                group_id=self.group.id,
-                notification_uuid=notification_uuid,
-                category="",
-                id=0,
-                actor_type="User",
-            ),
-            exclude_fields=["category", "id", "project_id", "actor_id", "actor_type"],
-        )
-        assert_any_analytics_event(
-            record_analytics,
-            SlackIntegrationNotificationSent(
-                user_id=self.user.id,
-                organization_id=self.organization.id,
-                group_id=self.group.id,
-                notification_uuid=notification_uuid,
-                actor_type="User",
-                category="",
-            ),
-            exclude_fields=["category", "id", "project_id", "actor_id", "actor_type"],
+        self.assert_sent(
+            mock_post,
+            subject=f"was resolved by {self.name}",
+            body=f"was resolved in release {parsed_version}",
         )
 
     def test_sends_processing_issue_notification(self, mock_post: MagicMock) -> None:

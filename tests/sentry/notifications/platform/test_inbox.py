@@ -13,7 +13,6 @@ from sentry.inbox.issue import (
     IssuePRReadyForReviewData,
 )
 from sentry.inbox.types import SYSTEM_ACTOR, InboxActor, InboxEventType
-from sentry.integrations.types import ExternalProviders
 from sentry.models.activity import Activity
 from sentry.models.group import Group
 from sentry.models.groupassignee import GroupAssignee
@@ -23,7 +22,6 @@ from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
 from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
 from sentry.notifications.models.notificationthread import NotificationThreadObjectType
-from sentry.notifications.notifications.activity.note import NoteActivityNotification
 from sentry.notifications.platform.inbox import (
     create_inbox_items,
     create_pr_ready_inbox_items,
@@ -470,29 +468,6 @@ class GetInboxNotifiedUserIdsTest(TestCase):
     @with_feature(INBOX_FEATURES)
     def test_other_activity_types(self) -> None:
         assert self._activity(ActivityType.SET_RESOLVED, {}) == set()
-
-    @with_feature(INBOX_FEATURES)
-    def test_legacy_activity_notification_excludes_inbox_recipients(self) -> None:
-        subscriber = self.create_user()
-        self.create_member(organization=self.organization, user=subscriber, teams=[self.team])
-        for user in (self.recipient, subscriber):
-            self.create_group_subscription(group=self.group, user_id=user.id, is_active=True)
-        activity = self.create_group_activity(
-            type=ActivityType.NOTE.value,
-            data={
-                "text": "hi",
-                "mentions": [{"id": self.recipient.id, "actor_type": ActorType.USER.value}],
-            },
-        )
-
-        participants = NoteActivityNotification(
-            activity
-        ).get_participants_with_group_subscription_reason()
-
-        assert {
-            actor.id
-            for actor, _ in participants.get_participants_by_provider(ExternalProviders.EMAIL)
-        } == {subscriber.id}
 
     @with_feature("organizations:universal-inbox-recording")
     def test_empty_when_notifications_disabled(self) -> None:

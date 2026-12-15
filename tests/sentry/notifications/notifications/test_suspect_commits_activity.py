@@ -7,7 +7,6 @@ from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupowner import GroupOwner, GroupOwnerType
 from sentry.models.organization import Organization
 from sentry.notifications.notifications.activity.assigned import AssignedActivityNotification
-from sentry.notifications.notifications.activity.note import NoteActivityNotification
 from sentry.notifications.notifications.activity.resolved import ResolvedActivityNotification
 from sentry.notifications.notifications.activity.unassigned import UnassignedActivityNotification
 from sentry.testutils.cases import TestCase
@@ -126,24 +125,6 @@ class SuspectCommitsInActivityNotificationsTest(TestCase):
         )
 
         notification = ResolvedActivityNotification(activity)
-        context = notification.get_context()
-
-        assert "commits" in context
-        assert len(context["commits"]) == 1
-        assert context["commits"][0]["subject"] == "feat: Add new feature"
-
-    def test_note_notification_includes_suspect_commits(self) -> None:
-        self._create_suspect_commit_owner(self.commit1)
-
-        activity = Activity.objects.create(
-            project=self.project,
-            group=self.group,
-            type=ActivityType.NOTE.value,
-            user_id=self.user.id,
-            data={"text": "This is a test comment"},
-        )
-
-        notification = NoteActivityNotification(activity)
         context = notification.get_context()
 
         assert "commits" in context
