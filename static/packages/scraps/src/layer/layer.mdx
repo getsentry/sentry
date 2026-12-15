@@ -7,7 +7,39 @@ resources:
   js: https://github.com/getsentry/sentry/blob/master/static/packages/scraps/src/layer/layer.tsx
 ---
 
+import {useId, useState} from 'react';
+
+import {Tag} from '@sentry/scraps/badge';
+import {Button} from '@sentry/scraps/button';
+import {Layer} from '@sentry/scraps/layer';
+import {Container, Flex, Stack, Surface} from '@sentry/scraps/layout';
+import {Switch} from '@sentry/scraps/switch';
+import {Text} from '@sentry/scraps/text';
+
+import * as Storybook from 'sentry/stories';
+
 export const documentation = import('!!type-loader!@sentry/scraps/layer/layer');
+
+export function Toggle(
+  /** @type {{label: string; checked: boolean; onChange: (checked: boolean) => void}} */ {
+    label,
+    checked,
+    onChange,
+  }
+) {
+  return (
+    <Flex as="label" align="center" gap="sm">
+      <Switch checked={checked} onChange={() => onChange(!checked)} />
+      <Text>{label}</Text>
+    </Flex>
+  );
+}
+
+export function LegacyZIndex(
+  /** @type {Record<string, any>} */ {children, zIndex, ...style}
+) {
+  return <div style={{position: 'absolute', zIndex, ...style}}>{children}</div>;
+}
 
 A `<Layer>` creates a stacking context with `isolation: isolate`. Nothing inside it can paint above a later sibling Layer, whatever its `z-index`, so sibling Layers paint in DOM order. To put one region above another, render it later.
 
@@ -21,23 +53,238 @@ A `<Layer>` creates a stacking context with `isolation: isolate`. Nothing inside
 </Layer>
 ```
 
-A Layer also contains any legacy `z-index` inside it, so wrapping a region in a Layer stops it from fighting the rest of the page.
+## Containing legacy z-index
+
+A Layer contains any `z-index` inside it, so wrapping a region in a Layer stops it from fighting the rest of the page. Here the content holds a badge with `z-index: 9999`, and the panel comes later in the DOM. Turn the content's Layer off and the badge escapes above the panel.
+
+export function ContainmentDemo() {
+  const [contained, setContained] = useState(true);
+  const content = (
+    <Surface
+      variant="secondary"
+      position="absolute"
+      top="0"
+      left="0"
+      width="260px"
+      height="140px"
+      padding="lg"
+    >
+      <Text bold>Content</Text>
+      <LegacyZIndex zIndex={9999} right="-64px" bottom="24px">
+        <Tag variant="warning">z-index: 9999</Tag>
+      </LegacyZIndex>
+    </Surface>
+  );
+  return (
+    <Stack gap="lg">
+      <Toggle
+        label="Wrap the content in a Layer"
+        checked={contained}
+        onChange={setContained}
+      />
+      <Container position="relative" width="440px" height="200px">
+        {contained ? <Layer>{content}</Layer> : content}
+        <Layer>
+          <Surface
+            variant="overlay"
+            position="absolute"
+            top="48px"
+            left="200px"
+            width="220px"
+            height="140px"
+            padding="lg"
+          >
+            <Text bold>Panel</Text>
+            <Text size="sm" variant="muted">
+              Later in the DOM, no z-index
+            </Text>
+          </Surface>
+        </Layer>
+      </Container>
+    </Stack>
+  );
+}
+
+<Storybook.Demo>
+  <ContainmentDemo />
+</Storybook.Demo>
 
 ## Elevation
 
-Use `elevation` to paint a child above its siblings within the same Layer, for example a sticky header above the rows that scroll under it. `low`, `medium`, and `high` stack in that order. Elevation never lifts a child above a sibling of its parent Layer. It sets `position: relative` in a cascade layer, so any `position` the element sets itself, such as `sticky`, wins.
+Use `elevation` to paint a child above its siblings within the same Layer. `low`, `medium`, and `high` stack in that order, whatever the DOM order. Elevation never lifts a child above a sibling of its parent Layer. It sets `position: relative` in a cascade layer, so any `position` the element sets itself, such as `sticky`, wins.
+
+Overlay Surfaces take their shadow from the nearest elevated Layer, so none of these cards pass `elevation` to their Surface. They're in the DOM from high to low, so without elevation the last one paints on top.
+
+export function ElevationDemo() {
+  const [elevated, setElevated] = useState(true);
+  const cards = ['high', 'medium', 'low'];
+  return (
+    <Stack gap="lg">
+      <Toggle label="Use elevation" checked={elevated} onChange={setElevated} />
+      <Container position="relative" width="440px" height="220px">
+        {cards.map((elevation, index) => (
+          <Layer key={elevation} elevation={elevated ? elevation : undefined}>
+            <Surface
+              variant="overlay"
+              position="absolute"
+              top={`${index * 40}px`}
+              left={`${index * 80}px`}
+              width="240px"
+              height="130px"
+              padding="lg"
+            >
+              <Text bold>{elevated ? `elevation="${elevation}"` : 'No elevation'}</Text>
+              <Text size="sm" variant="muted">
+                {`#${index + 1} in the DOM`}
+              </Text>
+            </Surface>
+          </Layer>
+        ))}
+      </Container>
+    </Stack>
+  );
+}
+
+<Storybook.Demo>
+  <ElevationDemo />
+</Storybook.Demo>
 
 ```jsx
+<Layer elevation="high">
+  {/* Gets the high shadow from the Layer */}
+  <Surface variant="overlay">Popover</Surface>
+</Layer>
+<Layer elevation="low">
+  <Surface variant="overlay">Card</Surface>
+</Layer>
+```
+
+## Sticky headers
+
+The render prop applies the Layer to an element you render, without a wrapper element. A sticky header with `elevation="low"` stays above rows that scroll under it, as long as the rows are in a Layer that contains their own `z-index`. Scroll the list, then turn elevation off: the badges paint over the header.
+
+export function StickyHeaderDemo() {
+  const [elevated, setElevated] = useState(true);
+  return (
+    <Stack gap="lg">
+      <Toggle label="Elevate the header" checked={elevated} onChange={setElevated} />
+      <Container
+        width="440px"
+        height="220px"
+        overflowY="auto"
+        borderColor="primary"
+        radius="md"
+      >
+        <Layer elevation={elevated ? 'low' : undefined}>
+          {props => (
+            <Container
+              {...props}
+              position="sticky"
+              top="0"
+              background="primary"
+              padding="md lg"
+              borderBottomColor="primary"
+            >
+              <Text bold>Sticky header</Text>
+            </Container>
+          )}
+        </Layer>
+        <Layer>
+          {Array.from({length: 12}, (_, index) => (
+            <Flex key={index} justify="between" align="center" padding="md lg">
+              <Text>{`Row ${index + 1}`}</Text>
+              <div style={{position: 'relative', zIndex: 1}}>
+                <Tag variant="info">z-index: 1</Tag>
+              </div>
+            </Flex>
+          ))}
+        </Layer>
+      </Container>
+    </Stack>
+  );
+}
+
+<Storybook.Demo>
+  <StickyHeaderDemo />
+</Storybook.Demo>
+
+```jsx
+<Layer elevation="low">{props => <StickyHeader {...props} />}</Layer>
 <Layer>
-  <Layer elevation="low">{props => <StickyHeader {...props} />}</Layer>
   <Rows />
 </Layer>
 ```
 
-Overlay Surfaces take their shadow from the nearest elevated Layer, so a Surface inside `<Layer elevation="high">` gets the high shadow without an `elevation` prop of its own.
-
-The render prop applies the Layer to an element you render, without a wrapper element.
-
 ## Floating UI
 
-Tooltips, dropdowns, hovercards, modals, drawers, and toasts do not belong in a Layer. They belong in the browser's top layer, through the Popover API or `<dialog>`, which paints above every Layer in the order elements open.
+Tooltips, dropdowns, hovercards, modals, drawers, and toasts do not belong in a Layer. They belong in the browser's top layer, through the Popover API or `<dialog>`, which paints above every Layer in the order elements open. Here the popover is declared inside the content's Layer, and the later Layer holds the largest possible `z-index`. The popover still paints above both.
+
+export function TopLayerDemo() {
+  const popoverId = useId();
+  return (
+    <Container position="relative" width="440px" height="200px">
+      <Layer>
+        <Surface
+          variant="secondary"
+          position="absolute"
+          top="0"
+          left="0"
+          width="260px"
+          height="140px"
+          padding="lg"
+        >
+          <Stack gap="md" align="start">
+            <Text bold>Content</Text>
+            <Button
+              size="sm"
+              onClick={() => document.getElementById(popoverId)?.showPopover()}
+            >
+              Open popover
+            </Button>
+          </Stack>
+          <div
+            id={popoverId}
+            popover="auto"
+            style={{
+              border: 0,
+              padding: 0,
+              background: 'transparent',
+              overflow: 'visible',
+            }}
+          >
+            <Layer elevation="medium">
+              <Surface variant="overlay" padding="lg">
+                <Stack gap="xs">
+                  <Text bold>In the top layer</Text>
+                  <Text size="sm" variant="muted">
+                    Click outside to close
+                  </Text>
+                </Stack>
+              </Surface>
+            </Layer>
+          </div>
+        </Surface>
+      </Layer>
+      <Layer>
+        <Surface
+          variant="overlay"
+          position="absolute"
+          top="48px"
+          left="200px"
+          width="220px"
+          height="140px"
+          padding="lg"
+        >
+          <Text bold>Later Layer</Text>
+          <LegacyZIndex zIndex={2147483647} left="16px" bottom="16px">
+            <Tag variant="danger">z-index: 2147483647</Tag>
+          </LegacyZIndex>
+        </Surface>
+      </Layer>
+    </Container>
+  );
+}
+
+<Storybook.Demo>
+  <TopLayerDemo />
+</Storybook.Demo>
