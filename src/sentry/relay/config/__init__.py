@@ -151,7 +151,6 @@ def get_filter_settings(project: Project) -> Mapping[str, Any]:
         generic_ip_filter=features.has(
             "organizations:inbound-filters-generic-ip-filter", organization
         ),
-        data_type_guard=features.has("organizations:inbound-filters-data-type-guard", organization),
     )
 
     if filter_features.custom_inbound_filters:
