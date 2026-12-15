@@ -170,4 +170,28 @@ describe('parseDiff', () => {
       expect(parseDiff(diff)).toEqual([]);
     }
   );
+
+  it.each([
+    ['    // ... existing code ...'],
+    ['     # ...'],
+    ['     {/* … */}'],
+    ['     ...'],
+    ['+    // ... rest of the function'],
+  ])('drops the line numbers when "%s" stands in for lines of a hunk', placeholder => {
+    const diff = `--- a/a.ts\n+++ b/a.ts\n@@ -1,9 +1,9 @@\n first\n${placeholder}\n-old\n+new`;
+
+    const [section] = parseDiff(diff);
+
+    expect(section!.hasLineNumbers).toBe(false);
+    expect(section!.patch.hunks[0]!.lines).toHaveLength(5);
+  });
+
+  it.each([
+    ['a complete hunk that has such a comment', '@@ -1,3 +1,3 @@', ' // ... and more'],
+    ['spread syntax in a hunk with a wrong length', '@@ -1,9 +1,9 @@', '   ...props,'],
+  ])('keeps the line numbers for %s', (_, header, line) => {
+    const diff = `--- a/a.ts\n+++ b/a.ts\n${header}\n first\n${line}\n-old\n+new`;
+
+    expect(parseDiff(diff)[0]!.hasLineNumbers).toBe(true);
+  });
 });

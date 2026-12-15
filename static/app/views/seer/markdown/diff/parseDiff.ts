@@ -23,6 +23,8 @@ const GIT_HEADER = /^diff --git a\/.+ b\/(.+)$/;
 const GIT_METADATA =
   /^(index |(new|deleted) file mode |(old|new) mode |(dis)?similarity index |(rename|copy) (from|to) )/;
 const HUNK_HEADER = /^@@ -\d+(,\d+)? \+\d+(,\d+)? @@/;
+// `...` on its own or in a comment, but not spread syntax such as `...props`.
+const PLACEHOLDER = /^\s*((\/\/|#|--|<!--|\{?\/\*)\s*(\.{3}|…)|(\.{3}|…)(?![\w$({[]))/;
 const PREFIXED_PATH = /^(a\/|b\/|\/dev\/null)/;
 
 /** The path in the `---`/`+++` pair starting at `index`, or null if there is no pair. */
@@ -84,6 +86,20 @@ function splitSections(diff: string): RawSection[] {
   return sections;
 }
 
+/** Whether the model replaced some of the hunk's lines with a placeholder. */
+function isShortened(hunk: FilePatch['hunks'][number]): boolean {
+  const added = hunk.lines.filter(line => line.line_type === DiffLineType.ADDED).length;
+  const removed = hunk.lines.filter(
+    line => line.line_type === DiffLineType.REMOVED
+  ).length;
+  return (
+    // Models often get the lengths in the header wrong, so those alone prove nothing.
+    hunk.lines.some(line => PLACEHOLDER.test(line.value)) &&
+    (hunk.lines.length - added < hunk.source_length ||
+      hunk.lines.length - removed < hunk.target_length)
+  );
+}
+
 function toLine(line: string, index: number): DiffLine {
   const type =
     [DiffLineType.ADDED, DiffLineType.REMOVED].find(prefix => line.startsWith(prefix)) ??
@@ -102,26 +118,26 @@ function toSection({path, metadata, body}: RawSection): DiffSection {
   const added = lines.filter(line => line.startsWith('+')).length;
   const removed = lines.filter(line => line.startsWith('-')).length;
 
-  // Line numbers are only right if no line was left out, e.g. replaced with `...`.
-  const hasLineNumbers =
+  const isValidPatch =
     HUNK_HEADER.test(lines[0] ?? '') &&
     lines.every(line => /^([ +\-\\]|$)/.test(line) || HUNK_HEADER.test(line));
-  if (hasLineNumbers) {
-    return {
-      hasLineNumbers,
-      patch: parseFilePatch({
-        path,
-        patch: lines.map(line => line || ' ').join('\n'),
-        additions: added,
-        deletions: removed,
-        // Also for a deleted file, whose lines `FileDiffViewer` replaces with a notice.
-        changeType: 'MODIFIED',
-      }),
-    };
+  if (isValidPatch) {
+    const patch = parseFilePatch({
+      path,
+      patch: lines.map(line => line || ' ').join('\n'),
+      additions: added,
+      deletions: removed,
+      // Also for a deleted file, whose lines `FileDiffViewer` replaces with a notice.
+      changeType: 'MODIFIED',
+    });
+    // The line numbers after a left-out line would be wrong.
+    if (!patch.hunks.some(isShortened)) {
+      return {hasLineNumbers: true, patch};
+    }
   }
 
   return {
-    hasLineNumbers,
+    hasLineNumbers: false,
     patch: {
       path,
       source_file: path,
