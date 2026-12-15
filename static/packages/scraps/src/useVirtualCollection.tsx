@@ -297,7 +297,9 @@ export function useVirtualCollection<T>({
     // at the bottom clears it too.
     scrollPaddingStart: listPadding,
     scrollPaddingEnd: listPadding,
+    // Keep opening cheap, then cover fast scrolls of up to 320px per frame.
     overscan: 1,
+    overscanAhead: 10,
     rangeExtractor,
     observeElementRect: observeViewportCappedRect,
   });

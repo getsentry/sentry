@@ -2,7 +2,7 @@ import {useRef} from 'react';
 import type * as React from 'react';
 import {ThemeProvider} from '@emotion/react';
 import type {Node} from '@react-types/shared';
-import {fireEvent, render, screen, within} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 
 import {Container} from '@sentry/scraps/layout';
 import {ListItem} from '@sentry/scraps/menu';
@@ -140,6 +140,25 @@ describe('useVirtualCollection', () => {
     expect(mountedKeys().length).toBeGreaterThan(0);
     // Allow for the overscan rows on either side of the window.
     expect(mountedKeys().length).toBeLessThanOrEqual(rowsInWindow + 2);
+  });
+
+  it('only mounts extra rows in the direction of travel while scrolling', async () => {
+    render(<TestList />, {wrapper: ThemeWrapper});
+    const list = screen.getByRole('list', {name: 'Rows'});
+    expect(mountedKeys()).not.toContain('row-5');
+
+    // The viewport covers four rows, starting at row 100.
+    list.scrollTop = LIST_PADDING + 100 * ROW_HEIGHT;
+    fireEvent.scroll(list);
+    expect(mountedKeys().at(0)).toBe('row-99');
+    expect(mountedKeys().at(-1)).toBe('row-113');
+
+    list.scrollTop = LIST_PADDING + 90 * ROW_HEIGHT;
+    fireEvent.scroll(list);
+    expect(mountedKeys().at(0)).toBe('row-80');
+    expect(mountedKeys().at(-1)).toBe('row-94');
+
+    await waitFor(() => expect(mountedKeys().at(0)).toBe('row-89'));
   });
 
   it('keeps the focused row mounted, and the list its full height, after scrolling', () => {
