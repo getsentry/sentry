@@ -703,10 +703,19 @@ class OrganizationTraceItemPermissionTest(TestCase):
         request = drf_request_from_request(
             self.make_request(user=self.user, method="GET", GET={"dataset": "replays"})
         )
-        allowed_scopes = OrganizationTraceItemPermission().get_allowed_scopes(
-            request, self.organization
-        )
-        assert allowed_scopes == {"org:read", "org:write", "org:admin", "replay:read"}
+        permission = OrganizationTraceItemPermission()
+        for scopes, expected in (
+            ({"replay:read"}, True),
+            ({"org:read"}, True),
+            ({"telemetry:read"}, False),
+        ):
+            with mock.patch.object(
+                OrganizationMember, "get_scopes", return_value=frozenset(scopes)
+            ):
+                assert (
+                    permission.has_object_permission(request, APIView(), self.organization)
+                    is expected
+                ), scopes
 
 
 def test_every_trace_item_type_has_a_read_scope() -> None:

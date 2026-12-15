@@ -266,15 +266,6 @@ def requested_trace_item_types(
     return item_types
 
 
-def token_has_any_scope(request: Request, scopes: set[str]) -> bool:
-    """Whether the request's token, if any, holds one of `scopes`. When it doesn't, records
-    them as the scopes the request lacks."""
-    if request.auth is None or not scopes.isdisjoint(request.auth.get_scopes()):
-        return True
-    setattr(request, INSUFFICIENT_SCOPE_ATTR, scopes)
-    return False
-
-
 class TraceItemTypePermission(OrganizationPermission):
     """For GET endpoints that read the trace item types named by `item_type_params`. The token
     and the member both need one of `broad_scopes`, which read every type, or the scope in
@@ -283,38 +274,36 @@ class TraceItemTypePermission(OrganizationPermission):
     item_type_params: tuple[str, ...]
     broad_scopes: frozenset[str]
 
-    def item_type_scopes(self, request: Request, holds: Callable[[str], bool]) -> set[str]:
-        """The scopes, any one of which reads every requested type for a caller that `holds`
-        the scopes it does. The types' own scopes count only when the caller holds them all."""
-        needed = {
+    def required_scopes(self, request: Request) -> set[str]:
+        """The scopes that the requested item types need."""
+        return {
             TRACE_ITEM_TYPE_READ_SCOPES[item_type]
             for item_type in requested_trace_item_types(request, self.item_type_params)
         }
-        if len(needed) == 1 or all(holds(scope) for scope in needed):
-            return {*self.broad_scopes, *needed}
-        return set(self.broad_scopes)
+
+    def held_scopes(self, request: Request, holds: Callable[[str], bool]) -> set[str]:
+        """The scopes of the method's `scope_map` that a caller `holds`."""
+        return {scope for scope in self.scope_map.get(request.method or "", []) if holds(scope)}
+
+    def has_required_scopes(self, scopes: set[str], required_scopes: set[str]) -> bool:
+        """Whether `scopes` read every requested item type: one of `broad_scopes` reads every
+        type, or else every required scope must be there."""
+        return not self.broad_scopes.isdisjoint(scopes) or required_scopes <= scopes
 
     def has_permission(self, request: Request, view: APIView) -> bool:
-        # The token's scopes, here, and the member's scopes, in `get_allowed_scopes`, must
+        # The token's scopes, here, and the member's scopes, in `has_object_permission`, must
         # both read the item types.
         if not super().has_permission(request, view):
             return False
+        required_scopes = self.required_scopes(request)
         if request.auth is None:
             return True
         token_scopes = request.auth.get_scopes()
-        return token_has_any_scope(
-            request, self.item_type_scopes(request, lambda scope: scope in token_scopes)
-        )
-
-    def get_allowed_scopes(
-        self,
-        request: Request,
-        organization: Organization | RpcOrganization | RpcUserOrganizationContext,
-    ) -> set[str]:
-        allowed_scopes = super().get_allowed_scopes(request, organization)
-        return allowed_scopes & self.item_type_scopes(
-            request, lambda scope: request.access.has_scope(scope)
-        )
+        scopes = self.held_scopes(request, lambda scope: scope in token_scopes)
+        if self.has_required_scopes(scopes, required_scopes):
+            return True
+        setattr(request, INSUFFICIENT_SCOPE_ATTR, required_scopes)
+        return False
 
 
 class OrganizationTraceItemPermission(TraceItemTypePermission):
@@ -331,6 +320,17 @@ class OrganizationTraceItemPermission(TraceItemTypePermission):
             "telemetry:read",
         ],
     }
+
+    def has_object_permission(
+        self,
+        request: Request,
+        view: APIView,
+        organization: Organization | RpcOrganization | RpcUserOrganizationContext,
+    ) -> bool:
+        if not super().has_object_permission(request, view, organization):
+            return False
+        scopes = self.held_scopes(request, request.access.has_scope)
+        return self.has_required_scopes(scopes, self.required_scopes(request))
 
 
 # These are based on ProjectReleasePermission
