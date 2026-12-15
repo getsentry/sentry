@@ -247,13 +247,16 @@ TRACE_ITEM_TYPE_READ_SCOPES: dict[SupportedTraceItemType, str] = {
 
 def requested_trace_item_type(request: Request, params: tuple[str, ...]) -> SupportedTraceItemType:
     """The trace item type named by the first of `params` that the request sets. Without a valid
-    type there's no scope to check, so the request fails."""
+    type there's no scope to check, so the request fails with the error the endpoint's
+    serializer would give."""
     for param in params:
         if value := request.GET.get(param):
             if value not in SupportedTraceItemType:
-                raise ParseError(detail=f"Invalid {param}: {value}")
+                raise ValidationError(
+                    {param: [f'"{value}" is not a valid choice.']}, code="invalid_choice"
+                )
             return SupportedTraceItemType(value)
-    raise ParseError(detail=f"One of {', '.join(params)} is required")
+    raise ValidationError({params[0]: ["This field is required."]}, code="required")
 
 
 def token_has_any_scope(request: Request, scopes: set[str]) -> bool:
