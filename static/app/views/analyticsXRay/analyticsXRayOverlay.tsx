@@ -10,19 +10,20 @@ import {
 } from 'sentry/utils/analytics/analyticsXRay';
 
 import {type AreaRegion, scanAnalyticsAreas} from './areaScan';
+import {scanTrackedButtons, type TrackedButton} from './buttonScan';
 import {scanInteractiveElements, type ScanResult} from './handlerScan';
 
 /**
- * Analytics XRay Mode
+ * Analytics XRay Mode overlays, drawn over the page. The layer takes no
+ * pointer events, so the page stays usable underneath.
  *
- * Draws, on top of the live page:
- * - a badge on every interactive element whose handlers can emit a known
- *   analytics event, with the event keys on hover;
- * - a short flash on the element that emitted an event when it is clicked;
- * - a dashed outline around each mounted AnalyticsArea.
- *
- * Every emitted event is also printed to the console with its params. The
- * overlay draws nothing that can hide page content or take pointer events.
+ * - Areas (the main mode): a dashed outline around each mounted
+ *   `<AnalyticsArea>`; a badge on every interactive element whose handlers can
+ *   emit a known analytics event, with the event keys on hover; and a short
+ *   flash on the element that emitted an event when it is clicked. Every
+ *   emitted event is also printed to the console with its params.
+ * - Buttons: an outline around each scraps button or link that sends an
+ *   analytics event on click, and the event it would send on hover.
  */
 
 // The scan reads fibers and handler source for every interactive element, a
@@ -81,28 +82,49 @@ function groupFlashes(events: CapturedAnalyticsEvent[]) {
   return Array.from(byElement, ([el, keys]) => ({el, keys}));
 }
 
-export function AnalyticsXRayOverlay() {
+// Room for one line of label text above an outline.
+const LABEL_HEIGHT = 18;
+
+interface AnalyticsXRayOverlayProps {
+  showAreas: boolean;
+  showButtons: boolean;
+}
+
+export function AnalyticsXRayOverlay({
+  showAreas,
+  showButtons,
+}: AnalyticsXRayOverlayProps) {
   const events = useCapturedAnalyticsEvents();
   const [scan, setScan] = useState<ScanResult[]>([]);
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [areas, setAreas] = useState<AreaRegion[]>([]);
+  const [buttons, setButtons] = useState<TrackedButton[]>([]);
   const [hovered, setHovered] = useState<Element | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     function runScan() {
-      setScan(scanInteractiveElements(new Set(getKnownAnalyticsEvents().keys())));
+      setScan(
+        showAreas
+          ? scanInteractiveElements(new Set(getKnownAnalyticsEvents().keys()))
+          : []
+      );
       setNow(Date.now());
     }
     runScan();
     const intervalId = window.setInterval(runScan, SCAN_INTERVAL_MS);
     return () => window.clearInterval(intervalId);
-  }, []);
+  }, [showAreas]);
 
   useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- positions come from layout, which only exists outside render
-    setMarkers(measure(scan));
-    setAreas(scanAnalyticsAreas());
+    // A new scan arrives every SCAN_INTERVAL_MS, which re-runs this effect, so
+    // areas and buttons are re-measured on the same beat.
+    function measureAll() {
+      setMarkers(showAreas ? measure(scan) : []);
+      setAreas(showAreas ? scanAnalyticsAreas() : []);
+      setButtons(showButtons ? scanTrackedButtons() : []);
+    }
+    measureAll();
 
     let rafId: number | null = null;
     function scheduleMeasure() {
@@ -111,8 +133,7 @@ export function AnalyticsXRayOverlay() {
       }
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
-        setMarkers(measure(scan));
-        setAreas(scanAnalyticsAreas());
+        measureAll();
       });
     }
     window.addEventListener('resize', scheduleMeasure);
@@ -126,11 +147,10 @@ export function AnalyticsXRayOverlay() {
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, [scan]);
+  }, [scan, showAreas, showButtons]);
 
   useEffect(() => {
-    // The overlay itself never takes pointer events, so hover is read from the
-    // page: the marker whose element contains the pointer target is "hovered".
+    // The layer ignores the pointer, so hover is read from the page itself.
     function onPointerOver(event: PointerEvent) {
       const target = event.target instanceof Element ? event.target : null;
       setHovered(target);
@@ -138,6 +158,11 @@ export function AnalyticsXRayOverlay() {
     document.addEventListener('pointerover', onPointerOver, true);
     return () => document.removeEventListener('pointerover', onPointerOver, true);
   }, []);
+
+  const trackedTarget = hovered?.closest('[data-analytics-click-type]');
+  const hoveredButton = trackedTarget
+    ? buttons.find(button => button.element === trackedTarget)
+    : undefined;
 
   const knownEvents = getKnownAnalyticsEvents();
   // Markers are in document order, so the last one that contains the pointer
@@ -220,6 +245,24 @@ export function AnalyticsXRayOverlay() {
           </Outline>
         );
       })}
+      {buttons.map((button, index) => (
+        <ButtonOutline
+          key={index}
+          isDefault={button.eventKey === null && button.eventName === null}
+          isHovered={button === hoveredButton}
+          style={{
+            top: button.rect.top,
+            left: button.rect.left,
+            width: button.rect.width,
+            height: button.rect.height,
+          }}
+        />
+      ))}
+      {hoveredButton && (
+        <ButtonLabel style={labelPosition(hoveredButton.rect)}>
+          {buttonLabel(hoveredButton)}
+        </ButtonLabel>
+      )}
     </Layer>,
     document.body
   );
@@ -228,6 +271,28 @@ export function AnalyticsXRayOverlay() {
 type MarkerKind = 'badge' | 'fired';
 
 const MARKER_COLOR = {badge: 'promotion', fired: 'success'} as const;
+
+function buttonLabel({clickType, eventKey, eventName}: TrackedButton) {
+  const key = eventKey ?? (clickType === 'button' ? 'button_click.<page path>' : null);
+  if (key === null) {
+    return t('on click: "%s" (Amplitude only)', eventName);
+  }
+  return eventName
+    ? t('on click: %s "%s"', key, eventName)
+    : t('on click: %s (Reload only)', key);
+}
+
+// Keep the label on screen: below the element near the top of the window, and
+// right-aligned on the right half.
+function labelPosition(rect: DOMRect): React.CSSProperties {
+  const vertical =
+    rect.top < LABEL_HEIGHT ? {top: rect.bottom} : {top: rect.top - LABEL_HEIGHT};
+  const horizontal =
+    rect.left > window.innerWidth / 2
+      ? {right: window.innerWidth - rect.right}
+      : {left: rect.left};
+  return {...vertical, ...horizontal};
+}
 
 const Layer = styled('div')`
   position: fixed;
@@ -287,4 +352,26 @@ const AreaLabel = styled('div')`
   line-height: ${p => p.theme.font.lineHeight.default};
   white-space: nowrap;
   opacity: 0.85;
+`;
+
+const ButtonOutline = styled('div')<{isDefault: boolean; isHovered: boolean}>`
+  position: fixed;
+  box-sizing: border-box;
+  /* Explicit analytics props stand out; the default \`button_click\` event,
+     which every button sends, stays quiet. */
+  border: ${p => (p.isHovered || !p.isDefault ? '2px solid' : '1px dotted')}
+    ${p => p.theme.tokens.graphics.promotion.vibrant};
+  opacity: ${p => (p.isDefault && !p.isHovered ? 0.6 : 1)};
+`;
+
+const ButtonLabel = styled('div')`
+  position: fixed;
+  height: ${LABEL_HEIGHT}px;
+  padding: 0 ${p => p.theme.space.xs};
+  background: ${p => p.theme.tokens.graphics.promotion.vibrant};
+  color: ${p => p.theme.tokens.content.onVibrant.light};
+  font-family: ${p => p.theme.font.family.mono};
+  font-size: ${p => p.theme.font.size.xs};
+  line-height: ${LABEL_HEIGHT}px;
+  white-space: nowrap;
 `;

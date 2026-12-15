@@ -425,7 +425,11 @@ export function Control<Value extends SelectKey>({
   const [tooltipContainer, setTooltipContainer] = useState<HTMLDivElement | null>(null);
   // When search box is focused, read the menu's width and lock it at that value to
   // prevent visual jumps during search
-  const onSearchFocus = () => setMenuFullWidth(overlayRef.current?.offsetWidth);
+  const onSearchFocus = () => {
+    if (menuWidth == null) {
+      setMenuFullWidth(overlayRef.current?.offsetWidth);
+    }
+  };
   // When search box is blurred, release the lock the menu's width
   const onSearchBlur = () => !search && setMenuFullWidth(undefined);
 
@@ -480,9 +484,12 @@ export function Control<Value extends SelectKey>({
     return true;
   }, [value]);
 
+  // React Stately returns a new state object on every render. Positioning
+  // the overlay shouldn't invalidate every option in the menu.
+  const {open, close, setOpen, toggle} = overlayState;
   const contextValue = useMemo(() => {
     return {
-      overlayState,
+      overlayState: {isOpen: overlayIsOpen, open, close, setOpen, toggle},
       overlayIsOpen,
       search,
       searchable: searchEnabled,
@@ -492,7 +499,10 @@ export function Control<Value extends SelectKey>({
       highlightSearch,
     };
   }, [
-    overlayState,
+    open,
+    close,
+    setOpen,
+    toggle,
     overlayIsOpen,
     search,
     searchEnabled,

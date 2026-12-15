@@ -2844,8 +2844,8 @@ describe('desktop navigation', () => {
           );
         });
 
-        it('tracks a press on a primary item outside its icon as primary_clicked', async () => {
-          render(
+        it('routes a press on a primary item outside its icon client-side', async () => {
+          const {router} = render(
             <PrimaryNavigationContextProvider>
               <Navigation />
             </PrimaryNavigationContextProvider>,
@@ -2856,13 +2856,9 @@ describe('desktop navigation', () => {
           await userEvent.hover(explore);
           await screen.findByRole('dialog', {name: 'Navigation preview'});
 
-          // jsdom cannot load another document, which the link's default action
-          // can ask for here. Only the press matters to this test.
-          const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
           await userEvent.click(explore);
-          await new Promise(resolve => setImmediate(resolve));
-          consoleError.mockRestore();
 
+          expect(router.location.pathname).toBe(explore.getAttribute('href'));
           expect(trackAnalytics).toHaveBeenCalledWith(
             'navigation.peek_dismissed',
             expect.objectContaining({item: 'explore', reason: 'primary_clicked'})

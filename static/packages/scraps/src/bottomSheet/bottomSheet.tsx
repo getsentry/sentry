@@ -6,12 +6,7 @@ import {
   type ReactNode,
 } from 'react';
 import {css, useTheme} from '@emotion/react';
-import {
-  DismissButton,
-  Overlay,
-  useModalOverlay,
-  type ModalOverlayAria,
-} from '@react-aria/overlays';
+import {DismissButton, Overlay, type ModalOverlayAria} from '@react-aria/overlays';
 import {useViewportSize} from '@react-aria/utils';
 import {useOverlayTriggerState, type OverlayTriggerState} from '@react-stately/overlays';
 import {AnimatePresence, motion, useDragControls, useIsPresent} from 'motion/react';
@@ -20,6 +15,7 @@ import {Backdrop} from '@sentry/scraps/backdrop';
 import {Container, Flex, Stack, type StackProps} from '@sentry/scraps/layout';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 
+import {useModalOverlay} from '../useModalOverlay';
 import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 
 export type BottomSheetProps = {
@@ -136,6 +132,7 @@ function SheetOverlay(props: SheetContentProps) {
 
 function SheetContent({children, state, ...label}: SheetContentProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const underlayRef = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture>({kind: 'idle'});
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null);
   const theme = useTheme();
@@ -144,7 +141,14 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
   const dragControls = useDragControls();
 
   const {modalProps, underlayProps} = useModalOverlay(
-    {isDismissable: isPresent, isKeyboardDismissDisabled: !isPresent},
+    {
+      isDismissable: isPresent,
+      isKeyboardDismissDisabled: !isPresent,
+      // React Aria swallows the press that closes the sheet. Close only on the
+      // backdrop, so a node above it, such as a password manager prompt, works.
+      shouldCloseOnInteractOutside: element =>
+        underlayRef.current?.contains(element) ?? false,
+    },
     state,
     ref
   );
@@ -236,6 +240,7 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
     // the page, which overflow: hidden does not stop.
     <Container
       {...underlayProps}
+      ref={underlayRef}
       data-overlay
       data-test-id="bottom-sheet-underlay"
       position="fixed"
@@ -281,7 +286,7 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
         }}
       >
         <DismissButton onDismiss={state.close} />
-        {/* Tooltips outside the sheet are inert, so they would close on hover. */}
+        {/* Tooltips outside the sheet can be inert, so they would close on hover. */}
         <TooltipContext value={{container: sheet}}>{children}</TooltipContext>
         <DismissButton onDismiss={state.close} />
       </MotionSheet>

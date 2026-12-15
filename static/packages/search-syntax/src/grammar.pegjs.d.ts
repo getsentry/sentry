@@ -6,7 +6,7 @@
  * `./parser.ts` for the structural converter this package ships.
  */
 
-import type {ConverterOptions, SearchConfig, SourceLocation} from './parser';
+import type {ConverterOptions, SourceLocation} from './parser';
 import type {FilterType, TermOperator} from './tokens';
 
 /** Converter methods whose tokens can appear at the top level of a result. */
@@ -66,7 +66,7 @@ export type GrammarTokenConverter = Record<
   Record<GrammarPredicate, (...args: never[]) => boolean | undefined>;
 
 /** Options passed to {@link parse}. */
-export type GrammarOptions<C extends SearchConfig, T extends GrammarTokenConverter> = {
+export type GrammarOptions<C, T extends GrammarTokenConverter> = {
   /** The search config handed to the converter. */
   config: C;
   /** The filter type enum the grammar classifies filters with. */
@@ -135,7 +135,7 @@ export declare class SyntaxError extends Error {
  * Parse a search query into the tokens the converter builds. Throws
  * {@link SyntaxError} when the query does not match the grammar.
  */
-export declare function parse<C extends SearchConfig, T extends GrammarTokenConverter>(
+export declare function parse<C, T extends GrammarTokenConverter>(
   input: string,
   options: GrammarOptions<C, T>
 ): GrammarResult<T>;

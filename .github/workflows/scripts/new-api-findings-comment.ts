@@ -2,11 +2,13 @@
  * Posts or updates one PR comment listing the new API findings each tool wrote to
  * its findings file, or saying its check couldn't run. Each tool owns a section of
  * the comment and only rewrites that one, so two tools' runs don't wipe each
- * other's findings. Findings the PR hasn't had before also get a separate comment
- * asking Junior to suggest fixes.
+ * other's findings. A section a tool hasn't written for the head commit shows as
+ * running, so the comment never resolves before every tool reports. Once they all
+ * have, findings the PR hasn't had before get one comment asking Junior to suggest
+ * fixes, and earlier asks whose findings are all fixed get hidden.
  *
- * Invoked via actions/github-script after the step that writes the file, i.e from
- * the lint job in `.github/workflows/pre-commit.yml` for flake8.
+ * Invoked via actions/github-script from `.github/workflows/api-findings-comment.yml`,
+ * which each tool's workflow calls after uploading its findings file.
  */
 import {readFileSync} from 'node:fs';
 
@@ -38,19 +40,50 @@ export const Tool = {FLAKE8: 'flake8', SCHEMA_DIFF: 'schema-diff'} as const;
 export type Tool = (typeof Tool)[keyof typeof Tool];
 const TOOLS = Object.values(Tool);
 
-const SectionState = {FINDINGS: 'findings', FAILED: 'failed', CLEAN: 'clean'} as const;
+const SectionState = {
+  FINDINGS: 'findings',
+  FAILED: 'failed',
+  CLEAN: 'clean',
+  RUNNING: 'running',
+} as const;
 type SectionState = (typeof SectionState)[keyof typeof SectionState];
 const SECTION_STATES = Object.values(SectionState);
 
+// what a section remembers between runs, in its marker
+interface SectionData {
+  // the signatures Junior hasn't been asked about, recorded once it is. Only these, since
+  // the header already carries the rest and the comment has a size limit
+  newSignatures: string[];
+  // the ping lines for the findings Junior hasn't been asked about, sent once every section
+  // reports, or empty when there are none
+  ping: string;
+  // the signatures the ping lines list, which is all a ping records, so a ping past
+  // MAX_LISTED stays the same size
+  pingSignatures: string[];
+  // the signatures of its findings an earlier ping asked about, so a ping can be hidden
+  // once none are left. Only these, to keep the comment under its size limit
+  askedSignatures: string[];
+}
+
 interface Section {
   state: SectionState;
+  // the head commit the section is about, or null when no run has written it
+  sha: string | null;
+  // null when the section can't say what it found, i.e its check failed or is still running
+  data: SectionData | null;
   // the markdown between the section's markers, kept as is when another tool writes
   content: string;
 }
 
 interface IssueComment {
   id: number;
+  node_id: string;
   body?: string;
+}
+
+interface CheckRun {
+  name: string;
+  conclusion: string | null;
 }
 
 /**
@@ -75,8 +108,10 @@ interface SyncArgs {
           body: string;
         }) => Promise<unknown>;
       };
+      checks: {listForRef: unknown};
     };
     paginate: <T>(route: unknown, params: Record<string, unknown>) => Promise<T[]>;
+    graphql: <T>(query: string, variables: Record<string, unknown>) => Promise<T>;
   };
   context: {
     repo: {owner: string; repo: string};
@@ -101,16 +136,19 @@ const NEW_API_FINDINGS_FAILED_MARKER = '<!-- NEW_API_FINDINGS_FAILED -->';
 // the signatures already handled on this PR, carried forward by every body so a failed or
 // resolved run doesn't make old findings look new
 const SIGNATURES_MARKER_PREFIX = '<!-- NEW_API_FINDINGS_SIGNATURES: ';
-const SIGNATURES_MARKER_SUFFIX = ' -->';
+const MARKER_SUFFIX = ' -->';
 // the jr automation only answers comments with this marker, and the cap counts them
 const PING_MARKER = '<!-- NEW_API_FINDINGS_PING -->';
+// the signatures a ping asked about, so it can be hidden once they're all fixed
+const PING_SIGNATURES_MARKER_PREFIX = '<!-- NEW_API_FINDINGS_PING_SIGNATURES: ';
 const MAX_PINGS = 3;
 // turns the Junior pings off if its suggestions are bad. Signatures are still recorded
 // while it's off, so turning it back on doesn't ping old findings
 const JUNIOR_PINGS_ENABLED = true;
-// i.e <!-- FINDINGS:flake8 state=findings -->, so a run can tell each tool's section apart
+// i.e <!-- FINDINGS:flake8 state=findings sha=abc123 data={...} -->, so a run can tell each
+// tool's section apart. A comment from before sha and data has neither
 const SECTION_PATTERN = new RegExp(
-  `<!-- FINDINGS:(${TOOLS.join('|')}) state=(${SECTION_STATES.join('|')}) -->\\n([\\s\\S]*?)\\n<!-- /FINDINGS:\\1 -->`,
+  `<!-- FINDINGS:(${TOOLS.join('|')}) state=(${SECTION_STATES.join('|')})(?: sha=([0-9a-f]+))?(?: data=(.*?))? -->\\n([\\s\\S]*?)\\n<!-- /FINDINGS:\\1 -->`,
   'g'
 );
 // what each tool checks, for the line saying its check couldn't run
@@ -143,6 +181,23 @@ const CONTACT_LINE =
 // findings all show as new
 const MAX_LISTED = 50;
 
+const PING_STATES_QUERY = `query($ids: [ID!]!) {
+  nodes(ids: $ids) { ... on IssueComment { id isMinimized } }
+}`;
+const HIDE_PING_MUTATION = `mutation($id: ID!) {
+  minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { clientMutationId }
+}`;
+
+/**
+ * The name of a tool's comment job. Keep in sync with the job name in
+ * .github/workflows/api-findings-comment.yml
+ * `tool` the tool
+ * Returns the name, which github prefixes with the calling job's id
+ */
+function commentJobName(tool: Tool): string {
+  return `Comment ${tool} API findings (report-only)`;
+}
+
 /**
  * The findings the check wrote. The check doesn't write the file when it had
  * nothing to scan, which means there's nothing to report.
@@ -161,17 +216,36 @@ function readFindings(findingsPath: string): Finding[] {
 }
 
 /**
- * The signatures the comment says it already handled
- * `body` the existing comment's body
- * Returns them, or null when the comment predates the marker
+ * JSON to put inside an HTML comment
+ * `value` what to write
+ * Returns its JSON, with > escaped so no value can end the comment early
  */
-function readSignatures(body: string): Set<string> | null {
-  const start = body.indexOf(SIGNATURES_MARKER_PREFIX);
+function markerJson(value: unknown): string {
+  return JSON.stringify(value).replaceAll('>', '\\u003e');
+}
+
+/**
+ * Whether a parsed marker value is a list of signatures
+ * `value` the parsed value
+ * Returns true when it's a list of strings, since a set built from a string would hold its characters
+ */
+function isSignatureList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(item => typeof item === 'string');
+}
+
+/**
+ * The signatures a marker lists
+ * `body` the comment's body
+ * `prefix` the marker's start, i.e SIGNATURES_MARKER_PREFIX
+ * Returns them, or null when the comment has no readable marker
+ */
+function readSignatures(body: string, prefix: string): Set<string> | null {
+  const start = body.indexOf(prefix);
   if (start === -1) {
     return null;
   }
-  const from = start + SIGNATURES_MARKER_PREFIX.length;
-  const end = body.indexOf(SIGNATURES_MARKER_SUFFIX, from);
+  const from = start + prefix.length;
+  const end = body.indexOf(MARKER_SUFFIX, from);
   // an unreadable marker is treated like a missing one, which records without pinging
   let parsed: unknown;
   try {
@@ -179,11 +253,44 @@ function readSignatures(body: string): Set<string> | null {
   } catch {
     return null;
   }
-  // a set built from a string would hold its characters
-  if (!Array.isArray(parsed) || !parsed.every(item => typeof item === 'string')) {
+  if (!isSignatureList(parsed)) {
     return null;
   }
   return new Set(parsed);
+}
+
+/**
+ * A section's data from its marker
+ * `raw` the JSON after data=, or undefined when the marker has none
+ * Returns it, or null when it's missing or unreadable
+ */
+function readSectionData(raw: string | undefined): SectionData | null {
+  if (raw === undefined) {
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const data = parsed as Partial<SectionData> | null;
+  if (
+    typeof data !== 'object' ||
+    data === null ||
+    !isSignatureList(data.newSignatures) ||
+    typeof data.ping !== 'string' ||
+    !isSignatureList(data.pingSignatures) ||
+    !isSignatureList(data.askedSignatures)
+  ) {
+    return null;
+  }
+  return {
+    newSignatures: data.newSignatures,
+    ping: data.ping,
+    pingSignatures: data.pingSignatures,
+    askedSignatures: data.askedSignatures,
+  };
 }
 
 /**
@@ -194,9 +301,79 @@ function readSignatures(body: string): Set<string> | null {
 function readSections(body: string): Map<Tool, Section> {
   const sections = new Map<Tool, Section>();
   for (const match of body.matchAll(SECTION_PATTERN)) {
-    sections.set(match[1] as Tool, {state: match[2] as SectionState, content: match[3]!});
+    sections.set(match[1] as Tool, {
+      state: match[2] as SectionState,
+      sha: match[3] ?? null,
+      data: readSectionData(match[4]),
+      content: match[5]!,
+    });
   }
   return sections;
+}
+
+/**
+ * A clean section
+ * `tool` the tool
+ * `sha` the head commit it ran on
+ * Returns the section, the same whether the tool wrote it or another run found its job done
+ */
+function cleanSection(tool: Tool, sha: string): Section {
+  return {
+    state: SectionState.CLEAN,
+    sha,
+    data: {newSignatures: [], ping: '', pingSignatures: [], askedSignatures: []},
+    content: `✅ **${tool}** - no new findings`,
+  };
+}
+
+/**
+ * A section whose tool hasn't reported on the head commit
+ * `tool` the tool
+ * `sha` the commit it last reported on, or null when it never has
+ * `head` the head commit it hasn't reported on
+ * Returns the section
+ */
+function runningSection(tool: Tool, sha: string | null, head: string): Section {
+  return {
+    state: SectionState.RUNNING,
+    sha,
+    data: null,
+    content: `⚠️ **${tool}** - hasn't reported on \`${head.slice(0, 7)}\` yet`,
+  };
+}
+
+/**
+ * The tools whose comment job already finished on a commit. A tool that found nothing
+ * before the comment existed didn't write its section, so this tells it apart from one
+ * still running. The comment jobs share a concurrency group, so the other job either
+ * finished before this one or runs after it
+ * `args` the github client and repo
+ * `sha` the head commit
+ * Returns the tools
+ */
+async function toolsDone(
+  {github, context}: Pick<SyncArgs, 'github' | 'context'>,
+  sha: string
+): Promise<Set<Tool>> {
+  const {owner, repo} = context.repo;
+  const runs = await github.paginate<CheckRun>(github.rest.checks.listForRef, {
+    owner,
+    repo,
+    ref: sha,
+    per_page: 100,
+  });
+  const done = new Set<Tool>();
+  for (const run of runs) {
+    for (const tool of TOOLS) {
+      if (
+        run.name.endsWith(` / ${commentJobName(tool)}`) &&
+        run.conclusion === 'success'
+      ) {
+        done.add(tool);
+      }
+    }
+  }
+  return done;
 }
 
 /**
@@ -225,7 +402,7 @@ function header(signatures: Set<string> | null): string {
   // sorted, so an unchanged set gives the same body and the comment isn't re-edited
   const sorted = [...signatures].sort();
   return `${NEW_API_FINDINGS_MARKER}
-${SIGNATURES_MARKER_PREFIX}${JSON.stringify(sorted)}${SIGNATURES_MARKER_SUFFIX}`;
+${SIGNATURES_MARKER_PREFIX}${markerJson(sorted)}${MARKER_SUFFIX}`;
 }
 
 /**
@@ -303,7 +480,10 @@ function findingsContent(
   const privateNote = findings.some(finding => finding.publish_status === 'private')
     ? `Private endpoints count too: [every endpoint is public](${APIS_ARE_PUBLIC_DOCS_URL}), even if it isn't documented, so the same rules apply.\n\n`
     : '';
-  return `${TOOL_INTROS[tool]}
+  const noun = findings.length === 1 ? 'finding' : 'findings';
+  return `❗ **${tool}** - ${findings.length} new ${noun}
+
+${TOOL_INTROS[tool]}
 
 ${privateNote}${sections.join('\n')}${TOOL_NOTES[tool]}`;
 }
@@ -324,16 +504,20 @@ function commentBody(
 ): string {
   const blocks: string[] = [];
   for (const tool of TOOLS) {
-    const section = sections.get(tool) ?? {state: SectionState.CLEAN, content: ''};
+    const section = sections.get(tool)!;
+    const sha = section.sha === null ? '' : ` sha=${section.sha}`;
+    const data = section.data === null ? '' : ` data=${markerJson(section.data)}`;
     blocks.push(
-      `<!-- FINDINGS:${tool} state=${section.state} -->\n${section.content}\n<!-- /FINDINGS:${tool} -->`
+      `<!-- FINDINGS:${tool} state=${section.state}${sha}${data} -->\n${section.content}\n<!-- /FINDINGS:${tool} -->`
     );
   }
   const marker = stateMarker === null ? '' : `\n${stateMarker}`;
+  // a blank line between sections, so each one's status line renders as its own paragraph
   return `${header(signatures)}${marker}
 ## New API findings
 
-${blocks.join('\n')}
+${blocks.join('\n\n')}
+
 ${footer}`;
 }
 
@@ -346,12 +530,12 @@ const RESOLVED_FOOTER = `✅ No new API findings left, thanks!
 Was the earlier comment accurate (it's in the edit history)? React with 👍 or 👎.`;
 
 /**
- * The comment asking Junior to suggest fixes
- * `findings` the findings whose signatures are new on this PR
+ * The ping lines for one tool's findings
+ * `findings` the findings Junior hasn't been asked about
  * `blobUrl` the head commit's blob URL the line links point into
- * Returns the body, listing only those findings so Junior doesn't redo the old ones
+ * Returns the markdown, grouped by rule
  */
-function pingBody(findings: Finding[], blobUrl: string): string {
+function pingLines(findings: Finding[], blobUrl: string): string {
   const sections: string[] = [];
   for (const [rule, ruleFindings] of groupByRule(findings)) {
     const {title, fix, docs_url} = ruleFindings[0]!;
@@ -370,12 +554,95 @@ function pingBody(findings: Finding[], blobUrl: string): string {
   if (findings.length > MAX_LISTED) {
     sections.push(`And ${findings.length - MAX_LISTED} more.`, '');
   }
+  return sections.join('\n');
+}
+
+/**
+ * The comment asking Junior to suggest fixes
+ * `parts` each tool's ping lines
+ * `signatures` the signatures the lines list
+ * Returns the body, listing only the new findings so Junior doesn't redo the old ones
+ */
+function pingBody(parts: string[], signatures: Set<string>): string {
+  const sorted = [...signatures].sort();
   return `${PING_MARKER}
+${PING_SIGNATURES_MARKER_PREFIX}${markerJson(sorted)}${MARKER_SUFFIX}
 @sentry-junior please suggest fixes for these new API findings. Use \`suggestion\` blocks on lines in the diff, and a regular comment with a diff for anything outside it.
 
 If a finding looks like a false positive, don't suggest a fix for it. Reply with one line starting with "this may be a false positive:" and why, and still suggest fixes for the others. Don't react to any comment.
 
-${sections.join('\n')}`;
+${parts.join('\n')}`;
+}
+
+/**
+ * The signatures the PR's pings asked about
+ * `comments` the PR's comments
+ * Returns them. A ping from before the marker can't say, so it adds none and is never hidden
+ */
+function pingedSignatures(comments: IssueComment[]): Set<string> {
+  const asked = new Set<string>();
+  for (const comment of comments) {
+    const body = comment.body ?? '';
+    if (!body.includes(PING_MARKER)) {
+      continue;
+    }
+    for (const signature of readSignatures(body, PING_SIGNATURES_MARKER_PREFIX) ?? []) {
+      asked.add(signature);
+    }
+  }
+  return asked;
+}
+
+/**
+ * Hides the pings whose findings are all fixed, so the PR only shows asks that still matter
+ * `args` the github client
+ * `comments` the PR's comments, without the ping this run posted since its findings are open
+ * `sections` every tool's section
+ */
+async function hideFixedPings(
+  {github, core}: Pick<SyncArgs, 'github' | 'core'>,
+  comments: IssueComment[],
+  sections: Map<Tool, Section>
+): Promise<void> {
+  const open = new Set<string>();
+  for (const section of sections.values()) {
+    // a section that can't say what it found could still have a ping's finding
+    if (section.data === null) {
+      return;
+    }
+    for (const signature of section.data.askedSignatures) {
+      open.add(signature);
+    }
+  }
+  const fixed: string[] = [];
+  for (const comment of comments) {
+    const body = comment.body ?? '';
+    const signatures = readSignatures(body, PING_SIGNATURES_MARKER_PREFIX);
+    if (!body.includes(PING_MARKER) || signatures === null) {
+      continue;
+    }
+    let anyOpen = false;
+    for (const signature of signatures) {
+      anyOpen ||= open.has(signature);
+    }
+    if (!anyOpen) {
+      fixed.push(comment.node_id);
+    }
+  }
+  if (fixed.length === 0) {
+    return;
+  }
+  // github lists comments without whether they're hidden, so check before hiding again
+  const {nodes} = await github.graphql<{
+    nodes: Array<{id: string; isMinimized: boolean}>;
+  }>(PING_STATES_QUERY, {ids: fixed});
+  for (const node of nodes) {
+    if (node.isMinimized) {
+      continue;
+    }
+    await github.graphql(HIDE_PING_MUTATION, {id: node.id});
+    core.info(`Hid the Junior ping ${node.id}, its findings are all fixed.`);
+  }
 }
 
 export async function syncNewApiFindingsComment({
@@ -394,6 +661,7 @@ export async function syncNewApiFindingsComment({
   }
   const {owner, repo} = context.repo;
   const pr = context.payload.pull_request;
+  const head = pr.head.sha;
 
   const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
 
@@ -409,44 +677,125 @@ export async function syncNewApiFindingsComment({
   const existing = comments.find(comment =>
     comment.body?.includes(NEW_API_FINDINGS_MARKER)
   );
+  // nothing to say, and the other tools write their own sections
+  if (!existing && !checkFailed && findings.length === 0) {
+    core.info('No new API findings.');
+    return;
+  }
 
   // a PR with no comment yet has handled nothing. One whose comment predates the marker
   // (open on the day this shipped) is null, so its findings get recorded without a ping
-  const previous = existing ? readSignatures(existing.body ?? '') : new Set<string>();
-  const fresh: Finding[] = [];
-  const signatures = new Set(previous ?? []);
-  for (const finding of findings) {
-    if (previous !== null && !previous.has(finding.signature)) {
-      fresh.push(finding);
-    }
-    signatures.add(finding.signature);
-  }
-  // a pre-marker comment stays unmarked until a run actually has findings to record
-  const carried = previous === null && findings.length === 0 ? null : signatures;
+  const previous = existing
+    ? readSignatures(existing.body ?? '', SIGNATURES_MARKER_PREFIX)
+    : new Set<string>();
+  const handled = new Set(previous ?? []);
 
-  const blobUrl = `https://github.com/${owner}/${repo}/blob/${pr.head.sha}`;
+  const blobUrl = `https://github.com/${owner}/${repo}/blob/${head}`;
   const sections = existing
     ? readSections(existing.body ?? '')
     : new Map<Tool, Section>();
   if (checkFailed) {
     sections.set(tool, {
       state: SectionState.FAILED,
-      content: `Couldn't run the ${TOOL_CHECKS[tool]} check, see [the run](${runUrl}).`,
+      sha: head,
+      data: null,
+      content: `❌ **${tool}** - couldn't run the ${TOOL_CHECKS[tool]} check, see [the run](${runUrl}).`,
     });
   } else if (findings.length > 0) {
+    const askedByPings = pingedSignatures(comments);
+    const newSignatures = new Set<string>();
+    const askedSignatures = new Set<string>();
+    const fresh: Finding[] = [];
+    for (const finding of findings) {
+      if (askedByPings.has(finding.signature)) {
+        askedSignatures.add(finding.signature);
+      }
+      if (previous === null) {
+        handled.add(finding.signature);
+      } else if (!handled.has(finding.signature)) {
+        newSignatures.add(finding.signature);
+        fresh.push(finding);
+      }
+    }
+    // the same findings pingLines lists
+    const pingSignatures = new Set<string>();
+    for (const finding of fresh.slice(0, MAX_LISTED)) {
+      pingSignatures.add(finding.signature);
+    }
     sections.set(tool, {
       state: SectionState.FINDINGS,
+      sha: head,
+      data: {
+        newSignatures: [...newSignatures].sort(),
+        ping: fresh.length > 0 ? pingLines(fresh, blobUrl) : '',
+        pingSignatures: [...pingSignatures].sort(),
+        askedSignatures: [...askedSignatures].sort(),
+      },
       content: findingsContent(tool, findings, blobUrl, runUrl),
     });
   } else {
-    sections.set(tool, {state: SectionState.CLEAN, content: ''});
+    sections.set(tool, cleanSection(tool, head));
   }
+
+  // a section no run wrote for this comment may belong to a tool that finished before it
+  // existed, so only those need the lookup
+  const unwritten: Tool[] = [];
+  for (const other of TOOLS) {
+    const section = sections.get(other);
+    if (section === undefined || section.sha === null) {
+      unwritten.push(other);
+    } else if (section.sha !== head) {
+      sections.set(other, runningSection(other, section.sha, head));
+    }
+  }
+  if (unwritten.length > 0) {
+    const done = await toolsDone({github, context}, head);
+    for (const other of unwritten) {
+      sections.set(
+        other,
+        done.has(other) ? cleanSection(other, head) : runningSection(other, null, head)
+      );
+    }
+  }
+
   let anyFindings = false;
   let anyFailed = false;
+  let anyRunning = false;
   for (const section of sections.values()) {
     anyFindings ||= section.state === SectionState.FINDINGS;
     anyFailed ||= section.state === SectionState.FAILED;
+    anyRunning ||= section.state === SectionState.RUNNING;
   }
+
+  // Junior is asked once, after every section reports, so one ping covers every tool
+  const pingParts: string[] = [];
+  const pinged = new Set<string>();
+  const listed = new Set<string>();
+  if (!anyRunning) {
+    for (const [sectionTool, section] of sections) {
+      if (section.data === null) {
+        continue;
+      }
+      for (const signature of section.data.newSignatures) {
+        pinged.add(signature);
+      }
+      for (const signature of section.data.pingSignatures) {
+        listed.add(signature);
+      }
+      if (section.data.ping !== '') {
+        pingParts.push(section.data.ping);
+      }
+      sections.set(sectionTool, {
+        ...section,
+        data: {...section.data, newSignatures: [], ping: '', pingSignatures: []},
+      });
+    }
+    for (const signature of pinged) {
+      handled.add(signature);
+    }
+  }
+  // a pre-marker comment stays unmarked until a run actually has findings to record
+  const carried = previous === null && handled.size === 0 ? null : handled;
 
   let body: string;
   if (anyFindings) {
@@ -454,18 +803,18 @@ export async function syncNewApiFindingsComment({
     body = commentBody(sections, carried, null, FINDINGS_FOOTER);
   } else if (anyFailed) {
     body = commentBody(sections, carried, NEW_API_FINDINGS_FAILED_MARKER, CONTACT_LINE);
+  } else if (anyRunning) {
+    // not resolved until every section reports, so it can't flip back to findings
+    body = commentBody(sections, carried, null, CONTACT_LINE);
   } else {
-    if (!existing) {
-      core.info('No new API findings.');
-      return;
-    }
     // a clean run after a failed one has nothing it fixed
-    const fixed = !existing.body?.includes(NEW_API_FINDINGS_FAILED_MARKER);
+    // a run with no comment and nothing to say returned at the top, so there is one here
+    const fixed = !existing!.body?.includes(NEW_API_FINDINGS_FAILED_MARKER);
     const marker = fixed ? NEW_API_FINDINGS_FIXED_MARKER : NEW_API_FINDINGS_FAILED_MARKER;
     body = commentBody(sections, carried, marker, RESOLVED_FOOTER);
   }
 
-  // every clean push would otherwise re-edit the resolved comment
+  // a rerun on the same commit would otherwise re-edit the comment
   if (existing?.body === body) {
     core.info(`The new API findings comment on #${pr.number} is up to date.`);
     return;
@@ -479,7 +828,28 @@ export async function syncNewApiFindingsComment({
     core.info(`Posted the new API findings comment on #${pr.number}.`);
   }
 
-  if (fresh.length === 0) {
+  await pingJunior({github, context, core}, comments, pingParts, listed, pingsEnabled);
+  await hideFixedPings({github, core}, comments, sections);
+}
+
+/**
+ * Asks Junior to suggest fixes for the findings it hasn't been asked about
+ * `args` the github client and PR
+ * `comments` the PR's comments, to count earlier pings
+ * `parts` each tool's ping lines, empty when nothing is new
+ * `signatures` the signatures the lines list
+ * `pingsEnabled` whether pings are on
+ */
+async function pingJunior(
+  {github, context, core}: Pick<SyncArgs, 'github' | 'context' | 'core'>,
+  comments: IssueComment[],
+  parts: string[],
+  signatures: Set<string>,
+  pingsEnabled: boolean
+): Promise<void> {
+  const {owner, repo} = context.repo;
+  const pr = context.payload.pull_request;
+  if (parts.length === 0) {
     return;
   }
   if (!pingsEnabled) {
@@ -501,7 +871,7 @@ export async function syncNewApiFindingsComment({
     owner,
     repo,
     issue_number: pr.number,
-    body: pingBody(fresh, blobUrl),
+    body: pingBody(parts, signatures),
   });
   core.info(`Asked Junior to suggest fixes on #${pr.number}.`);
 }

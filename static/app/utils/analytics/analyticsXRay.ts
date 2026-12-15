@@ -4,14 +4,20 @@ import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 
 /**
- * Analytics XRay Mode: shared state between the analytics sinks, the command
- * palette toggle, and the overlay.
+ * Analytics XRay Mode: on/off state for each overlay, plus captured events,
+ * shared between the analytics sinks, the command palette toggles, and the
+ * overlay.
  *
  * Module-level rather than a context: the analytics sink runs outside React,
  * and the toggle and the overlay live in unrelated parts of the tree.
  */
 
-const STORAGE_KEY = 'analytics-xray-mode-enabled';
+export type AnalyticsXRayMode = 'areas' | 'buttons';
+
+const STORAGE_KEYS: Record<AnalyticsXRayMode, string> = {
+  areas: 'analytics-xray-mode-enabled',
+  buttons: 'analytics-xray-buttons-enabled',
+};
 const MAX_CAPTURED_EVENTS = 100;
 
 type EventMap = Record<string, string | null>;
@@ -55,11 +61,11 @@ export interface CapturedAnalyticsEvent {
 
 // Read on first use, not at import: every analytics function imports this
 // module, so an import-time read runs in code and tests that never use it.
-let enabled: boolean | null = null;
+const enabled: Partial<Record<AnalyticsXRayMode, boolean>> = {};
 
-function getEnabled(): boolean {
-  enabled ??= localStorageWrapper.getItem(STORAGE_KEY) === '1';
-  return enabled;
+function getEnabled(mode: AnalyticsXRayMode): boolean {
+  enabled[mode] ??= localStorageWrapper.getItem(STORAGE_KEYS[mode]) === '1';
+  return enabled[mode];
 }
 
 // Set by the overlay gate once the user is allowed to see the overlay, so a
@@ -80,24 +86,25 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export function setAnalyticsXRayEnabled(next: boolean) {
-  if (next === getEnabled()) {
+export function setAnalyticsXRayEnabled(mode: AnalyticsXRayMode, next: boolean) {
+  if (next === getEnabled(mode)) {
     return;
   }
-  enabled = next;
-  localStorageWrapper.setItem(STORAGE_KEY, enabled ? '1' : '0');
-  if (!enabled) {
+  enabled[mode] = next;
+  localStorageWrapper.setItem(STORAGE_KEYS[mode], next ? '1' : '0');
+  // Captured events belong to the main (areas) mode.
+  if (mode === 'areas' && !next) {
     events = [];
   }
   emitChange();
 }
 
-export function toggleAnalyticsXRay() {
-  setAnalyticsXRayEnabled(!getEnabled());
+export function toggleAnalyticsXRay(mode: AnalyticsXRayMode) {
+  setAnalyticsXRayEnabled(mode, !getEnabled(mode));
 }
 
-export function useAnalyticsXRayEnabled() {
-  return useSyncExternalStore(subscribe, getEnabled);
+export function useAnalyticsXRayEnabled(mode: AnalyticsXRayMode) {
+  return useSyncExternalStore(subscribe, () => getEnabled(mode));
 }
 
 /**
@@ -109,12 +116,12 @@ export function useCanUseAnalyticsXRay(): boolean {
 }
 
 /**
- * Whether Analytics XRay Mode is on for this viewer. A stale localStorage value
- * must not turn it on once access is gone: the palette toggle is the only way
- * to turn it off, and it is hidden without access.
+ * Whether an Analytics XRay overlay is on for this viewer. A stale localStorage
+ * value must not turn it on once access is gone: the palette toggle is the only
+ * way to turn it off, and it is hidden without access.
  */
-export function useAnalyticsXRayActive(): boolean {
-  const isEnabled = useAnalyticsXRayEnabled();
+export function useAnalyticsXRayActive(mode: AnalyticsXRayMode): boolean {
+  const isEnabled = useAnalyticsXRayEnabled(mode);
   const canUse = useCanUseAnalyticsXRay();
   return isEnabled && canUse;
 }

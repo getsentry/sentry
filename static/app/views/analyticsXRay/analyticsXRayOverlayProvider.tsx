@@ -17,23 +17,25 @@ interface AnalyticsXRayOverlayProviderProps {
 
 /**
  * Slots the overlay beside the app tree. The overlay code is only fetched
- * once the mode is on, so other users pay for this component alone.
+ * once a mode is on, so other users pay for this component alone.
  */
 export function AnalyticsXRayOverlayProvider({
   children,
 }: AnalyticsXRayOverlayProviderProps) {
-  const active = useAnalyticsXRayActive();
+  const showAreas = useAnalyticsXRayActive('areas');
+  const showButtons = useAnalyticsXRayActive('buttons');
 
+  // Captured events feed the click flashes, which belong to the areas mode.
   useEffect(() => {
-    setAnalyticsXRayCapturing(active);
-  }, [active]);
+    setAnalyticsXRayCapturing(showAreas);
+  }, [showAreas]);
 
   return (
     <Fragment>
       {children}
-      {active && (
+      {(showAreas || showButtons) && (
         <Suspense fallback={null}>
-          <AnalyticsXRayOverlay />
+          <AnalyticsXRayOverlay showAreas={showAreas} showButtons={showButtons} />
         </Suspense>
       )}
     </Fragment>

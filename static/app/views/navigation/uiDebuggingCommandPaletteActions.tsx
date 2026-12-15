@@ -74,7 +74,8 @@ export function UIDebuggingCommandPaletteActions() {
     useNotificationPermission();
   const xrayModeEnabled = useXRayModeEnabled();
   const canUseAnalyticsXRay = useCanUseAnalyticsXRay();
-  const analyticsXRayEnabled = useAnalyticsXRayEnabled();
+  const analyticsXRayEnabled = useAnalyticsXRayEnabled('areas');
+  const analyticsXRayButtonsEnabled = useAnalyticsXRayEnabled('buttons');
 
   if (!user.isStaff) {
     return null;
@@ -129,7 +130,27 @@ export function UIDebuggingCommandPaletteActions() {
             'debug',
             'overlay',
           ]}
-          onAction={() => toggleAnalyticsXRay()}
+          onAction={() => toggleAnalyticsXRay('areas')}
+        />
+      )}
+      {canUseAnalyticsXRay && (
+        <CMDKAction
+          display={{
+            label: analyticsXRayButtonsEnabled
+              ? t('Hide Tracked Buttons')
+              : t('Show Tracked Buttons'),
+            icon: <IconGraph type="area" />,
+          }}
+          keywords={[
+            'xray',
+            'x-ray',
+            'analytics',
+            'analytics button',
+            'tracking',
+            'debug',
+            'overlay',
+          ]}
+          onAction={() => toggleAnalyticsXRay('buttons')}
         />
       )}
       <CMDKAction
