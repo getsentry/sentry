@@ -130,6 +130,36 @@ def build_events_timeseries(
     }
 
 
+def is_bucket_complete(point: Mapping[str, Any], bucket_seconds: int, chart_end: float) -> bool:
+    bucket_start = point["name"] / 1000
+
+    return bucket_start + bucket_seconds <= chart_end
+
+
+def keep_complete_buckets(
+    series: Mapping[str, Any], bucket_seconds: int, chart_end: float
+) -> dict[str, Any]:
+    return {
+        **series,
+        "data": [
+            point
+            for point in series["data"]
+            if is_bucket_complete(point, bucket_seconds, chart_end)
+        ],
+    }
+
+
+def drop_partial_buckets(
+    events_timeseries: Mapping[str, Sequence[Mapping[str, Any]]],
+    bucket_seconds: int,
+    chart_end: float,
+) -> dict[str, list[dict[str, Any]]]:
+    return {
+        key: [keep_complete_buckets(series, bucket_seconds, chart_end) for series in timeseries]
+        for key, timeseries in events_timeseries.items()
+    }
+
+
 def fetch_events_stats_points(
     organization: Organization,
     rule_aggregate: str,
@@ -410,24 +440,29 @@ def build_metric_alert_chart(
             and alert_context.detection_type == AlertRuleDetectionType.PERCENT
             and alert_context.comparison_delta
         ):
-            chart_data.update(
-                fetch_metric_alert_events_timeseries_with_comparison(
-                    organization,
-                    aggregate,
-                    query_params,
-                    alert_context.comparison_delta,
-                    user,
-                )
+            events_timeseries = fetch_metric_alert_events_timeseries_with_comparison(
+                organization,
+                aggregate,
+                query_params,
+                alert_context.comparison_delta,
+                user,
             )
         else:
-            chart_data.update(
-                fetch_metric_alert_events_timeseries(
-                    organization,
-                    aggregate,
-                    query_params,
-                    user,
-                )
+            events_timeseries = fetch_metric_alert_events_timeseries(
+                organization,
+                aggregate,
+                query_params,
+                user,
             )
+
+        if has_higher_resolution_chart:
+            events_timeseries = drop_partial_buckets(
+                events_timeseries,
+                time_window_minutes * 60,
+                parse_chart_time(time_period["end"]),
+            )
+
+        chart_data.update(events_timeseries)
 
     if (
         has_higher_resolution_chart

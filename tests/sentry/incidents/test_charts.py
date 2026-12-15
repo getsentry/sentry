@@ -490,6 +490,135 @@ class BuildMetricAlertChartTest(TestCase):
         assert "comparisonTimeseriesData" not in chart_data
 
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_drops_the_partial_last_bucket_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {
+            "data": [
+                [1652730600, [{"count": 12}]],
+                [1652731200, [{"count": 3}]],
+            ]
+        }
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ALERT_CONTEXT,
+                snuba_query=snuba_query,
+                start="2022-05-16T10:00:00",
+                end="2022-05-16T20:05:00",
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert chart_data["timeseriesData"][0]["data"] == [{"name": 1652730600000, "value": 12.0}]
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_keeps_a_bucket_that_ends_with_the_chart_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {
+            "data": [
+                [1652730600, [{"count": 12}]],
+                [1652731200, [{"count": 3}]],
+            ]
+        }
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ALERT_CONTEXT,
+                snuba_query=snuba_query,
+                start="2022-05-16T10:00:00",
+                end="2022-05-16T20:10:00",
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert chart_data["timeseriesData"][0]["data"] == [
+            {"name": 1652730600000, "value": 12.0},
+            {"name": 1652731200000, "value": 3.0},
+        ]
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_drops_the_partial_last_bucket_from_the_comparison_series_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {
+            "data": [
+                [1652730600, [{"count": 12, "comparisonCount": 8}]],
+                [1652731200, [{"count": 3, "comparisonCount": 2}]],
+            ]
+        }
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=PERCENT_CHANGE_ALERT_CONTEXT,
+                snuba_query=snuba_query,
+                start="2022-05-16T10:00:00",
+                end="2022-05-16T20:05:00",
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert chart_data["timeseriesData"][0]["data"] == [{"name": 1652730600000, "value": 12.0}]
+
+        assert chart_data["comparisonTimeseriesData"][0]["data"] == [
+            {"name": 1652730600000, "value": 8.0}
+        ]
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_keeps_the_partial_last_bucket_without_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {
+            "data": [
+                [1652730600, [{"count": 12}]],
+                [1652731200, [{"count": 3}]],
+            ]
+        }
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        build_metric_alert_chart(
+            self.organization,
+            alert_context=ALERT_CONTEXT,
+            snuba_query=snuba_query,
+            start="2022-05-16T10:00:00",
+            end="2022-05-16T20:05:00",
+        )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert chart_data["timeseriesData"][0]["data"] == [
+            {"name": 1652730600000, "value": 12.0},
+            {"name": 1652731200000, "value": 3.0},
+        ]
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
     @patch("sentry.incidents.charts.get_anomaly_threshold_data_from_seer")
     @patch("sentry.incidents.charts.client.get")
     def test_sends_anomaly_thresholds_for_anomaly_detection_monitor_with_flag(
