@@ -21,10 +21,11 @@ import {useChecklistData} from './checklistDataContext';
 
 /**
  * The overview beside every step: where the user is in the setup, how Sentry
- * uses code access, and the ways to leave the flow early.
+ * uses code access while they connect it, and the ways to leave the flow early.
  */
 export function ChecklistSidebar() {
   const organization = useOrganization();
+  const {stage} = useChecklistStep();
   const {projectPick} = useChecklistData();
   const project =
     projectPick && projectPick.kind !== 'create' ? projectPick.project : null;
@@ -56,9 +57,12 @@ export function ChecklistSidebar() {
           <Container paddingBottom="xl">
             <SetupStages />
           </Container>
-          <Stack gap="2xl">
-            <ScmRepositoryAccessInfo />
-          </Stack>
+          {/* Only where the user decides on giving Sentry code access. */}
+          {stage === 'connect-code' ? (
+            <Stack gap="2xl">
+              <ScmRepositoryAccessInfo />
+            </Stack>
+          ) : null}
         </Stack>
       </Container>
       <Container borderTopColor="primary" padding={{xs: 'xl', md: 'xl 3xl'}}>

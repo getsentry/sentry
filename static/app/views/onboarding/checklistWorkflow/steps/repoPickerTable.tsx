@@ -378,7 +378,10 @@ function TableItemRow({
  * Rows act as buttons for their whole width, like the settings page's
  * account rows, so a click anywhere on the row counts.
  */
-function onActivateKey(event: React.KeyboardEvent<HTMLElement>, action: () => void) {
+export function onActivateKey(
+  event: React.KeyboardEvent<HTMLElement>,
+  action: () => void
+) {
   if (event.target !== event.currentTarget) {
     return;
   }
@@ -567,7 +570,7 @@ function LoadError({installation}: {installation: IntegrationRepos}) {
   );
 }
 
-const ProviderHeaderCell = styled(Table.CustomHeaderCell)`
+export const ProviderHeaderCell = styled(Table.CustomHeaderCell)`
   grid-column: 1 / -1;
   align-items: center;
   justify-content: space-between;
@@ -576,7 +579,7 @@ const ProviderHeaderCell = styled(Table.CustomHeaderCell)`
   font-weight: ${p => p.theme.font.weight.sans.regular};
 `;
 
-const RowToggle = styled(Flex)`
+export const RowToggle = styled(Flex)`
   cursor: pointer;
 
   &:hover {

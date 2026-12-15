@@ -1,6 +1,5 @@
 import {createContext, useContext, type ReactNode} from 'react';
 
-import type {PlatformKey} from 'sentry/types/platform';
 import {useProjects} from 'sentry/utils/useProjects';
 
 import {useChecklistSelections} from './checklistContext';
@@ -14,11 +13,6 @@ interface ChecklistData {
    * picked.
    */
   availableProducts: ChecklistProduct[];
-  /**
-   * Platforms found by the repo scan, best match first. Empty until a scan
-   * finishes.
-   */
-  detectedPlatforms: PlatformKey[];
   /**
    * The project onboarding would use, or the plan to create one. Null while
    * projects load.
@@ -39,17 +33,9 @@ export function ChecklistDataProvider({children}: {children: ReactNode}) {
   const {projects, initiallyLoaded} = useProjects();
   const scm = useChecklistScmData(selections.repo);
 
-  const detectedPlatforms =
-    scm.selectedScan.status === 'scanned'
-      ? scm.selectedScan.detectedPlatforms
-          .toSorted((a, b) => b.priority - a.priority)
-          .map(detected => detected.platform)
-      : [];
-
   const value: ChecklistData = {
     projectPick: initiallyLoaded ? pickOnboardingProject(projects) : null,
     scm,
-    detectedPlatforms,
     availableProducts: selections.platform
       ? getPlatformProducts(selections.platform)
       : [],

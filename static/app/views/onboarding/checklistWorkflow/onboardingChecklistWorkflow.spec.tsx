@@ -159,13 +159,22 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
     expect(currentStage()).toHaveTextContent('Set up Sentry');
     expect(screen.getByText('GitHub • example-org/web')).toBeInTheDocument();
+    // The repository access lists matter only while connecting code.
+    expect(
+      within(screen.getByRole('complementary', {name: 'Your setup'})).queryByText(
+        'How we use repository access:'
+      )
+    ).not.toBeInTheDocument();
     const frameworkStep = currentStep('Choose a framework');
-    expect(await within(frameworkStep).findByText('web: 1 detected')).toBeInTheDocument();
+    const detected = await within(frameworkStep).findByRole('table', {
+      name: 'Frameworks detected in example-org/web',
+    });
+    expect(await within(detected).findByText('1 framework')).toBeInTheDocument();
     expect(scanRequest).toHaveBeenCalledTimes(1);
     expect(
-      within(frameworkStep).getByRole('button', {name: /^Pick from \d+ frameworks$/})
+      within(frameworkStep).getByRole('combobox', {name: 'Framework'})
     ).toBeInTheDocument();
-    await userEvent.click(within(frameworkStep).getByRole('button', {name: 'React'}));
+    await userEvent.click(within(detected).getByRole('button', {name: 'React'}));
 
     // Products the framework supports. Error monitoring cannot be unticked.
     const productsStep = currentStep('Choose products');
@@ -289,9 +298,7 @@ describe('OnboardingChecklistWorkflow', () => {
         'api is not linked to Sentry yet. Linking it is a write, so it is not scanned here.'
       )
     ).toBeInTheDocument();
-    expect(
-      within(frameworkStep).queryByText('Detected in the repo')
-    ).not.toBeInTheDocument();
+    expect(within(frameworkStep).queryByRole('table')).not.toBeInTheDocument();
     expect(scanRequest).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', {name: 'Back'}));
@@ -331,18 +338,18 @@ describe('OnboardingChecklistWorkflow', () => {
       await within(account).findByRole('button', {name: 'example-org/web'})
     );
     const frameworkStep = currentStep('Choose a framework');
-    expect(
-      await within(frameworkStep).findByText('Looking for frameworks in example-org/web')
-    ).toBeInTheDocument();
-    expect(within(frameworkStep).getByText('Detected in the repo')).toBeInTheDocument();
+    const detected = await within(frameworkStep).findByRole('table', {
+      name: 'Frameworks detected in example-org/web',
+    });
+    expect(detected).toHaveAttribute('aria-busy', 'true');
+    expect(within(detected).getByText('Scanning')).toBeInTheDocument();
 
     finishScan();
     expect(
-      await within(frameworkStep).findByRole('button', {name: 'React'})
+      await within(detected).findByRole('button', {name: 'React'})
     ).toBeInTheDocument();
-    expect(
-      within(frameworkStep).queryByText('Looking for frameworks in example-org/web')
-    ).not.toBeInTheDocument();
+    expect(detected).toHaveAttribute('aria-busy', 'false');
+    expect(within(detected).queryByText('Scanning')).not.toBeInTheDocument();
   });
 
   it('marks code as skipped when continuing without it', async () => {
