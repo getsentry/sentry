@@ -94,7 +94,7 @@ export function ChecklistStep({
           </Flex>
         </Flex>
         {description ? (
-          <Text as="p" size="lg" variant="muted">
+          <Text as="p" variant="muted">
             {description}
           </Text>
         ) : null}
