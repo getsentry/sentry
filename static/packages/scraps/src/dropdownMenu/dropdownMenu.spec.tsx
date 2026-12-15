@@ -1533,14 +1533,13 @@ describe('DropdownMenu', () => {
               submenu: true,
               children: [{key: 'first-child', label: 'First child'}],
             },
-            ...manyItems.slice(0, 100),
+            ...manyItems,
             {
               key: 'second',
               label: 'Second submenu',
               submenu: true,
               children: [{key: 'second-child', label: 'Second child'}],
             },
-            ...manyItems.slice(100),
           ]}
         />,
         {wrapper: ThemeWrapper}
@@ -1563,7 +1562,7 @@ describe('DropdownMenu', () => {
       await act(() => new Promise(resolve => requestAnimationFrame(resolve)));
 
       // The second trigger mounts while the first submenu is still open.
-      rootMenu.scrollTop = 3_950;
+      rootMenu.scrollTop = rootMenu.scrollHeight - rootMenu.clientHeight;
       fireEvent.scroll(rootMenu);
       const second = await screen.findByRole('menuitem', {name: 'Second submenu'});
 
