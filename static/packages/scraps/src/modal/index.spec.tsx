@@ -493,7 +493,9 @@ it('renders interactive tooltip inside the modal', async () => {
   await userEvent.click(await screen.findByText('Click me'));
 
   expect(buttonClick).toHaveBeenCalled();
-  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  // The modal stays open next to the tooltip, which is a dialog named by its trigger
+  expect(screen.getByRole('dialog', {name: 'Hi'})).toBeInTheDocument();
+  expect(screen.getAllByRole('dialog')).toHaveLength(2);
 });
 
 describe('useModal', () => {
