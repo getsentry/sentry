@@ -1,18 +1,20 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from functools import reduce
-from typing import Any
+from typing import Any, Literal, NotRequired, TypedDict
 
 from django.utils import timezone
+from rest_framework import status
 
 from sentry import features
 from sentry.api.base import logger
-from sentry.api.client import client
+from sentry.api.client import ApiError, client
 from sentry.api.utils import get_datetime_from_stats_period
 from sentry.charts import backend as charts
 from sentry.charts.types import ChartSize, ChartType
 from sentry.discover.arithmetic import is_equation
 from sentry.incidents.logic import translate_aggregate_field
+from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.typings.metric_detector import AlertContext, OpenPeriodContext
 from sentry.models.apikey import ApiKey
 from sentry.models.organization import Organization
@@ -43,6 +45,31 @@ HIGHER_RESOLUTION_CHART_TYPES = {
 API_INTERVAL_POINTS_LIMIT = 10000
 API_INTERVAL_POINTS_MIN = 150
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
+
+
+class EventsStatsCount(TypedDict):
+    count: float | None
+    comparisonCount: NotRequired[float | None]
+
+
+EventsStatsCountKey = Literal["count", "comparisonCount"]
+
+EventsStatsPoint = tuple[int, Sequence[EventsStatsCount]]
+
+
+class TimeseriesPoint(TypedDict):
+    name: int
+    value: float
+
+
+class Timeseries(TypedDict):
+    seriesName: str
+    data: list[TimeseriesPoint]
+
+
+class EventsTimeseriesChartData(TypedDict):
+    timeseriesData: list[Timeseries]
+    comparisonTimeseriesData: NotRequired[list[Timeseries]]
 
 
 def incident_date_range(
@@ -96,35 +123,55 @@ def fetch_metric_alert_sessions_data(
         raise
 
 
+def build_events_timeseries(
+    series_name: str, points: Sequence[EventsStatsPoint], count_key: EventsStatsCountKey
+) -> Timeseries:
+    return {
+        "seriesName": series_name,
+        "data": [
+            {
+                "name": timestamp * 1000,
+                "value": reduce(
+                    lambda total, count: total + float(count[count_key] or 0),
+                    counts,
+                    0.0,
+                ),
+            }
+            for timestamp, counts in points
+        ],
+    }
+
+
+def fetch_events_stats_points(
+    organization: Organization,
+    rule_aggregate: str,
+    query_params: Mapping[str, str],
+    user: User | RpcUser | None = None,
+) -> Sequence[EventsStatsPoint]:
+    resp = client.get(
+        auth=ApiKey(organization_id=organization.id, scope_list=["org:read"]),
+        user=user,
+        path=f"/organizations/{organization.slug}/events-stats/",
+        params={
+            "yAxis": rule_aggregate,
+            "referrer": Referrer.API_ALERTS_CHARTCUTERIE.value,
+            **query_params,
+        },
+    )
+
+    return resp.data["data"]
+
+
 def fetch_metric_alert_events_timeseries(
     organization: Organization,
     rule_aggregate: str,
     query_params: Mapping[str, str],
     user: User | RpcUser | None = None,
-) -> list[Any]:
+) -> EventsTimeseriesChartData:
     try:
-        resp = client.get(
-            auth=ApiKey(organization_id=organization.id, scope_list=["org:read"]),
-            user=user,
-            path=f"/organizations/{organization.slug}/events-stats/",
-            params={
-                "yAxis": rule_aggregate,
-                "referrer": Referrer.API_ALERTS_CHARTCUTERIE.value,
-                **query_params,
-            },
-        )
-        # Format the data into a timeseries object for charts
-        series = {
-            "seriesName": rule_aggregate,
-            "data": [
-                {
-                    "name": point[0] * 1000,
-                    "value": reduce(lambda a, b: a + float(b["count"] or 0), point[1], 0.0),
-                }
-                for point in resp.data["data"]
-            ],
-        }
-        return [series]
+        points = fetch_events_stats_points(organization, rule_aggregate, query_params, user)
+
+        return {"timeseriesData": [build_events_timeseries(rule_aggregate, points, "count")]}
     except Exception as exc:
         logger.error(
             "Failed to load events-stats for chart: %s",
@@ -132,6 +179,40 @@ def fetch_metric_alert_events_timeseries(
             exc_info=True,
         )
         raise
+
+
+def fetch_metric_alert_events_timeseries_with_comparison(
+    organization: Organization,
+    rule_aggregate: str,
+    query_params: Mapping[str, str],
+    comparison_delta: int,
+    user: User | RpcUser | None = None,
+) -> EventsTimeseriesChartData:
+    comparison_query_params = {**query_params, "comparisonDelta": str(comparison_delta)}
+
+    try:
+        points = fetch_events_stats_points(
+            organization, rule_aggregate, comparison_query_params, user
+        )
+    except ApiError as error:
+        if error.status_code != status.HTTP_400_BAD_REQUEST:
+            raise
+
+        logger.warning(
+            "Events-stats rejected the comparison for chart, retrying without it: %s",
+            error,
+        )
+
+        return fetch_metric_alert_events_timeseries(
+            organization, rule_aggregate, query_params, user
+        )
+
+    return {
+        "timeseriesData": [build_events_timeseries(rule_aggregate, points, "count")],
+        "comparisonTimeseriesData": [
+            build_events_timeseries(rule_aggregate, points, "comparisonCount")
+        ],
+    }
 
 
 def fetch_metric_issue_open_periods(
@@ -190,7 +271,11 @@ def build_metric_alert_chart(
         else ChartType.SLACK_METRIC_DETECTOR_EVENTS
     )
 
-    if features.has("organizations:higher-resolution-metric-monitor-chart", organization):
+    has_higher_resolution_chart = features.has(
+        "organizations:higher-resolution-metric-monitor-chart", organization
+    )
+
+    if has_higher_resolution_chart:
         style = HIGHER_RESOLUTION_CHART_TYPES[style]
 
     if open_period_context:
@@ -295,12 +380,30 @@ def build_metric_alert_chart(
             query_params["dataset"] = "errors"
         else:
             query_params["dataset"] = "discover"
-        chart_data["timeseriesData"] = fetch_metric_alert_events_timeseries(
-            organization,
-            aggregate,
-            query_params,
-            user,
-        )
+
+        if (
+            has_higher_resolution_chart
+            and alert_context.detection_type == AlertRuleDetectionType.PERCENT
+            and alert_context.comparison_delta
+        ):
+            chart_data.update(
+                fetch_metric_alert_events_timeseries_with_comparison(
+                    organization,
+                    aggregate,
+                    query_params,
+                    alert_context.comparison_delta,
+                    user,
+                )
+            )
+        else:
+            chart_data.update(
+                fetch_metric_alert_events_timeseries(
+                    organization,
+                    aggregate,
+                    query_params,
+                    user,
+                )
+            )
 
     try:
         chart_data.update(chart_data_detector)
