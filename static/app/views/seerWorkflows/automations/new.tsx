@@ -23,7 +23,6 @@ import {ScheduledInvestigationForm} from './scheduledInvestigationForm';
 
 const STARTING_POINTS = ['custom', 'breached_metrics', 'agentic_triage'] as const;
 
-// Pushes history so the browser's back button returns to the first step
 const startParser = parseAsStringLiteral(STARTING_POINTS).withOptions({history: 'push'});
 
 const SUBTITLES: Record<(typeof STARTING_POINTS)[number], string> = {
