@@ -23,7 +23,7 @@ interface ExtrapolationConfidenceFooterProps {
 export function ExtrapolationConfidenceFooter({
   plottables,
 }: ExtrapolationConfidenceFooterProps) {
-  if (!hasLowConfidencePlottables(plottables)) {
+  if (!shouldShowExtrapolationConfidenceFooter(plottables)) {
     return null;
   }
 
@@ -55,10 +55,20 @@ export function ExtrapolationConfidenceFooter({
 /**
  * Whether `ExtrapolationConfidenceFooter` would render anything. Lets callers skip the footer slot entirely, since an empty slot still draws its chrome.
  */
-export function hasLowConfidencePlottables(plottables: Plottable[]): boolean {
+export function shouldShowExtrapolationConfidenceFooter(
+  plottables: Plottable[]
+): boolean {
   return (
-    plottables.some(
-      plottable => plottable.confidence === 'low' || plottable.confidence === 'mixed'
-    ) || plottablesSampledSensitiveAggregates(plottables).length > 0
+    hasLowConfidencePlottables(plottables) ||
+    plottablesSampledSensitiveAggregates(plottables).length > 0
+  );
+}
+
+/**
+ * Whether any plottable has low confidence data, i.e., data the chart can mark as low confidence.
+ */
+export function hasLowConfidencePlottables(plottables: Plottable[]): boolean {
+  return plottables.some(
+    plottable => plottable.confidence === 'low' || plottable.confidence === 'mixed'
   );
 }

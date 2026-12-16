@@ -9,6 +9,7 @@ import {Thresholds} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plott
 import {
   ExtrapolationConfidenceFooter,
   hasLowConfidencePlottables,
+  shouldShowExtrapolationConfidenceFooter,
 } from './extrapolationConfidenceFooter';
 
 describe('ExtrapolationConfidenceFooter', () => {
@@ -94,12 +95,32 @@ describe('hasLowConfidencePlottables', () => {
     ).toBe(true);
   });
 
-  it('is true when a sampling-sensitive aggregate is extrapolated', () => {
-    expect(
-      hasLowConfidencePlottables([makeLine([{sampleRate: 1}], 'min(span.duration)')])
-    ).toBe(false);
+  it('is false for sampled sensitive aggregates without low confidence data', () => {
     expect(
       hasLowConfidencePlottables([
+        makeLine([{sampleRate: 0.5, confidence: 'high'}], 'min(span.duration)'),
+      ])
+    ).toBe(false);
+  });
+});
+
+describe('shouldShowExtrapolationConfidenceFooter', () => {
+  it('is true when some plottable has low confidence data', () => {
+    expect(
+      shouldShowExtrapolationConfidenceFooter([
+        makeLine([{sampleRate: 0.01, confidence: 'low'}]),
+      ])
+    ).toBe(true);
+  });
+
+  it('is true only when a sensitive aggregate is sampled', () => {
+    expect(
+      shouldShowExtrapolationConfidenceFooter([
+        makeLine([{sampleRate: 1}], 'min(span.duration)'),
+      ])
+    ).toBe(false);
+    expect(
+      shouldShowExtrapolationConfidenceFooter([
         makeLine([{sampleRate: 0.5, confidence: 'high'}], 'min(span.duration)'),
       ])
     ).toBe(true);
