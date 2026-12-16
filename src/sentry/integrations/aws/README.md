@@ -86,9 +86,6 @@ per organization, not with one fixed name, lets several Sentry organizations con
 the same AWS account. A custom role name requires `CAPABILITY_NAMED_IAM`; any CLI
 command shown to customers must pass it.
 
-Setup also accepts a full `roleArn`, only because the current setup UI still sends one.
-Remove that path once the UI asks for the account ID.
-
 There is one template (`build_cloudformation_template`), published as
 `cloudformation/seer-role-v<N>.json`. It takes the Sentry workload role and external ID
 as parameters; the copy setup offers for download has the organization's values as the
