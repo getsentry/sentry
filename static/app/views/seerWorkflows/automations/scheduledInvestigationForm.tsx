@@ -251,7 +251,7 @@ export function ScheduledInvestigationForm(
     ...defaultFormOptions,
     ...(props.mode === 'edit' ? {formId: props.formId} : {}),
     defaultValues: {
-      enabled: props.mode === 'edit' ? props.config.enabled : true,
+      enabled: props.mode === 'edit' ? props.config.enabled : false,
       name:
         props.mode === 'create'
           ? props.kind === 'custom'
@@ -357,21 +357,6 @@ export function ScheduledInvestigationForm(
                     {STRATEGY_META.scheduled_investigation.description}
                   </Text>
                 </Container>
-              )}
-              {props.mode === 'create' && (
-                <form.AppField name="enabled">
-                  {field => (
-                    <field.Layout.Row
-                      label={t('Enabled')}
-                      hintText={t('Starts running on its schedule once created.')}
-                    >
-                      <field.Switch
-                        checked={field.state.value}
-                        onChange={field.handleChange}
-                      />
-                    </field.Layout.Row>
-                  )}
-                </form.AppField>
               )}
             </form.FieldGroup>
           </FormSection>

@@ -117,7 +117,7 @@ describe('ScheduledInvestigationForm', () => {
             cronSchedules: [{crontab: '0 0 * * *', timezone: 'UTC'}],
             strategy: 'scheduled_investigation',
             name: 'Agentic Triage',
-            enabled: true,
+            enabled: false,
             projectIds: [-1],
             environments: [],
             serviceAccount: {scopes, projectIds: [], allProjects: true},
@@ -126,7 +126,7 @@ describe('ScheduledInvestigationForm', () => {
       );
     });
 
-    it('requires a prompt for a custom automation and can create it paused', async () => {
+    it('requires a prompt for a custom automation', async () => {
       const create = MockApiClient.addMockResponse({
         url: configsUrl,
         method: 'POST',
@@ -148,7 +148,6 @@ describe('ScheduledInvestigationForm', () => {
         screen.getByRole('textbox', {name: 'Prompt'}),
         '  Summarize new checkout errors  '
       );
-      await userEvent.click(screen.getByRole('checkbox', {name: 'Enabled'}));
       await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
 
       await waitFor(() => expect(create).toHaveBeenCalled());
@@ -157,7 +156,6 @@ describe('ScheduledInvestigationForm', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             name: 'Custom automation',
-            enabled: false,
             actionSettings: {prompt: 'Summarize new checkout errors'},
           }),
         })
