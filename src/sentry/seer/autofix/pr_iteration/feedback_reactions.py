@@ -24,7 +24,6 @@ from scm.types import (
 )
 from taskbroker_client.retry import Retry
 
-from sentry.integrations.github.utils import is_github_rate_limit_sensitive
 from sentry.locks import locks
 from sentry.models.repository import Repository
 from sentry.scm.factory import new as make_scm
@@ -137,7 +136,6 @@ def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) ->
         if seer_run is None:
             return
         out_of_credits = get_run_extra(seer_run, OUT_OF_CREDITS_EXTRA) is not None
-        remove_replaced = not is_github_rate_limit_sensitive(seer_run.organization.slug)
         failures: list[Exception] = []
         scms: dict[int, SourceCodeManager] = {}
         for row in seer_run.feedback_reactions.order_by("id"):
@@ -147,7 +145,7 @@ def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) ->
             try:
                 if row.repository_id not in scms:
                     scms[row.repository_id] = make_scm(organization_id, row.repository_id, "seer")
-                _replace_reaction(scms[row.repository_id], row, wanted, remove_replaced)
+                _replace_reaction(scms[row.repository_id], row, wanted)
                 result: str = wanted or "removed"
             except PERMANENT_ERRORS:
                 row.delete()
@@ -161,15 +159,12 @@ def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) ->
 
 
 def _replace_reaction(
-    scm: SourceCodeManager,
-    row: SeerRunFeedbackReaction,
-    wanted: Reaction | None,
-    remove_replaced: bool,
+    scm: SourceCodeManager, row: SeerRunFeedbackReaction, wanted: Reaction | None
 ) -> None:
     if not isinstance(scm, ReactionScm):
         return
     added_id = _add_reaction(scm, row, wanted) if wanted else ""
-    if row.reaction and remove_replaced:
+    if row.reaction:
         with suppress(ResourceNotFound):
             _remove_reaction(scm, row)
     if wanted:
