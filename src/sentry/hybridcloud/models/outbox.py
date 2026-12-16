@@ -271,6 +271,8 @@ class OutboxBase(Model):
                 outbox_identifier_hi=self.id + 1,
                 outbox_name=self._meta.label,
             )
+            tags = {"category": OutboxCategory(self.category).name, **self._silo_and_type_tags()}
+            metrics.incr("outbox.shard_drain.enqueued", tags=tags, sample_rate=1.0)
         except Exception:
             logger.exception("outbox.enqueue_shard_drain.failed")
 

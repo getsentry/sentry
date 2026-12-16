@@ -608,6 +608,14 @@ def _context_depth_tags(mock_incr: Mock) -> list[dict[str, str]]:
     ]
 
 
+def _enqueued_drain_tags(mock_incr: Mock) -> list[dict[str, str]]:
+    return [
+        c.kwargs["tags"]
+        for c in mock_incr.call_args_list
+        if c.args and c.args[0] == "outbox.shard_drain.enqueued"
+    ]
+
+
 class OutboxContextDepthTest(TestCase):
     @patch("sentry.hybridcloud.models.outbox.metrics.incr")
     def test_reports_contexts_at_or_beyond_min_depth(self, mock_incr: Mock) -> None:
@@ -676,8 +684,11 @@ class OutboxContextDepthTest(TestCase):
         assert get_outbox_flush_override() is None
         mock_drain_shard.assert_called_once_with()
 
+    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
     @patch("sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shards.delay")
-    def test_drain_soon_covers_nested_contexts_that_do_not_flush(self, mock_delay: Mock) -> None:
+    def test_drain_soon_covers_nested_contexts_that_do_not_flush(
+        self, mock_delay: Mock, mock_incr: Mock
+    ) -> None:
         using = router.db_for_write(CellOutbox)
         with self.captureOnCommitCallbacks(execute=True):
             with outbox_context(transaction.atomic(using), drain_soon=True):
@@ -695,18 +706,24 @@ class OutboxContextDepthTest(TestCase):
             outbox_identifier_hi=outbox.id + 1,
             outbox_name="sentry.CellOutbox",
         )
+        enqueued = [tags["category"] for tags in _enqueued_drain_tags(mock_incr)]
+        assert enqueued == ["ORGANIZATION_UPDATE"]
 
+    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
     @patch(
         "sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shards.delay",
         side_effect=RuntimeError,
     )
-    def test_drain_soon_leaves_outbox_pending_when_enqueue_fails(self, mock_delay: Mock) -> None:
+    def test_drain_soon_leaves_outbox_pending_when_enqueue_fails(
+        self, mock_delay: Mock, mock_incr: Mock
+    ) -> None:
         using = router.db_for_write(CellOutbox)
         with self.captureOnCommitCallbacks(execute=True):
             with outbox_context(transaction.atomic(using), flush=False, drain_soon=True):
                 Organization(id=10).outbox_for_update().save()
 
         mock_delay.assert_called_once()
+        assert _enqueued_drain_tags(mock_incr) == []
         assert CellOutbox.objects.filter(shard_identifier=10).exists()
 
     def test_drain_soon_requires_a_transaction(self) -> None:
