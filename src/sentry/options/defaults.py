@@ -4003,10 +4003,11 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Notification sources that record engagement tracking (sent and engagement events).
-# Sources become metric tags, so this list is also what keeps those tags bounded.
+# Notification sources that don't record engagement tracking (sent and engagement events) or
+# decorate their links. Every other source is tracked. Values are the string values of
+# `sentry.notifications.platform.types.NotificationSource`.
 register(
-    "notifications.tracking.sources",
+    "notifications.tracking.killswitch.sources",
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,

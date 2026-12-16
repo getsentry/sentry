@@ -39,6 +39,8 @@ from sentry.notifications.notification_action.utils import (
     metric_alert_notification_data_factory,
 )
 from sentry.notifications.platform.templates.metric_alert import MetricAlertNotificationData
+from sentry.notifications.platform.tracking import TRACKING_KILLSWITCH_OPTION_KEY
+from sentry.notifications.platform.types import NotificationSource
 from sentry.seer.models.workflow import SeerWorkflowRunExecution, SeerWorkflowStrategy
 from sentry.seer.workflows.breached_metrics import (
     MetricAlertDefinition,
@@ -47,6 +49,7 @@ from sentry.seer.workflows.breached_metrics import (
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.types.activity import ActivityType
 from sentry.workflow_engine.models import Action, Condition
@@ -158,6 +161,7 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
             payload = mock_client.return_value.chat_postMessage.call_args.kwargs
         return payload["attachments"][0]["blocks"]
 
+    @override_options({TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.METRIC_ALERT]})
     def test_send_alert_via_platform_includes_workflow_link(self) -> None:
         blocks = self._send_platform_alert_and_get_blocks(self._invocation())
 
