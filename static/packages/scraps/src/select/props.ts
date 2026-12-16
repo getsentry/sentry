@@ -26,7 +26,7 @@ export type BaseSelectProps<
   'aria-label'?: string;
   'aria-labelledby'?: string;
   autoFocus?: boolean;
-  /** Blur after selection. Defaults to true for single selects, false for multiple. */
+  /** Blur after selection. Defaults to true for single selects, false for multiple. The bottom sheet ignores this prop. */
   blurInputOnSelect?: boolean;
   className?: string;
   /** Customize content while Select retains input, option, and chip behavior. */
@@ -41,7 +41,7 @@ export type BaseSelectProps<
   formatCreateLabel?: (input: string) => React.ReactNode;
   /** ID of the native input, for association with a label. */
   id?: string;
-  /** Ref to the native search input. */
+  /** Ref to the control input. For a bottom sheet, this is the button that opens it. */
   inputRef?: React.Ref<HTMLInputElement>;
   inputValue?: string;
   isInsideModal?: boolean;
@@ -85,6 +85,7 @@ export type BaseSelectProps<
 } & (
   | {
       /**
+       * Omit `mode` for a bottom sheet on devices with a coarse primary pointer and a popover elsewhere.
        * `inline` keeps the options visible below the control whenever it is enabled.
        * `closed` never shows the options, for a text input that adds chips.
        * Both keep the editable input on touch devices instead of opening a bottom sheet.
