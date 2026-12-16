@@ -82,7 +82,7 @@ export function createOAuthIntegrationPipeline<const P extends string>({
                     onChange={event => setAcknowledged(event.target.checked)}
                     required
                   />
-                  <Text>{acknowledgement}</Text>
+                  <Text bold={false}>{acknowledgement}</Text>
                 </Flex>
               </Stack>
             )
