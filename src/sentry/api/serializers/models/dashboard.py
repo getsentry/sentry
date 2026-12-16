@@ -571,7 +571,8 @@ class DashboardPermissionsSerializer(Serializer[DashboardPermissionsResponse]):
         return {
             "isEditableByEveryone": obj.is_editable_by_everyone,
             "teamsWithEditAccess": cast(
-                list[int], list(obj.teams_with_edit_access.values_list("id", flat=True))
+                list[int],
+                list(obj.teams_with_edit_access.order_by("id").values_list("id", flat=True)),
             ),
         }
 
