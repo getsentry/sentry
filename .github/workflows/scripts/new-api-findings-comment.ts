@@ -10,6 +10,7 @@
  * Invoked via actions/github-script from `.github/workflows/api-findings-comment.yml`,
  * which each tool's workflow calls after uploading its findings file.
  */
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
 // the PublishStatus values check_new writes. Keep in sync with PublishStatus in
@@ -23,6 +24,8 @@ interface Finding {
   path: string;
   // null when the tool has no source line, i.e the schema diff
   line: number | null;
+  // the line the PR deleted that a spec-level finding comes from
+  deleted: {field: string; line: number; path: string} | null;
   scope: string;
   key: string | null;
   // an ApiRule code, a string rather than a union so a new rule doesn't need a TS change
@@ -455,14 +458,35 @@ function statusTag(finding: Finding): string {
   return ` (${finding.publish_status.replaceAll('_', ' ')})`;
 }
 
+// where a finding's links point into
+interface FindingLinks {
+  // the head commit's blob URL, for lines the head has
+  blobUrl: string;
+  // the PR's Files changed tab, for lines the PR deletes, which the head doesn't have
+  filesUrl: string;
+}
+
+/**
+ * The link to a line the PR deletes, in the Files changed tab
+ * `filesUrl` the PR's Files changed tab
+ * `path` the file the tab shows it under
+ * `line` its number at the merge base
+ * Returns i.e "<filesUrl>#diff-<sha256 of the path>L12". github anchors each file at the sha256
+ * of its path, and L is the merge base's side of the diff
+ */
+function deletedLineUrl(filesUrl: string, path: string, line: number): string {
+  const fileHash = createHash('sha256').update(path).digest('hex');
+  return `${filesUrl}#diff-${fileHash}L${line}`;
+}
+
 /**
  * The findings of a tool that points at source lines, one row each since every rule
  * has its own fix
  * `findings` the findings to list
- * `blobUrl` the head commit's blob URL the line links point into
+ * `links` where the line links point into
  * Returns a rule | where | fix table
  */
-function whereTable(findings: Finding[], blobUrl: string): string {
+function whereTable(findings: Finding[], {blobUrl}: FindingLinks): string {
   const rows = ['| Rule | Where | Fix |', '|---|---|---|'];
   for (const finding of findings) {
     const where =
@@ -480,9 +504,11 @@ function whereTable(findings: Finding[], blobUrl: string): string {
  * The findings of a tool that points at spec fields, one table per rule with its fix
  * above it, since every row of a rule has the same fix
  * `findings` the findings to list
- * Returns the tables, an endpoint | field table under each rule's code and fix
+ * `links` where the line links point into
+ * Returns the tables, an endpoint | field table under each rule's code and fix. A field
+ * links to the line the PR deleted it on, when there's one
  */
-function fieldTables(findings: Finding[]): string {
+function fieldTables(findings: Finding[], {filesUrl}: FindingLinks): string {
   const blocks: string[] = [];
   for (const [rule, ruleFindings] of groupByRule(findings)) {
     const {fix, docs_url} = ruleFindings[0]!;
@@ -493,7 +519,10 @@ function fieldTables(findings: Finding[]): string {
       '|---|---|',
     ];
     for (const finding of ruleFindings) {
-      const field = finding.key === null ? '-' : `\`${cell(finding.key)}\``;
+      let field = finding.key === null ? '-' : `\`${cell(finding.key)}\``;
+      if (finding.deleted !== null) {
+        field = `[${field}](${deletedLineUrl(filesUrl, finding.deleted.path, finding.deleted.line)})`;
+      }
       rows.push(`| \`${cell(finding.scope)}\`${statusTag(finding)} | ${field} |`);
     }
     blocks.push(rows.join('\n'));
@@ -501,8 +530,8 @@ function fieldTables(findings: Finding[]): string {
   return blocks.join('\n\n');
 }
 
-// how each tool lays out its findings, given the ones to list and the blob URL
-const TOOL_TABLES: Record<Tool, (findings: Finding[], blobUrl: string) => string> = {
+// how each tool lays out its findings, given the ones to list and where links point into
+const TOOL_TABLES: Record<Tool, (findings: Finding[], links: FindingLinks) => string> = {
   [Tool.FLAKE8]: whereTable,
   [Tool.SCHEMA_DIFF]: fieldTables,
 };
@@ -512,18 +541,18 @@ const TOOL_TABLES: Record<Tool, (findings: Finding[], blobUrl: string) => string
  * stays short until someone opens it
  * `tool` the tool
  * `findings` its findings
- * `blobUrl` the head commit's blob URL the line links point into
+ * `links` where the line links point into
  * `runUrl` the run, for the findings past MAX_LISTED
  * Returns the section, its status line as the summary and why collapsed under the findings
  */
 function findingsContent(
   tool: Tool,
   findings: Finding[],
-  blobUrl: string,
+  links: FindingLinks,
   runUrl: string
 ): string {
   const noun = findings.length === 1 ? 'finding' : 'findings';
-  const lines = [TOOL_TABLES[tool](findings.slice(0, MAX_LISTED), blobUrl), ''];
+  const lines = [TOOL_TABLES[tool](findings.slice(0, MAX_LISTED), links), ''];
   if (findings.length > MAX_LISTED) {
     lines.push(`And ${findings.length - MAX_LISTED} more, see [the run](${runUrl}).`, '');
   }
@@ -767,6 +796,7 @@ export async function syncNewApiFindingsComment({
   const handled = new Set(previous ?? []);
 
   const blobUrl = `https://github.com/${owner}/${repo}/blob/${head}`;
+  const filesUrl = `https://github.com/${owner}/${repo}/pull/${pr.number}/files`;
   const sections = existing
     ? readSections(existing.body ?? '')
     : new Map<Tool, Section>();
@@ -807,7 +837,7 @@ export async function syncNewApiFindingsComment({
         pingSignatures: [...pingSignatures].sort(),
         askedSignatures: [...askedSignatures].sort(),
       },
-      content: findingsContent(tool, findings, blobUrl, runUrl),
+      content: findingsContent(tool, findings, {blobUrl, filesUrl}, runUrl),
     });
   } else {
     sections.set(tool, cleanSection(tool, head));

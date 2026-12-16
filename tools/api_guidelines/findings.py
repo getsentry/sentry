@@ -6,6 +6,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TypedDict
 
+from tools.api_guidelines.deleted_lines import DeletedLineMatch
 from tools.api_guidelines.rules import RULES, ApiRule
 from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import PublishStatus
@@ -20,6 +21,16 @@ class ApiEnforcementToolName(StrEnum):
     SCHEMA_DIFF = "schema-diff"
 
 
+class ApiEnforcementDeletedLineRow(TypedDict):
+    """The line the PR deleted that a spec-level finding comes from, in a row"""
+
+    path: str
+    # its number at the merge base
+    line: int
+    # the field name it matched
+    field: str
+
+
 class ApiEnforcementFindingRow(TypedDict):
     """A row the comment step reads. Same shape for every tool, keep in sync with Finding in
     new-api-findings-comment.ts
@@ -31,6 +42,8 @@ class ApiEnforcementFindingRow(TypedDict):
     path: str
     # None when the tool has no source line, i.e the schema diff
     line: int | None
+    # not in the signature, so a match appearing later isn't a new finding
+    deleted: ApiEnforcementDeletedLineRow | None
     scope: str
     key: str | None
     rule: ApiRule
@@ -49,6 +62,7 @@ class ApiEnforcementFinding:
     `scope` where in the file, i.e "ExampleEndpoint.get" or "GET /api/0/organizations/{org}/"
     `key` what it's about within the scope, i.e "query:id", or None when the scope is enough
     `publish_status` the endpoint's publish status
+    `deleted` the line the PR deleted that it comes from, or None when no line matches
     """
 
     rule: ApiRule
@@ -57,6 +71,7 @@ class ApiEnforcementFinding:
     scope: str
     key: str | None
     publish_status: PublishStatus
+    deleted: DeletedLineMatch | None = None
 
     def to_row(self) -> ApiEnforcementFindingRow:
         """Returns the row the comment step reads, with the signature and the rule's title, fix
@@ -66,11 +81,19 @@ class ApiEnforcementFinding:
             rule=self.rule, path=self.path, scope=self.scope, key=self.key
         )
         config = RULES[self.rule]
+        deleted: ApiEnforcementDeletedLineRow | None = None
+        if self.deleted is not None:
+            deleted = {
+                "path": self.deleted.path,
+                "line": self.deleted.line,
+                "field": self.deleted.field,
+            }
         return {
             "signature": signature.encoded(),
             # from the signature, so the text the comment shows matches what it compares
             "path": signature.path,
             "line": self.line,
+            "deleted": deleted,
             "scope": signature.scope,
             "key": signature.key,
             "rule": self.rule,
