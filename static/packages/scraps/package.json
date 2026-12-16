@@ -297,6 +297,10 @@
       "types": "./dist/drawer/index.d.ts",
       "import": "./dist/drawer/index.js"
     },
+    "./drawer/provider": {
+      "types": "./dist/drawer/provider/index.d.ts",
+      "import": "./dist/drawer/provider/index.js"
+    },
     "./slideOverPanel": {
       "types": "./dist/slideOverPanel.d.ts",
       "import": "./dist/slideOverPanel.js"

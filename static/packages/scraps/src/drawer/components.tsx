@@ -15,6 +15,7 @@ import {mergeRefs} from '@react-aria/utils';
 import {IconClose} from '@sentry/icons/close';
 import {useIsPresent} from 'motion/react';
 
+import {Backdrop} from '@sentry/scraps/backdrop';
 import {Button} from '@sentry/scraps/button';
 import {ContainerQueryProvider} from '@sentry/scraps/layout';
 import {useOverlayContext} from '@sentry/scraps/overlayContext';
@@ -25,7 +26,7 @@ import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 import {useModalOverlay} from '../useModalOverlay';
 import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 
-import type {DrawerOptions} from './globalDrawer';
+import {registerDrawerParts, type DrawerOptions} from './globalDrawer';
 import {
   DEFAULT_WIDTH_PERCENT,
   MAX_WIDTH_PERCENT,
@@ -441,4 +442,4 @@ const ResizeHandle = styled('div')`
   }
 `;
 
-export const DrawerComponents = {DrawerBody, DrawerHeader, DrawerPanel};
+registerDrawerParts({Backdrop, DrawerPanel});

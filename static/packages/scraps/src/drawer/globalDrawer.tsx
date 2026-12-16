@@ -1,6 +1,8 @@
 import type * as React from 'react';
 import {
   createContext,
+  lazy,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -11,13 +13,33 @@ import {
 } from 'react';
 import {AnimatePresence} from 'motion/react';
 
-import {Backdrop} from '@sentry/scraps/backdrop';
-import {useHotkeys} from '@sentry/scraps/hotkey';
+import type {Backdrop} from '@sentry/scraps/backdrop';
 import {useOverlayContext, type OverlayLocation} from '@sentry/scraps/overlayContext';
 
+import {useHotkeys} from '../hotkey/useHotkeys';
 import {warnMissingOverlayHost} from '../overlayHosts';
 
-import {DrawerComponents} from './components';
+import type {DrawerPanel} from './components';
+
+interface DrawerParts {
+  Backdrop: React.ComponentType<React.ComponentProps<typeof Backdrop>>;
+  DrawerPanel: React.ComponentType<React.ComponentProps<typeof DrawerPanel>>;
+}
+
+const lazyDrawerParts: DrawerParts = {
+  Backdrop: lazy(() =>
+    import('@sentry/scraps/backdrop').then(module => ({default: module.Backdrop}))
+  ),
+  DrawerPanel: lazy(() =>
+    import('./components').then(module => ({default: module.DrawerPanel}))
+  ),
+};
+
+let registeredDrawerParts: DrawerParts | undefined;
+
+export function registerDrawerParts(parts: DrawerParts) {
+  registeredDrawerParts = parts;
+}
 
 export interface DrawerOptions {
   /**
@@ -84,6 +106,7 @@ export interface DrawerConfig {
 
 interface StoredDrawerConfig extends DrawerConfig {
   callerId: string;
+  parts: DrawerParts;
 }
 
 interface DrawerPlacement {
@@ -135,7 +158,12 @@ export function GlobalDrawer({children}: GlobalDrawerProps) {
   const activeDrawerId = currentDrawerConfig?.callerId ?? null;
   const openDrawer = useCallback<DrawerContextType['openDrawer']>(
     (renderer, options, callerId) => {
-      overwriteDrawerConfig({renderer, options, callerId});
+      overwriteDrawerConfig({
+        renderer,
+        options,
+        callerId,
+        parts: registeredDrawerParts ?? lazyDrawerParts,
+      });
       options.onOpen?.();
     },
     []
@@ -199,27 +227,33 @@ export function GlobalDrawer({children}: GlobalDrawerProps) {
       <Boundary>
         <AnimatePresence>
           {isDrawerOpen && currentDrawerConfig.options.mode !== 'passive' ? (
-            <Backdrop zIndex="drawer" key="backdrop" data-drawer-backdrop="" />
+            <Suspense key="backdrop" fallback={null}>
+              <currentDrawerConfig.parts.Backdrop
+                zIndex="drawer"
+                data-drawer-backdrop=""
+              />
+            </Suspense>
           ) : null}
           {isDrawerOpen && (
-            <DrawerComponents.DrawerPanel
-              key="panel"
-              ariaLabel={currentDrawerConfig.options.ariaLabel}
-              onClose={handleClose}
-              ref={panelRef}
-              mode={currentDrawerConfig.options.mode ?? 'blocking'}
-              minPanelWidth={placement?.minWidth}
-              topOffset={placement?.topOffset}
-              drawerWidth={currentDrawerConfig?.options?.drawerWidth}
-              drawerMaxWidth={currentDrawerConfig?.options?.drawerMaxWidth}
-              drawerKey={currentDrawerConfig?.options?.drawerKey}
-              resizable={currentDrawerConfig?.options?.resizable}
-              shouldCloseOnInteractOutside={
-                currentDrawerConfig.options.shouldCloseOnInteractOutside
-              }
-            >
-              {renderedChild}
-            </DrawerComponents.DrawerPanel>
+            <Suspense key="panel" fallback={null}>
+              <currentDrawerConfig.parts.DrawerPanel
+                ariaLabel={currentDrawerConfig.options.ariaLabel}
+                onClose={handleClose}
+                ref={panelRef}
+                mode={currentDrawerConfig.options.mode ?? 'blocking'}
+                minPanelWidth={placement?.minWidth}
+                topOffset={placement?.topOffset}
+                drawerWidth={currentDrawerConfig?.options?.drawerWidth}
+                drawerMaxWidth={currentDrawerConfig?.options?.drawerMaxWidth}
+                drawerKey={currentDrawerConfig?.options?.drawerKey}
+                resizable={currentDrawerConfig?.options?.resizable}
+                shouldCloseOnInteractOutside={
+                  currentDrawerConfig.options.shouldCloseOnInteractOutside
+                }
+              >
+                {renderedChild}
+              </currentDrawerConfig.parts.DrawerPanel>
+            </Suspense>
           )}
         </AnimatePresence>
       </Boundary>

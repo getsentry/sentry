@@ -23,7 +23,7 @@ import {ThemeFixture} from 'sentry-fixture/theme';
 
 import {instrumentUserEvent} from 'sentry-test/instrumentedEnv/userEventIntegration';
 
-import {GlobalDrawer} from '@sentry/scraps/drawer';
+import {GlobalDrawer} from '@sentry/scraps/drawer/provider';
 import {GlobalModal} from '@sentry/scraps/modal';
 
 import {CommandPaletteProvider} from 'sentry/components/commandPalette/ui/cmdk';

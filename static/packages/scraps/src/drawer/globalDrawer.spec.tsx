@@ -11,6 +11,7 @@ import {
   useDrawer,
   type DrawerOptions,
 } from '@sentry/scraps/drawer';
+import {GlobalDrawer as ProviderGlobalDrawer} from '@sentry/scraps/drawer/provider';
 import {GlobalModal, closeModal, openModal} from '@sentry/scraps/modal';
 import {OverlayContextProvider} from '@sentry/scraps/overlayContext';
 import {lightTheme} from '@sentry/scraps/theme';
@@ -68,6 +69,19 @@ describe('GlobalDrawer', () => {
     closeModal();
     jest.restoreAllMocks();
   });
+  it('opens a drawer from the full entry under the provider entry', async () => {
+    render(
+      <ProviderGlobalDrawer>
+        <DrawerControl />
+      </ProviderGlobalDrawer>,
+      {wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
+
+    expect(await screen.findByText('Details content')).toBeInTheDocument();
+  });
+
   it('opens, locks scrolling, and closes through the header without app providers', async () => {
     const onClose = jest.fn();
     render(
