@@ -39,6 +39,7 @@ from django.http import HttpRequest
 from django.utils.crypto import constant_time_compare
 from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 
 from sentry import features
 from sentry.constants import ObjectStatus
@@ -174,15 +175,27 @@ class SeerContextIntegration(IntegrationInstallation):
             )
 
     def get_dynamic_display_information(self) -> Mapping[str, Any]:
-        return {
-            "configure_integration": {
-                "instructions": [
-                    _("{access_description} Reconnect {name} to update its authorization.").format(
-                        access_description=self.access_description, name=self.app.name
-                    )
-                ]
-            }
-        }
+        instructions = [
+            _("{access_description} Reconnect {name} to update its authorization.").format(
+                access_description=self.access_description, name=self.app.name
+            )
+        ]
+        names = self.app.granted_organization_names(self.model.metadata)
+        if names:
+            instructions.append(
+                ngettext(
+                    "Authorized {name} organization: {organizations}",
+                    "Authorized {name} organizations: {organizations}",
+                    len(names),
+                ).format(
+                    name=self.app.name,
+                    # The page renders instructions as Markdown, so show each name as code.
+                    organizations=", ".join(
+                        f"`{organization.replace('`', '')}`" for organization in names
+                    ),
+                )
+            )
+        return {"configure_integration": {"instructions": instructions}}
 
     def uninstall(self) -> None:
         try:

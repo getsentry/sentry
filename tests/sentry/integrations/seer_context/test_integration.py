@@ -124,12 +124,14 @@ class ProviderCases(SpecCases, IntegrationTestCase):
         with pytest.raises(IntegrationConfigurationError):
             provider.build_integration({"oauth_data": {"token": self.token_metadata}})
 
-    def test_instructions_name_the_provider(self) -> None:
-        installation = self.installation(self.create_grant())
-        [instructions] = installation.get_dynamic_display_information()["configure_integration"][
+    def instructions(self, installation: SeerContextIntegration) -> list[str]:
+        return installation.get_dynamic_display_information()["configure_integration"][
             "instructions"
         ]
-        assert instructions == (
+
+    def test_instructions_name_the_provider(self) -> None:
+        installation = self.installation(self.create_grant())
+        assert self.instructions(installation)[0] == (
             f"{installation.access_description} "
             f"Reconnect {self.spec.app.name} to update its authorization."
         )
@@ -510,6 +512,10 @@ class SupabaseProviderTest(ProviderCases):
     __test__ = True
     spec = SUPABASE_SPEC
 
+    def test_instructions_leave_out_the_single_organization(self) -> None:
+        installation = self.installation(self.create_grant())
+        assert len(self.instructions(installation)) == 1
+
 
 @control_silo_test
 @override_settings(**SUPABASE_SPEC.settings)
@@ -540,6 +546,33 @@ class SupabasePipelineTest(PipelineCases):
 class PlanetScaleProviderTest(ProviderCases):
     __test__ = True
     spec = PLANETSCALE_SPEC
+
+    def installation_with_metadata(self, **metadata: Any) -> SeerContextIntegration:
+        integration = self.create_grant()
+        integration.update(metadata={**self.token_metadata, **metadata})
+        return self.installation(integration)
+
+    def test_instructions_list_the_granted_organizations(self) -> None:
+        installation = self.installation_with_metadata(organization_names=["acme", "acme-staging"])
+        assert self.instructions(installation)[1] == (
+            "Authorized PlanetScale organizations: `acme`, `acme-staging`"
+        )
+
+    def test_instructions_list_one_granted_organization(self) -> None:
+        installation = self.installation_with_metadata(organization_names=["acme"])
+        assert self.instructions(installation)[1] == "Authorized PlanetScale organization: `acme`"
+
+    def test_instructions_list_the_organization_of_an_older_install(self) -> None:
+        installation = self.installation_with_metadata(organization_name="acme")
+        assert self.instructions(installation)[1] == "Authorized PlanetScale organization: `acme`"
+
+    def test_instructions_keep_organization_names_inside_code(self) -> None:
+        installation = self.installation_with_metadata(organization_names=["ac`me"])
+        assert self.instructions(installation)[1] == "Authorized PlanetScale organization: `acme`"
+
+    def test_instructions_leave_out_an_empty_organization_list(self) -> None:
+        installation = self.installation_with_metadata(organization_names=[])
+        assert len(self.instructions(installation)) == 1
 
 
 @control_silo_test
