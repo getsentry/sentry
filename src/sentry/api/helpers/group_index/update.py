@@ -86,7 +86,7 @@ from .validators.error_codes import NOT_MANUALLY_RESOLVABLE, STATUS_DETAILS_ERRO
 
 logger = logging.getLogger(__name__)
 
-# Clients can send archive conditions at the top level or inside statusDetails.
+# Clients can also send archive conditions as top-level fields.
 STATUS_ONLY_FIELDS = frozenset({"status", "substatus", "statusDetails", *IGNORED_CONDITION_FIELDS})
 
 
@@ -253,10 +253,7 @@ def update_groups(
 
     result = dict(serializer.validated_data)
 
-    # A group can be deleted after its status change commits. Skipping it is only safe when
-    # nothing later in the request touches the groups again. A request that changes anything
-    # else goes on to write to every listed group, and callers that update one group reload
-    # or acknowledge it afterwards. Those keep failing on the missing group.
+    # Single-issue callers may reload the group. Sharing and merging need the full list.
     skip_missing_groups = len(groups) > 1 and result.keys() <= STATUS_ONLY_FIELDS
 
     # Bookmarks and subscriptions belong to a user; checked before any group changes.

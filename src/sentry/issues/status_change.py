@@ -80,8 +80,7 @@ def handle_status_update(
     Update the status for a list of groups and create entries for Activity and GroupHistory.
     This currently handles unresolving or ignoring groups.
 
-    Pass skip_missing_groups only when nothing after this call writes to or reads the
-    groups in group_list. A group deleted since its status was committed is then skipped.
+    Set skip_missing_groups only if the caller won't read or write these groups again.
     """
     activity_data = {}
     activity_type = (
@@ -156,11 +155,7 @@ def handle_status_update(
                 data=activity_data,
             )
         except IntegrityError:
-            # The caller commits the status change before this loop, so a concurrent delete
-            # or merge can remove the group before its Activity is written. The error is
-            # re-raised unless the caller opted in and the group row is gone. A row that
-            # still exists means a different constraint failed. A removed group never comes
-            # back, so checking after the failed insert cannot race.
+            # Another request can delete or merge the group after we commit its status.
             if (
                 not skip_missing_groups
                 or Group.objects.filter(id=group.id, project_id=group.project_id).exists()

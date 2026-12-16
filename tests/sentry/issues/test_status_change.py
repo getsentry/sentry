@@ -231,12 +231,11 @@ class HandleStatusChangeTest(TestCase):
 
 
 class HandleStatusChangeDeletedGroupTest(TransactionTestCase):
-    # `TestCase` never commits, so it would never check the deferred foreign key.
+    # Postgres checks the deferred foreign key at commit.
 
     def delete_group(self) -> Group:
         group = self.create_group(status=GroupStatus.IGNORED)
-        # The caller's status transaction has committed, so the group can be deleted before
-        # its Activity is written. The instance keeps its id after the delete.
+        # group.delete() would clear group.id.
         Group.objects.filter(id=group.id).delete()
         return group
 

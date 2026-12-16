@@ -940,11 +940,10 @@ class UpdateGroupsTest(TestCase):
 
 
 class UpdateGroupsDeletedGroupTest(TransactionTestCase):
-    # `TestCase` never commits, so it would never check the deferred foreign key.
+    # Postgres checks the deferred foreign key at commit.
 
     def _delete_on_issue_ignored(self, *group_ids: int) -> Any:
-        # issue_ignored is sent after the status transaction commits and before any Activity
-        # is written.
+        # issue_ignored fires between the status commit and the activity insert.
         def delete_group(**kwargs: Any) -> list[Any]:
             Group.objects.filter(id__in=group_ids).delete()
             return []
@@ -984,7 +983,6 @@ class UpdateGroupsDeletedGroupTest(TransactionTestCase):
         surviving_group = self.create_group(status=GroupStatus.UNRESOLVED)
         deleted_group_id = deleted_group.id
 
-        # The deleted group comes first, so the survivor is only reached after it.
         with self._delete_on_issue_ignored(deleted_group_id) as send_robust:
             response = update_groups(request, [deleted_group, surviving_group])
 
@@ -1017,8 +1015,7 @@ class UpdateGroupsDeletedGroupTest(TransactionTestCase):
         surviving_group = self.create_group(status=GroupStatus.UNRESOLVED)
         share = GroupShare.objects.create(group=surviving_group, project=surviving_group.project)
 
-        # A request that also changes sharing would go on to write to the deleted group, so
-        # it keeps failing at the status Activity, before the share handler runs.
+        # isPublic=True deletes existing links before creating new ones.
         with self._delete_on_issue_ignored(deleted_group.id), pytest.raises(IntegrityError):
             update_groups(self._archive_request(isPublic=True), [deleted_group, surviving_group])
 
@@ -1042,8 +1039,6 @@ class UpdateGroupsDeletedGroupTest(TransactionTestCase):
     def test_single_archive_of_deleted_group_fails(self) -> None:
         deleted_group = self.create_group(status=GroupStatus.UNRESOLVED)
 
-        # Callers of a single update go on to reload or acknowledge the group, so they
-        # keep the error.
         with self._delete_on_issue_ignored(deleted_group.id), pytest.raises(IntegrityError):
             update_groups(self._archive_request(), [deleted_group])
 
