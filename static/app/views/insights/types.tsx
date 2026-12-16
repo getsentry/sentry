@@ -458,7 +458,7 @@ export type Aggregate =
   | (typeof COUNTER_AGGREGATES)[number]
   | (typeof DISTRIBUTION_AGGREGATES)[number];
 
-type CounterConditionalAggregate =
+type ConditionalAggregate =
   | SpanFunction.SUM_IF
   | SpanFunction.AVG_IF
   | SpanFunction.COUNT_IF
@@ -466,9 +466,7 @@ type CounterConditionalAggregate =
   | SpanFunction.P75_IF
   | SpanFunction.P90_IF
   | SpanFunction.P95_IF
-  | SpanFunction.P99_IF;
-
-type ConditionalAggregate =
+  | SpanFunction.P99_IF
   | SpanFunction.DIVISION_IF
   | SpanFunction.COUNT_OP
   | SpanFunction.FAILURE_RATE_IF
@@ -562,13 +560,10 @@ type SpanResponseRaw = {
   [Property in SpanBooleanFields as `${Property}`]: boolean;
 } & Record<RegressionFunctions, number> &
   Record<SpanAnyFunction, string> & {
-    [
-      Property in ConditionalAggregate as
-        | `${Property}(${string})`
-        | `${Property}(${string},${string})`
-        | `${Property}(${string},${string},${string})`
-        | `${Property}(${string},${string},${string},${string})`
-    ]: number;
+    // `${string}` includes commas, so this covers filter-first queries like
+    // avg_if(`span.op:db`,span.duration) and legacy three- and four-argument
+    // queries without expanding a separate pattern for every span field.
+    [Property in ConditionalAggregate as `${Property}(${string})`]: number;
     // TODO: We should allow a nicer way to define functions with multiple arguments and different arg types
     // Subset of SpanNumberFields that are actually used in division() queries.
     // Previously this was Record<`division(${SpanNumberFields},${SpanNumberFields})`, number>
@@ -586,25 +581,8 @@ type SpanResponseRaw = {
   } & CustomResponseFields & {
     [Property in SpanFields as `count_unique(${Property})`]: number;
   } & {
-    // EAP filter-first `_if` combinators: `count_if(\`span.op:db\`)`, `avg_if(\`span.op:db\`,span.duration)`.
-    [
-      Property in CounterConditionalAggregate as
-        | `${Property}(${string})`
-        | `${Property}(${string},${string})`
-    ]: number;
-  } & {
-    // TODO: The middle arg represents the operator, however adding this creastes too large of a map and tsc fails
-    // Discover-style / deprecated equals arity — keep until saved queries and formulas are migrated.
-    [
-      Property in SpanNumberFields as `${CounterConditionalAggregate}(${Property},${string},${string},${string})`
-    ]: number;
-  } & {
     [
       Property in SpanNumberFields as `avg_compare(${Property},${string},${string},${string})`
-    ]: number;
-  } & {
-    [
-      Property in SpanFields as `${SpanFunction.COUNT_IF}(${Property},${string},${string})`
     ]: number;
   };
 
