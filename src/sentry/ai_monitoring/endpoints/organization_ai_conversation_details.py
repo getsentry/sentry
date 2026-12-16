@@ -451,17 +451,20 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 spans = query_result["data"]
                 self._repair_parent_links(spans, resolved_params, conversation_id)
                 self._annotate_issues(spans, resolved_params, organization)
+                project_ids = [
+                    value for span in spans if isinstance(value := span.get("project.id"), int)
+                ]
+                titles = fetch_conversation_titles(
+                    [(conversation_id, value) for value in project_ids]
+                )
                 # Treat conversations as single-project for now. Multi-project conversations are
                 # an edge case, so this response exposes only one of their projects.
-                project_id = next(
-                    (value for span in spans if isinstance(value := span.get("project.id"), int)),
-                    None,
-                )
+                project_id = next(iter(project_ids), None)
                 projects_by_id = {project.id: project for project in resolved_params.projects}
                 project = projects_by_id.get(project_id) if project_id is not None else None
                 response: AIConversationDetailsResponse = {
                     "conversationId": conversation_id,
-                    "title": self._resolve_title(conversation_id, spans, organization),
+                    "title": titles.get(conversation_id),
                     "projects": [serialize_conversation_project(project)] if project else [],
                     "webUrl": absolute_url(
                         get_conversation_url(organization, conversation_id, project_id)
@@ -517,39 +520,6 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 steps.append(step)
 
         return [replace(base_params, start=now - delta, end=now) for delta in steps]
-
-    @traces.trace
-    def _resolve_title(
-        self,
-        conversation_id: str,
-        spans: Sequence[Mapping[str, Any]],
-        organization: Organization,
-    ) -> str | None:
-        """Stored title for this conversation, or None when there is none yet.
-
-        Titles are keyed per project, so they are looked up against the projects of the
-        spans on this page; a conversation id titled in several projects can therefore
-        report a different title on a later page. Best-effort: a failed lookup must not
-        break listing the spans.
-        """
-        project_ids = {
-            project_id for span in spans if isinstance(project_id := span.get("project.id"), int)
-        }
-        if not project_ids:
-            return None
-
-        try:
-            titles = fetch_conversation_titles(
-                [(conversation_id, project_id) for project_id in project_ids]
-            )
-        except Exception:
-            logger.exception(
-                "Failed to resolve title for AI conversation",
-                extra={"organization_id": organization.id},
-            )
-            return None
-
-        return titles.get(conversation_id)
 
     @traces.trace
     def _annotate_issues(

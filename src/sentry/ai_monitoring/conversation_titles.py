@@ -1,9 +1,6 @@
 import hashlib
 import logging
-import re
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
 from django.db.models import F
@@ -20,6 +17,7 @@ from sentry.models.organization import Organization
 from sentry.seer.oneshot import run_oneshot
 from sentry.spans.consumers.process_segments.types import attribute_value
 from sentry.utils import metrics
+from sentry.utils.strings import truncatechars
 
 logger = logging.getLogger(__name__)
 
@@ -27,22 +25,8 @@ MAX_USER_MESSAGE_CHARS = 8 * 1024
 TITLE_MAX_LENGTH = 256
 TITLE_MAX_WORDS = 12
 UNTITLED = "Untitled conversation"
-LEGACY_GEN_AI_REQUEST_MESSAGES = "gen_ai.request.messages"
 # Matches AIConversationMetadata.conversation_id max_length.
 CONVERSATION_ID_MAX_LENGTH = 2048
-CONVERSATION_ID_TRUNCATE_TO = 2040
-# Priority matches organization_ai_conversations list helpers.
-_MESSAGE_ATTRS = (
-    ATTRIBUTE.GEN_AI_INPUT_MESSAGES,
-    LEGACY_GEN_AI_REQUEST_MESSAGES,
-)
-
-
-@dataclass(frozen=True, slots=True)
-class ConversationTitleSpanData:
-    conversation_id: str
-    source_timestamp: datetime
-    first_user_message: str
 
 
 def conversation_id_hash(conversation_id: str) -> str:
@@ -51,15 +35,10 @@ def conversation_id_hash(conversation_id: str) -> str:
 
 def clamp_conversation_id_for_storage(conversation_id: str) -> str:
     """Keep the full id for hashing; only the stored CharField needs this clamp."""
-    if len(conversation_id) <= CONVERSATION_ID_MAX_LENGTH:
-        return conversation_id
-    return conversation_id[:CONVERSATION_ID_TRUNCATE_TO] + "..."
+    return truncatechars(conversation_id, CONVERSATION_ID_MAX_LENGTH)
 
 
-# Earliest title source wins (closest to the first user message); project_id breaks ties.
-TITLE_ORDER_BY = (F("title_source_timestamp").asc(nulls_last=True), "project_id")
-
-
+@traces.trace
 def fetch_conversation_titles(
     conversation_project_pairs: Collection[tuple[str, int]],
 ) -> dict[str, str]:
@@ -77,16 +56,24 @@ def fetch_conversation_titles(
         for conversation_id, _ in requested_pairs
     }
 
-    rows = (
-        AIConversationMetadata.objects.filter(
-            project_id__in={project_id for _, project_id in requested_pairs},
-            conversation_id_hash__in=conversation_id_by_hash,
-            title__isnull=False,
+    project_ids = {project_id for _, project_id in requested_pairs}
+    try:
+        rows = list(
+            AIConversationMetadata.objects.filter(
+                project_id__in=project_ids,
+                conversation_id_hash__in=conversation_id_by_hash,
+                title__isnull=False,
+            )
+            .exclude(title="")
+            .order_by(F("title_source_timestamp").asc(nulls_last=True), "project_id")
+            .values_list("conversation_id_hash", "project_id", "title")
         )
-        .exclude(title="")
-        .order_by(*TITLE_ORDER_BY)
-        .values_list("conversation_id_hash", "project_id", "title")
-    )
+    except Exception:
+        logger.exception(
+            "Failed to resolve titles for AI conversations",
+            extra={"project_ids": sorted(project_ids)},
+        )
+        return {}
 
     titles: dict[str, str] = {}
     for row_hash, project_id, title in rows:
@@ -124,39 +111,7 @@ def conversation_id_from_span(span: Mapping[str, Any]) -> str | None:
 
 
 def first_user_message_from_span(span: Mapping[str, Any]) -> str | None:
-    for key in _MESSAGE_ATTRS:
-        messages = attribute_value(span, key)
-        if not messages:
-            continue
-        first_user = _extract_first_user_message(messages)
-        if first_user:
-            return first_user
-    return None
-
-
-def _as_utc(dt: datetime) -> datetime:
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=UTC)
-    return dt.astimezone(UTC)
-
-
-def _parse_timestamp(raw: Any) -> datetime | None:
-    if raw is None:
-        return None
-    if isinstance(raw, datetime):
-        return _as_utc(raw)
-    if isinstance(raw, int | float):
-        return datetime.fromtimestamp(float(raw), tz=UTC)
-    if isinstance(raw, str):
-        try:
-            return _as_utc(datetime.fromisoformat(raw.replace("Z", "+00:00")))
-        except (ValueError, TypeError):
-            return None
-    return None
-
-
-def span_source_timestamp(span: Mapping[str, Any]) -> datetime | None:
-    return _parse_timestamp(span.get("start_timestamp"))
+    return _extract_first_user_message(attribute_value(span, ATTRIBUTE.GEN_AI_INPUT_MESSAGES))
 
 
 def clamp_user_message(message: str) -> str:
@@ -164,24 +119,15 @@ def clamp_user_message(message: str) -> str:
 
 
 def _finalize_title(title: str) -> str:
-    cleaned = title.strip().strip("\"'`")
-    cleaned = re.sub(r"[\r\n]+", " ", cleaned)
-    cleaned = " ".join(cleaned.split())
-    if not cleaned:
-        return UNTITLED
-    if len(cleaned) > TITLE_MAX_LENGTH:
-        return cleaned[: TITLE_MAX_LENGTH - 3].rstrip() + "..."
-    return cleaned
+    cleaned = " ".join(title.strip().strip("\"'`").split())
+    return truncatechars(cleaned, TITLE_MAX_LENGTH) or UNTITLED
 
 
 def fallback_title_from_message(message: str) -> str:
     """Truncate first user message into a stable title when Seer is unavailable."""
     words = message.split()
-    if not words:
-        return UNTITLED
-    if len(words) <= TITLE_MAX_WORDS:
-        return _finalize_title(message)
-    return _finalize_title(" ".join(words[:TITLE_MAX_WORDS]) + "...")
+    suffix = "..." if len(words) > TITLE_MAX_WORDS else ""
+    return _finalize_title(" ".join(words[:TITLE_MAX_WORDS]) + suffix)
 
 
 @traces.trace
