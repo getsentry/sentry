@@ -1,10 +1,9 @@
 import {fill, isThenable} from '@sentry/core';
-import {loadModule} from '@sentry/core/server';
 import * as Sentry from '@sentry/react';
+import * as userEventModule from '@testing-library/user-event'; // eslint-disable-line no-restricted-imports
 
 export function instrumentUserEvent(): void {
-  const pkg = loadModule<any>('@testing-library/user-event');
-  ACTIONS.forEach((action: Action) => _patchAction(pkg.default, action));
+  ACTIONS.forEach((action: Action) => _patchAction(userEventModule.default, action));
 }
 
 type Action = (typeof ACTIONS)[number];
