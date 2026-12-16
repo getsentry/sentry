@@ -18,11 +18,7 @@ import {
   LOW_CONFIDENCE_CELLS_NAME,
 } from 'sentry/views/dashboards/widgets/heatMapWidget/settings';
 import {createHeatMapColorScale} from 'sentry/views/dashboards/widgets/heatMapWidget/utils/heatMapColorScale';
-import {
-  DENSE_INTERVAL_COUNT,
-  FALLBACK_TYPE,
-  LOW_CONFIDENCE_TINT,
-} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
+import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/hatchLinesDecal';
 import {markLineColor} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/markLineColor';
 
@@ -31,9 +27,8 @@ import type {HeatMapPlottable, PlottableTimeSeriesValueType} from './heatMapPlot
 type HeatMapPlottingOptions = {
   theme: Theme;
   /**
-   * Marks the colored cells of low confidence buckets: striped in a
-   * contrasting shade of their color, or tinted toward the background in a
-   * dense heat map
+   * Stripes the colored cells of low confidence buckets in a contrasting
+   * shade of their color
    */
   showConfidence?: boolean;
 };
@@ -80,14 +75,6 @@ export class HeatMap implements HeatMapPlottable {
         .filter(isLowConfidenceHeatMapItem)
         .map(({xAxis}) => ({start: xAxis, end: xAxis + bucketSize}))
     );
-  }
-
-  /**
-   * A heat map with more X-axis buckets than a dense chart has intervals. Its
-   * cells, like a dense chart's bars, are too narrow to stripe
-   */
-  get isDense(): boolean {
-    return this.heatMapSeries.meta.xAxis.bucketCount > DENSE_INTERVAL_COUNT;
   }
 
   toSeries(plottingOptions: HeatMapPlottingOptions): SeriesOption[] {
@@ -148,7 +135,7 @@ export class HeatMap implements HeatMapPlottable {
         },
       },
       ...(lowConfidenceCells.length > 0
-        ? [this.lowConfidenceCellsSeries(lowConfidenceCells, theme)]
+        ? [this.lowConfidenceCellsSeries(lowConfidenceCells)]
         : []),
     ];
   }
@@ -157,12 +144,9 @@ export class HeatMap implements HeatMapPlottable {
    * Marks drawn over the low confidence cells. Each is the cell's own shape,
    * since the `visualMap` that colors the cells leaves no room for a `decal`
    * on them. A cell is striped in a shade of its color at the same contrast as
-   * a low confidence bar's stripes or, in a dense heat map, veiled in the
-   * background, so it shows the same lighter tint as a dense chart's bars
+   * a low confidence bar's stripes
    */
-  private lowConfidenceCellsSeries(cells: number[][], theme: Theme): CustomSeriesOption {
-    const tinted = this.isDense;
-
+  private lowConfidenceCellsSeries(cells: number[][]): CustomSeriesOption {
     const renderItem: CustomSeriesRenderItem = (_params, api) => {
       const [x, y] = api.coord([api.value(0), api.value(1)]);
       const size = api.size?.([1, 1]);
@@ -173,18 +157,6 @@ export class HeatMap implements HeatMapPlottable {
       // ECharts draws each cell half a pixel larger, so neighbors meet without seams
       const [width = 0, height = 0] = size.map(side => side + 0.5);
       const shape = {x: x - width / 2, y: y - height / 2, width, height};
-
-      if (tinted) {
-        return {
-          type: 'rect',
-          silent: true,
-          shape,
-          style: {
-            fill: theme.tokens.background.primary,
-            opacity: 1 - LOW_CONFIDENCE_TINT,
-          },
-        };
-      }
 
       return {
         type: 'rect',

@@ -93,7 +93,7 @@ interface HeatMapWidgetVisualizationProps {
   /**
    * Marks low confidence buckets on the plot and in the tooltip, as
    * `TimeSeriesWidgetVisualization` does: a hatched column behind each, and
-   * its colored cells striped or, in a dense heat map, tinted.
+   * its colored cells striped.
    *
    * Default: `false`
    */
@@ -405,8 +405,10 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
     const yAxisLabel = t('value');
     const zAxisLabel = truncationFormatter(meta.zAxis.name || 'count()', true, false);
 
+    // The header is a direct child of the ECharts tooltip, so its top corners
+    // can inherit the tooltip's radius
     return renderToString(
-      <Container>
+      <Fragment>
         {lowConfidence ? (
           <Flex
             className="tooltip-header"
@@ -524,7 +526,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
           {formattedXValue}
         </div>
         <div className="tooltip-arrow" />
-      </Container>
+      </Fragment>
     );
   };
 

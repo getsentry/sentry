@@ -96,12 +96,4 @@ describe('HeatMap', () => {
       })
     );
   });
-
-  it('tints low confidence cells in a dense heat map', () => {
-    expect(renderItem(lowConfidenceCells(new HeatMap(heatMapSeries(201))), 1)).toEqual(
-      expect.objectContaining({
-        style: {fill: theme.tokens.background.primary, opacity: 1 - 0.6},
-      })
-    );
-  });
 });
