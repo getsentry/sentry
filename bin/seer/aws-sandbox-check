@@ -7,6 +7,7 @@ sandbox AWS account. It needs the AWS CLI (2.32 or newer) but no GCP, Sentry ser
     bin/seer/aws-sandbox-check                  # sign in, deploy, check (~17 min), clean up
     bin/seer/aws-sandbox-check --skip-expiry    # the same, without waiting for the token to expire
     bin/seer/aws-sandbox-check template         # print the template for someone else to deploy
+    bin/seer/aws-sandbox-check published        # deploy the published Quick Create template (~2 min)
     bin/seer/aws-sandbox-check cleanup          # delete the stack and log groups
 
 Creating the stack needs `iam:CreateRole`. Without it, ask an account admin to create a stack
@@ -35,7 +36,15 @@ from django.conf import settings
 from sentry.integrations.aws import client as sentry_aws
 
 STACK = "sentry-seer-sandbox-check"
-EXTERNAL_ID = sentry_aws.get_external_id(1)
+SANDBOX_ORGANIZATION_ID = 1
+EXTERNAL_ID = sentry_aws.get_external_id(SANDBOX_ORGANIZATION_ID)
+# The published template is deployed as another organization: the role is named after the
+# external ID, so both stacks can exist in one account at the same time.
+PUBLISHED_STACK = f"{STACK}-published"
+PUBLISHED_ORGANIZATION_ID = 2
+# The published template accepts only Sentry's cell workload roles, so its role trusts
+# Sentry, not the caller, and cannot be assumed from here.
+DEFAULT_SENTRY_PRINCIPAL = "arn:aws:iam::943013980633:role/seer-aws-mcp-us"
 LOG_PREFIX = f"/{STACK}/"
 
 failures: list[str] = []
@@ -114,9 +123,9 @@ def build_template(principal: str) -> str:
     return orjson.dumps(template, option=orjson.OPT_INDENT_2).decode()
 
 
-def find_stack() -> dict[str, Any] | None:
+def find_stack(name: str = STACK) -> dict[str, Any] | None:
     try:
-        return boto3.client("cloudformation").describe_stacks(StackName=STACK)["Stacks"][0]
+        return boto3.client("cloudformation").describe_stacks(StackName=name)["Stacks"][0]
     except ClientError as error:
         if "does not exist" in str(error):
             return None
@@ -126,7 +135,10 @@ def find_stack() -> dict[str, Any] | None:
 def deploy(principal: str) -> None:
     cfn = boto3.client("cloudformation")
     cfn.create_stack(
-        StackName=STACK, TemplateBody=build_template(principal), Capabilities=["CAPABILITY_IAM"]
+        StackName=STACK,
+        TemplateBody=build_template(principal),
+        # The role has a fixed name, which needs the named-IAM capability.
+        Capabilities=["CAPABILITY_NAMED_IAM"],
     )
     say("Creating the test role...")
     cfn.get_waiter("stack_create_complete").wait(StackName=STACK)
@@ -192,9 +204,20 @@ def log_group_exists(name: str) -> bool:
     return any(group["logGroupName"] == name for group in groups)
 
 
+def account_id() -> str:
+    return boto3.client("sts").get_caller_identity()["Account"]
+
+
+def report_derived_role_arn(role_arn: str, organization_id: int) -> None:
+    # Setup asks only for the account ID and derives the ARN, so it must match the stack's.
+    derived = sentry_aws.get_role_arn(account_id(), organization_id)
+    report("Setup derives the role ARN from the account ID", derived == role_arn, derived)
+
+
 def check(role_arn: str, region: str, skip_expiry: bool) -> None:
     settings.SEER_GHE_ENCRYPT_KEY = Fernet.generate_key().decode()
     sts = boto3.client("sts", endpoint_url=f"https://sts.{region}.amazonaws.com")
+    report_derived_role_arn(role_arn, SANDBOX_ORGANIZATION_ID)
 
     for attempt in range(6):  # A new role takes a while to become assumable.
         try:
@@ -274,23 +297,115 @@ def run(profile: str, region: str, principal: str, skip_expiry: bool) -> None:
             delete_stack()
 
 
+def delete_published_stack() -> None:
+    cfn = boto3.client("cloudformation")
+    cfn.delete_stack(StackName=PUBLISHED_STACK)
+    cfn.get_waiter("stack_delete_complete").wait(StackName=PUBLISHED_STACK)
+
+
+def check_published(caller: str, sentry_principal: str, template_url: str | None) -> None:
+    """Deploy the published template as the Quick Create link would, then remove it."""
+    cfn = boto3.client("cloudformation")
+    external_id = sentry_aws.get_external_id(PUBLISHED_ORGANIZATION_ID)
+    source: dict[str, str] = (
+        {"TemplateURL": template_url}
+        if template_url
+        else {"TemplateBody": orjson.dumps(sentry_aws.build_seer_role_template()).decode()}
+    )
+
+    def parameters(principal: str) -> list[dict[str, str]]:
+        return [
+            {"ParameterKey": "SentryPrincipalArn", "ParameterValue": principal},
+            {"ParameterKey": "ExternalId", "ParameterValue": external_id},
+        ]
+
+    # A link naming any other principal must fail before anything is created.
+    try:
+        cfn.create_stack(
+            StackName=PUBLISHED_STACK,
+            Parameters=parameters(caller),
+            Capabilities=["CAPABILITY_NAMED_IAM"],
+            **source,
+        )
+        rejected = False
+        cfn.get_waiter("stack_create_complete").wait(StackName=PUBLISHED_STACK)
+        delete_published_stack()
+    except ClientError as error:
+        rejected = error.response["Error"]["Code"] == "ValidationError"
+    report("Published template rejects a non-Sentry principal", rejected)
+
+    if find_stack(PUBLISHED_STACK):
+        sys.exit(f"Stack {PUBLISHED_STACK} exists. Run the `cleanup` command first.")
+    if input("Create a test IAM role that trusts Sentry in this account? [y/N] ").lower() != "y":
+        sys.exit("Nothing changed.")
+    try:
+        say("Creating the published-template role...")
+        cfn.create_stack(
+            StackName=PUBLISHED_STACK,
+            Parameters=parameters(sentry_principal),
+            Capabilities=["CAPABILITY_NAMED_IAM"],
+            **source,
+        )
+        cfn.get_waiter("stack_create_complete").wait(StackName=PUBLISHED_STACK)
+        stack = find_stack(PUBLISHED_STACK)
+        assert stack is not None
+        outputs = {output["OutputKey"]: output["OutputValue"] for output in stack["Outputs"]}
+        role_arn = outputs["RoleArn"]
+        report_derived_role_arn(role_arn, PUBLISHED_ORGANIZATION_ID)
+
+        role_name = role_arn.rsplit("/", 1)[1]
+        role = boto3.client("iam").get_role(RoleName=role_name)["Role"]
+        statement = role["AssumeRolePolicyDocument"]["Statement"][0]
+        report(
+            "Published role trusts the Sentry principal with the external ID",
+            statement["Principal"]["AWS"] == sentry_principal
+            and statement["Condition"]["StringEquals"]["sts:ExternalId"] == external_id,
+            orjson.dumps(statement).decode(),
+        )
+        report(
+            "Published template version is recorded",
+            outputs.get("TemplateVersion") == str(sentry_aws.AWS_SEER_TEMPLATE_VERSION),
+            str(outputs.get("TemplateVersion")),
+        )
+    finally:
+        say("Cleaning up...")
+        if find_stack(PUBLISHED_STACK):
+            delete_published_stack()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("command", nargs="?", default="run", choices=["run", "template", "cleanup"])
+    parser.add_argument(
+        "command", nargs="?", default="run", choices=["run", "template", "published", "cleanup"]
+    )
     parser.add_argument("--profile", default="sandbox", help="AWS CLI profile (default: sandbox)")
     parser.add_argument("--region", default="us-east-1", choices=sentry_aws.AWS_MCP_REGIONS)
     parser.add_argument("--skip-expiry", action="store_true")
+    parser.add_argument(
+        "--sentry-principal",
+        default=DEFAULT_SENTRY_PRINCIPAL,
+        help="`published`: the Sentry cell workload role the role trusts",
+    )
+    parser.add_argument(
+        "--template-url",
+        help="`published`: deploy the hosted copy (S3 HTTPS URL) instead of the local source",
+    )
     args = parser.parse_args()
 
     use_profile(args.profile, args.region)
     principal = caller_principal(args.profile)
     if args.command == "template":
         say(build_template(principal))
+    elif args.command == "published":
+        check_published(principal, args.sentry_principal, args.template_url)
+        sys.exit(1 if failures else 0)
     elif args.command == "cleanup":
         delete_log_groups()
         delete_stack()
+        if find_stack(PUBLISHED_STACK):
+            delete_published_stack()
         say("Deleted.")
     else:
         run(args.profile, args.region, principal, args.skip_expiry)
