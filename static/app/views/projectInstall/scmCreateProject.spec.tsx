@@ -376,18 +376,74 @@ describe('ScmCreateProject', () => {
     expect(await screen.findByText('Search repositories')).toBeInTheDocument();
   });
 
-  it('shows a tooltip on the disabled Create CTA explaining what is missing', async () => {
+  it('shows a tooltip on the disabled Create CTA while the platform is missing', async () => {
     render(<ScmCreateProject />, {organization});
 
     const createButton = await screen.findByRole('button', {name: 'Create project'});
     expect(createButton).toHaveAttribute('aria-disabled', 'true');
 
-    // Fresh wizard: platform and project name are both missing, and keyboard
-    // focus alone must reach the tooltip that says so.
+    // Keyboard focus alone must reach the tooltip that says what is missing.
     act(() => createButton.focus());
+    expect(await screen.findByText('Please select a platform')).toBeInTheDocument();
+  });
+
+  it('shows the project name error on submit instead of creating', async () => {
+    const {createRequest} = mockProjectCreation('python-django', 'python-django');
+
+    render(<ScmCreateProject />, {organization});
+
+    await userEvent.click(await screen.findByText('Search'));
+    await userEvent.keyboard('Django');
+    await userEvent.click(await screen.findByRole('option', {name: 'Django'}));
+    await userEvent.clear(screen.getByRole('textbox', {name: 'Project name'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Create project'}));
+
+    expect(await screen.findByText('Please provide a project name')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', {name: 'Project name'})).toHaveAttribute(
+      'aria-invalid',
+      'true'
+    );
+    expect(createRequest).not.toHaveBeenCalled();
+  });
+
+  it('opens the alert section and shows the channel error when integration alerts have no channel', async () => {
+    mockSlackMessagingIntegration();
+    const {createRequest} = mockProjectCreation('python-django', 'python-django');
+
+    render(<ScmCreateProject />, {organization});
+
+    await userEvent.click(await screen.findByText('Search'));
+    await userEvent.keyboard('Django');
+    await userEvent.click(await screen.findByRole('option', {name: 'Django'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Alert frequency'}));
+    await userEvent.click(
+      await screen.findByRole('checkbox', {
+        name: 'Integration (Slack, Discord, MS Teams, etc.)',
+      })
+    );
+    // Collapse the section again, so the error has to open it.
+    await userEvent.click(screen.getByRole('button', {name: 'Alert frequency'}));
+    await waitFor(() =>
+      expect(screen.queryByLabelText('channel')).not.toBeInTheDocument()
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Create project'}));
+
+    expect(await screen.findByLabelText('channel')).toBeInTheDocument();
     expect(
-      await screen.findByText('Please fill out all the required fields')
+      await screen.findByText(
+        'Please provide an integration channel for alert notifications'
+      )
     ).toBeInTheDocument();
+
+    // The user can still collapse it, and the next failed submit reopens it.
+    await userEvent.click(screen.getByRole('button', {name: 'Alert frequency'}));
+    await waitFor(() =>
+      expect(screen.queryByLabelText('channel')).not.toBeInTheDocument()
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Create project'}));
+    expect(await screen.findByLabelText('channel')).toBeInTheDocument();
+    expect(createRequest).not.toHaveBeenCalled();
   });
 
   it('updates the default name and preserves edited project details', async () => {

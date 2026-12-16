@@ -1,5 +1,6 @@
 import {GitHubIntegrationProviderFixture} from 'sentry-fixture/githubIntegrationProvider';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 
 import {
   render,
@@ -8,12 +9,10 @@ import {
   userEvent,
 } from 'sentry-test/reactTestingLibrary';
 
+import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+
 import {MessagingIntegrationAnalyticsView} from 'sentry/components/messagingIntegrations/setupMessagingIntegrationButton';
 import * as analytics from 'sentry/utils/analytics';
-import {
-  type IssueAlertNotificationProps,
-  MultipleCheckboxOptions,
-} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import * as integrationUtil from 'sentry/utils/integrationUtil';
 import {
   DEFAULT_ISSUE_ALERT_OPTIONS_VALUES,
@@ -21,37 +20,37 @@ import {
 } from 'sentry/views/projectInstall/issueAlertOptions';
 
 import {ScmAlertFrequencySection} from './scmAlertFrequencySection';
-
-type Props = React.ComponentProps<typeof ScmAlertFrequencySection>;
+import {
+  SCM_PROJECT_DETAILS_DEFAULT_VALUES,
+  type ScmProjectDetailsValues,
+} from './scmProjectDetailsForm';
+import type {ScmNotificationSeed} from './useScmNotificationSeed';
 
 const organization = OrganizationFixture();
 
-const notificationProps: IssueAlertNotificationProps = {
-  actions: [MultipleCheckboxOptions.EMAIL],
-  provider: undefined,
-  integration: undefined,
-  channel: undefined,
+const notificationSeed: ScmNotificationSeed = {
   providersToIntegrations: {},
-  queryError: false,
   querySuccess: true,
   shouldRenderSetupButton: false,
-  setActions: jest.fn(),
-  setProvider: jest.fn(),
-  setIntegration: jest.fn(),
-  setChannel: jest.fn(),
+  isSelectionSettled: true,
 };
 
-function renderSection(overrides: Partial<Props> = {}) {
-  const props: Props = {
-    analyticsFlow: 'project-creation',
-    alertRuleConfig: DEFAULT_ISSUE_ALERT_OPTIONS_VALUES,
-    notificationProps,
-    onAlertChange: jest.fn(),
-    ...overrides,
-  };
-
-  render(<ScmAlertFrequencySection {...props} />, {organization});
-  return props;
+function Section({
+  seed = notificationSeed,
+  values,
+}: {
+  seed?: ScmNotificationSeed;
+  values?: Partial<ScmProjectDetailsValues>;
+}) {
+  const form = useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues: {...SCM_PROJECT_DETAILS_DEFAULT_VALUES, ...values},
+  });
+  return (
+    <form.AppForm form={form}>
+      <ScmAlertFrequencySection notificationSeed={seed} />
+    </form.AppForm>
+  );
 }
 
 describe('ScmAlertFrequencySection', () => {
@@ -59,11 +58,10 @@ describe('ScmAlertFrequencySection', () => {
     MockApiClient.clearMockResponses();
     jest.restoreAllMocks();
   });
-  it('makes the alert-frequency section a collapsible toggle in project creation', async () => {
-    renderSection({analyticsFlow: 'project-creation'});
+  it('starts collapsed behind the Alert frequency toggle', async () => {
+    render(<Section />, {organization});
 
     const toggle = screen.getByRole('button', {name: 'Alert frequency'});
-    // Starts collapsed in project creation: the body is hidden until opened.
     expect(
       screen.queryByRole('radiogroup', {name: 'Alert frequency'})
     ).not.toBeInTheDocument();
@@ -72,18 +70,9 @@ describe('ScmAlertFrequencySection', () => {
     expect(screen.getByRole('radiogroup', {name: 'Alert frequency'})).toBeInTheDocument();
   });
 
-  it('keeps the alert-frequency section always expanded in onboarding', () => {
-    renderSection({analyticsFlow: 'onboarding'});
-
-    expect(
-      screen.queryByRole('button', {name: 'Alert frequency'})
-    ).not.toBeInTheDocument();
-    expect(screen.getByText('Alert frequency')).toBeInTheDocument();
-    expect(screen.getByText('Get notified when things go wrong')).toBeInTheDocument();
-  });
-
-  it('shows the notification options when alerts are enabled', () => {
-    renderSection({analyticsFlow: 'onboarding'});
+  it('shows the notification options when alerts are enabled', async () => {
+    render(<Section />, {organization});
+    await userEvent.click(screen.getByRole('button', {name: 'Alert frequency'}));
 
     expect(screen.getByRole('group', {name: 'Notify via'})).toBeInTheDocument();
     expect(
@@ -91,27 +80,39 @@ describe('ScmAlertFrequencySection', () => {
     ).toBeInTheDocument();
   });
 
-  it('adds the integration action when the Integration checkbox is clicked', async () => {
+  it('shows the messaging rule when the Integration checkbox is clicked', async () => {
     const trackAnalyticsSpy = jest.spyOn(analytics, 'trackAnalytics');
-    const setActions = jest.fn();
-    renderSection({
-      analyticsFlow: 'onboarding',
-      notificationProps: {...notificationProps, setActions},
+    const slack = OrganizationIntegrationsFixture({
+      id: '1',
+      name: 'Acme Slack',
+      provider: {
+        ...OrganizationIntegrationsFixture().provider,
+        key: 'slack',
+        slug: 'slack',
+      },
     });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/1/channels/`,
+      body: {results: []},
+    });
+    render(
+      <Section
+        seed={{...notificationSeed, providersToIntegrations: {slack: [slack]}}}
+        values={{provider: 'slack', integrationId: '1'}}
+      />,
+      {organization}
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Alert frequency'}));
 
-    // Querying the checkbox by the label text also asserts the label wraps the
-    // input, so clicking the text toggles it.
+    expect(screen.queryByLabelText('channel')).not.toBeInTheDocument();
     await userEvent.click(
       screen.getByRole('checkbox', {name: 'Integration (Slack, Discord, MS Teams, etc.)'})
     );
 
-    expect(setActions).toHaveBeenCalledWith([
-      MultipleCheckboxOptions.EMAIL,
-      MultipleCheckboxOptions.INTEGRATION,
-    ]);
-    expect(trackAnalyticsSpy).not.toHaveBeenCalledWith(
+    expect(await screen.findByLabelText('channel')).toBeInTheDocument();
+    expect(trackAnalyticsSpy).toHaveBeenCalledWith(
       'project_creation.notify_integration_toggled',
-      expect.anything()
+      expect.objectContaining({enabled: true, variant: 'scm'})
     );
   });
 
@@ -128,86 +129,91 @@ describe('ScmAlertFrequencySection', () => {
           }),
         FeatureList: () => null,
       });
-    renderSection({analyticsFlow: 'onboarding'});
+    render(<Section />, {organization});
+    await userEvent.click(screen.getByRole('button', {name: 'Alert frequency'}));
 
     const checkbox = screen.getByRole('checkbox', {
       name: 'Integration (Slack, Discord, MS Teams, etc.)',
     });
     expect(checkbox).toBeDisabled();
-    await userEvent.hover(checkbox.closest('label')!);
+    await userEvent.hover(checkbox.parentElement!);
     expect(await screen.findByText('Requires Team Plan or above')).toBeInTheDocument();
   });
 
-  it('tracks integration toggles in project creation', async () => {
-    const trackAnalyticsSpy = jest.spyOn(analytics, 'trackAnalytics');
-    renderSection({analyticsFlow: 'project-creation'});
+  it('attributes SCM messaging installs to project creation', async () => {
+    for (const providerKey of ['slack', 'discord', 'msteams']) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/config/integrations/`,
+        body: {providers: [GitHubIntegrationProviderFixture({key: providerKey})]},
+        match: [MockApiClient.matchQuery({provider_key: providerKey})],
+      });
+    }
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/`,
+      body: [],
+      match: [MockApiClient.matchQuery({integrationType: 'messaging'})],
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/pipeline/integration_pipeline/`,
+      method: 'POST',
+      body: {},
+    });
+    const trackIntegrationSpy = jest.spyOn(analytics, 'trackAnalytics');
 
+    renderGlobalModal();
+    render(<Section seed={{...notificationSeed, shouldRenderSetupButton: true}} />, {
+      organization,
+    });
     await userEvent.click(screen.getByRole('button', {name: 'Alert frequency'}));
     await userEvent.click(
-      screen.getByRole('checkbox', {name: 'Integration (Slack, Discord, MS Teams, etc.)'})
+      await screen.findByRole('button', {name: /connect to messaging/i})
     );
+    const addButtons = await screen.findAllByRole('button', {name: /add integration/i});
+    await userEvent.click(addButtons[0]!);
 
-    expect(trackAnalyticsSpy).toHaveBeenCalledWith(
-      'project_creation.notify_integration_toggled',
-      expect.objectContaining({enabled: true, variant: 'scm'})
+    expect(trackIntegrationSpy).toHaveBeenCalledWith(
+      'integrations.installation_start',
+      expect.objectContaining({
+        view: MessagingIntegrationAnalyticsView.PROJECT_CREATION,
+        variant: 'scm',
+      })
     );
   });
 
-  it.each([
-    ['onboarding', MessagingIntegrationAnalyticsView.ONBOARDING],
-    ['project-creation', MessagingIntegrationAnalyticsView.PROJECT_CREATION],
-  ] as const)(
-    'attributes SCM messaging installs to the %s flow',
-    async (analyticsFlow, expectedView) => {
-      for (const providerKey of ['slack', 'discord', 'msteams']) {
-        MockApiClient.addMockResponse({
-          url: `/organizations/${organization.slug}/config/integrations/`,
-          body: {providers: [GitHubIntegrationProviderFixture({key: providerKey})]},
-          match: [MockApiClient.matchQuery({provider_key: providerKey})],
-        });
-      }
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/integrations/`,
-        body: [],
-        match: [MockApiClient.matchQuery({integrationType: 'messaging'})],
-      });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/pipeline/integration_pipeline/`,
-        method: 'POST',
-        body: {},
-      });
-      const trackIntegrationSpy = jest.spyOn(analytics, 'trackAnalytics');
+  it('tracks alert setting and threshold edits', async () => {
+    const trackAnalyticsSpy = jest.spyOn(analytics, 'trackAnalytics');
+    render(<Section />, {organization});
 
-      renderGlobalModal();
-      renderSection({
-        analyticsFlow,
-        notificationProps: {...notificationProps, shouldRenderSetupButton: true},
-      });
-      if (analyticsFlow === 'project-creation') {
-        await userEvent.click(screen.getByRole('button', {name: 'Alert frequency'}));
-      }
-      await userEvent.click(
-        await screen.findByRole('button', {name: /connect to messaging/i})
-      );
-      const addButtons = await screen.findAllByRole('button', {name: /add integration/i});
-      await userEvent.click(addButtons[0]!);
+    await userEvent.click(screen.getByRole('button', {name: 'Alert frequency'}));
+    await userEvent.click(screen.getByRole('radio', {name: 'Custom threshold'}));
+    await userEvent.type(screen.getByRole('spinbutton', {name: 'Alert threshold'}), '5');
 
-      expect(trackIntegrationSpy).toHaveBeenCalledWith(
-        'integrations.installation_start',
-        expect.objectContaining({view: expectedView, variant: 'scm'})
-      );
-    }
-  );
+    expect(trackAnalyticsSpy).toHaveBeenCalledWith(
+      'project_creation.project_details_alert_selected',
+      expect.objectContaining({option: 'custom', variant: 'scm'})
+    );
+    expect(trackAnalyticsSpy).toHaveBeenCalledWith(
+      'project_creation.alert_threshold_edited',
+      expect.objectContaining({field: 'threshold', variant: 'scm'})
+    );
+    expect(screen.getByRole('spinbutton', {name: 'Alert threshold'})).toHaveValue(105);
+  });
 
-  it('hides the notification options when alerts are turned off', () => {
-    renderSection({
-      analyticsFlow: 'onboarding',
-      alertRuleConfig: {
-        ...DEFAULT_ISSUE_ALERT_OPTIONS_VALUES,
-        alertSetting: RuleAction.CREATE_ALERT_LATER,
-      },
-    });
+  it('hides the notification options when alerts are turned off', async () => {
+    render(
+      <Section
+        values={{
+          alertRuleConfig: {
+            ...DEFAULT_ISSUE_ALERT_OPTIONS_VALUES,
+            alertSetting: RuleAction.CREATE_ALERT_LATER,
+          },
+        }}
+      />,
+      {organization}
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Alert frequency'}));
 
+    expect(screen.getByRole('radiogroup', {name: 'Alert frequency'})).toBeInTheDocument();
     expect(screen.queryByText('Notify via')).not.toBeInTheDocument();
   });
 });

@@ -2,7 +2,6 @@ import type {ReactNode} from 'react';
 
 import {t, tct} from 'sentry/locale';
 import {IssueAlertActionType, type IntegrationAction} from 'sentry/types/alerts';
-import type {OrganizationIntegration} from 'sentry/types/integrations';
 
 export type ChannelIdentityField = 'channelId' | 'channelName';
 
@@ -87,7 +86,9 @@ export function getProviderDetails(
  * inline conditional that singled out Slack and treated everything else as
  * id-keyed.
  */
-export function getChannelSelectedBy(provider: string | undefined): ChannelIdentityField {
+export function getChannelSelectedBy(
+  provider: string | null | undefined
+): ChannelIdentityField {
   return getProviderDetails(provider)?.channelSelectedBy ?? 'channelId';
 }
 
@@ -98,8 +99,8 @@ export function getChannelSelectedBy(provider: string | undefined): ChannelIdent
  * target already is the target.
  */
 export function getChannelTarget(
-  provider: string | undefined,
-  channel: IntegrationChannel | undefined
+  provider: string | null | undefined,
+  channel: IntegrationChannel | null | undefined
 ): string | undefined {
   if (!channel) {
     return undefined;
@@ -108,13 +109,8 @@ export function getChannelTarget(
   return (targetedBy && channel[targetedBy]) || channel.value;
 }
 
-export const enum MultipleCheckboxOptions {
-  EMAIL = 'email',
-  INTEGRATION = 'integration',
-}
-
 export type IntegrationChannel = {
-  label: ReactNode;
+  label: string;
   /** The picker key: the field named by the provider's `channelSelectedBy`. */
   value: string;
   /**
@@ -125,21 +121,6 @@ export type IntegrationChannel = {
   channelId?: string;
   channelName?: string;
   new?: boolean;
-};
-
-export type IssueAlertNotificationProps = {
-  actions: MultipleCheckboxOptions[];
-  integration: OrganizationIntegration | undefined;
-  provider: string | undefined;
-  providersToIntegrations: Record<string, OrganizationIntegration[]>;
-  queryError: boolean;
-  querySuccess: boolean;
-  setActions: (action: MultipleCheckboxOptions[]) => void;
-  setChannel: (channel?: IntegrationChannel) => void;
-  setIntegration: (integration: OrganizationIntegration | undefined) => void;
-  setProvider: (provider: string | undefined) => void;
-  shouldRenderSetupButton: boolean;
-  channel?: IntegrationChannel;
 };
 
 export type NotificationSelection = {
@@ -196,14 +177,16 @@ export function buildIntegrationAction({
  */
 export function buildNotificationSelection({
   provider,
-  integration,
+  integrationId,
   channel,
-}: Pick<IssueAlertNotificationProps, 'provider' | 'integration' | 'channel'>):
-  | NotificationSelection
-  | undefined {
+}: {
+  channel: IntegrationChannel | null;
+  integrationId: string | null;
+  provider: string | null;
+}): NotificationSelection | undefined {
   const target = getChannelTarget(provider, channel);
-  if (!provider || !integration || !target) {
+  if (!provider || !integrationId || !target) {
     return undefined;
   }
-  return {provider, integrationId: integration.id, channel: target};
+  return {provider, integrationId, channel: target};
 }
