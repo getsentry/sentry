@@ -811,7 +811,7 @@ export function hasScrubbedValue(
   return meta === undefined ? false : new TraceItemMetaInfo(meta).hasRemarks(attribute);
 }
 
-const SAMPLING_SENSITIVE_AGGREGATES = new Set(['count_unique', 'max', 'min']);
+const SAMPLING_SENSITIVE_AGGREGATES = new Set(['count_unique', 'max', 'min', 'p100']);
 const LOW_SAMPLE_RATE_THRESHOLD = 0.1;
 
 export type SamplingWarningReason = 'partialData' | 'lowSampleRate';
