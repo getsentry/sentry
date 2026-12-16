@@ -316,9 +316,29 @@ def parameterize_url(url: str) -> str:
     return parameterize_url_with_result(url).get("url", "")
 
 
-def fingerprint_http_spans(spans: list[Span]) -> str:
+def _get_graphql_operation(span: Span) -> str | None:
     """
-    Fingerprints http spans based on their paramaterized paths, assumes all spans are http spans
+    Returns the GraphQL operation of a span as `<type> <name>`, or only `<name>` when the type is
+    unknown, such as for persisted queries. Returns None when the span has no operation name.
+    """
+    data = span.get("data") or {}
+    name = data.get(ATTRIBUTE.GRAPHQL_OPERATION_NAME)
+    if not isinstance(name, str) or not name:
+        return None
+
+    operation_type = data.get(ATTRIBUTE.GRAPHQL_OPERATION_TYPE)
+    if isinstance(operation_type, str) and operation_type:
+        return f"{operation_type} {name}"
+    return name
+
+
+def fingerprint_http_spans(spans: list[Span], *, include_graphql_operation: bool = False) -> str:
+    """
+    Fingerprints http spans based on their paramaterized paths, assumes all spans are http spans.
+
+    With `include_graphql_operation`, spans that carry a GraphQL operation name add it to their
+    path, so chains of different operations against one GraphQL endpoint fingerprint differently.
+    Spans without an operation name fingerprint the same as without the flag.
     """
 
     url_paths = []
@@ -327,6 +347,10 @@ def fingerprint_http_spans(spans: list[Span]) -> str:
         if url:
             parametrized_url = parameterize_url(url)
             path = safer_urlparse(parametrized_url).path
+            if include_graphql_operation:
+                operation = _get_graphql_operation(http_span)
+                if operation:
+                    path = f"{path} ({operation})"
             if path not in url_paths:
                 url_paths.append(path)
     url_paths.sort()

@@ -202,7 +202,9 @@ class ConsecutiveHTTPSpanDetector(PerformanceDetector):
         return safer_urlparse(url).netloc
 
     def _fingerprint(self) -> str:
-        hashed_url_paths = fingerprint_http_spans(self.consecutive_http_spans)
+        hashed_url_paths = fingerprint_http_spans(
+            self.consecutive_http_spans, include_graphql_operation=True
+        )
         return f"1-{PerformanceConsecutiveHTTPQueriesGroupType.type_id}-{hashed_url_paths}"
 
     def on_complete(self) -> None:
