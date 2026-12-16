@@ -792,6 +792,8 @@ export const feedbackCrashApiPlatforms: readonly PlatformKey[] = [
   'java-logback',
   'kotlin',
   'node',
+  'node-cloudflare-pages',
+  'node-cloudflare-workers',
   'node-express',
   'node-nestjs',
   'node-koa',
