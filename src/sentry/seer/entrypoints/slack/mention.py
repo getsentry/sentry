@@ -189,6 +189,21 @@ def _extract_rich_text_element_text(element: Mapping[str, Any]) -> str:
     return ""
 
 
+def _extract_link_button_text(element: Any) -> str:
+    """Render a link button as ``<url|label>``.
+
+    Buttons without a ``url`` only trigger a callback, so they carry nothing the agent can read.
+    """
+    if not isinstance(element, dict) or element.get("type") != "button":
+        return ""
+    url = element.get("url")
+    if not url:
+        return ""
+    text_obj = element.get("text")
+    label = text_obj.get("text", "") if isinstance(text_obj, dict) else ""
+    return f"<{url}|{label}>" if label else f"<{url}>"
+
+
 def _extract_block_text(block: Mapping[str, Any]) -> str:
     """Extract readable text from a single Slack Block Kit block."""
     block_type = block.get("type")
@@ -212,7 +227,15 @@ def _extract_block_text(block: Mapping[str, Any]) -> str:
         for field in block.get("fields", []):
             if isinstance(field, dict):
                 section_parts.append(field.get("text", ""))
+        section_parts.append(_extract_link_button_text(block.get("accessory")))
         return "\n".join(part for part in section_parts if part)
+
+    if block_type == "actions":
+        return " ".join(
+            button_text
+            for el in block.get("elements", [])
+            if (button_text := _extract_link_button_text(el))
+        )
 
     if block_type == "context":
         return " ".join(
