@@ -275,6 +275,14 @@ class AutoResolutionBatchTest(TestCase):
         recent.refresh_from_db()
         assert recent.status == GroupStatus.UNRESOLVED
 
+    def test_exact_page_does_not_schedule_empty_task(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        self.create_group(last_seen=timezone.now() - timedelta(days=1))
+
+        with patch.object(auto_resolve_project_issues, "apply_async") as enqueue:
+            auto_resolve_project_issues(self.project.id, chunk_size=1)
+        enqueue.assert_not_called()
+
     def test_no_progress_waits_for_periodic_sweep(self) -> None:
         self.project.update_option("sentry:resolve_age", 1)
         group = self.create_group(last_seen=timezone.now() - timedelta(days=1))
@@ -287,6 +295,39 @@ class AutoResolutionBatchTest(TestCase):
         enqueue.assert_not_called()
         group.refresh_from_db()
         assert group.status == GroupStatus.UNRESOLVED
+
+    def test_disabling_auto_resolution_stops_continuation(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        last_seen = timezone.now() - timedelta(hours=3)
+        self.create_group(last_seen=last_seen)
+        second = self.create_group(last_seen=last_seen)
+
+        with patch.object(auto_resolve_project_issues, "apply_async") as enqueue:
+            auto_resolve_project_issues(self.project.id, chunk_size=1)
+            enqueue.assert_called_once()
+            child = enqueue.call_args.kwargs
+            self.project.update_option("sentry:resolve_age", 0)
+            auto_resolve_project_issues(*child["args"], **child["kwargs"])
+
+        second.refresh_from_db()
+        assert second.status == GroupStatus.UNRESOLVED
+
+    def test_continuation_resolves_oldest_first_with_original_cutoff(self) -> None:
+        self.project.update_option("sentry:resolve_age", 2)
+        now = timezone.now()
+        cutoff = int((now - timedelta(hours=1)).timestamp())
+        newer = self.create_group(last_seen=now - timedelta(minutes=75))
+        older = self.create_group(last_seen=now - timedelta(minutes=90))
+
+        with patch.object(auto_resolve_project_issues, "apply_async") as enqueue:
+            auto_resolve_project_issues(self.project.id, cutoff=cutoff, chunk_size=1)
+
+        enqueue.assert_called_once()
+        assert enqueue.call_args.kwargs["kwargs"] == {"cutoff": cutoff, "chunk_size": 1}
+        older.refresh_from_db()
+        newer.refresh_from_db()
+        assert older.status == GroupStatus.RESOLVED
+        assert newer.status == GroupStatus.UNRESOLVED
 
 
 class AutoResolutionTransactionTest(TestCase):

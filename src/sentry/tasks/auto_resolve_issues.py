@@ -28,6 +28,7 @@ from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import issues_tasks
 from sentry.types.activity import ActivityType
+from sentry.utils import metrics
 
 TEN_MINUTES = 10 * 60
 # Leave time to finish the current issue and queue the next batch before the 90s deadline.
@@ -115,21 +116,25 @@ def auto_resolve_project_issues(
         status=GroupStatus.UNRESOLVED,
         type__in=enabled_auto_resolve_types,
     ).exclude(recently_reopened)
-    queryset = list(eligible[:chunk_size])
+    candidates = list(eligible.order_by("last_seen", "id")[: chunk_size + 1])
+    if not candidates:
+        return
 
-    might_have_more = len(queryset) == chunk_size
-    made_progress = False
-
-    for group in queryset:
+    resolved = 0
+    reason = "limit" if len(candidates) > chunk_size else "complete"
+    for group in candidates[:chunk_size]:
         if monotonic() >= deadline:
-            might_have_more = True
+            reason = "time"
             break
-
         if _resolve_group(group, eligible, age):
-            made_progress = True
+            resolved += 1
 
-    # If setup used the entire budget, let the scheduler retry instead of chaining the same page.
-    if made_progress and might_have_more:
+    metrics.distribution(
+        "issues.auto_resolve.resolved", resolved, tags={"reason": reason}, sample_rate=1.0
+    )
+    # Successful updates remove rows from the next page. If we made no
+    # progress, let the scheduler retry instead of chaining the same page.
+    if resolved and reason != "complete":
         auto_resolve_project_issues.apply_async(
             args=[project_id],
             kwargs={"cutoff": int(cutoff_dt.strftime("%s")), "chunk_size": chunk_size},
