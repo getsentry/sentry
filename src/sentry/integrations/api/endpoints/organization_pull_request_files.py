@@ -4,6 +4,7 @@ import logging
 from collections.abc import Mapping
 from typing import NamedTuple, TypedDict
 
+from django.db.models import Q
 from rest_framework.exceptions import APIException, ParseError, PermissionDenied, Throttled
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -31,6 +32,7 @@ from sentry.models.organization import Organization
 from sentry.models.pullrequest import PullRequest
 from sentry.models.repository import Repository
 from sentry.scm.factory import new as make_scm
+from sentry.seer.autofix.utils import get_repo_url_path
 from sentry.utils import metrics
 from sentry.utils.auth import is_user_from_viewer_context
 
@@ -247,14 +249,13 @@ class OrganizationRepositoryPullRequestFilesEndpoint(OrganizationEndpoint):
         # Names aren't unique (e.g. the same repo on GitHub and GitHub Enterprise, or rows
         # left by a reinstall), so refuse to guess, like `Repository.objects.resolve_active`,
         # rather than show another repo's PR with the same number.
-        matches = list(
-            Repository.objects.filter(
-                organization_id=organization.id,
-                name=repo_name,
-                status=ObjectStatus.ACTIVE,
-                integration_id__isnull=False,
-            ).order_by("id")[:2]
+        candidates = Repository.objects.filter(
+            Q(name=repo_name) | Q(url__endswith=f"/{repo_name}"),
+            organization_id=organization.id,
+            status=ObjectStatus.ACTIVE,
+            integration_id__isnull=False,
         )
+        matches = [repo for repo in candidates if repo_name in (repo.name, get_repo_url_path(repo))]
         if len(matches) != 1:
             raise ResourceDoesNotExist
         repository = matches[0]
