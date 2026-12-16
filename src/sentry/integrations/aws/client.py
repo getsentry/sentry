@@ -53,6 +53,7 @@ AWS_ROLE_ARN_MESSAGE = (
 )
 AWS_ACCOUNT_ID_RE = re.compile(r"[0-9]{12}")
 AWS_ACCOUNT_ID_MESSAGE = "Enter your 12-digit AWS account ID."
+AWS_ACCOUNT_ID_OR_ROLE_ARN_MESSAGE = "Enter either your AWS account ID or a role ARN, not both."
 AWS_ROLE_ACCESS_MESSAGE = (
     "Could not assume the AWS role. Check the role ARN and trust policy, then try again."
 )
@@ -290,9 +291,9 @@ def build_seer_role_template() -> dict[str, Any]:
 def build_quick_create_url(principal_arn: str, external_id: str, region: str) -> str | None:
     """A console link that opens the published template with Sentry's values prefilled.
 
-    None when no published template is configured, or when the cell's principal is not
-    one the published template accepts (for example in development); setup then offers
-    only the template download.
+    None when no published template is configured, when the region is not a supported
+    AWS MCP region, or when the cell's principal is not one the published template
+    accepts (for example in development); setup then offers only the template download.
     """
     template_url = settings.SENTRY_AWS_SEER_CLOUDFORMATION_URL
     if not template_url:
@@ -301,7 +302,8 @@ def build_quick_create_url(principal_arn: str, external_id: str, region: str) ->
         return None
     if not re.fullmatch(AWS_SEER_EXTERNAL_ID_PATTERN, external_id):
         return None
-    get_mcp_url(region)
+    if region not in AWS_MCP_REGIONS:
+        return None
     query = urlencode(
         {
             "templateURL": template_url,

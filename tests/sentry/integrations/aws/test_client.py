@@ -708,3 +708,10 @@ def test_quick_create_url_rejects_other_principals(principal_arn: str) -> None:
 def test_quick_create_url_needs_published_template() -> None:
     principal_arn = "arn:aws:iam::943013980633:role/seer-aws-mcp-us"
     assert build_quick_create_url(principal_arn, "sentry-org-42", "eu-west-1") is None
+
+
+@pytest.mark.parametrize("region", ["us-gov-west-1", "us-east-1.example.com", ""])
+@override_settings(SENTRY_AWS_SEER_CLOUDFORMATION_URL=AWS_SEER_TEST_TEMPLATE_URL)
+def test_quick_create_url_rejects_unsupported_regions(region: str) -> None:
+    principal_arn = "arn:aws:iam::943013980633:role/seer-aws-mcp-us"
+    assert build_quick_create_url(principal_arn, "sentry-org-42", region) is None
