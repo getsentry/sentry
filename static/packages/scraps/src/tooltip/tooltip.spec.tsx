@@ -4,6 +4,7 @@ import {ThemeProvider} from '@emotion/react';
 import {act, render, screen, waitFor} from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
 
+import {Button} from '@sentry/scraps/button';
 import {lightTheme} from '@sentry/scraps/theme';
 import {Tooltip, type TooltipProps} from '@sentry/scraps/tooltip';
 
@@ -109,6 +110,23 @@ describe('Tooltip', () => {
 
     await userEvent.tab();
     expect(screen.getByRole('link', {name: 'Read the docs'})).toHaveFocus();
+  });
+
+  it('announces a tooltip with a button as a dialog', async () => {
+    render(
+      <Tooltip title={<Button size="xs">Copy</Button>}>
+        <button>My Button</button>
+      </Tooltip>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+
+    expect(screen.getByRole('dialog', {name: 'My Button'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'My Button'})).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
   });
 
   it('names the dialog with the id the trigger already has', async () => {

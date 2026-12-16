@@ -1,4 +1,4 @@
-import {Fragment} from 'react';
+import {Fragment, useEffect, useState} from 'react';
 
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -35,12 +35,17 @@ describe('Hovercard', () => {
     expect(await screen.findByText(/Hovercard Header/)).toBeInTheDocument();
   });
 
-  it('becomes a dialog when its body loads a link', async () => {
-    function LoadedBody({loaded}: {loaded: boolean}) {
+  it('becomes a dialog when a link renders after it opens', async () => {
+    const {promise, resolve} = Promise.withResolvers<void>();
+    function LoadedBody() {
+      const [loaded, setLoaded] = useState(false);
+      useEffect(() => {
+        promise.then(() => setLoaded(true));
+      }, []);
       return loaded ? <a href="/issues/">View issues</a> : 'Loading';
     }
-    const {rerender} = render(
-      <Hovercard body={<LoadedBody loaded={false} />}>
+    render(
+      <Hovercard body={<LoadedBody />}>
         <button>Project</button>
       </Hovercard>
     );
@@ -48,11 +53,10 @@ describe('Hovercard', () => {
     await userEvent.tab();
     expect(screen.getByRole('tooltip')).toHaveTextContent('Loading');
 
-    rerender(
-      <Hovercard body={<LoadedBody loaded />}>
-        <button>Project</button>
-      </Hovercard>
-    );
+    await act(() => {
+      resolve();
+      return promise;
+    });
 
     expect(await screen.findByRole('dialog', {name: 'Project'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Project'})).toHaveAttribute(
