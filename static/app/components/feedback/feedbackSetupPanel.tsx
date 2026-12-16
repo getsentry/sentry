@@ -38,9 +38,9 @@ export function FeedbackSetupPanel() {
             )}
           />
         }
-        title={t('Set Up Feedback')}
+        title={t('Set Up User and Agent Feedback')}
         description={t(
-          'Allow your users to create bug reports so they can let you know about these sneaky issues right away. Every report will automatically include related replays, tags, and errors, making fixing the issue dead simple.'
+          'Give your users a way to report those sneaky bugs right from your app. Building an MCP server? Let AI agents report missing or broken tools, too. Get all your feedback in one place, alongside related replays, traces, and errors.'
         )}
         action={
           <Button
