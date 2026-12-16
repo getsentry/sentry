@@ -153,6 +153,9 @@ export const PageFiltersStore = {
   updateProjects(projects: PageFilters['projects'], environments: null | string[]): void {
     const state = store.getState();
     if (valueIsEqual(state.selection.projects, projects)) {
+      if (environments !== null) {
+        PageFiltersStore.updateEnvironments(environments);
+      }
       return;
     }
 

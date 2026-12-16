@@ -16,6 +16,7 @@ import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {
+  AnnotationClickHandler,
   AnnotationCount,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
@@ -164,7 +165,7 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * Called with a bucket's range when it's clicked in the annotations band or
    * on a pinned marker.
    */
-  onAnnotationClick?: (range: BandBucket) => void;
+  onAnnotationClick?: AnnotationClickHandler;
 
   /**
    * Callback that returns an updated `LegendSelection` after a user manipulations the selection via the legend
@@ -668,7 +669,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
             function onReleaseClick(release: Release) {
               navigate(
                 makeReleaseDrawerPathname({
-                  location,
+                  query: location.query,
                   release: release.version,
                   source: 'time-series-widget',
                 })

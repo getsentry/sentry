@@ -8,7 +8,7 @@ import {getConfigFromTimeRange} from 'sentry/components/checkInTimeline/utils/ge
 import type {Group} from 'sentry/types/group';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 
 import {useGroupDefaultStatsPeriod} from './useGroupDefaultStatsPeriod';
@@ -30,10 +30,7 @@ export function useIssueTimeWindowConfig({
   const defaultStatsPeriod = useGroupDefaultStatsPeriod(group, group.project);
   const timezone = useTimezone();
 
-  const {statsPeriod, start, end} = loadQueryParamsFromLocation(
-    pageFilterParsers,
-    location
-  );
+  const {statsPeriod, start, end} = loadQueryParams(pageFilterParsers, location.query);
   const hasSetStatsPeriod = statsPeriod || start || end;
 
   let since: Date;
