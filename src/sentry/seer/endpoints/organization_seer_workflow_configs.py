@@ -58,6 +58,7 @@ from sentry.seer.models.workflow import (
     WorkflowSlackDestination,
 )
 from sentry.seer.workflows.base import (
+    REQUIRED_SERVICE_ACCOUNT_SCOPES,
     AllProjects,
     AutomationDefinition,
     SeerServiceAccountGrant,
@@ -192,7 +193,7 @@ class ServiceAccountGrantSerializer(serializers.Serializer):
                 }
             )
         return SeerServiceAccountGrant(
-            scopes=data["scopes"],
+            scopes=[*data["scopes"], *REQUIRED_SERVICE_ACCOUNT_SCOPES],
             project_ids=data["projectIds"],
             all_projects=data["allProjects"],
         )
@@ -627,7 +628,8 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         the caller needs read access to each monitor's project.
 
         ``serviceAccount`` sets the scopes and projects investigations run with, on a
-        service account created for the automation. An optional ``slackChannel``
+        service account created for the automation. It always gets ``seer:write``, which
+        starting an investigation needs. An optional ``slackChannel``
         announces each run in a channel or a direct message to a user. Provide an
         ``integrationId`` and a ``channelId`` or ``channelName``. Both fields accept
         channels and users. Name lookup strips leading ``#`` or ``@`` and checks channels
