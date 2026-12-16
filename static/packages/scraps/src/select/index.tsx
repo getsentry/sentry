@@ -3,6 +3,8 @@ export {
   type ControlProps,
   type BaseSelectProps,
   type CreatableControlProps,
+  type StandardSelectCallProps,
+  type CreatableSelectCallProps,
 } from './select';
 
 export {createFilter} from './filter';

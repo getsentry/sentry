@@ -2,21 +2,23 @@ import styled from '@emotion/styled';
 
 import {
   Select,
-  type ControlProps,
-  type CreatableControlProps,
+  type CreatableSelectCallProps,
   type SelectValue,
+  type StandardSelectCallProps,
 } from '@sentry/scraps/select';
 
 export function AutomationBuilderSelect<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
->(props: ControlProps<TValue, TOption>): React.JSX.Element;
+>(props: StandardSelectCallProps<TValue, TOption>): React.JSX.Element;
 export function AutomationBuilderSelect<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
->(props: CreatableControlProps<TValue, TOption>): React.JSX.Element;
+>(props: CreatableSelectCallProps<TValue, TOption>): React.JSX.Element;
 export function AutomationBuilderSelect<TValue, TOption extends SelectValue<TValue>>(
-  props: ControlProps<TValue, TOption> | CreatableControlProps<TValue, TOption>
+  props:
+    | StandardSelectCallProps<TValue, TOption>
+    | CreatableSelectCallProps<TValue, TOption>
 ) {
   return <StyledSelect size="sm" {...props} />;
 }

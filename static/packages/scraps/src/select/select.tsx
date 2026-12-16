@@ -186,6 +186,18 @@ export type CreatableControlProps<
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
 > = CreatableProps<TValue, TOption> & MenuProps;
 
+// Skip menu flags during option inference in Select and its wrappers.
+// Use ControlProps or CreatableControlProps when distributing over the menu union.
+export type StandardSelectCallProps<
+  TValue,
+  TOption extends SelectValue<TValue>,
+> = StandardProps<TValue, TOption> & NoInfer<MenuProps>;
+
+export type CreatableSelectCallProps<
+  TValue,
+  TOption extends SelectValue<TValue>,
+> = CreatableProps<TValue, TOption> & NoInfer<MenuProps>;
+
 const defaultFilter = createFilter();
 
 function optionText(option: SelectValue<unknown>) {
@@ -197,13 +209,11 @@ function optionText(option: SelectValue<unknown>) {
   );
 }
 
-// Menu flags don't contribute to option inference. Keep their unions out of
-// inference here, but distributable in the exported props used by wrappers.
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: StandardProps<TValue, TOption> & NoInfer<MenuProps>
+  props: StandardSelectCallProps<TValue, TOption>
 ): React.JSX.Element;
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: CreatableProps<TValue, TOption> & NoInfer<MenuProps>
+  props: CreatableSelectCallProps<TValue, TOption>
 ): React.JSX.Element;
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
   props: ControlProps<TValue, TOption> | CreatableControlProps<TValue, TOption>
