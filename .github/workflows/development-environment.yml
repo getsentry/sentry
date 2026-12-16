@@ -10,7 +10,9 @@ on:
       - 'pyproject.toml'
       - 'uv.lock'
       - '.python-version'
-      - '.envrc'
+      - 'mise.toml'
+      - 'mise.lock'
+      - 'mise-tasks/**'
       - 'Brewfile'
       - 'devenv/**'
       - 'scripts/**'
@@ -46,11 +48,12 @@ jobs:
       - name: Test workflow scripts
         run: node --test .github/workflows/scripts/*.test.{js,ts}
 
-      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          version: '0.13.7'
-          # we just cache the venv-dir directly in action-setup-venv
-          enable-cache: false
+          version: 2026.12.5
+          install_args: uv
+          # mise.toml's [env] holds local development defaults, not CI's.
+          env: false
 
       - uses: getsentry/action-setup-venv@5a80476d175edf56cb205b08bc58986fa99d1725 # v3.2.0
         with:
@@ -72,11 +75,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          version: '0.13.7'
-          # we just cache the venv-dir directly in action-setup-venv
-          enable-cache: false
+          version: 2026.12.5
+          # mise.toml's [env] holds local development defaults, not CI's.
+          env: false
 
       - uses: getsentry/action-setup-venv@5a80476d175edf56cb205b08bc58986fa99d1725 # v3.2.0
         with:
@@ -94,10 +97,5 @@ jobs:
         run: |
           devenv --nocoderoot sync
 
-      - name: direnv activation
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq direnv
-          direnv allow
-          direnv exec . bash -euc 'test "$(command -v sentry)" = "$PWD/.venv/bin/sentry"' 2>&1 | tee direnv.log
-          if grep -q "isn't installed" direnv.log; then exit 1; fi
+      - name: sentry without shell activation
+        run: mise exec -- uv run --no-sync sentry --version

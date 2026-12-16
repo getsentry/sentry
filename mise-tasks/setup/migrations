@@ -1,0 +1,29 @@
+#!/bin/sh
+#MISE description="Migrate the local databases unless they are up to date"
+set -eu
+
+# Frontend engineers don't necessarily always have devservices running and
+# can configure to skip them to save on local resources.
+if [ -n "${SENTRY_DEVENV_FRONTEND_ONLY+x}" ]; then
+    echo "Skipping python migrations since SENTRY_DEVENV_FRONTEND_ONLY is set."
+    exit 0
+fi
+
+# Even with nothing to apply, migrating boots Django. The lockfile only names sentry's
+# own apps, so a new uv.lock also migrates, for Django's and other packages' migrations.
+stamp=.devenv/stamps/migrations
+inputs=$(cksum <uv.lock)
+stamped=
+if [ -f "$stamp" ]; then
+    IFS= read -r stamped <"$stamp" || stamped=
+fi
+if [ "$stamped" = "$inputs" ] && uv run --no-sync python -m tools.dev_db migrated; then
+    echo "python migrations are up to date"
+    exit 0
+fi
+
+mise run setup:colima
+uv run --no-sync devservices up --mode migrations
+uv run --no-sync python -m tools.dev_db migrate
+mkdir -p .devenv/stamps
+printf '%s\n' "$inputs" >"$stamp"

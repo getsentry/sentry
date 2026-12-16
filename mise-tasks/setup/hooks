@@ -1,0 +1,13 @@
+#!/bin/sh
+#MISE description="Install the Git hooks"
+set -eu
+
+# Worktrees share the main checkout's .git/hooks (.git is a file), so installing
+# from a worktree would point the hooks at that worktree's venv.
+if [ -f .git ]; then
+    exit 0
+fi
+
+uv run --no-sync prek install --prepare-hooks -f
+ln -sfn ../../config/hooks/post-merge .git/hooks/post-merge
+ln -sfn ../../config/hooks/post-checkout .git/hooks/post-checkout

@@ -1,0 +1,36 @@
+#!/bin/sh
+#MISE description="Install the agent skills from agents.toml, at most once a day unless it changes"
+set -eu
+
+if [ ! -f agents.toml ]; then
+    exit 0
+fi
+
+skills_installed() {
+    if [ ! -s agents.lock ]; then
+        return 1
+    fi
+    for skill in .agents/skills/* .agents/skills/.[!.]*; do
+        if [ -e "$skill" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# agents.toml doesn't pin skills so they stay current, which a daily install covers.
+stamp=.devenv/stamps/agent-skills
+if skills_installed && cmp -s agents.toml "$stamp"; then
+    recent=$(find "$stamp" -mtime -1)
+    if [ -n "$recent" ]; then
+        exit 0
+    fi
+fi
+
+# Non-fatal: private skill repositories may not be accessible, such as in CI.
+if pnpm dlx @sentry/dotagents --project install; then
+    mkdir -p .devenv/stamps
+    cp agents.toml "$stamp"
+else
+    echo "agent skills failed to install (non-fatal)" >&2
+fi

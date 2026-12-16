@@ -36,8 +36,8 @@ which orbctl 2>/dev/null && orbctl status 2>/dev/null
 # Check Colima
 which colima 2>/dev/null && colima status 2>/dev/null
 
-# Check direnv
-which direnv 2>/dev/null
+# Check mise
+mise --version 2>/dev/null
 
 # Check if repo is already set up
 ls .venv/bin/sentry 2>/dev/null && ls node_modules/.bin 2>/dev/null
@@ -96,7 +96,7 @@ This installs to `~/.local/share/sentry-devenv/bin/devenv`.
 
 ### Shell Configuration
 
-The user's shell MUST have devenv on PATH and direnv hooked in. Check and fix:
+The user's shell MUST have devenv and mise's shims on PATH. Check and fix:
 
 ```bash
 # Check if already configured
@@ -109,8 +109,8 @@ If not configured, add to the appropriate shell config (`~/.zshrc` for zsh, `~/.
 # devenv
 export PATH="$HOME/.local/share/sentry-devenv/bin:$PATH"
 
-# direnv
-eval "$(direnv hook zsh)"   # or: eval "$(direnv hook bash)"
+# mise shims: node, pnpm, and uv from sentry's mise.toml
+export PATH="$HOME/.local/share/mise/shims:$PATH"
 ```
 
 **Tell the user to restart their terminal** (or `source ~/.zshrc`) after this change.
@@ -155,7 +155,7 @@ This is the longest step. Tell the user:
 
 ### Before the first sync
 
-`.envrc` only sets environment variables and PATH. On a fresh checkout it still loads and prints a `Run: devenv sync` hint. Run sync directly:
+`devenv sync` installs mise if it is missing, then runs `mise install` and `mise run setup`. Where mise is installed, `mise run setup` does the same without devenv. Run sync directly:
 
 ```bash
 ~/.local/share/sentry-devenv/bin/devenv sync
@@ -167,7 +167,7 @@ Or if devenv is on PATH:
 devenv sync
 ```
 
-After sync completes, `direnv allow` activates the environment.
+No shell activation is needed afterward. Commands that need the environment from `mise.toml`, such as `devservices serve`, run through `mise exec --`; Node tools also run through mise's shims.
 
 ### If devenv sync fails
 
@@ -184,7 +184,7 @@ Run `devenv doctor` for automated diagnosis.
 ### First: Start Docker Images
 
 ```bash
-devservices up
+mise exec -- uv run devservices up
 ```
 
 **⏱️ First run: 5-10 minutes.** It pulls many Docker images (PostgreSQL, Redis, Kafka, ClickHouse, Snuba, Relay, etc.). This is a one-time cost. Tell the user:
@@ -230,7 +230,7 @@ This runs all Django migrations AND creates default data (organizations, roles, 
 ## Step 7: Start the Dev Server
 
 ```bash
-devservices serve
+mise exec -- uv run devservices serve
 ```
 
 Or directly:
@@ -268,8 +268,8 @@ After initial setup, the daily workflow is:
 
 ```bash
 cd ~/Projects/sentry    # (or wherever the repo lives)
-devservices up           # start background services (~30s)
-devservices serve        # start dev server
+mise exec -- uv run devservices up           # start background services (~30s)
+mise exec -- uv run devservices serve        # start dev server
 # → http://dev.sentry.localhost:8000
 ```
 
@@ -287,7 +287,7 @@ make reset-db
 
 ### Git worktrees
 
-Each worktree has its own `.venv`. When you create a worktree with `git worktree add`, a post-checkout hook runs `devenv sync` in it to set up the dev environment. Otherwise run `devenv sync` once in the new worktree, then `direnv allow` to validate and activate it.
+Each worktree has its own `.venv`. When you create a worktree with `git worktree add`, a post-checkout hook runs `devenv sync` in it to set up the dev environment. Otherwise run `devenv sync` once in the new worktree.
 
 ## Troubleshooting Decision Tree
 

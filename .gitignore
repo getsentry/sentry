@@ -62,6 +62,8 @@ model-manifest.json
 .mypy_cache
 .mypy_worker.*.json
 .devenv
+mise.local.toml
+mise.local.lock
 .yalc/
 yalc.lock
 ngrok.yml

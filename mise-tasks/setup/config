@@ -1,0 +1,12 @@
+#!/bin/sh
+#MISE description="Create the sentry config and sync the prod feature flags into it"
+set -eu
+
+conf=${SENTRY_CONF:-$HOME/.sentry}
+if [ ! -e "$conf/config.yml" ] || [ ! -e "$conf/sentry.conf.py" ]; then
+    uv run --no-sync sentry init --dev
+fi
+
+if ! uv run --no-sync bin/sync-prod-flags; then
+    echo "prod feature flags failed to sync, using registered defaults (non-fatal)" >&2
+fi

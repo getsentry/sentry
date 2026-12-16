@@ -1,0 +1,21 @@
+#!/bin/sh
+#MISE description="Run getsentry's devenv sync when ../getsentry uses this checkout as ../sentry"
+set -eu
+
+if [ ! -f ../getsentry/devenv/sync.py ]; then
+    exit 0
+fi
+sentry=$(pwd -P)
+getsentry=$(cd ../getsentry && pwd -P)
+# A worktree's ../getsentry would sync the main checkout's venv, not this one.
+paired=$(cd "$getsentry/../sentry" 2>/dev/null && pwd -P) || exit 0
+if [ "$paired" != "$sentry" ]; then
+    exit 0
+fi
+
+# Git hooks export these, and they would point devenv at this checkout instead.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX
+echo "getsentry sync ($getsentry)"
+cd "$getsentry"
+# getsentry's sync.py imports devenv, which sentry's venv has.
+exec uv run --project "$sentry" --no-sync devenv sync

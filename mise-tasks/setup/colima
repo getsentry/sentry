@@ -1,0 +1,36 @@
+#!/bin/sh
+#MISE description="Start the pinned colima on macOS when Docker is not running"
+set -eu
+
+os=$(uname -s)
+if [ "$os" != Darwin ]; then
+    exit 0
+fi
+
+# The same check devservices makes before it starts colima.
+if docker info >/dev/null 2>&1; then
+    exit 0
+fi
+
+if [ -S "$COLIMA_HOME/default/docker.sock" ]; then
+    echo "colima seems unhealthy, stopping it before a restart"
+    colima stop --force
+fi
+
+if [ -d "$COLIMA_HOME/_lima/colima" ]; then
+    colima start --verbose
+else
+    cpus=$(getconf _NPROCESSORS_ONLN)
+    memsize=$(sysctl -n hw.memsize)
+    colima start --verbose \
+        --cpus "$((cpus / 2))" \
+        --memory "$((memsize / (2 * 1024 * 1024 * 1024)))" \
+        --disk 512 \
+        --dns 8.8.8.8 \
+        --dns 1.1.1.1 \
+        --mount "/var/folders:w,/private/tmp/colima:w,$HOME:w,/tmp/sentry-profiles:w" \
+        --vm-type vz \
+        --vz-rosetta \
+        --mount-type virtiofs
+fi
+docker context use colima
