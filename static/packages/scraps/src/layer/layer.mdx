@@ -112,21 +112,25 @@ export function ContainmentDemo() {
   <ContainmentDemo />
 </Storybook.Demo>
 
-## Elevation
+## Placement and elevation
 
-Use `elevation` to paint a child above its siblings within the same Layer. `low`, `medium`, and `high` stack in that order, whatever the DOM order. Elevation never lifts a child above a sibling of its parent Layer. It sets `position: relative` in a cascade layer, so any `position` the element sets itself, such as `sticky`, wins.
+Use `placement="raised"` to paint a child above its siblings within the same Layer. Raised siblings stack by their `elevation`: `low`, `medium`, then `high`, whatever the DOM order. Placement never moves a child past a sibling of its parent Layer. It sets `position: relative` in a cascade layer, so any `position` the element sets itself, such as `sticky`, wins.
 
-Overlay Surfaces take their shadow from the nearest elevated Layer, so none of these cards pass `elevation` to their Surface. They're in the DOM from high to low, so without elevation the last one paints on top.
+`elevation` also sets the shadow of overlay Surfaces inside the Layer, whether or not it's raised, so none of these cards pass `elevation` to their Surface. They're in the DOM from high to low, so when they aren't raised the last one paints on top.
 
 export function ElevationDemo() {
-  const [elevated, setElevated] = useState(true);
+  const [raised, setRaised] = useState(true);
   const cards = /** @type {const} */ (['high', 'medium', 'low']);
   return (
     <Stack gap="lg">
-      <Toggle label="Use elevation" checked={elevated} onChange={setElevated} />
+      <Toggle label="Raise the cards" checked={raised} onChange={setRaised} />
       <Container position="relative" width="500px" height="220px">
         {cards.map((elevation, index) => (
-          <Layer key={elevation} elevation={elevated ? elevation : undefined}>
+          <Layer
+            key={elevation}
+            placement={raised ? 'raised' : undefined}
+            elevation={elevation}
+          >
             <Surface
               variant="overlay"
               position="absolute"
@@ -138,7 +142,7 @@ export function ElevationDemo() {
             >
               <Stack justify="between" height="100%">
                 <Text bold align="right">
-                  {elevated ? elevation : 'no elevation'}
+                  {raised ? `raised, ${elevation}` : elevation}
                 </Text>
                 <Text size="sm" variant="muted">
                   {`#${index + 1} in the DOM`}
@@ -157,24 +161,24 @@ export function ElevationDemo() {
 </Storybook.Demo>
 
 ```jsx
-<Layer elevation="high">
+<Layer placement="raised" elevation="high">
   {/* Gets the high shadow from the Layer */}
   <Surface variant="overlay">Popover</Surface>
 </Layer>
-<Layer elevation="low">
+<Layer placement="raised" elevation="low">
   <Surface variant="overlay">Card</Surface>
 </Layer>
 ```
 
 ## Sticky headers
 
-The render prop applies the Layer to an element you render, without a wrapper element. A sticky header with `elevation="low"` stays above rows that scroll under it, as long as the rows are in a Layer that contains their own `z-index`. Scroll the list, then turn elevation off: the badges paint over the header.
+The render prop applies the Layer to an element you render, without a wrapper element. A sticky header with `placement="raised"` stays above rows that scroll under it, as long as the rows are in a Layer that contains their own `z-index`. Scroll the list, then stop raising the header: the badges paint over it.
 
 export function StickyHeaderDemo() {
-  const [elevated, setElevated] = useState(true);
+  const [raised, setRaised] = useState(true);
   return (
     <Stack gap="lg">
-      <Toggle label="Elevate the header" checked={elevated} onChange={setElevated} />
+      <Toggle label="Raise the header" checked={raised} onChange={setRaised} />
       <Container
         width="440px"
         height="220px"
@@ -182,7 +186,7 @@ export function StickyHeaderDemo() {
         borderColor="primary"
         radius="md"
       >
-        <Layer elevation={elevated ? 'low' : undefined}>
+        <Layer placement={raised ? 'raised' : undefined}>
           {props => (
             <Container
               {...props}
@@ -216,9 +220,72 @@ export function StickyHeaderDemo() {
 </Storybook.Demo>
 
 ```jsx
-<Layer elevation="low">{props => <StickyHeader {...props} />}</Layer>
+<Layer placement="raised">{props => <StickyHeader {...props} />}</Layer>
 <Layer>
   <Rows />
+</Layer>
+```
+
+## Behind and interaction states
+
+`placement="behind"` paints a child under the rest of its parent's content, such as a decorative background, but never under the parent itself. Pass a placement for each interaction state, the way responsive props take a value for each breakpoint, to raise a child on hover or keyboard focus without React state. Hover the tags, or tab to them: each one overlaps its neighbors while it's hovered or focused.
+
+export function InteractionDemo() {
+  const names = ['Issues', 'Traces', 'Replays', 'Logs'];
+  return (
+    <Layer>
+      {props => (
+        <Container {...props} position="relative" width="440px" padding="xl" radius="md">
+          <Layer placement="behind">
+            {behindProps => (
+              <Container
+                {...behindProps}
+                position="absolute"
+                top="0"
+                right="0"
+                bottom="0"
+                left="0"
+                background="secondary"
+                radius="md"
+              />
+            )}
+          </Layer>
+          <Container position="relative" height="40px">
+            {names.map((name, index) => (
+              <Layer key={name} placement={{hover: 'raised', focusVisible: 'raised'}}>
+                {itemProps => (
+                  <Container
+                    {...itemProps}
+                    tabIndex={0}
+                    position="absolute"
+                    top="0"
+                    left={`${index * 90}px`}
+                    width="110px"
+                    padding="md lg"
+                    background="primary"
+                    borderColor="primary"
+                    radius="md"
+                  >
+                    <Text>{name}</Text>
+                  </Container>
+                )}
+              </Layer>
+            ))}
+          </Container>
+        </Container>
+      )}
+    </Layer>
+  );
+}
+
+<Storybook.Demo>
+  <InteractionDemo />
+</Storybook.Demo>
+
+```jsx
+<Layer placement="behind">{props => <Backdrop {...props} />}</Layer>
+<Layer placement={{hover: 'raised', focusVisible: 'raised'}}>
+  {props => <Tag {...props} />}
 </Layer>
 ```
 

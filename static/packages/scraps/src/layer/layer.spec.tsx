@@ -22,18 +22,53 @@ describe('Layer', () => {
     ['low', '1'],
     ['medium', '2'],
     ['high', '3'],
-  ] as const)('orders a %s elevation above lower siblings', (elevation, zIndex) => {
+  ] as const)(
+    'orders a raised %s elevation above lower siblings',
+    (elevation, zIndex) => {
+      render(
+        <Layer placement="raised" elevation={elevation} data-test-id="layer">
+          Content
+        </Layer>
+      );
+
+      expect(screen.getByTestId('layer')).toHaveStyle({isolation: 'isolate', zIndex});
+    }
+  );
+
+  it('raises a Layer without an elevation to the lowest one', () => {
     render(
-      <Layer elevation={elevation} data-test-id="layer">
+      <Layer placement="raised" data-test-id="layer">
         Content
       </Layer>
     );
 
-    expect(screen.getByTestId('layer')).toHaveStyle({isolation: 'isolate', zIndex});
+    expect(screen.getByTestId('layer')).toHaveStyle({zIndex: '1'});
+  });
+
+  it('keeps a Layer with only an elevation in DOM order', () => {
+    render(
+      <Layer elevation="high" data-test-id="layer">
+        Content
+      </Layer>
+    );
+
+    expect(screen.getByTestId('layer')).not.toHaveStyle({zIndex: '3'});
+  });
+
+  it('places a Layer behind the rest of its parent', () => {
+    render(
+      <Layer placement="behind" elevation="high" data-test-id="layer">
+        Content
+      </Layer>
+    );
+
+    expect(screen.getByTestId('layer')).toHaveStyle({zIndex: '-1'});
   });
 
   it('applies to a rendered element without a wrapper', () => {
-    render(<Layer elevation="low">{props => <header {...props}>Header</header>}</Layer>);
+    render(
+      <Layer placement="raised">{props => <header {...props}>Header</header>}</Layer>
+    );
 
     expect(screen.getByRole('banner')).toHaveStyle({isolation: 'isolate', zIndex: '1'});
   });

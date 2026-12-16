@@ -6,13 +6,35 @@ type LayerElement = 'div' | 'main' | 'section' | 'header' | 'nav' | 'aside' | 'f
 
 export type LayerElevation = 'low' | 'medium' | 'high';
 
+export type LayerPlacement = 'behind' | 'raised';
+
+type LayerState = 'rest' | 'hover' | 'focusWithin' | 'focusVisible' | 'active';
+
+/**
+ * The selector of each interaction state, in the order their styles apply, so
+ * a later state wins when several match.
+ */
+const STATE_SELECTORS: Array<[LayerState, string]> = [
+  ['rest', '&'],
+  ['hover', '&:hover'],
+  ['focusWithin', '&:focus-within'],
+  ['focusVisible', '&:focus-visible'],
+  ['active', '&:active'],
+];
+
+/**
+ * One value, or a value for each interaction state, the way responsive props
+ * take a value for each breakpoint.
+ */
+export type Interactive<T> = T | Partial<Record<LayerState, T>>;
+
 const ELEVATION_ORDER: Record<LayerElevation, number> = {low: 1, medium: 2, high: 3};
 
 const LayerElevationContext = createContext<LayerElevation | undefined>(undefined);
 
 /**
- * Returns the elevation of the nearest elevated Layer, which sets the shadow
- * of overlay Surfaces inside it.
+ * Returns the elevation of the nearest Layer that sets one, which sets the
+ * shadow of overlay Surfaces inside it.
  */
 export function useLayerElevation(): LayerElevation | undefined {
   return useContext(LayerElevationContext);
@@ -20,15 +42,24 @@ export function useLayerElevation(): LayerElevation | undefined {
 
 interface LayerBaseProps {
   /**
-   * Paints this Layer above its siblings in the parent Layer, whatever their
-   * DOM order, and higher elevations above lower ones. It never lifts it
-   * above a sibling of the parent Layer. Overlay Surfaces inside it take
-   * their shadow from it.
+   * How deep this Layer is. Overlay Surfaces inside it take their shadow from
+   * it, and a `raised` Layer paints above `raised` siblings with a lower
+   * elevation. Layers without one inherit it from their parent.
+   */
+  elevation?: LayerElevation;
+  /**
+   * Moves this Layer out of DOM order within its parent Layer. `raised` paints
+   * it above its siblings, and `behind` paints it under the rest of its
+   * parent's content, such as a decorative background. It never moves it past
+   * a sibling of the parent Layer.
+   *
+   * Pass a value for each interaction state to change it on hover or focus,
+   * such as `{hover: 'raised'}`.
    *
    * It sets `position: relative` in a cascade layer, so any `position` the
    * element sets itself, such as `sticky`, wins.
    */
-  elevation?: LayerElevation;
+  placement?: Interactive<LayerPlacement>;
 }
 
 interface LayerElementProps
@@ -49,18 +80,35 @@ interface LayerRenderProps extends LayerBaseProps {
 
 export type LayerProps = LayerElementProps | LayerRenderProps;
 
-function layerStyles(elevation: LayerElevation | undefined) {
+function zIndexFor(placement: LayerPlacement, elevation: LayerElevation | undefined) {
+  return placement === 'behind' ? -1 : ELEVATION_ORDER[elevation ?? 'low'];
+}
+
+function layerStyles(
+  placement: Interactive<LayerPlacement> | undefined,
+  elevation: LayerElevation | undefined
+) {
+  const placements = typeof placement === 'object' ? placement : {rest: placement};
   return css`
     isolation: isolate;
     ${
-      elevation &&
+      Object.values(placements).some(Boolean) &&
       css`
-        z-index: ${ELEVATION_ORDER[elevation]};
         @layer scraps-layer-defaults {
           position: relative;
         }
       `
     }
+    ${STATE_SELECTORS.map(([state, selector]) => {
+      const statePlacement = placements[state];
+      return statePlacement
+        ? css`
+            ${selector} {
+              z-index: ${zIndexFor(statePlacement, elevation)};
+            }
+          `
+        : null;
+    })}
   `;
 }
 
@@ -80,18 +128,20 @@ export function Layer(props: LayerProps) {
     return (
       <LayerElevationContext value={elevation}>
         <ClassNames>
-          {({css: cx}) => children({className: cx(layerStyles(props.elevation))})}
+          {({css: cx}) =>
+            children({className: cx(layerStyles(props.placement, elevation))})
+          }
         </ClassNames>
       </LayerElevationContext>
     );
   }
 
-  const {as = 'div', elevation: _, ...rest} = props;
+  const {as = 'div', elevation: _, placement: __, ...rest} = props;
   return (
     <LayerElevationContext value={elevation}>
       {/* JSX would check `ref` against one element's instance type; the
           HTMLElement ref covers every LayerElement. */}
-      {jsx(as, {...rest, css: layerStyles(props.elevation)})}
+      {jsx(as, {...rest, css: layerStyles(props.placement, elevation)})}
     </LayerElevationContext>
   );
 }
