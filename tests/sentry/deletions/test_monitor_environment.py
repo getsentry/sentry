@@ -1,7 +1,9 @@
 from unittest import mock
 
+from sentry.constants import ObjectStatus
 from sentry.deletions.tasks.scheduled import run_scheduled_deletions
 from sentry.models.environment import Environment
+from sentry.models.group import GroupStatus
 from sentry.models.project import Project
 from sentry.monitors.models import (
     CheckInStatus,
@@ -58,6 +60,36 @@ class DeleteMonitorEnvironmentTest(APITestCase, TransactionTestCase, HybridCloud
         assert MonitorCheckIn.objects.filter(id=checkin_2.id).exists()
         assert Environment.objects.filter(id=env.id).exists()
         assert Project.objects.filter(id=project.id).exists()
+
+    @mock.patch("sentry.monitors.logic.resolve_issue.produce_occurrence_to_kafka")
+    def test_resolves_issue(self, mock_produce: mock.MagicMock) -> None:
+        monitor_env = self.create_monitor_environment(
+            monitor=self.create_monitor(), environment_id=self.environment.id
+        )
+        fingerprint = monitor_env.build_occurrence_fingerprint()
+
+        self.ScheduledDeletion.schedule(instance=monitor_env, days=0)
+        with self.tasks():
+            run_scheduled_deletions()
+
+        mock_produce.assert_called_once()
+        status_change = mock_produce.call_args.kwargs["status_change"]
+        assert status_change.fingerprint == [fingerprint]
+        assert status_change.new_status == GroupStatus.RESOLVED
+
+    @mock.patch("sentry.monitors.logic.resolve_issue.produce_occurrence_to_kafka")
+    def test_project_deletion_does_not_resolve_issue(self, mock_produce: mock.MagicMock) -> None:
+        monitor_env = self.create_monitor_environment(
+            monitor=self.create_monitor(), environment_id=self.environment.id
+        )
+        self.project.update(status=ObjectStatus.PENDING_DELETION)
+
+        self.ScheduledDeletion.schedule(instance=self.project, days=0)
+        with self.tasks():
+            run_scheduled_deletions()
+
+        assert not MonitorEnvironment.objects.filter(id=monitor_env.id).exists()
+        mock_produce.assert_not_called()
 
     def test_relocated(self) -> None:
         project = self.create_project(name="test")
