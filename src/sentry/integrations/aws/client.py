@@ -238,11 +238,10 @@ def build_cloudformation_template(
     }
 
 
-# PROTOTYPE: one static template for every organization and cell, published at an
-# immutable, versioned S3 key (settings.SENTRY_AWS_SEER_CLOUDFORMATION_URL) and
-# launched with a CloudFormation Quick Create link. Bump the version, publish a new
-# key, and point the setting at it whenever the template changes; never overwrite a
-# published version.
+# One static template for every organization and cell, published at an immutable,
+# versioned S3 key (settings.SENTRY_AWS_SEER_CLOUDFORMATION_URL) and launched with a
+# CloudFormation Quick Create link. Bump the version, publish a new key, and point the
+# setting at it whenever the template changes; never overwrite a published version.
 AWS_SEER_TEMPLATE_VERSION = 1
 # Stack names are unique per AWS account and region, so each organization's stack is
 # named after its external ID, like its role: several organizations can share an account.

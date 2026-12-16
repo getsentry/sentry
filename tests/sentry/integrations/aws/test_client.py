@@ -630,7 +630,6 @@ def test_aws_operations_share_one_workload_exchange(
     assert google_id_token_mock.call_count == 1
 
 
-# PROTOTYPE: Quick Create template and link.
 def test_published_seer_role_template_matches_the_source() -> None:
     path = (
         Path(aws_client.__file__).parent
