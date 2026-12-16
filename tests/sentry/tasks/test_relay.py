@@ -205,7 +205,7 @@ def test_project_update_option(
         "applications": {"$string": ["@creditcard:mask"]}
     }
 
-    # XXX: there should only be one hook triggered, regardless of debouncing
+    # The post_save callback evicts the organization options and schedules one Relay invalidation.
     with emulate_transactions(assert_num_callbacks=2):
         default_project.organization.update_option(
             "sentry:relay_pii_config", '{"applications": {"$string": ["@creditcard:mask"]}}'
@@ -258,7 +258,7 @@ def test_project_get_option_does_not_reload(
     assert not build_project_config.called
 
 
-@django_db_all
+@django_db_all(transaction=True)
 def test_compute_projectkey_config_sees_options_saved_by_another_process(
     default_project: Project,
     default_projectkey: ProjectKey,
@@ -285,6 +285,7 @@ def test_compute_projectkey_config_sees_options_saved_by_another_process(
     # shared cache have them; this worker's local cache does not.
     OrganizationOption.objects.set_value(organization, "sentry:sensitive_fields", ["org_new"])
     ProjectOption.objects.set_value(default_project, "sentry:sensitive_fields", ["project_new"])
+    assert organization.get_option("sentry:sensitive_fields") == ["org_new"]
     OrganizationOption.objects._option_cache[org_key] = stale_org
     ProjectOption.objects._option_cache[project_key] = stale_project
 
@@ -365,6 +366,35 @@ def test_projectkeys(
 
     for key in ProjectKey.objects.filter(project_id=default_project.id):
         assert not redis_cache.get(cast(str, key.public_key))
+
+
+@django_db_all(transaction=True)
+def test_organization_option_commit_and_rollback(
+    default_project: Project,
+    default_projectkey: ProjectKey,
+    redis_cache: RedisProjectConfigCache,
+    task_runner: Callable[[], AbstractContextManager[None]],
+    django_cache: object,
+) -> None:
+    organization = default_project.organization
+    public_key = cast(str, default_projectkey.public_key)
+    redis_cache.set_many({public_key: {"dummy": "dummy"}})
+    using = router.db_for_write(OrganizationOption)
+
+    with task_runner(), transaction.atomic(using=using):
+        organization.update_option("sentry:sensitive_fields", ["committed"])
+        assert redis_cache.get(public_key) == {"dummy": "dummy"}
+
+    config = redis_cache.get(public_key)
+    assert config["config"]["datascrubbingSettings"]["sensitiveFields"] == ["committed"]
+
+    with task_runner(), transaction.atomic(using=using):
+        organization.update_option("sentry:sensitive_fields", ["discarded"])
+        transaction.set_rollback(True, using=using)
+
+    assert redis_cache.get(public_key) == config
+    OrganizationOption.objects.clear_local_cache()
+    assert organization.get_option("sentry:sensitive_fields") == ["committed"]
 
 
 @django_db_all(transaction=True)
