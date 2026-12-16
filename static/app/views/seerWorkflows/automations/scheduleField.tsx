@@ -2,7 +2,7 @@ import {useState} from 'react';
 
 import {Button} from '@sentry/scraps/button';
 import {Input, type InputProps} from '@sentry/scraps/input';
-import {Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {NumberInput} from '@sentry/scraps/numberInput';
 import {Select} from '@sentry/scraps/select';
@@ -42,11 +42,6 @@ const WEEKDAYS = [
   {value: 6, label: t('Sat')},
   {value: 0, label: t('Sun')},
 ];
-
-const DAY_OF_MONTH_OPTIONS = Array.from({length: 31}, (_, index) => ({
-  value: index + 1,
-  label: t('On day %s', index + 1),
-}));
 
 function toTimeInputValue({hour, minute}: {hour: number; minute: number}) {
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
@@ -150,13 +145,25 @@ export function ScheduleField({
       )}
       {schedule.kind === 'monthly' && (
         <Stack gap="xs">
-          <Select
-            aria-label={t('Day of the month')}
-            value={schedule.dayOfMonth}
-            options={DAY_OF_MONTH_OPTIONS}
-            disabled={disabled}
-            onChange={option => update({...schedule, dayOfMonth: option.value})}
-          />
+          <Flex align="center" gap="md">
+            <Text>{t('On day')}</Text>
+            <Container width="96px">
+              <NumberInput
+                aria-label={t('Day of the month')}
+                min={1}
+                max={31}
+                value={schedule.dayOfMonth}
+                disabled={disabled}
+                onChange={dayOfMonth =>
+                  update({
+                    ...schedule,
+                    dayOfMonth: Number.isNaN(dayOfMonth) ? 1 : dayOfMonth,
+                  })
+                }
+              />
+            </Container>
+            <Text>{t('of the month')}</Text>
+          </Flex>
           {schedule.dayOfMonth > 28 && (
             <Text size="sm" variant="muted">
               {t('Months without day %s are skipped.', schedule.dayOfMonth)}
