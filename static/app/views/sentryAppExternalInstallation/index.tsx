@@ -340,7 +340,7 @@ function MultiOrgView({
       </p>
       <FieldGroup label={t('Organization')} inline={false} stacked required>
         <Select
-          onChange={({value}: any) => onSelectOrg(value)}
+          onChange={({value}) => onSelectOrg(value)}
           value={selectedOrgSlug ?? null}
           placeholder={t('Select an organization')}
           options={getOrganizationOptions(organizations)}

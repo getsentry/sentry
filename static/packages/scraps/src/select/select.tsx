@@ -46,7 +46,7 @@ import type {
 } from './types';
 import {isRenderable} from './utils';
 
-export type BaseSelectProps<
+type SharedSelectProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
   TSelected extends SelectValue<TValue | string> = TOption,
@@ -114,7 +114,9 @@ export type BaseSelectProps<
   trailingItems?: React.ReactNode;
   /** Virtualize when the number of options, including grouped options, exceeds this threshold. Defaults to 150. */
   virtualizeThreshold?: number;
-} & (
+};
+
+type MenuProps = (
   | {
       /** Inline mode keeps the options visible below the control whenever it is enabled. */
       mode: 'inline';
@@ -143,6 +145,12 @@ export type BaseSelectProps<
     | {menuFooter?: never; menuPortalTarget?: HTMLElement | null}
   );
 
+export type BaseSelectProps<
+  TValue,
+  TOption extends SelectValue<TValue> = SelectValue<TValue>,
+  TSelected extends SelectValue<TValue | string> = TOption,
+> = SharedSelectProps<TValue, TOption, TSelected> & MenuProps;
+
 type DisabledSelectionProps<Props extends {onChange: unknown}> = Props extends unknown
   ? Omit<Props, 'onChange'> & {disabled: true; onChange?: Props['onChange']}
   : never;
@@ -153,19 +161,30 @@ type SelectionProps<TValue, TOption> =
 
 type ResolvedOption<TValue, TOption> = TOption | SelectValue<TValue | string>;
 
+type StandardProps<TValue, TOption extends SelectValue<TValue>> = SharedSelectProps<
+  TValue,
+  TOption
+> &
+  SelectionProps<TValue, TOption> & {creatable?: false};
+
+type CreatableProps<TValue, TOption extends SelectValue<TValue>> = SharedSelectProps<
+  TValue,
+  TOption,
+  ResolvedOption<TValue, TOption>
+> &
+  SelectionProps<TValue, ResolvedOption<TValue, TOption>> & {
+    creatable: boolean | undefined;
+  };
+
 export type ControlProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-> = BaseSelectProps<TValue, TOption> &
-  SelectionProps<TValue, TOption> & {creatable?: false};
+> = StandardProps<TValue, TOption> & MenuProps;
 
 export type CreatableControlProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-> = BaseSelectProps<TValue, TOption, ResolvedOption<TValue, TOption>> &
-  SelectionProps<TValue, ResolvedOption<TValue, TOption>> & {
-    creatable: boolean | undefined;
-  };
+> = CreatableProps<TValue, TOption> & MenuProps;
 
 const defaultFilter = createFilter();
 
@@ -178,17 +197,20 @@ function optionText(option: SelectValue<unknown>) {
   );
 }
 
+// Menu flags don't contribute to option inference. Keep their unions out of
+// inference here, but distributable in the exported props used by wrappers.
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: ControlProps<TValue, TOption>
+  props: StandardProps<TValue, TOption> & NoInfer<MenuProps>
 ): React.JSX.Element;
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: CreatableControlProps<TValue, TOption>
+  props: CreatableProps<TValue, TOption> & NoInfer<MenuProps>
 ): React.JSX.Element;
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
   props: ControlProps<TValue, TOption> | CreatableControlProps<TValue, TOption>
 ): React.JSX.Element;
 export function Select<TValue, TOption extends SelectValue<TValue>>(
-  props: BaseSelectProps<TValue, TOption, ResolvedOption<TValue, TOption>> &
+  props: NoInfer<MenuProps> &
+    SharedSelectProps<TValue, TOption, ResolvedOption<TValue, TOption>> &
     SelectionProps<TValue, ResolvedOption<TValue, TOption>>
 ) {
   const {
