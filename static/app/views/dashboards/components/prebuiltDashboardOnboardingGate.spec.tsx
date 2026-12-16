@@ -6,7 +6,7 @@ import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
+import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltDashboardId';
 
 import {PrebuiltDashboardOnboardingGate} from './prebuiltDashboardOnboardingGate';
 

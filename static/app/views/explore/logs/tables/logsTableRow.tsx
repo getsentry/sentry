@@ -46,11 +46,8 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUser} from 'sentry/utils/useUser';
-import {
-  Actions,
-  CellAction,
-  copyToClipboard,
-} from 'sentry/views/discover/table/cellAction';
+import {CellAction, copyToClipboard} from 'sentry/views/discover/table/cellAction';
+import {Actions} from 'sentry/views/discover/table/types';
 import type {TableColumn} from 'sentry/views/discover/table/types';
 import {AttributesTree} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
 import {

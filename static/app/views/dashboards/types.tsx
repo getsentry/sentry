@@ -4,10 +4,11 @@ import type {QuerySpeed} from 'sentry/components/querySpeedMenu';
 import {t} from 'sentry/locale';
 import type {Tag} from 'sentry/types/group';
 import type {User} from 'sentry/types/user';
-import {SavedQueryDatasets, type DatasetSource} from 'sentry/utils/discover/types';
+import {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
+import type {DatasetSource} from 'sentry/utils/discover/types';
 
 import type {AxisRange} from './utils/axisRange';
-import type {PrebuiltDashboardId} from './utils/prebuiltConfigs';
+import type {PrebuiltDashboardId} from './utils/prebuiltDashboardId';
 import type {ThresholdsConfig} from './widgetBuilder/buildSteps/thresholdsStep/thresholds';
 import type {TimeSeriesMeta} from './widgets/common/types';
 

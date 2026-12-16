@@ -2,7 +2,7 @@ import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import {BACKEND_LANDING_SUB_PATH} from './backend/settings';
 import {FRONTEND_LANDING_SUB_PATH} from './frontend/settings';
-import {DOMAIN_VIEW_BASE_URL} from './settings';
+import {DOMAIN_VIEW_BASE_URL} from './domainViewBaseUrl';
 import {useDomainViewFilters} from './useFilters';
 
 const frontendBasePath = `/${DOMAIN_VIEW_BASE_URL}/${FRONTEND_LANDING_SUB_PATH}`;

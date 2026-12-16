@@ -38,7 +38,8 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {useClassifiersEnabled} from 'sentry/views/classifiers/utils';
-import {Actions, CellAction, updateQuery} from 'sentry/views/discover/table/cellAction';
+import {CellAction, updateQuery} from 'sentry/views/discover/table/cellAction';
+import {Actions} from 'sentry/views/discover/table/types';
 import type {TableColumn} from 'sentry/views/discover/table/types';
 import {ALLOWED_CELL_ACTIONS} from 'sentry/views/explore/components/cellActions';
 import {

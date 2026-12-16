@@ -22,8 +22,8 @@ import {fieldAlignment, type Sort} from 'sentry/utils/discover/fields';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {CellAction, type Actions} from './cellAction';
-import type {TableColumn} from './types';
+import {CellAction} from './cellAction';
+import type {Actions, TableColumn} from './types';
 
 type EventViewTableColumn = TableColumn<keyof TableDataRow>;
 

@@ -43,8 +43,8 @@ import {BASE_FIELD_ALIASES, INGESTION_DELAY} from 'sentry/views/insights/setting
 import type {SpanFields} from 'sentry/views/insights/types';
 
 import type {LoadableChartWidgetProps} from './widgets/types';
-import {ChartType} from './chart';
 import {ChartActionDropdown} from './chartActionDropdown';
+import {ChartType} from './chartTypes';
 import {ChartContainer, ModalChartContainer} from './insightsChartContainer';
 
 export interface InsightsTimeSeriesWidgetProps

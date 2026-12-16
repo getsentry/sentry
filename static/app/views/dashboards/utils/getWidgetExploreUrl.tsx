@@ -31,7 +31,7 @@ import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
 import {getLogsUrl} from 'sentry/views/explore/logs/utils';
 import {getExploreMultiQueryUrl, getExploreUrl} from 'sentry/views/explore/utils';
-import {ChartType} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 import {SpanFields} from 'sentry/views/insights/types';
 
 import {withGlobalFilterFallback} from './withGlobalFilterFallback';

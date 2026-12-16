@@ -1,6 +1,6 @@
 import type {Organization} from 'sentry/types/organization';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {DOMAIN_VIEW_BASE_URL} from 'sentry/views/insights/pages/settings';
+import {DOMAIN_VIEW_BASE_URL} from 'sentry/views/insights/pages/domainViewBaseUrl';
 import type {DomainView} from 'sentry/views/insights/pages/useFilters';
 
 export function getTransactionSummaryBaseUrl(

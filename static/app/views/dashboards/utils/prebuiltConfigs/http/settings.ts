@@ -1,5 +1,5 @@
 import {t} from 'sentry/locale';
-import {RATE_UNIT_TITLE, RateUnit} from 'sentry/utils/discover/fields';
+import {RATE_UNIT_TITLE, RateUnit} from 'sentry/utils/discover/rateUnit';
 import {SpanFields} from 'sentry/views/insights/types';
 
 export const DASHBOARD_TITLE = t('Outbound API Requests');

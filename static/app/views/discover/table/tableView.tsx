@@ -27,12 +27,8 @@ import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import type {Column} from 'sentry/utils/discover/fields';
 import {getEquationAliasIndex, isEquationAlias} from 'sentry/utils/discover/fields';
 import {DURATION_UNITS, SIZE_UNITS} from 'sentry/utils/discover/fieldUnits';
-import {
-  DisplayModes,
-  SavedQueryDatasets,
-  TOP_N,
-  type DiscoverDatasets,
-} from 'sentry/utils/discover/types';
+import {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
+import {DisplayModes, TOP_N, type DiscoverDatasets} from 'sentry/utils/discover/types';
 import {generateLinkToEventInTraceView} from 'sentry/utils/discover/urls';
 import {ViewReplayLink} from 'sentry/utils/discover/viewReplayLink';
 import {getShortEventId} from 'sentry/utils/events';
@@ -54,10 +50,11 @@ import {generateReplayLink} from 'sentry/views/performance/transactionSummary/ut
 
 import {QuickContextHoverWrapper} from './quickContext/quickContextWrapper';
 import {ContextType} from './quickContext/utils';
-import {Actions, updateQuery} from './cellAction';
+import {updateQuery} from './cellAction';
 import {ColumnEditModal, modalCss} from './columnEditModal';
 import {TableActions} from './tableActions';
 import {TopResultsIndicator} from './topResultsIndicator';
+import {Actions} from './types';
 import type {TableColumn} from './types';
 import {useEventViewTable, type RenderCellOptions} from './useEventViewTable';
 

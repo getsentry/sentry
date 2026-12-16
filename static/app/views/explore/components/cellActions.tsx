@@ -1,4 +1,4 @@
-import {Actions} from 'sentry/views/discover/table/cellAction';
+import {Actions} from 'sentry/views/discover/table/types';
 
 export const ALLOWED_CELL_ACTIONS: Actions[] = [
   Actions.ADD,

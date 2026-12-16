@@ -15,10 +15,8 @@ import type {
   RoutableModuleNames,
   URLBuilder,
 } from 'sentry/views/insights/common/utils/useModuleURL';
-import {
-  DOMAIN_VIEW_BASE_TITLE,
-  DOMAIN_VIEW_BASE_URL,
-} from 'sentry/views/insights/pages/settings';
+import {DOMAIN_VIEW_BASE_URL} from 'sentry/views/insights/pages/domainViewBaseUrl';
+import {DOMAIN_VIEW_BASE_TITLE} from 'sentry/views/insights/pages/settings';
 import {DOMAIN_VIEW_TITLES} from 'sentry/views/insights/pages/types';
 import type {DomainView} from 'sentry/views/insights/pages/useFilters';
 import {ModuleName} from 'sentry/views/insights/types';
@@ -41,21 +39,6 @@ const TRACE_SOURCE_TO_INSIGHTS_MODULE: Partial<Record<TraceViewSources, ModuleNa
   screen_load_module: ModuleName.SCREEN_LOAD,
   screen_rendering_module: ModuleName.SCREEN_RENDERING,
   mobile_screens_module: ModuleName.MOBILE_VITALS,
-};
-
-export const TRACE_SOURCE_TO_NON_INSIGHT_ROUTES: Partial<
-  Record<TraceViewSources, string>
-> = {
-  traces: 'explore/traces',
-  metrics: 'metrics',
-  discover: 'explore/discover',
-  profiling_flamegraph: 'explore/profiles',
-  performance_transaction_summary: 'insights/summary',
-  issue_details: 'issues',
-  feedback_details: 'issues/feedback',
-  dashboards: 'dashboards',
-  logs: 'explore/logs',
-  trace_metrics: 'explore/metrics',
 };
 
 /**

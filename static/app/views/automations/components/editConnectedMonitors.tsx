@@ -40,6 +40,7 @@ import {makeMonitorCreatePathname} from 'sentry/views/detectors/pathnames';
 import {useCanEditDetectorWorkflowConnections} from 'sentry/views/detectors/utils/useCanEditDetector';
 
 import {AutomationBuilderErrorContext} from './automationBuilderErrorContext';
+import {CONNECTED_MONITORS_ERROR_ID} from './connectedMonitorsErrorId';
 import {ConnectedMonitorsList} from './connectedMonitorsList';
 
 const PROJECT_GROUPS = [
@@ -332,8 +333,6 @@ function SpecificMonitorsSection({
     </Button>
   );
 }
-
-export const CONNECTED_MONITORS_ERROR_ID = 'connectedMonitors';
 
 function EditConnectedMonitorsContent({
   initialMode,

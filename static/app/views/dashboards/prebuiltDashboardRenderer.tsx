@@ -19,7 +19,8 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {mergeGlobalFilters} from './globalFilter/utils';
-import {getPrebuiltDashboardConfig, PrebuiltDashboardId} from './utils/prebuiltConfigs';
+import {getPrebuiltDashboardConfig} from './utils/prebuiltConfigs';
+import {PrebuiltDashboardId} from './utils/prebuiltDashboardId';
 import {useGetPrebuiltDashboard} from './utils/usePopulateLinkedDashboards';
 import {DashboardDetailWithInjectedProps as DashboardDetail} from './detail';
 import {

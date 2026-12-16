@@ -33,19 +33,11 @@ import {
   trackScmPlatformSelected,
 } from './scm/scmAnalyticsFlow';
 import {ProjectCreationErrorAlert} from './projectCreationErrorAlert';
+import {SupportedLanguages} from './supportedLanguages';
 import {
   useCreateProjectAndRulesError,
   useIsCreatingProjectAndRules,
 } from './useCreateProjectAndRules';
-
-export enum SupportedLanguages {
-  JAVASCRIPT = 'javascript',
-  PYTHON = 'python',
-  NODE = 'node',
-  DOTNET = 'dotnet',
-  JAVA = 'java',
-  GO = 'go',
-}
 
 // SCM onboarding fires its modal-rendered and platform-selected events routed by
 // the active flow (new-org onboarding vs SCM-first project creation).

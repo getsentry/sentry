@@ -1,10 +1,10 @@
 import {
   DurationUnit,
-  RateUnit,
   SizeUnit,
   type AggregationOutputType,
   type DataUnit,
 } from 'sentry/utils/discover/fields';
+import {RateUnit} from 'sentry/utils/discover/rateUnit';
 
 /**
  * Fallback data type when the actual type cannot be determined.

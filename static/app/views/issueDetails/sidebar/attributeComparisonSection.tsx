@@ -18,7 +18,7 @@ import {useAttributeBreakdownComparison} from 'sentry/views/explore/hooks/useAtt
 import {useFilteredRankedAttributes} from 'sentry/views/explore/hooks/useFilteredRankedAttributes';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {getExploreUrl} from 'sentry/views/explore/utils';
-import {ChartType} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 const BASELINE_DAYS = 7;

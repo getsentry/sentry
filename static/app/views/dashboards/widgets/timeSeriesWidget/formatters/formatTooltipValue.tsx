@@ -7,8 +7,8 @@ import {
   DurationUnit,
   FractionUnit,
   SizeUnit,
-  type RateUnit,
 } from 'sentry/utils/discover/fields';
+import type {RateUnit} from 'sentry/utils/discover/rateUnit';
 import {formatDollars, formatRate} from 'sentry/utils/formatters';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {ECHARTS_MISSING_DATA_VALUE} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';

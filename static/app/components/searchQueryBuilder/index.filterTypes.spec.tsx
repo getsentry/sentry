@@ -20,7 +20,7 @@ import {
   SearchQueryBuilder,
   type SearchQueryBuilderProps,
 } from 'sentry/components/searchQueryBuilder';
-import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
+import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import {type TagCollection} from 'sentry/types/group';
 import * as analytics from 'sentry/utils/analytics';
 import {

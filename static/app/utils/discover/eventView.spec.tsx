@@ -18,12 +18,12 @@ import {
   pickRelevantLocationQueryStrings,
 } from './eventView';
 import type {Column} from './fields';
+import {SavedQueryDatasets} from './savedQueryDatasets';
 import {
   CHART_AXIS_OPTIONS,
   DiscoverDatasets,
   DISPLAY_MODE_OPTIONS,
   DisplayModes,
-  SavedQueryDatasets,
 } from './types';
 
 const locationFromSearch = (search: string) => LocationFixture({query: qs.parse(search)});

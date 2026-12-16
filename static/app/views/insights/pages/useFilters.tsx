@@ -5,7 +5,7 @@ import {BACKEND_LANDING_SUB_PATH} from './backend/settings';
 import {FRONTEND_LANDING_SUB_PATH} from './frontend/settings';
 import {MCP_LANDING_SUB_PATH} from './mcp/settings';
 import {MOBILE_LANDING_SUB_PATH} from './mobile/settings';
-import {DOMAIN_VIEW_BASE_URL} from './settings';
+import {DOMAIN_VIEW_BASE_URL} from './domainViewBaseUrl';
 
 export type DomainView =
   | typeof FRONTEND_LANDING_SUB_PATH

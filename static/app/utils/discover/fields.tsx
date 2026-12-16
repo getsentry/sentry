@@ -24,12 +24,13 @@ import {
 import {
   SESSIONS_FIELDS,
   SESSIONS_OPERATIONS,
-} from 'sentry/views/dashboards/widgetBuilder/releaseWidget/fields';
+} from 'sentry/views/dashboards/widgetBuilder/releaseWidget/sessionsFields';
 import {findVirtualTraceMetricName} from 'sentry/views/explore/metrics/virtualMetricNames';
 import {STARFISH_FIELDS} from 'sentry/views/insights/common/utils/constants';
 import {STARFISH_AGGREGATION_FIELDS} from 'sentry/views/insights/constants';
 import {SpanFields} from 'sentry/views/insights/types';
 
+import type {RateUnit} from './rateUnit';
 import {CONDITIONS_ARGUMENTS, DiscoverDatasets, WEB_VITALS_QUALITY} from './types';
 
 export type SortKind = 'asc' | 'desc';
@@ -211,31 +212,6 @@ export const SIZE_UNIT_MULTIPLIERS: Record<SizeUnit, number> = {
   terabyte: 1000 ** 4,
   petabyte: 1000 ** 5,
   exabyte: 1000 ** 6,
-};
-
-export enum RateUnit {
-  PER_SECOND = '1/second',
-  PER_MINUTE = '1/minute',
-  PER_HOUR = '1/hour',
-}
-
-// Rates normalized to /second unit
-export const RATE_UNIT_MULTIPLIERS: Record<RateUnit, number> = {
-  [RateUnit.PER_SECOND]: 1,
-  [RateUnit.PER_MINUTE]: 1 / 60,
-  [RateUnit.PER_HOUR]: 1 / (60 * 60),
-};
-
-export const RATE_UNIT_LABELS: Record<RateUnit, string> = {
-  [RateUnit.PER_SECOND]: '/s',
-  [RateUnit.PER_MINUTE]: '/min',
-  [RateUnit.PER_HOUR]: '/hr',
-};
-
-export const RATE_UNIT_TITLE: Record<RateUnit, string> = {
-  [RateUnit.PER_SECOND]: 'Per Second',
-  [RateUnit.PER_MINUTE]: 'Per Minute',
-  [RateUnit.PER_HOUR]: 'Per Hour',
 };
 
 export enum FractionUnit {

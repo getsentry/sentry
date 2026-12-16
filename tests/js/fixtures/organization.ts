@@ -1,6 +1,6 @@
 import {OrgRoleListFixture, TeamRoleListFixture} from 'sentry-fixture/roleList';
 
-import {AutofixStoppingPoint} from 'sentry/components/events/autofix/types';
+import {AutofixStoppingPoint} from 'sentry/components/events/autofix/autofixStoppingPoint';
 import type {Organization} from 'sentry/types/organization';
 
 export function OrganizationFixture(params: Partial<Organization> = {}): Organization {

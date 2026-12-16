@@ -3,7 +3,7 @@ import type {Query} from 'history';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {EventView} from 'sentry/utils/discover/eventView';
-import {SavedQueryDatasets} from 'sentry/utils/discover/types';
+import {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
 import * as qs from 'sentry/utils/url/qs';
 import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 

@@ -18,7 +18,8 @@ import {
 import {DataCategory} from 'sentry/types/dataCategory';
 import type {SavedQuery} from 'sentry/types/organization';
 import {EventView} from 'sentry/utils/discover/eventView';
-import {DiscoverDatasets, SavedQueryDatasets} from 'sentry/utils/discover/types';
+import {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useApi} from 'sentry/utils/useApi';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {useLocation} from 'sentry/utils/useLocation';

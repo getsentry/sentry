@@ -10,12 +10,12 @@ import {
   DurationUnit,
   FractionUnit,
   parseFunction,
-  RateUnit,
   SizeUnit,
   stripEquationPrefix,
   type ColumnType,
   type Sort,
 } from 'sentry/utils/discover/fields';
+import {RateUnit} from 'sentry/utils/discover/rateUnit';
 import {decodeSorts} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
