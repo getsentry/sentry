@@ -30,6 +30,7 @@ from sentry.seer.models.workflow import (
     WorkflowRunError,
 )
 from sentry.seer.workflows.schemas import WorkflowResult, WorkflowResultError, WorkflowRunExtras
+from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.utils import json
 from sentry.utils.safe import safe_execute
 
@@ -89,20 +90,33 @@ class SeerWorkflowRunLifecycle:
                 raise InvalidWorkflowTransition("Only queued workflow runs can start")
             run.status = SeerWorkflowRunStatus.RUNNING
             run.save(update_fields=["status", "date_updated"])
-            if self._parse_extras(run, SeerWorkflowRunExtras).snapshot.slack_destination:
-                # Importing Slack during Seer app startup cycles back through the workflow receivers.
-                from sentry.seer.workflows.slack import announce_workflow_run
-
-                transaction.on_commit(
-                    partial(
-                        safe_execute,
-                        announce_workflow_run.delay,
-                        organization_id=self.organization_id,
-                        run_id=self.run_id,
-                    ),
-                    using=router.db_for_write(SeerWorkflowRun),
-                )
+            self._queue_slack_announcement(run)
         return run
+
+    def link_output(self, *, execution_id: int, notebook_id: int) -> None:
+        """Link a notebook to one of the run's executions as its output."""
+        _, created = SeerWorkflowOutputLink.objects.get_or_create(
+            execution_id=execution_id, notebook_id=notebook_id
+        )
+        if created:
+            # The run's Slack message links its investigation once there is one.
+            self._queue_slack_announcement(self.get_run())
+
+    def _queue_slack_announcement(self, run: SeerWorkflowRun) -> None:
+        if not self._parse_extras(run, SeerWorkflowRunExtras).snapshot.slack_destination:
+            return
+        # Importing Slack during Seer app startup cycles back through the workflow receivers.
+        from sentry.seer.workflows.slack import announce_workflow_run
+
+        transaction.on_commit(
+            partial(
+                safe_execute,
+                announce_workflow_run.delay,
+                organization_id=self.organization_id,
+                run_id=self.run_id,
+            ),
+            using=router.db_for_write(SeerWorkflowRun),
+        )
 
     def create_executions(
         self, plan: Sequence[SeerWorkflowExecutionExtras]
