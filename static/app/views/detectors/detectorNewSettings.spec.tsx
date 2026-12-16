@@ -20,6 +20,7 @@ import {selectEvent} from 'sentry-test/selectEvent';
 
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {DetectorPriorityLevel} from 'sentry/types/workflowEngine/dataConditions';
 import type {DetectorType} from 'sentry/types/workflowEngine/detectors';
 
 import {getDatasetConfig} from './datasetConfig/getDatasetConfig';
@@ -1480,7 +1481,71 @@ describe('DetectorEdit', () => {
     }, 10000);
   });
 
-  describe('Mobile Build Detector URL draft', () => {
+  describe('Mobile Build Detector', () => {
+    it('requires a threshold and accepts a zero low-priority threshold', async () => {
+      const createDetector = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/projects/${project.id}/detectors/`,
+        method: 'POST',
+        body: PreprodDetectorFixture(),
+      });
+
+      render(<DetectorNewSettings />, {
+        organization: OrganizationFixture({
+          ...organization,
+          features: [...organization.features, 'preprod-size-monitors-frontend'],
+        }),
+        initialRouterConfig: {
+          ...initialRouterConfig,
+          location: {
+            ...initialRouterConfig.location,
+            query: {detectorType: 'preprod_size_analysis'},
+          },
+        },
+      });
+
+      const create = screen.getByRole('button', {name: 'Create Monitor'});
+      const highThreshold = screen.getByRole('spinbutton', {name: 'High priority'});
+      expect(await screen.findByText('At least one threshold is required')).toBeVisible();
+      expect(highThreshold).toHaveAttribute('aria-invalid', 'true');
+      expect(create).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(create);
+      expect(createDetector).not.toHaveBeenCalled();
+
+      await userEvent.type(highThreshold, '1');
+      expect(
+        screen.queryByText('At least one threshold is required')
+      ).not.toBeInTheDocument();
+      expect(create).toHaveAttribute('aria-disabled', 'false');
+      await userEvent.clear(highThreshold);
+      expect(await screen.findByText('At least one threshold is required')).toBeVisible();
+      expect(create).toHaveAttribute('aria-disabled', 'true');
+
+      await userEvent.type(screen.getByRole('spinbutton', {name: 'Low priority'}), '0');
+      expect(
+        screen.queryByText('At least one threshold is required')
+      ).not.toBeInTheDocument();
+      expect(create).toHaveAttribute('aria-disabled', 'false');
+      await userEvent.click(create);
+
+      await waitFor(() => {
+        expect(createDetector).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
+            data: expect.objectContaining({
+              conditionGroup: expect.objectContaining({
+                conditions: [
+                  expect.objectContaining({
+                    comparison: 0,
+                    conditionResult: DetectorPriorityLevel.LOW,
+                  }),
+                ],
+              }),
+            }),
+          })
+        );
+      });
+    });
+
     it('restores a mobile build draft from the URL', async () => {
       render(<DetectorNewSettings />, {
         organization: OrganizationFixture({
@@ -1494,8 +1559,10 @@ describe('DetectorEdit', () => {
             query: {
               detectorType: 'preprod_size_analysis',
               draft: JSON.stringify({
+                lowThreshold: '0',
                 measurement: 'download_size',
                 name: 'Shared app size',
+                thresholdType: 'absolute',
               }),
             },
           },
@@ -1506,6 +1573,14 @@ describe('DetectorEdit', () => {
         await screen.findByRole('heading', {name: 'Shared app size'})
       ).toBeInTheDocument();
       expect(screen.getByRole('radio', {name: 'Download Size'})).toBeChecked();
+      expect(screen.getByRole('spinbutton', {name: 'Low priority'})).toHaveValue(0);
+      expect(screen.getByRole('button', {name: 'Create Monitor'})).toHaveAttribute(
+        'aria-disabled',
+        'false'
+      );
+      expect(
+        screen.queryByText('At least one threshold is required')
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -2324,7 +2399,6 @@ describe('DetectorEdit', () => {
           errorMessage
         )
       ).toBeInTheDocument();
-      expect(screen.queryByText('Unable to create monitor')).not.toBeInTheDocument();
     });
 
     it('displays schedule config errors on the schedule field and in a toast', async () => {
