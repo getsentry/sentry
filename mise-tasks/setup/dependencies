@@ -18,7 +18,7 @@ if [ -z "${SENTRY_DEVENV_SKIP_FRONTEND+x}" ]; then
     pnpm_pid=$!
 fi
 
-# --inexact keeps getsentry, which getsentry's devenv sync installs into this venv.
+# --inexact keeps getsentry, which getsentry's setup installs into this venv.
 uv_rc=0
 uv sync --frozen --inexact --quiet || uv_rc=$?
 

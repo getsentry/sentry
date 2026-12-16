@@ -1,26 +1,29 @@
 #!/bin/sh
-#MISE description="Run getsentry's devenv sync when ../getsentry uses this checkout as ../sentry"
+#MISE description="Run getsentry's setup when ../getsentry uses this checkout as ../sentry"
 set -eu
 
 if [ -n "${SENTRY_SETUP_CI+x}" ]; then
-    echo "Skipping getsentry sync since SENTRY_SETUP_CI is set."
+    echo "Skipping getsentry setup since SENTRY_SETUP_CI is set."
     exit 0
 fi
 
-if [ ! -f ../getsentry/devenv/sync.py ]; then
+if [ ! -d ../getsentry ]; then
     exit 0
 fi
 sentry=$(pwd -P)
 getsentry=$(cd ../getsentry && pwd -P)
-# A worktree's ../getsentry would sync the main checkout's venv, not this one.
+# A worktree's ../getsentry would set up the main checkout's venv, not this one.
 paired=$(cd "$getsentry/../sentry" 2>/dev/null && pwd -P) || exit 0
 if [ "$paired" != "$sentry" ]; then
     exit 0
 fi
+if [ ! -f "$getsentry/mise.toml" ]; then
+    echo "Skipping getsentry setup: $getsentry has no mise.toml. Pull getsentry (it needs getsentry/getsentry#24061), then rerun setup."
+    exit 0
+fi
 
-# Git hooks export these, and they would point devenv at this checkout instead.
+# Git hooks export these, and they would point getsentry's setup at this checkout instead.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX
-echo "getsentry sync ($getsentry)"
+echo "getsentry setup ($getsentry)"
 cd "$getsentry"
-# getsentry's sync.py imports devenv, which sentry's venv has.
-exec uv run --project "$sentry" --no-sync devenv sync
+exec mise run setup
