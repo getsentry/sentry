@@ -90,8 +90,3 @@ def start_automation_prompt_workflow(*, notebook: Notebook, prompt: str, request
         )
         return False
     return True
-
-
-def discard_unstarted_automation_investigation(notebook: Notebook) -> None:
-    # A notebook that a workflow run has opened is left alone: that run writes to it.
-    Notebook.objects.filter(pk=notebook.pk, notebookworkflowrun__isnull=True).delete()

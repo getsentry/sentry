@@ -334,7 +334,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @with_feature("organizations:investigations")
     @patch("sentry.seer.workflows.prompt.start_workflow_run")
-    def test_prompt_rejected_by_seer_leaves_no_notebook(self, start: MagicMock) -> None:
+    def test_prompt_rejected_by_seer_fails_the_run(self, start: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
         self.set_action({"prompt": "Summarize recent errors."})
         self.set_prompt_service_account(project_ids=(self.project.id,))
@@ -344,8 +344,6 @@ class RecordScheduledAutomationRunTest(TestCase):
             self.run_task()
 
         assert self.failed_execution().extras["error"]["code"] == "dispatch_failed"
-        assert not Notebook.objects.filter(source_type=NotebookSourceType.AUTOMATION).exists()
-        assert not SeerWorkflowOutputLink.objects.exists()
 
     @with_feature("organizations:investigations")
     @patch("sentry.seer.workflows.prompt.start_workflow_run")

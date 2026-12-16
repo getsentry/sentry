@@ -77,7 +77,6 @@ from sentry.seer.workflows.base import (
 )
 from sentry.seer.workflows.prompt import (
     create_automation_investigation,
-    discard_unstarted_automation_investigation,
     start_automation_prompt_workflow,
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
@@ -405,9 +404,10 @@ def start_automation_prompt(
     project_ids: list[int],
     **kwargs: Any,
 ) -> None:
-    notebook: Notebook | None = None
     error: WorkflowRunError | None = None
     try:
+        # TODO: Create the notebook with the run in create_run, as anomaly investigations do.
+        # Until then a failed start leaves this notebook behind, empty.
         with transaction.atomic(using=router.db_for_write(Notebook)):
             notebook = create_automation_investigation(
                 organization=Organization.objects.get_from_cache(id=organization_id),
@@ -450,8 +450,6 @@ def start_automation_prompt(
     )
     if error is None:
         return
-    if notebook is not None:
-        discard_unstarted_automation_investigation(notebook)
     SeerWorkflowRunLifecycle(run_id=run_id, organization_id=organization_id).complete_execution(
         execution_id, error=error
     )
