@@ -58,6 +58,7 @@ from sentry.models.organizationmember import OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.project import Project
 from sentry.models.team import Team
+from sentry.projects.limits import check_project_limit_error
 from sentry.search.utils import tokenize_query
 from sentry.seer.agent_token import is_agent_auth
 from sentry.service_accounts.auth import is_service_account_auth
@@ -356,6 +357,10 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
             "org:write"
         ):
             raise PermissionDenied(detail=DISABLED_FEATURE_ERROR_STRING)
+
+        project_limit_error = check_project_limit_error(organization)
+        if project_limit_error:
+            raise PermissionDenied(detail=project_limit_error)
 
         # parse the email to retrieve the username before the "@"
         parsed_email = fetch_slugifed_email_username(request.user.email)
