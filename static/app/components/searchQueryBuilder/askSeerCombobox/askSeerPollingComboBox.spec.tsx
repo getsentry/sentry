@@ -65,10 +65,7 @@ function renderPollingComboBox(
   >['fallbackMutationOptions']
 ) {
   const {organization} = initializeOrg({
-    organization: {
-      hideAiFeatures: false,
-      features: ['explore-interpolation-and-smoothing', 'seer-assisted-query-codemode'],
-    },
+    organization: {hideAiFeatures: false, features: ['seer-assisted-query-codemode']},
   });
 
   render(
@@ -172,12 +169,7 @@ describe('AskSeerPollingComboBox results', () => {
         },
       });
       const {organization} = initializeOrg({
-        organization: {
-          features: [
-            'explore-interpolation-and-smoothing',
-            'seer-assisted-query-codemode',
-          ],
-        },
+        organization: {features: ['seer-assisted-query-codemode']},
       });
       render(
         <AiQueryProvider strategy={strategy}>
@@ -304,7 +296,6 @@ describe('AskSeerPollingComboBox results', () => {
       organization: {
         features: [
           'enable-harness-v2',
-          'explore-interpolation-and-smoothing',
           'seer-assisted-query-cross-event-explorer',
           'use-harness-v2-for-assisted-query',
           'visibility-explore-view',
