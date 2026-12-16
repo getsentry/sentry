@@ -5,9 +5,11 @@ import {Button} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+import {useModal} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {ArchiveActions} from 'sentry/components/actions/archive';
+import {MergeIssueModal} from 'sentry/components/actions/mergeIssueModal';
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
 import {makeGroupPriorityDropdownOptions} from 'sentry/components/badge/groupPriority';
 import {t} from 'sentry/locale';
@@ -33,7 +35,7 @@ type Props = {
   issues: Set<string>;
   multiSelected: boolean;
   onDelete: () => void;
-  onMerge: () => void;
+  onMerge: (pair?: [string, string]) => void;
   onShouldConfirm: (action: ConfirmAction) => boolean;
   onUpdate: (data: IssueUpdateData) => void;
   query: string;
@@ -56,6 +58,7 @@ export function ActionSet({
 }: Props) {
   const organization = useOrganization();
   const area = useAnalyticsArea();
+  const {openModal} = useModal();
 
   const handleUpdate = useCallback(
     (data: IssueUpdateData) => {
@@ -112,7 +115,9 @@ export function ActionSet({
     issue => issue !== undefined
   );
 
-  // Merges require multiple issues of a single project type
+  const mergeByIdEnabled = organization.features.includes('issue-merge-by-id');
+  const mergeById = mergeByIdEnabled && !allInQuerySelected && numIssues === 1;
+  const singleIssue = mergeById ? selectedIssues[0] : undefined;
   const multipleIssueProjectsSelected = multiSelected && !selectedProjectSlug;
   const {enabled: mergeSupported, disabledReason: mergeDisabledReason} =
     isActionSupported(selectedIssues, 'merge');
@@ -128,7 +133,7 @@ export function ActionSet({
     : isActionSupported(selectedIssues, 'delete');
 
   const mergeDisabled =
-    !multiSelected || multipleIssueProjectsSelected || !mergeSupported;
+    (!multiSelected && !singleIssue) || multipleIssueProjectsSelected || !mergeSupported;
   const ignoreDisabled = !anySelected;
 
   // determine which ... dropdown options to show based on issue(s) selected
@@ -155,9 +160,20 @@ export function ActionSet({
   };
 
   const handleMergeClick = () => {
+    if (singleIssue) {
+      openModal(props => (
+        <MergeIssueModal
+          {...props}
+          issue={singleIssue}
+          onMerge={otherId => onMerge([singleIssue.id, otherId])}
+        />
+      ));
+      return;
+    }
+
     openConfirmModal({
       bypass: !onShouldConfirm(ConfirmAction.MERGE),
-      onConfirm: onMerge,
+      onConfirm: () => onMerge(),
       message: confirm({action: ConfirmAction.MERGE, canBeUndone: false}),
       confirmText: label('merge'),
     });
@@ -268,7 +284,11 @@ export function ActionSet({
         disabled={mergeDisabled}
         tooltipProps={{title: makeMergeTooltip()}}
       >
-        {t('Merge')}
+        {mergeById
+          ? t('Merge with...')
+          : mergeByIdEnabled
+            ? t('Merge Selected')
+            : t('Merge')}
       </Button>
       <DropdownMenu
         triggerLabel={t('Set Priority')}

@@ -1,0 +1,63 @@
+---
+title: Merge Issues
+description: Preview a second issue before merging it with a selected issue.
+category: patterns
+source: sentry/components/actions/mergeIssueModal
+---
+
+import {useState} from 'react';
+
+import {Button} from '@sentry/scraps/button';
+import {useModal} from '@sentry/scraps/modal';
+import * as Storybook from 'sentry/stories';
+import {MergeIssueDialog} from 'sentry/components/actions/mergeIssueModal';
+
+Enter `WEB-2` or `42` to preview a match. The demo uses sample issues and makes no API requests.
+
+export const issue = {
+  id: '1',
+  shortId: 'WEB-1',
+  project: {id: '1', slug: 'web', platform: 'javascript'},
+  title: 'TypeError: Failed to fetch',
+  culprit: 'loadDashboard in app/dashboard',
+};
+
+export const match = {
+  ...issue,
+  id: '42',
+  shortId: 'WEB-2',
+  title: 'RequestError: Network connection lost',
+  culprit: 'loadUpdates in app/dashboard',
+};
+
+export function ExampleDialog(props) {
+  const [input, setInput] = useState('');
+  const result = [match.shortId, match.id].includes(input.trim())
+    ? {match}
+    : input
+      ? {error: 'Enter WEB-2 or 42 to preview a match.'}
+      : {};
+  return (
+    <MergeIssueDialog
+      {...props}
+      issue={issue}
+      input={input}
+      onChange={setInput}
+      result={result}
+      onMerge={() => {}}
+    />
+  );
+}
+
+export function Example() {
+  const {openModal} = useModal();
+  return (
+    <Button size="xs" onClick={() => openModal(props => <ExampleDialog {...props} />)}>
+      Merge with...
+    </Button>
+  );
+}
+
+<Storybook.Demo>
+  <Example />
+</Storybook.Demo>
