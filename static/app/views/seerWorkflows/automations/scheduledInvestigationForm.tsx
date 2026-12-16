@@ -378,6 +378,8 @@ export function ScheduledInvestigationForm(
                             <crontabField.Base<HTMLInputElement>>
                               {({disabled: _disabled, ...inputProps}) => (
                                 <ScheduleField
+                                  // Leaving edit mode can reset the crontab under the picker
+                                  key={String(readOnly)}
                                   value={crontabField.state.value}
                                   onChange={crontabField.handleChange}
                                   disabled={readOnly}

@@ -82,7 +82,7 @@ export function ScheduleField({
           options={KIND_OPTIONS}
           disabled={disabled}
           onChange={option => {
-            const next = changeScheduleKind(schedule, option.value);
+            const next = changeScheduleKind(parsed, option.value);
             // A typed crontab that already is this kind keeps its days and time
             const kept = next.kind !== 'custom' && parsed.kind === next.kind;
             setEditingCrontab(next.kind === 'custom');
