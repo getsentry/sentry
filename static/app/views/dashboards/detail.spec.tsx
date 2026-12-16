@@ -1884,38 +1884,37 @@ describe('Dashboards > Detail', () => {
       expect(screen.queryByText('not-selected-1')).not.toBeInTheDocument();
     });
 
-    it('reflects selections in the release filter in the query params', async () => {
+    it('pushes release changes without copying the optimistic dashboard', async () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/releases/',
-        body: [
-          ReleaseFixture({
-            shortVersion: 'sentry-android-shop@1.2.0',
-            version: 'sentry-android-shop@1.2.0',
+        body: [ReleaseFixture({version: '1.2.0', shortVersion: '1.2.0'})],
+      });
+      const dashboard = DashboardFixture(widgets, {id: '1'});
+      const {router} = render(
+        <DashboardDetail initialState={DashboardState.VIEW} dashboard={dashboard} />,
+        {
+          ...makeDashboardRouterConfig({
+            pathname: '/organizations/org-slug/dashboard/1/',
+            route: DASHBOARD_ROUTE,
+            query: {environment: ['alpha', 'beta']},
+            state: {dashboard},
           }),
-        ],
-      });
-      const testData = initializeOrg({
-        organization: OrganizationFixture({features: ['discover-query']}),
-        router: {location: LocationFixture()},
-      });
-      const {router} = render(<ViewEditDashboard />, {
-        ...makeDashboardRouterConfig({
-          pathname: '/organizations/org-slug/dashboard/1/',
-          route: DASHBOARD_ROUTE,
-          query: {},
-        }),
-        organization: testData.organization,
-      });
+          organization: initialData.organization,
+        }
+      );
 
       await userEvent.click(await screen.findByText('All Releases'));
-      await userEvent.click(screen.getByText('sentry-android-shop@1.2.0'));
+      await userEvent.click(screen.getByText('1.2.0'));
       await userEvent.click(document.body);
 
-      await waitFor(() => {
-        expect(router.location.query).toEqual(
-          expect.objectContaining({release: 'sentry-android-shop@1.2.0'})
-        );
-      });
+      await waitFor(() => expect(router.location.query.release).toBe('1.2.0'));
+      expect(router.location.query.environment).toEqual(['alpha', 'beta']);
+      expect(router.location.state).toBeNull();
+
+      router.navigate(-1);
+      expect(await screen.findByText('All Releases')).toBeInTheDocument();
+      expect(router.location.query.release).toBeUndefined();
+      expect(router.location.state).toEqual({dashboard});
     });
 
     it('persists release selections made during search requests that do not appear in default query', async () => {

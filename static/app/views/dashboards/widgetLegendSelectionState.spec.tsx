@@ -1,6 +1,5 @@
-import type {Location} from 'history';
+import type {Path} from 'react-router';
 import {DashboardFixture} from 'sentry-fixture/dashboard';
-import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import type {Organization} from 'sentry/types/organization';
@@ -17,7 +16,7 @@ describe('WidgetLegend functions util', () => {
 
   describe('legendChanges', () => {
     let widget: Widget;
-    let location: Location;
+    let location: Path;
     let organization: Organization;
     let dashboard: DashboardDetails;
     let mockNavigate: jest.Mock;
@@ -40,9 +39,11 @@ describe('WidgetLegend functions util', () => {
           },
         ],
       };
-      location = LocationFixture({
-        query: {unselectedSeries: [`12345${WIDGET_ID_DELIMITER}Releases`]},
-      });
+      location = {
+        pathname: '/dashboard/1/',
+        search: '?unselectedSeries=12345%3AReleases',
+        hash: '',
+      };
       organization = {...OrganizationFixture()};
 
       dashboard = {...DashboardFixture([widget, {...widget, id: '23456'}])};
@@ -72,7 +73,7 @@ describe('WidgetLegend functions util', () => {
     it('updates legend query param when legend option toggled but not in query params', () => {
       const legendState = new WidgetLegendSelectionState({
         dashboard,
-        location: LocationFixture(),
+        location: {...location, search: ''},
         organization,
         navigate: mockNavigate,
       });
@@ -95,9 +96,7 @@ describe('WidgetLegend functions util', () => {
         dashboard,
         organization,
         navigate: mockNavigate,
-        location: LocationFixture({
-          query: {unselectedSeries: `23456${WIDGET_ID_DELIMITER}Releases`},
-        }),
+        location: {...location, search: '?unselectedSeries=23456%3AReleases'},
       });
 
       legendState.setWidgetSelectionState(
@@ -118,15 +117,21 @@ describe('WidgetLegend functions util', () => {
         dashboard,
         organization,
         navigate: mockNavigate,
-        location: LocationFixture({
-          query: {unselectedSeries: `12345${WIDGET_ID_DELIMITER}Releases`},
-        }),
+        location: {
+          ...location,
+          search: '?project=1&project=2&unselectedSeries=12345%3AReleases',
+          hash: '#widget',
+        },
       });
 
       legendState.setWidgetSelectionState({'Releases:12345': true}, widget);
 
       expect(mockNavigate).toHaveBeenCalledWith(
-        expect.objectContaining({search: '?unselectedSeries=12345%3A'}),
+        {
+          pathname: '/dashboard/1/',
+          search: '?project=1&project=2&unselectedSeries=12345%3A',
+          hash: '#widget',
+        },
         {preventScrollReset: true, replace: true}
       );
     });

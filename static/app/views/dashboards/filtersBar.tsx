@@ -1,8 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
+import {useLocation} from 'react-router';
 import {css} from '@emotion/react';
 import {IconClock} from '@sentry/icons/clock';
 import {IconTimer} from '@sentry/icons/timer';
-import type {Location} from 'history';
 import {createParser, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
@@ -25,6 +25,7 @@ import {t} from 'sentry/locale';
 import type {User} from 'sentry/types/user';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
@@ -75,7 +76,6 @@ export type FiltersBarProps = {
   hasUnsavedChanges: boolean;
   isEditingDashboard: boolean;
   isPreview: boolean;
-  location: Location;
   onDashboardFilterChange: (activeFilters: DashboardFilters) => void;
   dashboard?: DashboardDetails;
   dashboardCreator?: User;
@@ -98,7 +98,6 @@ export function FiltersBar({
   hasUnsavedChanges,
   isEditingDashboard,
   isPreview,
-  location,
   onCancel,
   onDashboardFilterChange,
   onDashboardQueryPrioritySaved,
@@ -107,6 +106,7 @@ export function FiltersBar({
   prebuiltDashboardId,
   storageNamespace,
 }: FiltersBarProps) {
+  const {search} = useLocation();
   const organization = useOrganization();
   const currentUser = useUser();
   const {teams: userTeams} = useUserTeams();
@@ -140,7 +140,7 @@ export function FiltersBar({
   );
 
   const invalidateStarredDashboards = useInvalidateStarredDashboards();
-  const dashboardFiltersFromURL = getDashboardFiltersFromURL(location.query);
+  const dashboardFiltersFromURL = getDashboardFiltersFromURL(qs.parse(search));
 
   const selectedReleases =
     dashboardFiltersFromURL?.[DashboardFilterKeys.RELEASE] ??
