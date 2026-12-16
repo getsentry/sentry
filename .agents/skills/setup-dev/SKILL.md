@@ -76,7 +76,7 @@ brew install --cask orbstack
 Then start OrbStack from Applications. Verify: `docker info`
 
 **If choosing Colima:**
-getsentry/setup installs colima as a global mise tool, and `mise run setup` starts it — no separate step needed.
+getsentry/setup installs colima as a global mise tool, and devservices starts it — no separate step needed.
 
 **Important**: Do NOT run Docker Desktop alongside either runtime — it causes conflicts.
 

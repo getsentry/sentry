@@ -8,8 +8,8 @@ if [ -n "${SENTRY_DEVENV_FRONTEND_ONLY+x}" ]; then
     echo "Skipping python migrations since SENTRY_DEVENV_FRONTEND_ONLY is set."
     exit 0
 fi
-if [ -n "${SENTRY_DEVENV_CI+x}" ]; then
-    echo "Skipping python migrations since SENTRY_DEVENV_CI is set."
+if [ -n "${SENTRY_SETUP_CI+x}" ]; then
+    echo "Skipping python migrations since SENTRY_SETUP_CI is set."
     exit 0
 fi
 
@@ -26,7 +26,6 @@ if [ "$stamped" = "$inputs" ] && uv run --no-sync python -m tools.dev_db migrate
     exit 0
 fi
 
-mise run setup:colima
 uv run --no-sync devservices up --mode migrations
 uv run --no-sync python -m tools.dev_db migrate
 mkdir -p .devenv/stamps

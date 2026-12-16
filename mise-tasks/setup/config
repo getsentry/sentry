@@ -7,8 +7,8 @@ if [ ! -e "$conf/config.yml" ] || [ ! -e "$conf/sentry.conf.py" ]; then
     uv run --no-sync sentry init --dev --no-clobber
 fi
 
-if [ -n "${SENTRY_DEVENV_CI+x}" ]; then
-    echo "Skipping prod feature flags since SENTRY_DEVENV_CI is set."
+if [ -n "${SENTRY_SETUP_CI+x}" ]; then
+    echo "Skipping prod feature flags since SENTRY_SETUP_CI is set."
     exit 0
 fi
 if ! uv run --no-sync bin/sync-prod-flags; then

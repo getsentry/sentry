@@ -2,8 +2,8 @@
 #MISE description="Run getsentry's devenv sync when ../getsentry uses this checkout as ../sentry"
 set -eu
 
-if [ -n "${SENTRY_DEVENV_CI+x}" ]; then
-    echo "Skipping getsentry sync since SENTRY_DEVENV_CI is set."
+if [ -n "${SENTRY_SETUP_CI+x}" ]; then
+    echo "Skipping getsentry sync since SENTRY_SETUP_CI is set."
     exit 0
 fi
 

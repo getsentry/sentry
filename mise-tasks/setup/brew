@@ -2,8 +2,8 @@
 #MISE description="Install the Brewfile on macOS, at most once a day unless it changes"
 set -eu
 
-if [ -n "${SENTRY_DEVENV_CI+x}" ]; then
-    echo "Skipping brew bundle since SENTRY_DEVENV_CI is set."
+if [ -n "${SENTRY_SETUP_CI+x}" ]; then
+    echo "Skipping brew bundle since SENTRY_SETUP_CI is set."
     exit 0
 fi
 
