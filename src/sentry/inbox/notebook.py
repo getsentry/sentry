@@ -1,5 +1,8 @@
+from __future__ import annotations
+
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
 
 from sentry.inbox.event_data import (
     InboxEventData,
@@ -9,12 +12,24 @@ from sentry.inbox.event_data import (
 )
 from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_type_registry
 from sentry.inbox.response_types import InboxNotebookSubjectResponse
-from sentry.inbox.types import InboxEventType, InboxItemType, InboxSubject
+from sentry.inbox.types import InboxEventType, InboxItemType, InboxNotifier, InboxSubject
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.notebooks.access import NOTEBOOK_SCOPES, has_notebooks_access
-from sentry.notebooks.models import Notebook
+from sentry.notebooks.models import Notebook, NotebookComment
+from sentry.notifications.models.notificationthread import NotificationThreadObjectType
+from sentry.notifications.platform.target import IntegrationNotificationTarget
+from sentry.notifications.platform.templates.notebook import (
+    NotebookMentioned,
+    NotebookParticipantAdded,
+)
+from sentry.notifications.platform.threading import INBOX_NOTEBOOK_THREAD_KEY, ThreadKey
+from sentry.notifications.platform.types import SLACK_PROVIDERS, NotificationSource
 from sentry.notifications.types import NotificationSettingEnum
+from sentry.users.services.user.service import user_service
+
+if TYPE_CHECKING:
+    from sentry.notifications.platform.types import NotificationData, NotificationTarget
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -63,6 +78,17 @@ class NotebookItemType(InboxItemType[Notebook]):
             for member in members
             if member.user_id is not None and member.get_scopes() & NOTEBOOK_SCOPES
         ]
+
+    @classmethod
+    def get_thread_key(cls, *, subject: Notebook) -> ThreadKey:
+        # Every notebook inbox event shares this key, so a person's notifications about one
+        # investigation thread together whichever event came first.
+        return ThreadKey(
+            key_type=NotificationSource.NOTEBOOK_PARTICIPANT_ADDED,
+            key_data={INBOX_NOTEBOOK_THREAD_KEY: subject.id},
+            object_type=NotificationThreadObjectType.INVESTIGATION,
+            object_id=subject.id,
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -116,6 +142,65 @@ class NotebookParticipantAddedEventType(InboxEventType[Notebook, NotebookPartici
         return "Added you to the investigation"
 
 
+def _get_common_fields(
+    *, subject: Notebook, url: str, target: NotificationTarget
+) -> dict[str, Any]:
+    organization = Organization.objects.get_from_cache(id=subject.organization_id)
+    fields: dict[str, Any] = {
+        "organization_id": subject.organization_id,
+        "notebook_id": subject.id,
+        "notebook_title": subject.title,
+        "url": url,
+        "settings_url": organization.absolute_url("settings/account/notifications/inbox/"),
+    }
+    # Slack's renderer needs the workspace and recipient to choose between linking the
+    # investigation's channel thread and posting its card.
+    if isinstance(target, IntegrationNotificationTarget) and target.provider_key in SLACK_PROVIDERS:
+        fields["slack_integration_id"] = target.integration_id
+        fields["slack_user_id"] = target.resource_id
+    return fields
+
+
+@dataclass(frozen=True, kw_only=True)
+class NotebookMentionedNotifier(InboxNotifier[Notebook, NotebookMentionedData]):
+    recipient: Literal["team", "user"] = "user"
+
+    def get_notification_data(
+        self,
+        *,
+        subject: Notebook,
+        data: NotebookMentionedData,
+        url: str,
+        target: NotificationTarget,
+    ) -> NotificationData:
+        comment = NotebookComment.objects.get_or_none(id=data.comment_id, notebook=subject)
+        author = (
+            user_service.get_user(user_id=comment.author_id)
+            if comment is not None and comment.author_id is not None
+            else None
+        )
+        return NotebookMentioned(
+            **_get_common_fields(subject=subject, url=url, target=target),
+            actor_name=author.get_display_name() if author is not None else None,
+            team_mention=self.recipient == "team",
+            comment_text=comment.body if comment is not None else None,
+        )
+
+
+class NotebookParticipantAddedNotifier(InboxNotifier[Notebook, NotebookParticipantAddedData]):
+    def get_notification_data(
+        self,
+        *,
+        subject: Notebook,
+        data: NotebookParticipantAddedData,
+        url: str,
+        target: NotificationTarget,
+    ) -> NotificationData:
+        return NotebookParticipantAdded(
+            **_get_common_fields(subject=subject, url=url, target=target)
+        )
+
+
 NOTEBOOK = NotebookItemType()
 inbox_item_type_registry.register(NOTEBOOK.subject_type)(NOTEBOOK)
 
@@ -130,6 +215,7 @@ NOTEBOOK_USER_MENTIONED = NotebookMentionedEventType(
     item_type=NOTEBOOK,
     data_class=NotebookMentionedData,
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
+    notifier=NotebookMentionedNotifier(),
 )
 NOTEBOOK_TEAM_MENTIONED = NotebookMentionedEventType(
     recipient="team",
@@ -137,6 +223,7 @@ NOTEBOOK_TEAM_MENTIONED = NotebookMentionedEventType(
     item_type=NOTEBOOK,
     data_class=NotebookMentionedData,
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
+    notifier=NotebookMentionedNotifier(recipient="team"),
 )
 NOTEBOOK_PARTICIPANT_ADDED = NotebookParticipantAddedEventType(
     event_type="notebook.participant_added",
@@ -145,6 +232,7 @@ NOTEBOOK_PARTICIPANT_ADDED = NotebookParticipantAddedEventType(
     # The Investigation setting covers being added to an investigation and its completion status,
     # so Issue Assignment only covers issues.
     notification_setting=NotificationSettingEnum.INBOX_INVESTIGATIONS,
+    notifier=NotebookParticipantAddedNotifier(),
 )
 
 inbox_item_event_type_registry.register(NOTEBOOK_COMPLETED.event_type)(NOTEBOOK_COMPLETED)
