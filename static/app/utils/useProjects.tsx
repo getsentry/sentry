@@ -186,9 +186,12 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
     }
 
     if (
+      // oxlint-disable-next-line react/refs
       slugs.length !== slugsRef.current.size ||
+      // oxlint-disable-next-line react/refs
       slugs.some(slug => !slugsRef.current?.has(slug))
     ) {
+      // oxlint-disable-next-line react/refs
       slugsRef.current = new Set(slugs);
     }
   }
@@ -224,7 +227,6 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
         ...prev,
         fetching: false,
         initiallyLoaded: !store.loading,
-        // oxlint-disable-next-line react/invariant
         fetchError: err as RequestError,
       }));
     }
@@ -279,11 +281,11 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
   useEffect(() => {
     // Load specified team slugs
     if (shouldLoadSlugs) {
-      // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state
+      // oxlint-disable-next-line react-you-might-not-need-an-effect/no-derived-state, react/set-state-in-effect
       loadProjectsBySlug();
       return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies, react/refs
   }, [slugsRef.current]);
 
   // Update initiallyLoaded when we finish loading within the projectStore
@@ -298,9 +300,9 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
       return;
     }
 
-    // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-derived-state, react/set-state-in-effect
     setState(prev => ({...prev, initiallyLoaded: storeLoaded}));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [store.loading]);
 
   const {initiallyLoaded, fetching, fetchError, hasMore} = state;

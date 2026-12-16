@@ -161,6 +161,7 @@ export function SpendLimitsEditModal({
   return (
     <Fragment>
       <Container
+        // oxlint-disable-next-line react/todo
         css={theme => css`
           margin: -${theme.space['2xl']};
 

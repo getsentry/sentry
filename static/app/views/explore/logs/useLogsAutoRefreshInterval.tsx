@@ -129,10 +129,10 @@ export function useLogsAutoRefreshInterval({
           errorReason: 'auto-refresh',
           organization: organizationRef.current.slug,
         });
-        // oxlint-disable-next-line react/invariant
         Sentry.captureException(error);
       });
       setAutoRefresh('error');
+      // oxlint-disable-next-line react/todo
     } finally {
       isRefreshRunningRef.current = false;
     }
@@ -166,6 +166,6 @@ export function useLogsAutoRefreshInterval({
     return () => {
       resetTrackingState();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [autoRefresh, refreshInterval]);
 }

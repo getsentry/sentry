@@ -130,6 +130,7 @@ function BlockActionBar({
         onCopy={() => {
           trackAnalytics('seer.explorer.block_copied', {organization});
         }}
+        // oxlint-disable-next-line react/todo
         css={css`
           ${BLOCK_WRAPPER_SELECTOR}:hover &,
           ${BLOCK_WRAPPER_SELECTOR}:focus-within & {

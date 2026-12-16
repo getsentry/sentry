@@ -81,6 +81,7 @@ export function Provider({
         api,
         organization.slug,
         selectedTeams,
+        // oxlint-disable-next-line react/memo-dependencies
         selectedProjects
       );
     } catch (err: any) {
@@ -95,6 +96,7 @@ export function Provider({
   }, [api, organization.slug, refetchKey]);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     fetchData();
   }, [fetchData]);
 
@@ -175,7 +177,6 @@ export function Provider({
       } catch (err: any) {
         setState(previousState => ({
           ...previousState,
-          // oxlint-disable-next-line react/invariant
           error: err.responseJSON?.detail ?? null,
         }));
       }
