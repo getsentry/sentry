@@ -13,7 +13,7 @@ from slack_sdk.models.blocks import (
     PlainTextObject,
     SectionBlock,
 )
-from slack_sdk.models.metadata import EventAndEntityMetadata
+from slack_sdk.models.metadata import EntityMetadata, EventAndEntityMetadata
 from slack_sdk.web import SlackResponse
 
 from sentry.constants import ObjectStatus
@@ -747,7 +747,16 @@ class SlackNotificationProviderThreadingTest(TestCase):
             headers={},
             status_code=200,
         )
-        metadata = EventAndEntityMetadata(entities=[])
+        metadata = EventAndEntityMetadata(
+            entities=[
+                EntityMetadata(
+                    entity_type="slack#/entities/item",
+                    entity_payload={},
+                    external_ref={"id": "1"},
+                    url="https://example.sentry.io/inbox/notebook/1/?referrer=notebook-slack",
+                )
+            ]
+        )
         renderable: SlackRenderable = {
             **self._create_renderable(),
             "metadata": metadata,
@@ -763,7 +772,7 @@ class SlackNotificationProviderThreadingTest(TestCase):
         assert isinstance(result, SendSuccessResult)
         assert result.thread_provider_data == {
             "channel_id": "D1234567890",
-            "has_work_object": True,
+            "work_object_url": "https://example.sentry.io/inbox/notebook/1/?referrer=notebook-slack",
         }
         mock_client_instance.chat_postMessage.assert_called_once_with(
             channel="U1234567890",

@@ -17,7 +17,7 @@ from slack_sdk.models.blocks import (
     PlainTextObject,
     SectionBlock,
 )
-from slack_sdk.models.metadata import EventAndEntityMetadata
+from slack_sdk.models.metadata import EntityMetadata, EventAndEntityMetadata
 
 from sentry.notifications.platform.provider import (
     NotificationProvider,
@@ -76,7 +76,7 @@ class SlackProviderThreadingContext(ProviderThreadingContext):
 
 # Keys in the provider_data of a thread a Slack notification started.
 SLACK_THREAD_CHANNEL_ID = "channel_id"
-SLACK_THREAD_HAS_WORK_OBJECT = "has_work_object"
+SLACK_THREAD_WORK_OBJECT_URL = "work_object_url"
 
 
 class SlackRenderable(TypedDict):
@@ -348,14 +348,22 @@ class SlackNotificationProvider(NotificationProvider[SlackRenderable]):
     ) -> dict[str, Any] | None:
         """
         What a thread's first message needs to be edited later. A direct message is addressed to
-        the user, but Slack posts it in a channel of its own, and edits need that channel.
+        the user, but Slack posts it in a channel of its own, and edits need that channel. A Work
+        Object's link can carry tracking parameters for this send, so an edited card keeps it.
         """
         channel_id = response.get("channel")
         if not channel_id:
             return None
+        metadata = renderable.get("metadata")
+        entities = (metadata.entities or []) if metadata else []
+        work_object_url: str | None = None
+        if entities and isinstance(entities[0], EntityMetadata):
+            work_object_url = entities[0].url
+        elif entities and isinstance(entities[0], dict):
+            work_object_url = entities[0].get("url")
         return {
             SLACK_THREAD_CHANNEL_ID: channel_id,
-            SLACK_THREAD_HAS_WORK_OBJECT: "metadata" in renderable,
+            SLACK_THREAD_WORK_OBJECT_URL: work_object_url,
         }
 
 
