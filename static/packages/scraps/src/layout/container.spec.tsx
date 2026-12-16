@@ -156,6 +156,15 @@ describe('Container', () => {
       >();
     });
 
+    it('allows wrapper callbacks but rejects DOM handlers with a render prop', () => {
+      type WrapperProps = ContainerPropsWithRenderFunction & {onCustom: () => void};
+      const props: WrapperProps = {children: () => null, onCustom: () => {}};
+      const withClick = {...props, onClick: props.onCustom};
+
+      expectTypeOf(props).toMatchTypeOf<React.ComponentProps<typeof Container>>();
+      expectTypeOf(withClick).not.toMatchTypeOf<React.ComponentProps<typeof Container>>();
+    });
+
     it('forbids declaring a query container with a render prop', () => {
       const withContainerType: ContainerPropsWithRenderFunction<any> = {
         children: () => null,

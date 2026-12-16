@@ -1,5 +1,6 @@
 import type * as React from 'react';
-import styled from '@emotion/styled';
+import type {Theme} from '@emotion/react';
+import styled, {type StyledComponent} from '@emotion/styled';
 
 import {inlineCodeStyles} from '@sentry/scraps/code/inlineCode';
 import {kbdStyles} from '@sentry/scraps/hotkey/kbd';
@@ -10,16 +11,9 @@ export type ProseProps<T extends keyof HTMLElementTagNameMap = 'div'> = {
   ref?: React.Ref<HTMLElementTagNameMap[T] | null>;
 } & React.HTMLAttributes<HTMLElementTagNameMap[T]>;
 
-export const Prose = styled(
-  <T extends keyof HTMLElementTagNameMap = 'div'>({
-    children,
-    as = 'article' as T,
-    ...rest
-  }: ProseProps<T>) => {
-    const Component = as as React.ElementType;
-    return <Component {...(rest as any)}>{children}</Component>;
-  }
-)`
+export const Prose: StyledComponent<
+  ProseProps<keyof HTMLElementTagNameMap> & {theme?: Theme}
+> = styled('article', {shouldForwardProp: prop => prop !== 'as' && prop !== 'theme'})`
   /* stylelint-disable no-descending-specificity */
   h1,
   h2,
