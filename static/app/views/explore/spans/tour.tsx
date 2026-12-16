@@ -67,7 +67,7 @@ export function useExploreSpansTourModal() {
           <StartTourModal
             header={
               <Fragment>
-                <Text as="div" size="sm" bold>
+                <Text size="sm" bold display="block">
                   How to Query
                 </Text>
                 {t('Debug Like a Pro')}
@@ -77,7 +77,7 @@ export function useExploreSpansTourModal() {
               'Aggregate and visualize metrics with your span data in this new query builder. You’ll be able to drill into the exact problems causing your infra bills to spike and your users to grimace.'
             )}
             img={{src: exploreSpansTourSvg, alt: t('Explore Spans Tour')}}
-            closeModal={props.closeModal}
+            {...props}
             onDismissTour={() => {
               mutateAssistant({guide: EXPLORE_SPANS_TOUR_GUIDE_KEY, status: 'dismissed'});
               endTour();

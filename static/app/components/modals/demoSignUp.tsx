@@ -15,7 +15,7 @@ import {extraQueryParameter, urlAttachQueryParams} from 'sentry/utils/demoMode';
 
 type Props = ModalRenderProps;
 
-export function DemoSignUpModal({closeModal}: Props) {
+export function DemoSignUpModal({closeModal, Title}: Props) {
   const signupUrl = urlAttachQueryParams(
     'https://sentry.io/signup/',
     extraQueryParameter()
@@ -39,7 +39,7 @@ export function DemoSignUpModal({closeModal}: Props) {
       <div>
         <TrialCheckInfo>
           <Subheader>{t('Sign Up')}</Subheader>
-          <h2>{t('Hey, like what you see?')}</h2>
+          <Title>{t('Hey, like what you see?')}</Title>
           <p>
             {t(
               "Start your free trial, and create your first project to see what's broken in your code and how to fix it."

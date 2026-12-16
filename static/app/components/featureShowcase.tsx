@@ -13,11 +13,12 @@ import {Button} from '@sentry/scraps/button';
 import {Image, type ImageProps} from '@sentry/scraps/image';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 
 type ShowcaseContextValue = {
+  Title: ModalRenderProps['Title'];
   advance: () => void;
   back: () => void;
   close: () => void;
@@ -48,15 +49,15 @@ function StepImage(props: ImageProps) {
 }
 
 function StepTitle({children}: {children: ReactNode}) {
-  const {current, stepCount} = useShowcaseContext();
+  const {current, stepCount, Title} = useShowcaseContext();
   return (
     <Stack gap="md">
       <Text size="sm" variant="muted">
         {`${current + 1} / ${stepCount}`}
       </Text>
-      <Heading as="h4" size="lg">
-        {children}
-      </Heading>
+      <Title>
+        <Text size="lg">{children}</Text>
+      </Title>
     </Stack>
   );
 }
@@ -125,6 +126,7 @@ type FeatureShowcaseProps = ModalRenderProps & {
  */
 export function FeatureShowcase({
   closeModal,
+  Title,
   children,
   onStepChange,
 }: FeatureShowcaseProps) {
@@ -156,6 +158,7 @@ export function FeatureShowcase({
   };
 
   const contextValue: ShowcaseContextValue = {
+    Title,
     current,
     stepCount,
     hasNext,

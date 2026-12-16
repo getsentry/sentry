@@ -1,4 +1,5 @@
 import {Fragment, useState} from 'react';
+import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -58,7 +59,7 @@ type RemoveModalProps = ModalRenderProps & {
   user: User;
 };
 
-function RemoveUserModal({user, onRemove, closeModal, Footer}: RemoveModalProps) {
+function RemoveUserModal({user, onRemove, closeModal, Title, Footer}: RemoveModalProps) {
   const [deleteType, setDeleteType] = useState<DeleteType>('disable');
 
   const handleRemove = () => {
@@ -68,6 +69,9 @@ function RemoveUserModal({user, onRemove, closeModal, Footer}: RemoveModalProps)
 
   return (
     <Fragment>
+      <VisuallyHidden>
+        <Title>{t('Remove user')}</Title>
+      </VisuallyHidden>
       <RadioGroup
         value={deleteType}
         label={t('Remove user %s', user.email)}

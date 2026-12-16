@@ -1,5 +1,6 @@
 import {Fragment} from 'react';
 import {css} from '@emotion/react';
+import {VisuallyHidden} from '@react-aria/visually-hidden';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
@@ -109,6 +110,9 @@ export function DebugFileCustomRepository({
         return (
           <Fragment>
             <CloseButton />
+            <VisuallyHidden>
+              <Title>{t('Custom Symbol Sources')}</Title>
+            </VisuallyHidden>
             <HookedCustomSymbolSources organization={organization}>
               <FeatureDisabled
                 features={features}

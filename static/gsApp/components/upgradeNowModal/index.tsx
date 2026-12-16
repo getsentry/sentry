@@ -1,7 +1,7 @@
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
-import {Grid} from '@sentry/scraps/layout';
+import {Container, Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
@@ -38,6 +38,7 @@ export function UpgradeNowModal({
   reservations,
   subscription,
   surface,
+  Title,
 }: Props) {
   useLogUpgradeNowViewed({
     hasPriceChange: previewData.billedAmount !== 0,
@@ -51,7 +52,9 @@ export function UpgradeNowModal({
       <Grid columns={{zero: '1fr', xl: '1fr auto'}} gap={{xl: '2xl'}} marginBottom="xl">
         <UpsellContent>
           <SubheaderPrimary>{t('Updates to Sentry')}</SubheaderPrimary>
-          <Header>{t('Performance that scales & Session Replay')}</Header>
+          <Container margin="md 0">
+            <Title>{t('Performance that scales & Session Replay')}</Title>
+          </Container>
           <p>
             {t(
               'Get full visibility into the performance and stability of your application'
@@ -112,12 +115,6 @@ const Subheader = styled('h2')`
 
 const SubheaderPrimary = styled(Subheader)`
   color: ${p => p.theme.tokens.content.accent};
-`;
-
-const Header = styled('h1')`
-  font-size: ${p => p.theme.font.size.xl};
-  font-weight: bold;
-  margin: ${p => p.theme.space.md} 0;
 `;
 
 const UpsellContent = styled('div')`

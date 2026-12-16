@@ -279,7 +279,7 @@ export const MY_TOUR_KEY = 'tour.my_tour';
           openModal(
             props => (
               <StartTourModal
-                closeModal={props.closeModal}
+                {...props}
                 onDismissTour={() => {
                   // eslint-disable-next-line no-alert
                   window.alert('Tour dismissed');

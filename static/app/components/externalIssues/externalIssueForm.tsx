@@ -7,7 +7,6 @@ import {Container, Grid, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import type {SelectValue} from '@sentry/scraps/select';
 import {Tabs} from '@sentry/scraps/tabs';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {BackendJsonSubmitForm} from 'sentry/components/backendJsonFormAdapter/backendJsonSubmitForm';
@@ -136,6 +135,7 @@ export function ExternalIssueForm({
   onChange,
   closeModal,
   CloseButton,
+  Title,
   Body,
   Footer,
 }: ExternalIssueFormProps) {
@@ -380,7 +380,7 @@ export function ExternalIssueForm({
         borderBottomColor="primary"
       >
         <Stack area="content" align="stretch" gap="lg" minWidth={0}>
-          <Heading as="h2">{title}</Heading>
+          <Title>{title}</Title>
           <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
             {({TabList}) => (
               <TabList>

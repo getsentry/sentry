@@ -4,23 +4,22 @@ import {IconClose} from '@sentry/icons/close';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
-import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tn} from 'sentry/locale';
 
-interface MissingDsymModalProps {
+interface MissingDsymModalProps extends Pick<ModalRenderProps, 'closeModal' | 'Title'> {
   binaries: string[];
-  closeModal: () => void;
 }
 
-function MissingDsymModal({binaries, closeModal}: MissingDsymModalProps) {
+function MissingDsymModal({binaries, closeModal, Title}: MissingDsymModalProps) {
   return (
     <Stack gap="lg">
       <Flex justify="center" align="center" width="100%" position="relative">
-        <Heading as="h2">
+        <Title>
           {tn('Missing Debug Symbol', 'Missing Debug Symbols', binaries.length)}
-        </Heading>
+        </Title>
         <Container
           position="absolute"
           top="50%"
@@ -75,12 +74,9 @@ const BinaryItem = styled('div')`
 `;
 
 export function openMissingDsymModal(binaries: string[]) {
-  openModal(
-    ({closeModal}) => <MissingDsymModal binaries={binaries} closeModal={closeModal} />,
-    {
-      modalCss: css`
-        max-width: 600px;
-      `,
-    }
-  );
+  openModal(deps => <MissingDsymModal {...deps} binaries={binaries} />, {
+    modalCss: css`
+      max-width: 600px;
+    `,
+  });
 }

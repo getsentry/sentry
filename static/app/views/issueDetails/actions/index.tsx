@@ -1,5 +1,6 @@
 import type {MouseEvent} from 'react';
 import {Fragment, useMemo} from 'react';
+import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconClock} from '@sentry/icons/clock';
 import {IconCopy} from '@sentry/icons/copy';
@@ -398,7 +399,7 @@ export function GroupActions({
     discardIssue({groupId: group.id, orgSlug: organization.slug, projectId: project.id});
   };
 
-  const renderDiscardModal = ({Body, Footer, closeModal}: ModalRenderProps) => {
+  const renderDiscardModal = ({Title, Body, Footer, closeModal}: ModalRenderProps) => {
     function renderDiscardDisabled({children, ...innerProps}: any) {
       return children({
         ...innerProps,
@@ -423,6 +424,9 @@ export function GroupActions({
         {({hasFeature, renderDisabled, ...innerProps}) => (
           <Fragment>
             <Body>
+              <VisuallyHidden>
+                <Title>{t('Discard future events')}</Title>
+              </VisuallyHidden>
               {!hasFeature &&
                 typeof renderDisabled === 'function' &&
                 renderDisabled({...innerProps, hasFeature, children: null})}

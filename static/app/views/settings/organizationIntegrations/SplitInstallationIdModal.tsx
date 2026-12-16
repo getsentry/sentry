@@ -1,19 +1,21 @@
 import {useCallback, useEffect, useRef} from 'react';
 import styled from '@emotion/styled';
+import {VisuallyHidden} from '@react-aria/visually-hidden';
 
 import {Button} from '@sentry/scraps/button';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import {TextCopyInput} from 'sentry/components/textCopyInput';
 
-type Props = {closeModal: () => void; installationId: string};
+type Props = Pick<ModalRenderProps, 'closeModal' | 'Title'> & {installationId: string};
 
 /**
  * This component is a hack for Split.
  * It will display the installation ID after installation so users can copy it and paste it in Split's website.
  * We also have a link for users to click so they can go to Split's website.
  */
-export function SplitInstallationIdModal(props: Props) {
+export function SplitInstallationIdModal({closeModal, installationId, Title}: Props) {
   const openAdminIntegrationTimeoutRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -24,8 +26,8 @@ export function SplitInstallationIdModal(props: Props) {
 
   const onCopy = useCallback(async () => {
     // This hack is needed because the normal copying methods with TextCopyInput do not work correctly
-    await navigator.clipboard.writeText(props.installationId);
-  }, [props.installationId]);
+    await navigator.clipboard.writeText(installationId);
+  }, [installationId]);
 
   const handleContinue = () => {
     onCopy();
@@ -41,15 +43,18 @@ export function SplitInstallationIdModal(props: Props) {
   // no need to translate this temporary component
   return (
     <div>
+      <VisuallyHidden>
+        <Title>Split Installation ID</Title>
+      </VisuallyHidden>
       <ItemHolder>
         Copy this Installation ID and click to continue. You will use it to finish setup
         on Split.io.
       </ItemHolder>
       <ItemHolder>
-        <TextCopyInput onCopy={onCopy}>{props.installationId}</TextCopyInput>
+        <TextCopyInput onCopy={onCopy}>{installationId}</TextCopyInput>
       </ItemHolder>
       <ButtonHolder>
-        <Button size="sm" onClick={props.closeModal}>
+        <Button size="sm" onClick={closeModal}>
           Close
         </Button>
         <Button size="sm" variant="primary" onClick={handleContinue}>

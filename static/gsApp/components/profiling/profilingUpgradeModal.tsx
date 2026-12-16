@@ -6,7 +6,7 @@ import * as Sentry from '@sentry/react';
 import {useMutation} from '@tanstack/react-query';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
+import {Container, Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {closeModal} from '@sentry/scraps/modal';
@@ -42,7 +42,7 @@ type Props = ModalRenderProps &
   };
 
 export function UpsellModal(props: Props) {
-  const {organization, subscription} = props;
+  const {organization, subscription, Title} = props;
   const hasBillingAccess = organization.access?.includes('org:billing');
 
   const navigate = useNavigate();
@@ -79,7 +79,9 @@ export function UpsellModal(props: Props) {
       <Grid columns={{zero: '1fr', xl: '1fr auto'}} gap={{xl: '2xl'}} marginBottom="xl">
         <UpsellContent>
           <SubheaderPrimary>{t('Updates to Sentry')}</SubheaderPrimary>
-          <Header>{t('Performance Monitoring and Profiling that scales')}</Header>
+          <Container margin="md 0">
+            <Title>{t('Performance Monitoring and Profiling that scales')}</Title>
+          </Container>
           <p>
             {t(
               'Get full visibility into the performance and stability of your application'
@@ -138,12 +140,6 @@ const Subheader = styled('h2')`
 
 const SubheaderPrimary = styled(Subheader)`
   color: ${p => p.theme.tokens.content.accent};
-`;
-
-const Header = styled('h1')`
-  font-size: ${p => p.theme.font.size.xl};
-  font-weight: bold;
-  margin: ${p => p.theme.space.md} 0;
 `;
 
 const UpsellContent = styled('div')`

@@ -291,7 +291,7 @@ export function useNavigationTourModal() {
             description={t(
               'Find what you need, faster. Our new navigation puts your top workflows front and center.'
             )}
-            closeModal={props.closeModal}
+            {...props}
             onDismissTour={dismissTour}
             onStartTour={startTour}
           />

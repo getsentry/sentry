@@ -1,8 +1,8 @@
 import {css, type Theme} from '@emotion/react';
 
 import {Stack} from '@sentry/scraps/layout';
-import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
+import {Text} from '@sentry/scraps/text';
 
 import {tct} from 'sentry/locale';
 import type {DataCategory} from 'sentry/types/core';
@@ -15,7 +15,8 @@ import {SharedSpendLimitPriceTable} from 'getsentry/views/spendLimits/sharedSpen
 function SpendLimitsPricingModal({
   subscription,
   organization,
-}: {
+  Title,
+}: Pick<ModalRenderProps, 'Title'> & {
   organization: Organization;
   subscription: Subscription;
 }) {
@@ -32,11 +33,11 @@ function SpendLimitsPricingModal({
   );
   return (
     <Stack gap="xl">
-      <Heading as="h2">
+      <Title>
         {tct('[budgetTerm] pricing', {
           budgetTerm: displayBudgetName(subscription.planDetails, {title: true}),
         })}
-      </Heading>
+      </Title>
       <Text variant="muted">
         {tct(
           "[budgetTerm] lets you go beyond what's included in your plan. It applies across all products on a first-come, first-served basis, and you're only charged for what you use -- if your monthly usage stays within your plan, you won't pay extra.",

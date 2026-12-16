@@ -6,7 +6,6 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t, tct} from 'sentry/locale';
@@ -87,6 +86,7 @@ function BudgetUpdateError({error, plan}: {error: UpdateError; plan: Plan}) {
 }
 
 export function SpendLimitsEditModal({
+  Title,
   Footer,
   closeModal,
   organization,
@@ -175,11 +175,11 @@ export function SpendLimitsEditModal({
             organization={organization}
             subscription={subscription}
             header={
-              <Heading as="h2" size="xl">
+              <Title>
                 {tct('Set your [budgetTerm] limit', {
                   budgetTerm: displayBudgetName(subscription.planDetails),
                 })}
-              </Heading>
+              </Title>
             }
             activePlan={subscription.planDetails}
             initialOnDemandBudgets={parseOnDemandBudgetsFromSubscription(subscription)}

@@ -82,7 +82,7 @@ function useIssueDetailsTourModal() {
         openModal(
           props => (
             <StartTourModal
-              closeModal={props.closeModal}
+              {...props}
               img={{
                 src: issueDetailsPreview,
                 alt: t('Preview of the issue details experience'),

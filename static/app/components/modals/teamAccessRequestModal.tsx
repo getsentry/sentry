@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {useMutation} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
@@ -18,7 +19,7 @@ export interface CreateTeamAccessRequestModalProps
 }
 
 export function CreateTeamAccessRequestModal(props: CreateTeamAccessRequestModalProps) {
-  const {memberId, orgId, teamId, closeModal, Body, Footer} = props;
+  const {memberId, orgId, teamId, closeModal, Title, Body, Footer} = props;
 
   const {mutate: createRequest, isPending} = useMutation({
     mutationFn: () =>
@@ -37,6 +38,9 @@ export function CreateTeamAccessRequestModal(props: CreateTeamAccessRequestModal
   return (
     <Fragment>
       <Body>
+        <VisuallyHidden>
+          <Title>{t('Request team access')}</Title>
+        </VisuallyHidden>
         {tct(
           'You do not have permission to add members to the #[team] team, but we will send a request to your organization admins for approval.',
           {team: teamId}

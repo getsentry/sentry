@@ -13,6 +13,7 @@ describe('displayNewToken', () => {
 
     act(() => displayNewToken(token.token, callback));
 
+    expect(screen.getByRole('dialog', {name: 'New token'})).toBeInTheDocument();
     expect(screen.getByLabelText('Generated token')).toHaveValue(token.token);
     await userEvent.click(screen.getByRole('button', {name: "I've saved it"}));
     expect(callback).toHaveBeenCalled();

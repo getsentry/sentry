@@ -5,6 +5,7 @@ import {useMutation} from '@tanstack/react-query';
 import HeroImg from 'getsentry-images/features/replay-modal-hero.jpg';
 
 import {Button} from '@sentry/scraps/button';
+import {Container} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {closeModal} from '@sentry/scraps/modal';
@@ -41,6 +42,7 @@ export function UpgradeNowModal({
   reservations,
   subscription,
   surface,
+  Title,
 }: Props) {
   useLogUpgradeNowViewed({organization, subscription, surface, hasPriceChange: false});
 
@@ -98,7 +100,9 @@ export function UpgradeNowModal({
   return (
     <UpsellContent>
       <Subheader>{t('Enable Session Replays Now')}</Subheader>
-      <Header>{t('Get to the root cause of an error faster')}</Header>
+      <Container margin="lg 0">
+        <Title>{t('Get to the root cause of an error faster')}</Title>
+      </Container>
       <p>
         {t(
           'Enable video-like reproduction of your user sessions so you can see what happened before, during and after an error or performance issue occurred.'
@@ -144,12 +148,6 @@ const Subheader = styled('h2')`
   font-weight: bold;
   margin-bottom: ${p => p.theme.space.lg};
   text-transform: uppercase;
-`;
-
-const Header = styled('h1')`
-  font-size: ${p => p.theme.font.size.xl};
-  font-weight: bold;
-  margin: ${p => p.theme.space.lg} 0;
 `;
 
 const CTAPanel = styled('div')`

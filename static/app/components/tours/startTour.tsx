@@ -2,14 +2,14 @@ import {css, ThemeProvider} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Flex, Container} from '@sentry/scraps/layout';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {useInvertedTheme} from '@sentry/scraps/theme';
 
 import {t} from 'sentry/locale';
 
 import {TextTourAction, TourAction} from './components';
 
-interface StartTourModalProps {
-  closeModal: () => void;
+interface StartTourModalProps extends Pick<ModalRenderProps, 'closeModal' | 'Title'> {
   description: React.ReactNode;
   header: React.ReactNode;
   img: {alt: string; src: string};
@@ -19,6 +19,7 @@ interface StartTourModalProps {
 
 export function StartTourModal({
   closeModal,
+  Title,
   onDismissTour,
   onStartTour,
   img,
@@ -42,7 +43,7 @@ export function StartTourModal({
       >
         <ModalImage {...img} />
         <Container padding="lg xl">
-          <Header>{header}</Header>
+          <Title>{header}</Title>
           <Description>{description}</Description>
           <Flex justify="end" marginTop="xl" gap="md">
             <TextTourAction
@@ -76,12 +77,6 @@ const ModalImage = styled('img')`
   background-position: center;
   border-radius: ${p => p.theme.radius.md};
   overflow: hidden;
-`;
-
-const Header = styled('div')`
-  color: ${p => p.theme.tokens.content.primary};
-  font-size: ${p => p.theme.font.size.xl};
-  font-weight: ${p => p.theme.font.weight.sans.medium};
 `;
 
 const Description = styled('div')`

@@ -1,6 +1,7 @@
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
+import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {closeModal} from '@sentry/scraps/modal';
 
@@ -17,7 +18,7 @@ import {Details} from './details';
 type Props = ModalRenderProps & {organization: Organization; source: string};
 
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
-export default function UpsellModal({source, organization}: Props) {
+export default function UpsellModal({source, organization, Title}: Props) {
   const subscription = useSubscription({organization});
 
   if (!subscription) {
@@ -34,7 +35,9 @@ export default function UpsellModal({source, organization}: Props) {
           getTrialDaysLeft(subscription)
         )}
       </Subheader>
-      <Header>{t('Your trial is currently active')}</Header>
+      <Container margin="md 0">
+        <Title>{t('Your trial is currently active')}</Title>
+      </Container>
     </div>
   ) : (
     <div>
@@ -43,7 +46,9 @@ export default function UpsellModal({source, organization}: Props) {
           ? t('%s-day Business Trial', getTrialLength(organization))
           : t('Next stop - Business Plan')}
       </Subheader>
-      <Header>{t('Try the upgrade. Regret less.')}</Header>
+      <Container margin="md 0">
+        <Title>{t('Try the upgrade. Regret less.')}</Title>
+      </Container>
     </div>
   );
 
@@ -61,12 +66,6 @@ export default function UpsellModal({source, organization}: Props) {
     </HighlightModalContainer>
   );
 }
-
-const Header = styled('div')`
-  font-size: ${p => p.theme.font.size.xl};
-  font-weight: bold;
-  margin: ${p => p.theme.space.md} 0;
-`;
 
 const Subheader = styled('div')`
   text-transform: uppercase;
