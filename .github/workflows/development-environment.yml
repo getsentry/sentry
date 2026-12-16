@@ -80,6 +80,12 @@ jobs:
           # technically we can just use --only-dev but more cache is nice
           install-cmd: uv sync --frozen --active
 
+      - name: Chrome for Testing cache
+        uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
+        with:
+          path: .devenv/chrome-for-testing
+          key: ${{ runner.os }}-${{ runner.arch }}-chrome-for-testing-${{ hashFiles('tools/chrome_for_testing.json') }}
+
       - name: devenv sync
         run: |
           devenv --nocoderoot sync
