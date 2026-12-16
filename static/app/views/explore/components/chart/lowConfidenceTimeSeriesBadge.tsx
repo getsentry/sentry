@@ -6,9 +6,8 @@ import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
-import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {ContinuousTimeSeries} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/continuousTimeSeries';
+import {plottablesAreMostlyLowConfidence} from 'sentry/views/dashboards/widgets/plottablesAreMostlyLowConfidence';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 import {MOSTLY_LOW_CONFIDENCE_THRESHOLD} from 'sentry/views/explore/settings';
 
@@ -47,8 +46,7 @@ interface UseShowLowConfidenceTimeSeriesBadgeParams {
 }
 
 /**
- * Whether a chart should show `LowConfidenceTimeSeriesBadge`. Gated by the same flag as
- * the Confidence layer.
+ * Whether a chart should show `LowConfidenceTimeSeriesBadge`.
  */
 export function useShowLowConfidenceTimeSeriesBadge({
   plottables,
@@ -59,34 +57,6 @@ export function useShowLowConfidenceTimeSeriesBadge({
   return (
     enabled &&
     organization.features.includes('data-browsing-time-series-confidence') &&
-    isMostlyLowConfidence(plottables)
-  );
-}
-
-/**
- * Whether low confidence buckets of any plottable cover more than
- * `MOSTLY_LOW_CONFIDENCE_THRESHOLD` of the time the chart has complete data for.
- */
-export function isMostlyLowConfidence(plottables: Plottable[]): boolean {
-  const timeSeries = plottables.filter(
-    plottable => plottable instanceof ContinuousTimeSeries
-  );
-
-  const total = sumDurations(timeSeries.flatMap(plottable => plottable.completeRanges));
-  if (total === 0) {
-    return false;
-  }
-
-  const lowConfidence = sumDurations(
-    timeSeries.flatMap(plottable => plottable.lowConfidenceRanges)
-  );
-
-  return lowConfidence / total > MOSTLY_LOW_CONFIDENCE_THRESHOLD;
-}
-
-function sumDurations(ranges: TimeRange[]): number {
-  return mergeTimeRanges(ranges).reduce(
-    (total, range) => total + (range.end - range.start),
-    0
+    plottablesAreMostlyLowConfidence(plottables, MOSTLY_LOW_CONFIDENCE_THRESHOLD)
   );
 }

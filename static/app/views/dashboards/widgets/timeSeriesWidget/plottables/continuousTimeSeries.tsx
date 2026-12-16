@@ -133,12 +133,19 @@ export abstract class ContinuousTimeSeries<
     return this.#toBucketRanges(this.#completeValues);
   }
 
+  /**
+   * Values from complete buckets that have data. Incomplete buckets are partial
+   * and drawn in their own style, so confidence calculations skip them
+   */
   get #completeValues(): TimeSeriesItem[] {
     return this.timeSeries.values.filter(
       datum => datum.value !== null && !datum.incomplete
     );
   }
 
+  /**
+   * Converts bucket items into the merged time ranges they span
+   */
   #toBucketRanges(items: readonly TimeSeriesItem[]): TimeRange[] {
     const {interval} = this.timeSeries.meta;
 
