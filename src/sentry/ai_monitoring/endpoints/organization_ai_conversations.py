@@ -1,7 +1,7 @@
 import logging
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, NotRequired, TypedDict
 
 import sentry_sdk
 from django.utils import timezone
@@ -27,7 +27,9 @@ from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
 from sentry.ai_monitoring.serializers import OrganizationAIConversationsSerializer
 from sentry.ai_monitoring.utils import (
     MAX_RETENTION_DAYS,
+    ConversationClassifier,
     ConversationProject,
+    fetch_conversation_classifiers,
     get_aggregated_first_input,
     get_aggregated_last_output,
     get_conversation_url,
@@ -51,6 +53,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.ai_conversation_examples import AIConversationExamples
 from sentry.apidocs.formats import Url, absolute_url
+from sentry.apidocs.omissions import sentry_schema_serializer
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, OrganizationParams
 from sentry.apidocs.response_types import (
     DetailResponse,
@@ -97,11 +100,15 @@ class AIConversationData(AIConversationAggregates):
     user: Annotated[UserResponse | None, ApiDescription("User who started the conversation")]
 
 
+@sentry_schema_serializer(
+    omit_from_public_schema={"classifiers": "Only returned with the classifiers-ui feature."}
+)
 class AIConversationResponse(AIConversationData):
     projects: Annotated[
         list[ConversationProject], ApiDescription("Projects the conversation's spans belong to")
     ]
     webUrl: Annotated[Url, ApiDescription("URL of the conversation in Sentry")]
+    classifiers: NotRequired[list[ConversationClassifier]]
 
 
 AI_CONVERSATIONS_QUERY_PARAM = OpenApiParameter(
@@ -256,10 +263,14 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         user_query = validated_data.get("query", "")
         direct_id_lookup = is_conversation_id_lookup(user_query)
 
+        has_classifiers = features.has(
+            "organizations:classifiers-ui", organization, actor=request.user
+        )
+
         with handle_query_errors():
             resolver = Spans.get_resolver(snuba_params, CONVERSATION_RESOLVER_CONFIG)
             additional_queries: AdditionalQueries | None = None
-            if features.has("organizations:classifiers-ui", organization, actor=request.user):
+            if has_classifiers:
                 user_query, classifier_filters = split_classifier_filters(user_query, resolver)
                 additional_queries = AdditionalQueries(enrichment=classifier_filters)
             query_string = compile_conversation_query(user_query, resolver)
@@ -275,10 +286,21 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                     additional_queries=additional_queries,
                 )
 
+            def on_results(
+                conversations: list[AIConversationResponse],
+            ) -> list[AIConversationResponse]:
+                if has_classifiers:
+                    classifiers = fetch_conversation_classifiers(
+                        snuba_params, [row["conversationId"] for row in conversations]
+                    )
+                    for row in conversations:
+                        row["classifiers"] = classifiers.get(row["conversationId"], [])
+                return conversations
+
             response = self.paginate(
                 request=request,
                 paginator=GenericOffsetPaginator(data_fn=data_fn),
-                on_results=lambda results: results,
+                on_results=on_results,
                 default_per_page=10,
                 max_per_page=100,
             )
