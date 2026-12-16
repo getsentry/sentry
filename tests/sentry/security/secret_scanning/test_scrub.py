@@ -19,4 +19,4 @@ def test_scrub_drops_request_body_and_frame_vars() -> None:
 
 
 def test_scrub_tolerates_missing_interfaces() -> None:
-    assert scrub_tokens_from_event({}, {}) == {}  # type: ignore[arg-type]
+    assert scrub_tokens_from_event({}, {}) == {}
