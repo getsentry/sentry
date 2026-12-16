@@ -81,6 +81,7 @@ async function getSeerExplorerInput() {
 
 const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer> = {
   sessionData: null,
+  hasLoadedSession: true,
   featureId: null,
   billingFeature: null,
   ownerOnly: true,
@@ -1657,6 +1658,70 @@ describe('SeerExplorerContent', () => {
   });
 
   describe('Read-only State', () => {
+    it('prevents continuing a loaded run without billing attribution', async () => {
+      const sendMessage = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          billingFeature: null,
+          sendMessage,
+          sessionData: {
+            blocks: [],
+            status: 'completed',
+            updated_at: '2024-01-01T00:00:00Z',
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      const textarea = await screen.findByTestId('seer-explorer-input');
+      expect(textarea).toBeDisabled();
+      expect(textarea).toHaveAttribute(
+        'placeholder',
+        'Start a new chat to keep talking to Seer'
+      );
+      expect(sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('prevents continuation until the run billing state has loaded', async () => {
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          hasLoadedSession: false,
+          billingFeature: null,
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      const textarea = await screen.findByTestId('seer-explorer-input');
+      expect(textarea).toBeDisabled();
+      expect(textarea).toHaveAttribute('placeholder', 'Loading conversation…');
+    });
+
     it('disables input when session owner differs from current user', async () => {
       ConfigStore.set('user', UserFixture({id: '1'}));
       jest

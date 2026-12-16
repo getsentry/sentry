@@ -228,6 +228,7 @@ export function SeerExplorerContent({
   const {
     runId,
     sessionData,
+    hasLoadedSession,
     featureId,
     billingFeature,
     ownerOnly,
@@ -305,7 +306,11 @@ export function SeerExplorerContent({
     sessionData?.owner_user_id !== undefined &&
     sessionData.owner_user_id !== null &&
     sessionData.owner_user_id.toString() !== user.id;
-  const readOnly = ownedByOther && ownerOnly;
+  const isLegacyBillingRun =
+    !isHarnessV2Chat && runId !== null && hasLoadedSession && !billingFeature;
+  const isBillingStatePending = !isHarnessV2Chat && runId !== null && !hasLoadedSession;
+  const readOnly =
+    (ownedByOther && ownerOnly) || isBillingStatePending || isLegacyBillingRun;
 
   const blocks = useMemo(() => sessionData?.blocks || [], [sessionData?.blocks]);
   const canRetry =
@@ -434,11 +439,11 @@ export function SeerExplorerContent({
   // A question can't be answered in a run that won't take a reply (someone else's, or one
   // that failed to load), so it moves to a new chat instead of being lost.
   useEffect(() => {
-    if (chatPrompt && (ownedByOther || showLoadError)) {
+    if (chatPrompt && (ownedByOther || isLegacyBillingRun || showLoadError)) {
       chatDispatch({type: 'set run id', payload: null});
       chatDispatch({type: 'set chat prompt', payload: chatPrompt});
     }
-  }, [chatPrompt, ownedByOther, showLoadError, chatDispatch]);
+  }, [chatPrompt, ownedByOther, isLegacyBillingRun, showLoadError, chatDispatch]);
 
   // Whether the org has an active Slack integration installed. Slack is an
   // org-level integration, so this reflects the organization, not the user.
@@ -975,6 +980,7 @@ export function SeerExplorerContent({
           }
           pendingUserInput={{
             ownedByOther,
+            readOnly,
             pendingUserInputState,
             respondToUserInput,
             runId,
@@ -990,7 +996,11 @@ export function SeerExplorerContent({
         <InputSection
           enabled={!readOnly && !showLoadError}
           disabledPlaceholder={
-            showLoadError ? t('Start a new chat to keep talking to Seer') : undefined
+            isBillingStatePending
+              ? t('Loading conversation…')
+              : showLoadError || isLegacyBillingRun
+                ? t('Start a new chat to keep talking to Seer')
+                : undefined
           }
           inputValue={inputValue}
           canSendMessage={canSendMessage}

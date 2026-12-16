@@ -40,6 +40,11 @@ jest.mock('sentry/views/seerExplorer/seerExplorerChatStateContext', () => ({
 function makeAutofix(
   overrides: Partial<ReturnType<typeof useExplorerAutofix>> = {}
 ): ReturnType<typeof useExplorerAutofix> {
+  const runState = overrides.runState;
+  const normalizedRunState =
+    runState && runState.billing_feature === undefined
+      ? {...runState, billing_feature: 1}
+      : runState;
   return {
     runState: null,
     autofixFormatted: null,
@@ -55,6 +60,7 @@ function makeAutofix(
     isPolling: false,
     isProcessing: false,
     ...overrides,
+    runState: normalizedRunState ?? null,
   };
 }
 
@@ -96,6 +102,27 @@ describe('SeerDrawerContent', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Start Analysis'}));
 
     expect(startStep).toHaveBeenCalledWith('root_cause', {userContext: ''});
+  });
+
+  it('explains that a legacy run is read-only and hides its next step', () => {
+    render(
+      <SeerDrawerContent
+        aiConfig={makeAiConfig()}
+        autofix={makeAutofix({
+          runState: ExplorerAutofixStateFixture({billing_feature: null}),
+        })}
+        group={GroupFixture()}
+      />
+    );
+
+    expect(
+      screen.getByText(
+        'This Autofix run can no longer be continued. Start a new run to keep working with Seer.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Are you happy with this root cause?')
+    ).not.toBeInTheDocument();
   });
 
   describe('single runs', () => {

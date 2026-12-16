@@ -20,6 +20,7 @@ import {
   isCodeChangesSection,
   isCodingAgentsSection,
   isLastStepPrIteration,
+  isLegacyAutofixRun,
   isPullRequestsSection,
   isRootCauseSection,
   isSingleRunAutofix,
@@ -66,6 +67,7 @@ export function SeerDrawerContent({
     () => getOrderedAutofixSections(autofix.runState),
     [autofix.runState]
   );
+  const isReadOnly = isLegacyAutofixRun(autofix.runState);
   const singleRun = isSingleRunAutofix(autofix.runState) ? autofix.runState : null;
   const singleRunId = getAutofixRunId(singleRun);
   const openSingleRunChat = useOpenSingleRunChat();
@@ -74,7 +76,7 @@ export function SeerDrawerContent({
   const singleRunHasRootCause =
     defined(singleRunRootCause) &&
     defined(getAutofixArtifactFromSection(singleRunRootCause));
-  const handoffRunId = singleRunHasRootCause ? singleRunId : undefined;
+  const handoffRunId = singleRunHasRootCause && !isReadOnly ? singleRunId : undefined;
 
   const isLoadingRun =
     autofix.isLoading || (autofix.isPolling && !autofix.runState?.blocks?.length);
@@ -106,19 +108,28 @@ export function SeerDrawerContent({
 
   return (
     <Stack gap="lg">
-      <AutofixOutOfCreditsAlert
-        action={continueAction}
-        // A single run is retried with a new run, which is priced as one. Its
-        // PR feedback is billed to the run, like a multi-step run's.
-        billingFeature={
-          singleRun && continueAction === 'root_cause'
-            ? undefined
-            : autofix.runState?.billing_feature
-        }
-        reason="autofix-continue"
-      />
+      {isReadOnly ? (
+        <Alert variant="warning">
+          {t(
+            'This Autofix run can no longer be continued. Start a new run to keep working with Seer.'
+          )}
+        </Alert>
+      ) : (
+        <AutofixOutOfCreditsAlert
+          action={continueAction}
+          // A single run is retried with a new run, which is priced as one. Its
+          // PR feedback is billed to the run, like a multi-step run's.
+          billingFeature={
+            singleRun && continueAction === 'root_cause'
+              ? undefined
+              : autofix.runState?.billing_feature
+          }
+          reason="autofix-continue"
+        />
+      )}
       <SeerDrawerArtifacts autofix={autofix} sections={sections} groupId={group.id} />
-      {!isSingleRunAutofix(autofix.runState) &&
+      {!isReadOnly &&
+        !isSingleRunAutofix(autofix.runState) &&
         (autofix.runState?.status === 'completed' ||
           isLastStepPrIteration(autofix.runState)) && (
           <NextStepWrap isSticky={stickyNextStep}>

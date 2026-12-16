@@ -8,6 +8,7 @@ import {
   getRefusedPRMessage,
   getRefusedStepMessage,
 } from 'sentry/components/seer/outOfCredits/messages';
+import {t} from 'sentry/locale';
 import {useServiceWorker} from 'sentry/serviceWorker/client/serviceWorkerContext';
 import type {Group} from 'sentry/types/group';
 import type {User} from 'sentry/types/user';
@@ -70,6 +71,10 @@ export interface RootCauseArtifact {
   one_line_description: string;
   cause?: string;
   reproduction_steps?: string[];
+}
+
+export function isLegacyAutofixRun(runState: ExplorerAutofixState | null): boolean {
+  return runState !== null && !runState.billing_feature;
 }
 
 export function isRootCauseArtifact(
@@ -987,6 +992,17 @@ export function useExplorerAutofix(
     () => hideErroredPrIteration(apiData?.autofix ?? null),
     [apiData?.autofix]
   );
+  const isReadOnly = isLegacyAutofixRun(runState);
+  const refuseLegacyContinuation = useCallback(
+    (runId: SeerExplorerRunId) => {
+      if (!isReadOnly || getAutofixRunId(runState) !== runId) {
+        return false;
+      }
+      toast.error(t('Start a new Autofix run to continue.'));
+      return true;
+    },
+    [isReadOnly, runState]
+  );
 
   const startStep = useCallback(
     async (
@@ -1006,6 +1022,12 @@ export function useExplorerAutofix(
         userContext?: string;
       }
     ) => {
+      if (
+        defined(startStepOptions?.runId) &&
+        refuseLegacyContinuation(startStepOptions.runId)
+      ) {
+        return undefined;
+      }
       setWaitingForResponse(true);
 
       try {
@@ -1142,7 +1164,16 @@ export function useExplorerAutofix(
         throw e;
       }
     },
-    [api, group.shortId, groupId, orgSlug, organization, queryClient, serviceWorker]
+    [
+      api,
+      group.shortId,
+      groupId,
+      orgSlug,
+      organization,
+      queryClient,
+      refuseLegacyContinuation,
+      serviceWorker,
+    ]
   );
 
   /**
@@ -1153,6 +1184,9 @@ export function useExplorerAutofix(
    */
   const createPR = useCallback(
     async (runId: SeerExplorerRunId, repoName?: string) => {
+      if (refuseLegacyContinuation(runId)) {
+        return;
+      }
       try {
         const data: Record<string, any> = {
           step: 'open_pr',
@@ -1196,7 +1230,7 @@ export function useExplorerAutofix(
         throw e;
       }
     },
-    [api, orgSlug, groupId, organization, queryClient]
+    [api, orgSlug, groupId, organization, queryClient, refuseLegacyContinuation]
   );
 
   /**
@@ -1216,6 +1250,9 @@ export function useExplorerAutofix(
    */
   const triggerCodingAgentHandoff = useCallback(
     async (runId: SeerExplorerRunId, integration: CodingAgentIntegration) => {
+      if (refuseLegacyContinuation(runId)) {
+        return;
+      }
       setWaitingForCodingAgent(true);
 
       trackAnalytics('coding_integration.send_to_agent_clicked', {
@@ -1327,6 +1364,7 @@ export function useExplorerAutofix(
       codingAgentAnalyticsSource,
       reportCodingAgentErrors,
       openModal,
+      refuseLegacyContinuation,
     ]
   );
 

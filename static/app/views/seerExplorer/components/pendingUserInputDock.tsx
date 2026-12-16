@@ -112,6 +112,7 @@ export function getPendingUserInputPrompt({
 
 interface PendingUserInputPickerProps {
   ownedByOther: boolean;
+  readOnly: boolean;
   /** From `usePendingUserInput`, which the composer shares for its question and diff controls. */
   pendingUserInputState: PendingUserInputState;
   prompt: PendingUserInputPrompt;
@@ -126,6 +127,7 @@ interface PendingUserInputPickerProps {
 /** Renders the prompt from `getPendingUserInputPrompt`. */
 export function PendingUserInputPicker({
   ownedByOther,
+  readOnly,
   prompt,
   pendingUserInputState: state,
   respondToUserInput,
@@ -137,7 +139,7 @@ export function PendingUserInputPicker({
         <AgentWriteApprovalBlock
           key={prompt.pendingInput.id}
           pendingInput={prompt.pendingInput}
-          readOnly={ownedByOther}
+          readOnly={readOnly}
           respondToUserInput={respondToUserInput}
         />
       );
