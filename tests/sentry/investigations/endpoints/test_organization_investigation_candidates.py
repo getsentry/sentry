@@ -613,7 +613,6 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
         assert response.status_code == 404
 
     @override_settings(SEER_API_SHARED_SECRET=SECRET)
-    @with_feature("organizations:service-accounts")
     def test_service_accounts_see_workflow_investigations(self) -> None:
         group, open_period = self.create_metric_open_period()
         source = {

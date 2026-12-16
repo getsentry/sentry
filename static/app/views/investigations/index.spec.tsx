@@ -9,6 +9,7 @@ import {
   screen,
   userEvent,
   waitFor,
+  within,
 } from 'sentry-test/reactTestingLibrary';
 
 import {toast} from '@sentry/scraps/toast';
@@ -402,6 +403,83 @@ describe('Explore Investigations', () => {
     expect(queryClient.getQueryData(unrelatedOptions.queryKey)?.json).toBe(
       unrelatedDetail
     );
+  });
+
+  it('renames from the overflow menu without refetching the list', async () => {
+    const listRequest = MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [
+        InvestigationFixture(),
+        InvestigationFixture({id: '2', title: 'Checkout errors'}),
+      ],
+    });
+    const renameRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/notebooks/1/',
+      method: 'PUT',
+      body: {
+        ...InvestigationFixture({title: 'Slow queries', version: 4}),
+        blocks: [],
+      } satisfies InvestigationDetail,
+    });
+
+    renderView();
+    renderGlobalModal();
+    await userEvent.click(
+      await screen.findByLabelText('More options for Database latency investigation')
+    );
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Rename'}));
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByRole('textbox', {name: 'Title'});
+    expect(input).toHaveValue('Database latency investigation');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Slow queries');
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+    expect(await screen.findByRole('link', {name: 'Slow queries'})).toBeInTheDocument();
+    expect(renameRequest).toHaveBeenCalledWith(
+      '/organizations/org-slug/notebooks/1/',
+      expect.objectContaining({data: {title: 'Slow queries', notebookVersion: 3}})
+    );
+    expect(screen.getByRole('link', {name: 'Checkout errors'})).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', {name: 'Database latency investigation'})
+    ).not.toBeInTheDocument();
+    expect(listRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('enables rename while a workflow runs', async () => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [InvestigationFixture({workflowStatus: 'running'})],
+    });
+
+    renderView();
+    await userEvent.click(
+      await screen.findByLabelText('More options for Database latency investigation')
+    );
+
+    expect(
+      await screen.findByRole('menuitemradio', {name: 'Rename'})
+    ).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('disables rename for an archived investigation', async () => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [InvestigationFixture({status: 'archived'})],
+    });
+
+    renderView();
+    await userEvent.click(
+      await screen.findByLabelText('More options for Database latency investigation')
+    );
+    const rename = await screen.findByRole('menuitemradio', {name: 'Rename'});
+    expect(rename).toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.hover(within(rename).getByText('Rename'));
+    expect(
+      await screen.findByText("Archived investigations can't be renamed")
+    ).toBeInTheDocument();
   });
 
   it('copies the investigation link from the overflow menu', async () => {

@@ -1,4 +1,5 @@
 import {useCallback, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -14,10 +15,13 @@ import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {
+  ATTACHMENT_SENTRY_APP_PERMISSION,
   DISTRIBUTION_SENTRY_APP_PERMISSION,
+  SAVED_QUERY_SENTRY_APP_PERMISSION,
   SENTRY_APP_PERMISSIONS,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
+  type PermissionObj,
 } from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import type {Permissions} from 'sentry/types/integrations';
@@ -27,7 +31,6 @@ import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {displayNewToken} from 'sentry/views/settings/components/newTokenHandler';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -55,7 +58,10 @@ const INITIAL_PERMISSIONS: Permissions = {
   Release: 'no-access',
   Organization: 'no-access',
   Alerts: 'no-access',
+  Attachment: 'no-access',
   Distribution: 'no-access',
+  Inbox: 'no-access',
+  SavedQuery: 'no-access',
   ServiceAccount: 'no-access',
   UserPreference: 'no-access',
 };
@@ -63,9 +69,22 @@ const INITIAL_PERMISSIONS: Permissions = {
 // Personal tokens can't be used for Distribution. The point of
 // Distribution is to embed the token into an app. We don't want people
 // using personal tokens for that.
-const DISPLAYED_PERMISSIONS = [
+const DISPLAYED_PERMISSIONS: PermissionObj[] = [
   ...SENTRY_APP_PERMISSIONS.filter(o => o !== DISTRIBUTION_SENTRY_APP_PERMISSION),
+  ATTACHMENT_SENTRY_APP_PERMISSION,
+  SAVED_QUERY_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
+  SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
+  {
+    resource: 'Inbox',
+    label: t('Personal Inbox'),
+    help: t('Your inbox items and activity'),
+    choices: {
+      'no-access': {label: 'No Access', scopes: []},
+      read: {label: 'Read', scopes: ['inbox:read']},
+      write: {label: 'Read & Write', scopes: ['inbox:read', 'inbox:write']},
+    },
+  },
 ];
 
 function getPermissionsPreview(scopes: string[]): string {
@@ -83,9 +102,6 @@ export default function ApiNewToken() {
   // the organization currently in context.
   const hasGranularPermissions =
     organization?.features.includes('granular-permission-scopes-ui') ?? false;
-  const displayedPermissions = organization?.features.includes('service-accounts')
-    ? [...DISPLAYED_PERMISSIONS, SERVICE_ACCOUNT_SENTRY_APP_PERMISSION]
-    : DISPLAYED_PERMISSIONS;
 
   const handleGoBack = useCallback(
     () => navigate(normalizeUrl(API_INDEX_ROUTE)),
@@ -96,9 +112,7 @@ export default function ApiNewToken() {
     new Set<string>(
       hasGranularPermissions
         ? granularPermissionsToScopes(granularPermissions)
-        : permissionStateToList(permissions, false).filter(
-            (value): value is NonNullable<typeof value> => value !== undefined
-          )
+        : permissionStateToList(permissions, false, DISPLAYED_PERMISSIONS)
     )
   ).sort();
 
@@ -185,7 +199,7 @@ export default function ApiNewToken() {
                   onChange={nextPermissions => {
                     setPermissions({...nextPermissions});
                   }}
-                  displayedPermissions={displayedPermissions}
+                  displayedPermissions={DISPLAYED_PERMISSIONS}
                 />
               )}
               <DisplayField.Row

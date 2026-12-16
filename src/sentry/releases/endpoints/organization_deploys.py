@@ -56,9 +56,10 @@ class OrganizationDeploysQuerySerializer(serializers.Serializer[dict[str, str]])
         trim_whitespace=False,
         help_text=(
             "Only return deploys that were created with exactly this URL. The match is "
-            "case-sensitive and does not normalize the URL, so a trailing slash or a different "
-            "scheme does not match. When `url` is sent without `statsPeriod` or `start` and "
-            "`end`, deploys from any time are returned instead of the last 90 days."
+            "case-sensitive and does not normalize the URL, so a trailing slash, a different "
+            "scheme or surrounding whitespace does not match. When a non-empty `url` is sent "
+            "without `statsPeriod` or `start` and `end`, deploys from any time are returned "
+            "instead of the last 90 days. An empty value is ignored."
         ),
     )
     excludeUserAgentPrefix = serializers.CharField(
@@ -68,7 +69,9 @@ class OrganizationDeploysQuerySerializer(serializers.Serializer[dict[str, str]])
         help_text=(
             "Leave out deploys whose `userAgent` starts with this value, for example "
             "`sentry-cli/` to leave out the deploys that `sentry-cli` created. The match is "
-            "case-sensitive. Deploys with no recorded user agent are still returned."
+            "case-sensitive and is made against the stored `userAgent`, which is cut to 256 "
+            "characters. Deploys whose `userAgent` is empty or `null` are still returned. An "
+            "empty value is ignored."
         ),
     )
 

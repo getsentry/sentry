@@ -472,7 +472,7 @@ class DeployParams:
 - `s` for seconds
 - `w` for weeks
 
-For example, `24h` returns deploys that finished in the last 24 hours. Defaults to `90d` when neither `statsPeriod` nor `start` and `end` are sent, unless `url` is sent.""",
+For example, `24h` returns deploys that finished in the last 24 hours. Defaults to `90d` when neither `statsPeriod` nor `start` and `end` are sent, unless a non-empty `url` is sent.""",
     )
 
 

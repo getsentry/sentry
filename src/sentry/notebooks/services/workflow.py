@@ -35,6 +35,7 @@ from sentry.notebooks.services.notebooks import (
     NotebookWriterConflict,
     _validate_project_ids,
     create_manual_notebook,
+    expand_notebook_projects,
     has_default_notebook_title,
     latest_workflow_binding,
     require_workflow_writer,
@@ -104,7 +105,11 @@ def open_workflow_notebook(
         if created and generate_placeholder_title and has_default_notebook_title(notebook):
             binding.update(preserve_title=False)
         evidence = _validate_project_ids(organization.id, project_ids)
-        validate_evidence_scope(list(notebook.projects.values_list("id", flat=True)), evidence)
+        if not created:
+            notebook_project_ids = expand_notebook_projects(notebook, evidence)
+        else:
+            notebook_project_ids = set(notebook.projects.values_list("id", flat=True))
+        validate_evidence_scope(sorted(notebook_project_ids), evidence)
         if notebook.workflow_evidence_scope != WorkflowEvidenceScope.ORGANIZATION:
             scope = WorkflowEvidenceScope.ORGANIZATION
             if evidence:
@@ -147,9 +152,15 @@ def validate_embed(value: Any, widgets: list[dict[str, Any]]) -> None:
 
 
 def link_writer_run(
-    organization: Organization, run_id: UUID, seer_run_state_id: int, user_id: int | None
-) -> UUID:
-    """Mirror the Explorer child attested by Seer's worker after the actor opened the notebook."""
+    organization: Organization,
+    run_id: UUID,
+    seer_run_state_id: int | None,
+    user_id: int | None,
+    *,
+    conversation_id: str | None = None,
+    attempt: int | None = None,
+) -> UUID | None:
+    """Register the Explorer child or harness conversation attested by Seer's worker."""
     with transaction.atomic(using=router.db_for_write(NotebookWorkflowRun)):
         notebook_id = NotebookWorkflowRun.objects.values_list("notebook_id", flat=True).get(
             organization=organization, run_id=run_id
@@ -160,6 +171,18 @@ def link_writer_run(
         binding = latest_workflow_binding(notebook)
         if binding is None or binding.run_id != run_id:
             raise NotebookWriterConflict("Another workflow owns this notebook.")
+        if seer_run_state_id is None:
+            assert conversation_id is not None and attempt is not None
+            stored_attempt = binding.writer_node_attempt
+            if stored_attempt is not None and (
+                attempt < stored_attempt
+                or (attempt == stored_attempt and binding.writer_conversation_id != conversation_id)
+            ):
+                raise NotebookWriterConflict("A later writer has already opened this notebook.")
+            binding.update(
+                writer_run=None, writer_conversation_id=conversation_id, writer_node_attempt=attempt
+            )
+            return None
         writer, _ = SeerRun.objects.get_or_create(
             seer_run_state_id=seer_run_state_id,
             defaults={
@@ -177,7 +200,9 @@ def link_writer_run(
             previous = binding.writer_run
             if previous and (previous.seer_run_state_id or 0) > seer_run_state_id:
                 raise NotebookWriterConflict("A later writer has already opened this notebook.")
-            binding.update(writer_run_id=writer.id)
+            binding.update(
+                writer_run_id=writer.id, writer_conversation_id=None, writer_node_attempt=None
+            )
         return writer.uuid
 
 
@@ -185,7 +210,8 @@ def write_workflow_block(
     notebook: Notebook,
     *,
     workflow_run_id: UUID,
-    writer_run_id: int,
+    writer_run_id: int | None = None,
+    writer_conversation_id: str | None = None,
     key: str,
     revision: int,
     kind: str,
@@ -196,7 +222,9 @@ def write_workflow_block(
     embed_source: str | None = None,
 ) -> tuple[NotebookBlock, bool]:
     with notebook_writes(notebook) as writes:
-        binding = require_workflow_writer(notebook, workflow_run_id, writer_run_id)
+        binding = require_workflow_writer(
+            notebook, workflow_run_id, writer_run_id, writer_conversation_id
+        )
         blocks = notebook.blocks
         stored_key = workflow_block_key(workflow_run_id, key)
         block = blocks.filter(producer_key=stored_key).order_by("-producer_revision").first()
@@ -272,11 +300,16 @@ def write_workflow_block(
 
 
 def save_summary(
-    binding: NotebookWorkflowRun, writer_run_id: int, block_id: int, version: int, finding: str
+    binding: NotebookWorkflowRun,
+    block_id: int,
+    version: int,
+    finding: str,
+    writer_run_id: int | None = None,
+    writer_conversation_id: str | None = None,
 ) -> NotebookBlock:
     notebook = binding.notebook
     with notebook_writes(notebook) as writes:
-        require_workflow_writer(notebook, binding.run_id, writer_run_id)
+        require_workflow_writer(notebook, binding.run_id, writer_run_id, writer_conversation_id)
         block = notebook.blocks.filter(
             pk=block_id, deleted_at__isnull=True, kind=NotebookBlockKind.EMBED
         ).get_or_none()
@@ -318,10 +351,11 @@ def block_revision(versions: Iterable[tuple[int, int, int | None]]) -> str:
 
 def deliver_finalizer(
     binding: NotebookWorkflowRun,
-    writer_run_id: int,
+    writer_run_id: int | None,
     revision: str,
     section: str,
     result: dict[str, Any],
+    writer_conversation_id: str | None = None,
 ) -> None:
     # Verification may read the control silo. Check before taking the notebook lock.
     suggestions = []
@@ -347,7 +381,9 @@ def deliver_finalizer(
             .filter(investigation_id=binding.notebook_id)
             .get_or_none()
         )
-        binding = require_workflow_writer(notebook, binding.run_id, writer_run_id)
+        binding = require_workflow_writer(
+            notebook, binding.run_id, writer_run_id, writer_conversation_id
+        )
         if notebook.status != "active" or content_revision(notebook) != revision:
             raise ConflictError(
                 {

@@ -279,6 +279,15 @@ class OrganizationDeploysTest(APITestCase):
         response = self.get_success_response(self.organization.slug, url=url)
         assert response.data == []
 
+    def test_filter_by_url_keeps_whitespace(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        url = "https://backend-abc123.example.app"
+        self.create_deploy(release, self.production, before_now(hours=1), url=url)
+
+        # The value is not trimmed, so a padded URL is looked up as sent and matches nothing.
+        response = self.get_success_response(self.organization.slug, url=f" {url} ")
+        assert response.data == []
+
     def test_user_agent(self) -> None:
         release = self.create_release_for("backend@1.0.0", self.backend)
         self.create_deploy(release, self.production, before_now(hours=3))
@@ -408,6 +417,46 @@ class OrganizationDeploysTest(APITestCase):
         assert [d["id"] for d in response.data] == [str(newest.id)]
         assert response.data[0]["userAgent"] is None
 
+    def test_exclude_user_agent_prefix_with_environment(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        self.create_deploy(
+            release, self.production, before_now(hours=3), user_agent="sentry_vercel/1.0"
+        )
+        production = self.create_deploy(
+            release, self.production, before_now(hours=2), user_agent="sentry-cli/2.58.2"
+        )
+        self.create_deploy(
+            release, self.staging, before_now(hours=1), user_agent="sentry-cli/2.58.2"
+        )
+
+        response = self.get_success_response(
+            self.organization.slug,
+            excludeUserAgentPrefix="sentry_vercel/",
+            environment="production",
+        )
+        assert [d["id"] for d in response.data] == [str(production.id)]
+
+    def test_exclude_user_agent_prefix_keeps_whitespace(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        self.create_deploy(
+            release, self.production, before_now(hours=2), user_agent=" sentry-cli/2.58.2"
+        )
+        no_space = self.create_deploy(
+            release, self.production, before_now(hours=1), user_agent="sentry-cli/2.58.2"
+        )
+
+        # The prefix is not trimmed, so only the user agent with the leading space matches.
+        response = self.get_success_response(
+            self.organization.slug, excludeUserAgentPrefix=" sentry-cli/"
+        )
+        assert [d["id"] for d in response.data] == [str(no_space.id)]
+
+    def test_invalid_exclude_user_agent_prefix(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, status_code=400, excludeUserAgentPrefix="a\x00b"
+        )
+        assert "excludeUserAgentPrefix" in response.data
+
     def test_exclude_user_agent_prefix_with_url_and_environment(self) -> None:
         release = self.create_release_for("backend@1.0.0", self.backend)
         url = "https://backend-abc123.example.app"
@@ -434,24 +483,21 @@ class OrganizationDeploysTest(APITestCase):
         )
         assert [d["id"] for d in response.data] == [str(old.id)]
 
-    def test_invalid_query_values(self) -> None:
-        for param in ("url", "excludeUserAgentPrefix"):
-            response = self.get_error_response(
-                self.organization.slug, status_code=400, **{param: "a\x00b"}
-            )
-            assert param in response.data
+    def test_invalid_url(self) -> None:
+        response = self.get_error_response(self.organization.slug, status_code=400, url="a\x00b")
+        assert "url" in response.data
 
     def test_date_finished_keeps_sub_second_precision(self) -> None:
         release = self.create_release_for("backend@1.0.0", self.backend)
         url = "https://backend-abc123.example.app"
-        finished = before_now(days=120).replace(microsecond=123000)
+        finished = before_now(days=120).replace(microsecond=123456)
         self.create_deploy(release, self.production, finished, url=url)
 
         response = self.get_success_response(self.organization.slug, url=url)
         assert response.data[0]["dateFinished"] == finished
         # The rendered timestamp keeps the microseconds, so a caller can compare times exactly.
         assert json.loads(response.content)[0]["dateFinished"] == finished.strftime(
-            "%Y-%m-%dT%H:%M:%S.123000Z"
+            "%Y-%m-%dT%H:%M:%S.123456Z"
         )
 
     def test_filter_by_project(self) -> None:

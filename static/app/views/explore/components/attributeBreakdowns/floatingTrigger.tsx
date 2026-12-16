@@ -1,34 +1,33 @@
 import {useCallback} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
+import {useQueryStates} from 'nuqs';
 
 import type {SelectionCallbackParams} from 'sentry/components/charts/useChartXRangeSelection';
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getUtcDateString} from 'sentry/utils/dates';
-import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
-import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {Tab} from 'sentry/views/explore/hooks/useTab';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
-import {parseAsMode} from 'sentry/views/explore/queryParams/parsers';
+import {TAB_QUERY_PARSERS} from 'sentry/views/explore/queryParams/parsers';
 
 import {parseAsChartSelection} from './chartSelectionContext';
 
 const COMPARE_QUERY_PARSERS = {
-  mode: parseAsMode,
-  table: parseAsScalar,
+  ...TAB_QUERY_PARSERS,
   chartSelection: parseAsChartSelection,
 };
 
 type Props = {chartIndex: number; params: SelectionCallbackParams};
 
 export function FloatingTrigger({chartIndex, params}: Props) {
-  const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const navigate = useNavigate();
   const organization = useOrganization();
+  const [, setCompareParams] = useQueryStates(COMPARE_QUERY_PARSERS, {history: 'push'});
   const {selectionState, setSelectionState, clearSelection} = params;
 
   const handleZoomIn = useCallback(() => {
@@ -55,13 +54,13 @@ export function FloatingTrigger({chartIndex, params}: Props) {
 
     updateDateTime(
       {start: getUtcDateString(startTimestamp), end: getUtcDateString(endTimestamp)},
-      location,
+      getLocation,
       navigate,
       {save: true}
     );
 
     clearSelection();
-  }, [clearSelection, selectionState, location, navigate, organization]);
+  }, [clearSelection, selectionState, getLocation, navigate, organization]);
 
   const handleFindAttributeBreakdowns = useCallback(() => {
     if (!selectionState) {
@@ -74,18 +73,12 @@ export function FloatingTrigger({chartIndex, params}: Props) {
 
     setSelectionState({...selectionState, isActionMenuVisible: false});
 
-    // Combine chartSelection and tab change into a single navigate() call.
-    // Using setChartSelection (nuqs) + setTab (navigate) separately causes a
-    // race: setTab's navigate() builds its target from location.query which
-    // doesn't yet include the queued nuqs update, clobbering chartSelection.
-    navigate(
-      applyQueryParamsUpdates(COMPARE_QUERY_PARSERS, location, {
-        mode: Mode.SAMPLES,
-        table: Tab.ATTRIBUTE_BREAKDOWNS,
-        chartSelection: {chartIndex, selection: selectionState.selection},
-      })
-    );
-  }, [selectionState, setSelectionState, chartIndex, navigate, location, organization]);
+    setCompareParams({
+      mode: Mode.SAMPLES,
+      table: Tab.ATTRIBUTE_BREAKDOWNS,
+      chartSelection: {chartIndex, selection: selectionState.selection},
+    });
+  }, [selectionState, setSelectionState, chartIndex, setCompareParams, organization]);
 
   return (
     <FloatingTriggerMenu

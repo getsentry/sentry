@@ -57,7 +57,8 @@ class OrganizationDeploySerializerResponse(DeploySerializerResponse):
         str | None,
         ApiDescription(
             "The `User-Agent` header of the request that created the deploy, which names "
-            "the client that reported it. `null` if it was not recorded"
+            "the client that reported it. Cut to 256 characters. An empty string if the "
+            "request sent no header, and `null` if it was not recorded"
         ),
     ]
 

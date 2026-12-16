@@ -242,7 +242,7 @@ export function NotificationActionManager({
             {t('Add Action')}
           </OverlayTrigger.Button>
         )}
-        isDisabled={isAddAlertDisabled}
+        disabled={isAddAlertDisabled}
         data-test-id="add-action-button"
       />
     </Tooltip>

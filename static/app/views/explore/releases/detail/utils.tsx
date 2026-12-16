@@ -1,7 +1,9 @@
+import {useCallback} from 'react';
 import type {Theme} from '@emotion/react';
 import type {Location} from 'history';
+import isEqual from 'lodash/isEqual';
 import moment from 'moment-timezone';
-import {parseAsString} from 'nuqs';
+import {parseAsString, useQueryStates} from 'nuqs';
 
 import {markLine} from 'sentry/components/charts/components/markLine';
 import {URL_PARAM} from 'sentry/components/pageFilters/constants';
@@ -11,9 +13,10 @@ import type {Series} from 'sentry/types/echarts';
 import type {Commit, CommitFile, FilesByRepository} from 'sentry/types/integrations';
 import type {ReleaseProject, ReleaseWithHealth} from 'sentry/types/release';
 import {ReleaseComparisonChartType} from 'sentry/types/release';
+import {getUtcDateString} from 'sentry/utils/dates';
 import {pick} from 'sentry/utils/object/pick';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {
   getReleaseBounds,
   getReleaseParams,
@@ -25,6 +28,32 @@ import {
 } from 'sentry/views/explore/releases/utils/sessionTerm';
 
 type CommitsByRepository = Record<string, Commit[]>;
+
+const pageDateParsers = {
+  pageEnd: parseAsString,
+  pageStart: parseAsString,
+  pageStatsPeriod: parseAsString,
+};
+
+export function useReleasePageDateZoom() {
+  const [pageDate, setPageDate] = useQueryStates(pageDateParsers, {history: 'push'});
+
+  return useCallback(
+    ({start, end}: {end: number; start: number}) => {
+      const newPageDate = {
+        pageEnd: getUtcDateString(end),
+        pageStart: getUtcDateString(start),
+        pageStatsPeriod: null,
+      };
+
+      // nuqs pushes a history entry even when the values are unchanged.
+      if (!isEqual(newPageDate, pageDate)) {
+        setPageDate(newPageDate);
+      }
+    },
+    [pageDate, setPageDate]
+  );
+}
 
 /**
  * Convert list of individual file changes into a per-file summary grouped by repository
@@ -185,14 +214,14 @@ export function generateReleaseMarkLines(
 ) {
   const markLines: Series[] = [];
   const adoptionStages = release.adoptionStages?.[project.slug];
-  const {environment, pageStart, pageEnd, pageStatsPeriod} = loadQueryParamsFromLocation(
+  const {environment, pageStart, pageEnd, pageStatsPeriod} = loadQueryParams(
     {
       environment: parseAsStringArray,
       pageStart: parseAsString,
       pageEnd: parseAsString,
       pageStatsPeriod: parseAsString,
     },
-    location
+    location.query
   );
   const isSingleEnv = environment.length === 1;
   const releaseBounds = getReleaseBounds(release);

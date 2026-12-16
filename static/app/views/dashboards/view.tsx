@@ -1,4 +1,5 @@
 import {useEffect} from 'react';
+import {useNavigate} from 'react-router';
 
 import {updateDashboardVisit} from 'sentry/actionCreators/dashboards';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
@@ -18,6 +19,7 @@ export default function ViewEditDashboard() {
   const organization = useOrganization();
   const {dashboardId} = useParams<{dashboardId: string}>();
   const location = useLocation();
+  const navigate = useNavigate();
 
   const orgSlug = organization.slug;
 
@@ -30,6 +32,15 @@ export default function ViewEditDashboard() {
   // Get optimistic dashboard from location.state if available (e.g., after adding a widget)
   const optimisticDashboard = (location.state as {dashboard?: DashboardDetails} | null)
     ?.dashboard;
+
+  useEffect(() => {
+    if (optimisticDashboard) {
+      navigate(
+        {pathname: location.pathname, search: location.search, hash: location.hash},
+        {replace: true, state: null, preventScrollReset: true}
+      );
+    }
+  }, [optimisticDashboard, navigate, location.pathname, location.search, location.hash]);
 
   return (
     <OrgDashboards initialDashboard={optimisticDashboard}>

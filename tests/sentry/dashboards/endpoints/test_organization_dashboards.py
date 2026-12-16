@@ -933,7 +933,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
     @with_feature(
         [
-            "organizations:service-accounts",
             "organizations:dashboards-prebuilt-insights-dashboards",
         ]
     )

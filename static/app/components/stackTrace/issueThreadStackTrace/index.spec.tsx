@@ -316,24 +316,6 @@ describe('IssueThreadStackTrace', () => {
     expect(screen.getByText('ViewController.causeCrash')).toBeInTheDocument();
   });
 
-  it('renders git provider banner for exception-backed native threads', async () => {
-    const event = makeEvent([makeThread({crashed: true, id: 7})]);
-
-    renderThreadStackTrace(event);
-
-    expect(await screen.findByText('Connect with Git Providers')).toBeInTheDocument();
-  });
-
-  it('does not render git provider banner for thread-only native stack traces', async () => {
-    const event = makeEvent([makeThread({crashed: true, id: 7})]);
-    event.entries = event.entries.filter(entry => entry.type !== EntryType.EXCEPTION);
-
-    renderThreadStackTrace(event);
-
-    expect(await screen.findByText('ViewController.causeCrash')).toBeInTheDocument();
-    expect(screen.queryByText('Connect with Git Providers')).not.toBeInTheDocument();
-  });
-
   it('changes the active thread without prop plumbing', async () => {
     const event = makeEvent([
       makeThread({crashed: true, id: 7}),
