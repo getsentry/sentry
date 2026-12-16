@@ -274,7 +274,6 @@ export async function openWidgetViewerModal({
           .DataWidgetViewerModal;
 
   openModal(deps => <Modal {...deps} {...options} />, {
-    closeEvents: 'none',
     modalCss: widgetViewerModalCss,
     onClose,
   });
