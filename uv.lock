@@ -292,17 +292,16 @@ wheels = [
 
 [[package]]
 name = "devservices"
-version = "1.5.5"
+version = "1.6.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "packaging" },
     { name = "pyyaml" },
-    { name = "sentry-devenv" },
     { name = "sentry-sdk" },
     { name = "supervisor" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/devservices-1.5.5-py3-none-any.whl", hash = "sha256:7b88327c7e55340c89c65530c069c95e3a813d15f7350afa0041fc7256b316fb" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/devservices-1.6.0-py3-none-any.whl", hash = "sha256:fce64373cd00c859f42ff2a6b253dc0003972eb684432412ecf8aa3a90ef6852" },
 ]
 
 [[package]]
@@ -2459,7 +2458,7 @@ requires-dist = [
 dev = [
     { name = "codeowners-coverage", specifier = ">=0.3.0" },
     { name = "covdefaults", specifier = ">=2.3.0" },
-    { name = "devservices", specifier = ">=1.5.5" },
+    { name = "devservices", specifier = ">=1.6.0" },
     { name = "django-stubs", specifier = ">=5.2.9" },
     { name = "djangorestframework-stubs", specifier = ">=3.16.8" },
     { name = "docker", specifier = ">=7.1.0" },
