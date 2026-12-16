@@ -1,5 +1,7 @@
 import {
   AutofixRepoPRStateFixture,
+  AutofixSolutionArtifactFixture,
+  ExplorerAutofixBlockFixture,
   ExplorerAutofixStateFixture,
 } from 'sentry-fixture/autofix';
 import {GroupFixture} from 'sentry-fixture/group';
@@ -103,12 +105,14 @@ describe('SeerDrawerContent', () => {
     expect(startStep).toHaveBeenCalledWith('root_cause', {userContext: ''});
   });
 
-  it('explains that a legacy run is read-only and hides its next step', () => {
+  it('restarts a legacy run at its existing root cause step', async () => {
+    const startStep = jest.fn().mockResolvedValue({runId: 43, isSingleRun: false});
     render(
       <SeerDrawerContent
         aiConfig={makeAiConfig()}
         autofix={makeAutofix({
           runState: ExplorerAutofixStateFixture({billing_feature: null}),
+          startStep,
         })}
         group={GroupFixture()}
       />
@@ -116,12 +120,45 @@ describe('SeerDrawerContent', () => {
 
     expect(
       screen.getByText(
-        'This Autofix run can no longer be continued. Start a new run to keep working with Seer.'
+        'This Autofix run can no longer be continued. Restart this step in a new run to keep working with Seer.'
       )
     ).toBeInTheDocument();
     expect(
       screen.queryByText('Are you happy with this root cause?')
     ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Restart this step'}));
+    expect(startStep).toHaveBeenCalledWith('root_cause');
+  });
+
+  it('restarts a legacy run at its existing solution step', async () => {
+    const startStep = jest.fn().mockResolvedValue({runId: 43, isSingleRun: false});
+    const solution = ExplorerAutofixBlockFixture({
+      id: 'solution',
+      artifacts: [AutofixSolutionArtifactFixture()],
+      message: {
+        content: 'Solution complete',
+        metadata: {step: 'solution'},
+        role: 'assistant',
+      },
+    });
+
+    render(
+      <SeerDrawerContent
+        aiConfig={makeAiConfig()}
+        autofix={makeAutofix({
+          runState: ExplorerAutofixStateFixture({
+            billing_feature: 0,
+            blocks: [ExplorerAutofixBlockFixture(), solution],
+          }),
+          startStep,
+        })}
+        group={GroupFixture()}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Restart this step'}));
+    expect(startStep).toHaveBeenCalledWith('solution');
   });
 
   describe('single runs', () => {
