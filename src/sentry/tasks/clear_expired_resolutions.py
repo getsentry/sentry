@@ -2,7 +2,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from typing import cast
 
-import orjson
+import meteorjson as orjson
 from django.db import router, transaction
 from django.db.models import Q
 from django.db.models.functions import Coalesce
