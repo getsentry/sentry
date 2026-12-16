@@ -94,6 +94,7 @@ for (const {name, component} of lazyEmbeds) {
   SeerEmbedRegistry.register(name, component);
 }
 
+/** @internal used in tests */
 export function preloadSeerEmbeds() {
   return Promise.all(lazyEmbeds.map(({preload}) => preload()));
 }
