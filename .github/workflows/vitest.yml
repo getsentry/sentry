@@ -1,0 +1,79 @@
+name: vitest
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Must match the length of the shard matrix below.
+  SHARD_COUNT: 8
+
+jobs:
+  vitest:
+    name: Vitest (shard ${{ matrix.shard }})
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        name: Checkout sentry
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-node-pnpm
+
+      # Snapshots live in the gitignored .artifacts folder, so write new ones instead of failing.
+      - name: vitest
+        id: vitest
+        env:
+          SHARD: ${{ matrix.shard }}
+          DEBUG_PRINT_LIMIT: 0
+        run: pnpm run test:vitest --run --shard="$SHARD/$SHARD_COUNT" --update=new --reporter=default --reporter=json --outputFile.json=.artifacts/vitest/report.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: vitest-report-${{ matrix.shard }}-${{ steps.vitest.outcome }}
+          path: .artifacts/vitest/report.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+
+  summary:
+    name: Vitest summary
+    needs: vitest
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: vitest-report-*
+          path: .artifacts/vitest-reports
+
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          REPORTS_DIR: .artifacts/vitest-reports
+        with:
+          script: |
+            const {summarizeVitestReports} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/vitest-summary.ts`
+            );
+            await summarizeVitestReports({
+              core,
+              reportsDir: process.env.REPORTS_DIR,
+              root: process.env.GITHUB_WORKSPACE,
+              shards: Number(process.env.SHARD_COUNT),
+            });
