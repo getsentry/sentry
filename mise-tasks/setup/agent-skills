@@ -2,6 +2,11 @@
 #MISE description="Install the agent skills from agents.toml, at most once a day unless it changes"
 set -eu
 
+if [ -n "${SENTRY_DEVENV_CI+x}" ]; then
+    echo "Skipping agent skills since SENTRY_DEVENV_CI is set."
+    exit 0
+fi
+
 if [ ! -f agents.toml ]; then
     exit 0
 fi

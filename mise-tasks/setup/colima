@@ -30,7 +30,6 @@ else
         --dns 1.1.1.1 \
         --mount "/var/folders:w,/private/tmp/colima:w,$HOME:w,/tmp/sentry-profiles:w" \
         --vm-type vz \
-        --vz-rosetta \
         --mount-type virtiofs
 fi
 docker context use colima

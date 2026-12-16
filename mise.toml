@@ -27,6 +27,13 @@ SENTRY_DEVSERVICES_DSN = "{% if env.SENTRY_DEVENV_NO_REPORT is undefined %}https
 # The colima home that devenv's colima used, whatever XDG_CONFIG_HOME is.
 COLIMA_HOME = "{{env.HOME}}/.colima"
 
+# Environment variables that change what setup does, when set to any value:
+# SENTRY_DEVENV_CI: for CI and other machines without a VM, credentials, or a TTY.
+#   Skips brew bundle, agent skills, prod feature flags, colima, devservices, and
+#   migrations.
+# SENTRY_DEVENV_FRONTEND_ONLY: skips colima, devservices, and migrations.
+# SENTRY_DEVENV_SKIP_FRONTEND: skips pnpm install.
+# SENTRY_SILO_DEVSERVER: migrates the region and control databases, not sentry.
 [tasks.setup]
 description = "Install sentry's dependencies and migrate its local databases"
 run = [

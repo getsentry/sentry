@@ -8,6 +8,10 @@ if [ -n "${SENTRY_DEVENV_FRONTEND_ONLY+x}" ]; then
     echo "Skipping python migrations since SENTRY_DEVENV_FRONTEND_ONLY is set."
     exit 0
 fi
+if [ -n "${SENTRY_DEVENV_CI+x}" ]; then
+    echo "Skipping python migrations since SENTRY_DEVENV_CI is set."
+    exit 0
+fi
 
 # Even with nothing to apply, migrating boots Django. The lockfile only names sentry's
 # own apps, so a new uv.lock also migrates, for Django's and other packages' migrations.
