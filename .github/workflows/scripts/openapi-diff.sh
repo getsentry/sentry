@@ -16,6 +16,7 @@
 #         3. the newest `api@` GitHub release.
 #       With BASE_SHA and HEAD_SHA set (CI), the merge-base comes from the
 #       GitHub API. Otherwise it is `git merge-base origin/master HEAD`.
+#       BASELINE_SHA names the commit to use in its place.
 #   openapi-diff.sh changelog BASE_SPEC PR_SPEC
 #       Write an oasdiff changelog as Markdown to $GITHUB_STEP_SUMMARY, or to
 #       stdout when that is unset. Never fails the build: a missing baseline
@@ -24,7 +25,8 @@
 #       Fail on RPC method schema changes that break callers.
 #
 # Environment: GH_TOKEN (or a logged-in gh), GITHUB_REPOSITORY (defaults to
-# getsentry/sentry), BASE_SHA and HEAD_SHA (optional), BUILD_BASELINE (optional).
+# getsentry/sentry), BASE_SHA and HEAD_SHA (optional), BASELINE_SHA (optional),
+# BUILD_BASELINE (optional).
 set -eu
 
 repo=${GITHUB_REPOSITORY:-getsentry/sentry}
@@ -43,7 +45,9 @@ max_commits=30
 max_summary_bytes=900000
 
 merge_base() {
-  if [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
+  if [ -n "${BASELINE_SHA:-}" ]; then
+    printf '%s\n' "$BASELINE_SHA"
+  elif [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
     timeout 60 gh api "repos/$repo/compare/$BASE_SHA...$HEAD_SHA" --jq .merge_base_commit.sha
   else
     git merge-base origin/master HEAD
