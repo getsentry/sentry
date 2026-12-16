@@ -415,6 +415,12 @@ class ConfigUpdate:
                 raise WorkflowUpdateError(e.message) from e
             self.mark_related_changed()
 
+    def current_action_settings(self) -> Mapping[str, Any]:
+        """The investigation action's prompt or skill. Empty for automations that take none."""
+        if not self.definition.takes_action_settings:
+            return {}
+        return self._investigation_action().data
+
     def set_trigger_settings(self, trigger_settings: Mapping[str, Any]) -> None:
         """Replace the settings the automation's trigger takes, which its settings type checks."""
         extras = SeerWorkflowConfigExtras.parse_obj(self.config.extras)

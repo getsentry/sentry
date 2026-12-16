@@ -680,7 +680,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         assert config.version == 2
         assert config.extras["trigger_settings"] == {"cron_schedules": cron_schedules}
 
-    def test_member_can_put_unchanged_cron_schedules_with_partial_project_access(self) -> None:
+    def test_member_can_put_unchanged_settings_with_partial_project_access(self) -> None:
         self.organization.flags.allow_joinleave = False
         self.organization.save()
         team = self.create_team(organization=self.organization)
@@ -692,19 +692,33 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         config = self.create_config(extras={"trigger_settings": {"cron_schedules": cron_schedules}})
         for project in (accessible, hidden):
             Factories.create_seer_workflow_config_project(config, project)
+        with SeerWorkflow(
+            config_id=config.id, organization_id=config.organization_id
+        ).update_config() as update:
+            update.set_action_settings({"prompt": "Check checkout latency"})
         self.login_as(member)
 
-        # Resending the stored cron schedules is not a change, so it needs no extra access.
+        # Resending the stored settings is not a change, so it needs no extra access.
         response = self.get_success_response(
             self.organization.slug,
             config.id,
             method="put",
             cronSchedules=cron_schedules,
+            actionSettings={"prompt": "Check checkout latency"},
             name="After",
         )
 
         assert response.data["name"] == "After"
         assert response.data["cronSchedules"] == cron_schedules
+        assert response.data["actionSettings"] == {"prompt": "Check checkout latency"}
+
+        self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            actionSettings={"skill": "agentic_triage"},
+            status_code=403,
+        )
 
     def test_member_cannot_put_cron_schedules_with_partial_project_access(self) -> None:
         self.organization.flags.allow_joinleave = False
