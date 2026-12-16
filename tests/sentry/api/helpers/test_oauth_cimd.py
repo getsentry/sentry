@@ -1,13 +1,16 @@
-from unittest.mock import MagicMock, patch
+from collections.abc import Iterator
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 import responses
-from requests.exceptions import Timeout
+from requests.exceptions import ConnectionError, Timeout
+from urllib3.exceptions import ReadTimeoutError
 
 from sentry.api.helpers.oauth_cimd import (
     CIMDError,
     CIMDTransientError,
     fetch_metadata,
+    parse_cimd_redirect_uri,
     validate_client_id_url,
     validate_metadata,
 )
@@ -150,18 +153,84 @@ def test_rejects_invalid_document(change: dict[str, object]) -> None:
         validate_metadata(CLIENT_ID, DOCUMENT | change)
 
 
-def test_fetches_bounded_json_without_redirects() -> None:
-    response = MagicMock()
-    response.status_code = 200
-    response.headers = {"Content-Type": "application/json", "Cache-Control": "max-age=60"}
-    response.iter_content.return_value = [json.dumps(DOCUMENT).encode()]
+@pytest.mark.parametrize("control", ["\x00", "\n", "\x7f", "\x85", "\x9f"])
+def test_rejects_control_characters_in_client_name(control: str) -> None:
+    with pytest.raises(CIMDError, match="Invalid client name"):
+        validate_metadata(CLIENT_ID, DOCUMENT | {"client_name": f"Example{control}client"})
+
+
+def test_keeps_only_usable_callbacks() -> None:
+    callbacks = ["https://client.example.com/callback", "http://127.0.0.1/callback"]
+    unsupported = [
+        "cursor://oauth/callback",
+        "vscode:/callback",
+        "https://example.com/" + "a" * 256,
+    ]
+    metadata = validate_metadata(CLIENT_ID, DOCUMENT | {"redirect_uris": unsupported + callbacks})
+    assert metadata.redirect_uris == tuple(callbacks)
+
+    with pytest.raises(CIMDError, match="Invalid redirect URIs"):
+        validate_metadata(CLIENT_ID, DOCUMENT | {"redirect_uris": unsupported})
+    for uri in unsupported:
+        with pytest.raises(CIMDError, match="Invalid redirect URIs"):
+            parse_cimd_redirect_uri(uri)
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "javascript:invalid",
+        "data:,invalid",
+        "http://example.com/cb",
+        "/cb",
+        "vscode://user@example.com/cb",
+    ],
+)
+def test_rejects_invalid_callback_even_with_usable_callback(uri: str) -> None:
+    with pytest.raises(CIMDError, match="Invalid redirect URIs"):
+        validate_metadata(CLIENT_ID, DOCUMENT | {"redirect_uris": ["https://example.com/cb", uri]})
+
+
+@pytest.fixture
+def fetch_metrics() -> Iterator[MagicMock]:
+    with (
+        patch("sentry.api.helpers.oauth_cimd.sentry_sdk.metrics.count") as count,
+        patch("sentry.utils.metrics.incr") as dual_write,
+    ):
+        yield count
+        dual_write.assert_not_called()
+
+
+@pytest.fixture
+def mock_session() -> Iterator[MagicMock]:
+    with patch("sentry.api.helpers.oauth_cimd.SafeSession") as session:
+        session.return_value.__enter__.return_value = session.return_value
+        yield session
+
+
+@pytest.fixture
+def response(mock_session: MagicMock) -> MagicMock:
+    response = mock_session.return_value.get.return_value
     response.__enter__.return_value = response
-    with patch("sentry.api.helpers.oauth_cimd.safe_urlopen", return_value=response) as opener:
-        metadata = fetch_metadata(CLIENT_ID)
+    response.status_code = 200
+    response.headers = {}
+    return response
+
+
+def test_fetches_bounded_json_without_redirects(
+    mock_session: MagicMock, response: MagicMock
+) -> None:
+    response.headers = {
+        "Content-Type": "application/json",
+        "Cache-Control": "max-age=60",
+        "Content-Length": "65536",
+    }
+    response.iter_content.return_value = [json.dumps(DOCUMENT).encode().ljust(65536)]
+    metadata = fetch_metadata(CLIENT_ID)
     assert metadata.cache_control == "max-age=60"
-    opener.assert_called_once_with(
+    mock_session.assert_called_once_with(max_retries=0)
+    mock_session.return_value.get.assert_called_once_with(
         CLIENT_ID,
-        method="GET",
         headers={"Accept": "application/json"},
         allow_redirects=False,
         timeout=5,
@@ -169,29 +238,43 @@ def test_fetches_bounded_json_without_redirects() -> None:
     )
 
 
+@responses.activate
 def test_fetches_query_bearing_client_id_without_rewriting_it() -> None:
     client_id = f"{CLIENT_ID}?version=2"
-    response = MagicMock()
-    response.status_code = 200
-    response.headers = {"Content-Type": "text/plain"}
-    response.iter_content.return_value = [json.dumps(DOCUMENT | {"client_id": client_id}).encode()]
-    response.__enter__.return_value = response
-    with patch("sentry.api.helpers.oauth_cimd.safe_urlopen", return_value=response) as opener:
-        assert fetch_metadata(client_id).client_id == client_id
-        assert opener.call_args.args == (client_id,)
-        with pytest.raises(CIMDError, match="Client ID mismatch"):
-            fetch_metadata(CLIENT_ID)
+    body = json.dumps(DOCUMENT | {"client_id": client_id})
+    responses.get(client_id, body=body, content_type="text/plain")
+    responses.get(CLIENT_ID, body=body, content_type="text/plain")
+    assert fetch_metadata(client_id).client_id == client_id
+    assert responses.calls[0].request.url == client_id
+    with pytest.raises(CIMDError, match="Client ID mismatch"):
+        fetch_metadata(CLIENT_ID)
 
 
-def test_rejects_oversized_document() -> None:
-    response = MagicMock()
-    response.status_code = 200
-    response.headers = {"Content-Type": "application/json"}
+@pytest.mark.parametrize("length", ["65537", "-1", "invalid", "1_000"])
+def test_rejects_invalid_content_length_before_reading(response: MagicMock, length: str) -> None:
+    response.headers = {"Content-Length": length}
+    with pytest.raises(CIMDError, match="too large|Invalid Content-Length"):
+        fetch_metadata(CLIENT_ID)
+    response.iter_content.assert_not_called()
+
+
+@pytest.mark.parametrize("headers", [{}, {"Content-Length": "12"}])
+def test_rejects_oversized_document(response: MagicMock, headers: dict[str, str]) -> None:
+    response.headers = headers
     response.iter_content.return_value = [b"x" * 65536, b"x"]
-    response.__enter__.return_value = response
-    with patch("sentry.api.helpers.oauth_cimd.safe_urlopen", return_value=response):
-        with pytest.raises(CIMDError, match="too large"):
+    with pytest.raises(CIMDError, match="too large"):
+        fetch_metadata(CLIENT_ID)
+
+
+def test_classifies_slow_stream_as_transient(response: MagicMock, fetch_metrics: MagicMock) -> None:
+    response.iter_content.return_value = [b" ", json.dumps(DOCUMENT).encode()]
+    with patch("sentry.api.helpers.oauth_cimd.monotonic", side_effect=[0, 1, 3, 6]):
+        with pytest.raises(CIMDTransientError, match="timed out"):
             fetch_metadata(CLIENT_ID)
+    assert fetch_metrics.call_args_list == [
+        call("sentry.oauth_cimd.fetch.attempt", 1),
+        call("sentry.oauth_cimd.fetch.timeout", 1, attributes={"reason": "deadline"}),
+    ]
 
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
@@ -206,15 +289,11 @@ def test_rejects_redirect_without_following_it(status: int, location: str) -> No
     assert len(responses.calls) == 1
 
 
+@responses.activate
 def test_rejects_non_json_response() -> None:
-    response = MagicMock()
-    response.status_code = 200
-    response.headers = {"Content-Type": "text/html"}
-    response.iter_content.return_value = [b"<html>Not a client document</html>"]
-    response.__enter__.return_value = response
-    with patch("sentry.api.helpers.oauth_cimd.safe_urlopen", return_value=response):
-        with pytest.raises(CIMDError, match="Invalid client document"):
-            fetch_metadata(CLIENT_ID)
+    responses.get(CLIENT_ID, body="<html>Not a client document</html>", content_type="text/html")
+    with pytest.raises(CIMDError, match="Invalid client document"):
+        fetch_metadata(CLIENT_ID)
 
 
 @pytest.mark.parametrize("status", [408, 429, 500, 502, 503, 504, 599])
@@ -236,7 +315,33 @@ def test_classifies_terminal_http_errors(status: int) -> None:
     assert not isinstance(exc.value, CIMDTransientError)
 
 
-def test_classifies_timeout_as_transient() -> None:
-    with patch("sentry.api.helpers.oauth_cimd.safe_urlopen", side_effect=Timeout):
+@pytest.mark.parametrize("streaming", [False, True])
+def test_classifies_timeout_as_transient(
+    mock_session: MagicMock, response: MagicMock, fetch_metrics: MagicMock, streaming: bool
+) -> None:
+    if streaming:
+        response.iter_content.side_effect = ConnectionError(
+            ReadTimeoutError(MagicMock(), CLIENT_ID, "timeout")
+        )
+    else:
+        mock_session.return_value.get.side_effect = Timeout()
+    with pytest.raises(CIMDTransientError, match="timed out"):
+        fetch_metadata(CLIENT_ID)
+    assert fetch_metrics.call_args_list == [
+        call("sentry.oauth_cimd.fetch.attempt", 1),
+        call("sentry.oauth_cimd.fetch.timeout", 1, attributes={"reason": "network"}),
+    ]
+
+
+@responses.activate
+def test_only_counts_local_timeouts(fetch_metrics: MagicMock) -> None:
+    responses.get(CLIENT_ID, json=DOCUMENT)
+    responses.get(CLIENT_ID, status=408)
+    responses.get(CLIENT_ID, body=ConnectionError("connection refused"))
+
+    fetch_metadata(CLIENT_ID)
+    for _ in range(2):
         with pytest.raises(CIMDTransientError):
             fetch_metadata(CLIENT_ID)
+
+    assert fetch_metrics.call_args_list == [call("sentry.oauth_cimd.fetch.attempt", 1)] * 3

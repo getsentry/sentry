@@ -3,21 +3,27 @@
 import re
 from dataclasses import dataclass
 from ipaddress import ip_address
+from time import monotonic
 from urllib.parse import SplitResult, unquote, urlsplit
 
+import sentry_sdk
+from requests import Response
 from requests.exceptions import RequestException, Timeout
+from urllib3.exceptions import ReadTimeoutError
 
 from sentry.exceptions import RestrictedIPAddress
-from sentry.http import safe_urlopen
+from sentry.net.http import SafeSession
 from sentry.utils import json
 
 MAX_CLIENT_ID_LENGTH = 2048
+MAX_CLIENT_NAME_LENGTH = 64
 # Match the storage limit for ApiGrant.redirect_uri.
 MAX_REDIRECT_URI_LENGTH = 255
 MAX_DOCUMENT_SIZE = 64 * 1024
 FETCH_TIMEOUT = 5
 SHARED_SECRET_AUTH_METHODS = ("client_secret_basic", "client_secret_post", "client_secret_jwt")
 PRIVATE_JWK_MEMBERS = {"d", "p", "q", "dp", "dq", "qi", "oth", "k"}
+UNSAFE_REDIRECT_SCHEMES = {"javascript", "data", "vbscript", "file", "mailto", "blob"}
 
 
 class CIMDError(Exception):
@@ -36,20 +42,38 @@ class CIMDMetadata:
     cache_control: str | None
 
 
+def _is_control_character(character: str) -> bool:
+    return ord(character) < 0x20 or 0x7F <= ord(character) <= 0x9F
+
+
+def _has_invalid_url_characters(url: str) -> bool:
+    return any(c.isspace() or _is_control_character(c) or c == "\\" for c in url)
+
+
 def validate_client_id_url(client_id: str) -> None:
+    """Validate a Client Identifier URL against CIMD draft-03 §3.
+
+    https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-3
+
+    Sentry caps client IDs at 2,048 characters to allow long URLs while bounding
+    storage requirements. Sentry also rejects port 0 because Requests silently
+    drops it and fetches the document on the default HTTPS port instead.
+    """
+    # Check the raw ID first. urlsplit strips some whitespace and browsers can
+    # interpret backslashes as path separators in HTTPS URLs.
     if (
         not client_id
         or len(client_id) > MAX_CLIENT_ID_LENGTH
         or not client_id.isascii()
-        or any(
-            ord(character) <= 0x20 or character == "\\" or ord(character) == 0x7F
-            for character in client_id
-        )
+        or _has_invalid_url_characters(client_id)
     ):
         raise CIMDError("Invalid client ID URL")
     try:
         url = urlsplit(client_id)
+        # Accessing .port triggers urlsplit's port validation.
         port = url.port
+        # Decode only for the dot-segment check. unquote leaves malformed
+        # percent escapes intact, so we check those separately below.
         decoded_path = unquote(url.path, errors="strict")
     except ValueError as exc:
         raise CIMDError("Invalid client ID URL") from exc
@@ -58,9 +82,11 @@ def validate_client_id_url(client_id: str) -> None:
         or not url.hostname
         or url.username is not None
         or url.password is not None
-        or "#" in client_id
+        or "#" in client_id  # url.fragment misses a trailing empty fragment.
         or not url.path.startswith("/")
         or url.path == "/"
+        # Requests silently drops port 0, violating CIMD's requirement that
+        # the fetched URL exactly match the client ID.
         or port == 0
         or re.search(r"%(?![0-9a-fA-F]{2})", url.path)
         or any(segment in (".", "..") for segment in decoded_path.split("/"))
@@ -68,18 +94,11 @@ def validate_client_id_url(client_id: str) -> None:
         raise CIMDError("Invalid client ID URL")
 
 
-def parse_cimd_redirect_uri(uri: object) -> SplitResult:
-    if (
-        not isinstance(uri, str)
-        or not 0 < len(uri) <= MAX_REDIRECT_URI_LENGTH
-        or any(
-            character.isspace()
-            or ord(character) < 0x20
-            or 0x7F <= ord(character) <= 0x9F
-            or character == "\\"
-            for character in uri
-        )
-    ):
+def _parse_supported_redirect_uri(uri: str) -> SplitResult | None:
+    """Reject invalid callbacks and skip valid ones Sentry cannot use."""
+    # ApiApplication stores one callback per line. Reject embedded separators
+    # before parsing can strip them or storage can turn one URI into several.
+    if _has_invalid_url_characters(uri):
         raise CIMDError("Invalid redirect URIs")
     try:
         target = urlsplit(uri)
@@ -87,13 +106,29 @@ def parse_cimd_redirect_uri(uri: object) -> SplitResult:
     except ValueError as exc:
         raise CIMDError("Invalid redirect URIs") from exc
     if (
-        not target.hostname
+        not target.scheme
+        or target.scheme in UNSAFE_REDIRECT_SCHEMES
+        or (target.scheme == "https" and not target.hostname)
         or target.username is not None
         or target.password is not None
         or "#" in uri
         or port == 0
-        or (target.scheme != "https" and not is_http_loopback(target))
+        # Native clients can receive the code on a local HTTP listener (RFC 8252 §7.3).
+        or (target.scheme == "http" and not is_http_loopback(target))
     ):
+        raise CIMDError("Invalid redirect URIs")
+    if target.scheme not in ("http", "https") or len(uri) > MAX_REDIRECT_URI_LENGTH:
+        return None
+    return target
+
+
+def parse_cimd_redirect_uri(uri: object) -> SplitResult:
+    # A document can list alternatives, but the callback selected for an
+    # authorization request must itself be usable.
+    if not isinstance(uri, str):
+        raise CIMDError("Invalid redirect URIs")
+    target = _parse_supported_redirect_uri(uri)
+    if target is None:
         raise CIMDError("Invalid redirect URIs")
     return target
 
@@ -130,22 +165,32 @@ def _optional_string_list(document: dict[str, object], field: str) -> list[str] 
 def _validate_client_authentication(document: dict[str, object]) -> None:
     methods = _optional_string_list(document, "token_endpoint_auth_methods_supported")
     method = _optional_string(document, "token_endpoint_auth_method")
+    # CIMD documents are public. Shared-secret methods are forbidden even
+    # when the client also advertises a method we support.
     if method in SHARED_SECRET_AUTH_METHODS or (
         methods is not None and any(value in SHARED_SECRET_AUTH_METHODS for value in methods)
     ):
         raise CIMDError("Unsupported client authentication")
+    # CIMD defaults to "none" when both fields are absent. Sentry requires
+    # "none" for public clients but allows additional methods for other servers.
     if methods is None:
         methods = ["none" if method is None else method]
     if "none" not in methods or (method is not None and method not in methods):
         raise CIMDError("Unsupported client authentication")
 
+    # As with the auth method, the singular algorithm must appear in the
+    # advertised list when clients publish both forms.
     algorithm = _optional_string(document, "token_endpoint_auth_signing_alg")
     algorithms = _optional_string_list(document, "token_endpoint_auth_signing_alg_values_supported")
     if algorithm is not None and algorithms is not None and algorithm not in algorithms:
         raise CIMDError("Inconsistent client authentication signing algorithms")
 
+
+def _validate_client_credentials(document: dict[str, object]) -> None:
     if any(key in document for key in ("client_secret", "client_secret_expires_at")):
         raise CIMDError("Unsupported client credentials")
+    # Clients can publish public keys inline or by reference, never both.
+    # Check inline keys for private material without fetching remote keys.
     jwks_uri = _optional_string(document, "jwks_uri")
     if jwks_uri is not None:
         try:
@@ -165,65 +210,139 @@ def _validate_client_authentication(document: dict[str, object]) -> None:
             raise CIMDError("Invalid public JWKS")
 
 
-def validate_metadata(
-    client_id: str, document: object, cache_control: str | None = None
-) -> CIMDMetadata:
-    validate_client_id_url(client_id)
-    if not isinstance(document, dict) or document.get("client_id") != client_id:
-        raise CIMDError("Client ID mismatch")
-    _validate_client_authentication(document)
+def _validate_grant_and_response_types(document: dict[str, object]) -> None:
+    # Omitted fields default to the authorization code flow. Explicit lists
+    # must include that flow but can also advertise others.
     grant_types = _optional_string_list(document, "grant_types")
     if grant_types is not None and "authorization_code" not in grant_types:
         raise CIMDError("Unsupported grant types")
     response_types = _optional_string_list(document, "response_types")
     if response_types is not None and "code" not in response_types:
         raise CIMDError("Unsupported response types")
-    redirects = _optional_string_list(document, "redirect_uris")
+
+
+def _validate_redirect_uris(document: dict[str, object]) -> tuple[str, ...]:
+    # Native clients may advertise additional callbacks that Sentry cannot use.
+    redirects = tuple(
+        uri
+        for uri in _optional_string_list(document, "redirect_uris") or ()
+        if _parse_supported_redirect_uri(uri) is not None
+    )
     if not redirects:
         raise CIMDError("Invalid redirect URIs")
-    for uri in redirects:
-        parse_cimd_redirect_uri(uri)
+    return redirects
+
+
+def _validate_client_name(document: dict[str, object]) -> str:
     name = document.get("client_name")
-    # Match the storage limit for ApiApplication.name.
-    if not isinstance(name, str) or not name.strip() or len(name) > 64:
+    # MCP requires a display name. Exclude control characters from consent
+    # text and respect the storage limit for ApiApplication.name.
+    if (
+        not isinstance(name, str)
+        or not name.strip()
+        or len(name) > MAX_CLIENT_NAME_LENGTH
+        or any(_is_control_character(c) for c in name)
+    ):
         raise CIMDError("Invalid client name")
+    return name
+
+
+def validate_metadata(
+    client_id: str, document: object, cache_control: str | None = None
+) -> CIMDMetadata:
+    validate_client_id_url(client_id)
+    return _validate_metadata(client_id, document, cache_control)
+
+
+def _validate_metadata(client_id: str, document: object, cache_control: str | None) -> CIMDMetadata:
+    """Validate the document after the caller has checked the client ID URL."""
+    # CIMD requires exact string equality. Normalizing the URL could merge
+    # distinct client IDs, such as URLs with and without an explicit :443.
+    if not isinstance(document, dict) or document.get("client_id") != client_id:
+        raise CIMDError("Client ID mismatch")
+    _validate_client_authentication(document)
+    _validate_client_credentials(document)
+    _validate_grant_and_response_types(document)
+    redirects = _validate_redirect_uris(document)
     return CIMDMetadata(
         client_id=client_id,
-        client_name=name,
-        redirect_uris=tuple(redirects),
+        client_name=_validate_client_name(document),
+        redirect_uris=redirects,
         cache_control=cache_control,
     )
 
 
+def _validate_response_status(status_code: int) -> None:
+    # A temporary outage or rate limit doesn't invalidate the client's metadata.
+    if status_code in (408, 429) or 500 <= status_code < 600:
+        raise CIMDTransientError("Client document temporarily unavailable")
+    if status_code != 200:
+        raise CIMDError("Client document returned an error")
+
+
+def _check_fetch_deadline(deadline: float) -> None:
+    if monotonic() > deadline:
+        sentry_sdk.metrics.count(
+            "sentry.oauth_cimd.fetch.timeout", 1, attributes={"reason": "deadline"}
+        )
+        raise CIMDTransientError("Client document fetch timed out")
+
+
+def _read_metadata_document(response: Response, deadline: float) -> object:
+    _check_fetch_deadline(deadline)
+    content_length = response.headers.get("Content-Length")
+    if content_length is not None:
+        if not re.fullmatch(r"[0-9]+", content_length):
+            raise CIMDError("Invalid Content-Length")
+        try:
+            size = int(content_length)
+        except ValueError as exc:
+            raise CIMDError("Invalid Content-Length") from exc
+        if size > MAX_DOCUMENT_SIZE:
+            raise CIMDError("Client document is too large")
+    # Content-Length can be missing or describe compressed bytes.
+    # Enforce the limit on the decoded body as well.
+    body = bytearray()
+    for chunk in response.iter_content(chunk_size=8192):
+        _check_fetch_deadline(deadline)
+        body.extend(chunk)
+        if len(body) > MAX_DOCUMENT_SIZE:
+            raise CIMDError("Client document is too large")
+    _check_fetch_deadline(deadline)
+    try:
+        return json.loads(body.decode("utf-8"))
+    except ValueError as exc:
+        raise CIMDError("Invalid client document") from exc
+
+
 def fetch_metadata(client_id: str) -> CIMDMetadata:
     validate_client_id_url(client_id)
+    sentry_sdk.metrics.count("sentry.oauth_cimd.fetch.attempt", 1)
+    # Requests applies its read timeout between socket reads. Check elapsed
+    # time whenever control returns so a slow stream can't reset our budget.
+    deadline = monotonic() + FETCH_TIMEOUT
     try:
-        response = safe_urlopen(
-            client_id,
-            method="GET",
-            headers={"Accept": "application/json"},
-            allow_redirects=False,
-            timeout=FETCH_TIMEOUT,
-            stream=True,
-        )
-        with response:
-            if response.status_code in (408, 429) or 500 <= response.status_code < 600:
-                raise CIMDTransientError("Client document temporarily unavailable")
-            if response.status_code != 200:
-                raise CIMDError("Client document returned an error")
-            body = bytearray()
-            for chunk in response.iter_content(chunk_size=8192):
-                body.extend(chunk)
-                if len(body) > MAX_DOCUMENT_SIZE:
-                    raise CIMDError("Client document is too large")
-            try:
-                document = json.loads(body.decode("utf-8"))
-            except (ValueError, UnicodeDecodeError) as exc:
-                raise CIMDError("Invalid client document") from exc
-            return validate_metadata(client_id, document, response.headers.get("Cache-Control"))
-    except Timeout as exc:
-        raise CIMDTransientError("Client document fetch timed out") from exc
+        with (
+            # Keep Sentry's address restrictions and avoid retrying on the authorization path.
+            SafeSession(max_retries=0) as session,
+            session.get(
+                client_id,
+                headers={"Accept": "application/json"},
+                allow_redirects=False,  # The client ID itself must serve the document.
+                timeout=FETCH_TIMEOUT,
+                stream=True,
+            ) as response,
+        ):
+            _validate_response_status(response.status_code)
+            document = _read_metadata_document(response, deadline)
+            return _validate_metadata(client_id, document, response.headers.get("Cache-Control"))
     except RequestException as exc:
+        # Requests wraps urllib3 read timeouts in ConnectionError while streaming.
+        if isinstance(exc, Timeout) or any(isinstance(arg, ReadTimeoutError) for arg in exc.args):
+            sentry_sdk.metrics.count(
+                "sentry.oauth_cimd.fetch.timeout", 1, attributes={"reason": "network"}
+            )
+            raise CIMDTransientError("Client document fetch timed out") from exc
         raise CIMDTransientError("Client document fetch failed") from exc
     except RestrictedIPAddress as exc:
         raise CIMDError("Client document points to a restricted address") from exc
