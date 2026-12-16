@@ -152,7 +152,7 @@ class SeerRunFeedbackReaction(DefaultFieldsModel):
     pr_number = BoundedBigIntegerField()
     source_type = models.CharField(max_length=64)
     source_id = models.CharField(max_length=64)
-    pushed = models.BooleanField(db_default=False, default=False)
+    outcome = models.CharField(max_length=16, db_default="", default="")
     reaction = models.CharField(max_length=16, db_default="", default="")
     reaction_id = models.CharField(max_length=64, db_default="", default="")
 
@@ -166,7 +166,7 @@ class SeerRunFeedbackReaction(DefaultFieldsModel):
             ),
         ]
 
-    __repr__ = sane_repr("seer_run_id", "source_type", "source_id", "pushed", "reaction")
+    __repr__ = sane_repr("seer_run_id", "source_type", "source_id", "outcome", "reaction")
 
 
 @cell_silo_model

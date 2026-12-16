@@ -3086,7 +3086,7 @@ class TestHookRecordsPushedFeedback(TestCase):
     @patch(f"{HOOK_PATH}.AutofixOnCompletionHook._maybe_continue_pipeline")
     @patch(f"{HOOK_PATH}.AutofixOnCompletionHook._send_step_webhook")
     @patch(f"{HOOK_PATH}.fetch_run_status")
-    @patch(f"{HOOK_PATH}.record_pushed_feedback")
+    @patch(f"{HOOK_PATH}.record_finished_feedback")
     def test_noop_when_step_not_pr_iteration(
         self,
         mock_react: MagicMock,
@@ -3708,7 +3708,7 @@ class TestSingleRunCompletion(TestCase):
         with (
             patch(f"{COMPLETION_PATH}.consume_queued_feedback") as consume,
             patch(f"{COMPLETION_PATH}.complete_pr_iteration_details") as complete,
-            patch(f"{HOOK_PATH}.record_pushed_feedback") as react,
+            patch(f"{HOOK_PATH}.record_finished_feedback") as react,
             patch(f"{HOOK_PATH}.fail_pr_iteration") as fail,
         ):
             mocks = self._execute(state)

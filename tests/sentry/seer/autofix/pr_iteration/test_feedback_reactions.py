@@ -15,7 +15,7 @@ from sentry.seer.agent.client_models import (
 )
 from sentry.seer.autofix.pr_iteration.feedback import Feedback, serialize_feedback
 from sentry.seer.autofix.pr_iteration.feedback_reactions import (
-    record_pushed_feedback,
+    record_finished_feedback,
     sync_feedback_reactions,
     track_feedback,
     wanted_reaction,
@@ -148,10 +148,12 @@ def pushed_turn(items: list[Feedback]) -> SeerRunState:
 
 
 def test_wanted_reaction() -> None:
-    assert wanted_reaction(pushed=False, out_of_credits=False) == "eyes"
-    assert wanted_reaction(pushed=False, out_of_credits=True) == "confused"
-    assert wanted_reaction(pushed=True, out_of_credits=False) == "hooray"
-    assert wanted_reaction(pushed=True, out_of_credits=True) == "hooray"
+    assert wanted_reaction(outcome="", out_of_credits=False) == "eyes"
+    assert wanted_reaction(outcome="", out_of_credits=True) == "confused"
+    assert wanted_reaction(outcome="pushed", out_of_credits=False) == "hooray"
+    assert wanted_reaction(outcome="pushed", out_of_credits=True) == "hooray"
+    assert wanted_reaction(outcome="unchanged", out_of_credits=False) is None
+    assert wanted_reaction(outcome="unchanged", out_of_credits=True) is None
 
 
 class FeedbackReactionsTest(TestCase):
@@ -193,10 +195,24 @@ class FeedbackReactionsTest(TestCase):
         self.track(comment(1), comment(2))
 
         with self.tasks():
-            record_pushed_feedback(RUN_ID, self.organization.id, pushed_turn([comment(1)]))
+            record_finished_feedback(RUN_ID, self.organization.id, pushed_turn([comment(1)]))
 
         assert self.github.shown("comment", 1) == ["hooray"]
         assert self.github.shown("comment", 2) == ["eyes"]
+
+    def test_review_feedback_on_a_repo_the_turn_left_alone_loses_its_eyes(self) -> None:
+        untouched = self.create_repo(project=self.project, name="owner/untouched")
+        items = [review_comment(1), review_comment(2), review_body(3)]
+        self.track(items[0])
+        with self.tasks():
+            track_feedback(RUN_ID, self.organization.id, untouched.id, PR_NUMBER, items[1:])
+
+        with self.tasks():
+            record_finished_feedback(RUN_ID, self.organization.id, pushed_turn(items))
+
+        assert self.github.shown("review-comment", 1) == ["hooray"]
+        assert self.github.shown("review-comment", 2) == []
+        assert self.github.shown("review", 3) == []
 
     def test_syncing_again_calls_github_no_more(self) -> None:
         self.track(comment(1), review_body(3))

@@ -44,7 +44,7 @@ from sentry.seer.autofix.pr_iteration.completion import (
     log_completion_received,
     record_failed_tool_calls,
 )
-from sentry.seer.autofix.pr_iteration.feedback_reactions import record_pushed_feedback
+from sentry.seer.autofix.pr_iteration.feedback_reactions import record_finished_feedback
 from sentry.seer.autofix.pr_iteration.iterations import (
     get_latest_iteration_index,
     is_pr_feedback_turn,
@@ -276,7 +276,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                     state,
                     referrer or run_referrer or AutofixReferrer.ON_COMPLETION_HOOK,
                 )
-                record_pushed_feedback(run_id, organization.id, state)
+                record_finished_feedback(run_id, organization.id, state)
             else:
                 drain_single_run_feedback_queue(organization, group, run_id, state)
         paused = state.status == "awaiting_user_input"
@@ -509,7 +509,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
 
         record_failed_tool_calls(organization, group, state)
 
-        record_pushed_feedback(run_id, organization.id, state)
+        record_finished_feedback(run_id, organization.id, state)
 
     @classmethod
     def _run_completed(cls, organization: Organization, run_id: int, state: SeerRunState) -> bool:

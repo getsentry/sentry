@@ -19,15 +19,19 @@ from taskbroker_client.retry import Retry
 
 from sentry.integrations.github.utils import is_github_rate_limit_sensitive
 from sentry.locks import locks
+from sentry.models.repository import Repository
 from sentry.scm.factory import new as make_scm
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.autofix.pr_iteration.feedback import Feedback, blocks_feedback
+from sentry.seer.autofix.pr_iteration.iterations import get_iterations, iteration_repos
 from sentry.seer.autofix.pr_iteration.run_markers import get_seer_run
 from sentry.seer.models.run import SeerRunFeedbackReaction
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 
 SYNC_SECONDS = 120
+PUSHED = "pushed"
+UNCHANGED = "unchanged"
 
 
 @runtime_checkable
@@ -43,9 +47,11 @@ class ReactionScm(
     pass
 
 
-def wanted_reaction(*, pushed: bool, out_of_credits: bool) -> Reaction:
-    if pushed:
+def wanted_reaction(*, outcome: str, out_of_credits: bool) -> Reaction | None:
+    if outcome == PUSHED:
         return "hooray"
+    if outcome == UNCHANGED:
+        return None
     if out_of_credits:
         return "confused"
     return "eyes"
@@ -69,16 +75,29 @@ def track_feedback(
     sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
 
 
-def record_pushed_feedback(run_id: int, organization_id: int, state: SeerRunState) -> None:
-    if state.status != "completed" or not state.has_code_changes().all_changes_pushed:
+def record_finished_feedback(run_id: int, organization_id: int, state: SeerRunState) -> None:
+    iterations = get_iterations(state)
+    if state.status != "completed" or not iterations:
         return
-    worked_on = {(item.source.type, item.feedback_id) for item in blocks_feedback(state.blocks)}
+    if not state.has_code_changes().all_changes_pushed:
+        return
+    turn = iterations[-1]
+    worked_on = {(item.source.type, item.feedback_id) for item in blocks_feedback(turn.blocks)}
     waiting = SeerRunFeedbackReaction.objects.filter(
-        seer_run__seer_run_state_id=run_id, seer_run__organization_id=organization_id, pushed=False
+        seer_run__seer_run_state_id=run_id, seer_run__organization_id=organization_id, outcome=""
     )
-    pushed_ids = [row.id for row in waiting if (row.source_type, row.source_id) in worked_on]
-    if pushed_ids:
-        SeerRunFeedbackReaction.objects.filter(id__in=pushed_ids).update(pushed=True)
+    finished = [row for row in waiting if (row.source_type, row.source_id) in worked_on]
+    repositories = Repository.objects.filter(
+        organization_id=organization_id, id__in={row.repository_id for row in finished}
+    )
+    changed_repository_ids = {
+        repository.id for repository in repositories if repository.name in iteration_repos(turn)
+    }
+    for row in finished:
+        is_pr_comment = row.source_type == "github-pr-comment"
+        repository_changed = row.repository_id in changed_repository_ids
+        row.update(outcome=PUSHED if is_pr_comment or repository_changed else UNCHANGED)
+    if finished:
         sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
 
 
@@ -102,7 +121,7 @@ def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) ->
         remove_replaced = not is_github_rate_limit_sensitive(seer_run.organization.slug)
         failures: list[Exception] = []
         for row in seer_run.feedback_reactions.order_by("id"):
-            wanted = wanted_reaction(pushed=row.pushed, out_of_credits=out_of_credits)
+            wanted = wanted_reaction(outcome=row.outcome, out_of_credits=out_of_credits)
             if row.reaction == wanted:
                 continue
             try:
@@ -117,26 +136,42 @@ def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) ->
 
 
 def _replace_reaction(
-    scm: SourceCodeManager, row: SeerRunFeedbackReaction, wanted: Reaction, remove_replaced: bool
+    scm: SourceCodeManager,
+    row: SeerRunFeedbackReaction,
+    wanted: Reaction | None,
+    remove_replaced: bool,
 ) -> None:
     if not isinstance(scm, ReactionScm):
         return
+    added_id = _add_reaction(scm, row, wanted) if wanted else ""
+    if row.reaction and remove_replaced:
+        with suppress(ResourceNotFound):
+            _remove_reaction(scm, row)
+    if wanted:
+        row.update(reaction=wanted, reaction_id=added_id)
+    else:
+        row.delete()
+
+
+def _add_reaction(scm: ReactionScm, row: SeerRunFeedbackReaction, reaction: Reaction) -> str:
     pull_request, target = str(row.pr_number), row.source_id
     match row.source_type:
         case "github-pr-review-body":
-            added = scm.create_pull_request_review_reaction(pull_request, target, wanted)
+            added = scm.create_pull_request_review_reaction(pull_request, target, reaction)
         case "github-pr-review-comment":
-            added = scm.create_review_comment_reaction(pull_request, target, wanted)
+            added = scm.create_review_comment_reaction(pull_request, target, reaction)
         case _:
-            added = scm.create_pull_request_comment_reaction(pull_request, target, wanted)
-    if row.reaction and remove_replaced:
-        replaced = cast(Reaction, row.reaction)
-        with suppress(ResourceNotFound):
-            match row.source_type:
-                case "github-pr-review-body":
-                    scm.delete_pull_request_review_reaction(pull_request, target, replaced)
-                case "github-pr-review-comment":
-                    scm.delete_review_comment_reaction(pull_request, target, row.reaction_id)
-                case _:
-                    scm.delete_pull_request_comment_reaction(pull_request, target, row.reaction_id)
-    row.update(reaction=wanted, reaction_id=str(added["data"]["id"]))
+            added = scm.create_pull_request_comment_reaction(pull_request, target, reaction)
+    return str(added["data"]["id"])
+
+
+def _remove_reaction(scm: ReactionScm, row: SeerRunFeedbackReaction) -> None:
+    pull_request, target = str(row.pr_number), row.source_id
+    match row.source_type:
+        case "github-pr-review-body":
+            shown = cast(Reaction, row.reaction)
+            scm.delete_pull_request_review_reaction(pull_request, target, shown)
+        case "github-pr-review-comment":
+            scm.delete_review_comment_reaction(pull_request, target, row.reaction_id)
+        case _:
+            scm.delete_pull_request_comment_reaction(pull_request, target, row.reaction_id)

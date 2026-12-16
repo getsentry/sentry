@@ -43,7 +43,7 @@ class Migration(CheckedMigration):
                 ("pr_number", sentry.db.models.fields.bounded.BoundedBigIntegerField()),
                 ("source_type", models.CharField(max_length=64)),
                 ("source_id", models.CharField(max_length=64)),
-                ("pushed", models.BooleanField(db_default=False, default=False)),
+                ("outcome", models.CharField(db_default="", default="", max_length=16)),
                 ("reaction", models.CharField(db_default="", default="", max_length=16)),
                 ("reaction_id", models.CharField(db_default="", default="", max_length=64)),
                 (
