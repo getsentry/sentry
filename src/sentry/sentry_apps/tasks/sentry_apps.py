@@ -1095,7 +1095,10 @@ def send_metric_alert_webhook(
             data=json.loads(incident_attachment_json),
         )
 
-    send_and_save_webhook_request(sentry_app, app_platform_event)
+    # The payload only carries the legacy alert rule id, so log the detector directly.
+    send_and_save_webhook_request(
+        sentry_app, app_platform_event, subject=(str(alert_id), "detector")
+    )
 
     _record_metric_alert_sent_analytics(
         organization_id, project_id, alert_id, sentry_app.id, notification_uuid
