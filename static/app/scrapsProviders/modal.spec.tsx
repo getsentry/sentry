@@ -99,11 +99,14 @@ describe('GlobalModal', () => {
   });
 
   it('keeps the drawer and its scroll lock when the modal is used and closed', async () => {
+    const app = document.body.appendChild(document.createElement('div'));
+    app.id = ROOT_ELEMENT;
     render(
       <Fragment>
         <GlobalModal />
         <DrawerWithModal />
-      </Fragment>
+      </Fragment>,
+      {container: app}
     );
     await userEvent.click(screen.getByRole('button', {name: 'Open drawer'}));
     const drawer = await screen.findByRole('complementary', {name: 'Underlying drawer'});
@@ -118,15 +121,18 @@ describe('GlobalModal', () => {
     expect(
       screen.getByRole('complementary', {name: 'Underlying drawer'})
     ).toBeInTheDocument();
-    expect(document.body).toHaveStyle({position: 'fixed'});
+    expect(document.documentElement).toHaveStyle({overflow: 'hidden'});
   });
 
   it('closes the top modal with Escape and keeps the drawer open', async () => {
+    const app = document.body.appendChild(document.createElement('div'));
+    app.id = ROOT_ELEMENT;
     render(
       <Fragment>
         <GlobalModal />
         <DrawerWithModal />
-      </Fragment>
+      </Fragment>,
+      {container: app}
     );
     await userEvent.click(screen.getByRole('button', {name: 'Open drawer'}));
     await userEvent.click(await screen.findByRole('button', {name: 'Open modal'}));

@@ -115,6 +115,10 @@ ALWAYS_RUN_TESTS: set[str] = {
     # scope_map, a class attribute set at import time, so a scope_map edit in any
     # endpoint module never runs under this test's coverage context.
     "tests/sentry/api/bases/test_organization.py",
+    # Walks the URL conf and reads each endpoint permission's scope_map, set at
+    # import time, so a scope_map edit in any endpoint module never runs under
+    # this test's coverage context.
+    "tests/sentry/auth/test_scope_bundles.py",
     # Walks action_handler_registry and reads each handler's config_schema and
     # data_schema, class attributes set at import time, so a schema edit in any
     # handler module never runs under this test's coverage context.

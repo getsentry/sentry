@@ -535,7 +535,15 @@ export function StreamGroup({
       return;
     }
 
-    navigate(createIssueLink({data: group, organization, referrer, location, query}));
+    navigate(
+      createIssueLink({
+        data: group,
+        organization,
+        referrer,
+        pageQuery: location.query,
+        query,
+      })
+    );
   };
 
   const renderCellContent = (column: StreamGroupColumn) => {

@@ -34,6 +34,7 @@ import {sampleDurationTimeSeries} from './fixtures/sampleDurationTimeSeries';
 import {sampleScoreTimeSeries} from './fixtures/sampleScoreTimeSeries';
 import {sampleThroughputTimeSeries} from './fixtures/sampleThroughputTimeSeries';
 import {spanSamplesWithDurations} from './fixtures/spanSamplesWithDurations';
+import {Anomalies} from './plottables/anomalies';
 import {Area} from './plottables/area';
 import {Bars} from './plottables/bars';
 import {Line} from './plottables/line';
@@ -989,6 +990,68 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
             )}
           />
         </LargeWidget>
+      </Fragment>
+    );
+  });
+
+  story('Anomalies', () => {
+    const spikes = new Map([
+      [16, 2.2],
+      [17, 2.4],
+      [38, 1.6],
+    ]);
+    const values = sampleThroughputTimeSeries.values.slice(0, -1);
+    const timeSeries: TimeSeries = {
+      ...sampleThroughputTimeSeries,
+      values: values.map((item, index) => ({
+        ...item,
+        value: (item.value ?? 0) * (spikes.get(index) ?? 1),
+      })),
+    };
+    const anomalies = new Anomalies(
+      values.map((item, index) => ({
+        timestamp: item.timestamp,
+        isAnomaly: spikes.has(index),
+        yhatUpper: (item.value ?? 0) * 1.25,
+      })),
+      {
+        name: 'anomalies',
+        dataType: 'rate',
+        interval: sampleThroughputTimeSeries.meta.interval,
+      }
+    );
+
+    return (
+      <Fragment>
+        <p>
+          Seer anomaly detection results are passed with the <code>anomalies</code> prop,
+          not as a plottable. <Storybook.JSXNode name="Anomalies" /> draws Seer's expected
+          bound as a dashed line and shades the area outside it. Currently, only upper
+          bounds are supported. <Storybook.JSXNode name="Anomalies" /> also marks
+          anomalies with a darker rectangular region. Hover an anomaly to see its details
+          in the tooltip.
+        </p>
+
+        <Storybook.SideBySide>
+          <MediumWidget>
+            <TimeSeriesWidgetVisualization
+              plottables={[new Line(timeSeries)]}
+              anomalies={anomalies}
+            />
+          </MediumWidget>
+          <MediumWidget>
+            <TimeSeriesWidgetVisualization
+              plottables={[new Bars(timeSeries)]}
+              anomalies={anomalies}
+            />
+          </MediumWidget>
+          <MediumWidget>
+            <TimeSeriesWidgetVisualization
+              plottables={[new Area(timeSeries)]}
+              anomalies={anomalies}
+            />
+          </MediumWidget>
+        </Storybook.SideBySide>
       </Fragment>
     );
   });

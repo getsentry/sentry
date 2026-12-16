@@ -6,6 +6,7 @@ import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import * as Layout from 'sentry/components/layouts/thirds';
@@ -30,6 +31,7 @@ import {TopBar} from 'sentry/views/navigation/topBar';
 import {ClassifiedConversationsTable} from './components/classifiedConversationsTable';
 import {ClassifierFilters} from './components/classifierFilters';
 import {ClassifierInstancesChart} from './components/classifierInstancesChart';
+import {ClassifierMonitors} from './components/classifierMonitors';
 import {ClassifierResultFilterSelect} from './components/classifierResultFilterSelect';
 import {
   ClassifierDisabledAlert,
@@ -37,9 +39,13 @@ import {
 } from './components/classifierStatus';
 import {DeleteClassifierButton} from './components/deleteClassifierButton';
 import {ResultAttributeName} from './components/resultAttributeName';
-import {useClassifier} from './hooks/useClassifier';
+import {useCanEditClassifier} from './hooks/useCanEditClassifier';
+import {useClassifier, useUpdateClassifier} from './hooks/useClassifier';
 import {usePrebuiltClassifiers} from './hooks/usePrebuiltClassifiers';
-import {CLASSIFIER_DETAIL_DEFAULT_SELECTION} from './constants';
+import {
+  CLASSIFIER_DETAIL_DEFAULT_SELECTION,
+  CLASSIFIER_MAX_PICKABLE_DAYS,
+} from './constants';
 import type {TelemetryClassifier} from './types';
 import {
   getClassifiersPath,
@@ -190,6 +196,7 @@ function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
 
   return (
     <Stack gap="2xl">
+      <ClassifierMonitors classifier={classifier} />
       <ClassifierDetails
         classifier={classifier}
         typeLabel={prebuilt?.name ?? prebuiltKey ?? t('Custom')}
@@ -213,7 +220,10 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
                 {showEnvironmentFilter && (
                   <EnvironmentPageFilter resetParamsOnChange={RESET_PARAMS_ON_CHANGE} />
                 )}
-                <DatePageFilter resetParamsOnChange={RESET_PARAMS_ON_CHANGE} />
+                <DatePageFilter
+                  maxPickableDays={CLASSIFIER_MAX_PICKABLE_DAYS}
+                  resetParamsOnChange={RESET_PARAMS_ON_CHANGE}
+                />
               </PageFilterBar>
               <ClassifierResultFilterSelect classifier={classifier} />
             </Flex>
@@ -252,6 +262,7 @@ function ClassifierDetailPageFilters({
       shouldForceProject
       forceProject={project}
       defaultSelection={CLASSIFIER_DETAIL_DEFAULT_SELECTION}
+      maxPickableDays={CLASSIFIER_MAX_PICKABLE_DAYS}
     >
       {children}
     </PageFiltersContainer>
@@ -269,6 +280,8 @@ export default function ClassifierDetail() {
     error,
     refetch,
   } = useClassifier(classifierId);
+  const canEdit = useCanEditClassifier(classifier);
+  const {mutate: updateClassifier} = useUpdateClassifier(classifierId);
 
   return (
     <SentryDocumentTitle
@@ -277,7 +290,22 @@ export default function ClassifierDetail() {
     >
       <TopBar.Slot
         name="breadcrumbs"
-        title={{type: 'page-title', label: classifier?.name ?? t('Classifier')}}
+        title={
+          classifier && canEdit
+            ? {
+                type: 'editable-title',
+                value: classifier.name,
+                onChange: name =>
+                  updateClassifier(
+                    {name},
+                    {onError: () => toast.error(t('Failed to rename classifier'))}
+                  ),
+                maxLength: 256,
+                errorMessage: t('Please set a name for this classifier'),
+                'aria-label': t('Edit classifier name'),
+              }
+            : {type: 'page-title', label: classifier?.name ?? t('Classifier')}
+        }
         items={[
           {
             type: 'link',

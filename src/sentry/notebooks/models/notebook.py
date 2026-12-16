@@ -24,6 +24,8 @@ class NotebookSourceType(models.TextChoices):
     METRIC_OPEN_PERIOD = "metric_open_period", "Metric open period"
     # A detector trigger. The source is its anomaly input; the key is the occurrence ID.
     DETECTOR = "detector", "Detector"
+    # One run of a Seer automation. The key is the run's workflow request ID.
+    AUTOMATION = "automation", "Automation"
 
 
 @cell_silo_model
