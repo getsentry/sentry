@@ -1,5 +1,6 @@
 import type {ComponentProps} from 'react';
 import {GroupFixture} from 'sentry-fixture/group';
+import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
@@ -9,7 +10,7 @@ import {Table} from '@sentry/scraps/table';
 import {GuideStore} from 'sentry/stores/guideStore';
 import {EventOrGroupType} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
-import {GroupStatus, PriorityLevel} from 'sentry/types/group';
+import {GroupStatus, IssueCategory, PriorityLevel} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {IssueSelectionProvider} from 'sentry/views/issueList/issueSelectionContext';
 
@@ -129,6 +130,100 @@ describe('StreamGroup', () => {
       project: '13',
       query: 'is:unresolved',
       referrer: 'issue-stream',
+    });
+  });
+
+  describe('time range', () => {
+    const organization = OrganizationFixture({
+      features: ['issue-details-feed-time-range'],
+    });
+
+    it('carries a relative time range to an error issue', async () => {
+      const {router} = render(
+        <StreamGroupInTable group={group1} query="is:unresolved" />,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {
+              pathname: '/organizations/org-slug/issues/',
+              query: {statsPeriod: '7d', utc: 'true'},
+            },
+          },
+        }
+      );
+
+      await userEvent.click(screen.getByTestId('group'));
+
+      expect(router.location.query).toEqual(
+        expect.objectContaining({statsPeriod: '7d', utc: 'true'})
+      );
+    });
+
+    it('carries an absolute time range to an error issue', async () => {
+      const {router} = render(
+        <StreamGroupInTable group={group1} query="is:unresolved" />,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {
+              pathname: '/organizations/org-slug/issues/',
+              query: {start: '2026-11-01T00:00:00', end: '2026-11-02T00:00:00'},
+            },
+          },
+        }
+      );
+
+      await userEvent.click(screen.getByTestId('group'));
+
+      expect(router.location.query).toEqual(
+        expect.objectContaining({
+          start: '2026-11-01T00:00:00',
+          end: '2026-11-02T00:00:00',
+        })
+      );
+      expect(router.location.query).not.toHaveProperty('statsPeriod');
+    });
+
+    it('does not carry the time range to other issue categories', async () => {
+      const metricGroup = GroupFixture({
+        id: '1337',
+        project: ProjectFixture({id: '13', slug: 'foo-project'}),
+        issueCategory: IssueCategory.METRIC,
+      });
+      const {router} = render(
+        <StreamGroupInTable group={metricGroup} query="is:unresolved" />,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {
+              pathname: '/organizations/org-slug/issues/',
+              query: {statsPeriod: '7d'},
+            },
+          },
+        }
+      );
+
+      await userEvent.click(screen.getByTestId('group'));
+
+      expect(router.location.query).not.toHaveProperty('statsPeriod');
+    });
+
+    it('does not carry the time range without the flag', async () => {
+      const {router} = render(
+        <StreamGroupInTable group={group1} query="is:unresolved" />,
+        {
+          initialRouterConfig: {
+            location: {
+              pathname: '/organizations/org-slug/issues/',
+              query: {statsPeriod: '7d'},
+            },
+          },
+        }
+      );
+
+      await userEvent.click(screen.getByTestId('group'));
+
+      expect(router.location.query).not.toHaveProperty('statsPeriod');
     });
   });
 
