@@ -1,8 +1,7 @@
 import NewAutomationPage from './new';
 import {AutomationSnapshotFrame, SNAPSHOT_TAGS} from './snapshotTestUtils';
 
-// Under SSR a nested query container never measures itself and reports zero width.
-// Let it inherit the width the snapshot frame provides instead.
+// Under SSR a nested query container reports zero width, so inherit the frame's
 jest.mock('@sentry/scraps/layout/styles', () => ({
   ...jest.requireActual('@sentry/scraps/layout/styles'),
   ContainerQueryProvider: ({children}: {children: React.ReactNode}) => children,

@@ -35,7 +35,6 @@ const SUBTITLES: Record<(typeof STARTING_POINTS)[number], string> = {
 export default function NewAutomationPage() {
   const organization = useOrganization();
   const enabled = useAutomationsEnabled();
-  // Synced with ?start=
   const [start, setStart] = useQueryState('start', startParser);
 
   if (!enabled) {

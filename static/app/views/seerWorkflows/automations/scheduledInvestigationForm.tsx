@@ -66,9 +66,7 @@ import {SlackNotificationsField} from './slackNotificationsField';
  */
 const MAX_SCHEDULES = 1;
 
-/**
- * Matches the backend's limit on a saved prompt
- */
+// Matches the backend's limit
 const MAX_PROMPT_LENGTH = 4096;
 
 const schema = z.object({
@@ -106,9 +104,6 @@ const schema = z.object({
   scopes: z
     .array(z.string())
     .min(1, t('Give the service account at least one permission.')),
-  /**
-   * Empty means Seer's default behavior instead of a custom prompt
-   */
   prompt: z
     .string()
     .trim()
@@ -126,9 +121,6 @@ const DEFAULT_CRONTAB = '0 0 * * *';
 
 const DEFAULT_TIMEZONE = 'UTC';
 
-/**
- * What an automation without a prompt runs
- */
 const DEFAULT_SKILL = 'agentic_triage';
 
 /**
@@ -155,10 +147,6 @@ const ENVIRONMENTS = ['production', 'staging', 'development'];
 const ALL_ENVIRONMENTS = '__all__';
 
 type CreateScheduledAutomationFormProps = CreateAutomationFormProps & {
-  /**
-   * A custom automation runs the user's prompt, so it needs one. Agentic triage runs
-   * Seer's default when the prompt is empty
-   */
   kind: 'custom' | 'agentic_triage';
 };
 
@@ -363,7 +351,6 @@ export function ScheduledInvestigationForm(
                   )}
                 </form.AppField>
               )}
-              {/* The create page's subtitle already says what the automation does */}
               {props.mode === 'edit' && (
                 <Container padding="lg xl">
                   <Text variant="muted">
