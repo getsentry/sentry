@@ -1,3 +1,5 @@
+import type {PlatformHotkeys} from '@sentry/scraps/hotkey';
+
 /**
  * The hotkey that toggles Seer Explorer. `Mod+/` matches the key that types
  * `/`, such as Shift+7 on German or Shift+: on French AZERTY. Some Macs report
@@ -11,4 +13,4 @@ export const SEER_EXPLORER_HOTKEY = {
     // held macOS reports `7` instead of `/`.
     {default: null, mac: 'Mod+Shift+7'},
   ],
-} as const;
+} as const satisfies PlatformHotkeys;
