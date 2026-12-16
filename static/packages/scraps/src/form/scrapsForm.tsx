@@ -76,6 +76,7 @@ export type BoundFieldComponents = typeof fieldComponents;
 
 export const {
   useAppForm: useScrapsForm,
+  useTypedAppFormContext: useScrapsFormContext,
   withFieldGroup,
   withForm,
 } = createFormHook({
