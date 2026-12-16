@@ -109,7 +109,7 @@ type CronsBillingBannerProps = {organization: Organization};
 
 type ExploreQuotaExceededAlertProps = {
   referrer: string;
-  traceItemDataset: 'logs' | 'spans';
+  traceItemDataset: 'logs' | 'spans' | 'profiles';
 };
 
 type OrganizationHeaderProps = {organization: Organization};
