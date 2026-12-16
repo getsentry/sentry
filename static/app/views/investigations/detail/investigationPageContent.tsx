@@ -57,6 +57,7 @@ import type {
   InvestigationHypothesis,
   InvestigationOrchestration,
 } from 'sentry/views/investigations/types';
+import {SeerEmbedBlockHeaderBackgroundContext} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 
 import {
@@ -381,7 +382,7 @@ export function InvestigationPageContent({
     hasSummary,
   });
 
-  return (
+  const content = (
     <Stack flex={1}>
       <InvestigationEntityHeader
         investigation={investigation}
@@ -627,6 +628,13 @@ export function InvestigationPageContent({
         </Layout.Main>
       </Layout.Body>
     </Stack>
+  );
+
+  // Embeds sit on a secondary background in both the full page and the Inbox preview.
+  return (
+    <SeerEmbedBlockHeaderBackgroundContext value="primary">
+      {content}
+    </SeerEmbedBlockHeaderBackgroundContext>
   );
 }
 
