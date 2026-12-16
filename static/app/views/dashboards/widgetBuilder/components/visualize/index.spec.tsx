@@ -3052,6 +3052,29 @@ describe('Visualize', () => {
       });
     });
 
+    it('lets a row used by an equation switch to a rate aggregate', async () => {
+      const PER_SECOND_ALPHA = 'per_second(value,alpha_metric,counter,none)';
+      const {router} = renderUnified([
+        SUM_ALPHA,
+        SUM_BETA,
+        `equation|${SUM_ALPHA} / ${SUM_BETA}`,
+      ]);
+      await screen.findByRole('button', {name: 'Hide series A'});
+
+      await userEvent.click(
+        screen.getAllByRole('button', {name: 'Aggregate Selection'})[0]!
+      );
+      await userEvent.click(await screen.findByRole('option', {name: 'per_second'}));
+
+      await waitFor(() => {
+        expect(decodeList(router.location.query.yAxis)).toEqual([
+          PER_SECOND_ALPHA,
+          SUM_BETA,
+          `equation|${PER_SECOND_ALPHA} / ${SUM_BETA}`,
+        ]);
+      });
+    });
+
     it('keeps labels with their rows when series are reordered', async () => {
       // dnd-kit's keyboard sensor needs distinct element positions to find a drop target
       jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (

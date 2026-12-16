@@ -1,5 +1,10 @@
 import {Fragment} from 'react';
+import {IconCopy} from '@sentry/icons/copy';
+import {IconDelete} from '@sentry/icons/delete';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
+import {IconInput} from '@sentry/icons/input';
+import {IconLink} from '@sentry/icons/link';
+import {IconSeer} from '@sentry/icons/seer';
 import {IconStack} from '@sentry/icons/stack';
 import {useQueryClient} from '@tanstack/react-query';
 
@@ -21,20 +26,23 @@ import {
   useDuplicateInvestigationMutation,
 } from 'sentry/views/investigations/api';
 import {useInvestigationAskSeer} from 'sentry/views/investigations/investigationLLMContext';
+import {useOpenRenameInvestigationModal} from 'sentry/views/investigations/renameInvestigationModal';
 import type {InvestigationDetail} from 'sentry/views/investigations/types';
 import {
+  getInvestigationDisplayTitle,
   getInvestigationPath,
   getInvestigationsPath,
+  getRenameDisabledReason,
 } from 'sentry/views/investigations/utils';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {RouteError} from 'sentry/views/routeError';
+import {SeerEmbedBlockHeaderBackgroundContext} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
 import {InvestigationAccess} from './investigationAccess';
 import {InvestigationPageContent} from './investigationPageContent';
 import {useInvestigationDetail} from './useInvestigationDetail';
-import {useInvestigationTitle} from './useInvestigationTitle';
 
 function InvestigationDetailPageInner({
   investigation,
@@ -45,7 +53,9 @@ function InvestigationDetailPageInner({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const {copy} = useCopyToClipboard();
-  const title = useInvestigationTitle(investigation);
+  const displayedTitle = getInvestigationDisplayTitle(investigation);
+  const openRenameModal = useOpenRenameInvestigationModal();
+  const renameDisabledReason = getRenameDisabledReason(investigation);
   const {getLLMContext} = useLLMContext();
   const askSeer = useInvestigationAskSeer();
   const duplicateMutation = useDuplicateInvestigationMutation(organization.slug, {
@@ -56,7 +66,6 @@ function InvestigationDetailPageInner({
     onError: () => toast.error(t('Unable to duplicate investigation.')),
   });
   const deleteMutation = useDeleteInvestigationMutation(organization.slug, {
-    onMutate: () => title.cancelPendingRename(),
     onSuccess: () => {
       queryClient.removeQueries({
         queryKey: getInvestigationDetailQueryOptions(organization.slug, investigation.id)
@@ -71,12 +80,12 @@ function InvestigationDetailPageInner({
 
   return (
     <Fragment>
-      <SentryDocumentTitle title={title.displayedTitle} orgSlug={organization.slug} />
+      <SentryDocumentTitle title={displayedTitle} orgSlug={organization.slug} />
       <TopBar.Slot
         name="breadcrumbs"
         title={{
           type: 'page-title',
-          label: title.displayedTitle,
+          label: displayedTitle,
           trailingActions: {
             type: 'menu',
             items: [
@@ -85,6 +94,7 @@ function InvestigationDetailPageInner({
                     {
                       key: 'ask-seer',
                       label: t('Ask Seer'),
+                      leadingItems: <IconSeer />,
                       onAction: () =>
                         askSeer({
                           prompt: t(
@@ -100,6 +110,7 @@ function InvestigationDetailPageInner({
               {
                 key: 'copy-link',
                 label: t('Copy link'),
+                leadingItems: <IconLink />,
                 onAction: () =>
                   copy(
                     `${window.location.origin}${getInvestigationPath(
@@ -110,13 +121,23 @@ function InvestigationDetailPageInner({
                   ),
               },
               {
+                key: 'rename',
+                label: t('Rename'),
+                leadingItems: <IconInput />,
+                disabled: Boolean(renameDisabledReason),
+                tooltip: renameDisabledReason,
+                onAction: () => openRenameModal(investigation, displayedTitle),
+              },
+              {
                 key: 'duplicate',
                 label: t('Duplicate'),
+                leadingItems: <IconCopy />,
                 onAction: () => duplicateMutation.mutate(investigation),
               },
               {
                 key: 'delete',
                 label: t('Delete'),
+                leadingItems: <IconDelete />,
                 priority: 'danger',
                 onAction: () =>
                   openConfirmModal({
@@ -140,7 +161,10 @@ function InvestigationDetailPageInner({
           },
         ]}
       />
-      <InvestigationPageContent investigation={investigation} title={title} />
+      {/* Embeds sit straight on the page's secondary background here. */}
+      <SeerEmbedBlockHeaderBackgroundContext value="primary">
+        <InvestigationPageContent investigation={investigation} />
+      </SeerEmbedBlockHeaderBackgroundContext>
     </Fragment>
   );
 }

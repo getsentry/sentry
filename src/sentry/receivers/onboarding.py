@@ -291,7 +291,7 @@ def record_first_feedback(project: Project, **kwargs: object) -> None:
 @first_new_feedback_received.connect(
     weak=False, dispatch_uid="onboarding.record_first_new_feedback"
 )
-def record_first_new_feedback(project: Project, **kwargs: object) -> None:
+def record_first_new_feedback(project: Project, is_agent: bool = False, **kwargs: object) -> None:
     try:
         analytics.record(
             FirstNewFeedbackSentEvent(
@@ -299,6 +299,7 @@ def record_first_new_feedback(project: Project, **kwargs: object) -> None:
                 organization_id=project.organization_id,
                 project_id=project.id,
                 platform=project.platform,
+                is_agent=is_agent,
             )
         )
     except Exception as e:

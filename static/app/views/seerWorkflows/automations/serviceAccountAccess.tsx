@@ -9,13 +9,16 @@ import {DisplayField} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Switch} from '@sentry/scraps/switch';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
-import {SENTRY_APP_PERMISSIONS} from 'sentry/constants';
+import {
+  SEER_SENTRY_APP_PERMISSION,
+  SENTRY_APP_PERMISSIONS,
+  type PermissionObj,
+} from 'sentry/constants';
 import {t, tn} from 'sentry/locale';
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -91,6 +94,16 @@ export const DEFAULT_SERVICE_ACCOUNT_SCOPES = [
   'team:read',
 ];
 
+export const DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES = [
+  'event:read',
+  'member:read',
+  'org:read',
+  'project:read',
+  'seer:read',
+  'seer:write',
+  'team:read',
+];
+
 const RESOURCE_ORDER = [
   'Event',
   'Alerts',
@@ -100,9 +113,13 @@ const RESOURCE_ORDER = [
   'Team',
   'Member',
   'Distribution',
+  'Seer',
 ];
 
-export const PERMISSIONS = SENTRY_APP_PERMISSIONS.toSorted(
+export const PERMISSIONS = [
+  ...SENTRY_APP_PERMISSIONS,
+  SEER_SENTRY_APP_PERMISSION,
+].toSorted(
   (a, b) => RESOURCE_ORDER.indexOf(a.resource) - RESOURCE_ORDER.indexOf(b.resource)
 );
 
@@ -110,7 +127,7 @@ export const PERMISSIONS = SENTRY_APP_PERMISSIONS.toSorted(
  * Choices ascend, so the last one fully granted is the current level
  */
 export function getPermissionLevel(
-  permission: (typeof SENTRY_APP_PERMISSIONS)[number],
+  permission: PermissionObj,
   scopes: Set<string>
 ): string {
   return (
@@ -298,32 +315,30 @@ export function ProjectSelector({
         </Flex>
       )}
       {!allProjects && (
-        <SimpleTable
+        <Table
           columns={showReason ? PROJECT_COLUMNS_WITH_REASON : PROJECT_COLUMNS}
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>{t('Project')}</SimpleTable.HeaderCell>
-              {showReason && (
-                <SimpleTable.HeaderCell>{t('Included because')}</SimpleTable.HeaderCell>
-              )}
-              <SimpleTable.HeaderCell />
-            </SimpleTable.HeaderRow>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('Project')}</Table.HeaderCell>
+              {showReason && <Table.HeaderCell>{t('Included because')}</Table.HeaderCell>}
+              <Table.HeaderCell />
+            </Table.HeaderRow>
           }
         >
-          {granted.length === 0 && <SimpleTable.Empty>{emptyMessage}</SimpleTable.Empty>}
+          {granted.length === 0 && <Table.Empty>{emptyMessage}</Table.Empty>}
           {granted.map(project => (
-            <SimpleTable.Row key={project.id}>
-              <SimpleTable.RowCell>
+            <Table.Row key={project.id}>
+              <Table.RowCell>
                 <ProjectBadge project={project} avatarSize={16} disableLink />
-              </SimpleTable.RowCell>
+              </Table.RowCell>
               {showReason && (
-                <SimpleTable.RowCell>
+                <Table.RowCell>
                   <Text size="sm" variant="muted">
                     {isLocked(project.id) ? scopeReason : t('Added manually')}
                   </Text>
-                </SimpleTable.RowCell>
+                </Table.RowCell>
               )}
-              <SimpleTable.RowCell justify="end">
+              <Table.RowCell justify="end">
                 {isLocked(project.id) ? (
                   <Button
                     size="xs"
@@ -356,10 +371,10 @@ export function ProjectSelector({
                     }
                   />
                 )}
-              </SimpleTable.RowCell>
-            </SimpleTable.Row>
+              </Table.RowCell>
+            </Table.Row>
           ))}
-        </SimpleTable>
+        </Table>
       )}
     </Stack>
   );
@@ -379,13 +394,13 @@ export function ServiceAccountPermissions({
   const selected = new Set(value);
 
   return (
-    <SimpleTable
+    <Table
       columns={PERMISSION_COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Resource')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Access')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Resource')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Access')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       {PERMISSIONS.map(permission => {
@@ -396,16 +411,16 @@ export function ServiceAccountPermissions({
         );
         const level = getPermissionLevel(permission, selected);
         return (
-          <SimpleTable.Row key={permission.resource}>
-            <SimpleTable.RowCell>
+          <Table.Row key={permission.resource}>
+            <Table.RowCell>
               <Stack gap="xs">
                 <Text bold>{label}</Text>
                 <Text size="sm" variant="muted">
                   {permission.help}
                 </Text>
               </Stack>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
+            </Table.RowCell>
+            <Table.RowCell justify="end">
               <CompactSelect
                 size="sm"
                 strategy="fixed"
@@ -442,10 +457,10 @@ export function ServiceAccountPermissions({
                   />
                 )}
               />
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         );
       })}
-    </SimpleTable>
+    </Table>
   );
 }

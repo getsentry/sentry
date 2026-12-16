@@ -16,7 +16,7 @@ export const RESERVED_EVENT_IDS = new Set(['recommended', 'latest', 'oldest']);
 interface UseGroupEventOptions {
   eventId: string | undefined;
   groupId: string;
-  options?: {enabled?: boolean};
+  options?: {enabled?: boolean; retryOnMount?: boolean};
 }
 
 export function useGroupEvent({
@@ -55,5 +55,6 @@ export function useGroupEvent({
     staleTime,
     enabled: options?.enabled && !!eventId,
     retry: false,
+    retryOnMount: options?.retryOnMount,
   });
 }

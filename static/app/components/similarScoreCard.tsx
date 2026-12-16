@@ -5,7 +5,7 @@ import {Flex} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 
-const scoreComponents = {
+const scoreComponents: Record<string, string> = {
   'exception:message:character-shingles': t('Exception Message'),
   'exception:stacktrace:pairs': t('Stack Trace Frames'),
   'exception:stacktrace:application-chunks': t('In-App Frames'),
@@ -39,7 +39,6 @@ export function SimilarScoreCard({scoreList = []}: Props) {
     <Fragment>
       {scoreList.map(([key, score]) => {
         const title =
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
           scoreComponents[key.replace(/similarity:\d\d\d\d-\d\d-\d\d/, 'similarity:*')];
 
         if (!title) {

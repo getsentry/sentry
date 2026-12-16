@@ -9,7 +9,6 @@ import EditServiceAccount from './editServiceAccount';
 
 describe('EditServiceAccount', () => {
   const organization = OrganizationFixture({
-    features: ['service-accounts'],
     access: [...OrganizationFixture().access, 'service_account:write'],
   });
   const account = {

@@ -2,9 +2,12 @@ import type {Location} from 'history';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import type {RouteComponentProps} from 'sentry-fixture/routeComponentPropsFixture';
-import {RouterFixture, type InjectedRouter} from 'sentry-fixture/routerFixture';
+import {
+  RouterFixture,
+  type InjectedRouter,
+  type PlainRoute,
+} from 'sentry-fixture/routerFixture';
 
-import type {PlainRoute} from 'sentry/types/legacyReactRouter';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 

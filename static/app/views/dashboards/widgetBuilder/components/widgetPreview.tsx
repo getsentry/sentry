@@ -8,7 +8,6 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useDashboardChartInterval} from 'sentry/views/dashboards/hooks/useDashboardChartInterval';
 import {
-  DisplayType,
   WidgetType,
   type DashboardDetails,
   type DashboardFilters,
@@ -18,7 +17,6 @@ import {BuilderStateAction} from 'sentry/views/dashboards/widgetBuilder/hooks/us
 import {convertBuilderStateToWidget} from 'sentry/views/dashboards/widgetBuilder/utils/convertBuilderStateToWidget';
 import type {OnDataFetchedParams} from 'sentry/views/dashboards/widgetCard';
 import WidgetCard from 'sentry/views/dashboards/widgetCard';
-import {WidgetLegendNameEncoderDecoder} from 'sentry/views/dashboards/widgetLegendNameEncoderDecoder';
 import {WidgetLegendSelectionState} from 'sentry/views/dashboards/widgetLegendSelectionState';
 import type {TabularColumn} from 'sentry/views/dashboards/widgets/common/types';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
@@ -66,13 +64,6 @@ export function WidgetPreview({
     navigate,
   });
 
-  // TODO: The way we create the widget here does not propagate a widget ID
-  // to pass to the legend encoder decoder.
-  const unselectedReleasesForCharts = {
-    [WidgetLegendNameEncoderDecoder.encodeSeriesNameForLegend('Releases', undefined)]:
-      false,
-  };
-
   function handleWidgetTableSort(sort: Sort) {
     dispatch({payload: [sort], type: BuilderStateAction.SET_SORT});
   }
@@ -108,7 +99,6 @@ export function WidgetPreview({
       borderless
       // need to pass in undefined to avoid tooltip not showing up on hover
       forceDescriptionTooltip={shouldForceDescriptionTooltip ? true : undefined}
-      shouldResize={state.displayType !== DisplayType.TABLE}
       selection={pageFilters.selection}
       widget={widget}
       dashboardFilters={dashboardFilters}
@@ -116,11 +106,6 @@ export function WidgetPreview({
       showContextMenu={false}
       widgetInterval={chartInterval}
       onLegendSelectChanged={() => {}}
-      legendOptions={
-        widgetLegendState.widgetRequiresLegendUnselection(widget)
-          ? {selected: unselectedReleasesForCharts}
-          : undefined
-      }
       widgetLegendState={widgetLegendState}
       onDataFetched={onDataFetched}
       tableItemLimit={widget.limit ?? undefined}
@@ -131,7 +116,6 @@ export function WidgetPreview({
       }
       // ensure table columns are at least a certain width (helps with lack of truncation on large fields)
       minTableColumnWidth={MIN_TABLE_COLUMN_WIDTH_PX}
-      disableZoom
       showLoadingText
       onWidgetTableSort={handleWidgetTableSort}
       onWidgetTableResizeColumn={handleWidgetTableResizeColumn}

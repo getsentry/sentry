@@ -27,7 +27,7 @@ import {generateTransactionOverviewEventView} from './utils';
 // as string | number
 type TotalValues = Record<string, number>;
 
-function TransactionOverview() {
+export default function TransactionOverview() {
   const api = useApi();
   const organization = useOrganization();
   const {selection} = usePageFilters();
@@ -127,5 +127,3 @@ function getEAPTotalsEventView(
 
   return eventView.withColumns(totalsColumns);
 }
-
-export default TransactionOverview;

@@ -22,7 +22,7 @@ export function getProfileContextData({
   data: ProfileContext;
   organization: Organization;
   event?: Event;
-  meta?: Record<keyof ProfileContext, any>;
+  meta?: Record<string, Record<string, unknown> | undefined>;
   project?: Project;
 }): KeyValueListData {
   return getContextKeys({data})
@@ -36,9 +36,7 @@ export function getProfileContextData({
           return {
             key: ctxKey,
             subject: ctxKey,
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            value: data[ctxKey],
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+            value: data[ctxKey as keyof typeof data],
             meta: meta?.[ctxKey]?.[''],
           };
       }

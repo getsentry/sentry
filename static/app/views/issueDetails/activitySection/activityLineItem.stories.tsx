@@ -9,6 +9,7 @@ import {RepositoryStatus} from 'sentry/types/integrations';
 import {useUser} from 'sentry/utils/useUser';
 
 import {
+  buildActivityFeedItems,
   collapseSeerActivityPairs,
   type ActivityFeedItem,
 } from './activityLineItem/activityFeedItem';
@@ -17,6 +18,7 @@ import {
   isInvestigationLinkedActivity,
 } from './activityLineItem/investigationLinked';
 import {ActivityLineNote, isActivityNote} from './activityLineItem/note';
+import {ActivityFeed} from './activityFeed';
 import {ActivityLine} from './activityLineItem';
 import {Timeline} from './timeline';
 
@@ -415,17 +417,36 @@ const investigationLinkActivities = [
 
 const investigationStartActivities = [
   {
-    ...activity(GroupActivityType.INVESTIGATION_STARTED, {investigation}),
+    ...activity(GroupActivityType.INVESTIGATION_STARTED, {
+      investigation: {...investigation, runStatus: 'pending'},
+    }),
     id: 'investigation-started-by-user',
     source: 'web',
   },
   {
-    ...activity(GroupActivityType.INVESTIGATION_STARTED, {investigation}),
+    ...activity(GroupActivityType.INVESTIGATION_STARTED, {
+      investigation: {...investigation, runStatus: 'processing', runPhase: 'broad_scan'},
+    }),
     id: 'investigation-started-from-slack',
     source: 'slack',
   },
   {
-    ...seerActivity(GroupActivityType.INVESTIGATION_STARTED, {investigation}),
+    ...seerActivity(GroupActivityType.INVESTIGATION_STARTED, {
+      investigation: {
+        ...investigation,
+        summary: 'Short-lived deploy spikes triggered four of the last five alerts.',
+        suggestedActions: [
+          {
+            id: '313',
+            title: 'Widen the retry monitor interval',
+            primary: true,
+            kind: 'update_monitor',
+            rationale: 'The worker recovers on its own after a deploy.',
+            impact: 'Fewer alerts during deploys.',
+          },
+        ],
+      },
+    }),
     id: 'investigation-started-by-automation',
     source: 'system',
   },
@@ -451,7 +472,13 @@ export default Storybook.story('Issue Activity', story => {
     <ActivityExamples items={investigationLinkActivities} />
   ));
   story('Investigation starts', () => (
-    <ActivityExamples items={investigationStartActivities} />
+    <ActivityFeed
+      group={group}
+      items={buildActivityFeedItems({activities: investigationStartActivities})}
+      inputVariant="full"
+      onCommentDelete={async () => {}}
+      onCommentUpdate={async () => {}}
+    />
   ));
 });
 

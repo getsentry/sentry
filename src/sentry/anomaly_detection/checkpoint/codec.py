@@ -11,21 +11,22 @@ import logging
 import zlib
 from collections import Counter, deque
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from types import GenericAlias
 from typing import Any, get_args, get_origin, get_type_hints
 
 import msgspec
+from sentry_sdk import traces
 
-from sentry.anomaly_detection.contracts import Episode, SeriesKey
+from sentry.anomaly_detection.contracts import Episode, Minute, SeriesKey, as_minute
 from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorState
-from sentry.anomaly_detection.evaluation.series import Series
+from sentry.anomaly_detection.evaluation.series import MinuteSeries
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 
 logger = logging.getLogger(__name__)
 
 # Bump whenever a persisted type changes shape; other versions restart cold.
-CHECKPOINT_VERSION = 6
+CHECKPOINT_VERSION = 7
 _MINUTE = timedelta(minutes=1)
 
 _EPISODE_FIELDS = {
@@ -34,7 +35,7 @@ _EPISODE_FIELDS = {
 # One table row per shared episode, in constructor order.
 _EPISODE_ROWS = GenericAlias(list, (GenericAlias(tuple, tuple(_EPISODE_FIELDS.values())),))
 # A minute series from its first minute; absent minutes inside the span read as missing.
-_DenseSeries = tuple[datetime, list[float | None]]
+_DenseSeries = tuple[Minute, list[float | None]]
 
 
 @dataclass
@@ -66,23 +67,29 @@ def encode(checkpoint: Checkpoint) -> bytes:
             return obj.maxlen, list(obj)
         raise NotImplementedError(f"Cannot checkpoint {type(obj).__name__}")
 
-    payload = msgspec.msgpack.encode(
-        _Payload(
-            series={key: _dense(points) for key, points in checkpoint.series.items()},
-            shapes=checkpoint.shapes,
-            state=checkpoint.state,
-        ),
-        enc_hook=enc_hook,
-    )
-    # Episodes don't reference other episodes, so this adds no table entries.
-    rows = msgspec.msgpack.encode(
-        [tuple(getattr(episode, name) for name in _EPISODE_FIELDS) for episode in episodes],
-        enc_hook=enc_hook,
-    )
-    envelope = _Envelope(CHECKPOINT_VERSION, msgspec.Raw(rows), msgspec.Raw(payload))
-    return zlib.compress(msgspec.msgpack.encode(envelope), 1)
+    with traces.start_span(name="sentry.anomaly_detection.checkpoint.codec.encode") as span:
+        payload = msgspec.msgpack.encode(
+            _Payload(
+                series={key: _dense(points) for key, points in checkpoint.series.items()},
+                shapes=checkpoint.shapes,
+                state=checkpoint.state,
+            ),
+            enc_hook=enc_hook,
+        )
+        # Episodes don't reference other episodes, so this adds no table entries.
+        rows = msgspec.msgpack.encode(
+            [tuple(getattr(episode, name) for name in _EPISODE_FIELDS) for episode in episodes],
+            enc_hook=enc_hook,
+        )
+        envelope = _Envelope(CHECKPOINT_VERSION, msgspec.Raw(rows), msgspec.Raw(payload))
+        packed = msgspec.msgpack.encode(envelope)
+        blob = zlib.compress(packed, 1)
+        span.set_attribute("anomaly_detection.checkpoint.uncompressed_bytes", len(packed))
+        span.set_attribute("anomaly_detection.checkpoint.compressed_bytes", len(blob))
+    return blob
 
 
+@traces.trace
 def decode(blob: bytes) -> Checkpoint | None:
     """Restore a checkpoint, or None if it is from another version or unreadable."""
     try:
@@ -100,10 +107,13 @@ def decode(blob: bytes) -> Checkpoint | None:
             return _containers(type_, obj, dec_hook)
 
         payload = msgspec.msgpack.decode(envelope.payload, type=_Payload, dec_hook=dec_hook)
+        # msgspec doesn't check Minute alignment; misaligned checkpoints are unreadable.
+        if payload.state.next_minute is not None:
+            as_minute(payload.state.next_minute)
+        series = {key: _sparse(dense) for key, dense in payload.series.items()}
     except (zlib.error, msgspec.DecodeError, ValueError, TypeError):
         logger.warning("anomaly_detection.checkpoint_unreadable", exc_info=True)
         return None
-    series = {key: _sparse(dense) for key, dense in payload.series.items()}
     return Checkpoint(series, payload.shapes, payload.state)
 
 
@@ -119,7 +129,7 @@ def _containers(type_: Any, obj: Any, dec_hook: Any = None) -> Any:
     raise NotImplementedError(f"Cannot restore {type_}")
 
 
-def _dense(points: Series) -> _DenseSeries | None:
+def _dense(points: MinuteSeries) -> _DenseSeries | None:
     if not points:
         return None
     first, last = min(points), max(points)
@@ -128,8 +138,9 @@ def _dense(points: Series) -> _DenseSeries | None:
     ]
 
 
-def _sparse(dense: _DenseSeries | None) -> Series:
+def _sparse(dense: _DenseSeries | None) -> MinuteSeries:
     if dense is None:
         return {}
     first, values = dense
+    as_minute(first)
     return {first + offset * _MINUTE: value for offset, value in enumerate(values)}

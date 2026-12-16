@@ -2,10 +2,10 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Container, type Responsive} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {Panel} from 'sentry/components/panels/panel';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 export const StyledPanel = styled(Panel)`
   margin-bottom: 0px;
@@ -20,12 +20,12 @@ export const WrappingText = styled('div')`
   text-overflow: ellipsis;
 `;
 
-export const SpanTableCell = styled(SimpleTable.FullWidthCell)`
+export const SpanTableCell = styled(Table.FullWidthCell)`
   background-color: ${p => p.theme.colors.gray100};
   padding: ${p => p.theme.space.md};
 `;
 
-export const BreakdownCell = styled(SimpleTable.RowCell, {
+export const BreakdownCell = styled(Table.RowCell, {
   shouldForwardProp: prop => prop !== 'highlightedSliceName',
 })<{highlightedSliceName: string}>`
   ${p =>

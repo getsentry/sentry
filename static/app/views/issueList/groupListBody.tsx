@@ -1,7 +1,8 @@
+import {Table} from '@sentry/scraps/table';
+
 import type {GroupListColumn} from 'sentry/components/issues/groupList';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingStreamGroup, StreamGroup} from 'sentry/components/stream/group';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {GroupStore} from 'sentry/stores/groupStore';
 import type {Group} from 'sentry/types/group';
 import type {IndexedMembersByProject} from 'sentry/utils/members/shared';
@@ -55,7 +56,7 @@ function LoadingSkeleton({
   pageSize: number;
 }) {
   return (
-    <SimpleTable.Body>
+    <Table.Body>
       {Array.from({length: pageSize}).map((_, index) => (
         <LoadingStreamGroup
           key={`loading-group-${index}`}
@@ -64,7 +65,7 @@ function LoadingSkeleton({
           withColumns={ISSUE_LIST_COLUMNS}
         />
       ))}
-    </SimpleTable.Body>
+    </Table.Body>
   );
 }
 
@@ -96,26 +97,26 @@ export function GroupListBody({
 
   if (error) {
     return (
-      <SimpleTable.Body>
-        <SimpleTable.FullWidthRow>
+      <Table.Body>
+        <Table.FullWidthRow>
           <LoadingError message={error} onRetry={refetchGroups} />
-        </SimpleTable.FullWidthRow>
-      </SimpleTable.Body>
+        </Table.FullWidthRow>
+      </Table.Body>
     );
   }
 
   if (!groupIds.length) {
     return (
-      <SimpleTable.Body>
-        <SimpleTable.FullWidthRow>
+      <Table.Body>
+        <Table.FullWidthRow>
           <NoGroupsHandler
             organization={organization}
             query={query}
             selectedProjectIds={selectedProjectIds}
             groupIds={groupIds}
           />
-        </SimpleTable.FullWidthRow>
-      </SimpleTable.Body>
+        </Table.FullWidthRow>
+      </Table.Body>
     );
   }
 
@@ -144,7 +145,7 @@ function GroupList({
   const topIssue = groupIds[0];
 
   return (
-    <SimpleTable.Body>
+    <Table.Body>
       {groupIds.map(id => {
         const group = GroupStore.get(id) as Group | undefined;
         if (!group) {
@@ -166,6 +167,6 @@ function GroupList({
           />
         );
       })}
-    </SimpleTable.Body>
+    </Table.Body>
   );
 }

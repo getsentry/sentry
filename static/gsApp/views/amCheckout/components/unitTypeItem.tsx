@@ -46,7 +46,7 @@ const UnitName = styled('div')`
 const Description = styled('p')`
   font-size: ${p => p.theme.font.size.md};
   margin-bottom: 0px;
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   color: ${p => p.theme.tokens.content.secondary};
 `;
 

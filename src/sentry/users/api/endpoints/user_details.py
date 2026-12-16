@@ -577,7 +577,7 @@ class UserDetailsEndpoint(UserEndpoint):
                 ip_address=request.META["REMOTE_ADDR"],
             )
         else:
-            User.objects.filter(id=user.id).update(is_active=False)
+            user.update(is_active=False)
             for auth_identity in AuthIdentity.objects.filter(user_id=user.id):
                 auth_identity.delete()
             delete_logger.info("user.deactivate", extra=logging_data)

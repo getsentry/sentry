@@ -16,7 +16,7 @@ interface CollapsibleTimelineProps {
   open: boolean;
   title: string;
 }
-function CollapsibleTimeline(props: CollapsibleTimelineProps) {
+export function CollapsibleTimeline(props: CollapsibleTimelineProps) {
   const flamegraphTheme = useFlamegraphTheme();
   return (
     <Fragment>
@@ -96,4 +96,3 @@ export const CollapsibleTimelineMessage = styled('p')`
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.sm};
 `;
-export {CollapsibleTimeline};

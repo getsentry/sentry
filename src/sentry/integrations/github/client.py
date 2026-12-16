@@ -9,7 +9,7 @@ from enum import StrEnum
 from functools import cached_property
 from typing import Any, TypedDict
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.core.cache import cache
 from requests import PreparedRequest, Response

@@ -9,6 +9,7 @@ import type {EntityHeaderProps} from '@sentry/scraps/entityHeader';
 import {ReplayLoadingState} from 'sentry/components/replays/player/replayLoadingState';
 import {useLiveBadge} from 'sentry/components/replays/replayLiveIndicator';
 import {t} from 'sentry/locale';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {escapeDoubleQuotes} from 'sentry/utils';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
@@ -16,11 +17,10 @@ import {generatePlatformIconName} from 'sentry/utils/replays/generatePlatformIco
 import {TabKey} from 'sentry/utils/replays/hooks/useActiveReplayTab';
 import type {useLoadReplayReader} from 'sentry/utils/replays/hooks/useLoadReplayReader';
 import {useReplayViewers} from 'sentry/utils/replays/hooks/useReplayViewers';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {useReplayPrefs} from 'sentry/utils/replays/playback/providers/replayPreferencesContext';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {ReplayErrorsTooltip} from './replayErrorsTooltip';
 

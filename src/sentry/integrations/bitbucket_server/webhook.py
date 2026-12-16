@@ -8,7 +8,7 @@ from enum import StrEnum
 from typing import Any, TypeAlias
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.db import IntegrityError, router, transaction
 from django.http import Http404, HttpRequest, HttpResponse

@@ -1,10 +1,9 @@
 import {useState} from 'react';
 import {Outlet, useOutletContext} from 'react-router';
-import styled from '@emotion/styled';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {Flex} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {LinkTabs} from '@sentry/scraps/tabs';
 import {toast} from '@sentry/scraps/toast';
 
@@ -82,7 +81,7 @@ export default function TeamDetails() {
             <IdBadge hideAvatar hideOverflow={false} team={team} avatarSize={36} />
           </h3>
 
-          <TabsContainer>
+          <Container marginBottom="xl">
             <LinkTabs aria-label={t('Team settings')} value={activeTab}>
               {({TabList}) => (
                 <TabList>
@@ -101,7 +100,7 @@ export default function TeamDetails() {
                 </TabList>
               )}
             </LinkTabs>
-          </TabsContainer>
+          </Container>
 
           <TeamDetailsOutlet team={team} />
         </div>
@@ -128,7 +127,3 @@ export default function TeamDetails() {
     </div>
   );
 }
-
-const TabsContainer = styled('div')`
-  margin-bottom: ${p => p.theme.space.xl};
-`;

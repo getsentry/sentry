@@ -1,5 +1,3 @@
-import type {RawFlag} from 'sentry/components/featureFlags/utils';
-
 import type {
   TimeseriesAnnotation,
   TimeseriesAnnotationType,
@@ -23,9 +21,15 @@ export interface AnnotationItem {
   kind: AnnotationKind;
   start: number;
   title: string;
-  action?: RawFlag['action'];
+  description?: string;
   end?: number | 'ongoing';
   environmentId?: TimeseriesAnnotation['environmentId'];
   pinned?: TimeseriesAnnotation['pinned'];
   severity?: TimeseriesAnnotation['severity'];
+}
+
+export interface AnnotationCount {
+  category: AnnotationCategory;
+  count: number;
+  start: number;
 }

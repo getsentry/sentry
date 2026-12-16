@@ -26,7 +26,7 @@ import {
   topJavascriptFrameworks,
 } from './frameworkSuggestionModal';
 
-jest.unmock('lodash/debounce');
+jest.unmock('@tanstack/react-pacer');
 
 describe('Framework suggestion modal', () => {
   const {organization} = initializeOrg();

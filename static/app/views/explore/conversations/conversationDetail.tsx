@@ -43,7 +43,7 @@ function useConversationDetailQueryState() {
   );
 }
 
-function ConversationDetailPage() {
+export default function ConversationDetailPage() {
   const organization = useOrganization();
   const {conversationId} = useParams<{conversationId: string}>();
   const [queryState, setQueryState] = useConversationDetailQueryState();
@@ -206,13 +206,7 @@ function ConversationDetailPage() {
 
 function ConversationViewContainer({children}: {children: ReactNode}) {
   return (
-    <Container
-      flex={1}
-      minHeight="0"
-      overflow="hidden"
-      background="primary"
-      display="flex"
-    >
+    <Container flex={1} minHeight="0" overflow="hidden" display="flex">
       {/*
        * No explicit `height: 100%` here: the parent Container is a flex row
        * with the default `align-items: stretch`, so this pane already fills the
@@ -227,5 +221,3 @@ function ConversationViewContainer({children}: {children: ReactNode}) {
     </Container>
   );
 }
-
-export default ConversationDetailPage;

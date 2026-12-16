@@ -20,6 +20,8 @@ import type {Plottable} from './plottable';
 interface BarsConfig extends ContinuousTimeSeriesConfig {
   barWidth?: BarSeriesOption['barWidth'];
   onClick?: (item: TimeSeriesItem) => void;
+  onDownplay?: (item: TimeSeriesItem) => void;
+  onHighlight?: (item: TimeSeriesItem) => void;
   /**
    * Stack name. If provided, bar plottables with the same stack will be stacked visually.
    */
@@ -31,6 +33,20 @@ export class Bars extends ContinuousTimeSeries<BarsConfig> implements Plottable 
     const item = this.timeSeries.values[dataIndex];
     if (item) {
       this.config?.onClick?.(item);
+    }
+  }
+
+  onHighlight(dataIndex: number): void {
+    const item = this.timeSeries.values[dataIndex];
+    if (item) {
+      this.config?.onHighlight?.(item);
+    }
+  }
+
+  onDownplay(dataIndex: number): void {
+    const item = this.timeSeries.values[dataIndex];
+    if (item) {
+      this.config?.onDownplay?.(item);
     }
   }
 

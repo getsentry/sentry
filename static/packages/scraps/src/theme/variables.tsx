@@ -62,6 +62,10 @@ const background = {
      */
     vibrant: 'var(--scraps-background-success-vibrant)',
   },
+  /**
+   * Used for dimming the background when a modal or drawer is active.
+   */
+  backdrop: 'var(--scraps-background-backdrop)',
   transparent: {
     neutral: {
       /**

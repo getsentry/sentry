@@ -60,7 +60,7 @@ export default function SeerAutomationRepos() {
         )}
       />
       <Stack gap="lg" flex="1" minHeight="0" contain="size">
-        <SeerSettingsPageBanners isCodeReviewPage />
+        <SeerSettingsPageBanners />
         <SeerRepoTable />
       </Stack>
       <Outlet />

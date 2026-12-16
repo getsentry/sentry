@@ -130,7 +130,7 @@ function AcceptProjectTransferForm({
   );
 }
 
-function AcceptProjectTransfer() {
+export default function AcceptProjectTransfer() {
   const location = useLocation();
   const [transferData] = useQueryState('data', parseAsSingleScalar);
 
@@ -201,5 +201,3 @@ function AcceptProjectTransfer() {
     </NarrowLayout>
   );
 }
-
-export default AcceptProjectTransfer;

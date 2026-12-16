@@ -221,10 +221,10 @@ pnpm dlx shadcn@latest add getsentry/sentry/scraps/backdrop
 ```
 
 The scrim Scraps draws behind drawers and modals. It covers the viewport with
-`position: fixed`, fades in with `framer-motion`, and takes its layer from
+`position: fixed`, fades in with `motion`, and takes its layer from
 `zIndex` (`drawer`, `modal`, or `widgetBuilderDrawer`). It doesn't take
 `className`, `style`, or event props other than `onClick`. Its exit fade only
-runs inside an `AnimatePresence` from the `framer-motion` version that
+runs inside an `AnimatePresence` from the `motion` version that
 `@sentry/scraps` installs.
 
 ```tsx
@@ -372,6 +372,27 @@ import {Grid} from '@/components/ui/scraps/grid';
   <div>Replays</div>
 </Grid>;
 ```
+
+### Heading
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/heading
+```
+
+`as` sets the heading level, and each level gets a default Scraps size. `size`
+changes the size without changing the level.
+
+```tsx
+import {Heading} from '@/components/ui/scraps/heading';
+
+<Heading as="h1">Issues</Heading>
+<Heading as="h2">Unresolved</Heading>
+<Heading as="h3" size="xl">Assigned to me</Heading>
+```
+
+Heading sets its own margin, color, and font, and those styles win over
+Tailwind utilities in `className`. Space headings from the parent, such as with
+`gap`, and use `variant` for color.
 
 ### Hotkey
 
@@ -597,6 +618,39 @@ import {Surface} from '@/components/ui/scraps/surface';
     Popover content
   </Surface>
 </Surface>;
+```
+
+### Text
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/text
+```
+
+`as` picks the element (`span` by default, or `p`, `div`, `label`, `time`,
+`legend`). `size`, `variant`, and the other props set typography from Scraps
+tokens. `size`, `align`, `density`, and `display` also take responsive objects:
+`screen:` keys such as `{zero: 'sm', 'screen:md': 'lg'}` follow the viewport,
+and bare keys such as `md` follow the nearest query container
+(`container-type`).
+
+```tsx
+import {Text} from '@/components/ui/scraps/text';
+
+<Text as="p" size="lg">
+  Paragraph text
+</Text>
+<Text as="label" htmlFor="email" bold>
+  Email
+</Text>
+<Text as="time" dateTime="2026-01-01" variant="muted" size="sm" tabular>
+  Jan 1, 2026
+</Text>
+<Text variant="danger" monospace>
+  Error code 500
+</Text>
+<Text as="div" ellipsis>
+  A long line that truncates with an ellipsis
+</Text>
 ```
 
 ## Date and duration formatting

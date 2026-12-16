@@ -2,7 +2,6 @@ import React, {Fragment, isValidElement} from 'react';
 import styled from '@emotion/styled';
 import {IconSentry} from '@sentry/icons/sentry';
 import type {SVGIconProps} from '@sentry/icons/svgIcon';
-import lowerFirst from 'lodash/lowerFirst';
 import {parseAsString, useQueryState} from 'nuqs';
 import {PlatformIcon, platforms} from 'platformicons';
 
@@ -823,6 +822,13 @@ const SECTIONS: TSection[] = [
         groups: ['action'],
         keywords: ['scroll', 'swipe'],
         name: 'ScrollVertically',
+        defaultProps: {},
+      },
+      {
+        id: 'square',
+        groups: ['action'],
+        keywords: ['square', 'stop', 'box'],
+        name: 'Square',
         defaultProps: {},
       },
       {
@@ -1720,7 +1726,10 @@ function CoreSection({section, searchTerm}: {searchTerm: string; section: TSecti
 
     const props = {...icon.defaultProps};
     return (
-      <IconCard icon={icon} importSource={`@sentry/icons/${lowerFirst(name.slice(4))}`}>
+      <IconCard
+        icon={icon}
+        importSource={`@sentry/icons/${name.charAt(4).toLowerCase()}${name.slice(5)}`}
+      >
         <Component {...props} />
         {name}
         {variant && (
@@ -1893,7 +1902,8 @@ function propsToVariant(props: Record<string, unknown>): string | null {
     }
     // isSolid, isZoomIn
     if (key.startsWith('is') && value) {
-      return lowerFirst(key.replace('is', ''));
+      const variant = key.replace('is', '');
+      return variant.charAt(0).toLowerCase() + variant.slice(1);
     }
     // locked
     if (value === true) {

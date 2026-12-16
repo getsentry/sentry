@@ -112,6 +112,16 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "installed_integrations",
+        "Installed integrations",
+        ("integration:read", "integration:write", "integration:admin"),
+        access_descriptions={
+            "read": "View installed integrations, such as GitHub, Jira, and Slack, and their settings.",
+            "write": "Install integrations and update their settings.",
+            "admin": "Uninstall integrations.",
+        },
+    ),
+    OAuthPermissionResource(
         "members",
         "Organization members",
         ("member:read", "member:write", "member:admin", "member:invite"),
@@ -188,12 +198,30 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "attachments",
+        "Attachments",
+        ("attachment:read", "attachment:write"),
+        access_descriptions={
+            "read": "View and download event and profile attachments.",
+            "write": "Delete event attachments.",
+        },
+    ),
+    OAuthPermissionResource(
         "dashboards",
         "Dashboards",
         ("dashboard:read", "dashboard:write"),
         access_descriptions={
             "read": "View dashboards and record visits to them.",
             "write": "Create, update, and delete dashboards.",
+        },
+    ),
+    OAuthPermissionResource(
+        "replays",
+        "Session replays",
+        ("replay:read", "replay:write"),
+        access_descriptions={
+            "read": "View session replays.",
+            "write": "Delete session replays.",
         },
     ),
     OAuthPermissionResource(
@@ -215,12 +243,40 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "sentry_apps",
+        "Custom integrations",
+        ("sentry_app:read", "sentry_app:write", "sentry_app:admin", "sentry_app:publish"),
+        access_descriptions={
+            "read": "View custom integrations and their stats.",
+            "write": "Create and update custom integrations, rotate their secrets, and manage their tokens and webhook logs.",
+            "admin": "Delete custom integrations.",
+            "publish": "Request to publish custom integrations.",
+        },
+    ),
+    OAuthPermissionResource(
         "service_accounts",
         "Service accounts",
         ("service_account:read", "service_account:write"),
         access_descriptions={
             "read": "View service accounts and their project access.",
             "write": "Create, update, and delete service accounts.",
+        },
+    ),
+    OAuthPermissionResource(
+        "telemetry",
+        "Telemetry",
+        ("telemetry:read",),
+        access_descriptions={
+            "read": "View errors, spans, logs, trace metrics, profiles, and issue occurrences, including user feedback.",
+        },
+    ),
+    OAuthPermissionResource(
+        "inbox",
+        "Your inbox",
+        ("inbox:read", "inbox:write"),
+        access_descriptions={
+            "read": "View items and activity in your personal inbox.",
+            "write": "Mark items as read or unread, restore items, and remove items from your inbox.",
         },
     ),
     OAuthPermissionResource(
@@ -263,12 +319,20 @@ _PERMISSION_ACTIONS = {
     "delete": ("read", "create", "write", "delete"),
     "invite": ("invite",),
     # Granular write scopes do not imply read.
+    "attachment:write": ("write",),
     "dashboard:write": ("write",),
+    "inbox:write": ("write",),
+    "replay:write": ("write",),
     "saved_query:write": ("write",),
     "service_account:write": ("write",),
     "user_preference:write": ("write",),
     "membership:write": ("write",),
     "membership:admin": ("admin",),
+    "integration:write": ("write",),
+    "integration:admin": ("admin",),
+    "sentry_app:write": ("write",),
+    "sentry_app:admin": ("admin",),
+    "sentry_app:publish": ("publish",),
     "org:integrations": ("read", "write", "admin"),
     "project:releases": ("read", "write", "admin"),
 }

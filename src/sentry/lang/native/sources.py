@@ -10,7 +10,7 @@ from typing import Any
 
 import google.auth
 import jsonschema
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from cachetools.func import ttl_cache
 from django.conf import settings

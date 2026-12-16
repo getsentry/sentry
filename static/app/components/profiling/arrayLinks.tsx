@@ -12,7 +12,7 @@ interface ArrayLinksProps {
   items: Item[];
 }
 
-function ArrayLinks({items}: ArrayLinksProps) {
+export function ArrayLinks({items}: ArrayLinksProps) {
   const [expanded, setExpanded] = useState(false);
   const firstItem = items[0];
 
@@ -73,5 +73,3 @@ const ButtonContainer = styled('div')`
     margin-left: ${p => p.theme.space.xs};
   }
 `;
-
-export {ArrayLinks};

@@ -8,6 +8,7 @@ from typing import Any
 
 from django.db import router, transaction
 from django.utils import timezone
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from urllib3.exceptions import HTTPError
 
 from sentry.models.organization import Organization
@@ -44,6 +45,9 @@ MAX_TOOL_CONTENT_CHARS = 100_000
 MAX_QUERY_LINK_PARAM_CHARS = 2000
 IMPORT_NOT_ALLOWED_ERROR = "This import is not allowed in an investigation query."
 SEER_CATEGORY_KEY = "investigation"
+# Seer Explorer's Code Mode tools, by their current and their short (MCP, agent harness) names.
+CODE_MODE_SEARCH_TOOLS = frozenset({"sentry_api_search", "search"})
+CODE_MODE_EXECUTE_TOOLS = frozenset({"sentry_api_execute", "execute"})
 PRIVATE_TRANSCRIPT_KEYS = {
     "authorization",
     "credentials",
@@ -177,6 +181,7 @@ def start_execution_run(
         },
         record_in_history=False,
         on_run_created=mark_dispatched,
+        billing_feature=billing.SEER_BILLING_FEATURE_INVESTIGATIONS,
     )
     if dispatch_won is True:
         record_execution_started(execution)
@@ -191,11 +196,11 @@ def _block_policy_error(
     allowed_project_slugs: set[str] | None = None,
 ) -> str | None:
     for call in block.message.tool_calls or []:
-        if call.function == "sentry_api_search":
+        if call.function in CODE_MODE_SEARCH_TOOLS:
             if allow_query_tools:
                 continue
             return "Tools are not allowed for this block."
-        if call.function != "sentry_api_execute":
+        if call.function not in CODE_MODE_EXECUTE_TOOLS:
             return f"Unsupported tool call: {call.function}."
         if not allow_query_tools:
             return "Tools are not allowed for this block."
@@ -223,7 +228,7 @@ def _code_mode_lint_prevented_execution(block: MemoryBlock, tool_call_id: str | 
         if (
             result is not None
             and result.tool_call_id == tool_call_id
-            and result.tool_call_function == "sentry_api_execute"
+            and result.tool_call_function in CODE_MODE_EXECUTE_TOOLS
             and "Lint errors (code not executed):" in (result.content or "")
         ):
             return True
@@ -520,7 +525,7 @@ def _successful_links_and_projects(
                 organization_wide = organization_wide or not project_slugs
         if has_successful_telemetry:
             for call in block.message.tool_calls or []:
-                if call.function != "sentry_api_execute":
+                if call.function not in CODE_MODE_EXECUTE_TOOLS:
                     continue
                 try:
                     args = json.loads(call.args)
