@@ -184,7 +184,8 @@ export type CreatableControlProps<
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
 > = SelectVariantProps<TValue, TOption, true> & MenuProps;
 
-// Menu flags don't contribute to option inference in Select or its wrappers.
+// Even though MenuProps isn't generic, NoInfer keeps the checker from combining
+// every menu variant with every selection variant during option inference.
 export type SelectCallProps<
   TValue,
   TOption extends SelectValue<TValue>,
