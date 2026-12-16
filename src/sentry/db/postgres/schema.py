@@ -16,6 +16,8 @@ from django_zero_downtime_migrations.backends.postgres.schema import (
     UnsafeOperationException,
 )
 
+from sentry.db.postgres.table_parameters import alter_table_parameters, get_table_parameters
+
 unsafe_mapping = {
     Unsafe.ADD_COLUMN_NOT_NULL: (
         "Adding {}.{} as a not null column with no default is unsafe. Provide a default using db_default. \n"
@@ -70,7 +72,20 @@ def translate_unsafeoperation_exception(
     return cast("Callable[Concatenate[Any, P], None]", inner)
 
 
-class MakeBtreeGistSchemaEditor(PostgresDatabaseSchemaEditor):
+class TableParametersSchemaEditorMixin(PostgresDatabaseSchemaEditor):
+    """
+    Applies the model's `Meta.db_table_parameters` when creating its table.
+
+    Both schema editors need this: checked migrations use the safe one, while
+    squashed migrations, `devsyncdb`, and the test database use the other.
+    """
+
+    def create_model(self, model: type[Model]) -> None:
+        super().create_model(model)
+        alter_table_parameters(self, model, {}, get_table_parameters(model))
+
+
+class MakeBtreeGistSchemaEditor(TableParametersSchemaEditorMixin):
     """workaround for https://code.djangoproject.com/ticket/36374"""
 
     def create_model(self, model: type[Model]) -> None:
@@ -84,7 +99,9 @@ class MakeBtreeGistSchemaEditor(PostgresDatabaseSchemaEditor):
         super().add_constraint(model, constraint)
 
 
-class SafePostgresDatabaseSchemaEditor(DatabaseSchemaEditorMixin, PostgresDatabaseSchemaEditor):
+class SafePostgresDatabaseSchemaEditor(
+    TableParametersSchemaEditorMixin, DatabaseSchemaEditorMixin, PostgresDatabaseSchemaEditor
+):
     add_field = translate_unsafeoperation_exception(PostgresDatabaseSchemaEditor.add_field)
     alter_db_tablespace = translate_unsafeoperation_exception(
         PostgresDatabaseSchemaEditor.alter_db_tablespace

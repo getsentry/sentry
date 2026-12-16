@@ -25,12 +25,29 @@ SET_COMPRESSION = re.compile(
 )
 
 
+# pg_dump writes table storage parameters as `)\nWITH (...);` after CREATE TABLE.
+# Postgres keeps them in the order they were set, which differs between a table
+# whose parameters changed over several migrations and one created with them.
+STORAGE_PARAMETERS = re.compile(r"^\)\nWITH \(([^;]*)\);$", re.M)
+
+
+def _storage_parameters_replacement(m: re.Match[str]) -> str:
+    parameters = ", ".join(sorted(m[1].split(", ")))
+    return f");\nWITH ({parameters});"
+
+
 def _remove_migrations_tables(s: str) -> str:
     return DJANGO_TABLES.sub("", s)
 
 
 def _remove_set_compression(s: str) -> str:
     return SET_COMPRESSION.sub("", s)
+
+
+def _normalize_storage_parameters(s: str) -> str:
+    # Ends the CREATE TABLE at `);` like a table without parameters, which is where
+    # `norm` expects it, and sorts the parameters.
+    return STORAGE_PARAMETERS.sub(_storage_parameters_replacement, s)
 
 
 def norm(s: str) -> dict[str, str]:
@@ -43,6 +60,7 @@ def norm(s: str) -> dict[str, str]:
 
     s = _remove_migrations_tables(s)
     s = _remove_set_compression(s)
+    s = _normalize_storage_parameters(s)
 
     for line in s.splitlines(True):
         if line.startswith(r"\connect "):
