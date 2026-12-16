@@ -256,8 +256,13 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     sidebarHasDraftRef.current = hasDraft;
   }, []);
 
-  // A session the user started, by sending a message or picking a suggested
-  // prompt, keeps the panel, even if they later clear it with a new chat.
+  // Sending is what counts, not the run id: the first message has no run id
+  // until Seer responds, and a chat restored after a reload already has one.
+  const markSidebarMessageSent = useCallback(() => {
+    setUntouchedAutoOpen(false);
+  }, []);
+
+  // Switching to an existing session keeps the panel too.
   useEffect(() => {
     if (runId !== null) {
       setUntouchedAutoOpen(false);
@@ -487,6 +492,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const contextValue = useMemo<SeerExplorerContextValue>(
     () => ({
       isOpen,
+      markSidebarMessageSent,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,
@@ -505,6 +511,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     }),
     [
       isOpen,
+      markSidebarMessageSent,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,

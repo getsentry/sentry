@@ -210,6 +210,7 @@ describe('TopBar', () => {
       closeSeerExplorer: jest.fn(),
       hideSidebar: jest.fn(),
       isOpen: true,
+      markSidebarMessageSent: jest.fn(),
       openChatPrompt: jest.fn(),
       openSeerExplorer: jest.fn(),
       sessionState: 'inactive',

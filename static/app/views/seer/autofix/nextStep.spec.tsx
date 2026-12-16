@@ -132,6 +132,7 @@ describe('SeerDrawerNextStep', () => {
         closeSeerExplorer: jest.fn(),
         hideSidebar: jest.fn(),
         isOpen: false,
+        markSidebarMessageSent: jest.fn(),
         openChatPrompt,
         openSeerExplorer: jest.fn(),
         sessionState: 'inactive',

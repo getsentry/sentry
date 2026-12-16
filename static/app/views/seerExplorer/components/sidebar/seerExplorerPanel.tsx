@@ -13,6 +13,7 @@ export function SeerExplorerPanel() {
   const {
     closeSeerExplorer,
     hideSidebar,
+    markSidebarMessageSent,
     setSidebarHasDraft,
     sidebarAutoFocus,
     sidebarPosition,
@@ -37,6 +38,7 @@ export function SeerExplorerPanel() {
         onClose={closeSeerExplorer}
         onPopOut={hideSidebar}
         onDraftChange={setSidebarHasDraft}
+        onMessageSent={markSidebarMessageSent}
         sidebarPosition={sidebarPosition}
         onSidebarPositionChange={setSidebarPosition}
       />

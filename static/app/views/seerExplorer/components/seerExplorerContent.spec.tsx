@@ -728,6 +728,32 @@ describe('SeerExplorerContent', () => {
       expect(onDraftChange).toHaveBeenLastCalledWith(false);
     });
 
+    it('reports a sent message before Seer responds', async () => {
+      const onMessageSent = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, sendMessage: jest.fn()});
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onMessageSent={onMessageSent}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await userEvent.type(await getSeerExplorerInput(), 'Test message');
+      expect(onMessageSent).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', {name: 'Send message'}));
+
+      expect(onMessageSent).toHaveBeenCalledTimes(1);
+    });
+
     it('calls sendMessage and clears input when send button is clicked', async () => {
       const sendMessage = jest.fn();
       jest

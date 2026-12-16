@@ -139,6 +139,7 @@ export function SeerExplorerContent({
   autoFocusComposer = true,
   onClose,
   onDraftChange,
+  onMessageSent,
   onPopOut,
   renderHeader,
   sidebarPosition,
@@ -154,6 +155,8 @@ export function SeerExplorerContent({
   initialQuery?: string;
   /** Called with whether the composer holds unsent text. */
   onDraftChange?: (hasDraft: boolean) => void;
+  /** Called when the user sends a message, before Seer responds. */
+  onMessageSent?: () => void;
   /**
    * Hides the current surface once its content moves to the popped-out window.
    * Defaults to `onClose`.
@@ -252,11 +255,13 @@ export function SeerExplorerContent({
   // An explicit `null` run id starts a new chat. If `use-harness-v2-for-ask-seer` is
   // enabled, that chat goes to harness v2 even from an Explorer chat.
   const sendMessage = useCallback(
-    (...args: Parameters<typeof sendToOpenChat>) =>
-      args[2] === null && isHarnessV2Enabled
+    (...args: Parameters<typeof sendToOpenChat>) => {
+      onMessageSent?.();
+      return args[2] === null && isHarnessV2Enabled
         ? sendHarnessV2Message(...args)
-        : sendToOpenChat(...args),
-    [isHarnessV2Enabled, sendHarnessV2Message, sendToOpenChat]
+        : sendToOpenChat(...args);
+    },
+    [isHarnessV2Enabled, onMessageSent, sendHarnessV2Message, sendToOpenChat]
   );
 
   // Persist the input draft per-run so drawer closes / run switches
@@ -687,6 +692,7 @@ export function SeerExplorerContent({
     if (pendingRestart) {
       if (!restartInFlightRef.current) {
         restartInFlightRef.current = true;
+        onMessageSent?.();
         pendingRestart
           .onSubmit(text)
           .then(clearInput, () => {})
@@ -707,6 +713,7 @@ export function SeerExplorerContent({
     startInvestigation,
     sendMessage,
     clearInput,
+    onMessageSent,
   ]);
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {

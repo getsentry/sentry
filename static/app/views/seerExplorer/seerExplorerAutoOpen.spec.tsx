@@ -44,8 +44,13 @@ function SeerProviders({children}: {children?: React.ReactNode}) {
 }
 
 function SeerState() {
-  const {isOpen, hideSidebar, setSidebarHasDraft, toggleSeerExplorer} =
-    useSeerExplorerContext();
+  const {
+    isOpen,
+    hideSidebar,
+    markSidebarMessageSent,
+    setSidebarHasDraft,
+    toggleSeerExplorer,
+  } = useSeerExplorerContext();
   const dispatch = useSeerExplorerChatDispatch();
   return (
     <Fragment>
@@ -55,8 +60,11 @@ function SeerState() {
       <button type="button" onClick={hideSidebar}>
         pop out
       </button>
-      <button type="button" onClick={() => dispatch({type: 'set run id', payload: 1})}>
+      <button type="button" onClick={markSidebarMessageSent}>
         send message
+      </button>
+      <button type="button" onClick={() => dispatch({type: 'set run id', payload: 1})}>
+        open session
       </button>
       <button type="button" onClick={() => dispatch({type: 'set run id', payload: null})}>
         new chat
@@ -215,11 +223,22 @@ describe('Seer Explorer auto-open', () => {
     expect(await screen.findByRole('button', {name: 'seer closed'})).toBeInTheDocument();
   });
 
-  it('keeps the panel open once the user has started a session', async () => {
+  it('keeps the panel open once the user has sent a message, before Seer answers', async () => {
     const {router} = renderRoutes();
     expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
 
+    // The first message has no run id until Seer responds.
     await userEvent.click(screen.getByRole('button', {name: 'send message'}));
+    navigate(router, 'issues');
+
+    expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+  });
+
+  it('keeps the panel open once the user has opened a session', async () => {
+    const {router} = renderRoutes();
+    expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'open session'}));
     navigate(router, 'issues');
 
     expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
@@ -229,6 +248,21 @@ describe('Seer Explorer auto-open', () => {
     const {router} = renderRoutes();
     expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
 
+    await userEvent.click(screen.getByRole('button', {name: 'send message'}));
+    await userEvent.click(screen.getByRole('button', {name: 'open session'}));
+    await userEvent.click(screen.getByRole('button', {name: 'new chat'}));
+    navigate(router, 'issues');
+
+    expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+  });
+
+  it('keeps the panel open after the user continues a restored chat and clears it', async () => {
+    // A reload restored this tab's chat; the panel auto-opens on top of it.
+    sessionStorage.setItem('seer-explorer-run-id', '1');
+    const {router} = renderRoutes();
+    expect(await screen.findByRole('button', {name: 'seer open'})).toBeInTheDocument();
+
+    // Continuing the chat keeps its run id, then a new chat clears it.
     await userEvent.click(screen.getByRole('button', {name: 'send message'}));
     await userEvent.click(screen.getByRole('button', {name: 'new chat'}));
     navigate(router, 'issues');
