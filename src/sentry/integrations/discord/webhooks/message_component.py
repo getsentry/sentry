@@ -48,6 +48,7 @@ RESOLVE_DIALOG_OPTIONS = [
 RESOLVED = "The issue has been resolved."
 RESOLVED_IN_NEXT_RELEASE = "The issue will be resolved in the next release."
 RESOLVED_IN_CURRENT_RELEASE = "The issue will be resolved in the current release."
+NOT_MANUALLY_RESOLVABLE = "This issue resolves on its own when its monitor recovers."
 UNRESOLVED = "The issue has been unresolved."
 MARKED_ONGOING = "The issue has been marked as ongoing."
 ARCHIVE_UNTIL_ESCALATES = "The issue will be archived until it escalates."
@@ -213,6 +214,9 @@ class DiscordMessageComponentHandler(DiscordInteractionHandler):
         return self.send_message(message)
 
     def resolve(self) -> Response:
+        if self.group and not self.group.issue_type.enable_user_resolution:
+            return self.send_message(NOT_MANUALLY_RESOLVABLE)
+
         status: dict[str, object] = {
             "status": STATUS_TO_STRING_LOOKUP[GroupHistoryStatus.RESOLVED],
         }

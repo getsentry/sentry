@@ -320,7 +320,7 @@ def build_actions(
             ),
         )
 
-    def _resolve_button() -> MessageAction:
+    def _resolve_button() -> MessageAction | None:
         if status == GroupStatus.RESOLVED:
             return MessageAction(
                 name="unresolved:ongoing",
@@ -332,6 +332,8 @@ def build_actions(
                     project_id=group.project.id,
                 ),
             )
+        if not group.issue_type.enable_user_resolution:
+            return None
         if not project.flags.has_releases:
             return MessageAction(
                 name="status",

@@ -374,7 +374,11 @@ def _sync_status_inbound(
         # which would override the in-app resolution
         resolvable_groups = []
         for group in affected_groups:
-            if not group_was_recently_resolved(group) and group.status == GroupStatus.UNRESOLVED:
+            if (
+                group.issue_type.enable_user_resolution
+                and group.status == GroupStatus.UNRESOLVED
+                and not group_was_recently_resolved(group)
+            ):
                 resolvable_groups.append(group)
 
         if resolvable_groups:

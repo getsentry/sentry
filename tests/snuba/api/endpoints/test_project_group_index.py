@@ -31,12 +31,15 @@ from sentry.models.groupsubscription import GroupSubscription
 from sentry.models.grouptombstone import GroupTombstone
 from sentry.models.project import Project
 from sentry.models.release import Release
+from sentry.monitors.grouptype import MonitorIncidentType
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers import parse_link_header
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.types.activity import ActivityType
+from sentry.types.group import PriorityLevel
+from sentry.uptime.grouptype import UptimeDomainCheckFailure
 from sentry.users.models.user_option import UserOption
 from sentry.utils import json
 
@@ -512,6 +515,37 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         assert response.status_code == 400, response.data
         assert response.data["detail"] == "Cannot manually resolve one or more issues."
         assert response.data["code"] == "issue_not_manually_resolvable"
+
+    def test_cannot_resolve_cron_or_uptime_issue(self) -> None:
+        self.login_as(user=self.user)
+        self.create_release(project=self.project)
+
+        for group_type in (MonitorIncidentType, UptimeDomainCheckFailure):
+            group = self.create_group(type=group_type.type_id)
+            for data in (
+                {"status": "resolved"},
+                {"status": "resolved", "statusDetails": {"inNextRelease": True}},
+                {"status": "resolvedInNextRelease"},
+            ):
+                response = self.client.put(f"{self.path}?id={group.id}", data=data, format="json")
+                assert response.status_code == 400, response.data
+                assert response.data["code"] == "issue_not_manually_resolvable"
+
+            group.refresh_from_db()
+            assert group.status == GroupStatus.UNRESOLVED
+
+    def test_can_set_priority_of_cron_or_uptime_issue(self) -> None:
+        self.login_as(user=self.user)
+
+        for group_type in (MonitorIncidentType, UptimeDomainCheckFailure):
+            group = self.create_group(type=group_type.type_id, priority=PriorityLevel.HIGH)
+            response = self.client.put(
+                f"{self.path}?id={group.id}", data={"priority": "low"}, format="json"
+            )
+            assert response.status_code == 200, response.data
+
+            group.refresh_from_db()
+            assert group.priority == PriorityLevel.LOW
 
     @patch("sentry.integrations.example.integration.ExampleIntegration.sync_status_outbound")
     def test_resolve_with_integration(self, mock_sync_status_outbound: MagicMock) -> None:

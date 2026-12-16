@@ -273,9 +273,7 @@ def update_groups(
         status = result.get("status")
         res_type = None
         if "priority" in result:
-            if any(
-                not group.issue_type.enable_user_status_and_priority_changes for group in groups
-            ):
+            if any(not group.issue_type.enable_user_priority_changes for group in groups):
                 return Response(
                     {"detail": "Cannot manually set priority of one or more issues."},
                     status=HTTPStatus.BAD_REQUEST,
@@ -288,9 +286,7 @@ def update_groups(
                 project_lookup=project_lookup,
             )
         if status in ("resolved", "resolvedInNextRelease"):
-            if any(
-                not group.issue_type.enable_user_status_and_priority_changes for group in groups
-            ):
+            if any(not group.issue_type.enable_user_resolution for group in groups):
                 return Response(
                     {
                         "detail": "Cannot manually resolve one or more issues.",
