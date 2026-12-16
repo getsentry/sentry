@@ -207,6 +207,7 @@ export const controlsiloUrlPatterns: RegExp[] = [
   new RegExp('^api/0/internal/notifications/registered-templates/$'),
   new RegExp('^api/0/tempest-ips/$'),
   new RegExp('^api/0/secret-scanning/github/$'),
+  new RegExp('^api/0/secret-scanning/revoke/$'),
   new RegExp('^api/0/secret-scanning/[^/]+/$'),
   new RegExp('^api/hooks/mailgun/inbound/'),
   new RegExp('^oauth/authorize/$'),
