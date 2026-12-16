@@ -1,4 +1,4 @@
-import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -31,6 +31,23 @@ describe('Hovercard', () => {
 
     expect(await screen.findByText(/Hovercard Body/)).toBeInTheDocument();
     expect(await screen.findByText(/Hovercard Header/)).toBeInTheDocument();
+  });
+
+  it('closes on Escape', async () => {
+    render(
+      <Hovercard position="top" body="Hovercard Body" header="Hovercard Header">
+        Hovercard Trigger
+      </Hovercard>
+    );
+
+    await userEvent.hover(screen.getByText('Hovercard Trigger'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Hovercard Body');
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
   });
 
   it('always displays card when forceVisible is true', async () => {

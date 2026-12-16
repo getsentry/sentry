@@ -5,7 +5,7 @@ import re
 from collections.abc import Mapping, MutableMapping
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from sentry_sdk import traces
 

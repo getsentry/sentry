@@ -41,6 +41,7 @@ interface UseChartContextDrawerOptions {
   annotationKinds?: readonly AnnotationKind[];
   enabled?: boolean;
   showAnnotationTabs?: boolean;
+  showDroppedDataTab?: boolean;
 }
 
 export function useChartContextDrawer(
@@ -50,6 +51,7 @@ export function useChartContextDrawer(
     annotationKinds,
     enabled = true,
     showAnnotationTabs = false,
+    showDroppedDataTab = true,
   }: UseChartContextDrawerOptions
 ) {
   const organization = useOrganization();
@@ -108,6 +110,7 @@ export function useChartContextDrawer(
           annotationKinds={annotationKinds}
           onAskSeer={onAskSeer}
           showAnnotationTabs={showAnnotationTabs}
+          showDroppedDataTab={showDroppedDataTab}
         />
       ),
       {
@@ -148,12 +151,13 @@ export function useChartContextDrawer(
     annotationKinds,
     onAskSeer,
     showAnnotationTabs,
+    showDroppedDataTab,
     pathname,
     setDrawerQuery,
   ]);
 
   return useCallback(
-    ({tab = 'dropped-data', focus}: ChartContextDrawerTarget = {}) => {
+    ({tab = 'dropped-data', focus, clicked}: ChartContextDrawerTarget = {}) => {
       if (tab === 'dropped-data') {
         trackAnalytics('explore.dropped_data.drawer_opened', {
           organization,
@@ -167,6 +171,13 @@ export function useChartContextDrawer(
           source,
           tab,
           focused: defined(focus),
+          ...(clicked
+            ? {
+                entry_point: clicked.element,
+                categories: clicked.categories,
+                annotation_count: clicked.count,
+              }
+            : {}),
         });
       }
       void setDrawerQuery(

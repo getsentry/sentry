@@ -430,7 +430,6 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /static/app/views/explore/spans/spansTabSeerComboBox.tsx                  @getsentry/explore @getsentry/machine-learning-ai
 /static/app/views/traces/                                                 @getsentry/explore
 /static/app/components/quickTrace/                                        @getsentry/explore
-/static/app/components/dnd/                                               @getsentry/explore
 /src/sentry/insights/                                                     @getsentry/data-browsing
 /static/app/views/performance/                                            @getsentry/data-browsing
 /static/app/components/performance/                                       @getsentry/data-browsing
@@ -629,7 +628,6 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/models/release_threshold/                                   @getsentry/replay
 /src/sentry/scim/                                                       @getsentry/foundations
 /src/sentry/integrations/github/                                        @getsentry/foundations @getsentry/scm
-/src/sentry/web/frontend/auth_login.py                                  @getsentry/foundations @getsentry/owners-auth
 /static/app/components/superuserStaffAccessForm.tsx                     @getsentry/foundations
 /static/app/constants/superuserAccessErrors.tsx                         @getsentry/foundations
 /static/app/views/organizationStats/                                    @getsentry/foundations
@@ -655,6 +653,10 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /static/packages/api/                                       @getsentry/owners-api @getsentry/ocpo
 /.github/workflows/openapi.yml                              @getsentry/owners-api
 /.github/workflows/openapi-diff.yml                         @getsentry/owners-api
+/.github/workflows/api-findings-comment.yml                 @getsentry/owners-api
+/.github/workflows/scripts/new-api-findings-comment.ts      @getsentry/owners-api
+/.github/workflows/scripts/new-api-findings-comment.test.ts @getsentry/owners-api
+/.github/workflows/scripts/openapi-diff.sh                  @getsentry/owners-api
 /src/sentry/conf/api_pagination_allowlist_do_not_modify.py  @getsentry/owners-api
 /tests/sentry/api/test_path_params.py                       @getsentry/owners-api
 /src/sentry/api/api_publish_status.py                       @getsentry/owners-api
@@ -845,7 +847,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/search/events/builder/errors.py                 @getsentry/issues-feed
 /src/sentry/search/snuba/                                   @getsentry/issues-feed
 /src/sentry/seer/similarity/                                @getsentry/issue-detection-backend
-/src/sentry/seer/supergroups/                               @getsentry/supergroups @getsentry/issue-detection-backend
+/src/sentry/seer/supergroups/                               @getsentry/issue-detection-backend
 /src/sentry/similarity/                                     @getsentry/issue-detection-backend
 /src/sentry/tasks/auto_ongoing_issues.py                    @getsentry/issue-detection-backend
 /src/sentry/tasks/auto_resolve_issues.py                    @getsentry/issue-detection-backend
@@ -883,7 +885,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /tests/sentry/processing_errors/                            @getsentry/issue-detection-backend
 /tests/sentry/search/                                       @getsentry/issues-feed
 /tests/sentry/seer/similarity/                              @getsentry/issue-detection-backend
-/tests/sentry/seer/supergroups/                             @getsentry/supergroups @getsentry/issue-detection-backend
+/tests/sentry/seer/supergroups/                             @getsentry/issue-detection-backend
 /tests/sentry/similarity/                                   @getsentry/issue-detection-backend
 /tests/sentry/tasks/test_auto_ongoing_issues.py             @getsentry/issue-detection-backend
 /tests/sentry/tasks/test_auto_resolve_issues.py             @getsentry/issue-detection-backend

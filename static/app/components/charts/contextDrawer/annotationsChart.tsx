@@ -1,5 +1,4 @@
 import {useCallback, useMemo, useRef, useState} from 'react';
-import clamp from 'lodash/clamp';
 import {parseAsInteger, useQueryStates} from 'nuqs';
 
 import {EmptyState} from '@sentry/scraps/emptyState';
@@ -11,14 +10,19 @@ import {
 } from 'sentry/components/charts/annotations/kinds';
 import type {
   AnnotationCategory,
+  AnnotationClickHandler,
   AnnotationCount,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
 import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
 import {t} from 'sentry/locale';
+import {trackAnalytics} from 'sentry/utils/analytics';
+import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
+import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
 import {Bars} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/bars';
 import {FocusArea} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/focusArea';
@@ -68,10 +72,9 @@ export function getAnnotationBucket(
   timeRange: TimeRange
 ): number {
   const bounds = bucketedRange(interval, timeRange);
-  return clamp(
-    Math.floor(time / interval) * interval,
-    bounds.start,
-    bounds.end - interval
+  return Math.max(
+    Math.min(Math.floor(time / interval) * interval, bounds.end - interval),
+    bounds.start
   );
 }
 
@@ -127,8 +130,10 @@ export function annotationsToSeries(
 interface AnnotationsChartProps {
   colors: AnnotationCategoryColors;
   counts: readonly AnnotationCount[];
+  dataset: DiscoverDatasets;
   interval: string;
   pinned: AnnotationItem[];
+  source: DroppedDataAnalyticsSource;
   timeRange: TimeRange;
 }
 
@@ -136,9 +141,12 @@ export function AnnotationsChart({
   counts,
   pinned,
   colors,
+  dataset,
   interval,
+  source,
   timeRange,
 }: AnnotationsChartProps) {
+  const organization = useOrganization();
   const [{contextStart, contextEnd}, setFocusQuery] = useQueryStates(
     ANNOTATION_FOCUS_PARSERS,
     {history: 'replace'}
@@ -156,13 +164,47 @@ export function AnnotationsChart({
       void setFocusQuery({contextStart: start, contextEnd: end}),
     [setFocusQuery]
   );
+  const focusMarker = useCallback<AnnotationClickHandler>(
+    (range, {categories, count}) => {
+      focusBucket(range);
+      trackAnalytics('explore.chart_context.annotation_chart_clicked', {
+        organization,
+        dataset,
+        source,
+        element: 'marker',
+        categories,
+        annotation_count: count,
+      });
+    },
+    [focusBucket, organization, dataset, source]
+  );
   const [hoveredChip, setHoveredChip] = useState<number | null>(null);
 
   const plottables = useMemo((): Plottable[] => {
     const range = {start: rangeStart, end: rangeEnd};
     const series = annotationsToSeries(counts, chipDuration, range);
+    const categories = annotationCategoriesIn(counts);
+    const focusChip = (start: number) => {
+      focusBucket({start, end: start + chipDuration});
+      const chipCounts = categories
+        .map(category => ({
+          category,
+          count:
+            series[category]?.values.find(({timestamp}) => timestamp === start)?.value ??
+            0,
+        }))
+        .filter(({count}) => count > 0);
+      trackAnalytics('explore.chart_context.annotation_chart_clicked', {
+        organization,
+        dataset,
+        source,
+        element: 'chip',
+        categories: chipCounts.map(({category}) => category),
+        annotation_count: chipCounts.reduce((total, {count}) => total + count, 0),
+      });
+    };
 
-    const bars = annotationCategoriesIn(counts).map(
+    const bars = categories.map(
       category =>
         new Bars(series[category]!, {
           stack: STACK_NAME,
@@ -170,8 +212,7 @@ export function AnnotationsChart({
           barWidth: '50%',
           color: colors[category],
           alias: ANNOTATION_CATEGORIES[category].label,
-          onClick: ({timestamp}) =>
-            focusBucket({start: timestamp, end: timestamp + chipDuration}),
+          onClick: ({timestamp}) => focusChip(timestamp),
           // The axis pointer highlights every category's value in the hovered
           // chip, including empty ones, so only shade chips with annotations
           onHighlight: ({timestamp, value}) => {
@@ -210,7 +251,7 @@ export function AnnotationsChart({
             name: HOVER_AREA_NAME,
             dataType: 'integer',
             barInterval: chipDuration,
-            onClick: focusBucket,
+            onClick: ({start}) => focusChip(start),
           }
         )
       );
@@ -226,6 +267,9 @@ export function AnnotationsChart({
     hoveredChip,
     rangeStart,
     rangeEnd,
+    organization,
+    dataset,
+    source,
   ]);
 
   return (
@@ -235,7 +279,7 @@ export function AnnotationsChart({
           <TimeSeriesWidgetVisualization
             plottables={plottables}
             pinnedAnnotations={pinned}
-            onAnnotationClick={focusBucket}
+            onAnnotationClick={focusMarker}
             showLegend="never"
             disableZoom
             showTooltip={false}

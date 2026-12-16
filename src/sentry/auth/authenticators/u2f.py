@@ -7,7 +7,7 @@ from time import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
-import orjson
+import meteorjson as orjson
 from cryptography.exceptions import InvalidKey, InvalidSignature
 from django.conf import settings
 from django.http.request import HttpRequest

@@ -28,7 +28,10 @@ from sentry.db.models.fields.slug import DEFAULT_SLUG_MAX_LENGTH
 from sentry.db.postgres.transactions import in_test_hide_transaction_boundary
 from sentry.monitors.constants import MAX_MARGIN, MAX_THRESHOLD, MAX_TIMEOUT
 from sentry.monitors.logic.monitor_environment import update_monitor_environment
-from sentry.monitors.logic.monitor_status import sync_cron_detector_enabled
+from sentry.monitors.logic.monitor_status import (
+    resolve_open_incident_groups,
+    sync_cron_detector_enabled,
+)
 from sentry.monitors.models import (
     MONITOR_CONFIG,
     CheckInStatus,
@@ -796,6 +799,7 @@ class MonitorIncidentDetectorValidator(BaseDetectorTypeValidator):
             else:
                 quotas.backend.disable_seat(seat_object=monitor)
                 monitor.update(status=ObjectStatus.DISABLED)
+                resolve_open_incident_groups(monitor)
 
         super().update(instance, validated_data)
 

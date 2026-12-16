@@ -37,7 +37,6 @@ class ProjectPreprodArtifactPermission(OrganizationEventPermission):
         "GET": ["event:read", "event:write", "event:admin"],
         # Some simple actions, like triggering comparisons, should be allowed
         "POST": ["event:read", "event:write", "event:admin"],
-        "PUT": ["event:read", "event:write", "event:admin"],
         "DELETE": ["event:admin"],
     }
 

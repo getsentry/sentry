@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 

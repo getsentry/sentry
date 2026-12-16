@@ -1,5 +1,3 @@
-import trimStart from 'lodash/trimStart';
-
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {TraceItemDataset} from 'sentry/types/traceItem';
@@ -302,7 +300,7 @@ function _getWidgetExploreUrl(
   const fields = [...new Set([...columnFields, ...yAxisFields])].filter(Boolean);
 
   const sortDirection = widget.queries[0]?.orderby?.startsWith('-') ? '-' : '';
-  const sortColumn = trimStart(widget.queries[0]?.orderby ?? '', '-');
+  const sortColumn = (widget.queries[0]?.orderby ?? '').replace(/^-+/, '');
 
   let sort: string | undefined;
   if (sortColumn === SpanFields.IS_STARRED_TRANSACTION) {
@@ -400,7 +398,7 @@ function _getWidgetExploreUrl(
 }
 
 function _isSortIncluded(sort: string, yAxes: string[]) {
-  const rawSort = trimStart(sort, '-');
+  const rawSort = sort.replace(/^-+/, '');
   return yAxes.map(getAggregateAlias).includes(getAggregateAlias(rawSort));
 }
 

@@ -821,6 +821,7 @@ class GitHubIntegrationProvider(IntegrationProvider):
                 "domain_name": installation["account"]["html_url"].replace("https://", ""),
                 "account_type": installation["account"]["type"],
                 "account_id": installation["account"]["id"],
+                "repository_selection": installation.get("repository_selection"),
             },
             "post_install_data": {"app_id": installation["app_id"]},
         }
@@ -856,7 +857,7 @@ class GitHubInstallationError(StrEnum):
 
 def get_install_app_url() -> str:
     name = settings.SENTRY_GITHUB_APP_NAME
-    return f"https://github.com/apps/{slugify(name)}"
+    return f"https://github.com/apps/{slugify(name)}/installations/new"
 
 
 def record_event(event: IntegrationPipelineViewType) -> IntegrationPipelineViewEvent:

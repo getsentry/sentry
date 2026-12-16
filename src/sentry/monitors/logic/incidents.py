@@ -12,10 +12,8 @@ from sentry import analytics
 from sentry.analytics.events.cron_monitor_broken_status_recovery import (
     CronMonitorBrokenStatusRecovery,
 )
-from sentry.monitors.logic.incident_occurrence import (
-    dispatch_incident_occurrence,
-    resolve_incident_group,
-)
+from sentry.monitors.logic.incident_occurrence import dispatch_incident_occurrence
+from sentry.monitors.logic.resolve_issue import resolve_incident_group
 from sentry.monitors.models import CheckInStatus, MonitorCheckIn, MonitorIncident, MonitorStatus
 from sentry.monitors.tasks.detect_broken_monitor_envs import NUM_DAYS_BROKEN_PERIOD
 from sentry.utils import metrics

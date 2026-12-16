@@ -73,13 +73,8 @@ function autoFocusSelect(select: SelectHandle | null) {
 }
 
 const selectStyles: StylesConfig = {
-  menu: provided => ({
-    ...provided,
-    position: 'initial',
-    boxShadow: 'none',
-    marginBottom: 0,
-  }),
-  option: (provided, state: any) => ({
+  menu: provided => ({...provided, boxShadow: 'none', marginBottom: 0}),
+  option: (provided, state) => ({
     ...provided,
     opacity: state.isDisabled ? 0.6 : 1,
     cursor: state.isDisabled ? 'not-allowed' : 'pointer',
@@ -279,7 +274,7 @@ function ContextPickerContent({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h5">{getHeaderText()}</Heading>
+        <Heading as="h4">{getHeaderText()}</Heading>
       </Header>
       <Body>
         <Stack gap="md">
@@ -293,7 +288,7 @@ function ContextPickerContent({
               onChange={handleSelectOrganization}
               dropdownIndicator={null}
               styles={selectStyles}
-              isOpen
+              mode="inline"
             />
           )}
 
@@ -404,7 +399,7 @@ function ProjectSelector({
       onChange={onSelectProject}
       dropdownIndicator={null}
       styles={selectStyles}
-      isOpen
+      mode="inline"
     />
   );
 }
@@ -450,7 +445,7 @@ function TeamSelector({
       onChange={onSelectTeam}
       dropdownIndicator={null}
       styles={selectStyles}
-      isOpen
+      mode="inline"
     />
   );
 }

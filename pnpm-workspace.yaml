@@ -20,10 +20,7 @@ minimumReleaseAgeExclude:
   - platformicons
 overrides:
   oxlint>oxlint-tsgolint: '-'
-  '@isaacs/brace-expansion': 5.0.1
   '@testing-library/jest-dom>aria-query': 5.3.0
-  diff@>=4.0.0 <4.0.4: 4.0.4
-  diff@>=5.0.0 <5.2.2: 5.2.2
   js-yaml@>=4.0.0 <4.3.2: 4.3.2
   cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
 packageExtensions:
@@ -36,6 +33,7 @@ patchedDependencies:
   css-tree@3.2.1: patches/css-tree@3.2.1.patch
   jest-runtime@30.5.1: patches/jest-runtime@30.5.1.patch
   jest-resolve@30.5.1: patches/jest-resolve@30.5.1.patch
+  '@mdx-js/content-mapper@0.1.0': patches/@mdx-js__content-mapper@0.1.0.patch
 allowBuilds:
   '@sentry-internal/node-cpu-profiler': true
   '@swc/core': true

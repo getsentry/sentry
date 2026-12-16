@@ -1,9 +1,8 @@
-import type {Location} from 'history';
-
 import type {DropdownOption} from 'sentry/components/discover/transactionsList';
 import {t} from 'sentry/locale';
+import type {QueryValue} from 'sentry/utils/queryString';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {TransactionFilterOptions} from 'sentry/views/performance/transactionSummary/utils';
 
 const segmentSpansListSortParsers = {
@@ -11,14 +10,13 @@ const segmentSpansListSortParsers = {
 };
 
 export function getEAPSegmentSpansListSort(
-  location: Location,
+  showTransactionsParam: QueryValue,
   spanCategory?: string
 ): {options: DropdownOption[]; selected: DropdownOption} {
   const sortOptions = getEAPFilterOptions(spanCategory);
-  const {showTransactions} = loadQueryParamsFromLocation(
-    segmentSpansListSortParsers,
-    location
-  );
+  const {showTransactions} = loadQueryParams(segmentSpansListSortParsers, {
+    showTransactions: showTransactionsParam,
+  });
   const selectedSort =
     sortOptions.find(opt => opt.value === showTransactions) || sortOptions[0]!;
   return {selected: selectedSort, options: sortOptions};

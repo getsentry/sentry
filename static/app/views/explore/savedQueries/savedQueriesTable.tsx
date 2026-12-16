@@ -200,7 +200,7 @@ export function SavedQueriesTable({
         {filteredData.map((query, index) => {
           const isExplore = isExploreSavedQuery(query);
           const isPrebuilt = isExplore && Boolean(query.isPrebuilt);
-          const allowRegexOperators =
+          const isLogs =
             isExplore &&
             getSavedQueryTraceItemDataset(query.dataset) === TraceItemDataset.LOGS;
 
@@ -240,7 +240,11 @@ export function SavedQueriesTable({
               <SavedEntityTable.Cell>
                 {isExplore ? (
                   <StyledExploreParams
-                    allowRegexOperators={allowRegexOperators}
+                    allowCrossAttribute={
+                      isLogs &&
+                      organization.features.includes('ourlogs-cross-attribute-searches')
+                    }
+                    allowRegexOperators={isLogs}
                     query={query.query[0].query}
                     visualizes={query.query[0].visualize}
                     groupBys={query.query[0].groupby}

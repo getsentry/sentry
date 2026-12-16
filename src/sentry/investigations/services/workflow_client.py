@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from typing import Any, NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 from rest_framework.response import Response
 from urllib3.exceptions import HTTPError
 
@@ -84,4 +84,4 @@ def viewer_user_org_context() -> UserOrgContext:
     organization = Organization.objects.get_from_cache(id=viewer.organization_id)
     user_id = get_acting_user_id(viewer)
     user = user_service.get_user(user_id=user_id) if user_id is not None else None
-    return collect_user_org_context(user, organization, include_projects_and_teams=False)
+    return collect_user_org_context(user, organization)

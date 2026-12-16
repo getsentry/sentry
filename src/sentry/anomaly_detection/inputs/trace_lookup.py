@@ -129,7 +129,7 @@ def _sample_window(episode: Episode, observation_end: datetime) -> tuple[datetim
     """
     onset = utc(episode.start)
     detected = utc(episode.detected_at or episode.start)
-    if episode.key.signal == Signal.NEW_ISSUE:
+    if episode.series_key.signal == Signal.NEW_ISSUE:
         # An issue can pass the user threshold long after it started, so sample near detection.
         start = max(onset - _MINUTE, detected - _NEW_ISSUE_LOOKBACK)
         end = detected
@@ -189,16 +189,16 @@ class TraceLookup:
         """
         if episode.change_type in _UNTRACEABLE_CHANGES or not self.span_projects:
             return None
-        project = self.projects.get(episode.key.project_id)
+        project = self.projects.get(episode.series_key.project_id)
         if project is None:
             return None
-        if episode.key.signal == Signal.NEW_ISSUE and not episode.issue_ids:
+        if episode.series_key.signal == Signal.NEW_ISSUE and not episode.issue_ids:
             return None
         window = _sample_window(episode, observation_end)
         if window is None:
             return None
         start, end = window
-        lookup_key = (episode.key, episode.change_type, start, end, episode.issue_ids)
+        lookup_key = (episode.series_key, episode.change_type, start, end, episode.issue_ids)
         if lookup_key in self._finished_lookups:
             return self._finished_lookups[lookup_key]
         if len(self._finished_lookups) >= _MAX_LOOKUPS:
@@ -210,7 +210,7 @@ class TraceLookup:
     def _lookup(
         self, episode: Episode, project: Project, start: datetime, end: datetime
     ) -> TraceFootprint | None:
-        if episode.key.signal in _ERROR_SIGNALS:
+        if episode.series_key.signal in _ERROR_SIGNALS:
             trace_ids = self._sample_error_traces(episode, project, start, end)
             if not trace_ids:
                 return None
@@ -218,14 +218,14 @@ class TraceLookup:
             # An error's trace can have no spans stored. Then we learned nothing about
             # where it went, so return None rather than an empty footprint.
             return footprint if footprint.slices or footprint.edges else None
-        trace_ids = self._sample_span_traces(episode.key, project, start, end)
+        trace_ids = self._sample_span_traces(episode.series_key, project, start, end)
         return self._summarize_traces(trace_ids, start, end) if trace_ids else None
 
     def _sample_error_traces(
         self, episode: Episode, project: Project, start: datetime, end: datetime
     ) -> list[str]:
         """Trace IDs of the most recent errors in the episode's series that have a trace."""
-        key = episode.key
+        key = episode.series_key
         conditions = [
             *error_where(project, start, end),
             Condition(error_env(), Op.EQ, key.env),

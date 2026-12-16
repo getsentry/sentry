@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 from unittest import mock
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import petname
 import requests
 from django.conf import settings
@@ -565,6 +565,46 @@ class Factories:
         investigation: Notebook, **kwargs: Any
     ) -> InvestigationOrchestrationRun:
         return InvestigationOrchestrationRun.objects.create(investigation=investigation, **kwargs)
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
+    def create_legacy_investigation(
+        organization: Organization, created_by: User, prompt: str = "Investigate latency"
+    ) -> tuple[Notebook, InvestigationOrchestrationRun]:
+        source = {"type": "manual", "prompt": prompt}
+        notebook = Factories.create_notebook(
+            organization=organization, created_by=created_by, title=prompt, source=source
+        )
+        run = Factories.create_investigation_orchestration_run(
+            notebook,
+            phase="broad_scan",
+            source={**source, "projectScope": {"type": "investigation"}, "seed": {}},
+            projection={
+                "runId": None,
+                "investigationId": str(notebook.id),
+                "sourceType": "manual",
+                "workflowVersion": 1,
+                "generation": 1,
+                "phase": "broad_scan",
+                "status": "pending",
+                "broadScan": {"status": "queued", "summary": None, "error": None},
+                "hypotheses": [],
+                "report": {
+                    "revision": 0,
+                    "status": "not_started",
+                    "includedHypothesisIds": [],
+                    "primaryHypothesisId": None,
+                    "currentBlockKey": None,
+                    "notebookRevision": 0,
+                    "metadata": {"status": "not_started"},
+                    "error": None,
+                },
+                "pendingInput": None,
+                "errors": [],
+                "heartbeatAt": None,
+            },
+        )
+        return notebook, run
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)
@@ -2549,6 +2589,10 @@ class Factories:
                 scope_list=list(scope_list),
                 **kwargs,
             )
+            # Tests tell an account's id from its public user id, so keep the two apart.
+            if service_account.public_user_id == service_account.id:
+                service_account.public_user_id = None
+                service_account.save(update_fields=["public_user_id"])
             ServiceAccountProject.objects.bulk_create(
                 ServiceAccountProject(service_account=service_account, project_id=project_id)
                 for project_id in project_ids

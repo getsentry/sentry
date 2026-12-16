@@ -30,6 +30,7 @@ from statistics import median
 from typing import TYPE_CHECKING, NamedTuple
 
 import msgspec
+from sentry_sdk import traces
 
 from sentry.anomaly_detection.contracts import Hour, Metric, SeriesKey, Service, Signal, as_hour
 from sentry.anomaly_detection.evaluation.series import HourSeries, build, is_rate
@@ -198,6 +199,7 @@ def _key(organization_id: int, day: datetime) -> str:
     return org_key(organization_id, "shape", "v1", day.date().isoformat())
 
 
+@traces.trace
 def store(organization_id: int, shapes: DailyShapes) -> None:
     before = shapes.users.get(shapes.day - DAY, {})
     current = shapes.users.get(shapes.day, {})
@@ -216,6 +218,7 @@ def store(organization_id: int, shapes: DailyShapes) -> None:
     client().set(_key(organization_id, shapes.day), blob, ex=SHAPE_TTL)
 
 
+@traces.trace
 def load(organization_id: int, day: datetime) -> DailyShapes | None:
     """The organization's shapes for `day`, or None if they weren't built or are unreadable."""
     day = day_of(day)

@@ -10,7 +10,7 @@ from taskbroker_client.retry import Retry
 
 from sentry import features, options
 from sentry.constants import ENABLE_SEER_CODING_DEFAULT
-from sentry.inbox.issue import ISSUE_PR_READY_FOR_REVIEW, IssuePRReadyForReviewData
+from sentry.inbox.issue import IssuePRReadyForReviewData
 from sentry.inbox.types import SYSTEM_ACTOR as INBOX_SYSTEM_ACTOR
 from sentry.inbox.types import InboxActor
 from sentry.investigations.services import create_agentic_breached_metric_investigation
@@ -25,12 +25,11 @@ from sentry.notebooks.access import has_notebooks_access
 from sentry.notebooks.models import Notebook
 from sentry.notebooks.models.notebook import NotebookSourceType
 from sentry.notebooks.telemetry import record_notebook_started
-from sentry.notifications.platform.inbox import create_inbox_items
-from sentry.notifications.platform.strategies.issue_owners import IssueOwnersActivityAlertStrategy
+from sentry.notifications.platform.inbox import create_pr_ready_inbox_items
 from sentry.organizations.services.organization import RpcOrganization
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import CodingAgentState, SeerRunState
-from sentry.seer.agent.client_utils import fetch_run_status
+from sentry.seer.agent.client_utils import SlackThread, fetch_run_status
 from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
     ModelSelection,
@@ -620,8 +619,10 @@ class SeerAgentOperator[CachePayloadT]:
         user: User | RpcUser | None,
         prompt: str,
         on_page_context: str | None = None,
+        slack_thread: SlackThread | None = None,
         category_key: str,
         category_value: str,
+        enable_turn_queue: bool = False,
     ) -> int | None:
         """
         Start or continue a Seer Agent run and return the run_id.
@@ -643,14 +644,16 @@ class SeerAgentOperator[CachePayloadT]:
 
             enable_code_mode_tools = "off"
             enable_investigation_tools = False
+            enable_automation_tools = False
             has_create_pr = False
             if category_key == "slack_thread":
                 enable_code_mode_tools = "only"
                 # Same as Ask Seer; the client still checks the investigations feature and open membership.
                 enable_investigation_tools = True
+                enable_automation_tools = True
                 # Same gate as Ask Seer. Seer only exposes write_pull_request when coding is also on.
                 has_create_pr = features.has(
-                    "organizations:ask-seer-create-pr", organization, actor=user
+                    "organizations:scm-git-endpoint", organization, actor=user
                 )
             enable_coding = has_create_pr and organization.get_option(
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
@@ -678,6 +681,7 @@ class SeerAgentOperator[CachePayloadT]:
                     enable_write_pull_request=enable_coding,
                     enable_code_mode_tools=enable_code_mode_tools,
                     enable_investigation_tools=enable_investigation_tools,
+                    enable_automation_tools=enable_automation_tools,
                     # Entrypoints (e.g. Slack) render responses as plain markdown and
                     # can't display embed widgets, so the raw Markdoc tags would leak as
                     # text. Don't ask the agent to emit them in the first place.
@@ -704,6 +708,7 @@ class SeerAgentOperator[CachePayloadT]:
                         run_id=thread_run_id,
                         prompt=prompt,
                         on_page_context=on_page_context,
+                        slack_thread=slack_thread,
                         model_selection=(
                             _get_replaced_thread_model(client, thread_run_id)
                             if is_token_billed_chat
@@ -715,6 +720,8 @@ class SeerAgentOperator[CachePayloadT]:
                     run_id = client.start_run(
                         prompt=prompt,
                         on_page_context=on_page_context,
+                        slack_thread=slack_thread,
+                        enable_turn_queue=enable_turn_queue,
                         billing_feature=(
                             SEER_BILLING_FEATURE_SEER_AGENT_SLACK
                             if self.entrypoint.key == SeerEntrypointKey.SLACK
@@ -915,20 +922,14 @@ def _create_seer_activity(
             if (pr_url := get_path(pr, "pull_request", "pr_url"))
         ]
         if pr_urls:
-            owner_user_ids, owner_team_ids = IssueOwnersActivityAlertStrategy(
-                group=group
-            ).get_issue_owner_ids()
             safe_execute(
-                create_inbox_items,
-                event_type=ISSUE_PR_READY_FOR_REVIEW,
-                subject=group,
+                create_pr_ready_inbox_items,
+                group=group,
                 data=IssuePRReadyForReviewData(
                     activity_id=activity.id,
                     pr_urls=pr_urls,
                     seer_run_id=event_payload["run_id"],
                 ),
-                user_ids=owner_user_ids,
-                team_ids=owner_team_ids,
                 actor=InboxActor.user(actor_user_id)
                 if actor_user_id is not None
                 else INBOX_SYSTEM_ACTOR,

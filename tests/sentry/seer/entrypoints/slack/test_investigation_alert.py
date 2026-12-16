@@ -148,10 +148,7 @@ class InvestigationAlertTest(TestCase):
             (updated_card,) = update.call_args.kwargs["metadata"]["entities"]
             updated_fields = {f["key"]: f for f in updated_card["entity_payload"]["custom_fields"]}
             assert updated_fields["summary"]["value"] == judged_summary
-            assert [p["user"]["text"] for p in updated_fields["participants"]["value"]] == [
-                "Jane Doe",
-                "Sam Lee",
-            ]
+            assert updated_fields["participants"]["value"] == "Jane Doe, Sam Lee"
             next_steps_node = self.create_workflow_node_run(
                 run,
                 "notebook/next_steps",

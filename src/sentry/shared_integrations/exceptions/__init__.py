@@ -246,9 +246,9 @@ class UnsupportedResponseType(ApiError):
 class ApiPaginationTruncated(Exception):
     """
     Raised by paginated fetch helpers when they hit a cap (e.g. a
-    `page_number_limit`) while more pages were still available on the provider.
+    `page_number_limit` or a time limit) while more pages were still available on the provider.
 
-    Callers that opt in use this to distinguish "we got everything" from "we got a prefix, there's more."
+    Callers that opt in use this to distinguish "we got everything" from "we got some, there's more."
     The partial results fetched before the cap are attached as ``partial_data`` so
     callers can still use what was retrieved.
     """

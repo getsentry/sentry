@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 import logging
 from dataclasses import replace
 from typing import Any, ClassVar, TypedDict
@@ -21,7 +22,13 @@ from sentry.workflow_engine.models.data_condition_group import (
     DataConditionGroupSnapshot,
 )
 from sentry.workflow_engine.processors.evaluations import DataConditionGroupEvaluation
-from sentry.workflow_engine.types import ConditionError, WorkflowEventData, WorkflowType
+from sentry.workflow_engine.registry import workflow_settings_registry
+from sentry.workflow_engine.types import (
+    ConditionError,
+    WorkflowEventData,
+    WorkflowSettings,
+    WorkflowType,
+)
 
 from .json_config import JSONConfigBase
 
@@ -99,20 +106,6 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
 
     DEFAULT_FREQUENCY = 30
 
-    config_schema = {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "Workflow Schema",
-        "type": "object",
-        "properties": {
-            "frequency": {
-                "description": "How often the workflow should fire for a Group (minutes)",
-                "type": "integer",
-                "minimum": 0,
-            },
-        },
-        "additionalProperties": False,
-    }
-
     __repr__ = sane_repr("organization_id")
 
     class Meta:
@@ -128,6 +121,10 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
         indexes = [
             models.Index(fields=["type", "organization"], name="workflow_type_org_idx"),
         ]
+
+    @property
+    def settings(self) -> builtins.type[WorkflowSettings]:
+        return workflow_settings_registry.get(self.type)
 
     def get_audit_log_data(self) -> dict[str, Any]:
         return {"name": self.name, "type": self.type}

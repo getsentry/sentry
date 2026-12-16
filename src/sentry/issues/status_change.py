@@ -6,6 +6,8 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from django.db import IntegrityError
+
 from sentry.integrations.tasks.kick_off_status_syncs import kick_off_status_syncs
 from sentry.issues.ignored import IGNORED_CONDITION_FIELDS
 from sentry.issues.ongoing import TRANSITION_AFTER_DAYS
@@ -21,7 +23,7 @@ from sentry.types.activity import ActivityType
 from sentry.types.group import GroupSubStatus
 from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
-from sentry.utils import json
+from sentry.utils import json, metrics
 
 logger = logging.getLogger(__name__)
 
@@ -72,10 +74,13 @@ def handle_status_update(
     status_details: dict[str, Any],
     acting_user: RpcUser | User | None,
     sender: Any,
+    skip_missing_groups: bool = False,
 ) -> None:
     """
     Update the status for a list of groups and create entries for Activity and GroupHistory.
     This currently handles unresolving or ignoring groups.
+
+    Set skip_missing_groups only if the caller won't read or write these groups again.
     """
     activity_data = {}
     activity_type = (
@@ -141,13 +146,23 @@ def handle_status_update(
         group.status = new_status
         group.substatus = new_substatus
 
-        activity = Activity.objects.create(
-            project=project_lookup[group.project_id],
-            group=group,
-            type=activity_type,
-            user_id=acting_user.id if acting_user else None,
-            data=activity_data,
-        )
+        try:
+            activity = Activity.objects.create(
+                project=project_lookup[group.project_id],
+                group=group,
+                type=activity_type,
+                user_id=acting_user.id if acting_user else None,
+                data=activity_data,
+            )
+        except IntegrityError:
+            # Another request can delete or merge the group after we commit its status.
+            if (
+                not skip_missing_groups
+                or Group.objects.filter(id=group.id, project_id=group.project_id).exists()
+            ):
+                raise
+            metrics.incr("issues.status_change.group_missing", sample_rate=1.0)
+            continue
         record_group_history_from_activity_type(group, activity_type, actor=acting_user)
 
         if update_open_period:

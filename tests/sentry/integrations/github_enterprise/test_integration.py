@@ -7,7 +7,7 @@ from typing import Any
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.urls import reverse

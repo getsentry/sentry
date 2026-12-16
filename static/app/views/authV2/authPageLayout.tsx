@@ -1,15 +1,16 @@
-import {Fragment, type ReactNode} from 'react';
+import {Fragment, useState, type ReactNode} from 'react';
 import {useLocation, useOutlet} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconSentry} from '@sentry/icons/sentry';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 
 import {InitialLoadingIndicator} from 'sentry/components/initialLoadingIndicator';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 
+import {AuthLayoutContext} from './useAuthLayout';
 import {AuthPageLoadingProvider} from './useAuthPageLoading';
 
 interface AuthPageLayoutProps {
@@ -26,7 +27,6 @@ export function AuthPageLayout({
   children,
   isArtworkLoading = false,
 }: AuthPageLayoutProps) {
-  const theme = useTheme();
   const location = useLocation();
   const outlet = useOutlet();
   const pageKey = location.pathname.split('/').slice(0, 3).join('/');
@@ -48,19 +48,7 @@ export function AuthPageLayout({
                 isLoading,
                 content: (
                   <AnimatePresence initial={false} mode="wait">
-                    <MotionAuthContent
-                      key={pageKey}
-                      height="100%"
-                      align="center"
-                      justify="between"
-                      gap="2xl"
-                      initial={{opacity: 0, x: -20}}
-                      animate={{opacity: 1, x: 0}}
-                      exit={{opacity: 0, x: 20}}
-                      transition={theme.motion.framer.smooth.moderate}
-                    >
-                      {outlet}
-                    </MotionAuthContent>
+                    <AuthPageContent key={pageKey}>{outlet}</AuthPageContent>
                   </AnimatePresence>
                 ),
               })}
@@ -71,7 +59,7 @@ export function AuthPageLayout({
                 inset="0"
                 align="center"
                 justify="center"
-                background="primary"
+                background="secondary"
               >
                 <InitialLoadingIndicator
                   fallback={<LoadingIndicator style={{margin: 0}} />}
@@ -85,8 +73,35 @@ export function AuthPageLayout({
   );
 }
 
+function AuthPageContent({children}: {children: ReactNode}) {
+  const theme = useTheme();
+  const [topPadding, setTopPadding] = useState<string>();
+
+  return (
+    <AuthLayoutContext value={setTopPadding}>
+      <MotionAuthContent
+        height="100%"
+        align="center"
+        justify="between"
+        gap="2xl"
+        style={{paddingTop: topPadding}}
+        initial={{opacity: 0, x: -20}}
+        animate={{opacity: 1, x: 0}}
+        exit={{opacity: 0, x: 20}}
+        transition={theme.motion.framer.smooth.moderate}
+      >
+        {children}
+      </MotionAuthContent>
+    </AuthLayoutContext>
+  );
+}
+
 const AuthContent = styled(Stack)`
   padding-top: 18vh;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: padding-top ${p => p.theme.motion.smooth.moderate};
+  }
 `;
 
 const MotionAuthContent = motion.create(AuthContent);

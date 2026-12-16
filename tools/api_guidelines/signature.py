@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -39,3 +40,12 @@ class BaselineSignature:
         # the dataclass is frozen, so normalized values are set with object.__setattr__
         object.__setattr__(self, "path", normalize_path(self.path))
         object.__setattr__(self, "key", self.key or None)
+
+    def encoded(self) -> str:
+        """The signature as the one string a findings row carries
+        Returns [rule, path, scope, key] as compact, unescaped JSON, which is what JSON.stringify
+        gives too, so a TS test can build the same string
+        """
+        return json.dumps(
+            [self.rule, self.path, self.scope, self.key], separators=(",", ":"), ensure_ascii=False
+        )

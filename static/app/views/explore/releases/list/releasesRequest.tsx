@@ -1,6 +1,5 @@
 import {Component} from 'react';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 import moment from 'moment-timezone';
 import {useQueryStates, type Values} from 'nuqs';
 
@@ -22,6 +21,7 @@ import {SessionFieldWithOperation} from 'sentry/types/organization';
 import {HealthStatsPeriodOption} from 'sentry/types/release';
 import {percent} from 'sentry/utils';
 import {defined} from 'sentry/utils/defined';
+import {omit} from 'sentry/utils/object/omit';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {useApi} from 'sentry/utils/useApi';
@@ -30,7 +30,11 @@ import {getCrashFreePercent} from 'sentry/views/explore/releases/utils';
 import {ReleasesDisplayOption} from './releasesDisplayOptions';
 
 function omitIgnoredProps(props: Props) {
-  return omit(props, ['api', 'organization', 'children', 'selection.datetime.utc']);
+  const {selection, ...rest} = omit(props, ['api', 'organization', 'children']);
+  return {
+    ...rest,
+    selection: {...selection, datetime: omit(selection.datetime, ['utc'])},
+  };
 }
 
 function getInterval(datetimeObj: DateTimeObject) {

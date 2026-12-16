@@ -9,7 +9,7 @@ name = "sentry"
 # Bumped by scripts/bump-version.sh, together with uv.lock and VERSION in
 # src/sentry/__init__.py. Vulnerability scanners and pip resolve plugins
 # against this version, so it must not be a placeholder.
-version = "26.12.0.dev0"
+version = "27.1.0.dev0"
 # without this uv derives requires-python from whichever interpreter runs it,
 # so `uv lock` under python 3.14 (e.g. dependabot) resolves for >=3.14 and fails
 # on wheel-only packages such as backports-zstd that have no cp314 wheels
@@ -65,12 +65,12 @@ dependencies = [
   "jsonschema>=4.20.0",
   "lxml>=6.1.0",
   "maxminddb>=2.3.0",
+  "meteorjson>=3.13.0",
   "mistune>=3.3.4",
   "mmh3>=4.0.0",
   "msgspec>=0.19.0",
   "msgpack>=1.2.3",
   "objectstore-client>=0.3.1",
-  "orjson>=3.10.10",
   "packaging>=24.1",
   "parsimonious>=0.10.0",
   "petname>=2.6",
@@ -97,18 +97,18 @@ dependencies = [
   "rfc3986-validator>=0.1.1",
   # [end] jsonschema format validators
   "sentry-arroyo>=2.50.1",
-  "sentry-conventions>=0.37.0",
+  "sentry-conventions>=0.38.0",
   "sentry-forked-email-reply-parser>=0.5.12.post1",
   "sentry-kafka-schemas>=3.0.2",
   "sentry-ophio>=1.3.1",
   # sentry-options is only used in getsentry for now
   "sentry-options>=1.2.15",
-  "sentry-protos>=0.137.0",
-  "sentry-redis-tools>=0.5.0",
+  "sentry-protos>=0.139.0",
+  "sentry-redis-tools>=0.6.0",
   "sentry-viewercontext>=0.2.0",
-  "sentry-relay>=0.10.3",
-  "sentry-scm>=4.5.0",
-  "sentry-sdk[http2]>=3.1.0b3",
+  "sentry-relay>=0.10.4",
+  "sentry-scm>=4.7.0",
+  "sentry-sdk[http2]>=3.2.0b1",
   "sentry-usage-accountant>=0.0.10",
   "simplejson>=3.17.6",
   "slack-sdk>=3.40.1",
@@ -116,7 +116,7 @@ dependencies = [
   "sqlparse>=0.5.0",
   "statsd>=3.3.0",
   "structlog>=22.1.0",
-  "symbolic>=14.0.0a4",
+  "symbolic>=14.0.0a7",
   "taskbroker-client>=0.20.38",
   "tokenizers>=0.22.0",
   "tldextract>=5.1.2",
@@ -186,7 +186,7 @@ module-name = ["apigw", "bitfield", "sentry", "social_auth", "sudo"]
 dev = [
   "codeowners-coverage>=0.3.0",
   "covdefaults>=2.3.0",
-  "devservices>=1.5.5",
+  "devservices>=1.6.1",
   "docker>=7.1.0",
   "ephemeral-port-reserve>=1.1.4",
   "flake8>=7.3.0",
@@ -336,13 +336,6 @@ filterwarnings = [
   # pytest has not yet implemented the replacement for this yet
   "ignore:The --looponfail command line argument.*",
 
-  # `ATTRIBUTE_NAMES` is a constant from the `sentry-conventions` library.
-  # We don't want to immediately block any sentry-conventions library updates
-  # with errors on new deprecations, and some code may depend on the value of
-  # a deprecated constant. But, still report it as a warning so that we're
-  # informed and can evaluate.
-  "default:ATTRIBUTE_NAMES\\..* is deprecated.*:DeprecationWarning",
-
   # PyJWT 2.12.0 introduced InsecureKeyLengthWarning for HMAC keys shorter than
   # 32 bytes. Tests use short secrets intentionally; production secrets are long enough.
   "ignore:.*HMAC key.*below the minimum recommended length.*:jwt.warnings.InsecureKeyLengthWarning",
@@ -388,8 +381,12 @@ follow_imports = "skip"
 module = [
   "asyncpg.*",
   "boto3.*",
+  "botocore.auth.*",
+  "botocore.awsrequest.*",
   "botocore.client.*",
+  "botocore.credentials.*",
   "botocore.exceptions.*",
+  "botocore.stub.*",
   "cssselect.*",
   "django_zero_downtime_migrations.backends.postgres.schema.*",
   "emmett55.*",
@@ -398,6 +395,7 @@ module = [
   "fido2.*",
   "google.auth.*",
   "google.cloud.*",
+  "google.oauth2.*",
   "google.resumable_media.common.*",
   "google.type.*",
   "onelogin.saml2.auth.*",

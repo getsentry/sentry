@@ -249,7 +249,6 @@ def get_merged_settings(
         "sql_injection_query_value_length_threshold": options.get(
             "performance.issues.sql_injection.query_value_length_threshold"
         ),
-        "web_vitals_count": options.get("performance.issues.web_vitals.count_threshold"),
     }
 
     default_project_settings = (
