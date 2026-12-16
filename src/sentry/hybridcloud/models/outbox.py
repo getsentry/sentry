@@ -241,17 +241,39 @@ class OutboxBase(Model):
                 f"Outbox.category {self.category} ({OutboxCategory(self.category).name}) not configured for scope {self.shard_scope} ({OutboxScope(self.shard_scope).name})"
             )
 
+        tags = {"category": OutboxCategory(self.category).name, **self._silo_and_type_tags()}
+        metrics.incr("outbox.saved", 1, tags=tags, sample_rate=1.0)
+        super().save(*args, **kwargs)
+
+        # After the save: outside a transaction, on_commit runs its callback immediately.
         using = router.db_for_write(type(self))
         if _outbox_context.flushing_enabled:
             transaction.on_commit(self._drain_shard_with_metrics, using=using)
         elif _outbox_context.drain_soon:
-            if not isinstance(self, CellOutboxBase):
-                raise InvalidOutboxError("drain_soon only supports cell outboxes")
             transaction.on_commit(self._enqueue_shard_drain, using=using)
 
-        tags = {"category": OutboxCategory(self.category).name, **self._silo_and_type_tags()}
-        metrics.incr("outbox.saved", 1, tags=tags, sample_rate=1.0)
-        super().save(*args, **kwargs)
+    def _enqueue_shard_drain(self) -> None:
+        # Circular import: the task module imports these models.
+        from sentry.hybridcloud.tasks.deliver_from_outbox import (
+            drain_outbox_shards,
+            drain_outbox_shards_control,
+        )
+
+        if isinstance(self, ControlOutboxBase):
+            drain_task = drain_outbox_shards_control
+        else:
+            drain_task = drain_outbox_shards
+
+        # The row is committed, so the scheduled drain delivers it if this fails.
+        try:
+            # An id range holding only this row drains only its shard.
+            drain_task.delay(
+                outbox_identifier_low=self.id,
+                outbox_identifier_hi=self.id + 1,
+                outbox_name=self._meta.label,
+            )
+        except Exception:
+            logger.exception("outbox.enqueue_shard_drain.failed")
 
     def _drain_shard_with_metrics(self) -> None:
         category = OutboxCategory(self.category).name
@@ -592,20 +614,6 @@ class OutboxBase(Model):
 
 # Outboxes bound from cell silo -> control silo
 class CellOutboxBase(OutboxBase):
-    def _enqueue_shard_drain(self) -> None:
-        # Circular import: the task module imports these models.
-        from sentry.hybridcloud.tasks.deliver_from_outbox import drain_outbox_shard
-
-        # The row is committed, so the scheduled drain delivers it if this fails.
-        try:
-            drain_outbox_shard.delay(
-                outbox_name=self._meta.label,
-                shard_scope=self.shard_scope,
-                shard_identifier=self.shard_identifier,
-            )
-        except Exception:
-            logger.exception("outbox.enqueue_shard_drain.failed")
-
     def send_signal(self) -> None:
         process_cell_outbox.send(
             sender=OutboxCategory(self.category),
@@ -771,7 +779,7 @@ def outbox_context(
     the whole transaction, not just those from writes in this block; pass
     ``check_constraints=False`` to leave them to the outer commit.
 
-    With ``drain_soon=True``, each cell outbox saved here or in a nested context enqueues a
+    With ``drain_soon=True``, each outbox saved here or in a nested context enqueues a
     task on commit that drains its shard, instead of waiting for the next scheduled drain.
     It has no effect on outboxes that flush, so pass ``flush=False`` unless the model
     already defaults to it.

@@ -16,7 +16,6 @@ from sentry.hybridcloud.models import ApiTokenReplica
 from sentry.hybridcloud.models.outbox import (
     CellOutbox,
     ControlOutbox,
-    InvalidOutboxError,
     OutboxDatabaseError,
     OutboxFlushError,
     get_outbox_flush_override,
@@ -72,7 +71,8 @@ class ControlOutboxTest(TestCase):
     region = Cell("eu", 1, "http://eu.testserver")
     region_config = (region,)
 
-    def test_drain_soon_is_rejected(self) -> None:
+    @patch("sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shards_control.delay")
+    def test_drain_soon_enqueues_the_control_drain(self, mock_delay: Mock) -> None:
         outbox = ControlOutbox(
             shard_scope=OutboxScope.USER_SCOPE,
             shard_identifier=1,
@@ -80,8 +80,15 @@ class ControlOutboxTest(TestCase):
             object_identifier=1,
             cell_name="eu",
         )
-        with outbox_context(flush=False, drain_soon=True), raises(InvalidOutboxError):
-            outbox.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            with outbox_context(flush=False, drain_soon=True):
+                outbox.save()
+
+        mock_delay.assert_called_once_with(
+            outbox_identifier_low=outbox.id,
+            outbox_identifier_hi=outbox.id + 1,
+            outbox_name="sentry.ControlOutbox",
+        )
 
     def test_skip_shards(self) -> None:
         with self.options({"hybrid_cloud.authentication.disabled_user_shards": [100]}):
@@ -665,7 +672,7 @@ class OutboxContextDepthTest(TestCase):
         assert get_outbox_flush_override() is None
         mock_drain_shard.assert_called_once_with()
 
-    @patch("sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shard.delay")
+    @patch("sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shards.delay")
     def test_drain_soon_covers_nested_contexts_that_do_not_flush(self, mock_delay: Mock) -> None:
         using = router.db_for_write(CellOutbox)
         with self.captureOnCommitCallbacks(execute=True):
@@ -678,14 +685,15 @@ class OutboxContextDepthTest(TestCase):
             with outbox_context(flush=False):
                 Organization(id=12).outbox_for_update().save()
 
+        outbox = CellOutbox.objects.get(shard_identifier=10)
         mock_delay.assert_called_once_with(
+            outbox_identifier_low=outbox.id,
+            outbox_identifier_hi=outbox.id + 1,
             outbox_name="sentry.CellOutbox",
-            shard_scope=OutboxScope.ORGANIZATION_SCOPE,
-            shard_identifier=10,
         )
 
     @patch(
-        "sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shard.delay",
+        "sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shards.delay",
         side_effect=RuntimeError,
     )
     def test_drain_soon_leaves_outbox_pending_when_enqueue_fails(self, mock_delay: Mock) -> None:
