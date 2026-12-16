@@ -20,7 +20,7 @@ function parseNumber(field: string | undefined, min: number, max: number) {
   return value >= min && value <= max ? value : null;
 }
 
-// Sunday is 0 or 7
+// A crontab accepts both 0 and 7 for Sunday, so 7 is stored as 0
 function parseWeekdays(field: string | undefined) {
   const weekdays = new Set<number>();
   for (const part of field?.split(',') ?? []) {
