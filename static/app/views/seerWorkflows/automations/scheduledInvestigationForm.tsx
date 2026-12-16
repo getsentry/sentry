@@ -154,8 +154,16 @@ const ENVIRONMENTS = ['production', 'staging', 'development'];
  */
 const ALL_ENVIRONMENTS = '__all__';
 
+type CreateScheduledAutomationFormProps = CreateAutomationFormProps & {
+  initialName?: string;
+  /**
+   * Without it an empty prompt runs Seer's default
+   */
+  requirePrompt?: boolean;
+};
+
 export function ScheduledInvestigationForm(
-  props: CreateAutomationFormProps | EditAutomationFormProps
+  props: CreateScheduledAutomationFormProps | EditAutomationFormProps
 ) {
   const organization = useOrganization();
   const navigate = useNavigate();
