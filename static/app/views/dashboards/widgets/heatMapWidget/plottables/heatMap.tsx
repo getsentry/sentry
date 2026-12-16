@@ -1,5 +1,3 @@
-// eslint-disable-next-line no-restricted-imports
-import color from 'color';
 import type {CustomSeriesOption, CustomSeriesRenderItem, SeriesOption} from 'echarts';
 
 import type {Theme} from '@sentry/scraps/theme';
@@ -13,10 +11,7 @@ import type {
   HeatMapSeries,
   HeatMapValueUnit,
 } from 'sentry/views/dashboards/widgets/common/types';
-import {
-  HEATMAP_COLORS,
-  LOW_CONFIDENCE_CELLS_NAME,
-} from 'sentry/views/dashboards/widgets/heatMapWidget/settings';
+import {LOW_CONFIDENCE_CELLS_NAME} from 'sentry/views/dashboards/widgets/heatMapWidget/settings';
 import {createHeatMapColorScale} from 'sentry/views/dashboards/widgets/heatMapWidget/utils/heatMapColorScale';
 import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/hatchLinesDecal';
@@ -150,7 +145,15 @@ export class HeatMap implements HeatMapPlottable {
     const renderItem: CustomSeriesRenderItem = (_params, api) => {
       const [x, y] = api.coord([api.value(0), api.value(1)]);
       const size = api.size?.([1, 1]);
-      if (!defined(x) || !defined(y) || !Array.isArray(size)) {
+      // The heat map's `visualMap` colors this series too, so each mark knows
+      // its cell's color
+      const cellColor = api.visual('color');
+      if (
+        !defined(x) ||
+        !defined(y) ||
+        !Array.isArray(size) ||
+        typeof cellColor !== 'string'
+      ) {
         return null;
       }
 
@@ -162,10 +165,7 @@ export class HeatMap implements HeatMapPlottable {
         type: 'rect',
         silent: true,
         shape,
-        style: {
-          fill: 'transparent',
-          decal: hatchLinesDecal(markLineColor(paletteColor(Number(api.value(2))))),
-        },
+        style: {fill: 'transparent', decal: hatchLinesDecal(markLineColor(cellColor))},
       };
     };
 
@@ -184,19 +184,4 @@ export class HeatMap implements HeatMapPlottable {
       tooltip: {show: false},
     };
   }
-}
-
-/**
- * The color the `visualMap` gives a color position, interpolated between the
- * palette's stops in RGB as ECharts does
- */
-function paletteColor(colorPosition: number): string {
-  const last = HEATMAP_COLORS.length - 1;
-  const scaled = Math.min(Math.max(colorPosition, 0), 1) * last;
-  const index = Math.min(Math.floor(scaled), last - 1);
-  const [from = HEATMAP_COLORS[0], to = from] = HEATMAP_COLORS.slice(index, index + 2);
-
-  return color(from)
-    .mix(color(to), scaled - index)
-    .hex();
 }

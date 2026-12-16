@@ -57,6 +57,7 @@ import {
   HEATMAP_COLORS,
   HEATMAP_OVERLAY_LINE_COLOR,
   HEATMAP_OVERLAY_LINE_SHADOW_COLOR,
+  LOW_CONFIDENCE_CELLS_NAME,
   LOW_CONFIDENCE_COLUMNS_NAME,
 } from './settings';
 
@@ -791,8 +792,12 @@ export const visualMapOptions = (
     {
       type: 'continuous',
       show: false,
-      dimension: 2,
-      seriesIndex: 0,
+      // The low confidence stripes take a shade of their cell's color, so they
+      // read the same color as the cells
+      seriesTargets: [
+        {seriesIndex: 0, dimension: 2},
+        {seriesId: LOW_CONFIDENCE_CELLS_NAME, dimension: 2},
+      ],
       min: 0,
       max: 1,
       inRange: {color: [...colors]},

@@ -7,6 +7,7 @@ import {ThemeFixture} from 'sentry-fixture/theme';
 
 import type {HeatMapSeries} from 'sentry/views/dashboards/widgets/common/types';
 import {LOW_CONFIDENCE_CELLS_NAME} from 'sentry/views/dashboards/widgets/heatMapWidget/settings';
+import {markLineColor} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/markLineColor';
 
 import {HeatMap} from './heatMap';
 
@@ -54,12 +55,14 @@ describe('HeatMap', () => {
 
   function renderItem(series: CustomSeriesOption | undefined, colorPosition: number) {
     const values = [0, 0, colorPosition];
+    const visuals: Record<string, string> = {color: '#7553ff'};
     return series!.renderItem!(
       {dataIndex: 0} as unknown as CustomSeriesRenderItemParams,
       {
         value: (dimension: number) => values[dimension],
         coord: () => [100, 50],
         size: () => [10, 20],
+        visual: (visualType: string) => visuals[visualType],
       } as unknown as CustomSeriesRenderItemAPI
     );
   }
@@ -91,7 +94,10 @@ describe('HeatMap', () => {
         shape: {x: 94.75, y: 39.75, width: 10.5, height: 20.5},
         style: {
           fill: 'transparent',
-          decal: expect.objectContaining({dashArrayY: [1, 5]}),
+          decal: expect.objectContaining({
+            dashArrayY: [1, 5],
+            color: markLineColor('#7553ff'),
+          }),
         },
       })
     );
