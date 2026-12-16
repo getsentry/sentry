@@ -451,10 +451,12 @@ export class TraceTree extends TraceTreeEventDispatcher {
       let node: BaseNode;
 
       if (isEAPSpan(value)) {
-        node = new EapSpanNode(parent, value, {
-          organization: options.organization,
-          replayTraceSlug: options.replayTraceSlug,
-        });
+        node = new EapSpanNode(
+          parent,
+          value,
+          {organization: options.organization, replayTraceSlug: options.replayTraceSlug},
+          'append'
+        );
 
         tree.eap_spans_count++;
 
@@ -482,6 +484,10 @@ export class TraceTree extends TraceTreeEventDispatcher {
         for (const child of node.value.children) {
           visit(node, child);
         }
+        // Sort once per parent. Re-sorting after each insertion is quadratic on wide traces.
+        if (node.children.length > 1) {
+          node.children.sort(traceChronologicalSort);
+        }
       }
     }
 
@@ -503,10 +509,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
         // which means we need to invalidate the tree and re-render the UI.
         const parent = c.parent.parent;
         TraceTree.Swap({parent: c.parent, child: c, reason: 'pageload server handler'});
-        parent!.invalidate();
-        parent!.forEachChild(child => {
-          child.invalidate();
-        });
+        parent!.invalidateSubtreeVisibleState();
       }
     });
 
@@ -574,6 +577,9 @@ export class TraceTree extends TraceTreeEventDispatcher {
     TraceTree.AddServerRenderPlaceholders(tree.root);
 
     TraceTree.ApplyPreferences(tree.root, options);
+
+    // Construction-time reads can cache summaries before clock correction and tree mutations.
+    tree.root.invalidateSubtreeVisibleState();
 
     return tree;
   }
@@ -714,13 +720,9 @@ export class TraceTree extends TraceTreeEventDispatcher {
       }
     }
 
-    // We need to invalidate the data in the last node of the tree
-    // so that the connectors are updated and pointing to the sibling nodes
+    // Appending siblings changes connector paths throughout the last trace subtree.
     const last = this.root.children[this.root.children.length - 1]!;
-    last.invalidate();
-    last.forEachChild(c => {
-      c.invalidate();
-    });
+    last.invalidateSubtreeVisibleState();
 
     const previousStart = this.root.space[0];
     const previousDuration = this.root.space[1];
@@ -1298,8 +1300,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
   }
 
   rebuild() {
-    this.root.invalidate();
-    this.root.forEachChild(node => node.invalidate());
+    this.root.invalidateSubtreeVisibleState();
     this.list = this.toList();
     return this;
   }

@@ -13,7 +13,7 @@ export function OnOffDropdownMenu({
 }) {
   return (
     <DropdownMenu
-      isDisabled={isDisabled}
+      disabled={isDisabled}
       size="xs"
       triggerLabel={triggerLabel}
       items={[

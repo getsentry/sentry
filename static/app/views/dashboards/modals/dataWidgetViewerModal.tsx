@@ -1,4 +1,5 @@
 import {Fragment, memo, useCallback, useEffect, useMemo, useState} from 'react';
+import {useNavigationType} from 'react-router';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {truncate} from '@sentry/core';
@@ -14,13 +15,14 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Select} from '@sentry/scraps/select';
 import type {SelectValue} from '@sentry/scraps/select';
+import {Heading} from '@sentry/scraps/text';
 import type {Theme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import {t, tct} from 'sentry/locale';
-import type {PageFilters} from 'sentry/types/core';
+import type {PageFilterDatetime, PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import type {User} from 'sentry/types/user';
@@ -273,6 +275,7 @@ export function DataWidgetViewerModal(props: Props) {
   const {selection} = usePageFilters();
   const theme = useTheme();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const {projects} = useProjects();
   const navigate = useNavigate();
 
@@ -305,33 +308,28 @@ export function DataWidgetViewerModal(props: Props) {
       closeModal();
     }
   }, [location.query.droppedData, closeModal]);
-  // Get widget zoom from location
-  // We use the start and end query params for just the initial state
+
   const start = decodeScalar(location.query[WidgetViewerQueryField.START]);
   const end = decodeScalar(location.query[WidgetViewerQueryField.END]);
+  const urlZoom = start && end ? {start, end, period: null, utc: null} : null;
+  const [zoom, setZoom] = useState<PageFilterDatetime | null>(urlZoom);
+  const [previousLocationKey, setPreviousLocationKey] = useState(location.key);
+  if (previousLocationKey !== location.key) {
+    setPreviousLocationKey(location.key);
+    if (navigationType === 'POP') {
+      setZoom(urlZoom);
+    }
+  }
+
+  const modalSelection = useMemo(
+    () => (zoom ? {...selection, datetime: zoom} : selection),
+    [selection, zoom]
+  );
+
   const isTableWidget = widget.displayType === DisplayType.TABLE;
   const hasSessionDuration = widget.queries.some(query =>
     query.aggregates.some(aggregate => aggregate.includes('session.duration'))
   );
-  const locationPageFilter = useMemo(
-    () =>
-      start && end
-        ? {...selection, datetime: {start, end, period: null, utc: null}}
-        : selection,
-    [start, end, selection]
-  );
-
-  const [modalSelection, setModalSelection] = useState(locationPageFilter);
-
-  // Detect when a user clicks back and set the PageFilter state to match the location
-  // We need to use useEffect to prevent infinite looping rerenders due to the setModalSelection call
-  useEffect(() => {
-    if (location.action === 'POP') {
-      // oxlint-disable-next-line react/set-state-in-effect -- Synchronize modal state with browser back navigation.
-      setModalSelection(locationPageFilter);
-    }
-  }, [location, locationPageFilter]);
-
   const [totalResults, setTotalResults] = useState<string | undefined>();
 
   // Get pagination settings from location
@@ -567,10 +565,7 @@ export function DataWidgetViewerModal(props: Props) {
     const {startValue, endValue} = model._payload.batch[0];
     const newStart = getUtcDateString(moment.utc(startValue));
     const newEnd = getUtcDateString(moment.utc(endValue));
-    setModalSelection({
-      ...modalSelection,
-      datetime: {...modalSelection.datetime, start: newStart, end: newEnd, period: null},
-    });
+    setZoom({...modalSelection.datetime, start: newStart, end: newEnd, period: null});
     navigate({
       pathname: location.pathname,
       query: {
@@ -639,6 +634,7 @@ export function DataWidgetViewerModal(props: Props) {
               isDroppedDataLoading={chartLayers.droppedData.isLoading}
               annotationCounts={chartLayers.annotationCounts}
               pinnedAnnotations={chartLayers.pinnedAnnotations}
+              isAnnotationsLoading={chartLayers.isAnnotationsLoading}
               onAnnotationClick={chartLayers.onAnnotationClick}
               layerControl={chartLayers.layerControl}
             />
@@ -732,7 +728,7 @@ export function DataWidgetViewerModal(props: Props) {
       <Header closeButton>
         <Stack gap="md">
           <Flex align="center" gap="sm">
-            <h3>{widget.title}</h3>
+            <Heading as="h4">{widget.title}</Heading>
           </Flex>
           {widget.description && (
             <Tooltip

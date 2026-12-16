@@ -1387,8 +1387,6 @@ static/gsAdmin/components/customers/pendingChanges.tsx
 static/gsAdmin/components/customers/updateRetentionSettingsModal.spec.tsx
 static/gsAdmin/components/customers/updateRetentionSettingsModal.tsx
 static/gsAdmin/components/debounceSearch.tsx
-static/gsAdmin/components/deleteBillingMetricHistory.spec.tsx
-static/gsAdmin/components/deleteBillingMetricHistory.tsx
 static/gsAdmin/components/detailLabel.tsx
 static/gsAdmin/components/detailList.tsx
 static/gsAdmin/components/detailsContainer.tsx
@@ -1904,9 +1902,6 @@ tests/sentry/loader/test_dynamic_sdk_options.py
 tests/sentry/logging/__init__.py
 tests/sentry/logging/test_handler.py
 tests/sentry/mail/__init__.py
-tests/sentry/mail/activity/__init__.py
-tests/sentry/mail/activity/test_note.py
-tests/sentry/mail/activity/test_release.py
 tests/sentry/mail/test_actions.py
 tests/sentry/mail/test_adapter.py
 tests/sentry/management/commands/test_generate_controlsilo_urls.py

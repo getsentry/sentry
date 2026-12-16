@@ -35,6 +35,7 @@ from sentry.seer.agent.client_utils import (
     AgentUpdateRequest,
     SeerFeatureRunRequest,
     SeerFeatureRunWireRequest,
+    SlackThread,
     UserOrgContext,
     collect_user_org_context,
     enqueue_seer_run,
@@ -390,6 +391,7 @@ class SeerAgentClient:
         on_page_context: str | None = None,
         page_name: str | None = None,
         page_location: dict[str, Any] | None = None,
+        slack_thread: SlackThread | None = None,
         sent_at: list[str] | None = None,
         artifact_key: str | None = None,
         artifact_schema: type[BaseModel] | None = None,
@@ -454,6 +456,7 @@ class SeerAgentClient:
             on_page_context=on_page_context,
             page_name=page_name,
             page_location=page_location,
+            slack_thread=slack_thread,
             sent_at=sent_at,
             user_org_context=user_org_context,
             intelligence_level=self.intelligence_level,
@@ -752,6 +755,7 @@ class SeerAgentClient:
         on_page_context: str | None = None,
         page_name: str | None = None,
         page_location: dict[str, Any] | None = None,
+        slack_thread: SlackThread | None = None,
         sent_at: list[str] | None = None,
         artifact_key: str | None = None,
         artifact_schema: type[BaseModel] | None = None,
@@ -818,6 +822,7 @@ class SeerAgentClient:
             on_page_context=on_page_context,
             page_name=page_name,
             page_location=page_location,
+            slack_thread=slack_thread,
             sent_at=sent_at,
             user_org_context=user_org_context,
             is_interactive=self.is_interactive,
@@ -994,12 +999,12 @@ class SeerAgentClient:
             return None
         return self.get_run(run_state_id)
 
-    def get_repos(self, run_id: int) -> BaseHTTPResponse:
+    def get_repos(self, run_id: int, timeout: int | float | None = None) -> BaseHTTPResponse:
         body = AgentReposRequest(
             run_id=run_id,
             organization_id=self.organization.id,
         )
-        return make_agent_repos_request(body, viewer_context=self.viewer_context)
+        return make_agent_repos_request(body, viewer_context=self.viewer_context, timeout=timeout)
 
     def push_changes(
         self,

@@ -118,8 +118,9 @@ def aws_sts() -> Iterator[Stubber]:
                 "aws_session_token": "source-session",
             },
         ),
-        override_options({"aws-seer.principal-arn": AWS_TEST_PRINCIPAL_ARN}),
-        override_settings(SEER_GHE_ENCRYPT_KEY=AWS_TEST_ENCRYPT_KEY),
+        override_settings(
+            AWS_SEER_PRINCIPAL_ARN=AWS_TEST_PRINCIPAL_ARN, SEER_GHE_ENCRYPT_KEY=AWS_TEST_ENCRYPT_KEY
+        ),
     ):
         yield stubber
         stubber.assert_no_pending_responses()
@@ -332,17 +333,13 @@ def test_aws_throttling_proves_nothing_about_the_role(aws_sts: Stubber, failed_c
 
 @pytest.mark.parametrize(
     "missing",
-    [{"aws-seer.principal-arn": ""}, {"SEER_GHE_ENCRYPT_KEY": ""}],
+    [{"AWS_SEER_PRINCIPAL_ARN": ""}, {"SEER_GHE_ENCRYPT_KEY": ""}],
 )
 def test_aws_requires_sentry_workload_configuration(
     aws_sts: Stubber, missing: dict[str, str]
 ) -> None:
-    unset = (
-        override_settings(**missing)
-        if "SEER_GHE_ENCRYPT_KEY" in missing
-        else (override_options(missing))
-    )
-    with unset:
+    # An empty setting falls back to the option, so leave that empty too.
+    with override_settings(**missing), override_options({"aws-seer.principal-arn": ""}):
         with pytest.raises(IntegrationConfigurationError, match="not configured"):
             _aws_verify()
         with pytest.raises(IntegrationConfigurationError, match="not configured"):
@@ -602,8 +599,9 @@ def test_aws_operations_share_one_workload_exchange(
     _aws_assume(aws_web_identity)
     _aws_assume(aws_web_identity)
     with (
-        override_options({"aws-seer.principal-arn": AWS_TEST_PRINCIPAL_ARN}),
-        override_settings(SEER_GHE_ENCRYPT_KEY=AWS_TEST_ENCRYPT_KEY),
+        override_settings(
+            AWS_SEER_PRINCIPAL_ARN=AWS_TEST_PRINCIPAL_ARN, SEER_GHE_ENCRYPT_KEY=AWS_TEST_ENCRYPT_KEY
+        ),
     ):
         issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
         issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
