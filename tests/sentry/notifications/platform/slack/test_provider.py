@@ -47,6 +47,7 @@ from sentry.notifications.platform.target import (
 from sentry.notifications.platform.templates.metric_alert import MetricAlertNotificationData
 from sentry.notifications.platform.threading import ThreadContext, ThreadKey
 from sentry.notifications.platform.tracking import (
+    TRACKING_KILLSWITCH_OPTION_KEY,
     NotificationLinkDecorator,
     NotificationTrackingContext,
 )
@@ -248,7 +249,6 @@ class SlackNotificationProviderTest(TestCase):
         )
 
 
-@override_options({"notifications.tracking.sources": [NotificationSource.SEER_AUTOFIX_UPDATE]})
 class SlackNotificationProviderTrackActionsTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -366,10 +366,12 @@ class SlackNotificationProviderTrackActionsTest(TestCase):
         investigate = renderable["attachments"][0]["blocks"][0]["elements"][0]
         assert decode_action_id(investigate["action_id"]).tracking == self.tracking
 
-    def test_tracks_nothing_when_tracking_is_disabled(self) -> None:
+    def test_tracks_nothing_when_source_is_killswitched(self) -> None:
         renderable = self._renderable()
 
-        with override_options({"notifications.tracking.sources": []}):
+        with override_options(
+            {TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.SEER_AUTOFIX_UPDATE]}
+        ):
             tracked = SlackNotificationProvider.track_actions(
                 renderable=renderable, context=self.context
             )

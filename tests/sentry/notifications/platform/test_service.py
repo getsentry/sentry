@@ -348,9 +348,7 @@ class NotificationServiceRecordSentTest(TestCase):
 
         mock_record_sent.assert_called_once_with(self.expected_context(), links=set())
 
-    @override_options(
-        {"notifications.tracking.sources": ["test"], "system.url-prefix": "https://sentry.io"}
-    )
+    @override_options({"system.url-prefix": "https://sentry.io"})
     @mock.patch("sentry.notifications.platform.email.provider.EmailNotificationProvider.send")
     def test_tracked_send_decorates_and_records_links(
         self, mock_send: mock.MagicMock, mock_record_sent: mock.MagicMock

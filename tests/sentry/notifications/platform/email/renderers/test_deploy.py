@@ -6,9 +6,7 @@ from sentry.notifications.platform.email.provider import EmailNotificationProvid
 from sentry.notifications.platform.email.renderers.deploy import DeployEmailRenderer
 from sentry.notifications.platform.service import NotificationService
 from sentry.notifications.platform.templates.deploy import DeployReleaseData, DeployReleaseTemplate
-from sentry.notifications.platform.types import NotificationSource
 from sentry.testutils.cases import TestCase
-from sentry.testutils.helpers.options import override_options
 
 COMMIT_URL = "https://github.com/getsentry/sentry/commit/a1b2c3d4e5f6"
 PULL_REQUEST_URL = "https://github.com/getsentry/sentry/pull/101"
@@ -86,7 +84,6 @@ class DeployEmailRendererTest(TestCase):
         assert "Connect a repository" in html
         assert "Commits</h6>" not in html
 
-    @override_options({"notifications.tracking.sources": [NotificationSource.DEPLOY_RELEASE]})
     def test_tracks_sentry_links(self) -> None:
         data = self.create_data()
 
