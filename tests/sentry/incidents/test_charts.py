@@ -2,6 +2,7 @@ import datetime
 from collections.abc import Collection
 from unittest.mock import MagicMock, patch
 
+import pytest
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -435,6 +436,36 @@ class BuildMetricAlertChartTest(TestCase):
         assert chart_data["timeseriesData"][0]["data"] == [{"name": 1652731200000, "value": 12.0}]
 
         assert "comparisonTimeseriesData" not in chart_data
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_does_not_retry_comparison_request_when_events_stats_is_throttled(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        open_periods_response = MagicMock(data=[])
+
+        throttled_comparison = ApiError(429, {"detail": "Rate limit exceeded"})
+
+        mock_client_get.side_effect = [open_periods_response, throttled_comparison]
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with (
+            self.feature("organizations:higher-resolution-metric-monitor-chart"),
+            pytest.raises(ApiError),
+        ):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=PERCENT_CHANGE_ALERT_CONTEXT,
+                snuba_query=snuba_query,
+            )
+
+        assert mock_client_get.call_count == 2
+
+        mock_generate_chart.assert_not_called()
 
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
     @patch("sentry.incidents.charts.client.get")

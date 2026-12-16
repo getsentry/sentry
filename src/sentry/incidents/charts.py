@@ -1,13 +1,14 @@
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from functools import reduce
-from typing import Any
+from typing import Any, Literal, NotRequired, TypedDict
 
 from django.utils import timezone
+from rest_framework import status
 
 from sentry import features
 from sentry.api.base import logger
-from sentry.api.client import client
+from sentry.api.client import ApiError, client
 from sentry.api.utils import get_datetime_from_stats_period
 from sentry.charts import backend as charts
 from sentry.charts.types import ChartSize, ChartType
@@ -44,6 +45,31 @@ HIGHER_RESOLUTION_CHART_TYPES = {
 API_INTERVAL_POINTS_LIMIT = 10000
 API_INTERVAL_POINTS_MIN = 150
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
+
+
+class EventsStatsCount(TypedDict):
+    count: float | None
+    comparisonCount: NotRequired[float | None]
+
+
+EventsStatsCountKey = Literal["count", "comparisonCount"]
+
+EventsStatsPoint = tuple[int, Sequence[EventsStatsCount]]
+
+
+class TimeseriesPoint(TypedDict):
+    name: int
+    value: float
+
+
+class Timeseries(TypedDict):
+    seriesName: str
+    data: list[TimeseriesPoint]
+
+
+class EventsTimeseriesChartData(TypedDict):
+    timeseriesData: list[Timeseries]
+    comparisonTimeseriesData: NotRequired[list[Timeseries]]
 
 
 def incident_date_range(
@@ -98,20 +124,20 @@ def fetch_metric_alert_sessions_data(
 
 
 def build_events_timeseries(
-    series_name: str, points: Sequence[Any], count_key: str
-) -> dict[str, Any]:
+    series_name: str, points: Sequence[EventsStatsPoint], count_key: EventsStatsCountKey
+) -> Timeseries:
     return {
         "seriesName": series_name,
         "data": [
             {
-                "name": point[0] * 1000,
+                "name": timestamp * 1000,
                 "value": reduce(
-                    lambda total, counts: total + float(counts[count_key] or 0),
-                    point[1],
+                    lambda total, count: total + float(count[count_key] or 0),
+                    counts,
                     0.0,
                 ),
             }
-            for point in points
+            for timestamp, counts in points
         ],
     }
 
@@ -121,7 +147,7 @@ def fetch_events_stats_points(
     rule_aggregate: str,
     query_params: Mapping[str, str],
     user: User | RpcUser | None = None,
-) -> Sequence[Any]:
+) -> Sequence[EventsStatsPoint]:
     resp = client.get(
         auth=ApiKey(organization_id=organization.id, scope_list=["org:read"]),
         user=user,
@@ -141,7 +167,7 @@ def fetch_metric_alert_events_timeseries(
     rule_aggregate: str,
     query_params: Mapping[str, str],
     user: User | RpcUser | None = None,
-) -> dict[str, list[Any]]:
+) -> EventsTimeseriesChartData:
     try:
         points = fetch_events_stats_points(organization, rule_aggregate, query_params, user)
 
@@ -161,30 +187,32 @@ def fetch_metric_alert_events_timeseries_with_comparison(
     query_params: Mapping[str, str],
     comparison_delta: int,
     user: User | RpcUser | None = None,
-) -> dict[str, list[Any]]:
+) -> EventsTimeseriesChartData:
     comparison_query_params = {**query_params, "comparisonDelta": str(comparison_delta)}
 
     try:
         points = fetch_events_stats_points(
             organization, rule_aggregate, comparison_query_params, user
         )
+    except ApiError as error:
+        if error.status_code != status.HTTP_400_BAD_REQUEST:
+            raise
 
-        return {
-            "timeseriesData": [build_events_timeseries(rule_aggregate, points, "count")],
-            "comparisonTimeseriesData": [
-                build_events_timeseries(rule_aggregate, points, "comparisonCount")
-            ],
-        }
-    except Exception as exc:
         logger.warning(
-            "Failed to load events-stats comparison for chart, retrying without it: %s",
-            exc,
-            exc_info=True,
+            "Events-stats rejected the comparison for chart, retrying without it: %s",
+            error,
         )
 
         return fetch_metric_alert_events_timeseries(
             organization, rule_aggregate, query_params, user
         )
+
+    return {
+        "timeseriesData": [build_events_timeseries(rule_aggregate, points, "count")],
+        "comparisonTimeseriesData": [
+            build_events_timeseries(rule_aggregate, points, "comparisonCount")
+        ],
+    }
 
 
 def fetch_metric_issue_open_periods(
