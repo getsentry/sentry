@@ -570,9 +570,8 @@ class DashboardPermissionsSerializer(Serializer[DashboardPermissionsResponse]):
     ) -> DashboardPermissionsResponse:
         return {
             "isEditableByEveryone": obj.is_editable_by_everyone,
-            "teamsWithEditAccess": cast(
-                list[int], list(obj.teams_with_edit_access.values_list("id", flat=True))
-            ),
+            # Iterate .all() so a prefetched relation is reused (values_list bypasses it).
+            "teamsWithEditAccess": [team.id for team in obj.teams_with_edit_access.all()],
         }
 
 
