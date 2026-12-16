@@ -739,14 +739,56 @@ export function CustomFilters({project}: {project: Project}) {
           >
             <Table.Head sticky>
               <Table.HeaderRow>
-                <SortableHeader field="active" label={t('Active')} sort={sort} onSort={field => setSort(current => getNextCustomFilterSort(field, current))} />
-                <SortableHeader field="name" label={t('Name')} sort={sort} onSort={field => setSort(current => getNextCustomFilterSort(field, current))} />
-                <SortableHeader field="dataType" label={t('Data Type')} sort={sort} onSort={field => setSort(current => getNextCustomFilterSort(field, current))} />
+                <SortableHeader
+                  field="active"
+                  label={t('Active')}
+                  sort={sort}
+                  onSort={field =>
+                    setSort(current => getNextCustomFilterSort(field, current))
+                  }
+                />
+                <SortableHeader
+                  field="name"
+                  label={t('Name')}
+                  sort={sort}
+                  onSort={field =>
+                    setSort(current => getNextCustomFilterSort(field, current))
+                  }
+                />
+                <SortableHeader
+                  field="dataType"
+                  label={t('Data Type')}
+                  sort={sort}
+                  onSort={field =>
+                    setSort(current => getNextCustomFilterSort(field, current))
+                  }
+                />
                 <Table.HeaderCell divider={false}>{t('Conditions')}</Table.HeaderCell>
                 <Table.HeaderCell divider={false}>{t('Trend')}</Table.HeaderCell>
-                <SortableHeader field="filtered" label={t('Filtered')} sort={sort} onSort={field => setSort(current => getNextCustomFilterSort(field, current))} />
-                <SortableHeader field="created" label={t('Created')} sort={sort} onSort={field => setSort(current => getNextCustomFilterSort(field, current))} />
-                <SortableHeader field="edited" label={t('Edited')} sort={sort} onSort={field => setSort(current => getNextCustomFilterSort(field, current))} />
+                <SortableHeader
+                  field="filtered"
+                  label={t('Filtered')}
+                  sort={sort}
+                  onSort={field =>
+                    setSort(current => getNextCustomFilterSort(field, current))
+                  }
+                />
+                <SortableHeader
+                  field="created"
+                  label={t('Created')}
+                  sort={sort}
+                  onSort={field =>
+                    setSort(current => getNextCustomFilterSort(field, current))
+                  }
+                />
+                <SortableHeader
+                  field="edited"
+                  label={t('Edited')}
+                  sort={sort}
+                  onSort={field =>
+                    setSort(current => getNextCustomFilterSort(field, current))
+                  }
+                />
                 <Table.HeaderCell divider={false}>{t('Action')}</Table.HeaderCell>
               </Table.HeaderRow>
             </Table.Head>
