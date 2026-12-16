@@ -821,6 +821,7 @@ class GitHubIntegrationProvider(IntegrationProvider):
                 "domain_name": installation["account"]["html_url"].replace("https://", ""),
                 "account_type": installation["account"]["type"],
                 "account_id": installation["account"]["id"],
+                "repository_selection": installation.get("repository_selection"),
             },
             "post_install_data": {"app_id": installation["app_id"]},
         }
