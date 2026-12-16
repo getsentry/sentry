@@ -27,16 +27,16 @@ export function ExtrapolationConfidenceFooter({
     return null;
   }
 
-  const aggregateNames = plottablesSampledSensitiveAggregates(plottables);
+  const sampledSensitiveAggregates = plottablesSampledSensitiveAggregates(plottables);
   const link = <ExternalLink href={DATA_CONFIDENCE_DOCS_URL} />;
 
   return (
     <Flex align="center" gap="xs">
       <WarningIcon />
       <Text size="sm" variant="muted">
-        {aggregateNames.length > 0
+        {sampledSensitiveAggregates.length > 0
           ? tct('[aggregates] data is of low confidence. [link:Learn more]', {
-              aggregates: aggregateNames.map((name, index) => (
+              aggregates: sampledSensitiveAggregates.map((name, index) => (
                 <Fragment key={name}>
                   {index > 0 && ', '}
                   <Text as="span" size="sm" monospace>

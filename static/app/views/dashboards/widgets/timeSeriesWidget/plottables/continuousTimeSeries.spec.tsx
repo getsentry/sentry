@@ -266,15 +266,20 @@ describe('ContinuousTimeSeries', () => {
     });
   });
 
-  describe('aggregate', () => {
+  describe('aggregates', () => {
     it.each([
-      {yAxis: 'p95(span.duration)', expected: 'p95'},
-      {yAxis: 'count()', expected: 'count'},
-      {yAxis: 'count_unique_if(`span.op:db`,user)', expected: 'count_unique'},
-      {yAxis: 'span.duration', expected: null},
+      {yAxis: 'p95(span.duration)', expected: ['p95']},
+      {yAxis: 'count()', expected: ['count']},
+      {yAxis: 'count_unique_if(`span.op:db`,user)', expected: ['count_unique']},
+      {yAxis: 'span.duration', expected: []},
+      {
+        yAxis: 'equation|count() / count_unique(user) + count()',
+        expected: ['count', 'count_unique'],
+      },
+      {yAxis: 'equation|max_if(`span.op:db`,span.duration) * 2', expected: ['max']},
     ])('is $expected for $yAxis', ({yAxis, expected}) => {
       const plottable = new Dots(TimeSeriesFixture({yAxis}));
-      expect(plottable.aggregate).toBe(expected);
+      expect(plottable.aggregates).toEqual(expected);
     });
   });
 

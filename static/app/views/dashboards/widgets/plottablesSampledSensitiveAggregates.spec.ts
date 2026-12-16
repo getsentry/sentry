@@ -15,9 +15,12 @@ describe('plottablesSampledSensitiveAggregates', () => {
         makeLine('count_unique_if(`span.op:db`,user)', [
           {sampleRate: 0.5, confidence: 'high'},
         ]),
+        makeLine('equation|max(span.duration) - min(span.duration)', [
+          {sampleRate: 0.5, confidence: 'high'},
+        ]),
         new Thresholds({thresholds: {max_values: {max1: 100}, unit: null}}),
       ])
-    ).toEqual(['p100', 'count_unique']);
+    ).toEqual(['p100', 'count_unique', 'max', 'min']);
   });
 
   it('ignores sensitive aggregates that are not sampled', () => {

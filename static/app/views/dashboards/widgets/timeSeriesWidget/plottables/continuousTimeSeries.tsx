@@ -1,5 +1,10 @@
 import type {SeriesOption} from 'echarts';
+import uniq from 'lodash/uniq';
 
+import {isTokenFunction} from 'sentry/components/arithmeticBuilder/token';
+import {tokenizeExpression} from 'sentry/components/arithmeticBuilder/tokenizer';
+import {defined} from 'sentry/utils/defined';
+import {isEquation, stripEquationPrefix} from 'sentry/utils/discover/fields';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import type {TimeSeriesSegmentField} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
@@ -94,10 +99,19 @@ export abstract class ContinuousTimeSeries<
   }
 
   /**
-   * Name of the aggregate function this series plots, e.g. `p95` for `p95(span.duration)`. Conditional aggregates report their base aggregate, so `count_unique_if(...)` is `count_unique`. `null` if the `yAxis` isn't an aggregate.
+   * Names of the aggregate functions this series plots, e.g. `['p95']` for `p95(span.duration)`, or `['count', 'count_unique']` for `equation|count() / count_unique(user)`. Conditional aggregates report their base aggregate, so `count_unique_if(...)` is `count_unique`. Empty if the `yAxis` has no aggregates.
    */
-  get aggregate(): string | null {
-    return parseConditionalAggregate(this.timeSeries.yAxis)?.name ?? null;
+  get aggregates(): string[] {
+    const {yAxis} = this.timeSeries;
+    const fields = isEquation(yAxis)
+      ? tokenizeExpression(stripEquationPrefix(yAxis))
+          .filter(isTokenFunction)
+          .map(token => token.text)
+      : [yAxis];
+
+    return uniq(
+      fields.map(field => parseConditionalAggregate(field)?.name).filter(defined)
+    );
   }
 
   get labelSuffix(): string {

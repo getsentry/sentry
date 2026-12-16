@@ -14,9 +14,10 @@ export function plottablesSampledSensitiveAggregates(plottables: Plottable[]): s
       continue;
     }
 
-    const {aggregate} = plottable;
-    if (aggregate && SAMPLING_SENSITIVE_AGGREGATES.has(aggregate)) {
-      names.add(aggregate);
+    for (const aggregate of plottable.aggregates) {
+      if (SAMPLING_SENSITIVE_AGGREGATES.has(aggregate)) {
+        names.add(aggregate);
+      }
     }
   }
 
