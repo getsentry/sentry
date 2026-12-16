@@ -31,6 +31,7 @@ import {TopBar} from 'sentry/views/navigation/topBar';
 import {ClassifiedConversationsTable} from './components/classifiedConversationsTable';
 import {ClassifierFilters} from './components/classifierFilters';
 import {ClassifierInstancesChart} from './components/classifierInstancesChart';
+import {ClassifierMonitors} from './components/classifierMonitors';
 import {ClassifierResultFilterSelect} from './components/classifierResultFilterSelect';
 import {
   ClassifierDisabledAlert,
@@ -41,7 +42,10 @@ import {ResultAttributeName} from './components/resultAttributeName';
 import {useCanEditClassifier} from './hooks/useCanEditClassifier';
 import {useClassifier, useUpdateClassifier} from './hooks/useClassifier';
 import {usePrebuiltClassifiers} from './hooks/usePrebuiltClassifiers';
-import {CLASSIFIER_DETAIL_DEFAULT_SELECTION} from './constants';
+import {
+  CLASSIFIER_DETAIL_DEFAULT_SELECTION,
+  CLASSIFIER_MAX_PICKABLE_DAYS,
+} from './constants';
 import type {TelemetryClassifier} from './types';
 import {
   getClassifiersPath,
@@ -192,6 +196,7 @@ function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
 
   return (
     <Stack gap="2xl">
+      <ClassifierMonitors classifier={classifier} />
       <ClassifierDetails
         classifier={classifier}
         typeLabel={prebuilt?.name ?? prebuiltKey ?? t('Custom')}
@@ -215,7 +220,10 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
                 {showEnvironmentFilter && (
                   <EnvironmentPageFilter resetParamsOnChange={RESET_PARAMS_ON_CHANGE} />
                 )}
-                <DatePageFilter resetParamsOnChange={RESET_PARAMS_ON_CHANGE} />
+                <DatePageFilter
+                  maxPickableDays={CLASSIFIER_MAX_PICKABLE_DAYS}
+                  resetParamsOnChange={RESET_PARAMS_ON_CHANGE}
+                />
               </PageFilterBar>
               <ClassifierResultFilterSelect classifier={classifier} />
             </Flex>
@@ -254,6 +262,7 @@ function ClassifierDetailPageFilters({
       shouldForceProject
       forceProject={project}
       defaultSelection={CLASSIFIER_DETAIL_DEFAULT_SELECTION}
+      maxPickableDays={CLASSIFIER_MAX_PICKABLE_DAYS}
     >
       {children}
     </PageFiltersContainer>

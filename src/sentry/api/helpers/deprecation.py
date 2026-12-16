@@ -15,7 +15,7 @@ from django.utils import timezone
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.status import HTTP_410_GONE as GONE
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 
 from sentry import features, options
 from sentry.apidocs.deprecated_responses import deprecated_response_fields
@@ -315,8 +315,8 @@ def _record_caller_in_sentry(
     organization = endpoint_kwargs.get("organization")
     optional: dict[str, str | int | None] = {
         "referrer": request.GET.get("referrer"),
-        ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL: request.META.get("HTTP_USER_AGENT"),
-        ATTRIBUTE_NAMES.USER_ID: acting_user_id(request.user),
+        ATTRIBUTE.USER_AGENT_ORIGINAL: request.META.get("HTTP_USER_AGENT"),
+        ATTRIBUTE.USER_ID: acting_user_id(request.user),
         "api.deprecated.auth_kind": get_request_auth_kind(request),
         "api.deprecated.token_id": getattr(auth, "entity_id", None) or getattr(auth, "id", None),
         "api.deprecated.application_id": getattr(auth, "application_id", None),
@@ -328,7 +328,7 @@ def _record_caller_in_sentry(
         attributes={
             **{name: value for name, value in optional.items() if value is not None},
             **attributes,
-            ATTRIBUTE_NAMES.HTTP_REQUEST_METHOD: request.method,
+            ATTRIBUTE.HTTP_REQUEST_METHOD: request.method,
         },
     )
 

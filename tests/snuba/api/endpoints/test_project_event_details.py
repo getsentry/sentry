@@ -615,3 +615,31 @@ class ProjectEventDetailsTransactionTestScrubbed(APITestCase, SnubaTestCase):
         for span in response.data["spans"]:
             assert "user.ip" not in span["sentry_tags"]
             assert span["sentry_tags"]["user"] == "username:foo"
+
+
+class ProjectEventDetailsScopeTest(APITestCase, SnubaTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.event = self.store_event(
+            data={"timestamp": before_now(minutes=1).isoformat()}, project_id=self.project.id
+        )
+        self.url = reverse(
+            "sentry-api-0-project-event-details",
+            kwargs={
+                "event_id": self.event.event_id,
+                "project_id_or_slug": self.project.slug,
+                "organization_id_or_slug": self.organization.slug,
+            },
+        )
+
+    def get_with_token(self, scope: str) -> Any:
+        token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+        return self.client.get(self.url, HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+    def test_telemetry_read_token(self) -> None:
+        response = self.get_with_token("telemetry:read")
+        assert response.status_code == 200, response.content
+        assert response.data["id"] == self.event.event_id
+
+    def test_token_without_read_scope(self) -> None:
+        assert self.get_with_token("event:read").status_code == 403

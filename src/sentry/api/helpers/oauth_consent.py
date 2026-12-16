@@ -112,6 +112,16 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "installed_integrations",
+        "Installed integrations",
+        ("integration:read", "integration:write", "integration:admin"),
+        access_descriptions={
+            "read": "View installed integrations, such as GitHub, Jira, and Slack, and their settings.",
+            "write": "Install integrations and update their settings.",
+            "admin": "Uninstall integrations.",
+        },
+    ),
+    OAuthPermissionResource(
         "members",
         "Organization members",
         ("member:read", "member:write", "member:admin", "member:invite"),
@@ -233,6 +243,17 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "sentry_apps",
+        "Custom integrations",
+        ("sentry_app:read", "sentry_app:write", "sentry_app:admin", "sentry_app:publish"),
+        access_descriptions={
+            "read": "View custom integrations and their stats.",
+            "write": "Create and update custom integrations, rotate their secrets, and manage their tokens and webhook logs.",
+            "admin": "Delete custom integrations.",
+            "publish": "Request to publish custom integrations.",
+        },
+    ),
+    OAuthPermissionResource(
         "service_accounts",
         "Service accounts",
         ("service_account:read", "service_account:write"),
@@ -255,7 +276,7 @@ _PERMISSION_RESOURCES = (
         ("inbox:read", "inbox:write"),
         access_descriptions={
             "read": "View items and activity in your personal inbox.",
-            "write": "Mark items as read or unread, restore items, and remove items from your inbox.",
+            "write": "Archive or unarchive inbox items and mark them as read or unread.",
         },
     ),
     OAuthPermissionResource(
@@ -307,6 +328,11 @@ _PERMISSION_ACTIONS = {
     "user_preference:write": ("write",),
     "membership:write": ("write",),
     "membership:admin": ("admin",),
+    "integration:write": ("write",),
+    "integration:admin": ("admin",),
+    "sentry_app:write": ("write",),
+    "sentry_app:admin": ("admin",),
+    "sentry_app:publish": ("publish",),
     "org:integrations": ("read", "write", "admin"),
     "project:releases": ("read", "write", "admin"),
 }
