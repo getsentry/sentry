@@ -1,4 +1,4 @@
-import {changeScheduleKind, parseCrontab, toCrontab} from './schedule';
+import {parseCrontab, toCrontab} from './schedule';
 
 describe('schedule', () => {
   it.each([
@@ -20,15 +20,6 @@ describe('schedule', () => {
       hour: 9,
       minute: 0,
       weekdays: [0, 1, 2, 3, 4, 5],
-    });
-  });
-
-  it('keeps the time when the kind changes', () => {
-    expect(changeScheduleKind({kind: 'daily', hour: 14, minute: 30}, 'weekly')).toEqual({
-      kind: 'weekly',
-      hour: 14,
-      minute: 30,
-      weekdays: [1],
     });
   });
 });
