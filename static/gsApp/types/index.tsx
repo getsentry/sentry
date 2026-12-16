@@ -134,6 +134,97 @@ type AddOns = Partial<Record<AddOnCategory, AddOn>>;
 
 type RetentionSettings = {downsampled: number | null; standard: number | null};
 
+/**
+ * A billing platform package's line item. The platform counterpart of a plan
+ * category and its display name.
+ */
+export type PlanLineItem = {
+  plural: string;
+  uid: string;
+  /**
+   * The line item's units, in which its reserved volumes are entered
+   */
+  units: UnitInfo;
+};
+
+/**
+ * A billing platform UnitInfo
+ */
+export type UnitInfo = {
+  /**
+   * The BaseUnit name without its prefix, e.g. "byte"
+   */
+  baseUnit: string;
+  fullName: string;
+  /**
+   * Base units per unit, e.g. 1e9 bytes per GB
+   */
+  multiplier: number;
+  name: string;
+};
+
+/**
+ * A billing platform package's shared pool, the counterpart of a reserved
+ * budget type. It's reserved as a monthly budget in cents, and its line items
+ * take a reserved cost-per-event.
+ */
+export type SharedLineItemPool = {lineItemUids: string[]; plural: string; uid: string};
+
+/**
+ * A line item of a billing platform contract. Quantities are in the line
+ * item's units, and null when unlimited.
+ */
+export type SubscriptionLineItem = {
+  /**
+   * Active unit grants
+   */
+  free: number | null;
+  hasRemainingCapacity: boolean;
+  isEnabled: boolean;
+  /**
+   * The line item's own pay-as-you-go cap in cents, if it has one
+   */
+  paygBudget: number | null;
+  /**
+   * Pay-as-you-go spend this period, in cents
+   */
+  paygSpend: number;
+  /**
+   * The rate card's reservation. Shared pool members are reserved through their pool.
+   */
+  reserved: number | null;
+  softCapType: 'ON_DEMAND' | 'TRUE_FORWARD' | null;
+  uid: string;
+  usage: number;
+  /**
+   * Only with billing access. Cents per billing period.
+   */
+  customPrice?: number | null;
+  /**
+   * Only with billing access
+   */
+  paygCpe?: number | null;
+};
+
+/**
+ * A shared pool of a billing platform contract, the counterpart of a reserved
+ * budget. Amounts are in cents.
+ */
+export type SharedLineItem = {
+  free: number;
+  /**
+   * Keyed by line item uid
+   */
+  lineItems: Record<string, ReservedBudgetMetricHistory>;
+  reserved: number;
+  reservedSpend: number;
+  uid: string;
+  /**
+   * Only with billing access
+   */
+  customPrice?: number | null;
+};
+
 export type Plan = {
   addOnCategories: Partial<Record<AddOnCategory, AddOnCategoryInfo>>;
   allowOnDemand: boolean;
@@ -171,6 +262,14 @@ export type Plan = {
       {plural: string; singular: string; unitType?: 'microCents'}
     >
   >;
+  /**
+   * The package's line items, in display order. Only on billing platform plans.
+   */
+  lineItems?: PlanLineItem[];
+  /**
+   * The package's shared pools. Only on billing platform plans.
+   */
+  sharedLineItemPools?: SharedLineItemPool[];
 };
 
 type PendingChanges = {
@@ -360,6 +459,10 @@ export type Subscription = {
   /** Admin-only marker; unavailable until the backend supports it. */
   isTest?: boolean;
   isTrialStarted?: boolean;
+  /**
+   * The contract's line items. Only for billing platform orgs.
+   */
+  lineItems?: SubscriptionLineItem[];
   msaUpdatedForDataConsent?: boolean;
   onDemandBudgets?: SubscriptionOnDemandBudgets;
   onDemandInvoicedManual?: boolean | null;
@@ -370,6 +473,10 @@ export type Subscription = {
   reservedBudgets?: ReservedBudget[];
   // Added by SubscriptionStore
   setAt?: number;
+  /**
+   * The contract's shared pools. Only for billing platform orgs.
+   */
+  sharedLineItems?: SharedLineItem[];
   stats?: {
     events24h: number;
     events30d: number;

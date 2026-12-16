@@ -21,7 +21,11 @@ import {DataCategory} from 'sentry/types/core';
 
 import {triggerProvisionSubscription} from 'admin/components/provisionSubscriptionAction';
 import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
-import {OnDemandBudgetMode} from 'getsentry/types';
+import {
+  OnDemandBudgetMode,
+  type Subscription,
+  type SubscriptionLineItem,
+} from 'getsentry/types';
 
 describe('provisionSubscriptionAction', () => {
   const onSuccess = jest.fn();
@@ -2115,5 +2119,176 @@ describe('provisionSubscriptionAction', () => {
       });
       expect(reservedField).toBeEnabled();
     }, 15_000);
+  });
+
+  describe('billing platform line items', () => {
+    const COUNT = {name: 'count', fullName: 'count', baseUnit: 'count', multiplier: 1};
+    const errors = {uid: 'errors-uid', plural: 'Errors', units: COUNT};
+    const attachments = {
+      uid: 'attachments-uid',
+      plural: 'Attachments',
+      units: {name: 'GB', fullName: 'gigabytes', baseUnit: 'byte', multiplier: 1e9},
+    };
+    const seerCredits = {uid: 'seer-credits-uid', plural: 'Seer Credits', units: COUNT};
+    const issueFixes = {uid: 'issue-fixes-uid', plural: 'Issue Fixes', units: COUNT};
+    const seerPool = {uid: 'seer-uid', plural: 'Seer', lineItemUids: [issueFixes.uid]};
+    const enterprisePlan = mockBillingConfig.planList.find(
+      plan => plan.id === 'am3_business_ent'
+    )!;
+    const seerCreditsPlan = {
+      ...enterprisePlan,
+      id: 'seer-credits-package-1',
+      name: 'Seer Credits',
+      lineItems: [errors, attachments, seerCredits],
+      sharedLineItemPools: [],
+    };
+    const legacySeerPlan = {
+      ...enterprisePlan,
+      id: 'legacy-seer-package-1',
+      name: 'Legacy Seer',
+      lineItems: [errors, issueFixes],
+      sharedLineItemPools: [seerPool],
+    };
+    const billingConfig = {
+      ...mockBillingConfig,
+      planList: [seerCreditsPlan, legacySeerPlan],
+    };
+
+    function platformSubscription(plan: string, params: Partial<Subscription>) {
+      return {
+        ...InvoicedSubscriptionFixture({
+          organization: mockOrg,
+          plan: 'am3_business_ent',
+          isManaged: true,
+          ...params,
+        }),
+        plan,
+      };
+    }
+
+    function lineItem(
+      uid: string,
+      params: Partial<SubscriptionLineItem>
+    ): SubscriptionLineItem {
+      return {
+        uid,
+        reserved: 0,
+        free: 0,
+        isEnabled: true,
+        softCapType: null,
+        usage: 0,
+        paygSpend: 0,
+        paygBudget: null,
+        hasRemainingCapacity: true,
+        customPrice: null,
+        paygCpe: null,
+        ...params,
+      };
+    }
+
+    async function submit() {
+      await clickCheckbox('Apply Changes To Current Subscription');
+      const updateMock = MockApiClient.addMockResponse({
+        url: `/customers/${mockOrg.slug}/provision-subscription/`,
+        method: 'POST',
+        body: {},
+      });
+      await userEvent.click(await screen.findByRole('button', {name: 'Submit'}));
+      await waitFor(() => expect(updateMock).toHaveBeenCalled());
+      return updateMock.mock.calls[0][1].data;
+    }
+
+    it('fills in and submits the contract by line item', async () => {
+      triggerProvisionSubscription({
+        subscription: platformSubscription('seer-credits-package-12', {
+          billingInterval: 'annual',
+          customPrice: 15_000_00,
+          customPricePcss: 3_000_00,
+          lineItems: [
+            lineItem(errors.uid, {
+              reserved: 5_000_000,
+              customPrice: 10_000_00,
+              softCapType: 'ON_DEMAND',
+            }),
+            lineItem(attachments.uid, {reserved: null, customPrice: 2_000_00}),
+            lineItem(seerCredits.uid, {reserved: 2_000_000, customPrice: 0}),
+          ],
+        }),
+        orgId: mockOrg.slug,
+        onSuccess,
+        billingConfig,
+      });
+      await loadModal();
+
+      expect(getSpinbutton('Reserved Errors')).toHaveValue(5_000_000);
+      // Unlimited reservations are entered as -1.
+      expect(getSpinbutton('Reserved Attachments (in gigabytes)')).toHaveValue(-1);
+      expect(getSpinbutton('Reserved Seer Credits')).toHaveValue(2_000_000);
+      expect(getSpinbutton('Price for Errors')).toHaveValue(10_000);
+      typeNumForField('Reserved Seer Credits', '3000000');
+
+      const data = await submit();
+
+      expect(data.lineItems).toEqual([
+        {
+          uid: errors.uid,
+          reserved: 5_000_000,
+          customPrice: 10_000_00,
+          softCapType: 'ON_DEMAND',
+        },
+        {uid: attachments.uid, reserved: -1, customPrice: 2_000_00, softCapType: null},
+        {uid: seerCredits.uid, reserved: 3_000_000, customPrice: 0, softCapType: null},
+      ]);
+      expect(data.customPrice).toBe(15_000_00);
+      expect(Object.keys(data).filter(key => key.endsWith('-uid'))).toEqual([]);
+      expect(data).not.toHaveProperty('trueForward');
+      expect(data).not.toHaveProperty('reservedBudgets');
+    });
+
+    it('fills in and submits a shared pool', async () => {
+      triggerProvisionSubscription({
+        subscription: platformSubscription('legacy-seer-package-1', {
+          billingInterval: 'monthly',
+          customPrice: 1_000_00,
+          customPricePcss: 0,
+          lineItems: [
+            lineItem(errors.uid, {reserved: 5_000_000, customPrice: 500_00}),
+            lineItem(issueFixes.uid, {}),
+          ],
+          sharedLineItems: [
+            {
+              uid: seerPool.uid,
+              reserved: 25_00,
+              free: 0,
+              reservedSpend: 0,
+              customPrice: 500_00,
+              lineItems: {[issueFixes.uid]: {reservedCpe: 50, reservedSpend: 0}},
+            },
+          ],
+        }),
+        orgId: mockOrg.slug,
+        onSuccess,
+        billingConfig,
+      });
+      await loadModal();
+
+      // Prices are entered per year.
+      expect(getSpinbutton('Price for Errors')).toHaveValue(6_000);
+      expect(getSpinbutton('Price for Seer')).toHaveValue(6_000);
+      expect(getSpinbutton('Reserved Budget for Seer')).toHaveValue(25);
+      expect(getSpinbutton('Reserved Cost-Per-Event Issue Fixes')).toHaveValue(0.5);
+      // Pool members are reserved and priced through their pool.
+      expect(getSpinbutton('Reserved Issue Fixes')).toBeDisabled();
+      expect(screen.queryByLabelText('Price for Issue Fixes')).not.toBeInTheDocument();
+      typeNumForField('Annual Contract Value', '12000');
+
+      const data = await submit();
+
+      expect(data.lineItems).toEqual([
+        {uid: errors.uid, reserved: 5_000_000, customPrice: 6_000_00, softCapType: null},
+        {uid: issueFixes.uid, reservedCpe: 50_000_000, softCapType: null},
+        {uid: seerPool.uid, reserved: 25_00, customPrice: 6_000_00},
+      ]);
+    });
   });
 });
