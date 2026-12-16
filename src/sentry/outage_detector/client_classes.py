@@ -1,7 +1,10 @@
 from dataclasses import dataclass
 
+import msgspec
+
 from sentry.outage_detector.checks import MinActiveOrgs, VolumeReady, WindowCheck
 from sentry.outage_detector.ready import FixedDelay, ReadyRule, VolumeGated
+from sentry.outage_detector.settings import DEFAULT_SETTINGS, ClassSettings
 
 
 @dataclass(frozen=True)
@@ -17,6 +20,12 @@ class ClientClass:
     window_checks: tuple[WindowCheck, ...]
     # Name of the Dict option that overrides this class's detector settings.
     thresholds_option: str
+    # The option's overrides apply on top of these.
+    default_settings: ClassSettings = DEFAULT_SETTINGS
+
+
+# A network blip on a phone or a laptop can fail two windows in a row, so fast confirm needs three.
+CLIENT_DEFAULT_SETTINGS = msgspec.structs.replace(DEFAULT_SETTINGS, fast_confirm_seconds=90)
 
 
 BACKEND = ClientClass(
@@ -58,6 +67,7 @@ MOBILE = ClientClass(
     ready_rule=FixedDelay(),
     window_checks=(MinActiveOrgs(),),
     thresholds_option="outage_detector.thresholds.mobile",
+    default_settings=CLIENT_DEFAULT_SETTINGS,
 )
 BROWSER = ClientClass(
     name="browser",
@@ -71,6 +81,7 @@ BROWSER = ClientClass(
     ready_rule=FixedDelay(),
     window_checks=(MinActiveOrgs(),),
     thresholds_option="outage_detector.thresholds.browser",
+    default_settings=CLIENT_DEFAULT_SETTINGS,
 )
 
 # These run in the browser and on the server.

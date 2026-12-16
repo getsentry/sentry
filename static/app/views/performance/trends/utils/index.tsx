@@ -1,8 +1,7 @@
-import type {Location} from 'history';
-
 import type {Project} from 'sentry/types/project';
+import type {QueryValue} from 'sentry/utils/queryString';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import type {TrendFunction, TrendParameter} from 'sentry/views/performance/trends/types';
 import {
   TrendFunctionField,
@@ -69,12 +68,11 @@ const TRENDS_PARAMETERS: TrendParameter[] = [
 ];
 
 export function getCurrentTrendFunction(
-  location: Location,
+  query: Partial<Record<'trendFunction' | 'trendParameter' | 'topEvents', QueryValue>>,
   _trendFunctionField?: TrendFunctionField
 ): TrendFunction {
   const trendFunctionField =
-    _trendFunctionField ??
-    loadQueryParamsFromLocation(trendsParsers, location).trendFunction;
+    _trendFunctionField ?? loadQueryParams(trendsParsers, query).trendFunction;
   const trendFunction = TRENDS_FUNCTIONS.find(({field}) => field === trendFunctionField);
   return trendFunction || TRENDS_FUNCTIONS[1]!;
 }
@@ -90,14 +88,11 @@ function getDefaultTrendParameter(
 }
 
 export function getCurrentTrendParameter(
-  location: Location,
+  query: Partial<Record<'trendFunction' | 'trendParameter' | 'topEvents', QueryValue>>,
   projects: Project[],
   projectIds: readonly number[]
 ): TrendParameter {
-  const {trendParameter: trendParameterLabel} = loadQueryParamsFromLocation(
-    trendsParsers,
-    location
-  );
+  const {trendParameter: trendParameterLabel} = loadQueryParams(trendsParsers, query);
   const trendParameter = TRENDS_PARAMETERS.find(
     ({label}) => label === trendParameterLabel
   );
@@ -124,6 +119,8 @@ export function performanceTypeToTrendParameterLabel(
   }
 }
 
-export function getTopTrendingEvents(location: Location) {
-  return loadQueryParamsFromLocation(trendsParsers, location).topEvents ?? undefined;
+export function getTopTrendingEvents(
+  query: Partial<Record<'trendFunction' | 'trendParameter' | 'topEvents', QueryValue>>
+) {
+  return loadQueryParams(trendsParsers, query).topEvents ?? undefined;
 }

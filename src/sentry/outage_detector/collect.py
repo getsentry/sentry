@@ -28,6 +28,7 @@ from sentry.utils import metrics, redis
 
 if TYPE_CHECKING:
     from sentry.spans.consumers.process.factory import (
+        OutageDetectorSpanAttributes,
         OutageDetectorSpanEvent,
         StatusCodeAttributeValue,
     )
@@ -53,8 +54,12 @@ BOTO3_ORIGIN = "auto.http.boto3"
 # Metrics can't carry an SDK name, so log a few of the spans we can't explain.
 UNLISTED_SDK_LOG_RATE = 0.001
 NO_RESP_LOG_RATE = 0.01
+NO_URL_LOG_RATE = 0.001
 MAX_LOGGED_VALUE_LENGTH = 64
 UNLISTED_SDK_REASONS = (SkipReason.UNLISTED_SDK_NO_PLATFORM, SkipReason.NO_SDK_OR_PLATFORM)
+HTTP_METHODS = frozenset(
+    ("GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT", "OPTIONS", "TRACE", "PATCH")
+)
 
 
 @dataclass(frozen=True)
@@ -258,6 +263,20 @@ class CountFlusher:
             return True
 
 
+def span_url(attributes: OutageDetectorSpanAttributes) -> str | None:
+    # Relay only sets url.full on spans sent one at a time. In transactions, many SDKs put the
+    # URL in another attribute or only in a description like `GET https://...`.
+    for attribute in (attributes.url_full, attributes.http_url, attributes.url):
+        if attribute is not None and attribute.value:
+            return attribute.value
+    if attributes.description is None or not attributes.description.value:
+        return None
+    method, _, url = attributes.description.value.partition(" ")
+    if method in HTTP_METHODS and url.startswith(("http://", "https://")):
+        return url
+    return None
+
+
 def _short(value: str | None) -> str | None:
     return value if value is None else value[:MAX_LOGGED_VALUE_LENGTH]
 
@@ -324,7 +343,7 @@ def count_span(
     origin = attributes.origin.value if attributes.origin else None
     call = classify_span(
         SpanCall(
-            url=attributes.url_full.value if attributes.url_full else None,
+            url=span_url(attributes),
             status_code=status_code,
             sdk_name=sdk_name,
             platform=platform,
@@ -346,6 +365,17 @@ def count_span(
                     "reason": call.value,
                     "sdk_name": _short(sdk_name),
                     "platform": _short(platform),
+                    "organization_id": span.organization_id,
+                    "project_id": span.project_id,
+                },
+            )
+        elif call is SkipReason.NO_URL and random.random() < NO_URL_LOG_RATE:
+            logger.info(
+                "outage_detector.collect.sample.no_url",
+                extra={
+                    "sdk_name": _short(sdk_name),
+                    "platform": _short(platform),
+                    "origin": _short(origin),
                     "organization_id": span.organization_id,
                     "project_id": span.project_id,
                 },

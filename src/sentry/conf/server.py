@@ -853,6 +853,7 @@ SENTRY_SUBNET_SECRET = os.environ.get("SENTRY_SUBNET_SECRET", None)
 # We prefer using crontab, as the time for timedelta will reset on each deployment.
 TIMEDELTA_ALLOW_LIST = {
     "cadence-tick",
+    "outage-detector-detect",
     "deliver-from-outbox-control",
     "deliver-webhooks-control",
     "flush-buffers",
@@ -920,6 +921,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.deletions.tasks.scheduled",
     "sentry.deletions.tasks.seer",
     "sentry.demo_mode.tasks",
+    "sentry.outage_detector.detector_tasks",
     "sentry.dynamic_sampling.per_org.feature_cache",
     "sentry.dynamic_sampling.per_org.scheduler",
     "sentry.feedback.tasks.spam_shadow",
@@ -931,6 +933,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.inbox.item_retention",
     "sentry.ingest.consumer.simple_event",
     "sentry.ingest.transaction_clusterer.tasks",
+    "sentry.integrations.bitbucket.tasks",
     "sentry.integrations.bitbucket_server.tasks",
     "sentry.integrations.data_forwarding.tasks",
     "sentry.integrations.github.tasks.link_all_repos",
@@ -1092,6 +1095,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     },
     "flush-buffers": {
         "task": "buffer:sentry.tasks.process_buffer.process_pending",
+        "schedule": timedelta(seconds=10),
+    },
+    "outage-detector-detect": {
+        "task": "outage_detector:sentry.outage_detector.detector_tasks.detect_dependency_outages",
         "schedule": timedelta(seconds=10),
     },
     "flush-delayed-workflows": {
@@ -1362,6 +1369,10 @@ TASKWORKER_CONTROL_SCHEDULES: ScheduleConfigMap = {
     },
     "find-stale-jira-forge-tokens": {
         "task": "integrations.control:sentry.integrations.jira.tasks.find_stale_forge_tokens",
+        "schedule": crontab("0", "6", "*", "*", "*"),
+    },
+    "find-stale-bitbucket-forge-tokens": {
+        "task": "integrations.control:sentry.integrations.bitbucket.tasks.find_stale_forge_tokens",
         "schedule": crontab("0", "6", "*", "*", "*"),
     },
     "schedule-vsts-integration-subscription-check": {
@@ -4189,10 +4200,3 @@ if IS_DEV:
     CONDUIT_GATEWAY_JWT_ISSUER = os.getenv("CONDUIT_GATEWAY_JWT_ISSUER", "dev.getsentry.net")
     CONDUIT_PUBLISH_SECRET = os.getenv("CONDUIT_PUBLISH_SECRET") or "conduit-dev-secret"
     CONDUIT_PUBLISH_JWT_ISSUER = os.getenv("CONDUIT_PUBLISH_JWT_ISSUER", "dev.getsentry.net")
-
-SYNAPSE_HMAC_SECRET: list[str] | None = None
-if (val := os.environ.get("SYNAPSE_HMAC_SECRET")) is not None:
-    SYNAPSE_HMAC_SECRET = [val]
-
-if SILO_DEVSERVER or IS_DEV:
-    SYNAPSE_HMAC_SECRET = ["synapse-dev-secret"]

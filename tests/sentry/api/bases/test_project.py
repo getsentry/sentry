@@ -1,3 +1,6 @@
+from collections.abc import Generator
+from unittest.mock import patch
+
 import pytest
 from django.contrib.sessions.backends.base import SessionBase
 from django.test import RequestFactory
@@ -8,15 +11,20 @@ from sentry.api.bases.project import (
     ProjectDoesNotExist,
     ProjectEndpoint,
     ProjectPermission,
+    ProjectTraceItemPermission,
 )
 from sentry.auth.access import from_request
 from sentry.db.models.fields.bounded import BoundedBigAutoField
 from sentry.models.apikey import ApiKey
 from sentry.models.apitoken import ApiToken
+from sentry.models.organizationmember import OrganizationMember
 from sentry.models.project import Project
+from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.requests import drf_request_from_request
+from sentry.testutils.silo import assume_test_silo_mode
 from sentry.users.models.user import User
 from sentry.users.services.user.serial import serialize_rpc_user
 from sentry.viewer_context import (
@@ -50,6 +58,83 @@ class ProjectPermissionBase(TestCase):
         return perm.has_permission(drf_request, APIView()) and perm.has_object_permission(
             drf_request, APIView(), obj
         )
+
+
+class ProjectTraceItemPermissionTest(TestCase):
+    @pytest.fixture(autouse=True)
+    def granular_scopes(self) -> Generator[None]:
+        with (
+            with_feature("organizations:granular-permission-scopes"),
+            override_options({"auth.deprecated-scope-translation.enabled": True}),
+        ):
+            yield
+
+    def has_perm(self, scope_list: list[str], item_type: str) -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(
+                user=self.user, auth=token, method="GET", GET={"item_type": item_type}
+            )
+        )
+        permission = ProjectTraceItemPermission()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.project
+        )
+
+    def test_reads_item_type_with_its_scope_or_project_read(self) -> None:
+        assert self.has_perm(["telemetry:read"], "spans")
+        assert not self.has_perm(["telemetry:read"], "replays")
+        assert not self.has_perm(["telemetry:read"], "attachments")
+        assert self.has_perm(["replay:read"], "replays")
+        assert not self.has_perm(["replay:read"], "spans")
+        assert self.has_perm(["attachment:read"], "attachments")
+        for item_type in ("spans", "replays", "attachments"):
+            assert self.has_perm(["project:read"], item_type), item_type
+
+    def test_member_project_scopes_must_read_item_type(self) -> None:
+        # Without a token, the member's own scopes must read the item type, including on the
+        # project-scope fallback of `ProjectPermission`. Creating `self.project` first keeps the
+        # member off its team, so no team role grants the project scopes.
+        project = self.project
+        user = self.create_user()
+        self.create_member(user=user, organization=self.organization, role="member")
+        permission = ProjectTraceItemPermission()
+        with patch.object(
+            OrganizationMember, "get_scopes", return_value=frozenset({"telemetry:read"})
+        ):
+            for item_type, expected in (("spans", True), ("attachments", False)):
+                request = drf_request_from_request(
+                    self.make_request(user=user, method="GET", GET={"item_type": item_type})
+                )
+                assert permission.has_permission(request, APIView())
+                assert permission.has_object_permission(request, APIView(), project) is expected, (
+                    item_type
+                )
+
+
+class ProjectTraceItemPermissionWithoutGranularScopesTest(TestCase):
+    def has_perm(self, scope_list: list[str], item_type: str) -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(
+                user=self.user, auth=token, method="GET", GET={"item_type": item_type}
+            )
+        )
+        permission = ProjectTraceItemPermission()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.project
+        )
+
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_only_project_scopes_read_trace_items(self) -> None:
+        # Without the granular scopes flag, the same as before the item type scopes existed.
+        assert not self.has_perm(["telemetry:read"], "spans")
+        assert not self.has_perm(["replay:read"], "replays")
+        assert not self.has_perm(["attachment:read"], "attachments")
+        for item_type in ("spans", "replays", "attachments"):
+            assert self.has_perm(["project:read"], item_type), item_type
 
 
 class ProjectEndpointViewerContextTest(TestCase):

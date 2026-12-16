@@ -8,6 +8,7 @@ from sentry.outage_detector.history import (
     baseline_key,
     compact_baselines,
     count_stash_healthy,
+    day_failing_shares,
     delete_baseline_since,
     drop_stash,
     hash_move_fields,
@@ -15,6 +16,7 @@ from sentry.outage_detector.history import (
     recent_volume,
     record_windows,
     restore_baseline,
+    same_hour_counts,
     stash_baseline,
 )
 from sentry.outage_detector.keys import volume_key
@@ -61,11 +63,32 @@ def test_baseline_shares_and_warm_up(client: Client) -> None:
         compacted_at=None,
         recent_active=(100, 100),
         last_window=NOW - 3570,
+        share_sq=100_000_000,
         seen=NOW - 3600,
     )
     assert baseline.failing_share == 0.02
+    # Shares of 1% and 3% vary half as much as a binomial with 100 orgs at 2%.
+    assert baseline.dispersion == pytest.approx((0.0005 - 0.0004) / (0.02 * 0.98 / 100))
     assert baseline.warmed_up(NOW, SETTINGS)
     assert not baseline.warmed_up(NOW - 1, SETTINGS)
+
+
+def test_dispersion_weights_windows_by_active_orgs(client: Client) -> None:
+    record(client, NOW - 60, active=100, failing=1)
+    record(client, NOW - 30, active=200, failing=4)
+
+    p = 5 / 300
+    variance = (1 / 100 + 16 / 200) / 300 - p * p
+    assert read(client).dispersion == pytest.approx(variance / (p * (1 - p) * 2 / 300))
+
+
+def test_dispersion_is_zero_for_the_same_share_in_windows_of_different_sizes(
+    client: Client,
+) -> None:
+    record(client, NOW - 60, active=100, failing=1)
+    record(client, NOW - 30, active=400, failing=4)
+
+    assert read(client).dispersion == pytest.approx(0, abs=1e-9)
 
 
 def test_recent_active_orgs_is_the_median_of_recent_windows(client: Client) -> None:
@@ -103,13 +126,20 @@ def test_compact_folds_old_slots_into_hours_and_drops_expired_ones(client: Clien
     fields = client.hgetall(KEY)
     hour = NOW - 2 * DAY
     assert {k for k in fields if k[0].isdigit()} == {
-        f"{slot}:{name}" for slot in (hour, NOW - 600) for name in ("windows", "active", "failing")
+        f"{slot}:{name}"
+        for slot in (hour, NOW - 600)
+        for name in ("windows", "active", "failing", "share_sq")
     }
     assert fields[f"{hour}:active"] == "30"
     # Totals drop what expired but keep what was folded.
     baseline = read(client)
     assert (baseline.windows, baseline.active, baseline.failing) == (4, 40, 4)
     assert baseline.first == NOW - 8 * DAY
+    # The slots at midnight and 23:50 count toward each other's hour, and the expired one doesn't.
+    assert same_hour_counts(client, [KEY], NOW + 300) == [(4, 40, 4)]
+    assert same_hour_counts(client, [KEY], NOW - 2 * 3600) == [(1, 10, 1)]
+    other = baseline_key(30, "backend", "anthropic")
+    assert same_hour_counts(client, [KEY, other], NOW + 12 * 3600) == [None, None]
     # Each dependency is due once an hour, at its own offset.
     due = NOW + 3600 - zlib.crc32(b"stripe") % 3600
     assert not baseline.needs_compaction(due - 1, "stripe")
@@ -216,3 +246,15 @@ def test_recent_volume_is_the_median_of_final_volumes(client: Client) -> None:
             client.set(volume_key(30, "backend", NOW - offset), volume)
     assert recent_volume(client, 30, "backend", NOW, settings) == 500
     assert recent_volume(client, 30, "mobile", NOW, settings) is None
+
+
+def test_day_failing_share_only_reads_the_last_day(client: Client) -> None:
+    record(client, NOW - DAY - 3600, active=1000, failing=1)
+    record(client, NOW - 3600, active=100, failing=4)
+    record(client, NOW - 600, active=100, failing=6)
+    record(client, NOW - 300, active=100, failing=90, usable=False)
+    compact_baselines(client, [KEY], NOW, max_days=7)
+
+    other = baseline_key(30, "backend", "openai")
+    assert day_failing_shares(client, [KEY, other], NOW) == [0.05, None]
+    assert read(client).failing_share == 11 / 1200

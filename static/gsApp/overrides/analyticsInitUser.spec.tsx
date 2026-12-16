@@ -62,6 +62,21 @@ describe('analyticsInitUser', () => {
     expect(_identifyInstance.set).toHaveBeenCalledWith('isInternalUser', true);
     ConfigStore.set('user', oldConfig.user);
   });
+  it.each([
+    ['an uppercase sentry.io address', 'YOU@Sentry.IO', true],
+    ['a sentry.io subdomain', 'you@eu.sentry.io', true],
+    ['a lookalike domain', 'you@ilovesentry.io', false],
+    ['sentry.io inside another domain', 'you@sentry.io.example.com', false],
+  ])('sets isInternalUser for %s', (_label, email, isInternalUser) => {
+    const externalUser = UserFixture({});
+    externalUser.isSuperuser = false;
+    externalUser.identities = [];
+    externalUser.emails = [{email, is_verified: true, id: '273025'}];
+
+    analyticsInitUser(externalUser);
+
+    expect(_identifyInstance.set).toHaveBeenCalledWith('isInternalUser', isInternalUser);
+  });
   it('handles frontend_events as array', () => {
     const events = [
       {event_name: 'Sign Up', event_label: 'Google'},
