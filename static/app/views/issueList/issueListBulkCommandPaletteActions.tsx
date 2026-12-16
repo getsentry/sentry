@@ -22,6 +22,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useTeams} from 'sentry/utils/useTeams';
 import {useUser} from 'sentry/utils/useUser';
 
+import {isActionSupported} from './actions/actionSet';
 import {BULK_LIMIT, BULK_LIMIT_STR} from './actions/constants';
 import {
   invalidateIssueQueries,
@@ -234,8 +235,9 @@ function useIssueListBulkCommandPaletteActions({
   );
 
   const canResolve =
-    allInQuerySelected ||
-    selectedIssues.some(issue => issue.status !== GroupStatus.RESOLVED);
+    isActionSupported(selectedIssues, 'resolve').enabled &&
+    (allInQuerySelected ||
+      selectedIssues.some(issue => issue.status !== GroupStatus.RESOLVED));
   const canArchive =
     allInQuerySelected ||
     selectedIssues.some(issue => issue.status !== GroupStatus.IGNORED);

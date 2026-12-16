@@ -286,6 +286,7 @@ interface ResolveActionsProps {
   disableDropdown?: boolean;
   disableResolveInRelease?: boolean;
   disabled?: boolean;
+  disabledReason?: string;
   latestRelease?: Project['latestRelease'];
   multipleProjectsSelected?: boolean;
   projectFetchError?: boolean;
@@ -303,6 +304,7 @@ export function ResolveActions({
   confirmMessage,
   shouldConfirm,
   disabled,
+  disabledReason,
   disableDropdown,
   disableResolveInRelease,
   variant = 'secondary',
@@ -322,7 +324,10 @@ export function ResolveActions({
   });
 
   return (
-    <Tooltip disabled={!projectFetchError} title={t('Error fetching project')}>
+    <Tooltip
+      disabled={!projectFetchError && !disabledReason}
+      title={disabledReason ?? t('Error fetching project')}
+    >
       <ButtonBar>
         <Button
           variant={variant}

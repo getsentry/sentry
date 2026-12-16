@@ -117,6 +117,8 @@ export function ActionSet({
   const {enabled: mergeSupported, disabledReason: mergeDisabledReason} =
     isActionSupported(selectedIssues, 'merge');
 
+  const {enabled: resolveSupported} = isActionSupported(selectedIssues, 'resolve');
+
   // Members may or may not have access to delete events based on organization settings
   const hasDeleteAccess = organization.access.includes('event:admin');
   const deleteAction = allInQuerySelected
@@ -251,6 +253,7 @@ export function ActionSet({
         onShouldConfirm={onShouldConfirm}
         onUpdate={handleUpdate}
         anySelected={anySelected}
+        resolveSupported={resolveSupported}
         confirm={confirm}
         label={label}
         selectedProjectSlug={selectedProjectSlug}
@@ -310,7 +313,7 @@ export function ActionSet({
   );
 }
 
-function isActionSupported(
+export function isActionSupported(
   selectedIssues: BaseGroup[],
   actionType: keyof IssueTypeConfig['actions']
 ) {

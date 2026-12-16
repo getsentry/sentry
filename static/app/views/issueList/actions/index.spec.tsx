@@ -477,6 +477,28 @@ describe('IssueListActions', () => {
     );
   });
 
+  it.each([
+    ['cron', IssueType.MONITOR_CHECK_IN_FAILURE],
+    ['uptime', IssueType.UPTIME_DOMAIN_FAILURE],
+  ])('disables resolve when the selection includes a %s issue', async (_, issueType) => {
+    GroupStore.add([
+      GroupFixture({id: '1'}),
+      GroupFixture({id: '2', issueCategory: IssueCategory.OUTAGE, issueType}),
+    ]);
+
+    render(<WrappedComponent selectedIds={['1', '2']} />);
+
+    const resolveButton = await screen.findByRole('button', {name: 'Resolve'});
+    expect(resolveButton).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'More resolve options'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Archive'})).toBeEnabled();
+
+    await userEvent.hover(resolveButton);
+    expect(
+      await screen.findByText(/Your selection includes issues that resolve on their own/)
+    ).toBeInTheDocument();
+  });
+
   it('sets the project ID when My Projects is selected', async () => {
     jest
       .spyOn(GroupStore, 'get')
