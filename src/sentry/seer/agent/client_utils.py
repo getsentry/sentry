@@ -32,6 +32,7 @@ from sentry.hybridcloud.models.outbox import (
     outbox_context,
 )
 from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
+from sentry.hybridcloud.rpc.service import RpcException
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.project import Project
@@ -42,11 +43,7 @@ from sentry.seer.agent.model_selection import ModelSelection
 from sentry.seer.autofix.utils import bulk_read_preferences_from_sentry_db
 from sentry.seer.models import SeerApiError, SeerUnavailableError
 from sentry.seer.models.run import SeerRun, SeerRunMirrorStatus, SeerRunType
-from sentry.seer.scm_connect import (
-    get_seer_scm_integrations,
-    openable_repositories,
-    scm_account_path,
-)
+from sentry.seer.scm_connect import get_seer_scm_integrations, openable_repositories
 from sentry.seer.seer_setup import get_supported_scm_providers, has_seer_access_with_detail
 from sentry.seer.signed_seer_api import SeerViewerContext, make_signed_seer_api_request
 from sentry.users.services.user_option import user_option_service
@@ -467,7 +464,7 @@ def _collect_scm_providers(organization: Organization) -> list[UserOrgContextScm
     scm_providers = [
         UserOrgContextScmProvider(
             provider=integration.provider,
-            name=scm_account_path(integration),
+            name=integration.get_provider().get_account_path(integration),
             repo_count=repo_counts.get(integration.id, 0),
         )
         for integration in integrations
@@ -493,7 +490,13 @@ def collect_user_org_context(
     sender = acting_user(user) if user is not None else None
 
     if include_scm_providers:
-        context["scm_providers"] = _collect_scm_providers(organization)
+        try:
+            context["scm_providers"] = _collect_scm_providers(organization)
+        except RpcException:
+            logger.exception(
+                "seer.agent.collect_scm_providers_failed",
+                extra={"organization_id": organization.id},
+            )
 
     if include_projects_and_teams:
         all_projects = Project.objects.filter(

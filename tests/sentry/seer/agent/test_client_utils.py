@@ -8,6 +8,7 @@ from django.test import override_settings
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.models.outbox import CellOutbox
 from sentry.hybridcloud.outbox.category import OutboxCategory
+from sentry.hybridcloud.rpc.service import RpcRemoteException
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.repository import Repository
 from sentry.seer.agent.client_utils import (
@@ -277,6 +278,20 @@ class CollectUserOrgContextTest(TestCase):
         context = collect_user_org_context(self.user, self.organization, include_scm_providers=True)
 
         assert context["scm_providers"] == []
+
+    @mock.patch("sentry.seer.agent.client_utils.get_seer_scm_integrations")
+    def test_scm_providers_are_left_out_when_the_lookup_fails(
+        self, mock_get_integrations: mock.MagicMock
+    ) -> None:
+        mock_get_integrations.side_effect = RpcRemoteException(
+            "integration", "get_integrations", "Service unavailable"
+        )
+
+        context = collect_user_org_context(self.user, self.organization, include_scm_providers=True)
+
+        assert "scm_providers" not in context
+        assert context["org_slug"] == self.organization.slug
+        assert context["all_org_projects"]
 
 
 class SnapshotToMarkdownTest(TestCase):

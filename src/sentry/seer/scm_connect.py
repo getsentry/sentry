@@ -6,7 +6,6 @@ from rest_framework.response import Response
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.services.integration import RpcIntegration, integration_service
-from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import Organization
 from sentry.models.repository import Repository
 from sentry.seer.seer_setup import get_supported_scm_providers
@@ -25,15 +24,6 @@ def get_seer_scm_integrations(organization_id: int, providers: list[str]) -> lis
         status=ObjectStatus.ACTIVE,
         org_integration_status=ObjectStatus.ACTIVE,
     )
-
-
-def scm_account_path(integration: RpcIntegration) -> str:
-    """The path an account's repository paths start with, so what a lookup should be given:
-    "acme-labs" for "acme-labs/app". It's the account's name, except on GitLab, where the name is
-    the group's display name ("My Group / Sub") and the path is "my-group/sub"."""
-    if integration.provider == IntegrationProviderSlug.GITLAB.value:
-        return integration.metadata.get("domain_name", "").partition("/")[2]
-    return integration.name
 
 
 def openable_repositories(organization_id: int, providers: list[str]) -> QuerySet[Repository]:
