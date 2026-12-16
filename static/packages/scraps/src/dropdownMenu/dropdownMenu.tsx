@@ -5,7 +5,13 @@ import styled from '@emotion/styled';
 import {useButton} from '@react-aria/button';
 import {useMenuTrigger} from '@react-aria/menu';
 
-import {ControlContext, DropdownButton} from '@sentry/scraps/menu';
+import {
+  ControlContext,
+  DropdownButton,
+  type MaxMenuHeight,
+  type MaxMenuWidth,
+  type MinMenuWidth,
+} from '@sentry/scraps/menu';
 import type {TriggerProps} from '@sentry/scraps/overlayTrigger';
 import type {UseOverlayProps} from '@sentry/scraps/useOverlay';
 import {useOverlay} from '@sentry/scraps/useOverlay';
@@ -23,7 +29,13 @@ interface BaseDropdownMenuProps
   extends
     Omit<
       DropdownMenuContentProps,
-      'menuLevel' | 'overlayPositionProps' | 'items' | 'children' | 'menuTitle'
+      | 'menuLevel'
+      | 'overlayPositionProps'
+      | 'items'
+      | 'children'
+      | 'menuTitle'
+      | 'maxHeight'
+      | 'maxWidth'
     >,
     Pick<
       UseOverlayProps,
@@ -53,7 +65,12 @@ interface BaseDropdownMenuProps
   /**
    * Whether the trigger is disabled.
    */
-  isDisabled?: boolean;
+  disabled?: boolean;
+  /**
+   * Maximum menu height. The menu never grows past the space available to it.
+   */
+  maxMenuHeight?: MaxMenuHeight;
+  maxMenuWidth?: MaxMenuWidth;
   /**
    * Title for the current menu.
    */
@@ -61,7 +78,7 @@ interface BaseDropdownMenuProps
   /**
    * Minimum menu width
    */
-  minMenuWidth?: number;
+  minMenuWidth?: MinMenuWidth;
   /**
    * Reference to the container element that the portal should be rendered into.
    */
@@ -121,7 +138,7 @@ export function DropdownMenu({
   disabledKeys,
   trigger,
   triggerLabel,
-  isDisabled: disabledProp,
+  disabled: disabledProp,
   isOpen: isOpenProp,
   renderWrapAs = 'div',
   size: explicitSize,
@@ -141,6 +158,8 @@ export function DropdownMenu({
   portalContainerRef,
   shouldApplyMinWidth,
   minMenuWidth,
+  maxMenuHeight,
+  maxMenuWidth,
   // This prop is from Floating UI and is an alternative to portals. Use this with components like modals where portalling to document body doesn't work well.
   strategy,
   ...props
@@ -197,6 +216,12 @@ export function DropdownMenu({
         {...resolvedMenuProps}
         size={size}
         disabledKeys={disabledKeys}
+        maxHeight={maxMenuHeight}
+        maxWidth={
+          maxMenuWidth === 'trigger'
+            ? (overlayProps.style?.minWidth ?? '100%')
+            : maxMenuWidth
+        }
         overlayPositionProps={{
           ...overlayProps,
           style: {

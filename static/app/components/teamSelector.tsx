@@ -370,7 +370,7 @@ export function TeamSelector(props: Props) {
         ) : undefined)
       }
       styles={styles}
-      isLoading={fetching || loadingSelectedTeams}
+      loading={fetching || loadingSelectedTeams}
       onChange={handleChange as never}
       {...extraProps}
     />

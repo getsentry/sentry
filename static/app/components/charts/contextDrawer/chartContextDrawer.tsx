@@ -14,6 +14,7 @@ import {
 } from 'sentry/components/charts/annotations/kinds';
 import type {
   AnnotationCategory,
+  AnnotationClickDetails,
   AnnotationKind,
 } from 'sentry/components/charts/annotations/types';
 import {useAnnotationStats} from 'sentry/components/charts/annotations/useAnnotationStats';
@@ -48,6 +49,7 @@ type ChartContextTab = (typeof CHART_CONTEXT_TABS)[number];
 const NO_ANNOTATION_KINDS: readonly AnnotationKind[] = [];
 
 export interface ChartContextDrawerTarget {
+  clicked?: AnnotationClickDetails;
   focus?: TimeRange;
   tab?: ChartContextTab;
 }
