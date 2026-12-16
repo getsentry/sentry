@@ -41,7 +41,7 @@ seer: 0053_drop_seer_workflow_trigger_binding
 
 seer_workflow_outputs: 0001_initial
 
-sentry: 1292_commit_swap_repository_id
+sentry: 1293_commit_remove_new_repository_id
 
 service_accounts: 0010_backfill_serviceaccount_public_user_id
 

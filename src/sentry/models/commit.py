@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.db import models
 from django.db.models.query import QuerySet
@@ -10,7 +10,6 @@ from django.utils.functional import cached_property
 from sentry.backup.scopes import RelocationScope
 from sentry.db.models import (
     BoundedBigIntegerField,
-    BoundedPositiveIntegerField,
     FlexibleForeignKey,
     Model,
     cell_silo_model,
@@ -39,7 +38,6 @@ class Commit(Model):
 
     organization_id = BoundedBigIntegerField(db_index=True)
     repository_id = BoundedBigIntegerField()
-    new_repository_id = BoundedPositiveIntegerField(null=True)
     key = models.CharField(max_length=64)
     date_added = models.DateTimeField(default=timezone.now)
     # all commit metadata must be optional, as it may not be available
@@ -53,25 +51,14 @@ class Commit(Model):
         app_label = "sentry"
         db_table = "sentry_commit"
         indexes = (
-            models.Index(fields=("new_repository_id", "date_added")),
             models.Index(fields=("repository_id", "date_added")),
             models.Index(fields=("author", "date_added")),
             models.Index(fields=("organization_id", "date_added")),
             models.Index(fields=("date_added", "id")),
         )
-        unique_together = (
-            ("repository_id", "key"),
-            ("new_repository_id", "key"),
-        )
+        unique_together = (("repository_id", "key"),)
 
     __repr__ = sane_repr("organization_id", "repository_id", "key")
-
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        self.new_repository_id = self.repository_id
-        update_fields = kwargs.get("update_fields")
-        if update_fields is not None and "repository_id" in update_fields:
-            kwargs["update_fields"] = {*update_fields, "new_repository_id"}
-        super().save(*args, **kwargs)
 
     @cached_property
     def title(self) -> str:
