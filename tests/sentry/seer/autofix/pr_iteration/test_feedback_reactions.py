@@ -278,6 +278,18 @@ class FeedbackReactionsTest(TestCase):
         assert self.github.shown("review-comment", 1) == ["hooray"]
         assert self.github.shown("review", 2) == ["hooray"]
 
+    def test_an_error_while_marking_does_not_reach_the_completion_hook(self) -> None:
+        self.track(comment(1))
+
+        queue_down = patch(
+            f"{MODULE}.sync_feedback_reactions.delay", side_effect=RuntimeError("queue is down")
+        )
+        with queue_down:
+            record_finished_feedback(RUN_ID, self.organization.id, pushed_turns([comment(1)]))
+
+        self.sync()
+        assert self.github.shown("comment", 1) == ["hooray"]
+
     def test_syncing_again_calls_github_no_more(self) -> None:
         self.track(comment(1), review_body(3))
         calls = self.github.calls

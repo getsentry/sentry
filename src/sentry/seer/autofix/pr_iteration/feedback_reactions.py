@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable
 from contextlib import suppress
 from typing import Any, Protocol, cast, runtime_checkable
@@ -46,6 +47,8 @@ from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.utils import metrics
 from sentry.utils.locking import UnableToAcquireLock
+
+logger = logging.getLogger(__name__)
 
 SYNC_SECONDS = 60
 RETRY_SECONDS = 10
@@ -123,6 +126,16 @@ def track_started_turn(
 
 
 def record_finished_feedback(run_id: int, organization_id: int, state: SeerRunState) -> None:
+    try:
+        _mark_finished_feedback(run_id, organization_id, state)
+    except Exception:
+        logger.exception(
+            "autofix.pr_iteration.feedback_reaction.record_failed",
+            extra={"run_id": run_id, "organization_id": organization_id},
+        )
+
+
+def _mark_finished_feedback(run_id: int, organization_id: int, state: SeerRunState) -> None:
     turns = get_iterations(state)
     turn_of: dict[tuple[str, str], Iteration] = {
         (item.source.type, item.feedback_id): turn
