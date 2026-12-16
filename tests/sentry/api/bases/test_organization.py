@@ -901,8 +901,8 @@ def test_membership_permissions_accept_one_membership_scope() -> None:
 def test_telemetry_read_only_replaces_org_read() -> None:
     """org:read translates to telemetry:read, so telemetry:read must not open anything that
     org:read doesn't already open. The exceptions are project endpoints, which let org:read
-    tokens read project profiles and trace items that they can already read through the org
-    endpoints."""
+    tokens read project profiles, error events, and trace items that they can already read
+    through the org endpoints."""
     broadened = {
         (permission_cls.__qualname__, method)
         for permission_cls in _all_permission_classes()
@@ -913,6 +913,39 @@ def test_telemetry_read_only_replaces_org_read() -> None:
         ("ProjectTelemetryPermission", "GET"),
         ("ProjectTraceItemPermission", "GET"),
     }
+
+
+INTEGRATION_SCOPES = frozenset({"integration:read", "integration:write", "integration:admin"})
+
+
+def test_integration_scopes_only_replace_org_integrations() -> None:
+    """org:integrations translates to every integration scope and org:read to integration:read,
+    so an integration scope must not open anything that those don't already open."""
+    broadened = {
+        (permission_cls.__qualname__, method, scope)
+        for permission_cls in _all_permission_classes()
+        for method, scopes in permission_cls.scope_map.items()
+        for scope in INTEGRATION_SCOPES & set(scopes)
+        if "org:integrations" not in scopes
+        or (scope == "integration:read" and "org:read" not in scopes)
+    }
+    assert broadened == set()
+
+
+def test_sentry_app_read_only_replaces_org_read() -> None:
+    """org:read translates to sentry_app:read, so sentry_app:read must not open anything that
+    org:read doesn't already open."""
+    broadened = {
+        (permission_cls.__qualname__, method)
+        for permission_cls in _all_permission_classes()
+        for scope_map in (
+            permission_cls.scope_map,
+            getattr(permission_cls, "unpublished_scope_map", {}),
+        )
+        for method, scopes in scope_map.items()
+        if "sentry_app:read" in scopes and "org:read" not in scopes
+    }
+    assert broadened == set()
 
 
 class BaseOrganizationEndpointTest(TestCase):

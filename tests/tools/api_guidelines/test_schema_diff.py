@@ -14,7 +14,6 @@ from tools.api_guidelines.schema_diff import (
     operations,
     removed_fields,
 )
-from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import PublishStatus
 
 ORG = "/api/0/organizations/{organization_id_or_slug}/"
@@ -64,8 +63,8 @@ def spec(
 
 def _keys(base: dict[str, Any], head: dict[str, Any]) -> list[str | None]:
     keys: list[str | None] = []
-    for row in removed_fields(base, head):
-        keys.append(row["key"])
+    for finding in removed_fields(base, head):
+        keys.append(finding.key)
     return keys
 
 
@@ -183,26 +182,20 @@ def test_a_leftover_ref_is_a_leaf() -> None:
     assert sorted(fields) == ["id", "parent"]
 
 
-def test_a_row_names_the_base_operation_and_its_lowest_2xx() -> None:
+def test_a_finding_names_the_base_operation_and_its_lowest_2xx() -> None:
     base = spec(obj(id=string(), role=string()), path="/api/0/organizations/{org}/")
     base["paths"]["/api/0/organizations/{org}/"]["get"]["responses"]["201"] = {
         "content": {"application/json": {"schema": obj(role=string())}}
     }
 
-    rows = removed_fields(base, spec(obj(id=string())))
+    findings = removed_fields(base, spec(obj(id=string())))
 
-    signature = BaselineSignature(
-        rule=ApiRule.S039,
-        path=SPEC_PATH,
-        scope="GET /api/0/organizations/{org}/",
-        key="200:role",
-    )
-    assert len(rows) == 1
-    assert rows[0]["signature"] == signature.encoded()
-    assert rows[0]["scope"] == "GET /api/0/organizations/{org}/"
-    assert rows[0]["key"] == "200:role"
-    assert rows[0]["line"] is None
-    assert rows[0]["path"] == SPEC_PATH
+    assert len(findings) == 1
+    assert findings[0].rule == ApiRule.S039
+    assert findings[0].scope == "GET /api/0/organizations/{org}/"
+    assert findings[0].key == "200:role"
+    assert findings[0].line is None
+    assert findings[0].path == SPEC_PATH
 
 
 def test_only_2xx_json_responses_are_compared() -> None:
@@ -219,10 +212,10 @@ def test_an_experimental_operation_reports_as_experimental() -> None:
     base = spec(obj(id=string(), role=string()))
     base["paths"][ORG]["get"]["x-sentry-experimental"] = True
 
-    rows = removed_fields(base, spec(obj(id=string())))
+    findings = removed_fields(base, spec(obj(id=string())))
 
-    assert len(rows) == 1
-    assert rows[0]["publish_status"] == PublishStatus.PUBLIC_EXPERIMENTAL
+    assert len(findings) == 1
+    assert findings[0].publish_status == PublishStatus.PUBLIC_EXPERIMENTAL
 
 
 def _main_args(tmp_path: Path, kind: BaselineKind) -> list[str]:

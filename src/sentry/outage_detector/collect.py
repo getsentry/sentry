@@ -28,6 +28,7 @@ from sentry.utils import metrics, redis
 
 if TYPE_CHECKING:
     from sentry.spans.consumers.process.factory import (
+        OutageDetectorSpanAttributes,
         OutageDetectorSpanEvent,
         StatusCodeAttributeValue,
     )
@@ -47,11 +48,18 @@ LATE_AFTER_SECONDS = 180
 AGE_SAMPLE_RATE = 0.01
 MAX_PENDING_AGES = 1000
 HTTP_CLIENT_OP = "http.client"
+# The Python SDK's boto3 span wraps an httplib span per attempt, and only the httplib span always
+# has the status code. Count the call from that one.
+BOTO3_ORIGIN = "auto.http.boto3"
 # Metrics can't carry an SDK name, so log a few of the spans we can't explain.
 UNLISTED_SDK_LOG_RATE = 0.001
 NO_RESP_LOG_RATE = 0.01
+NO_URL_LOG_RATE = 0.001
 MAX_LOGGED_VALUE_LENGTH = 64
 UNLISTED_SDK_REASONS = (SkipReason.UNLISTED_SDK_NO_PLATFORM, SkipReason.NO_SDK_OR_PLATFORM)
+HTTP_METHODS = frozenset(
+    ("GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT", "OPTIONS", "TRACE", "PATCH")
+)
 
 
 @dataclass(frozen=True)
@@ -255,6 +263,20 @@ class CountFlusher:
             return True
 
 
+def span_url(attributes: OutageDetectorSpanAttributes) -> str | None:
+    # Relay only sets url.full on spans sent one at a time. In transactions, many SDKs put the
+    # URL in another attribute or only in a description like `GET https://...`.
+    for attribute in (attributes.url_full, attributes.http_url, attributes.url):
+        if attribute is not None and attribute.value:
+            return attribute.value
+    if attributes.description is None or not attributes.description.value:
+        return None
+    method, _, url = attributes.description.value.partition(" ")
+    if method in HTTP_METHODS and url.startswith(("http://", "https://")):
+        return url
+    return None
+
+
 def _short(value: str | None) -> str | None:
     return value if value is None else value[:MAX_LOGGED_VALUE_LENGTH]
 
@@ -306,6 +328,9 @@ def count_span(
     if age_skip is not None:
         counts.skipped[age_skip] += 1
         return
+    if attributes.origin is not None and attributes.origin.value == BOTO3_ORIGIN:
+        counts.skipped[SkipReason.BOTO3_PARENT] += 1
+        return
 
     status_code = None
     if attributes.http_status_code is not None:
@@ -315,12 +340,14 @@ def count_span(
 
     sdk_name = attributes.sdk_name.value if attributes.sdk_name else None
     platform = attributes.platform.value if attributes.platform else None
+    origin = attributes.origin.value if attributes.origin else None
     call = classify_span(
         SpanCall(
-            url=attributes.url_full.value if attributes.url_full else None,
+            url=span_url(attributes),
             status_code=status_code,
             sdk_name=sdk_name,
             platform=platform,
+            origin=origin,
             client_sample_rate=(
                 attributes.client_sample_rate.value if attributes.client_sample_rate else None
             ),
@@ -338,6 +365,17 @@ def count_span(
                     "reason": call.value,
                     "sdk_name": _short(sdk_name),
                     "platform": _short(platform),
+                    "organization_id": span.organization_id,
+                    "project_id": span.project_id,
+                },
+            )
+        elif call is SkipReason.NO_URL and random.random() < NO_URL_LOG_RATE:
+            logger.info(
+                "outage_detector.collect.sample.no_url",
+                extra={
+                    "sdk_name": _short(sdk_name),
+                    "platform": _short(platform),
+                    "origin": _short(origin),
                     "organization_id": span.organization_id,
                     "project_id": span.project_id,
                 },
@@ -365,7 +403,7 @@ def count_span(
             extra={
                 "sdk_name": _short(sdk_name),
                 "platform": _short(platform),
-                "origin": _short(attributes.origin.value if attributes.origin else None),
+                "origin": _short(origin),
                 "client_class": class_name,
                 "dependency": call.dependency,
                 "http_response_status_code": _raw_status(attributes.http_status_code),

@@ -1,12 +1,20 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {uuid4} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
+import {useTimezone} from '@sentry/scraps/dateTime';
+
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {fetchMutation} from 'sentry/utils/queryClient';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
+import {
+  ASSISTED_QUERY_AGENT,
+  harnessV2AssistedQueryPollingOptions,
+} from './assistedQuery';
 import type {
   AskSeerPollingResponse,
   AskSeerReferrer,
@@ -16,18 +24,28 @@ import type {
 } from './types';
 
 const POLL_INTERVAL = 500; // Poll every 500ms, matching Seer Explorer
+const PROXY_POLL_INTERVAL = 1000; // The proxy allows 100 GETs per user per minute.
 
-/**
- * Generate the query key for polling the search agent state.
- */
-const askSeerApiOptions = <T extends QueryTokensProps>(
+const TRANSFORMATION_DATASET_FLAGS = {
+  spans: 'visibility-explore-view',
+  logs: 'ourlogs-enabled',
+  tracemetrics: 'tracemetrics-enabled',
+};
+
+type SearchRun = {id: string | number; usesHarnessV2AssistedQuery: boolean};
+
+function askSeerApiOptions<T extends QueryTokensProps>(
   orgSlug: string,
-  runId?: number | string
-) =>
-  apiOptions.as<AskSeerPollingResponse<T>>()(
+  run: SearchRun | null
+) {
+  if (run?.usesHarnessV2AssistedQuery) {
+    return harnessV2AssistedQueryPollingOptions<T>(orgSlug, String(run.id));
+  }
+  return apiOptions.as<AskSeerPollingResponse<T>>()(
     '/organizations/$organizationIdOrSlug/search-agent/state/$runId/',
-    {path: {organizationIdOrSlug: orgSlug, runId: String(runId ?? '')}, staleTime: 0}
+    {path: {organizationIdOrSlug: orgSlug, runId: String(run?.id ?? '')}, staleTime: 0}
   );
+}
 
 /**
  * Determine if we should be polling for updates.
@@ -63,30 +81,23 @@ interface UseAskSeerPollingOptions {
   options?: Record<string, unknown>;
 }
 
-/**
- * Hook for managing async search agent polling.
- *
- * This hook follows the same pattern as useSeerExplorer:
- * 1. POST to /search-agent/start/ to start the agent and get a run_id
- * 2. Poll /search-agent/state/{run_id}/ for status and results
- * 3. Stop polling when status is completed or error
- */
+/** Start a search and poll its state until it completes or fails. */
 export function useAskSeerPolling<T extends QueryTokensProps>(
   options: UseAskSeerPollingOptions
 ) {
   const api = useApi();
   const queryClient = useQueryClient();
   const organization = useOrganization();
-  const orgSlug = organization.slug;
-  // Use devtoolbar to toggle frontend FF value and pass this as an override (toggle for internal testing)
-  const codeModeToggle = organization.features.includes('seer-assisted-query-codemode');
+  const {slug: orgSlug, features} = organization;
+  const timezone = useTimezone();
 
-  const [runId, setRunId] = useState<number | string | null>(null);
+  const [run, setRun] = useState<SearchRun | null>(null);
   const [waitingForResponse, setWaitingForResponse] = useState(false);
   const [startError, setStartError] = useState<Error | null>(null);
   const inFlightQueryRef = useRef<string | null>(null);
 
-  const queryOptions = askSeerApiOptions<T>(orgSlug, runId ?? undefined);
+  const runId = run?.id ?? null;
+  const queryOptions = askSeerApiOptions<T>(orgSlug, run);
   const queryKey = runId ? queryOptions.queryKey : null;
 
   // Poll for state
@@ -105,7 +116,7 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
       }
       const sessionData = query.state.data?.json?.session ?? null;
       if (isPolling(sessionData, waitingForResponse)) {
-        return POLL_INTERVAL;
+        return run?.usesHarnessV2AssistedQuery ? PROXY_POLL_INTERVAL : POLL_INTERVAL;
       }
       return false;
     },
@@ -124,32 +135,70 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
       setStartError(null);
 
       try {
-        const response = (await api.requestPromise(
-          getApiUrl('/organizations/$organizationIdOrSlug/search-agent/start/', {
-            path: {organizationIdOrSlug: orgSlug},
-          }),
-          {
+        // The legacy endpoint resolves the all-access-projects sentinel and model overrides.
+        const usesHarnessV2AssistedQuery =
+          features.includes('enable-harness-v2') &&
+          features.includes('use-harness-v2-for-assisted-query') &&
+          (options.strategy !== 'Issues' || features.includes('gen-ai-issues-search')) &&
+          options.projectIds.length > 0 &&
+          options.projectIds.every(id => Number.isInteger(id) && id > 0) &&
+          options.options?.model_name === undefined;
+        let newRunId: number | string | null | undefined;
+        if (usesHarnessV2AssistedQuery) {
+          const datasets = features.includes('explore-interpolation-and-smoothing')
+            ? Object.entries(TRANSFORMATION_DATASET_FLAGS)
+                .filter(([, flag]) => features.includes(flag))
+                .map(([dataset]) => dataset)
+            : [];
+          const response = await fetchMutation<{conversation: {id: string}}>({
             method: 'POST',
+            url: getApiUrl(
+              '/organizations/$organizationIdOrSlug/agents/$agent/conversations/',
+              {path: {organizationIdOrSlug: orgSlug, agent: ASSISTED_QUERY_AGENT}}
+            ),
             data: {
-              natural_language_query: query,
-              project_ids: options.projectIds,
-              strategy: options.strategy,
-              referrer: options.referrer,
-              options: {...options.options, code_mode: codeModeToggle},
+              message: {content: [{type: 'text', text: query}]},
+              parameters: {
+                strategy: options.strategy,
+                projectIds: options.projectIds,
+                timezone,
+                crossEvent: features.includes('seer-assisted-query-cross-event-explorer'),
+                transformationCapabilities: {datasets},
+                metricContext: options.options?.metric_context,
+              },
             },
-          }
-        )) as AskSeerStartResponse;
+            options: {headers: {'Idempotency-Key': uuid4()}},
+          });
+          newRunId = response.conversation?.id;
+        } else {
+          const response = (await api.requestPromise(
+            getApiUrl('/organizations/$organizationIdOrSlug/search-agent/start/', {
+              path: {organizationIdOrSlug: orgSlug},
+            }),
+            {
+              method: 'POST',
+              data: {
+                natural_language_query: query,
+                project_ids: options.projectIds,
+                strategy: options.strategy,
+                referrer: options.referrer,
+                options: options.options,
+              },
+            }
+          )) as AskSeerStartResponse;
+          newRunId = response.sentry_run_id ?? response.run_id;
+        }
 
-        const newRunId = response.sentry_run_id ?? response.run_id;
         if (!newRunId) {
           Sentry.captureMessage('Search agent start response missing run ID', 'error');
           // oxlint-disable-next-line react/todo
           throw new Error('Search agent start response missing run ID');
         }
-        setRunId(newRunId);
+        const newRun = {id: newRunId, usesHarnessV2AssistedQuery};
+        setRun(newRun);
 
         // Invalidate to start polling
-        const newQueryKey = askSeerApiOptions<T>(orgSlug, newRunId).queryKey;
+        const newQueryKey = askSeerApiOptions<T>(orgSlug, newRun).queryKey;
         if (newQueryKey) {
           queryClient.invalidateQueries({queryKey: newQueryKey});
         }
@@ -161,7 +210,7 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
         options.onError?.(startErr);
       }
     },
-    [api, orgSlug, options, queryClient, codeModeToggle]
+    [api, orgSlug, options, queryClient, features, timezone]
   );
 
   useEffect(() => {
@@ -186,7 +235,7 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
   // Reset function
   const reset = useCallback(() => {
     inFlightQueryRef.current = null;
-    setRunId(null);
+    setRun(null);
     setWaitingForResponse(false);
     setStartError(null);
     if (queryKey) {
@@ -209,7 +258,7 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
     /**
      * Whether polling is active.
      */
-    isPolling: isPolling(sessionData, waitingForResponse),
+    isPolling: !pollError && isPolling(sessionData, waitingForResponse),
     /**
      * Whether we're waiting for a response (initial load or polling).
      */

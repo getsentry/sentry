@@ -1,17 +1,14 @@
-import {LocationFixture} from 'sentry-fixture/locationFixture';
-
 import {getLandingDisplayFromParam} from './utils';
 
 describe('getLandingDisplayFromParam', () => {
   it('returns undefined without a landing display', () => {
-    expect(getLandingDisplayFromParam(LocationFixture())).toBeUndefined();
+    expect(getLandingDisplayFromParam(undefined)).toBeUndefined();
   });
 
   it('returns the selected landing display', () => {
-    expect(
-      getLandingDisplayFromParam(
-        LocationFixture({query: {landingDisplay: 'frontend_other'}})
-      )
-    ).toEqual({field: 'frontend_other', label: 'Frontend'});
+    expect(getLandingDisplayFromParam('frontend_other')).toEqual({
+      field: 'frontend_other',
+      label: 'Frontend',
+    });
   });
 });
