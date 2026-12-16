@@ -290,6 +290,7 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
             "organizations:investigations-slack",
         ]
     )
+    @override_options({TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.METRIC_ALERT]})
     def test_send_alert_links_automation_output_for_exact_period(self) -> None:
         earlier_period = OpenPeriodContext.from_group(self.group)
         now = timezone.now()

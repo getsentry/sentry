@@ -25,6 +25,8 @@ from sentry.notifications.models.notificationthread import (
     NotificationThread,
     NotificationThreadObjectType,
 )
+from sentry.notifications.platform.tracking import TRACKING_KILLSWITCH_OPTION_KEY
+from sentry.notifications.platform.types import NotificationSource
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
     SeerWorkflowExecutionStatus,
@@ -325,6 +327,9 @@ class RecordScheduledAutomationRunTest(TestCase):
         }
         self.config.update(extras=self.config.extras | {"slack_destination": destination})
 
+    @override_options(
+        {TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.SEER_AUTOMATION_RUN_STARTED]}
+    )
     @patch("sentry.integrations.slack.integration.SlackIntegration.send_notification")
     def test_completed_run_announces_once_in_original_channel(self, send: MagicMock) -> None:
         integration = self.create_integration(
