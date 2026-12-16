@@ -22,10 +22,7 @@ from sentry.notifications.models.notificationthread import (
 )
 from sentry.notifications.platform.registry import provider_registry, template_registry
 from sentry.notifications.platform.service import NotificationService
-from sentry.notifications.platform.slack.provider import (
-    SLACK_THREAD_CHANNEL_ID,
-    SLACK_THREAD_WORK_OBJECT_URL,
-)
+from sentry.notifications.platform.slack.provider import SlackThreadData
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.templates.seer import (
     SeerInvestigationError,
@@ -717,17 +714,15 @@ def get_visible_announcement_url(
 
 def _update_direct_message_work_objects(*, investigation: Notebook) -> None:
     """Edits the card in each person's first direct message about the investigation."""
-    threads = [
-        thread
-        for thread in ThreadingService.get_threads_for_object(
-            object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
-        )
-        if INBOX_NOTEBOOK_THREAD_KEY in thread.key_data
-        and thread.provider_data.get(SLACK_THREAD_WORK_OBJECT_URL)
-        and thread.integration_id is not None
-    ]
-    for thread in threads:
-        assert thread.integration_id is not None
+    for thread in ThreadingService.get_threads_for_object(
+        object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
+    ):
+        if INBOX_NOTEBOOK_THREAD_KEY not in thread.key_data or thread.integration_id is None:
+            continue
+        data: SlackThreadData = thread.provider_data
+        work_object_url = data.get("work_object_url")
+        if not work_object_url:
+            continue
         with SlackEntrypointEventLifecycleMetric(
             interaction_type=SlackEntrypointInteractionType.UPDATE_INVESTIGATION_WORK_OBJECT,
             integration_id=thread.integration_id,
@@ -747,9 +742,9 @@ def _update_direct_message_work_objects(*, investigation: Notebook) -> None:
             if not install.has_scope(SlackScope.IM_HISTORY):
                 lifecycle.record_halt(halt_reason="missing_im_history_scope")
                 continue
-            channel_id = thread.provider_data[SLACK_THREAD_CHANNEL_ID]
+            channel_id = data["channel_id"]
             # chat.update replaces the whole message, so the edit resends the message's own text
-            # and blocks with the new card. The bot can always read its own direct messages.
+            # and blocks with the new card.
             messages = install.get_thread_history(
                 channel_id=channel_id, thread_ts=thread.thread_identifier, limit=1
             )
@@ -759,11 +754,9 @@ def _update_direct_message_work_objects(*, investigation: Notebook) -> None:
             renderable: SlackRenderable = {
                 "blocks": messages[0].get("blocks") or [],
                 "text": messages[0].get("text") or "",
-                # The card keeps the link it was sent with, which tracks the original send.
+                # The card keeps the link it was sent with, which tracks the original notification.
                 "metadata": build_investigation_metadata(
-                    investigation=investigation,
-                    integration=install.model,
-                    url=thread.provider_data[SLACK_THREAD_WORK_OBJECT_URL],
+                    investigation=investigation, integration=install.model, url=work_object_url
                 ),
             }
             try:
