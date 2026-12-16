@@ -215,6 +215,18 @@ class OrganizationEventPermission(OrganizationPermission):
     }
 
 
+class OrganizationTelemetryPermission(OrganizationPermission):
+    """For endpoints that only read telemetry: errors, transactions, spans, logs, trace
+    metrics, profiles, and issue occurrences, such as performance issues and user feedback.
+
+    Issues themselves, such as their status and assignment, aren't telemetry.
+    """
+
+    scope_map = {
+        "GET": ["org:read", "org:write", "org:admin", "telemetry:read"],
+    }
+
+
 # These are based on ProjectReleasePermission
 # additional checks to limit actions to releases
 # associated with projects people have access to
@@ -234,6 +246,20 @@ class OrganizationReleasePermission(OrganizationPermission):
 
 
 class OrganizationIntegrationsPermission(OrganizationPermission):
+    """For installed integrations, such as GitHub, Jira and Slack."""
+
+    scope_map = {
+        "GET": ["org:read", "org:write", "org:admin", "org:integrations", "integration:read"],
+        "POST": ["org:write", "org:admin", "org:integrations", "integration:write"],
+        "PUT": ["org:write", "org:admin", "org:integrations", "integration:write"],
+        "DELETE": ["org:admin", "org:integrations", "integration:admin"],
+    }
+
+
+class OrganizationRepositoryPermission(OrganizationPermission):
+    """For repository and code mapping endpoints. They keep org:integrations until they get
+    their own granular scopes, so the integration scopes don't reach them."""
+
     scope_map = {
         "GET": ["org:read", "org:write", "org:admin", "org:integrations"],
         "POST": ["org:write", "org:admin", "org:integrations"],

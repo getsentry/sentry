@@ -9,6 +9,10 @@ class DependencyList(Protocol):
         """The dependency a lowercase host belongs to, or None if it isn't on this list."""
         ...
 
+    def names(self) -> frozenset[str]:
+        """Every dependency this list can match."""
+        ...
+
 
 class CuratedList:
     """Vendors we name. A listed domain also matches its subdomains."""
@@ -17,6 +21,10 @@ class CuratedList:
         self._domains = {
             domain: dependency for dependency, domains in dependencies.items() for domain in domains
         }
+        self._names = frozenset(dependencies)
+
+    def names(self) -> frozenset[str]:
+        return self._names
 
     def match(self, host: str) -> str | None:
         domain = host
@@ -56,6 +64,14 @@ class RegionPattern:
         region = m.groupdict().get("region")
         return f"{self.cloud}/{service}/{region if region in self.regions else 'other'}"
 
+    def names(self) -> frozenset[str]:
+        regions = {"other"} | (self.regions if "region" in self.pattern.groupindex else set())
+        return frozenset(
+            f"{self.cloud}/{service}/{region}"
+            for service in set(self.services.values())
+            for region in regions
+        )
+
 
 CURATED = CuratedList(
     {
@@ -67,6 +83,7 @@ CURATED = CuratedList(
         "adyen": ["adyenpayments.com"],
         "square": ["connect.squareup.com"],
         "checkout-com": ["api.checkout.com"],
+        "plaid": ["production.plaid.com"],
         # LLMs
         "openai": ["api.openai.com"],
         "anthropic": ["api.anthropic.com"],
@@ -78,12 +95,18 @@ CURATED = CuratedList(
         "together": ["api.together.xyz", "api.together.ai"],
         "perplexity": ["api.perplexity.ai"],
         "deepseek": ["api.deepseek.com"],
+        "xai": ["api.x.ai"],
+        "elevenlabs": ["api.elevenlabs.io", "api.us.elevenlabs.io", "residency.elevenlabs.io"],
+        "replicate": ["api.replicate.com"],
+        "fireworks": ["api.fireworks.ai"],
         # Auth
         "auth0": ["auth0.com"],
         "okta": ["okta.com"],
         "clerk": ["api.clerk.com", "api.clerk.dev"],
         "workos": ["api.workos.com"],
         "firebase-auth": ["identitytoolkit.googleapis.com", "securetoken.googleapis.com"],
+        "google-oauth": ["oauth2.googleapis.com"],
+        "sign-in-with-apple": ["appleid.apple.com"],
         # Messaging
         "twilio": ["api.twilio.com"],
         "sendgrid": ["api.sendgrid.com"],
@@ -95,10 +118,30 @@ CURATED = CuratedList(
         "discord": ["discord.com"],
         "fcm": ["fcm.googleapis.com"],
         "apns": ["api.push.apple.com"],
+        # Older clients call `onesignal.com/api/v1`.
+        "onesignal": ["onesignal.com"],
+        "expo-push": ["exp.host"],
         # Developer services
         "github": ["api.github.com"],
         "cloudflare": ["api.cloudflare.com"],
+        "cloudflare-r2": ["r2.cloudflarestorage.com"],
         "algolia": ["algolia.net"],
+        "supabase": ["supabase.co"],
+        # Index hosts are `<index>.svc.<environment>.pinecone.io`.
+        "pinecone": ["pinecone.io"],
+        "segment": ["api.segment.io"],
+        "google-maps": ["maps.googleapis.com"],
+        # Business apps
+        "microsoft-graph": ["graph.microsoft.com"],
+        "google-sheets": ["sheets.googleapis.com"],
+        "shopify": ["myshopify.com"],
+        "hubspot": ["api.hubapi.com"],
+        "salesforce": ["my.salesforce.com"],
+        # Azure. These hosts have no region, so they don't get `cloud/service/region` names.
+        "azure-openai": ["openai.azure.com"],
+        "azure-blob": ["blob.core.windows.net"],
+        "azure-service-bus": ["servicebus.windows.net"],
+        "azure-cosmos-db": ["documents.azure.com"],
     }
 )
 
@@ -124,6 +167,11 @@ AWS_SERVICES = {
     "secretsmanager": "secretsmanager",
     "cognito-idp": "cognito",
     "email": "ses",
+    "lambda": "lambda",
+    "logs": "cloudwatch-logs",
+    "events": "eventbridge",
+    "states": "step-functions",
+    "firehose": "firehose",
 }
 
 GCP_REGIONS = frozenset(
@@ -199,3 +247,7 @@ def match_dependency(host: str) -> str | None:
         if dependency is not None:
             return dependency
     return None
+
+
+def all_dependencies() -> frozenset[str]:
+    return frozenset().union(*(dependency_list.names() for dependency_list in DEPENDENCY_LISTS))

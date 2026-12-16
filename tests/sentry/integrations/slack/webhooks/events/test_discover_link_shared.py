@@ -9,6 +9,7 @@ import pytest
 import responses
 from slack_sdk.web import SlackResponse
 
+from sentry.integrations.slack.message_builder.prompt import LINK_IDENTITY_MESSAGE
 from sentry.integrations.slack.unfurl.types import Handler, LinkType, make_type_coercer
 
 from . import LINK_SHARED_EVENT, BaseEventTest
@@ -163,7 +164,7 @@ class DiscoverLinkSharedEvent(BaseEventTest):
         blocks = orjson.loads(data["blocks"])
 
         assert blocks[0]["type"] == "section"
-        assert blocks[0]["text"]["text"] == "Link with Slack to preview charts."
+        assert blocks[0]["text"]["text"] == LINK_IDENTITY_MESSAGE
 
         assert blocks[1]["type"] == "actions"
         assert len(blocks[1]["elements"]) == 2
@@ -185,22 +186,26 @@ class DiscoverLinkSharedEvent(BaseEventTest):
         "sentry.integrations.slack.webhooks.event.match_link",
         side_effect=[
             (LinkType.DISCOVER, {"arg1": "value1"}),
-            (LinkType.ISSUES, {"issue_id": 1}),
+            (LinkType.METRIC_ALERT, {"alert_rule_id": 1}),
             (LinkType.DISCOVER, {"arg2": "value2"}),
         ],
     )
     @patch("sentry.integrations.slack.requests.event.has_discover_links", return_value=True)
     @patch(
         "sentry.integrations.slack.webhooks.event.link_handlers",
-        {LinkType.ISSUES: Handler([], make_type_coercer({}), Mock(return_value={"issue": "u"}))},
+        {
+            LinkType.METRIC_ALERT: Handler(
+                [], make_type_coercer({}), Mock(return_value={"alert": "u"})
+            )
+        },
     )
     def test_share_mixed_links_unlinked_user(self, *mocks: MagicMock) -> None:
         with self.feature("organizations:discover-basic"):
             self.post_webhook(event_data=LINK_SHARED_EVENT)
 
-        # One prompt for both discover links, and the issue link still unfurls.
+        # One prompt for both discover links, and the metric alert link still unfurls.
         assert self.mock_post.call_count == 1
-        assert self.mock_unfurl.call_args[1]["unfurls"] == {"issue": "u"}
+        assert self.mock_unfurl.call_args[1]["unfurls"] == {"alert": "u"}
 
     @responses.activate
     def test_share_discover_links_unlinked_user_no_channel(self) -> None:

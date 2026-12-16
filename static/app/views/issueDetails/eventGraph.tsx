@@ -280,7 +280,7 @@ export function EventGraph({
     (release: ReleaseMetaBasic) => {
       navigate(
         makeReleaseDrawerPathname({
-          location,
+          query: location.query,
           release: release.version,
           source: 'issue-details',
         })

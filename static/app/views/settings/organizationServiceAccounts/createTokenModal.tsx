@@ -257,17 +257,15 @@ export function CreateTokenModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton
-            disabled={noScopesPicked}
-            tooltipProps={
-              noScopesPicked ? {title: t('Pick at least one scope.')} : undefined
-            }
-          >
-            {t('Create Token')}
-          </form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton
+          disabled={noScopesPicked}
+          tooltipProps={
+            noScopesPicked ? {title: t('Pick at least one scope.')} : undefined
+          }
+        >
+          {t('Create Token')}
+        </form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

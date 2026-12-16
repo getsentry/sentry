@@ -1,6 +1,8 @@
 import {useCallback, useEffect, useLayoutEffect, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
 import {AnimatePresence, motion} from 'motion/react';
+import {createSerializer, parseAsNativeArrayOf, parseAsString, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -20,14 +22,11 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {categoryList} from 'sentry/data/platformPickerCategories';
 import {allPlatforms as platforms} from 'sentry/data/platforms';
 import {t} from 'sentry/locale';
-import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
-import type {PlatformKey} from 'sentry/types/platform';
 import {defined} from 'sentry/utils/defined';
 import {useReplayForCriticalFlow} from 'sentry/utils/replays/useReplayForCriticalFlow';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {useExperiment} from 'sentry/utils/useExperiment';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
@@ -97,6 +96,8 @@ function ScmPlatformFeaturesAdapter({genBackButton, onComplete}: StepProps) {
   );
 }
 
+const serializeStepQuery = createSerializer({product: parseAsStringArray});
+
 const onboardingSteps: StepDescriptor[] = [
   {id: OnboardingStepId.WELCOME, title: t('Welcome'), Component: NewWelcomeUI},
   {
@@ -118,7 +119,10 @@ const onboardingSteps: StepDescriptor[] = [
 ];
 
 export function OnboardingWithoutContext() {
-  const location = useLocation();
+  const [platformsFromUrl] = useQueryState(
+    'platform',
+    parseAsNativeArrayOf(parseAsString)
+  );
   const navigate = useNavigate();
   const {step: stepId} = useParams<{step: string}>();
   const organization = useOrganization();
@@ -150,14 +154,14 @@ export function OnboardingWithoutContext() {
 
   useEffect(() => {
     if (
-      normalizeUrl(location.pathname, {forceCustomerDomain: true}) ===
-        `/onboarding/${OnboardingStepId.SETUP_DOCS}/` &&
-      location.query?.platform &&
+      stepId === OnboardingStepId.SETUP_DOCS &&
+      (platformsFromUrl.length > 1 || platformsFromUrl[0]) &&
       onboardingContext.selectedPlatform === undefined
     ) {
-      const platform = Object.values(platforms).find(
-        p => p.id === location.query.platform
-      );
+      const platform =
+        platformsFromUrl.length === 1
+          ? platforms.find(p => p.id === platformsFromUrl[0])
+          : undefined;
 
       // if no platform found, redirect to the appropriate platform selection step
       if (!platform) {
@@ -175,7 +179,7 @@ export function OnboardingWithoutContext() {
         })?.id ?? 'all';
 
       onboardingContext.setSelectedPlatform({
-        key: location.query.platform as PlatformKey,
+        key: platform.id,
         category: frameworkCategory,
         language: platform.language,
         type: platform.type,
@@ -183,7 +187,7 @@ export function OnboardingWithoutContext() {
         name: platform.name,
       });
     }
-  }, [location.query, navigate, onboardingContext, organization.slug, location.pathname]);
+  }, [platformsFromUrl, navigate, onboardingContext, organization.slug, stepId]);
 
   const shallProjectBeDeleted =
     stepObj?.id === 'setup-docs' && defined(isProjectActive) && !isProjectActive;
@@ -223,13 +227,8 @@ export function OnboardingWithoutContext() {
     isRecentCreatedProjectActive: isProjectActive,
   });
 
-  const goNextStep = (
-    step: StepDescriptor,
-    platform?: OnboardingSelectedSDK,
-    query?: Record<string, string[]>
-  ) => {
-    const currentStepIndex = onboardingSteps.findIndex(s => s.id === step.id);
-    const nextStep = onboardingSteps[currentStepIndex + 1]!;
+  const goNextStep: StepProps['onComplete'] = (platform, query) => {
+    const nextStep = onboardingSteps[stepIndex + 1]!;
 
     if (
       nextStep.id === OnboardingStepId.SETUP_DOCS &&
@@ -240,7 +239,7 @@ export function OnboardingWithoutContext() {
     }
 
     const pathname = `/onboarding/${organization.slug}/${nextStep.id}/`;
-    navigate(query ? normalizeUrl({pathname, query}) : normalizeUrl(pathname));
+    navigate({pathname: normalizeUrl(pathname), search: serializeStepQuery(query ?? {})});
   };
 
   const genBackButton = () => {
@@ -334,11 +333,7 @@ export function OnboardingWithoutContext() {
             {stepObj.Component && (
               <stepObj.Component
                 data-test-id={`onboarding-step-${stepObj.id}`}
-                onComplete={(platform, query) => {
-                  if (stepObj) {
-                    goNextStep(stepObj, platform, query);
-                  }
-                }}
+                onComplete={goNextStep}
                 recentCreatedProject={recentCreatedProject}
                 isRecentCreatedProjectUnavailable={isRecentCreatedProjectUnavailable}
                 genBackButton={genBackButton}

@@ -18,7 +18,6 @@ import {parseAsFloat, parseAsString, useQueryStates} from 'nuqs';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t, tct, tn} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {ReplayRecord} from 'sentry/types/replay';
@@ -59,6 +58,7 @@ import {
 } from './traceState/traceStateProvider';
 import {Trace} from './trace';
 import {traceAnalytics} from './traceAnalytics';
+import {TraceExpandCollapseAllButtons} from './traceExpandCollapseAllButtons';
 import {TraceOpenInExploreButton} from './traceOpenInExploreButton';
 import {
   TracePinnedAttributeContext,
@@ -67,7 +67,7 @@ import {
 import {TracePreferencesDropdown} from './tracePreferencesDropdown';
 import {TraceResetZoomButton} from './traceResetZoomButton';
 import type {TraceReducer} from './traceState';
-import {TraceWaterfallState} from './traceWaterfallState';
+import {LARGE_TRACE_SPANS_COUNT, TraceWaterfallState} from './traceWaterfallState';
 import {traceGridCssVariables} from './traceWaterfallStyles';
 import {useDividerResizeSync} from './useDividerResizeSync';
 import {useTraceOnLoad} from './useTraceOnLoad';
@@ -138,7 +138,6 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const api = useApi();
   const routerLocation = useLocation();
   const navigate = useNavigate();
-  const filters = usePageFilters();
   const {projects} = useProjects();
   const organization = useOrganization();
 
@@ -191,7 +190,6 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
 
     const cleanup = props.tree.fetchAdditionalTraces({
       api,
-      filters,
       replayTraces: props.replayTraces,
       organization: props.organization,
       urlParams: qs.parse(location.search),
@@ -227,16 +225,20 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   }, [props.tree]);
 
   const searchingRaf = useRef<{id: number | null} | null>(null);
+  const cancelTraceSearch = useCallback(() => {
+    if (searchingRaf.current?.id) {
+      window.cancelAnimationFrame(searchingRaf.current.id);
+      searchingRaf.current = null;
+    }
+  }, []);
+
   const onTraceSearch = useCallback(
     (
       query: string,
       activeNode: BaseNode | null,
       behavior: 'track result' | 'persist'
     ) => {
-      if (searchingRaf.current?.id) {
-        window.cancelAnimationFrame(searchingRaf.current.id);
-        searchingRaf.current = null;
-      }
+      cancelTraceSearch();
 
       function done([matches, lookup, activeNodeSearchResult]: TraceSearchResults) {
         // If the previous node is still in the results set, we want to keep it
@@ -294,7 +296,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
         searchingRaf.current = searchInTraceTreeText(props.tree, query, activeNode, done);
       }
     },
-    [traceDispatch, props.tree]
+    [traceDispatch, props.tree, cancelTraceSearch]
   );
 
   // We need to heavily debounce query string updates because the rest of the app is so slow
@@ -804,6 +806,52 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     traceDispatch({type: 'set compressed timeline', payload: value});
   }, [traceDispatch, traceState.preferences.compressed_timeline, props.organization]);
 
+  const onExpandAll = useCallback(() => {
+    const changed = TraceTree.ExpandAll(props.tree);
+    traceAnalytics.trackExpandCollapseAll(props.organization, 'expand', changed);
+    if (!changed) {
+      return;
+    }
+    // Search results store list indices, which every expanded row shifts.
+    const {query, node} = traceStateRef.current.search;
+    if (query) {
+      onTraceSearch(query, node, 'persist');
+    }
+    rerender();
+  }, [props.tree, props.organization, onTraceSearch]);
+
+  const onCollapseAll = useCallback(() => {
+    const changed = TraceTree.CollapseAll(props.tree);
+    traceAnalytics.trackExpandCollapseAll(props.organization, 'collapse', changed);
+    if (!changed) {
+      return;
+    }
+    // Searching expands the rows of every match, which would undo the collapse,
+    // so clear the search instead of leaving results that point at hidden rows.
+    // A search still running from an earlier frame would expand them too.
+    cancelTraceSearch();
+    if (traceStateRef.current.search.query) {
+      traceDispatch({type: 'clear query'});
+    }
+    // Only the trace roots remain, so a deep scroll position would show no rows.
+    viewManager.scrollToRow(0, 'top');
+    viewManager.animateScrollColumnTo(0, 0);
+    // A focused row that is now hidden would leave arrow keys moving from a row
+    // that isn't on screen. This resets only the roving index, so the drawer
+    // keeps showing the selected span.
+    const rovingNode = traceStateRef.current.rovingTabIndex.node;
+    const firstRow = props.tree.list[0];
+    if (rovingNode && firstRow && !props.tree.list.includes(rovingNode)) {
+      traceDispatch({
+        type: 'initialize roving reducer',
+        index: 0,
+        node: firstRow,
+        items: props.tree.list.length - 1,
+      });
+    }
+    rerender();
+  }, [props.tree, props.organization, traceDispatch, viewManager, cancelTraceSearch]);
+
   let waterfallTraceId: string | undefined = props.traceSlug;
   if (props.source === 'replay') {
     waterfallTraceId = undefined;
@@ -837,6 +885,20 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
             viewManager={viewManager}
             organization={props.organization}
           />
+          {props.source === 'performance' &&
+            props.tree.type === 'trace' &&
+            onLoadScrollStatus === 'success' && (
+              <TraceExpandCollapseAllButtons
+                disabled={
+                  Math.max(
+                    props.meta.data?.spansCount ?? 0,
+                    props.tree.eap_spans_count
+                  ) >= LARGE_TRACE_SPANS_COUNT
+                }
+                onExpandAll={onExpandAll}
+                onCollapseAll={onCollapseAll}
+              />
+            )}
           <TracePreferencesDropdown
             fallbackPlacements={
               props.source === 'seer_embed' ? SEER_EMBED_MENU_FALLBACKS : undefined

@@ -308,7 +308,7 @@ export function DebugImageDetails({
     <Fragment>
       <Header closeButton>
         <Container width="calc(100% - 40px)">
-          <Heading as="h2" size="xl" variant="inherit" wordBreak="break-all">
+          <Heading as="h4" variant="inherit" wordBreak="break-all">
             <Grid as="span" align="center" columns="max-content 1fr" gap="md">
               {t('Image')}
               <Text monospace size="xl">
