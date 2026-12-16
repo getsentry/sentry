@@ -11,6 +11,8 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {updateProjects} from 'sentry/components/pageFilters/actions';
+import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
+import {getPageFilterStorage} from 'sentry/components/pageFilters/persistence';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -201,6 +203,39 @@ describe('ProjectPageFilter', () => {
     // <ProjectPageFilter /> is updated
 
     expect(await screen.findByRole('button', {name: 'project-2'})).toBeInTheDocument();
+  });
+
+  it('keeps a compatible environment selected while the project menu closes', async () => {
+    ProjectsStore.loadInitialData(
+      projects.map(project => ({...project, environments: ['prod']}))
+    );
+    const pathname = '/organizations/org-slug/issues/';
+    const {router} = render(
+      <PageFiltersContainer>
+        <ProjectPageFilter
+          onChange={() =>
+            router.navigate(`${pathname}?project=1&environment=prod&statsPeriod=24h`)
+          }
+        />
+      </PageFiltersContainer>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname, query: {project: '1', statsPeriod: '7d'}},
+        },
+      }
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'project-1'}));
+    await userEvent.click(screen.getByRole('row', {name: 'project-2'}));
+
+    expect(router.location.query).toEqual({
+      project: '2',
+      environment: 'prod',
+      statsPeriod: '24h',
+    });
+    expect(PageFiltersStore.getState().selection.environments).toEqual(['prod']);
+    expect(getPageFilterStorage(organization.slug).state.environment).toEqual(['prod']);
   });
 
   it('keeps selected environments when they are available in the newly selected project', async () => {

@@ -10,8 +10,7 @@ import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {updateEnvironments} from 'sentry/components/pageFilters/actions';
-import {PageFiltersStore} from 'sentry/components/pageFilters/store';
-import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
+import {useGetPageFilterSelection} from 'sentry/components/pageFilters/useGetPageFilterSelection';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
 import {t, tct} from 'sentry/locale';
@@ -64,7 +63,7 @@ export function EnvironmentPageFilter({
   ...selectProps
 }: EnvironmentPageFilterProps) {
   const matches = useMatches();
-  const getLocation = useGetPageFilterLocation();
+  const getSelection = useGetPageFilterSelection();
   const navigate = useNavigate();
   const organization = useOrganization();
 
@@ -129,16 +128,20 @@ export function EnvironmentPageFilter({
       // The project selection can change while the menu closes.
       await new Promise(resolve => setTimeout(resolve, 0));
 
+      const current = getSelection();
+      if (!current) {
+        return;
+      }
       const available = getAvailableEnvironments(
         ProjectsStore.getState().projects,
-        new Set(PageFiltersStore.getState().selection.projects)
+        new Set(current.projects)
       );
       const validEnvironments = newValue.filter(env => available.has(env));
       if (newValue.length > 0 && validEnvironments.length === 0) {
         return;
       }
 
-      updateEnvironments(validEnvironments, getLocation, navigate, {
+      updateEnvironments(validEnvironments, () => current.location, navigate, {
         save: true,
         resetParams: resetParamsOnChange,
         storageNamespace,
@@ -147,7 +150,7 @@ export function EnvironmentPageFilter({
     [
       envPageFilterValue,
       resetParamsOnChange,
-      getLocation,
+      getSelection,
       navigate,
       organization,
       onChange,

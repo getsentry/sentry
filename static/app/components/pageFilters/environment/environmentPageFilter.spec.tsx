@@ -5,7 +5,11 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {act, fireEvent, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {updateEnvironments, updateProjects} from 'sentry/components/pageFilters/actions';
-import {getPageFilterStorage} from 'sentry/components/pageFilters/persistence';
+import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
+import {
+  getPageFilterStorage,
+  removePageFiltersStorage,
+} from 'sentry/components/pageFilters/persistence';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
@@ -22,6 +26,7 @@ const projects = [
 describe('EnvironmentPageFilter', () => {
   beforeEach(() => {
     OrganizationStore.init();
+    removePageFiltersStorage(organization.slug);
 
     PageFiltersStore.init();
     PageFiltersStore.onInitializeUrlState({
@@ -58,29 +63,51 @@ describe('EnvironmentPageFilter', () => {
     expect(router.location.query).toEqual(expect.objectContaining({environment: 'prod'}));
   });
 
-  it('preserves project and date changes made before an environment selection is applied', async () => {
-    const pathname = '/organizations/org-slug/issues/';
-    const {router} = render(
-      <EnvironmentPageFilter
-        onChange={() => router.navigate(`${pathname}?project=2&statsPeriod=24h`)}
-      />,
-      {
-        organization,
-        initialRouterConfig: {
-          location: {pathname, query: {project: '1', statsPeriod: '7d'}},
-        },
+  it.each([
+    {selected: 'prod', expected: ['prod']},
+    {selected: 'staging', expected: []},
+  ])(
+    'checks $selected against the new URL before the store catches up',
+    async ({selected, expected}) => {
+      const pathname = '/organizations/org-slug/issues/';
+      function Filter() {
+        const navigate = useNavigate();
+        return (
+          <EnvironmentPageFilter
+            onChange={() => queueMicrotask(() => navigate('?project=2&statsPeriod=24h'))}
+          />
+        );
       }
-    );
+      const {router} = render(
+        <PageFiltersContainer>
+          <Filter />
+        </PageFiltersContainer>,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {pathname, query: {project: '1', statsPeriod: '7d'}},
+          },
+        }
+      );
 
-    await userEvent.click(screen.getByRole('button', {name: 'All Envs'}));
-    await userEvent.click(screen.getByRole('row', {name: 'prod'}));
+      await userEvent.click(screen.getByRole('button', {name: 'All Envs'}));
+      await userEvent.click(screen.getByRole('row', {name: selected}));
+      await act(tick);
 
-    expect(router.location.query).toEqual({
-      environment: 'prod',
-      project: '2',
-      statsPeriod: '24h',
-    });
-  });
+      expect(router.location.query).toEqual({
+        ...(expected.length ? {environment: selected} : {}),
+        project: '2',
+        statsPeriod: '24h',
+      });
+      expect(PageFiltersStore.getState().selection).toMatchObject({
+        projects: [2],
+        environments: expected,
+      });
+      expect(getPageFilterStorage(organization.slug).state.environment ?? []).toEqual(
+        expected
+      );
+    }
+  );
 
   it('drops a delayed environment selection after leaving the page', async () => {
     const pathname = '/organizations/org-slug/issues/';

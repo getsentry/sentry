@@ -9,7 +9,7 @@ import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {updateProjects} from 'sentry/components/pageFilters/actions';
 import {getAvailableEnvironments} from 'sentry/components/pageFilters/environment/getAvailableEnvironments';
 import {getPageFilterStorage} from 'sentry/components/pageFilters/persistence';
-import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
+import {useGetPageFilterSelection} from 'sentry/components/pageFilters/useGetPageFilterSelection';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
@@ -41,7 +41,7 @@ function findPreselectedProject(
  */
 export function ClassifierProjectSelect({resetParams}: {resetParams?: string[]}) {
   const organization = useOrganization();
-  const getLocation = useGetPageFilterLocation();
+  const getSelection = useGetPageFilterSelection();
   const navigate = useNavigate();
   const {projects} = useProjects();
   const {selection, isReady} = usePageFilters();
@@ -57,20 +57,24 @@ export function ClassifierProjectSelect({resetParams}: {resetParams?: string[]})
 
   const selectProject = useCallback(
     (projectId: number) => {
+      const current = getSelection();
+      if (!current) {
+        return;
+      }
       const availableEnvironments = getAvailableEnvironments(
         projects,
         new Set([projectId])
       );
-      updateProjects([projectId], getLocation, navigate, {
+      updateProjects([projectId], () => current.location, navigate, {
         replace: true,
         save: false,
         resetParams,
-        environments: selection.environments.filter(environment =>
+        environments: current.environments.filter(environment =>
           availableEnvironments.has(environment)
         ),
       });
     },
-    [getLocation, navigate, projects, resetParams, selection.environments]
+    [getSelection, navigate, projects, resetParams]
   );
 
   useEffect(() => {

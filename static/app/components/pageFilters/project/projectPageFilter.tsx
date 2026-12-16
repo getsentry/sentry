@@ -20,7 +20,7 @@ import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {updateProjects} from 'sentry/components/pageFilters/actions';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {getAvailableEnvironments} from 'sentry/components/pageFilters/environment/getAvailableEnvironments';
-import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
+import {useGetPageFilterSelection} from 'sentry/components/pageFilters/useGetPageFilterSelection';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
 import {BookmarkStar} from 'sentry/components/projects/bookmarkStar';
@@ -71,14 +71,14 @@ export function ProjectPageFilter({
   ...selectProps
 }: ProjectPageFilterProps) {
   // External context/state
-  const getLocation = useGetPageFilterLocation();
+  const getSelection = useGetPageFilterSelection();
   const navigate = useNavigate();
   const matches = useMatches();
   const organization = useOrganization();
   // Project data s
   const {projects: storeProjects, initiallyLoaded: projectsLoaded} = useProjects();
   const {
-    selection: {projects: urlProjectSelection, environments: urlEnvironmentSelection},
+    selection: {projects: urlProjectSelection},
     isReady: pageFilterIsReady,
   } = usePageFilters();
 
@@ -462,15 +462,19 @@ export function ProjectPageFilter({
       // so toURLSelection can distinguish "All Projects selected" from "nothing selected".
       value: newValue.includes(ALL_ACCESS_PROJECTS) ? newValue : resolvedValue,
     });
+    const current = getSelection();
+    if (!current) {
+      return;
+    }
     const availableEnvironments = getAvailableEnvironments(
       projects,
       new Set(urlSelection)
     );
 
-    updateProjects(urlSelection, getLocation, navigate, {
+    updateProjects(urlSelection, () => current.location, navigate, {
       save: true,
       resetParams: resetParamsOnChange,
-      environments: urlEnvironmentSelection.filter(environment =>
+      environments: current.environments.filter(environment =>
         availableEnvironments.has(environment)
       ),
       storageNamespace,
