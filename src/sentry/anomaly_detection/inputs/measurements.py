@@ -43,6 +43,7 @@ from snuba_sdk import (
     Query,
 )
 
+from sentry import features
 from sentry.anomaly_detection.contracts import (
     Hour,
     Metric,
@@ -509,6 +510,14 @@ SPAN_SLICES = (
         (*SPAN_LATENCY, Metric.FAILURE_RATE),
     ),
 )
+AI_SLICES = (
+    SpanSignal(
+        Signal.AI_MODELS,
+        "gen_ai.operation.type:ai_client",
+        "gen_ai.response.model",
+        (*SPAN_COUNTS, Metric.FAILURE_RATE),
+    ),
+)
 
 
 class SeriesQuery(TypedDict):
@@ -526,7 +535,9 @@ class SeriesQuery(TypedDict):
     per: NotRequired[SeriesQuery]
 
 
-_SPAN_SIGNALS = {signal.name: signal for signal in (REQUESTS, FAILED_REQUESTS, *SPAN_SLICES)}
+_SPAN_SIGNALS = {
+    signal.name: signal for signal in (REQUESTS, FAILED_REQUESTS, *SPAN_SLICES, *AI_SLICES)
+}
 _ERROR_SLICES = {Signal.ERRORS_BY_RELEASE: "release", Signal.NEW_ISSUE: "issue.id"}
 
 
@@ -609,6 +620,9 @@ class SpanCollector[T: datetime]:
         yield from self._series(FAILED_REQUESTS, self._totals(FAILED_REQUESTS), served=served)
         for signal in SPAN_SLICES:
             yield from self._series(signal, self._slices(signal))
+        if features.has("projects:anomaly-detector-ai-signals", self.window.project):
+            for signal in AI_SLICES:
+                yield from self._series(signal, self._slices(signal))
 
     def _slice(self, signal: SpanSignal, env: str, dim_value: str = "") -> SeriesSlice:
         return SeriesSlice(self.window.project.id, env, signal.name, dim_value)
