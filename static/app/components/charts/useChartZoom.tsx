@@ -3,6 +3,7 @@ import {useNavigate} from 'react-router';
 import type {DataZoomComponentOption, ECharts, ToolboxComponentOption} from 'echarts';
 
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import type {DateString} from 'sentry/types/core';
 import type {
   EChartChartReadyHandler,
@@ -11,7 +12,7 @@ import type {
 } from 'sentry/types/echarts';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {navigateIfQueryChanged} from 'sentry/utils/navigateIfQueryChanged';
-import {useLocation} from 'sentry/utils/useLocation';
+import * as qs from 'sentry/utils/url/qs';
 
 import {dataZoomInside} from './components/dataZoomInside';
 import {getToolBox} from './components/toolBox';
@@ -207,14 +208,19 @@ export function useChartZoom({
   xAxisIndex,
 }: UseChartZoomOptions): ZoomRenderProps {
   const {handleChartReady} = useChartZoomCancel(disabled);
-  const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const navigate = useNavigate();
 
   const commitZoomPeriod = useCallback(
     (formattedPeriod: FormattedPeriod) => {
       if (usePageDate) {
+        const location = getLocation();
+        if (!location) {
+          return;
+        }
+
         const newQuery = {
-          ...location.query,
+          ...qs.parse(location.search),
           start: formattedPeriod.start,
           end: formattedPeriod.end,
           statsPeriod: formattedPeriod.period ?? undefined,
@@ -222,10 +228,10 @@ export function useChartZoom({
 
         navigateIfQueryChanged(navigate, location, {query: newQuery});
       } else {
-        updateDateTime(formattedPeriod, location, navigate, {save: saveOnZoom});
+        updateDateTime(formattedPeriod, getLocation, navigate, {save: saveOnZoom});
       }
     },
-    [location, navigate, saveOnZoom, usePageDate]
+    [getLocation, navigate, saveOnZoom, usePageDate]
   );
 
   const setPeriod = useCallback(
