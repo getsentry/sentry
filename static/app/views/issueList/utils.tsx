@@ -132,7 +132,6 @@ export function createIssueLink({
   // their own that a feed range would override.
   const carryTimeRange =
     organization.features.includes('issue-details-feed-time-range') &&
-    'issueCategory' in data &&
     data.issueCategory === IssueCategory.ERROR;
   const {statsPeriod, start, end, utc} = carryTimeRange
     ? normalizeDateTimeParams(pageQuery, {allowEmptyPeriod: true})
