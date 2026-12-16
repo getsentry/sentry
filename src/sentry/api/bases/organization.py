@@ -228,6 +228,52 @@ class OrganizationTelemetryPermission(OrganizationPermission):
     }
 
 
+# Tag datasets that are telemetry: errors, errors with transactions, and issue occurrences.
+TELEMETRY_TAG_DATASETS = frozenset({"events", "discover", "search_issues"})
+ORG_READ_SCOPES = frozenset({"org:read", "org:write", "org:admin"})
+
+
+def reads_non_telemetry_tags(request: Request) -> bool:
+    """Whether a tag request reads a dataset that telemetry:read doesn't cover."""
+    dataset = request.GET.get("dataset")
+    if dataset is None:
+        # Tag values read replays for includeReplays when no dataset is set.
+        return request.GET.get("includeReplays") == "1"
+    return dataset not in TELEMETRY_TAG_DATASETS
+
+
+class OrganizationTagsPermission(OrganizationTelemetryPermission):
+    """For the org tag endpoints. They take any Snuba dataset, so telemetry:read covers only
+    the telemetry ones, and every other dataset, such as replays, still needs an org scope.
+
+    Errors aren't on EAP yet, so `/tags/` is still where their search keys come from.
+    """
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        if not super().has_permission(request, view):
+            return False
+        # The token's scopes, here, and the member's scopes, in `get_allowed_scopes`, must
+        # both allow non-telemetry data.
+        if (
+            request.auth is None
+            or not reads_non_telemetry_tags(request)
+            or not ORG_READ_SCOPES.isdisjoint(request.auth.get_scopes())
+        ):
+            return True
+        setattr(request, INSUFFICIENT_SCOPE_ATTR, set(ORG_READ_SCOPES))
+        return False
+
+    def get_allowed_scopes(
+        self,
+        request: Request,
+        organization: Organization | RpcOrganization | RpcUserOrganizationContext,
+    ) -> set[str]:
+        allowed_scopes = super().get_allowed_scopes(request, organization)
+        if reads_non_telemetry_tags(request):
+            allowed_scopes.discard("telemetry:read")
+        return allowed_scopes
+
+
 # The scope that reads each trace item type, besides the broad org or project scopes. Every type
 # has an entry, so adding a type means choosing its scope.
 TRACE_ITEM_TYPE_READ_SCOPES: dict[SupportedTraceItemType, str] = {

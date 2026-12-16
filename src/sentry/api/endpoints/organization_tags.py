@@ -12,7 +12,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
-from sentry.api.bases.organization import OrganizationEndpoint
+from sentry.api.bases.organization import OrganizationEndpoint, OrganizationTagsPermission
 from sentry.api.serializers import serialize
 from sentry.api.utils import clamp_date_range, handle_query_errors
 from sentry.apidocs.constants import (
@@ -36,6 +36,7 @@ class OrganizationTagsEndpoint(OrganizationEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
     }
     owner = ApiOwner.DATA_BROWSING
+    permission_classes = (OrganizationTagsPermission,)
 
     @extend_schema(
         operation_id="listOrganizationTags",

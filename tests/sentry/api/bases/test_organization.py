@@ -28,6 +28,7 @@ from sentry.api.bases.organization import (
     OrganizationEndpoint,
     OrganizationPermission,
     OrganizationReleasesBaseEndpoint,
+    OrganizationTagsPermission,
     OrganizationTelemetryPermission,
     OrganizationTraceItemPermission,
 )
@@ -76,6 +77,7 @@ from sentry.issues.endpoints import (
 )
 from sentry.issues.endpoints.bases.group_search_view import GroupSearchViewPermission
 from sentry.models.apikey import ApiKey
+from sentry.models.apitoken import ApiToken
 from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.models.environment import Environment
@@ -616,6 +618,60 @@ class OrganizationTelemetryPermissionTest(TestCase):
         assert self.has_perm(["telemetry:read"])
         assert self.has_perm(["org:read"])
         assert not self.has_perm(["event:read"])
+
+
+class OrganizationTagsPermissionTest(TestCase):
+    def has_perm(
+        self, scope_list: list[str], params: dict[str, str], api_key: bool = False
+    ) -> bool:
+        user: User | None = self.user
+        auth: ApiKey | ApiToken
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            if api_key:
+                user = None
+                auth = ApiKey.objects.create(
+                    organization_id=self.organization.id, scope_list=scope_list
+                )
+            else:
+                auth = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(user=user, auth=auth, method="GET", GET=params)
+        )
+        permission = OrganizationTagsPermission()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.organization
+        )
+
+    def test_telemetry_read_reads_telemetry_tags(self) -> None:
+        for params in (
+            {},
+            {"dataset": "events"},
+            {"dataset": "discover"},
+            {"dataset": "search_issues"},
+            {"includeTransactions": "1"},
+            {"dataset": "events", "includeReplays": "1"},
+        ):
+            assert self.has_perm(["telemetry:read"], params), params
+            assert self.has_perm(["telemetry:read"], params, api_key=True), params
+
+    def test_telemetry_read_does_not_read_other_tags(self) -> None:
+        for params in (
+            {"dataset": "replays"},
+            {"dataset": "outcomes"},
+            {"includeReplays": "1"},
+        ):
+            assert not self.has_perm(["telemetry:read"], params), params
+            assert not self.has_perm(["telemetry:read"], params, api_key=True), params
+            assert self.has_perm(["org:read"], params), params
+            assert self.has_perm(["org:read"], params, api_key=True), params
+
+    def test_member_scopes_must_allow_other_tags(self) -> None:
+        request = drf_request_from_request(
+            self.make_request(user=self.user, method="GET", GET={"dataset": "replays"})
+        )
+        allowed_scopes = OrganizationTagsPermission().get_allowed_scopes(request, self.organization)
+        assert "telemetry:read" not in allowed_scopes
+        assert "org:read" in allowed_scopes
 
 
 TRACE_ITEM_SCOPES = set(TRACE_ITEM_TYPE_READ_SCOPES.values())
