@@ -1,4 +1,5 @@
 import {useEffect, useRef} from 'react';
+import {useNavigate} from 'react-router';
 import * as Sentry from '@sentry/react';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 
@@ -13,7 +14,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {useOnboardingContext} from './onboardingContext';
@@ -136,11 +137,12 @@ export function CreateSampleEventButton({
           // Outside onboarding the context is a no-op. Inside it, this click leaves
           // the flow, so the next onboarding visit must not resume this session.
           discardOnboardingSession();
-          navigate(
-            normalizeUrl(
-              `/organizations/${organization.slug}/issues/${groupID}/?project=${project!.id}&referrer=sample-error`
-            )
-          );
+          navigate({
+            pathname: normalizeUrl(
+              `/organizations/${organization.slug}/issues/${groupID}/`
+            ),
+            search: qs.stringifySearch({project: project!.id, referrer: 'sample-error'}),
+          });
         })
         .catch(() => {
           if (abortController.signal.aborted) {

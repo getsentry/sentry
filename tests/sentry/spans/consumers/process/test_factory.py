@@ -163,6 +163,9 @@ def test_decode_extracts_outage_detector_attributes() -> None:
         attributes={
             "sentry.op": {"type": "string", "value": "http.client"},
             "url.full": {"type": "string", "value": "https://api.example.com/v1/charges"},
+            "http.url": {"type": "string", "value": "https://api.example.com/v1/http-url"},
+            "url": {"type": "string", "value": "https://api.example.com/v1/url"},
+            "sentry.description": {"type": "string", "value": "GET https://api.example.com/v1"},
             "http.response.status_code": {"type": "integer", "value": 503},
             "sentry.status_code": {"type": "string", "value": "502"},
             "sentry.client_sample_rate": {"type": "double", "value": 0.25},
@@ -177,6 +180,11 @@ def test_decode_extracts_outage_detector_attributes() -> None:
     assert attributes.op is not None and attributes.op.value == "http.client"
     assert attributes.url_full is not None
     assert attributes.url_full.value == "https://api.example.com/v1/charges"
+    assert attributes.http_url is not None
+    assert attributes.http_url.value == "https://api.example.com/v1/http-url"
+    assert attributes.url is not None and attributes.url.value == "https://api.example.com/v1/url"
+    assert attributes.description is not None
+    assert attributes.description.value == "GET https://api.example.com/v1"
     assert attributes.http_status_code is not None and attributes.http_status_code.as_int == 503
     assert attributes.sentry_status_code is not None
     assert attributes.sentry_status_code.as_int == 502
@@ -198,6 +206,9 @@ def test_decode_without_outage_detector_attributes() -> None:
     assert attributes is not None
     assert attributes.op is None
     assert attributes.url_full is None
+    assert attributes.http_url is None
+    assert attributes.url is None
+    assert attributes.description is None
     assert attributes.http_status_code is None
     assert attributes.sentry_status_code is None
     assert attributes.client_sample_rate is None

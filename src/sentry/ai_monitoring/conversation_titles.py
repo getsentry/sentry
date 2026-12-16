@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from django.db.models import F
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 from sentry_sdk import traces
 
 from sentry.ai_monitoring.message_normalizer import (
@@ -33,7 +33,7 @@ CONVERSATION_ID_MAX_LENGTH = 2048
 CONVERSATION_ID_TRUNCATE_TO = 2040
 # Priority matches organization_ai_conversations list helpers.
 _MESSAGE_ATTRS = (
-    ATTRIBUTE_NAMES.GEN_AI_INPUT_MESSAGES,
+    ATTRIBUTE.GEN_AI_INPUT_MESSAGES,
     LEGACY_GEN_AI_REQUEST_MESSAGES,
 )
 
@@ -98,32 +98,6 @@ def fetch_conversation_titles(
     return titles
 
 
-def fetch_conversation_title(
-    conversation_id: str,
-    project_ids: Collection[int],
-) -> AIConversationMetadata | None:
-    """Look up the titled metadata row for one conversation across the given projects.
-
-    A conversation id is only unique within a project, so the same id can be titled in
-    several projects. The earliest title wins: titles come from the first user message,
-    so the smallest ``title_source_timestamp`` is the one closest to the start of the
-    conversation. Ordering happens in the database; ``project_id`` only breaks ties.
-    """
-    if not project_ids:
-        return None
-
-    return (
-        AIConversationMetadata.objects.filter(
-            project_id__in=set(project_ids),
-            conversation_id_hash=conversation_id_hash(conversation_id),
-            title__isnull=False,
-        )
-        .exclude(title="")
-        .order_by(*TITLE_ORDER_BY)
-        .first()
-    )
-
-
 def _extract_first_user_message(messages: Any) -> str | None:
     if isinstance(messages, str) and messages == FILTERED:
         return None
@@ -142,7 +116,7 @@ def _extract_first_user_message(messages: Any) -> str | None:
 
 def conversation_id_from_span(span: Mapping[str, Any]) -> str | None:
     """Cheap check: the gen_ai conversation id, if this span carries one."""
-    raw = attribute_value(span, ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID)
+    raw = attribute_value(span, ATTRIBUTE.GEN_AI_CONVERSATION_ID)
     if raw is None:
         return None
     conversation_id = str(raw).strip()

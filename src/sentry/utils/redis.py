@@ -200,7 +200,6 @@ _REDIS_TRANSACTION_CALLSTACK_ALLOWLIST_RATCHET = frozenset(
             "sentry.event_manager._get_next_short_id",
         ),
         ("sentry.models.counter.refill_cached_short_ids",),
-        ("sentry.notifications.notifications.activity.base.GroupActivityNotification.__init__",),
         (
             "sentry.ratelimits.redis.RedisRateLimiter.reset",
             "sentry.auth.twofactor.reset_2fa_rate_limits",

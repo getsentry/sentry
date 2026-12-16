@@ -127,6 +127,21 @@ export const SERVICE_ACCOUNT_SENTRY_APP_PERMISSION: PermissionObj = {
   },
 };
 
+// Only offered on personal tokens. The backend doesn't make
+// `attachment:write` imply read, so Read & Write requests both. A token's
+// attachment scopes only work where the user's role meets the organization's
+// Attachments Access setting.
+export const ATTACHMENT_SENTRY_APP_PERMISSION: PermissionObj = {
+  resource: 'Attachment',
+  label: 'Attachments',
+  help: 'Event and profile attachments, such as minidumps and screenshots',
+  choices: {
+    'no-access': {label: 'No Access', scopes: []},
+    read: {label: 'Read', scopes: ['attachment:read']},
+    write: {label: 'Read & Write', scopes: ['attachment:read', 'attachment:write']},
+  },
+};
+
 // Only offered on personal tokens: it covers state Sentry keeps about the
 // token's user, which integrations and service accounts don't have. The
 // backend doesn't make `user_preference:write` imply read, so Read & Write
@@ -240,6 +255,12 @@ export const GRANULAR_SENTRY_APP_PERMISSIONS: GranularPermissionObj[] = [
     ],
   },
   {
+    resource: 'attachment',
+    label: t('Attachments'),
+    help: t('Event and profile attachments, such as minidumps and screenshots'),
+    levels: [GranularPermissionLevel.READ, GranularPermissionLevel.WRITE],
+  },
+  {
     resource: 'project_v2',
     label: t('Projects'),
     help: t('Projects, tags, debug files, and feedback'),
@@ -340,6 +361,12 @@ export const GRANULAR_SENTRY_APP_PERMISSIONS: GranularPermissionObj[] = [
     help: t(
       "Your recent searches, and the dashboards, saved queries, issue views, and transactions you've starred"
     ),
+    levels: [GranularPermissionLevel.READ, GranularPermissionLevel.WRITE],
+  },
+  {
+    resource: 'inbox',
+    label: t('Personal Inbox'),
+    help: t('Your inbox items and activity'),
     levels: [GranularPermissionLevel.READ, GranularPermissionLevel.WRITE],
   },
   // CI and integrations
