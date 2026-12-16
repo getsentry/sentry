@@ -30,6 +30,23 @@ def test_translate_org_read_adds_telemetry_read() -> None:
     assert "telemetry:read" in translate_deprecated_scopes(["org:read"])
 
 
+def test_translate_org_read_adds_integration_read() -> None:
+    assert "integration:read" in translate_deprecated_scopes(["org:read"])
+
+
+def test_translate_org_read_adds_sentry_app_read() -> None:
+    assert "sentry_app:read" in translate_deprecated_scopes(["org:read"])
+
+
+def test_translate_org_integrations_adds_integration_scopes() -> None:
+    assert translate_deprecated_scopes(["org:integrations"]) == {
+        "org:integrations",
+        "integration:read",
+        "integration:write",
+        "integration:admin",
+    }
+
+
 def test_translate_member_read_adds_granular_scopes() -> None:
     assert translate_deprecated_scopes(["member:read"]) == {"member:read", "membership:read"}
 

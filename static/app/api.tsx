@@ -13,6 +13,7 @@ import {isSimilarOrigin} from './utils/api/isSimilarOrigin';
 import {resolveHostname} from './utils/api/resolveHostname';
 import {isDemoModeActive} from './utils/demoMode';
 import {getCsrfToken} from './utils/getCsrfToken';
+import {getErrorLogAttributes} from './utils/getErrorLogAttributes';
 import {uniqueId} from './utils/guid';
 import {RelativePathSegmentError, RequestError} from './utils/requestError/requestError';
 import {sanitizePath} from './utils/requestError/sanitizePath';
@@ -649,8 +650,10 @@ export class Client {
         }
       )
       .catch((error: Error) => {
-        // eslint-disable-next-line no-console
-        console.error(error);
+        Sentry.logger.error(
+          'Failed to process API response',
+          getErrorLogAttributes(error)
+        );
 
         if (error?.name !== 'AbortError' && error?.message !== 'Response is undefined') {
           Sentry.captureException(error);

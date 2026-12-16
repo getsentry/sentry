@@ -1452,6 +1452,53 @@ describe('DetectorEdit', () => {
       });
     }, 10000);
 
+    it('creates a monitor on the results of the classifier in the draft', async () => {
+      const mockCreateDetector = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/projects/${project.id}/detectors/`,
+        method: 'POST',
+        body: MetricDetectorFixture({id: '123'}),
+      });
+
+      render(<DetectorNewSettings />, {
+        organization,
+        initialRouterConfig: getRouterConfig({
+          detectorType: 'metric_issue',
+          draft: JSON.stringify({
+            aggregateFunction: 'count_unique(gen_ai.conversation.id)',
+            classifierId: 10,
+            dataset: 'classifiers',
+            name: 'User frustration: too many matches',
+            projectId: project.id,
+            query: 'tags[sentry.enrichment.user_frustration,number]:>=0.8',
+          }),
+        }),
+      });
+
+      await userEvent.click(await screen.findByLabelText('Interval'));
+      await userEvent.click(screen.getByRole('option', {name: '4 hours'}));
+      await userEvent.type(
+        screen.getByRole('spinbutton', {name: 'High threshold'}),
+        '25'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
+
+      await waitFor(() => expect(mockCreateDetector).toHaveBeenCalled());
+      expect(mockCreateDetector.mock.calls[0][1].data).toMatchObject({
+        name: 'User frustration: too many matches',
+        config: {classifierId: 10, detectionType: 'static'},
+        conditionGroup: {conditions: [{comparison: 25}, {comparison: 25}]},
+        dataSources: [
+          {
+            aggregate: 'count_unique(gen_ai.conversation.id)',
+            dataset: 'events_analytics_platform',
+            eventTypes: ['trace_item_enrichment'],
+            query: 'tags[sentry.enrichment.user_frustration,number]:>=0.8',
+            timeWindow: 4 * 60 * 60,
+          },
+        ],
+      });
+    });
+
     it('falls back to a writable project when the draft project is not writable', async () => {
       const createDetector = MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/projects/${project.id}/detectors/`,
@@ -2328,6 +2375,7 @@ describe('DetectorEdit', () => {
           errorMessage
         )
       ).toBeInTheDocument();
+      expect(screen.queryByText('Unable to create monitor')).not.toBeInTheDocument();
     });
 
     it('displays schedule config errors on the schedule field and in a toast', async () => {

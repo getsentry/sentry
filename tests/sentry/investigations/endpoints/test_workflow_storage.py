@@ -489,6 +489,42 @@ class WorkflowStorageTest(APITestCase):
         # Signing in as a member cannot grant access to the worker API.
         assert self.client.get(self.url).status_code in (401, 403)
 
+    def test_harness_activity_is_keyed_by_the_current_child(self) -> None:
+        self.leaf.update(
+            explorer_run_id=None, attempt=2, child={"executor": "harness", "id": "conv_2"}
+        )
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 200
+        )
+        node_url = reverse(self.endpoint, args=[self.organization.slug, self.node])
+        activity = {
+            "child_id": "conv_2",
+            "attempt": 2,
+            "updatedAt": "2026-01-02T00:00:00Z",
+            "session": {"blocks": [{"message": {"role": "assistant", "content": "search"}}]},
+        }
+        stale = {**activity, "child_id": "conv_1", "attempt": 1}
+        for body in (activity, stale):
+            response = self.client.patch(node_url, body, format="json", **self.system)
+            assert response.status_code == 204
+        no_attempt = {key: value for key, value in activity.items() if key != "attempt"}
+        for invalid in ({**activity, "explorer_run_id": 100}, no_attempt):
+            response = self.client.patch(node_url, invalid, format="json", **self.system)
+            assert response.status_code == 400
+        assert WorkflowNodeRun.objects.get(uuid=self.node).activity == {"conv_2": activity}
+        notebook = WorkflowRun.objects.get(uuid=self.run_id).checkpoint["notebook_id"]
+        self.login_as(self.user)
+        public_url = reverse(
+            "sentry-api-0-organization-investigation-workflow-run",
+            args=[self.organization.slug, self.run_id],
+        )
+        assert self.client.get(public_url).data["nodes"][0]["child"] == "conv_2"
+        report = self.client.get(
+            f"/api/0/organizations/{self.organization.slug}/notebooks/{notebook}/"
+        ).data["workflowReport"]
+        assert [entry["text"] for entry in report["currentActivity"]] == ["search"]
+
     def test_node_status_events_are_written_before_the_post_commit_wakeup(self) -> None:
         next_node = {**self.leaf, "id": str(uuid4()), "node_id": "next", "status": "pending"}
         self.payload["nodes"].append(next_node)

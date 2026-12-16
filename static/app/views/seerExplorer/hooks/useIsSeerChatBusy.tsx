@@ -6,6 +6,8 @@ import type {SeerExplorerRunId} from 'sentry/views/seerExplorer/types';
 
 export const SEND_MESSAGE_MUTATION_KEY = ['seer-explorer', 'send-message'];
 
+export const ANSWER_PROMPT_MUTATION_KEY = [...SEND_MESSAGE_MUTATION_KEY, 'answer-prompt'];
+
 export interface SentMessage {
   chatPrompt: ChatPrompt | null;
   insertIndex: number | undefined;
@@ -18,7 +20,7 @@ export interface SentMessage {
 
 interface SendVariables {
   chatKey: SeerExplorerRunId;
-  sentMessage: SentMessage;
+  sentMessage?: SentMessage;
 }
 
 export function useSeerChatKey(): SeerExplorerRunId {
@@ -26,18 +28,26 @@ export function useSeerChatKey(): SeerExplorerRunId {
   return runId ?? newChatId;
 }
 
-export function useMessageInFlight(): SentMessage | undefined {
+function useSendsInFlight(): SendVariables[] {
   const chatKey = useSeerChatKey();
   const sendsInFlight = useMutationState({
     filters: {mutationKey: SEND_MESSAGE_MUTATION_KEY, status: 'pending'},
-    select: mutation => mutation.state.variables as SendVariables | undefined,
+    select: mutation => mutation.state.variables as SendVariables,
   });
-  return sendsInFlight.findLast(send => send?.chatKey === chatKey)?.sentMessage;
+  return sendsInFlight.filter(send => send.chatKey === chatKey);
+}
+
+export function useIsSendingToSeerChat(): boolean {
+  return useSendsInFlight().length > 0;
+}
+
+export function useMessageInFlight(): SentMessage | undefined {
+  return useSendsInFlight().findLast(send => send.sentMessage)?.sentMessage;
 }
 
 export function useIsSeerChatBusy(): boolean {
   const {runId, chatStates} = useSeerExplorerChatState();
-  const isSending = useMessageInFlight() !== undefined;
+  const isSending = useIsSendingToSeerChat();
   const pollingState = runId === null ? undefined : chatStates[runId]?.polling;
   return (
     pollingState === 'polling' || pollingState === 'polling-with-backoff' || isSending
