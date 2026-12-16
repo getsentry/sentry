@@ -208,7 +208,7 @@ describe('ScheduledInvestigationForm', () => {
 
       await userEvent.type(
         screen.getByRole('combobox', {name: 'Repeat'}),
-        'Every week{Enter}'
+        'On specific days{Enter}'
       );
       await userEvent.click(screen.getByRole('button', {name: 'Wed'}));
       fireEvent.change(screen.getByLabelText('Time'), {target: {value: '09:30'}});

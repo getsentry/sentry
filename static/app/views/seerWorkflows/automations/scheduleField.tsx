@@ -28,7 +28,7 @@ export function isValidCrontab(crontab: string) {
 const KIND_OPTIONS: Array<{label: string; value: ScheduleKind}> = [
   {value: 'hourly', label: t('Every hour')},
   {value: 'daily', label: t('Every day')},
-  {value: 'weekly', label: t('Every week')},
+  {value: 'weekly', label: t('On specific days')},
   {value: 'monthly', label: t('Every month')},
   {value: 'custom', label: t('Custom (crontab)')},
 ];
