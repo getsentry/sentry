@@ -180,7 +180,7 @@ function SheetContent<TValue, TOption extends SelectValue<TValue>>({
         minHeight="0"
       >
         {props.searchable !== false && (
-          <Container flexShrink={0} padding="md" paddingTop="0">
+          <Container flexShrink={0} padding="md" paddingTop="2xs">
             <Input
               type="search"
               autoComplete="off"

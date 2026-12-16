@@ -49,6 +49,7 @@ describe('Select bottom sheet', () => {
 
   it.snapshot.each([
     'searchable',
+    'search focused',
     'without search',
     'filtered',
     'no matches',
@@ -78,7 +79,12 @@ describe('Select bottom sheet', () => {
         />
       </Container>
     ),
-    state => ({viewport: 390, tags: {area: 'core', state}})
+    state => ({
+      viewport: 390,
+      tags: {area: 'core', state},
+      interaction:
+        state === 'search focused' ? {active: 'input[type="search"]'} : undefined,
+    })
   );
 
   it.snapshot(
