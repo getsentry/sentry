@@ -138,12 +138,7 @@ class AwsRoleApiStep:
         request: HttpRequest,
     ) -> PipelineStepResult:
         assert pipeline.organization is not None
-        account_id = validated_data.get("account_id")
-        role_arn = (
-            get_role_arn(account_id, pipeline.organization.id)
-            if account_id
-            else validated_data["role_arn"]
-        )
+        role_arn = get_role_arn(validated_data["account_id"], pipeline.organization.id)
         pipeline.bind_state("config", {"role_arn": role_arn, "region": validated_data["region"]})
         return PipelineStepResult.advance()
 

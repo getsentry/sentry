@@ -53,7 +53,6 @@ AWS_ROLE_ARN_MESSAGE = (
 )
 AWS_ACCOUNT_ID_RE = re.compile(r"[0-9]{12}")
 AWS_ACCOUNT_ID_MESSAGE = "Enter your 12-digit AWS account ID."
-AWS_ACCOUNT_ID_OR_ROLE_ARN_MESSAGE = "Enter either your AWS account ID or a role ARN, not both."
 AWS_ROLE_ACCESS_MESSAGE = (
     "Could not assume the AWS role. Check the role ARN and trust policy, then try again."
 )
