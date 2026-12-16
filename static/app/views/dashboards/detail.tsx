@@ -1,5 +1,5 @@
-import {Component, Fragment} from 'react';
-import {useNavigate, type NavigateFunction} from 'react-router';
+import {Component, Fragment, useEffect} from 'react';
+import {useBlocker, useNavigate, type NavigateFunction} from 'react-router';
 import type {Theme} from '@emotion/react';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
@@ -24,7 +24,6 @@ import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {USING_CUSTOMER_DOMAIN} from 'sentry/constants';
 import {t} from 'sentry/locale';
-import {LegacyOnRouteLeave} from 'sentry/router/legacy/onRouteLeave';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -100,7 +99,6 @@ import {
   resetPageFilters,
 } from './utils';
 import {WidgetLegendSelectionState} from './widgetLegendSelectionState';
-const UNSAVED_MESSAGE = t('You have unsaved changes, are you sure you want to leave?');
 
 const DATA_SET_TO_WIDGET_TYPE = {
   [DataSet.EVENTS]: WidgetType.ERRORS,
@@ -185,6 +183,49 @@ function getDashboardLocation({
     : `/organizations/${organization.slug}${commonPath}`;
 
   return {pathname: normalizeUrl(dashboardUrl), search: qs.stringifySearch(filterParams)};
+}
+
+function confirmDiscardChanges() {
+  // eslint-disable-next-line no-alert
+  return window.confirm(t('You have unsaved changes, are you sure you want to leave?'));
+}
+
+function DashboardLeavePrompt({
+  dashboardId,
+  hasUnsavedChanges,
+}: {
+  dashboardId: string;
+  hasUnsavedChanges: () => boolean;
+}) {
+  const blocker = useBlocker(({currentLocation, nextLocation}) => {
+    if (currentLocation.pathname === nextLocation.pathname || !hasUnsavedChanges()) {
+      return false;
+    }
+
+    const nextPath = normalizeUrl(nextLocation.pathname, {forceCustomerDomain: true});
+    if (dashboardId) {
+      return !nextPath.startsWith(`/dashboard/${dashboardId}/`);
+    }
+
+    return (
+      nextPath !== '/dashboards/new/' &&
+      !nextPath.startsWith('/dashboards/new/widget-builder/')
+    );
+  });
+
+  useEffect(() => {
+    if (blocker.state !== 'blocked') {
+      return;
+    }
+
+    if (confirmDiscardChanges()) {
+      blocker.proceed();
+    } else {
+      blocker.reset();
+    }
+  }, [blocker]);
+
+  return null;
 }
 
 const EXPECTED_GENERATED_DASHBOARD_SAVE_STATUSES = new Set([401, 403, 429]);
@@ -409,19 +450,18 @@ class DashboardDetail extends Component<Props, State> {
     return modifiedDashboard ? modifiedDashboard.title : dashboard.title;
   }
 
-  handleBeforeUnload = (event: BeforeUnloadEvent) => {
-    const {dashboard} = this.props;
-    const {modifiedDashboard, isCommittingChanges, isSavingDashboardFilters} = this.state;
+  hasUnsavedChanges = () => {
+    const {modifiedDashboard} = this.state;
+    return (
+      this.isEditingDashboard &&
+      defined(modifiedDashboard) &&
+      !isEqual(modifiedDashboard, this.props.dashboard)
+    );
+  };
 
-    // Conditions outside of the editing state that we want to trigger the
-    // message for.
-    const warnOnSaving = isCommittingChanges || isSavingDashboardFilters;
-    if (
-      (defined(modifiedDashboard) &&
-        !isEqual(modifiedDashboard, dashboard) &&
-        this.isEditingDashboard) ||
-      warnOnSaving
-    ) {
+  handleBeforeUnload = (event: BeforeUnloadEvent) => {
+    const {isCommittingChanges, isSavingDashboardFilters} = this.state;
+    if (this.hasUnsavedChanges() || isCommittingChanges || isSavingDashboardFilters) {
       event.preventDefault();
       event.returnValue = '';
     }
@@ -483,13 +523,15 @@ class DashboardDetail extends Component<Props, State> {
         .then(() => {
           toast.success(t('Dashboard deleted'));
           trackAnalytics('dashboards2.delete', {organization});
-          navigate(
-            {
-              pathname: `/organizations/${organization.slug}/dashboards/`,
-              search: qs.stringifySearch(location.query),
-            },
-            {replace: true}
-          );
+          this.setState({modifiedDashboard: null}, () => {
+            navigate(
+              {
+                pathname: `/organizations/${organization.slug}/dashboards/`,
+                search: qs.stringifySearch(location.query),
+              },
+              {replace: true}
+            );
+          });
         })
         .catch(() => {
           this.setState({dashboardState: previousDashboardState});
@@ -516,13 +558,8 @@ class DashboardDetail extends Component<Props, State> {
       );
     }
 
-    // Don't confirm preview cancellation regardless of dashboard state
-    if (hasDashboardChanged && !this.isPreview) {
-      // Ignore no-alert here, so that the confirm on cancel matches onUnload & onRouteLeave
-      // eslint-disable-next-line no-alert
-      if (!confirm(UNSAVED_MESSAGE)) {
-        return;
-      }
+    if (hasDashboardChanged && !this.isPreview && !confirmDiscardChanges()) {
+      return;
     }
     if (params.dashboardId) {
       trackAnalytics('dashboards2.edit.cancel', {organization});
@@ -530,13 +567,15 @@ class DashboardDetail extends Component<Props, State> {
       return;
     }
     trackAnalytics('dashboards2.create.cancel', {organization});
-    navigate(
-      normalizeUrl({
-        pathname: `/organizations/${organization.slug}/dashboards/`,
-        search: qs.stringifySearch(location.query),
-      }),
-      {replace: true}
-    );
+    this.setState({modifiedDashboard: null}, () => {
+      navigate(
+        normalizeUrl({
+          pathname: `/organizations/${organization.slug}/dashboards/`,
+          search: qs.stringifySearch(location.query),
+        }),
+        {replace: true}
+      );
+    });
   };
 
   handleChangeFilter = (activeFilters: DashboardFilters) => {
@@ -1301,39 +1340,9 @@ class DashboardDetail extends Component<Props, State> {
 
     return (
       <SentryDocumentTitle title={dashboard.title} orgSlug={organization.slug}>
-        <LegacyOnRouteLeave
-          message={UNSAVED_MESSAGE}
-          when={locationChange => {
-            // The widget builder uses its own pathname at the moment, so check if we're navigating
-            // between the dashboard and the widget builder
-            const checkDashboardRoute = (path: string) => {
-              const dashboardRoutes = [
-                // Legacy routes
-                new RegExp('^/organizations/.+/dashboards/new/'),
-                new RegExp(`^/organizations/.+/dashboard/${dashboard.id}/`),
-
-                // Customer domain routes
-                new RegExp('^/dashboards/new/'),
-                new RegExp(`^/dashboard/${dashboard.id}/`),
-              ];
-
-              return dashboardRoutes.some(route => route.test(path ?? location.pathname));
-            };
-            const navigatingWithinDashboards =
-              checkDashboardRoute(locationChange.nextLocation.pathname) ||
-              (checkDashboardRoute(locationChange.currentLocation.pathname) &&
-                checkDashboardRoute(locationChange.nextLocation.pathname));
-            const hasUnsavedChanges =
-              defined(modifiedDashboard) &&
-              !isEqual(modifiedDashboard, dashboard) &&
-              this.isEditingDashboard;
-            return (
-              locationChange.currentLocation.pathname !==
-                locationChange.nextLocation.pathname &&
-              !navigatingWithinDashboards &&
-              hasUnsavedChanges
-            );
-          }}
+        <DashboardLeavePrompt
+          dashboardId={dashboard.id}
+          hasUnsavedChanges={this.hasUnsavedChanges}
         />
 
         {this.isEmbedded ? (

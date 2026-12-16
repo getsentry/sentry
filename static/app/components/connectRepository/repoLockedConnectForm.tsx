@@ -176,7 +176,7 @@ export function RepoLockedConnectForm({
         saveMutation.reset();
       }}
       placeholder={t('Search projects')}
-      isLoading={isProjectsPending}
+      loading={isProjectsPending}
       searchable
     />
   );

@@ -29,7 +29,9 @@ import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
+import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {capitalize} from 'sentry/utils/string/capitalize';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
@@ -119,6 +121,41 @@ export function VercelIntegrationForm({
   const {openModal} = useModal();
   const getSaveErrorMessage = useSaveErrorMessage();
   const mutation = useMutation(mutationOptions);
+  const rotation = useMutation({
+    mutationFn: () =>
+      fetchMutation<{failedProjectIds: string[]; projectsUpdated: number}>({
+        method: 'POST',
+        url: getApiUrl(
+          '/organizations/$organizationIdOrSlug/integrations/$integrationId/vercel/rotate-token/',
+          {path: {organizationIdOrSlug: organization.slug, integrationId: integration.id}}
+        ),
+      }),
+    retry: false,
+    onSuccess: ({failedProjectIds, projectsUpdated}) => {
+      if (!failedProjectIds.length) {
+        toast.success(
+          projectsUpdated
+            ? t('Rotated the auth token. Redeploy in Vercel to use it.')
+            : t('Rotated the auth token. No projects were linked.')
+        );
+      }
+    },
+    onError: error => {
+      const detail =
+        error instanceof RequestError ? error.responseJSON?.detail : undefined;
+      toast.error(
+        typeof detail === 'string'
+          ? detail
+          : t("Couldn't confirm the token rotation. Try again.")
+      );
+    },
+  });
+  const isBusy = mutation.isPending || rotation.isPending;
+  const canRotate =
+    organization.features.includes('integrations-vercel-token-rotation') &&
+    organization.access.includes('org:integrations') &&
+    (organization.access.includes('org:write') ||
+      organization.access.includes('org:admin'));
 
   const field = projectMappingsFieldSchema.safeParse(
     integration.configOrganization?.find(
@@ -208,7 +245,7 @@ export function VercelIntegrationForm({
                 size="xs"
                 icon={<IconAdd />}
                 onClick={openLinkModal}
-                disabled={mutation.isPending}
+                disabled={isBusy}
               >
                 {t('Link Project')}
               </Button>
@@ -308,7 +345,7 @@ export function VercelIntegrationForm({
                       </Stack>
                     }
                     confirmText={t('Unlink')}
-                    disabled={mutation.isPending}
+                    disabled={isBusy}
                   >
                     <Button
                       icon={<IconDelete />}
@@ -318,7 +355,7 @@ export function VercelIntegrationForm({
                         pendingVercelProjectIds !== undefined &&
                         !pendingVercelProjectIds.has(vercelProjectId)
                       }
-                      disabled={mutation.isPending}
+                      disabled={isBusy}
                       aria-label={t('Unlink')}
                       tooltipProps={{title: t('Unlink')}}
                     />
@@ -329,10 +366,57 @@ export function VercelIntegrationForm({
           })
         )}
       </Table>
-      <CompleteOnVercelButton
-        hasLinkedProjects={mappings.length > 0}
-        isSaving={mutation.isPending}
-      />
+      {canRotate && (
+        <Stack gap="md">
+          <Flex align="center" justify="between" gap="md">
+            <Stack gap="xs">
+              <Heading as="h4">{t('Authentication token')}</Heading>
+              <Text variant="muted">
+                {t(
+                  'All linked Vercel projects in this organization share a token for releases and source map uploads.'
+                )}
+              </Text>
+            </Stack>
+            <Confirm
+              header={<Heading as="h4">{t('Rotate auth token?')}</Heading>}
+              message={
+                <Stack gap="md">
+                  <Text>
+                    {t(
+                      'Sentry will replace SENTRY_AUTH_TOKEN across all linked Vercel accounts. If the integration uses the old default permissions, Sentry will switch it to org:ci.'
+                    )}
+                  </Text>
+                  <Text>
+                    {t(
+                      'All previous tokens for the linked Vercel internal integration will expire immediately, even if no projects are linked or every update fails. Builds using those tokens may fail.'
+                    )}
+                  </Text>
+                </Stack>
+              }
+              onConfirm={() => rotation.mutate()}
+              confirmText={t('Rotate token')}
+              disabled={isBusy}
+            >
+              <Button size="sm" disabled={isBusy} busy={rotation.isPending}>
+                {t('Rotate auth token')}
+              </Button>
+            </Confirm>
+          </Flex>
+          {rotation.data?.failedProjectIds.length ? (
+            <Alert variant="warning" role="alert">
+              {t(
+                'The old tokens expired. Sentry could not update %s. Check project access and environment variables in Vercel, then rotate again.',
+                oxfordizeArray(
+                  rotation.data.failedProjectIds.map(
+                    id => vercelProjectsById.get(id)?.label ?? id
+                  )
+                )
+              )}
+            </Alert>
+          ) : null}
+        </Stack>
+      )}
+      <CompleteOnVercelButton hasLinkedProjects={mappings.length > 0} isSaving={isBusy} />
     </Stack>
   );
 }

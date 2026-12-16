@@ -271,7 +271,7 @@ function ResolveDropdownMenu({
             : []
       }
       menuTitle={shouldDisplayCta ? <SetupReleasesPrompt /> : t('Resolved In')}
-      isDisabled={isDisabled}
+      disabled={isDisabled}
     />
   );
 }
