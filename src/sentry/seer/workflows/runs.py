@@ -99,8 +99,9 @@ class SeerWorkflowRunLifecycle:
             execution_id=execution_id, notebook_id=notebook_id
         )
         if created:
-            # The run's Slack message links its investigation once there is one.
-            self._queue_slack_announcement(self.get_run())
+            # The run's Slack message links its investigation once there is one. A failure to
+            # queue that refresh must not fail the link, which the run needs to finish.
+            safe_execute(self._queue_slack_announcement, self.get_run())
 
     def _queue_slack_announcement(self, run: SeerWorkflowRun) -> None:
         if not self._parse_extras(run, SeerWorkflowRunExtras).snapshot.slack_destination:
