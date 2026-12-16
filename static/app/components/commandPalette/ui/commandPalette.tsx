@@ -4,6 +4,7 @@ import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {ListKeyboardDelegate, useSelectableCollection} from '@react-aria/selection';
 import {mergeProps} from '@react-aria/utils';
+import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {Item} from '@react-stately/collections';
 import {useTreeState} from '@react-stately/tree';
 import {IconArrow} from '@sentry/icons/arrow';
@@ -92,6 +93,7 @@ interface CommandPaletteProps extends ModalRenderProps {
 
 export function CommandPalette({
   Body,
+  Title,
   closeModal,
   openSeerExplorer,
 }: CommandPaletteProps) {
@@ -693,7 +695,14 @@ export function CommandPalette({
     </Fragment>
   );
 
-  return <Body>{content}</Body>;
+  return (
+    <Body>
+      <VisuallyHidden>
+        <Title>{t('Command palette')}</Title>
+      </VisuallyHidden>
+      {content}
+    </Body>
+  );
 }
 
 /**

@@ -19,14 +19,16 @@ jest.mock('@tanstack/react-virtual', () => ({
   },
 }));
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {
+  GlobalModal,
   makeCloseButton,
   makeClosableHeader,
   ModalBody,
   ModalFooter,
   ModalTitle,
+  openModal,
 } from '@sentry/scraps/modal';
 
 import {cmdkQueryOptions} from 'sentry/components/commandPalette/types';
@@ -75,6 +77,19 @@ function SlotOutlets() {
 describe('CommandPaletteModal', () => {
   beforeEach(() => {
     jest.resetAllMocks();
+  });
+
+  it('names the dialog without a visible header', async () => {
+    render(
+      <CommandPaletteProvider>
+        <GlobalModal />
+      </CommandPaletteProvider>
+    );
+    act(() => openModal(props => <CommandPaletteModal {...props} />));
+
+    expect(
+      await screen.findByRole('dialog', {name: 'Command palette'})
+    ).toBeInTheDocument();
   });
 
   it('calls the render prop closeModal (not the imported one) when a leaf action is selected', async () => {
