@@ -77,7 +77,7 @@ from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.snuba.dataset import Dataset
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils import metrics
-from sentry.utils.snuba import get_snuba_column_name
+from sentry.utils.snuba import QueryOutsideRetentionError, get_snuba_column_name
 
 BOOLEAN_SEARCH_CONFIG = SearchConfig.create_from(issue_search_config, allow_boolean=True)
 
@@ -324,6 +324,8 @@ class GroupEventDetailsEndpoint(FormattableResponseMixin, GroupEndpoint):
                     event = group.get_latest_event(conditions=conditions, start=start, end=end)
                 except ValueError:
                     return Response(error_response, status=400)
+                except QueryOutsideRetentionError as error:
+                    raise ParseError(detail=str(error))
 
         elif event_id == "oldest":
             with metrics.timer(metric, tags={"type": "oldest", "query": bool(query)}):
@@ -331,6 +333,8 @@ class GroupEventDetailsEndpoint(FormattableResponseMixin, GroupEndpoint):
                     event = group.get_oldest_event(conditions=conditions, start=start, end=end)
                 except ValueError:
                     return Response(error_response, status=400)
+                except QueryOutsideRetentionError as error:
+                    raise ParseError(detail=str(error))
 
         elif event_id == "recommended":
             verify_replay_exists = features.has(
@@ -348,6 +352,8 @@ class GroupEventDetailsEndpoint(FormattableResponseMixin, GroupEndpoint):
                     )
                 except ValueError:
                     return Response(error_response, status=400)
+                except QueryOutsideRetentionError as error:
+                    raise ParseError(detail=str(error))
 
         else:
             with metrics.timer(metric, tags={"type": "event"}):
