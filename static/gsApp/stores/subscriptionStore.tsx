@@ -17,6 +17,17 @@ type Subscriptions = Readonly<Record<string, Subscription>>;
 
 const store = createStore<Subscriptions>()(() => ({}));
 
+/**
+ * The endpoint answered 200 without a body. The backend serializer failed and
+ * already reported it, so the frontend should not report it again.
+ */
+class EmptySubscriptionResponseError extends Error {
+  constructor() {
+    super('Empty subscription response');
+    this.name = 'EmptySubscriptionResponseError';
+  }
+}
+
 export const SubscriptionStore = {
   // State is only written through the methods below.
   getState: store.getState,
@@ -107,7 +118,7 @@ export const SubscriptionStore = {
       .then((data: Subscription | '' | null) => {
         // The endpoint can answer 200 with an empty body when serialization fails.
         if (!data) {
-          throw new Error('Empty subscription response');
+          throw new EmptySubscriptionResponseError();
         }
         return data;
       })
@@ -153,6 +164,9 @@ export const SubscriptionStore = {
 // The backend reports its own errors, so report only failures it cannot see: the
 // request never reached it (no status), or a gateway in front of it failed.
 function isUnseenByBackend(error: unknown) {
+  if (error instanceof EmptySubscriptionResponseError) {
+    return false;
+  }
   if (!(error instanceof RequestError)) {
     return true;
   }
