@@ -1,8 +1,3 @@
-/**
- * Low confidence data is hatched with thin diagonal lines. Canvas patterns are
- * anchored to the chart's origin, so neighbouring hatched shapes line up
- * without any offsets.
- */
 const LINE_WIDTH = 1;
 const LINE_GAP = 5;
 const LINE_ROTATION = Math.PI / 4;

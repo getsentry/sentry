@@ -3,7 +3,7 @@ import type {CustomSeriesOption, CustomSeriesRenderItem} from 'echarts';
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
-import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/lowConfidenceStripes';
+import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/hatchLinesDecal';
 
 import type {
   Plottable,

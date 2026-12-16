@@ -30,9 +30,9 @@ export const BAND_STACK_PADDING_BOTTOM = 3;
 export const BAND_Z = 4;
 
 /**
- * Annotation markers share `BAND_Z - 1` with line and area series, so `z2` puts
- * them over every element those series draw, including symbols (100) and end
- * labels (200).
+ * Annotation markers draw at `BAND_Z - 1`, the same `z` as line and area
+ * series. This `z2` puts them over everything those series draw, including
+ * symbols (`z2` 100) and end labels (`z2` 200).
  */
 export const ANNOTATION_MARKER_Z2 = 1001;
 
