@@ -58,6 +58,10 @@ function MyPage() {
 }
 ```
 
+## Accessibility
+
+Put a `Title` inside every `Header`. It renders an `h2` and names the dialog for screen readers through `aria-labelledby`.
+
 ## `useModal`
 
 `useModal()` returns helpers for opening and closing the global modal.
@@ -88,16 +92,16 @@ The `renderer` function receives a `ModalRenderProps` object with sub-components
 
 ### Options
 
-| Option        | Type                                                  | Default | Description                                                                                          |
-| ------------- | ----------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
-| `backdrop`    | `boolean \| BackdropProps`                            | `true`  | Show a translucent backdrop. Set to `false` to disable.                                              |
-| `closeEvents` | `'all' \| 'none' \| 'backdrop-click' \| 'escape-key'` | `'all'` | Controls which user interactions dismiss the modal.                                                  |
-| `modalCss`    | `Interpolation<Theme>`                                | —       | Custom CSS applied to the `role="dialog"` element.                                                   |
-| `onClose`     | `(reason?) => void`                                   | —       | Callback when the modal closes. `reason` is `'close-button'`, `'backdrop-click'`, or `'escape-key'`. |
+| Option        | Type                                                  | Default | Description                                                                                                        |
+| ------------- | ----------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| `backdrop`    | `boolean \| BackdropProps`                            | `true`  | Show a translucent backdrop. Set to `false` to disable.                                                            |
+| `closeEvents` | `'all' \| 'none' \| 'backdrop-click' \| 'escape-key'` | `'all'` | Controls whether a backdrop click or the escape key dismisses the modal. The header close button always closes it. |
+| `modalCss`    | `Interpolation<Theme>`                                | —       | Custom CSS applied to the `role="dialog"` element.                                                                 |
+| `onClose`     | `(reason?) => void`                                   | —       | Callback when the modal closes. `reason` is `'close-button'`, `'backdrop-click'`, or `'escape-key'`.               |
 
 ## Close Events
 
-By default (`closeEvents: 'all'`), the modal closes on backdrop click or escape key. Override for specific use cases:
+By default (`closeEvents: 'all'`), the modal closes on backdrop click or escape key. Override it for specific use cases. `closeEvents` doesn't affect the `Header` close button: every modal header shows it, and it always closes the modal.
 
 <Storybook.Demo>
   <CloseEventsDemo />

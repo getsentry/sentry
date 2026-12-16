@@ -78,7 +78,8 @@ export type OpenConfirmOptions = {
   /** Returns the element to focus after closing the confirmation dialog. */
   getReturnFocus?: ModalOptions['getReturnFocus'];
   /**
-   * Header of modal
+   * Header of the modal. A string renders as the modal `Title`, which names
+   * the dialog for screen readers.
    */
   header?: React.ReactNode;
   /**
