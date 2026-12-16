@@ -16,7 +16,7 @@ import {TopBar} from 'sentry/views/navigation/topBar';
 /**
  * Breadcrumbs with the monitor's editable name, shared by both form systems.
  */
-function DetectorNameBreadcrumbs({
+export function DetectorNameBreadcrumbs({
   value,
   error,
   onChange,

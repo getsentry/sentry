@@ -39,7 +39,7 @@ export const draftOptionalNumber = z.union([
   z.literal('').transform(() => null),
 ]);
 
-const parseAsDetectorDraft = parseAsJson(z.record(z.string(), z.unknown()));
+export const parseAsDetectorDraft = parseAsJson(z.record(z.string(), z.unknown()));
 
 export function useInitialDetectorDraft() {
   const [draft] = useQueryState('draft', parseAsDetectorDraft);
