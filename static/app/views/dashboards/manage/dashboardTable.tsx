@@ -1,3 +1,4 @@
+import {createPath, useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import {IconCopy} from '@sentry/icons/copy';
 import {IconDelete} from '@sentry/icons/delete';
@@ -6,8 +7,7 @@ import {IconGroup} from '@sentry/icons/group';
 import {IconInput} from '@sentry/icons/input';
 import {IconStar} from '@sentry/icons/star';
 import {useMutation} from '@tanstack/react-query';
-import type {Location} from 'history';
-import {useQueryState} from 'nuqs';
+import {createSerializer, useQueryState} from 'nuqs';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
@@ -36,7 +36,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
-import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 import {DashboardCreateLimitWrapper} from 'sentry/views/dashboards/createLimitWrapper';
@@ -52,14 +51,13 @@ import type {
 import {PREBUILT_DASHBOARD_LABEL} from 'sentry/views/dashboards/types';
 import {checkUserHasEditAccess} from 'sentry/views/dashboards/utils/checkUserHasEditAccess';
 
-const dashboardTableParsers = {sort: parseAsScalar};
-
 import {DEFAULT_SORT} from './settings';
+
+const serializeDashboardSort = createSerializer({sort: parseAsScalar});
 
 type Props = {
   dashboards: DashboardListItem[] | undefined;
   isOnlyPrebuilt: boolean;
-  location: Location;
   onDashboardsChange: () => void;
   organization: Organization;
   isLoading?: boolean;
@@ -217,12 +215,12 @@ function DashboardRowActions({
 
 export function DashboardTable({
   organization,
-  location,
   dashboards,
   onDashboardsChange,
   isLoading,
   isOnlyPrebuilt,
 }: Props) {
+  const location = useLocation();
   const [sort] = useQueryState('sort', parseAsScalar);
   const {mutate: updateEditAccess} = useMutation({
     mutationFn: (dashboard: DashboardListItem) =>
@@ -284,7 +282,7 @@ export function DashboardTable({
       align: 'left',
       direction:
         !isCurrentSort || column.key === 'createdBy' ? undefined : currentDirection,
-      to: applyQueryParamsUpdates(dashboardTableParsers, location, {
+      to: serializeDashboardSort(createPath(location), {
         sort: isCurrentSort && currentDirection === 'asc' ? sortKey.desc : sortKey.asc,
       }),
     };

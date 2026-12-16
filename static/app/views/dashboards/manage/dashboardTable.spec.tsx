@@ -1,5 +1,4 @@
 import {DashboardListItemFixture} from 'sentry-fixture/dashboard';
-import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
 
@@ -27,8 +26,6 @@ describe('Dashboards - DashboardTable', () => {
   let dashboardUpdateMock: jest.Mock;
   let createMock: jest.Mock;
   const organization = OrganizationFixture({features: ['discover-query']});
-
-  const location = LocationFixture();
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
@@ -88,7 +85,6 @@ describe('Dashboards - DashboardTable', () => {
         onDashboardsChange={jest.fn()}
         organization={organization}
         dashboards={[]}
-        location={location}
         isOnlyPrebuilt={false}
       />
     );
@@ -105,7 +101,6 @@ describe('Dashboards - DashboardTable', () => {
         onDashboardsChange={jest.fn()}
         organization={organization}
         dashboards={dashboards}
-        location={location}
         isOnlyPrebuilt={false}
       />
     );
@@ -120,7 +115,6 @@ describe('Dashboards - DashboardTable', () => {
         onDashboardsChange={jest.fn()}
         organization={organization}
         dashboards={dashboards}
-        location={location}
         isOnlyPrebuilt={false}
       />
     );
@@ -141,12 +135,16 @@ describe('Dashboards - DashboardTable', () => {
         onDashboardsChange={jest.fn()}
         organization={organization}
         dashboards={dashboards}
-        location={{
-          ...LocationFixture(),
-          query: {sort: 'title', query: 'agent', statsPeriod: '7d'},
-        }}
         isOnlyPrebuilt={false}
-      />
+      />,
+      {
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/dashboards/',
+            query: {sort: 'title', query: 'agent', statsPeriod: '7d'},
+          },
+        },
+      }
     );
 
     expect(await screen.findByRole('link', {name: 'Dashboard 1'})).toHaveAttribute(
@@ -158,14 +156,13 @@ describe('Dashboards - DashboardTable', () => {
   it('links the name header to the descending sort when the URL sorts by name ascending', async () => {
     const sortedLocationConfig = {
       pathname: '/organizations/org-slug/dashboards/',
-      query: {sort: 'title'},
+      query: {sort: 'title', query: 'agent', project: ['1', '2']},
     };
     render(
       <DashboardTable
         onDashboardsChange={jest.fn()}
         organization={organization}
         dashboards={dashboards}
-        location={LocationFixture(sortedLocationConfig)}
         isOnlyPrebuilt={false}
       />,
       {initialRouterConfig: {location: sortedLocationConfig}}
@@ -173,7 +170,7 @@ describe('Dashboards - DashboardTable', () => {
 
     expect(await screen.findByRole('link', {name: 'Name'})).toHaveAttribute(
       'href',
-      '/organizations/org-slug/dashboards/?sort=-title'
+      '/organizations/org-slug/dashboards/?project=1&project=2&query=agent&sort=-title'
     );
   });
 
@@ -182,7 +179,6 @@ describe('Dashboards - DashboardTable', () => {
       <DashboardTable
         organization={organization}
         dashboards={dashboards}
-        location={{...LocationFixture(), query: {}}}
         onDashboardsChange={dashboardUpdateMock}
         isOnlyPrebuilt={false}
       />
@@ -216,7 +212,6 @@ describe('Dashboards - DashboardTable', () => {
       <DashboardTable
         organization={organization}
         dashboards={dashboards}
-        location={{...LocationFixture(), query: {}}}
         onDashboardsChange={dashboardUpdateMock}
         isOnlyPrebuilt={false}
       />
@@ -249,7 +244,6 @@ describe('Dashboards - DashboardTable', () => {
       <DashboardTable
         organization={organization}
         dashboards={dashboards}
-        location={{...LocationFixture(), query: {}}}
         onDashboardsChange={dashboardUpdateMock}
         isOnlyPrebuilt={false}
       />
@@ -282,7 +276,6 @@ describe('Dashboards - DashboardTable', () => {
         onDashboardsChange={jest.fn()}
         organization={organizationWithEditAccess}
         dashboards={dashboards}
-        location={location}
         isOnlyPrebuilt={false}
       />
     );
@@ -311,7 +304,6 @@ describe('Dashboards - DashboardTable', () => {
         onDashboardsChange={jest.fn()}
         organization={organization}
         dashboards={dashboards}
-        location={location}
         isOnlyPrebuilt={false}
       />
     );
@@ -336,7 +328,6 @@ describe('Dashboards - DashboardTable', () => {
             prebuiltId: PrebuiltDashboardId.WEB_VITALS,
           }),
         ]}
-        location={location}
         isOnlyPrebuilt
       />
     );
@@ -368,7 +359,6 @@ describe('Dashboards - DashboardTable', () => {
             permissions: {isEditableByEveryone: false, teamsWithEditAccess: []},
           }),
         ]}
-        location={location}
         isOnlyPrebuilt={false}
       />
     );
@@ -396,7 +386,6 @@ describe('Dashboards - DashboardTable', () => {
         onDashboardsChange={onDashboardsChange}
         organization={organization}
         dashboards={dashboards}
-        location={location}
         isOnlyPrebuilt={false}
       />
     );
@@ -433,7 +422,6 @@ describe('Dashboards - DashboardTable', () => {
         onDashboardsChange={jest.fn()}
         organization={organizationWithFavorite}
         dashboards={dashboards}
-        location={location}
         isOnlyPrebuilt={false}
       />,
       {organization: organizationWithFavorite}
@@ -478,7 +466,6 @@ describe('Dashboards - DashboardTable', () => {
           onDashboardsChange={jest.fn()}
           organization={organization}
           dashboards={lastVisitedDashboards}
-          location={location}
           isOnlyPrebuilt={false}
         />,
         {organization}
@@ -505,7 +492,6 @@ describe('Dashboards - DashboardTable', () => {
           onDashboardsChange={jest.fn()}
           organization={organization}
           dashboards={lastVisitedDashboards}
-          location={location}
           isOnlyPrebuilt
         />,
         {organization}
@@ -529,7 +515,6 @@ describe('Dashboards - DashboardTable', () => {
           onDashboardsChange={jest.fn()}
           organization={organization}
           dashboards={lastVisitedDashboards}
-          location={location}
           isOnlyPrebuilt
         />,
         {organization}

@@ -1,7 +1,7 @@
 import {Fragment, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {css} from '@emotion/react';
 import {IconUpload} from '@sentry/icons/upload';
-import type {Location} from 'history';
 
 import {Button} from '@sentry/scraps/button';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
@@ -14,7 +14,6 @@ import type {Client} from 'sentry/api';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {
   assignDefaultLayout,
   assignTempId,
@@ -25,8 +24,8 @@ import {Wrapper} from 'sentry/views/discover/table/quickContext/styles';
 
 export interface ImportDashboardFromFileModalProps {
   api: Client;
-  location: Location;
   organization: Organization;
+  search: string;
 }
 
 // Internal feature - no specs written.
@@ -36,7 +35,7 @@ export function ImportDashboardFromFileModal({
   Footer,
   organization,
   api,
-  location,
+  search,
 }: ModalRenderProps & ImportDashboardFromFileModalProps) {
   const navigate = useNavigate();
   const [dashboardData, setDashboardData] = useState('');
@@ -92,12 +91,12 @@ export function ImportDashboardFromFileModal({
   };
 
   const loadDashboard = (dashboardId: string) => {
-    navigate(
-      normalizeUrl({
-        pathname: `/organizations/${organization.slug}/dashboards/${dashboardId}/`,
-        query: location.query,
-      })
-    );
+    navigate({
+      pathname: normalizeUrl(
+        `/organizations/${organization.slug}/dashboards/${dashboardId}/`
+      ),
+      search,
+    });
   };
 
   return (
