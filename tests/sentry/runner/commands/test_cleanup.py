@@ -996,13 +996,19 @@ class RemoveOldReplayRecordingsTest(TestCase):
     def test_keeps_files_outside_recording_layout(self) -> None:
         blob = self._write("ab/cdef/0123456789abcdefghijklmnop", days_old=31)
         other = self._write("90/42/not-a-replay-id/0", days_old=31)
-        stray = self._write(f"{self.RECORDING}/notes.txt", days_old=31)
 
         self._run()
 
         assert os.path.exists(blob)
         assert os.path.exists(other)
-        assert os.path.exists(stray)
+
+    def test_keeps_non_segment_files_in_recording_folder(self) -> None:
+        names = ["notes.txt", "0.json", "0.video.bak", "video", "0_short", "0_Ab3dE9x.txt"]
+        strays = [self._write(f"{self.RECORDING}/{name}", days_old=31) for name in names]
+
+        self._run()
+
+        assert [path for path in strays if not os.path.exists(path)] == []
 
     def test_falls_back_to_default_filestore(self) -> None:
         expired = self._write(f"{self.RECORDING}/0", days_old=31)
