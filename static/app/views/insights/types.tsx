@@ -560,9 +560,8 @@ type SpanResponseRaw = {
   [Property in SpanBooleanFields as `${Property}`]: boolean;
 } & Record<RegressionFunctions, number> &
   Record<SpanAnyFunction, string> & {
-    // `${string}` includes commas, so this covers filter-first queries like
-    // avg_if(`span.op:db`,span.duration) and legacy three- and four-argument
-    // queries without expanding a separate pattern for every span field.
+    // `${string}` already matches comma-separated arguments, so separate
+    // patterns for each arity add type instantiations without narrowing the type.
     [Property in ConditionalAggregate as `${Property}(${string})`]: number;
     // TODO: We should allow a nicer way to define functions with multiple arguments and different arg types
     // Subset of SpanNumberFields that are actually used in division() queries.
