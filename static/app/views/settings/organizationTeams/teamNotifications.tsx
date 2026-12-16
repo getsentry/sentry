@@ -63,9 +63,7 @@ function TeamNotificationSettingsPanel({
 
   const linkedTeams = (team.externalTeams ?? []).flatMap(externalTeam => {
     const integration = integrationsById[externalTeam.integrationId];
-    return integration && NOTIFICATION_PROVIDERS.includes(externalTeam.provider)
-      ? [{externalTeam, integration}]
-      : [];
+    return integration ? [{externalTeam, integration}] : [];
   });
 
   if (!linkedTeams.length) {
