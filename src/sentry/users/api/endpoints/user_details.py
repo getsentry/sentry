@@ -65,7 +65,7 @@ from sentry.users.api.serializers.user import (
     DetailedSelfUserSerializer,
     DetailedSelfUserSerializerResponse,
 )
-from sentry.users.api.serializers.user_identity import UserIdentity
+from sentry.users.api.serializers.user_identity import user_identity
 from sentry.users.models.user import User
 from sentry.users.models.user_option import UserOption
 from sentry.users.services.user.model import RpcUser
@@ -409,7 +409,7 @@ class UserDetailsEndpoint(UserEndpoint):
         account's user ID. Org auth tokens and integration tokens have no user and can't
         call it.
         """
-        return Response(UserIdentity(user, viewer=request.user).serialize_details())
+        return Response(user_identity(user, viewer=request.user).serialize_details())
 
     def put(self, request: Request, user: User) -> Response:
         """

@@ -12,7 +12,7 @@ from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.user_examples import UserExamples
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.users.api.serializers.user import UserSerializerResponseSelf
-from sentry.users.api.serializers.user_identity import UserIdentity
+from sentry.users.api.serializers.user_identity import current_user_identity
 
 
 class ApiIndexAuthResponse(TypedDict):
@@ -71,7 +71,7 @@ class IndexEndpoint(Endpoint):
         set to `service_account`. It's null for anonymous requests and for credentials that
         aren't either, such as API keys and organization auth tokens.
         """
-        identity = UserIdentity.current(request)
+        identity = current_user_identity(request)
         user_data = identity.serialize_self() if identity else None
 
         auth: ApiIndexAuthResponse | None

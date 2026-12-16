@@ -39,7 +39,7 @@ from sentry.demo_mode.utils import is_demo_user
 from sentry.organizations.services.organization import organization_service
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
-from sentry.users.api.serializers.user_identity import UserIdentity
+from sentry.users.api.serializers.user_identity import current_user_identity
 from sentry.users.models.authenticator import Authenticator
 from sentry.utils import auth, json, metrics
 from sentry.utils.auth import DISABLE_SSO_CHECK_FOR_LOCAL_DEV, has_completed_sso, initiate_login
@@ -64,7 +64,7 @@ class BaseAuthIndexEndpoint(Endpoint):
     permission_classes = ()
 
     def get(self, request: Request) -> Response:
-        identity = UserIdentity.current(request)
+        identity = current_user_identity(request)
         if identity is None:
             return Response(status=status.HTTP_400_BAD_REQUEST)
         return Response(identity.serialize_details())
