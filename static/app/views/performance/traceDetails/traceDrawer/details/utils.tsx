@@ -52,7 +52,9 @@ export function getSearchInExploreTarget(
   value: string | null,
   kind: TraceDrawerActionKind
 ) {
-  const {start, end, statsPeriod} = normalizeDateTimeParams(location.query);
+  const {start, end, statsPeriod, utc} = normalizeDateTimeParams(location.query, {
+    allowAbsolutePageDatetime: true,
+  });
   const search = new MutableSearch('');
   const filterValue = formatSearchFilterValue(value);
 
@@ -72,8 +74,10 @@ export function getSearchInExploreTarget(
       start,
       end,
       statsPeriod,
+      utc,
       query: search.formatString(),
-      project: projectIds ? projectIds : ALL_ACCESS_PROJECTS,
+      project: projectIds ?? location.query.project ?? ALL_ACCESS_PROJECTS,
+      environment: location.query.environment,
     },
   };
 }
