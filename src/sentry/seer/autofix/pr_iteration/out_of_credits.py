@@ -8,6 +8,7 @@ from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.autofix.pr_iteration.feedback_reactions import sync_feedback_reactions
 from sentry.seer.autofix.pr_iteration.iterations import is_pr_feedback_turn
 from sentry.seer.autofix.pr_iteration.run_markers import (
+    OUT_OF_CREDITS_EXTRA,
     get_run_extra,
     get_seer_run,
     record_run_extras,
@@ -15,10 +16,6 @@ from sentry.seer.autofix.pr_iteration.run_markers import (
 from sentry.seer.autofix.types import PrIterationUnfinishedAction
 from sentry.seer.credits import OUT_OF_CREDITS, SeerCreditDenialReason
 from sentry.seer.models.run import SeerRun
-
-# Run-level SeerRun.extras key. Set when Seer credits refuse the run's next step, which holds
-# its queue and can strand unfinished actions; taken when the next drain dispatches.
-OUT_OF_CREDITS_EXTRA = "pr_iteration_out_of_credits"
 
 # Goes before the next feedback when the run's last turn ran out of credits before it finished.
 # That turn's request already left the queue, so nothing else asks the agent to finish it. A turn

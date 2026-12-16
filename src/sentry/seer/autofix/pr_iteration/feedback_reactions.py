@@ -31,7 +31,11 @@ from sentry.scm.factory import new as make_scm
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.autofix.pr_iteration.feedback import Feedback, blocks_feedback
 from sentry.seer.autofix.pr_iteration.iterations import get_iterations, iteration_repos
-from sentry.seer.autofix.pr_iteration.run_markers import get_seer_run
+from sentry.seer.autofix.pr_iteration.run_markers import (
+    OUT_OF_CREDITS_EXTRA,
+    get_run_extra,
+    get_seer_run,
+)
 from sentry.seer.models.run import SeerRunFeedbackReaction
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
@@ -125,8 +129,6 @@ def record_finished_feedback(run_id: int, organization_id: int, state: SeerRunSt
     retry=Retry(times=1 + SYNC_SECONDS // RETRY_SECONDS, delay=RETRY_SECONDS, on=(Exception,)),
 )
 def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) -> None:
-    from sentry.seer.autofix.pr_iteration.out_of_credits import out_of_credits_marker
-
     lock = locks.get(
         f"autofix:feedback_reactions:{run_id}", duration=SYNC_SECONDS, name="feedback_reactions"
     )
@@ -134,16 +136,18 @@ def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) ->
         seer_run = get_seer_run(run_id=run_id, organization_id=organization_id)
         if seer_run is None:
             return
-        out_of_credits = out_of_credits_marker(seer_run) is not None
+        out_of_credits = get_run_extra(seer_run, OUT_OF_CREDITS_EXTRA) is not None
         remove_replaced = not is_github_rate_limit_sensitive(seer_run.organization.slug)
         failures: list[Exception] = []
+        scms: dict[int, SourceCodeManager] = {}
         for row in seer_run.feedback_reactions.order_by("id"):
             wanted = wanted_reaction(outcome=row.outcome, out_of_credits=out_of_credits)
             if row.reaction == wanted:
                 continue
             try:
-                scm = make_scm(organization_id, row.repository_id, referrer="seer")
-                _replace_reaction(scm, row, wanted, remove_replaced)
+                if row.repository_id not in scms:
+                    scms[row.repository_id] = make_scm(organization_id, row.repository_id, "seer")
+                _replace_reaction(scms[row.repository_id], row, wanted, remove_replaced)
                 result: str = wanted or "removed"
             except PERMANENT_ERRORS:
                 row.delete()
