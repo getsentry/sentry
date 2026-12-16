@@ -263,11 +263,16 @@ describe('useChartLayers', () => {
       );
     });
 
-    it('opens the drawer on the Annotations tab, focused on a clicked bucket', async () => {
+    it('opens the drawer on the Annotations tab, focused on a clicked bucket, and tracks what was clicked', async () => {
       const {result, router} = renderAnnotationsHook({countRows: [countRow]});
       await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
 
-      act(() => result.current.onAnnotationClick({start: 1000, end: 2000}));
+      act(() =>
+        result.current.onAnnotationClick(
+          {start: 1000, end: 2000},
+          {element: 'marker', categories: ['release', 'custom'], count: 3}
+        )
+      );
 
       await waitFor(() => expect(router.location.query.contextTab).toBe('annotations'));
       expect(router.location.query.droppedData).toBe('spans');
@@ -279,6 +284,9 @@ describe('useChartLayers', () => {
         source: 'explore',
         tab: 'annotations',
         focused: true,
+        entry_point: 'marker',
+        categories: ['release', 'custom'],
+        annotation_count: 3,
       });
     });
 
