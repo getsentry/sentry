@@ -16,7 +16,10 @@ from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionType,
     SCMResolutionHaltReason,
 )
-from sentry.integrations.utils.scm_actors import find_user_for_scm_actor
+from sentry.integrations.utils.scm_actors import (
+    find_user_for_commit_author,
+    find_user_for_scm_actor,
+)
 from sentry.issues.action_log import (
     SYSTEM_ACTOR,
     ActionSource,
@@ -235,15 +238,22 @@ def resolved_in_commit(instance: Commit, created: bool, **kwargs: object) -> Non
 
     if instance.author:
         with in_test_hide_transaction_boundary():
+            acting_user = find_user_for_commit_author(
+                instance.author,
+                organization_id=instance.organization_id,
+                integration_id=repo.integration_id if repo is not None else None,
+            )
+            # Subscribe every verified-email match as before, plus the
+            # mapping-resolved author when they are not among them.
             user_list = list(instance.author.find_users())
+            if acting_user is not None and acting_user.id not in {u.id for u in user_list}:
+                user_list.append(acting_user)
     else:
+        acting_user = None
         user_list = []
 
-    acting_user: RpcUser | None = None
-
     self_assign_issue = "0"
-    if user_list:
-        acting_user = user_list[0]
+    if acting_user is not None:
         with in_test_hide_transaction_boundary():
             self_assign_issue = get_option_from_list(
                 user_option_service.get_many(
