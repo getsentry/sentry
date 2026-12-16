@@ -270,6 +270,26 @@ describe('ClassifierDetail', () => {
     expect(router.location.query.tableCursor).toBeUndefined();
   });
 
+  it('only offers time ranges up to 30 days', async () => {
+    mockClassifier();
+
+    renderDetail();
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: '24H', expanded: false})
+    );
+    expect(screen.getByRole('option', {name: 'Last 30 days'})).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: 'Last 90 days'})).not.toBeInTheDocument();
+  });
+
+  it('clamps a time range longer than 30 days to 30 days', async () => {
+    mockClassifier();
+
+    const {router} = renderDetail(organization, {statsPeriod: '90d'});
+
+    await waitFor(() => expect(router.location.query.statsPeriod).toBe('30d'));
+  });
+
   it('scopes the results to the selected environment and time range', async () => {
     mockClassifier();
     const countRequest = mockCounts({'count_unique(gen_ai.conversation.id)': 5});

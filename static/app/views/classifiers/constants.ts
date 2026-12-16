@@ -8,6 +8,9 @@ export const CLASSIFIER_DETAIL_DEFAULT_SELECTION = {
   datetime: {period: '24h', start: null, end: null, utc: null},
 } satisfies Partial<PageFilters>;
 
+// Classifier results are only retained for 30 days.
+export const CLASSIFIER_MAX_PICKABLE_DAYS = 30;
+
 export const CLASSIFIER_LIST_STATS_INTERVAL = '1h';
 
 export const CLASSIFIER_LIST_STATS_PERIOD = '24h';

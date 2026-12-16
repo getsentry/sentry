@@ -41,7 +41,10 @@ import {ResultAttributeName} from './components/resultAttributeName';
 import {useCanEditClassifier} from './hooks/useCanEditClassifier';
 import {useClassifier, useUpdateClassifier} from './hooks/useClassifier';
 import {usePrebuiltClassifiers} from './hooks/usePrebuiltClassifiers';
-import {CLASSIFIER_DETAIL_DEFAULT_SELECTION} from './constants';
+import {
+  CLASSIFIER_DETAIL_DEFAULT_SELECTION,
+  CLASSIFIER_MAX_PICKABLE_DAYS,
+} from './constants';
 import type {TelemetryClassifier} from './types';
 import {
   getClassifiersPath,
@@ -215,7 +218,10 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
                 {showEnvironmentFilter && (
                   <EnvironmentPageFilter resetParamsOnChange={RESET_PARAMS_ON_CHANGE} />
                 )}
-                <DatePageFilter resetParamsOnChange={RESET_PARAMS_ON_CHANGE} />
+                <DatePageFilter
+                  maxPickableDays={CLASSIFIER_MAX_PICKABLE_DAYS}
+                  resetParamsOnChange={RESET_PARAMS_ON_CHANGE}
+                />
               </PageFilterBar>
               <ClassifierResultFilterSelect classifier={classifier} />
             </Flex>
@@ -254,6 +260,7 @@ function ClassifierDetailPageFilters({
       shouldForceProject
       forceProject={project}
       defaultSelection={CLASSIFIER_DETAIL_DEFAULT_SELECTION}
+      maxPickableDays={CLASSIFIER_MAX_PICKABLE_DAYS}
     >
       {children}
     </PageFiltersContainer>
