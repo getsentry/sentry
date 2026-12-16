@@ -45,6 +45,7 @@ from sentry.seer.models.run import SeerRunFeedbackReaction
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.utils import metrics
+from sentry.utils.locking import UnableToAcquireLock
 
 SYNC_SECONDS = 60
 RETRY_SECONDS = 10
@@ -138,6 +139,7 @@ def record_finished_feedback(run_id: int, organization_id: int, state: SeerRunSt
     namespace=seer_tasks,
     processing_deadline_duration=SYNC_SECONDS,
     retry=Retry(times=3, delay=RETRY_SECONDS, on=(Exception, ProcessingDeadlineExceeded)),
+    silenced_exceptions=(UnableToAcquireLock,),
 )
 def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) -> None:
     lock = locks.get(
