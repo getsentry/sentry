@@ -62,16 +62,16 @@ export function useOptionIndex<TValue, TOption extends SelectValue<TValue>>(
   options: SelectOptions<TOption>,
   {
     creatable,
-    isLoading,
     isValueEqual,
+    loading,
     query,
     values,
   }: {
     query: string;
     values: ReadonlyArray<TValue | null>;
     creatable?: boolean;
-    isLoading?: boolean;
     isValueEqual?: (a: TValue, b: TValue) => boolean;
+    loading?: boolean;
   }
 ) {
   const [previousIndex, setIndex] = useState(() =>
@@ -106,7 +106,7 @@ export function useOptionIndex<TValue, TOption extends SelectValue<TValue>>(
   const canCreate =
     creatable &&
     query !== '' &&
-    !isLoading &&
+    !loading &&
     ![...index.rows, ...selectedRows].some(({option}) =>
       [option.label, option.value, option.textValue].some(
         value => typeof value === 'string' && value.toLowerCase() === normalizedQuery

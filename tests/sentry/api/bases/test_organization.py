@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
 from datetime import datetime, timedelta
 from functools import cached_property
 from typing import cast
@@ -13,12 +13,13 @@ from django.http import HttpRequest
 from django.test import RequestFactory, override_settings
 from django.urls import get_resolver
 from django.utils import timezone
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import ErrorDetail, PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from sentry.api.authentication import ViewerContextAuthentication
 from sentry.api.bases.organization import (
+    TRACE_ITEM_TYPE_READ_SCOPES,
     ControlSiloOrganizationEndpoint,
     FilterParams,
     FilterParamsDateNotNull,
@@ -28,7 +29,9 @@ from sentry.api.bases.organization import (
     OrganizationPermission,
     OrganizationReleasesBaseEndpoint,
     OrganizationTelemetryPermission,
+    OrganizationTraceItemPermission,
 )
+from sentry.api.bases.project import ProjectTraceItemPermission
 from sentry.api.endpoints.organization_recent_searches import OrganizationRecentSearchPermission
 from sentry.api.endpoints.prompts_activity import PromptsActivityPermission
 from sentry.api.exceptions import (
@@ -85,6 +88,7 @@ from sentry.organizations.services.organization.model import (
     RpcOrganization,
     RpcUserOrganizationContext,
 )
+from sentry.search.eap.types import SupportedTraceItemType
 from sentry.service_accounts.auth import SERVICE_ACCOUNT_TOKEN_KIND
 from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.silo.base import SiloMode
@@ -614,6 +618,165 @@ class OrganizationTelemetryPermissionTest(TestCase):
         assert not self.has_perm(["event:read"])
 
 
+TRACE_ITEM_SCOPES = set(TRACE_ITEM_TYPE_READ_SCOPES.values())
+
+
+class OrganizationTraceItemPermissionTest(TestCase):
+    @pytest.fixture(autouse=True)
+    def granular_scopes(self) -> Generator[None]:
+        with (
+            with_feature("organizations:granular-permission-scopes"),
+            override_options({"auth.deprecated-scope-translation.enabled": True}),
+        ):
+            yield
+
+    def has_perm(self, scope_list: list[str], params: dict[str, str] | str) -> bool:
+        """`params` is a dict of query parameters, or a query string for repeated ones."""
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        if isinstance(params, str):
+            raw_request = self.make_request(
+                user=self.user, auth=token, method="GET", path=f"/?{params}"
+            )
+        else:
+            raw_request = self.make_request(user=self.user, auth=token, method="GET", GET=params)
+        request = drf_request_from_request(raw_request)
+        permission = OrganizationTraceItemPermission()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.organization
+        )
+
+    def test_reads_item_type_with_its_scope_or_org_read(self) -> None:
+        for item_type, scope in TRACE_ITEM_TYPE_READ_SCOPES.items():
+            for param in ("dataset", "itemType"):
+                params = {param: item_type.value}
+                assert self.has_perm([scope], params), params
+                assert self.has_perm(["org:read"], params), params
+                for other_scope in TRACE_ITEM_SCOPES - {scope}:
+                    assert not self.has_perm([other_scope], params), (params, other_scope)
+
+    def test_every_requested_item_type_must_be_readable(self) -> None:
+        params: dict[str, str] | str
+        for params in (
+            {"dataset": "replays", "itemType": "spans"},
+            "dataset=replays&dataset=spans",
+        ):
+            assert not self.has_perm(["replay:read"], params), params
+            assert not self.has_perm(["telemetry:read"], params), params
+            assert self.has_perm(["replay:read", "telemetry:read"], params), params
+            assert self.has_perm(["org:read"], params), params
+
+    def test_member_needs_every_requested_item_type_scope(self) -> None:
+        request = drf_request_from_request(
+            self.make_request(user=self.user, method="GET", path="/?dataset=replays&dataset=spans")
+        )
+        permission = OrganizationTraceItemPermission()
+        with mock.patch.object(
+            OrganizationMember, "get_scopes", return_value=frozenset({"replay:read"})
+        ):
+            assert not permission.has_object_permission(request, APIView(), self.organization)
+        with mock.patch.object(
+            OrganizationMember,
+            "get_scopes",
+            return_value=frozenset({"replay:read", "telemetry:read"}),
+        ):
+            assert permission.has_object_permission(request, APIView(), self.organization)
+
+    def test_missing_or_unknown_item_type_fails(self) -> None:
+        # The same errors as the endpoints' serializers give.
+        for params, expected in (
+            ({}, {"dataset": [ErrorDetail("This field is required.", code="required")]}),
+            (
+                {"dataset": "unknown"},
+                {
+                    "dataset": [
+                        ErrorDetail('"unknown" is not a valid choice.', code="invalid_choice")
+                    ]
+                },
+            ),
+            (
+                {"itemType": "unknown"},
+                {
+                    "itemType": [
+                        ErrorDetail('"unknown" is not a valid choice.', code="invalid_choice")
+                    ]
+                },
+            ),
+        ):
+            with pytest.raises(ValidationError) as excinfo:
+                self.has_perm(["org:read"], params)
+            assert excinfo.value.detail == expected, params
+
+    def test_member_scopes_must_read_item_type(self) -> None:
+        request = drf_request_from_request(
+            self.make_request(user=self.user, method="GET", GET={"dataset": "replays"})
+        )
+        permission = OrganizationTraceItemPermission()
+        for scopes, expected in (
+            ({"replay:read"}, True),
+            ({"org:read"}, True),
+            ({"telemetry:read"}, False),
+        ):
+            with mock.patch.object(
+                OrganizationMember, "get_scopes", return_value=frozenset(scopes)
+            ):
+                assert (
+                    permission.has_object_permission(request, APIView(), self.organization)
+                    is expected
+                ), scopes
+
+
+class OrganizationTraceItemPermissionWithoutGranularScopesTest(TestCase):
+    """Without both the granular scopes flag and the deprecated scope translation, only the
+    org scopes read trace items, the same as before the item type scopes existed."""
+
+    def has_perm(self, scope_list: list[str], params: dict[str, str]) -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(user=self.user, auth=token, method="GET", GET=params)
+        )
+        permission = OrganizationTraceItemPermission()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.organization
+        )
+
+    def assert_only_org_scopes_read_trace_items(self) -> None:
+        for scope in TRACE_ITEM_SCOPES:
+            assert not self.has_perm([scope], {"dataset": "spans"}), scope
+        assert self.has_perm(["org:read"], {"dataset": "spans"})
+        # The endpoint's serializer, not the permission, rejects a missing item type.
+        assert self.has_perm(["org:read"], {})
+
+        request = drf_request_from_request(
+            self.make_request(user=self.user, method="GET", GET={"dataset": "spans"})
+        )
+        with mock.patch.object(
+            OrganizationMember, "get_scopes", return_value=frozenset({"telemetry:read"})
+        ):
+            assert not OrganizationTraceItemPermission().has_object_permission(
+                request, APIView(), self.organization
+            )
+
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_without_granular_scopes_flag(self) -> None:
+        self.assert_only_org_scopes_read_trace_items()
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": False})
+    def test_without_translation(self) -> None:
+        self.assert_only_org_scopes_read_trace_items()
+
+
+def test_every_trace_item_type_has_a_read_scope() -> None:
+    assert set(TRACE_ITEM_TYPE_READ_SCOPES) == set(SupportedTraceItemType)
+    for permission_cls in (OrganizationTraceItemPermission, ProjectTraceItemPermission):
+        assert (
+            set(permission_cls.scope_map["GET"]) == permission_cls.broad_scopes | TRACE_ITEM_SCOPES
+        ), permission_cls
+    assert TRACE_ITEM_SCOPES <= settings.SENTRY_SCOPES
+
+
 # Every permission class that stops accepting deprecated scopes in orgs with granular scopes.
 OPTED_IN_PERMISSIONS: list[type[OrganizationPermission]] = [
     OrganizationDashboardsPermission,
@@ -737,16 +900,19 @@ def test_membership_permissions_accept_one_membership_scope() -> None:
 
 def test_telemetry_read_only_replaces_org_read() -> None:
     """org:read translates to telemetry:read, so telemetry:read must not open anything that
-    org:read doesn't already open. The one exception is project telemetry, which lets org:read
-    tokens read project profiles that they can already read through the org profiling
-    endpoints."""
+    org:read doesn't already open. The exceptions are project endpoints, which let org:read
+    tokens read project profiles, error events, and trace items that they can already read
+    through the org endpoints."""
     broadened = {
         (permission_cls.__qualname__, method)
         for permission_cls in _all_permission_classes()
         for method, scopes in permission_cls.scope_map.items()
         if "telemetry:read" in scopes and "org:read" not in scopes
     }
-    assert broadened == {("ProjectTelemetryPermission", "GET")}
+    assert broadened == {
+        ("ProjectTelemetryPermission", "GET"),
+        ("ProjectTraceItemPermission", "GET"),
+    }
 
 
 INTEGRATION_SCOPES = frozenset({"integration:read", "integration:write", "integration:admin"})

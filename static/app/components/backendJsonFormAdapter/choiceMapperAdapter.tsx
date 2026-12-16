@@ -351,7 +351,7 @@ export function ChoiceMapperTable({
                   {...getSelector(itemKey, fieldKey)}
                   options={transformMappedChoices(getSelector(itemKey, fieldKey))}
                   disabled={disabled || loadingItems.has(itemKey)}
-                  isLoading={loadingItems.has(itemKey)}
+                  loading={loadingItems.has(itemKey)}
                   onChange={option => setValue(itemKey, fieldKey, option?.value ?? null)}
                   value={value[itemKey]?.[fieldKey] ?? null}
                 />

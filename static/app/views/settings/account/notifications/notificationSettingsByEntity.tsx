@@ -22,8 +22,6 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import type {OrganizationSummary} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import type {NotificationOptionsObject, NotificationSettingsType} from './constants';
 import {NOTIFICATION_SETTING_FIELDS} from './fields';
@@ -53,9 +51,10 @@ export function NotificationSettingsByEntity({
   organizations,
 }: NotificationSettingsByEntityProps) {
   const theme = useTheme();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [organizationIdParam] = useQueryState('organizationId', parseAsString);
+  const [organizationIdParam, setOrganizationId] = useQueryState(
+    'organizationId',
+    parseAsString
+  );
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [selectedValue, setSelectedValue] = useState<Value | null>(null);
 
@@ -95,7 +94,7 @@ export function NotificationSettingsByEntity({
   const entityById = Object.fromEntries(entities.map(entity => [entity.id, entity]));
 
   const handleOrgChange = (organizationId: string) => {
-    navigate({...location, query: {organizationId}}, {replace: true});
+    void setOrganizationId(organizationId);
   };
 
   const handleAdd = () => {

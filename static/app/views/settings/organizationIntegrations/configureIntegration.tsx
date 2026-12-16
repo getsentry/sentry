@@ -1,4 +1,5 @@
 import {Fragment, lazy, useEffect, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconArrow} from '@sentry/icons/arrow';
@@ -47,7 +48,7 @@ import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnaly
 import {buildGcpVerifyPayload} from 'sentry/utils/seer/gcpConnection';
 import {unreachable} from 'sentry/utils/unreachable';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -522,9 +523,7 @@ export default function ConfigureIntegration() {
       !isActiveSuperuser()
     ) {
       navigate(
-        normalizeUrl({
-          pathname: `/settings/${organization.slug}/integrations/${providerKey}/`,
-        })
+        normalizeUrl(`/settings/${organization.slug}/integrations/${providerKey}/`)
       );
     }
   }, [navigate, organization, providerKey]);
@@ -667,7 +666,10 @@ function IntegrationNavigationHeader({
 }) {
   const organization = useOrganization();
   const {providerKey} = useParams<{providerKey: string}>();
-  const configurationsHref = `/settings/${organization.slug}/integrations/${providerKey}/?tab=configurations`;
+  const configurationsHref = {
+    pathname: `/settings/${organization.slug}/integrations/${providerKey}/`,
+    search: qs.stringifySearch({tab: 'configurations'}),
+  };
 
   return (
     <Fragment>

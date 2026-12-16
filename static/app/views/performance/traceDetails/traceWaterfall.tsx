@@ -18,7 +18,6 @@ import {parseAsFloat, parseAsString, useQueryStates} from 'nuqs';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t, tct, tn} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {ReplayRecord} from 'sentry/types/replay';
@@ -139,7 +138,6 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const api = useApi();
   const routerLocation = useLocation();
   const navigate = useNavigate();
-  const filters = usePageFilters();
   const {projects} = useProjects();
   const organization = useOrganization();
 
@@ -192,7 +190,6 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
 
     const cleanup = props.tree.fetchAdditionalTraces({
       api,
-      filters,
       replayTraces: props.replayTraces,
       organization: props.organization,
       urlParams: qs.parse(location.search),

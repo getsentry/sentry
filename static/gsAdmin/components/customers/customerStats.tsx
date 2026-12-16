@@ -15,7 +15,6 @@ import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {getInterval, type DateTimeObject} from 'sentry/components/charts/utils';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Outcome, type DataCategoryExact} from 'sentry/types/core';
 import type {DataPoint, ECharts} from 'sentry/types/echarts';
 import type {Organization} from 'sentry/types/organization';
@@ -23,8 +22,9 @@ import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
-import {useLocation} from 'sentry/utils/useLocation';
 import {getReasonGroupName} from 'sentry/views/organizationStats/getReasonGroupName';
+
+import {useCustomerStatsDates} from 'admin/components/customers/customerStatsQuery';
 
 enum SeriesName {
   ACCEPTED = 'Accepted',
@@ -407,19 +407,10 @@ export const CustomerStats = memo(function CustomerStatsComponent({
   onDemandPeriodStart,
   onDemandPeriodEnd,
 }: Props) {
-  const location = useLocation();
+  const [dates] = useCustomerStatsDates();
 
   const dataDatetime = useMemo((): DateTimeObject => {
-    const {
-      start,
-      end,
-      utc: utcString,
-      statsPeriod,
-    } = normalizeDateTimeParams(location.query, {
-      allowEmptyPeriod: true,
-      allowAbsoluteDatetime: true,
-      allowAbsolutePageDatetime: true,
-    });
+    const {start, end, utc: utcString, statsPeriod} = dates;
 
     const utc = utcString === 'true';
 
@@ -433,7 +424,7 @@ export const CustomerStats = memo(function CustomerStatsComponent({
     }
 
     return {period: statsPeriod ?? '90d'};
-  }, [location.query, onDemandPeriodStart, onDemandPeriodEnd]);
+  }, [dates, onDemandPeriodStart, onDemandPeriodEnd]);
 
   const {
     isPending: loading,
