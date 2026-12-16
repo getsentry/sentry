@@ -2,8 +2,10 @@ import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 
 import {CodeBlock} from '@sentry/scraps/codeBlock';
+import {Heading} from '@sentry/scraps/text';
 
 import * as Storybook from 'sentry/stories';
+import type {HeatMapSeries} from 'sentry/views/dashboards/widgets/common/types';
 
 import {sampleLatencyHeatMap} from './fixtures/sampleLatencyHeatMap';
 import {HeatMap} from './plottables/heatMap';
@@ -178,7 +180,101 @@ export default Storybook.story('HeatMapWidgetVisualization', story => {
     }
     return <TooltipActionsStory />;
   });
+
+  story('Low Confidence Data', () => {
+    const lowConfidence = withLowConfidenceBuckets(sampleLatencyHeatMap, [
+      [8, 12],
+      [30, 34],
+    ]);
+
+    const denseLowConfidence = withLowConfidenceBuckets(
+      densify(sampleLatencyHeatMap, 5),
+      [
+        [40, 64],
+        [150, 174],
+      ]
+    );
+
+    return (
+      <Fragment>
+        <p>
+          Items with <code>confidence: 'low'</code> are estimated from too few samples to
+          be reliable. With <code>showConfidence</code>,{' '}
+          <Storybook.JSXNode name="HeatMapWidgetVisualization" /> marks their buckets as{' '}
+          <Storybook.JSXNode name="TimeSeriesWidgetVisualization" /> marks a bar
+          chart&apos;s: a light hatched column behind each low confidence bucket, its
+          colored cells striped in a contrasting shade of their color at 4:1 contrast, and
+          a label in the tooltip.
+        </p>
+        <LargeWidget>
+          <HeatMapWidgetVisualization
+            showConfidence
+            plottables={[new HeatMap(lowConfidence)]}
+          />
+        </LargeWidget>
+
+        <Heading as="h3" size="md">
+          Dense heat map
+        </Heading>
+        <p>
+          A heat map with more than 200 buckets on its X axis is dense, like a chart with
+          more than 200 intervals. Its low confidence cells are too narrow to stripe, so
+          they&apos;re drawn in a lighter tint of their color, 60% of it over the
+          background, as a dense chart&apos;s bars are.
+        </p>
+        <LargeWidget>
+          <HeatMapWidgetVisualization
+            showConfidence
+            plottables={[new HeatMap(denseLowConfidence)]}
+          />
+        </LargeWidget>
+      </Fragment>
+    );
+  });
 });
+
+type LowConfidenceBuckets = [start: number, end: number];
+
+/**
+ * Splits each X-axis bucket into `factor` buckets with the same counts, for
+ * dense heat maps
+ */
+function densify(heatMapSeries: HeatMapSeries, factor: number): HeatMapSeries {
+  const {xAxis} = heatMapSeries.meta;
+  const bucketSize = xAxis.bucketSize / factor;
+
+  return {
+    ...heatMapSeries,
+    meta: {
+      ...heatMapSeries.meta,
+      xAxis: {...xAxis, bucketCount: xAxis.bucketCount * factor, bucketSize},
+    },
+    values: heatMapSeries.values.flatMap(item =>
+      Array.from({length: factor}, (_, index) => ({
+        ...item,
+        xAxis: item.xAxis + index * bucketSize * 1000,
+      }))
+    ),
+  };
+}
+
+function withLowConfidenceBuckets(
+  heatMapSeries: HeatMapSeries,
+  buckets: LowConfidenceBuckets[]
+): HeatMapSeries {
+  const {start, bucketSize} = heatMapSeries.meta.xAxis;
+
+  return {
+    ...heatMapSeries,
+    values: heatMapSeries.values.map(item => {
+      const bucket = Math.round((item.xAxis - start) / (bucketSize * 1000));
+
+      return buckets.some(([first, last]) => bucket >= first && bucket <= last)
+        ? {...item, confidence: 'low'}
+        : item;
+    }),
+  };
+}
 
 const LargeWidget = styled('div')`
   position: relative;
