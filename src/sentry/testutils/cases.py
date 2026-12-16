@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, Protocol, TypedDict, cast
-from unittest import TestLoader, mock, skip
+from unittest import TestLoader, mock
 from urllib.parse import urlencode
 from uuid import UUID, uuid4
 from zlib import compress
@@ -2495,7 +2495,10 @@ class TestMigrations(TransactionTestCase):
                 f"run_until = date({until.year}, {until.month}, {until.day})"
             )
         if cls.run_until is not None and date.today() > cls.run_until:
-            skip(f"Its migration has shipped; run_until was {cls.run_until}")(cls)
+            # A pytest mark skips at collection, before fixtures like SnubaTestCase's run.
+            pytest.mark.skip(reason=f"Its migration has shipped; run_until was {cls.run_until}")(
+                cls
+            )
         if len(tests) > 1 and not cls.allow_multiple_tests:
             raise TypeError(
                 f"{cls.__name__} has {len(tests)} test methods, and each one reruns the migration. "

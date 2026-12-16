@@ -67,5 +67,8 @@ def test_migration_test_skips_after_run_until() -> None:
         def test_one(self) -> None:
             pass
 
-    assert getattr(Expired, "__unittest_skip__", False) is True
-    assert getattr(Current, "__unittest_skip__", False) is False
+    def skipped(cls: type[TestMigrations]) -> bool:
+        return any(mark.name == "skip" for mark in getattr(cls, "pytestmark", []))
+
+    assert skipped(Expired)
+    assert not skipped(Current)
