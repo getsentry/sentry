@@ -1609,7 +1609,7 @@
   "views/detectors/components/uptime/uptimeAlertForm.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 3},
     "@sentry/scraps/no-raw-values": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
+    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/detectors/components/uptime/uptimeChecksGrid.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}

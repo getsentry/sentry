@@ -220,7 +220,7 @@ export function LaunchpadAdminPage() {
     }
 
     openAdminConfirmModal({
-      header: <h4>Delete Artifact Data</h4>,
+      header: 'Delete Artifact Data',
       modalSpecificContent: (
         <div>
           <p>
@@ -265,7 +265,7 @@ export function LaunchpadAdminPage() {
     const artifactCount = artifactIds.length;
 
     openAdminConfirmModal({
-      header: <h4>Batch Delete Artifacts</h4>,
+      header: 'Batch Delete Artifacts',
       modalSpecificContent: (
         <div>
           <p>

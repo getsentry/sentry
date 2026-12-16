@@ -78,10 +78,10 @@ export type OpenConfirmOptions = {
   /** Returns the element to focus after closing the confirmation dialog. */
   getReturnFocus?: ModalOptions['getReturnFocus'];
   /**
-   * Header of the modal. A string renders as the modal `Title`, which names
-   * the dialog for screen readers.
+   * Header of the modal. Renders as the modal `Title`, which names the dialog
+   * for screen readers.
    */
-  header?: React.ReactNode;
+  header?: string;
   /**
    * By default, the Confirm button has autofocus.
    * However, if `isDangerous` is true, the Cancel button receives autofocus instead,
@@ -314,7 +314,9 @@ function ConfirmModal({
   return (
     <Fragment>
       {header && (
-        <Header>{typeof header === 'string' ? <Title>{header}</Title> : header}</Header>
+        <Header>
+          <Title>{header}</Title>
+        </Header>
       )}
       <Body>
         {isError && (

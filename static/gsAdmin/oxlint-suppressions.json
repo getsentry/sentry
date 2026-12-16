@@ -10,16 +10,12 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/customers/customerIntegrationDebugDetails.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/customers/customerStats.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/customers/customerStatsFilters.tsx": {"@sentry/prefer-nuqs": {"count": 2}},
   "components/customerStatus.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 2}},
-  "components/eventUsers.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "components/pageHeader.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -73,7 +69,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/invoiceDetails.tsx": {"@sentry/scraps/no-manual-table": {"count": 11}},
-  "views/launchpadAdminPage.tsx": {"@sentry/scraps/prefer-primitives": {"count": 2}},
   "views/layout.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/no-raw-values": {"count": 4},

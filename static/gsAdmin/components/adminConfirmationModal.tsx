@@ -64,7 +64,7 @@ export type AdminConfirmRenderProps = {
 
 type AdminConfirmOptions = {
   confirmText?: React.ReactNode;
-  header?: React.ReactNode;
+  header?: string;
   modalSpecificContent?: React.ReactNode;
   onConfirm?: (params: AdminConfirmParams) => void;
   renderModalSpecificContent?: (props: AdminConfirmRenderProps) => React.ReactNode;
@@ -113,7 +113,9 @@ function AdminConfirmModal({
   return (
     <form.AppForm form={form}>
       {header && (
-        <Header>{typeof header === 'string' ? <Title>{header}</Title> : header}</Header>
+        <Header>
+          <Title>{header}</Title>
+        </Header>
       )}
       <Body>
         <Stack gap="xl">

@@ -106,7 +106,6 @@
     "@sentry/scraps/no-raw-values": {"count": 4},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/upsellProvider.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "overrides/disabledCustomSymbolSources.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
