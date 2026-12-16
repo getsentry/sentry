@@ -155,48 +155,44 @@ type DisabledSelectionProps<Props extends {onChange: unknown}> = Props extends u
   ? Omit<Props, 'onChange'> & {disabled: true; onChange?: Props['onChange']}
   : never;
 
-type SelectionProps<TValue, TOption> =
-  | SelectSelectionProps<TValue, TOption>
-  | DisabledSelectionProps<SelectSelectionProps<TValue, TOption>>;
-
 type ResolvedOption<TValue, TOption> = TOption | SelectValue<TValue | string>;
 
-type StandardProps<TValue, TOption extends SelectValue<TValue>> = SharedSelectProps<
+type SelectionProps<
   TValue,
-  TOption
-> &
-  SelectionProps<TValue, TOption> & {creatable?: false};
+  TOption extends SelectValue<TValue>,
+  TSelected extends SelectValue<TValue | string> = TOption,
+> = SharedSelectProps<TValue, TOption, TSelected> &
+  (
+    | SelectSelectionProps<TValue, TSelected>
+    | DisabledSelectionProps<SelectSelectionProps<TValue, TSelected>>
+  );
 
-type CreatableProps<TValue, TOption extends SelectValue<TValue>> = SharedSelectProps<
+type SelectVariantProps<
   TValue,
-  TOption,
-  ResolvedOption<TValue, TOption>
-> &
-  SelectionProps<TValue, ResolvedOption<TValue, TOption>> & {
-    creatable: boolean | undefined;
-  };
+  TOption extends SelectValue<TValue>,
+  TCreatable extends boolean = boolean,
+> = TCreatable extends true
+  ? SelectionProps<TValue, TOption, ResolvedOption<TValue, TOption>> & {
+      creatable: boolean | undefined;
+    }
+  : SelectionProps<TValue, TOption> & {creatable?: false};
 
 export type ControlProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-> = StandardProps<TValue, TOption> & MenuProps;
+> = SelectVariantProps<TValue, TOption, false> & MenuProps;
 
 export type CreatableControlProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-> = CreatableProps<TValue, TOption> & MenuProps;
+> = SelectVariantProps<TValue, TOption, true> & MenuProps;
 
-// Skip menu flags during option inference in Select and its wrappers.
-// Use ControlProps or CreatableControlProps when distributing over the menu union.
-export type StandardSelectCallProps<
+// Menu flags don't contribute to option inference in Select or its wrappers.
+export type SelectCallProps<
   TValue,
   TOption extends SelectValue<TValue>,
-> = StandardProps<TValue, TOption> & NoInfer<MenuProps>;
-
-export type CreatableSelectCallProps<
-  TValue,
-  TOption extends SelectValue<TValue>,
-> = CreatableProps<TValue, TOption> & NoInfer<MenuProps>;
+  TCreatable extends boolean = boolean,
+> = SelectVariantProps<TValue, TOption, TCreatable> & NoInfer<MenuProps>;
 
 const defaultFilter = createFilter();
 
@@ -209,29 +205,25 @@ function optionText(option: SelectValue<unknown>) {
   );
 }
 
+// Separate overloads keep onChange typed when creatable is a runtime boolean.
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: StandardSelectCallProps<TValue, TOption>
+  props: SelectCallProps<TValue, TOption, false>
 ): React.JSX.Element;
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: CreatableSelectCallProps<TValue, TOption>
+  props: SelectCallProps<TValue, TOption, true>
 ): React.JSX.Element;
 // Wrappers can forward either variant without expanding the menu union.
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props:
-    | StandardSelectCallProps<TValue, TOption>
-    | CreatableSelectCallProps<TValue, TOption>
+  props: SelectCallProps<TValue, TOption>
 ): React.JSX.Element;
 // Parameters<typeof Select> needs the full union in the last overload.
 // The overloads above already infer the option object from the caller.
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props:
-    | ControlProps<TValue, NoInfer<TOption>>
-    | CreatableControlProps<TValue, NoInfer<TOption>>
+  props: SelectVariantProps<TValue, NoInfer<TOption>> & MenuProps
 ): React.JSX.Element;
 export function Select<TValue, TOption extends SelectValue<TValue>>(
   props: NoInfer<MenuProps> &
-    SharedSelectProps<TValue, TOption, ResolvedOption<TValue, TOption>> &
-    SelectionProps<TValue, ResolvedOption<TValue, TOption>>
+    SelectionProps<TValue, TOption, ResolvedOption<TValue, TOption>>
 ) {
   const {
     options,

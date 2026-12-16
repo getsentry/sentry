@@ -48,6 +48,27 @@ it('allows a menu footer only when the menu renders inline', () => {
 });
 
 describe('selection types', () => {
+  it.each([true, false])(
+    'infers both option types when creatable is a runtime boolean (%s)',
+    creatable => {
+      const choices = [{value: 1, label: 'One', details: 'Number'}];
+      const select = (
+        <Select
+          creatable={creatable}
+          options={choices}
+          value={null}
+          onChange={option => {
+            expectTypeOf(option).toEqualTypeOf<
+              (typeof choices)[number] | SelectValue<number | string>
+            >();
+          }}
+        />
+      );
+
+      expect(select).toBeDefined();
+    }
+  );
+
   it('rejects mismatched values and callbacks across all overloads', () => {
     const isValueEqual = (a: string, b: number) => a === String(b);
     const invalid = (
