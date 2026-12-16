@@ -55,7 +55,7 @@ import {
 } from './hooks/useDashboardQueryPriority';
 import {
   isWidgetViewerPath,
-  WidgetViewerQueryField,
+  serializeWidgetViewer,
 } from './modals/widgetViewerModal/utils';
 import {enforceLayoutMinHeight} from './utils/enforceLayoutMinHeight';
 import {WidgetQueryQueueProvider} from './utils/widgetQueryQueue';
@@ -327,12 +327,10 @@ class DashboardDetail extends Component<Props, State> {
 
   closeFullScreenView = () => {
     const {location, navigate} = this.props;
-    // Filter out Widget Viewer Modal query params when exiting the Modal
-    const query = omit(location.query, Object.values(WidgetViewerQueryField));
     navigate(
       {
         pathname: location.pathname.replace(/widget\/\d+\/$/, ''),
-        search: qs.stringifySearch(query),
+        search: serializeWidgetViewer(location.search, null),
       },
       {preventScrollReset: true}
     );

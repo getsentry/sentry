@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
-import {parseAsString, useQueryStates} from 'nuqs';
+import {useQueryStates} from 'nuqs';
 
 import {DateTime} from '@sentry/scraps/dateTime';
 
@@ -32,7 +32,7 @@ import {useParams} from 'sentry/utils/useParams';
 import {useDashboardQueryPriority} from 'sentry/views/dashboards/hooks/useDashboardQueryPriority';
 import {
   isWidgetViewerPath,
-  WidgetViewerQueryField,
+  widgetViewerParsers,
 } from 'sentry/views/dashboards/modals/widgetViewerModal/utils';
 import type {DashboardFilters, Widget as TWidget} from 'sentry/views/dashboards/types';
 import {
@@ -121,10 +121,6 @@ type Props = {
   widgetInterval?: string;
   windowWidth?: number;
 };
-
-const widgetViewerParsers = Object.fromEntries(
-  Object.values(WidgetViewerQueryField).map(field => [field, parseAsString])
-);
 
 type Data = {
   breakdownTotal?: number | null;
