@@ -192,7 +192,7 @@ This allows workflows to target a product-specific detector or the broader issue
 | `when_condition_group` | Optional trigger group evaluated before action filters                                    |
 | `environment`          | `NULL` for all environments or one specific environment                                   |
 | `config.frequency`     | Repeat suppression interval in minutes                                                    |
-| `config.default_key`   | `inbox_default` identifies the managed Inbox workflow across renames                      |
+| `config.default_key`   | The server sets `inbox_default` to identify the managed Inbox workflow across renames     |
 | `enabled`              | Whether the workflow is eligible to run                                                   |
 
 #### Workflow types
@@ -206,7 +206,7 @@ Each member has a [`WorkflowSettings`](../types.py) subclass registered in
 fails if a member has none. The settings define:
 
 - `api_availability`: which API operations are open for the type
-- `config_schema`: the JSON schema the `pre_save` receiver uses to validate the workflow's config
+- `config_schema`: the JSON schema used by the API validator and the `pre_save` receiver
 - `creation_limit`: how many workflows of the type one organization can create through
   the API
 
