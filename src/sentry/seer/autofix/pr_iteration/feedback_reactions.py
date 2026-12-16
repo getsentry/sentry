@@ -29,7 +29,8 @@ from sentry.seer.models.run import SeerRunFeedbackReaction
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 
-SYNC_SECONDS = 120
+SYNC_SECONDS = 60
+RETRY_SECONDS = 10
 PUSHED = "pushed"
 UNCHANGED = "unchanged"
 
@@ -105,7 +106,7 @@ def record_finished_feedback(run_id: int, organization_id: int, state: SeerRunSt
     name="sentry.tasks.autofix.sync_feedback_reactions",
     namespace=seer_tasks,
     processing_deadline_duration=SYNC_SECONDS,
-    retry=Retry(times=5, delay=5, on=(Exception,)),
+    retry=Retry(times=1 + SYNC_SECONDS // RETRY_SECONDS, delay=RETRY_SECONDS, on=(Exception,)),
 )
 def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) -> None:
     from sentry.seer.autofix.pr_iteration.out_of_credits import out_of_credits_marker
