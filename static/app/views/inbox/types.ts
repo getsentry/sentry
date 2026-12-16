@@ -97,6 +97,7 @@ export interface InboxItem {
   eventCount: number;
   eventTypes: InboxEventType[];
   id: string;
+  isArchived: boolean;
   isUnread: boolean;
   lastActivityAt: string;
   lastReadAt: string | null;
