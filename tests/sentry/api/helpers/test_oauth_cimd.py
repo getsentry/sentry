@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+import responses
 from requests.exceptions import Timeout
 
 from sentry.api.helpers.oauth_cimd import (
@@ -47,9 +48,10 @@ def test_rejects_invalid_client_id_urls(url: str) -> None:
 
 def test_client_id_url_length_boundary() -> None:
     prefix = "https://client.example.com/"
-    validate_client_id_url(prefix + "a" * (255 - len(prefix)))
+    client_id = prefix + "a" * (2048 - len(prefix))
+    validate_client_id_url(client_id)
     with pytest.raises(CIMDError, match="Invalid client ID URL"):
-        validate_client_id_url(prefix + "a" * (256 - len(prefix)))
+        validate_client_id_url(client_id + "a")
 
 
 def test_validates_public_client_document() -> None:
@@ -192,14 +194,16 @@ def test_rejects_oversized_document() -> None:
             fetch_metadata(CLIENT_ID)
 
 
-def test_rejects_redirect_response() -> None:
-    response = MagicMock()
-    response.status_code = 302
-    response.headers = {"Location": "https://other.example/client.json"}
-    response.__enter__.return_value = response
-    with patch("sentry.api.helpers.oauth_cimd.safe_urlopen", return_value=response):
-        with pytest.raises(CIMDError, match="returned an error"):
-            fetch_metadata(CLIENT_ID)
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+@pytest.mark.parametrize("location", ["/other.json", "https://other.example/client.json"])
+@responses.activate
+def test_rejects_redirect_without_following_it(status: int, location: str) -> None:
+    responses.get(CLIENT_ID, status=status, headers={"Location": location})
+
+    with pytest.raises(CIMDError, match="returned an error"):
+        fetch_metadata(CLIENT_ID)
+
+    assert len(responses.calls) == 1
 
 
 def test_rejects_non_json_response() -> None:
