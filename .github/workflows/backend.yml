@@ -163,7 +163,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # The PR's checkout is its merge into the base branch, so compare with the base
           # branch's commit, not the older commit the PR branched from.
-          BASELINE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASELINE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: .github/workflows/scripts/pack-api-baseline.sh "$SENTRY_API_BASELINE_TARBALL"
 
       - name: Check for exports removed since the base commit
