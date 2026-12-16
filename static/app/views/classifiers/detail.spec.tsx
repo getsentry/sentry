@@ -1,3 +1,4 @@
+import {MetricDetectorFixture} from 'sentry-fixture/detectors';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {TelemetryClassifierFixture} from 'sentry-fixture/telemetryClassifier';
@@ -57,6 +58,7 @@ const DISABLED_MESSAGE =
 describe('ClassifierDetail', () => {
   const organization = OrganizationFixture({features: ['classifiers-ui']});
   const detailUrl = `/organizations/${organization.slug}/classifiers/10/`;
+  const monitorsUrl = `/organizations/${organization.slug}/detectors/`;
   const timeSeriesUrl = `/organizations/${organization.slug}/events-timeseries/`;
   const eventsUrl = `/organizations/${organization.slug}/events/`;
   const conversationsUrl = `/organizations/${organization.slug}/agents/conversations/`;
@@ -115,6 +117,7 @@ describe('ClassifierDetail', () => {
     MockApiClient.addMockResponse({url: timeSeriesUrl, body: {timeSeries: []}});
     MockApiClient.addMockResponse({url: eventsUrl, body: {data: []}});
     MockApiClient.addMockResponse({url: prebuiltUrl, body: []});
+    MockApiClient.addMockResponse({url: monitorsUrl, body: []});
   });
 
   it('renders the classifier name and dataset', async () => {
@@ -268,6 +271,26 @@ describe('ClassifierDetail', () => {
 
     await waitFor(() => expect(router.location.query.statsPeriod).toBe('7d'));
     expect(router.location.query.tableCursor).toBeUndefined();
+  });
+
+  it('only offers time ranges up to 30 days', async () => {
+    mockClassifier();
+
+    renderDetail();
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: '24H', expanded: false})
+    );
+    expect(screen.getByRole('option', {name: 'Last 30 days'})).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: 'Last 90 days'})).not.toBeInTheDocument();
+  });
+
+  it('clamps a time range longer than 30 days to 30 days', async () => {
+    mockClassifier();
+
+    const {router} = renderDetail(organization, {statsPeriod: '90d'});
+
+    await waitFor(() => expect(router.location.query.statsPeriod).toBe('30d'));
   });
 
   it('scopes the results to the selected environment and time range', async () => {
@@ -685,7 +708,7 @@ describe('ClassifierDetail', () => {
     const modal = await screen.findByRole('dialog');
     expect(
       within(modal).getByText(
-        'Are you sure you want to delete this classifier? This action cannot be undone.'
+        'Are you sure you want to delete this classifier and its monitors? This action cannot be undone.'
       )
     ).toBeInTheDocument();
     expect(deleteRequest).not.toHaveBeenCalled();
@@ -735,5 +758,51 @@ describe('ClassifierDetail', () => {
       'aria-disabled',
       'true'
     );
+  });
+
+  it("lists the classifier's monitors", async () => {
+    mockClassifier();
+    MockApiClient.addMockResponse({
+      url: monitorsUrl,
+      body: [MetricDetectorFixture({id: '7', name: 'Too many matches'})],
+      match: [
+        MockApiClient.matchQuery({
+          query: '!type:issue_stream type:metric_issue classifier:10',
+        }),
+      ],
+    });
+
+    renderDetail(organization);
+
+    expect(
+      await screen.findByRole('link', {name: /Too many matches/})
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Above 8/)).toHaveTextContent('Above 8 in 1 minute');
+  });
+
+  it('opens the monitor form filled in from the classifier', async () => {
+    mockClassifier({name: 'User frustration'});
+
+    const {router} = renderDetail(
+      OrganizationFixture({
+        access: ['alerts:write', 'org:read', 'project:read'],
+        features: ['classifiers-ui'],
+      })
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Set up alerts'}));
+
+    expect(router.location.pathname).toBe(
+      `/organizations/${organization.slug}/monitors/new/settings/`
+    );
+    expect(router.location.query.detectorType).toBe('metric_issue');
+    expect(JSON.parse(router.location.query.draft as string)).toEqual({
+      aggregateFunction: 'count_unique(gen_ai.conversation.id)',
+      classifierId: 10,
+      dataset: 'classifiers',
+      name: 'User frustration: too many matches',
+      projectId: '1',
+      query: `${RESULT_FIELD}:>=0.8`,
+    });
   });
 });

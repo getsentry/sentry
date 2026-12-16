@@ -1,6 +1,7 @@
 from django.urls import re_path
 
 from .descriptor import BitbucketDescriptorEndpoint
+from .forge.installation_endpoint import BitbucketForgeInstallationEndpoint
 from .installed import BitbucketInstalledEndpoint
 from .uninstalled import BitbucketUninstalledEndpoint
 from .webhook import BitbucketWebhookEndpoint
@@ -25,5 +26,10 @@ urlpatterns = [
         r"^organizations/(?P<organization_id>[^/]+)/webhook/$",
         BitbucketWebhookEndpoint.as_view(),
         name="sentry-extensions-bitbucket-webhook",
+    ),
+    re_path(
+        r"^forge/installation/$",
+        BitbucketForgeInstallationEndpoint.as_view(),
+        name="sentry-extensions-bitbucket-forge-installation",
     ),
 ]

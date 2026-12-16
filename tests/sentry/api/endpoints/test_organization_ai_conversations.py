@@ -16,6 +16,7 @@ from sentry.models.project import Project
 from sentry.search.eap.types import FieldsACL, SearchResolverConfig
 from sentry.search.events.types import SnubaParams
 from sentry.snuba.spans_rpc import Spans
+from sentry.testutils.cases import EnrichmentAttributesTestCase
 from sentry.testutils.helpers import parse_link_header
 from sentry.testutils.helpers.datetime import before_now
 
@@ -224,7 +225,9 @@ def test_group_filter_compiles_conversation_id_alias() -> None:
     )
 
 
-class OrganizationAIConversationsEndpointTest(BaseAIConversationsTestCase):
+class OrganizationAIConversationsEndpointTest(
+    BaseAIConversationsTestCase, EnrichmentAttributesTestCase
+):
     view = "sentry-api-0-organization-ai-conversations"
 
     def test_agents_conversations_url(self) -> None:
@@ -2152,3 +2155,75 @@ class OrganizationAIConversationsEndpointTest(BaseAIConversationsTestCase):
         assert len(response.data) == 1
         assert response.data[0]["title"] is None
         assert mock_fetch_conversation_titles.call_count == 1
+
+    def test_returns_classifiers(self) -> None:
+        now = before_now(hours=1).replace(microsecond=0)
+        refused = self.create_telemetry_classifier(name="Refused", result_attribute="refused")
+        self.create_telemetry_classifier(result_attribute="without_result")
+        for conversation_id in ("classified", "unclassified"):
+            self.store_ai_span(conversation_id, now, operation_type="ai_client")
+        for minutes, attributes in [
+            (0, {"sentry.enrichment.refused": 0.1}),
+            (1, {"sentry.enrichment.refused": 0.9}),
+            (2, {"sentry.enrichment.deleted_classifier": 0.1}),
+        ]:
+            result = self.create_enrichment_attributes(
+                attributes,
+                timestamp=now + timedelta(minutes=minutes),
+                conversation_id="classified",
+            )
+            self.store_eap_items([result])
+        params = {"project": [self.project.id], "sort": "conversation.conversationId"}
+
+        with self.feature("organizations:classifiers-ui"):
+            response = self.do_request(params)
+
+        assert response.status_code == 200, response.data
+        assert [row["classifiers"] for row in response.data] == [
+            [
+                {
+                    "classifierId": str(refused.id),
+                    "name": "Refused",
+                    "resultAttribute": "refused",
+                    "outputType": "binary",
+                    "label": "true",
+                }
+            ],
+            [],
+        ]
+        assert "classifiers" not in self.do_request(params).data[0]
+
+    def test_classifier_filters(self) -> None:
+        now = before_now(hours=1).replace(microsecond=0)
+        self.create_telemetry_classifier(result_attribute="refused")
+        for conversation_id, probability in [("yes", 0.9), ("no", 0.1)]:
+            span = self.store_ai_span(conversation_id, now, operation_type="ai_client")
+            # Each classifier writes its own item.
+            for attribute, value in [("refused", probability), ("other", 0.9)]:
+                result = self.create_enrichment_attributes(
+                    {f"sentry.enrichment.{attribute}": value},
+                    timestamp=now,
+                    trace_id=span["trace_id"],
+                )
+                self.store_eap_items([result])
+
+        for query, expected in [
+            ("sentry.enrichment.refused:true", ["yes"]),
+            ("!sentry.enrichment.refused:true", ["no"]),
+            ("gen_ai.operation.type:ai_client AND sentry.enrichment.refused:false", ["no"]),
+            ("sentry.enrichment.unknown:true", None),
+            ("sentry.enrichment.refused:>0.5", None),
+            ("sentry.enrichment.refused:true OR gen_ai.tool.name:search", None),
+            ("sentry.enrichment.refused:true conversation.totalCost:>1", None),
+        ]:
+            params = {"project": [self.project.id], "query": query}
+            with self.feature("organizations:classifiers-ui"):
+                response = self.do_request(params)
+            assert response.status_code == (400 if expected is None else 200), query
+            if expected is not None:
+                assert [row["conversationId"] for row in response.data] == expected, query
+
+        # Without the feature, it's a regular span attribute that no span has.
+        response = self.do_request({**params, "query": "sentry.enrichment.refused:true"})
+        assert response.status_code == 200, response.data
+        assert response.data == []

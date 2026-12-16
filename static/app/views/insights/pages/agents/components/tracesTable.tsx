@@ -354,7 +354,13 @@ const BodyCell = memo(function BodyCellImpl({
         traceSlug: dataRow.traceId,
         dateSelection: normalizeDateTimeParams(selection.datetime),
         timestamp: dataRow.timestamp / 1000,
-        location: {...location, query: {}},
+        location: {
+          ...location,
+          query: {
+            project: selection.projects.map(String),
+            environment: selection.environments,
+          },
+        },
         source: TraceViewSources.AGENT_MONITORING,
         tab: TraceLayoutTabKeys.AI_SPANS,
       });

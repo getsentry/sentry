@@ -30,7 +30,7 @@ export const MENU_GAP = 8;
 export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   controlRef,
   isInsideModal,
-  isLoading,
+  loading,
   listBoxProps,
   listRef,
   loadingMessage,
@@ -77,7 +77,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   virtualized: boolean;
   OptionLabel?: SelectComponents<TOption>['OptionLabel'];
   isInsideModal?: boolean;
-  isLoading?: boolean;
+  loading?: boolean;
   loadingMessage?: () => React.ReactNode;
   menuFooter?: React.ReactNode;
   menuPortalTarget?: HTMLElement | null;
@@ -198,7 +198,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
             </ul>
             {isEmpty && (
               <EmptyMessage
-                isLoading={isLoading}
+                loading={loading}
                 loadingMessage={loadingMessage}
                 noOptionsMessage={noOptionsMessage}
                 onMouseDown={keepFocusOnMouseDown}
@@ -218,7 +218,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
 }
 
 function EmptyMessage({
-  isLoading,
+  loading,
   loadingMessage,
   noOptionsMessage,
   onMouseDown,
@@ -228,12 +228,12 @@ function EmptyMessage({
   onMouseDown: React.MouseEventHandler<HTMLDivElement>;
   query: string;
   style: CSSObject;
-  isLoading?: boolean;
+  loading?: boolean;
   loadingMessage?: () => React.ReactNode;
   noOptionsMessage?: (state: {inputValue: string}) => React.ReactNode;
 }) {
   const {t} = useTranslation();
-  const message = isLoading
+  const message = loading
     ? loadingMessage
       ? loadingMessage()
       : t('Loading...')
