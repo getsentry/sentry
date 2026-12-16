@@ -30,7 +30,7 @@ devenv sync
 mise exec -- uv run devservices up  # bring up services
 ```
 
-`devenv sync` runs `mise run setup`, which does the same where devenv isn't installed. Node, pnpm, uv, and the macOS Docker tools come from `mise.toml`. Without `mise activate`, run them through mise's shims (`~/.local/share/mise/shims` on `PATH`) or prefix them with `mise exec --`.
+`devenv sync` runs `mise run setup`, which does the same where devenv isn't installed. Node, pnpm, and uv come from `mise.toml`. On macOS, colima and the docker CLI are global mise tools from getsentry/setup. Without `mise activate`, run them through mise's shims (`~/.local/share/mise/shims` on `PATH`) or prefix them with `mise exec --`.
 
 That is all that is required to run `pytest`. `mise run serve` starts the development server. For full environment setup/troubleshooting, use the **`setup-dev`** skill.
 

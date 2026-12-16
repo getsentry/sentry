@@ -1,5 +1,5 @@
 #!/bin/sh
-#MISE description="Start the pinned colima on macOS when Docker is not running"
+#MISE description="Start colima on macOS when Docker is not running"
 set -eu
 
 os=$(uname -s)
@@ -12,15 +12,27 @@ if docker info >/dev/null 2>&1; then
     exit 0
 fi
 
+for tool in colima docker; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "$tool isn't on PATH. getsentry/setup installs colima and docker as global mise tools; run it (or devenv's setup.sh), then rerun setup." >&2
+        exit 1
+    fi
+done
+
 colima_healthy() {
     docker --context=colima version >/dev/null 2>&1 &&
         uv run --no-sync python -m tools.docker_host_connectivity
 }
 
 start_colima() {
-    if [ -d "$COLIMA_HOME/_lima/colima" ]; then
+    instances=$(colima list --json)
+    case $instances in
+    *'"name":"default"'*)
+        # colima start saves its flags to the instance config, so flags would
+        # overwrite settings changed since, such as with colima start --edit.
         colima start --verbose
-    else
+        ;;
+    *)
         cpus=$(getconf _NPROCESSORS_ONLN)
         memsize=$(sysctl -n hw.memsize)
         colima start --verbose \
@@ -32,11 +44,12 @@ start_colima() {
             --mount "/var/folders:w,/private/tmp/colima:w,$HOME:w,/tmp/sentry-profiles:w" \
             --vm-type vz \
             --mount-type virtiofs
-    fi
+        ;;
+    esac
     docker context use colima
 }
 
-if [ -S "$COLIMA_HOME/default/docker.sock" ]; then
+if colima status >/dev/null 2>&1; then
     if colima_healthy; then
         docker context use colima
         exit 0

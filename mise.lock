@@ -2,47 +2,6 @@
 
 lockfile_version = 5
 
-[[tools."aqua:docker/buildx"]]
-version = "0.22.0"
-backend = "aqua:docker/buildx"
-specifiers = ["0.22.0"]
-
-[tools."aqua:docker/buildx"."platforms.macos-arm64"]
-checksum = "sha256:5898c338abb1f673107bc087997dc3cb63b4ea66d304ce4223472f57bd8d616e"
-url = "https://github.com/docker/buildx/releases/download/v0.22.0/buildx-v0.22.0.darwin-arm64"
-url_api = "https://api.github.com/repos/docker/buildx/releases/assets/238571300"
-
-[[tools.colima]]
-version = "0.10.3"
-backend = "aqua:abiosoft/colima"
-specifiers = ["0.10.3"]
-
-[tools.colima."platforms.macos-arm64"]
-checksum = "sha256:980ad8bf61a4ca370243f4cb41401a61276dcd2c2502bee7b9b86f9250169f34"
-checksum_source = "mise-versions"
-url = "https://github.com/abiosoft/colima/releases/download/v0.10.3/colima-Darwin-arm64"
-url_api = "https://api.github.com/repos/abiosoft/colima/releases/assets/438456725"
-
-[[tools.docker-cli]]
-version = "27.3.1"
-backend = "aqua:docker/cli"
-specifiers = ["27.3.1"]
-
-[tools.docker-cli."platforms.macos-arm64"]
-checksum = "sha256:9dae125282116146b06eb777c2125ddda6c0468c0b9ad6c72a82edbc6783a77b"
-url = "https://download.docker.com/mac/static/stable/aarch64/docker-27.3.1.tgz"
-
-[[tools.lima]]
-version = "2.2.1"
-backend = "aqua:lima-vm/lima"
-specifiers = ["2.2.1"]
-
-[tools.lima."platforms.macos-arm64"]
-checksum = "sha256:9e9eacce88f37e185c346bad73aa6136f738d8cdf8c3bb23cd42b071824bc66e"
-url = "https://github.com/lima-vm/lima/releases/download/v2.2.1/lima-2.2.1-Darwin-arm64.tar.gz"
-url_api = "https://api.github.com/repos/lima-vm/lima/releases/assets/607822568"
-provenance = "github-attestations"
-
 [[tools.node]]
 version = "26.15.0"
 backend = "core:node"
