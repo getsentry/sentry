@@ -84,7 +84,7 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   featureId: null,
   billingFeature: null,
   ownerOnly: true,
-  isPolling: false,
+  isBusy: false,
   isError: false,
   hasSessionLoadError: false,
   errorStatusCode: undefined,
@@ -430,7 +430,7 @@ describe('SeerExplorerContent', () => {
           runId: 123,
           isError: true,
           errorStatusCode: 500,
-          isPolling: true,
+          isBusy: true,
         });
 
       render(
@@ -1115,7 +1115,7 @@ describe('SeerExplorerContent', () => {
       const sendMessage = jest.fn();
       jest
         .spyOn(useSeerExplorerModule, 'useSeerExplorer')
-        .mockReturnValue({...defaultHookReturn, sendMessage, isPolling: true});
+        .mockReturnValue({...defaultHookReturn, sendMessage, isBusy: true});
 
       render(
         <PictureInPictureProvider>
@@ -2044,7 +2044,7 @@ describe('SeerExplorerContent', () => {
       {
         state: 'loading',
         integrations: [OrganizationIntegrationsFixture()],
-        hook: {isPolling: true},
+        hook: {isBusy: true},
       },
       {
         state: 'failed to load',
@@ -2507,7 +2507,7 @@ describe('SeerExplorerContent', () => {
       const sendMessage = jest.fn();
       jest
         .spyOn(useSeerExplorerModule, 'useSeerExplorer')
-        .mockReturnValue({...defaultHookReturn, isPolling: true, sendMessage});
+        .mockReturnValue({...defaultHookReturn, isBusy: true, sendMessage});
       const createMock = MockApiClient.addMockResponse({
         url: `/organizations/${investigationsOrganization.slug}/investigations/`,
         method: 'POST',

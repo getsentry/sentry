@@ -35,9 +35,7 @@ export function MessagingIntegrationModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h1" size="xl">
-          {headerContent}
-        </Heading>
+        <Heading as="h4">{headerContent}</Heading>
       </Header>
       <Body>
         <p>{bodyContent}</p>

@@ -14,7 +14,9 @@ export default function writeReport(results: AggregatedResult): AggregatedResult
   const testValues: Record<string, number> = {};
 
   for (const test of results.testResults) {
-    if (test.numFailingTests > 0) {
+    // Suites that failed or never ran (an import error or a crashed worker) have
+    // no meaningful runtime.
+    if (test.numFailingTests > 0 || test.testExecError) {
       continue;
     }
     const testPath = relative(rootDir, test.testFilePath).split(sep).join('/');

@@ -8,6 +8,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from google.protobuf.json_format import MessageToDict
 from google.protobuf.timestamp_pb2 import Timestamp
 from rest_framework import serializers
+from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_conventions.attributes import ATTRIBUTE_METADATA, AttributeMetadata
@@ -34,6 +35,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTraceItemPermission
 from sentry.api.endpoints.organization_trace_item_attributes_types import (
     TraceItemAttributeContext,
     TraceItemAttributeKey,
@@ -785,6 +787,7 @@ def _can_expose_data_attribute_to_api(
 @extend_schema(tags=["Discover"])
 @cell_silo_endpoint
 class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEndpointBase):
+    permission_classes: tuple[type[BasePermission], ...] = (OrganizationTraceItemPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
@@ -1171,6 +1174,8 @@ class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEnd
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationTraceItemAttributeValuesEndpoint(OrganizationTraceItemAttributesEndpointBase):
+    permission_classes = (OrganizationTraceItemPermission,)
+
     @extend_schema(
         operation_id="listOrganizationTraceItemAttributeValues",
         summary="List Trace Item Attribute Values",

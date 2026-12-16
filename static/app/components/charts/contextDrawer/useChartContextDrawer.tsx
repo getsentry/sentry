@@ -157,7 +157,7 @@ export function useChartContextDrawer(
   ]);
 
   return useCallback(
-    ({tab = 'dropped-data', focus}: ChartContextDrawerTarget = {}) => {
+    ({tab = 'dropped-data', focus, clicked}: ChartContextDrawerTarget = {}) => {
       if (tab === 'dropped-data') {
         trackAnalytics('explore.dropped_data.drawer_opened', {
           organization,
@@ -171,6 +171,13 @@ export function useChartContextDrawer(
           source,
           tab,
           focused: defined(focus),
+          ...(clicked
+            ? {
+                entry_point: clicked.element,
+                categories: clicked.categories,
+                annotation_count: clicked.count,
+              }
+            : {}),
         });
       }
       void setDrawerQuery(

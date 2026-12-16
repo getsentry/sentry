@@ -19,6 +19,7 @@ from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
 from sentry.notifications.platform.strategies.issue_owners import IssueOwnersActivityAlertStrategy
+from sentry.notifications.platform.threading import ThreadingOptions
 from sentry.types.activity import ActivityType
 from sentry.types.actor import ActorType
 from sentry.utils.safe import safe_execute
@@ -180,10 +181,12 @@ def _send_notifications[SubjectT, DataT: InboxEventData](
         user_ids=[event.inbox_item.user_id for event in events],
         settings_key=event_type.notification_setting,
     )
+    thread_key = event_type.item_type.get_thread_key(subject=subject)
+    threading_options = ThreadingOptions(thread_key=thread_key) if thread_key is not None else None
     for target in strategy.get_targets():
         NotificationService(
             data=notifier.get_notification_data(subject=subject, data=data, url=url, target=target)
-        ).notify_async(targets=[target])
+        ).notify_async(targets=[target], threading_options=threading_options)
 
 
 def _get_recipient_user_ids(

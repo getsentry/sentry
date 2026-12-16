@@ -1,5 +1,6 @@
+import * as Sentry from '@sentry/react';
 import dompurify from 'dompurify';
-import type {MarkedExtension, MarkedToken, Token, Tokens} from 'marked'; // eslint-disable-line no-restricted-imports
+import type {MarkedExtension, Token, Tokens} from 'marked'; // eslint-disable-line no-restricted-imports
 import {Lexer as MarkedLexer, Marked, marked} from 'marked'; // eslint-disable-line no-restricted-imports
 import {markedHighlight} from 'marked-highlight';
 import Prism from 'prismjs';
@@ -9,8 +10,8 @@ import {loadPrismLanguage} from '@sentry/scraps/codeBlock';
 import type {TagToken} from './extensions/tag';
 import {extensions} from './extensions';
 
-export {MarkedLexer};
-export type {MarkedToken, Token};
+export {Lexer as MarkedLexer} from 'marked'; // eslint-disable-line no-restricted-imports
+export type {MarkedToken, Token} from 'marked'; // eslint-disable-line no-restricted-imports
 export type {ExtendedToken} from './extensions';
 
 // globally registered, applies to all instances
@@ -236,6 +237,7 @@ const highlightingMarked = new Marked<TrustedHTML, MarkedOutput>(
 
       return new Promise(resolve => {
         loadPrismLanguage(lang, {
+          logger: Sentry.logger,
           onError: () => {
             resolve(code);
           },

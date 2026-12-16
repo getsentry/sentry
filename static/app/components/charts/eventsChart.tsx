@@ -40,7 +40,11 @@ import {decodeList} from 'sentry/utils/queryString';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {useReleasePageDateZoom} from 'sentry/views/explore/releases/detail/utils';
 
-import type {AnnotationCount, AnnotationItem} from './annotations/types';
+import type {
+  AnnotationClickHandler,
+  AnnotationCount,
+  AnnotationItem,
+} from './annotations/types';
 import {barsPerBucketForCount} from './bands/annotationBucketSize';
 import {BAND_Y_AXIS, type BandBucket} from './bands/bandShapes';
 import {useBandTooltips} from './bands/bandTooltip';
@@ -97,9 +101,10 @@ type ChartProps = {
   fromDiscover?: boolean;
   height?: number;
   interval?: string;
+  isAnnotationsLoading?: boolean;
   legendOptions?: LegendComponentOption;
   minutesThresholdToDisplaySeconds?: number;
-  onAnnotationClick?: (range: BandBucket) => void;
+  onAnnotationClick?: AnnotationClickHandler;
   pinnedAnnotations?: AnnotationItem[];
   previousSeriesTransformer?: (series?: Series | null) => Series | null | undefined;
   previousTimeseriesData?: Series[] | null;
@@ -146,6 +151,7 @@ function Chart({
   droppedData,
   annotationCounts,
   pinnedAnnotations,
+  isAnnotationsLoading,
   onAnnotationClick,
   interval,
   usePageZoom,
@@ -160,7 +166,9 @@ function Chart({
   const chartRef = useRef<ReactEchartsRef>(null);
 
   const hasAnnotations =
-    (annotationCounts?.length ?? 0) > 0 || (pinnedAnnotations?.length ?? 0) > 0;
+    isAnnotationsLoading ||
+    (annotationCounts?.length ?? 0) > 0 ||
+    (pinnedAnnotations?.length ?? 0) > 0;
   const bandBuckets = useMemo(
     () => (hasAnnotations ? getBandBuckets(timeseriesData, interval) : []),
     [hasAnnotations, timeseriesData, interval]
@@ -169,6 +177,7 @@ function Chart({
     buckets: bandBuckets,
     barsPerBucket: barsPerBucketForCount(bandBuckets.length),
     counts: annotationCounts,
+    isLoading: isAnnotationsLoading,
     onClick: onAnnotationClick,
   });
   const annotationMarkers = useAnnotationMarkers({
@@ -367,6 +376,7 @@ const MemoizedChart = memo(Chart, (prevProps, nextProps) => {
     isEqual(prevProps.droppedData, nextProps.droppedData) &&
     isEqual(prevProps.annotationCounts, nextProps.annotationCounts) &&
     isEqual(prevProps.pinnedAnnotations, nextProps.pinnedAnnotations) &&
+    prevProps.isAnnotationsLoading === nextProps.isAnnotationsLoading &&
     prevProps.onAnnotationClick === nextProps.onAnnotationClick
   ) {
     return true;
@@ -491,6 +501,7 @@ export type EventsChartProps = {
   | 'droppedData'
   | 'annotationCounts'
   | 'pinnedAnnotations'
+  | 'isAnnotationsLoading'
   | 'onAnnotationClick'
   | 'legendOptions'
   | 'chartOptions'
@@ -537,6 +548,7 @@ export function EventsChart(props: EventsChartProps) {
     droppedData,
     annotationCounts,
     pinnedAnnotations,
+    isAnnotationsLoading,
     onAnnotationClick,
     chartComponent,
     usePageZoom,
@@ -671,6 +683,7 @@ export function EventsChart(props: EventsChartProps) {
               droppedData={droppedData}
               annotationCounts={annotationCounts}
               pinnedAnnotations={pinnedAnnotations}
+              isAnnotationsLoading={isAnnotationsLoading}
               onAnnotationClick={onAnnotationClick}
               interval={intervalVal}
               chartComponent={chartComponent}

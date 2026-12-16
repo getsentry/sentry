@@ -83,7 +83,7 @@ export enum PrebuiltDashboardId {
 /** Boolean flags on Project that indicate whether telemetry data has been received. */
 type ProjectTelemetryFlag = Extract<
   keyof Project,
-  `hasInsights${string}` | 'hasSessions' | 'firstTransactionEvent'
+  `hasInsights${string}` | 'hasSessions' | 'hasTraceMetrics' | 'firstTransactionEvent'
 >;
 
 type OnboardingConfig =

@@ -1,5 +1,5 @@
-import {Fragment, useCallback, useMemo, useRef, useState} from 'react';
-import {useMatches} from 'react-router';
+import {Fragment, useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useMatches, useNavigate} from 'react-router';
 import {isAppleDevice} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
 import {IconAllProjects} from '@sentry/icons/allProjects';
@@ -20,6 +20,7 @@ import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {updateProjects} from 'sentry/components/pageFilters/actions';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {getAvailableEnvironments} from 'sentry/components/pageFilters/environment/getAvailableEnvironments';
+import {useGetPageFilterSelection} from 'sentry/components/pageFilters/useGetPageFilterSelection';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
 import {BookmarkStar} from 'sentry/components/projects/bookmarkStar';
@@ -31,8 +32,6 @@ import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProjects';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 
@@ -72,14 +71,14 @@ export function ProjectPageFilter({
   ...selectProps
 }: ProjectPageFilterProps) {
   // External context/state
-  const location = useLocation();
+  const getSelection = useGetPageFilterSelection();
   const navigate = useNavigate();
   const matches = useMatches();
   const organization = useOrganization();
   // Project data s
   const {projects: storeProjects, initiallyLoaded: projectsLoaded} = useProjects();
   const {
-    selection: {projects: urlProjectSelection, environments: urlEnvironmentSelection},
+    selection: {projects: urlProjectSelection},
     isReady: pageFilterIsReady,
   } = usePageFilters();
 
@@ -104,7 +103,10 @@ export function ProjectPageFilter({
     [urlProjectSelection, projects]
   );
 
-  const bookmarkedSnapshotRef = useRef(bookmarkedProjectIds(projects));
+  // Freeze the sort order while the menu is open, even when a star changes.
+  const bookmarkedIds = useMemo(() => bookmarkedProjectIds(projects), [projects]);
+  const [bookmarkSnapshot, setBookmarkSnapshot] = useState<Set<string> | null>(null);
+  const sortBookmarks = bookmarkSnapshot ?? bookmarkedIds;
 
   // Staged select bridge and menu-local state
   // Ref to break the circular dependency: options need toggleOption/dispatch, but those
@@ -377,15 +379,21 @@ export function ProjectPageFilter({
     // relative order.
     const projectItems = sortProjectsByBookmarkAndMembership(
       [...memberProjectList, ...nonMemberProjectList],
-      // oxlint-disable-next-line react/refs
-      bookmarkedSnapshotRef.current
+      sortBookmarks
     )
       .toSorted((a, b) => Number(isLastSelected(b)) - Number(isLastSelected(a)))
       .map(getProjectItem);
 
     return [...specialItems, ...projectItems];
-    // oxlint-disable-next-line react/memo-dependencies
-  }, [projects, stagedValue, urlProjectSelection, organization]);
+  }, [
+    projects,
+    stagedValue,
+    urlProjectSelection,
+    organization,
+    sortBookmarks,
+    dispatchRef,
+    toggleOptionRef,
+  ]);
 
   const routePath = useMemo(() => getRouteStringFromRoutes({matches}), [matches]);
 
@@ -454,15 +462,19 @@ export function ProjectPageFilter({
       // so toURLSelection can distinguish "All Projects selected" from "nothing selected".
       value: newValue.includes(ALL_ACCESS_PROJECTS) ? newValue : resolvedValue,
     });
+    const current = getSelection();
+    if (!current) {
+      return;
+    }
     const availableEnvironments = getAvailableEnvironments(
       projects,
       new Set(urlSelection)
     );
 
-    updateProjects(urlSelection, location, navigate, {
+    updateProjects(urlSelection, () => current.location, navigate, {
       save: true,
       resetParams: resetParamsOnChange,
-      environments: urlEnvironmentSelection.filter(environment =>
+      environments: current.environments.filter(environment =>
         availableEnvironments.has(environment)
       ),
       storageNamespace,
@@ -489,12 +501,11 @@ export function ProjectPageFilter({
     disableCommit: selectionLimitExceeded,
   });
 
-  // Wire up refs after stagedSelect is created to break the circular dependency between
-  // options (which need toggleOption/dispatch) and useStagedCompactSelect (which needs options).
-  // oxlint-disable-next-line react/refs
-  toggleOptionRef.current = stagedSelect.toggleOption;
-  // oxlint-disable-next-line react/refs
-  dispatchRef.current = stagedSelect.dispatch;
+  // Event handlers should see the latest committed selection.
+  useLayoutEffect(() => {
+    toggleOptionRef.current = stagedSelect.toggleOption;
+    dispatchRef.current = stagedSelect.dispatch;
+  }, [stagedSelect, dispatchRef, toggleOptionRef]);
 
   // Derived intent and UI actions
   const clearDraftSelectionState = () => {
@@ -504,10 +515,8 @@ export function ProjectPageFilter({
   // Merge the hook's onOpenChange (resets shift-click anchor) with the local
   // snapshot logic (freezes the bookmark sort order while the menu is open).
   const handleOpenChange = (open: boolean) => {
-    if (open) {
-      bookmarkedSnapshotRef.current = bookmarkedProjectIds(projects);
-      stagedSelect.dispatch({type: 'reset anchor'});
-    }
+    setBookmarkSnapshot(open ? bookmarkedIds : null);
+    stagedSelect.compactSelectProps.onOpenChange?.(open);
   };
 
   const handleReset = () => {
@@ -537,9 +546,6 @@ export function ProjectPageFilter({
     }, 0);
   };
 
-  // React Compiler could not prove this memoization is preserved; it bails out on
-  // code this callback depends on. Revisit once those bailouts are fixed.
-  // oxlint-disable-next-line react/preserve-manual-memoization
   const defaultMenuWidth = useMemo(() => computeMenuWidth(options), [options]);
 
   const canCreateProject = useCanCreateProject();
