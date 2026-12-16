@@ -1,10 +1,10 @@
 import {useEffect, useRef} from 'react';
 
+import type {ReplayRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {isNotFoundError, isRateLimitError} from 'sentry/utils/requestError/requestError';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 import type {useLoadReplayReader} from './useLoadReplayReader';
 

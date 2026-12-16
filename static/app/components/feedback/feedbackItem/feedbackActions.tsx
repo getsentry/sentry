@@ -54,7 +54,7 @@ export function FeedbackActions({
     }
 
     const markdown = [
-      '# User Feedback',
+      '# Feedback',
       '',
       ...(summary ? [`**Summary:** ${summary}`, ''] : []),
       '## Feedback Message',

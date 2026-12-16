@@ -8,7 +8,7 @@ from typing import Any
 from unittest import mock
 from urllib.parse import quote
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from responses import matchers
@@ -34,6 +34,8 @@ from sentry.shared_integrations.exceptions import (
     ApiPaginationTruncated,
     ApiRateLimitedError,
     ApiRetryError,
+    ProxiedApiHostError,
+    ProxiedApiTimeoutError,
 )
 from sentry.shared_integrations.response import MappingApiResponse
 from sentry.testutils.helpers.datetime import freeze_time
@@ -506,6 +508,50 @@ class GitlabRefreshAuthTest(GitLabClientTest):
         assert mock_record.mock_calls[0].args[0] == EventLifecycleOutcome.STARTED
         assert mock_record.mock_calls[1].args[0] == EventLifecycleOutcome.SUCCESS
 
+    @mock.patch(
+        "sentry.integrations.gitlab.client.GitLabApiClient.check_file",
+        side_effect=ProxiedApiHostError(text="Unable to reach host"),
+    )
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_get_stacktrace_link_unreachable_through_proxy(
+        self, mock_record: mock.MagicMock, mock_check_file: mock.MagicMock
+    ) -> None:
+        source_url = self.installation.get_stacktrace_link(
+            self.repo, "/src/file.py", "master", None
+        )
+
+        assert source_url is None
+        assert len(mock_record.mock_calls) == 2
+        assert mock_record.mock_calls[0].args[0] == EventLifecycleOutcome.STARTED
+        assert mock_record.mock_calls[1].args[0] == EventLifecycleOutcome.SUCCESS
+
+    @mock.patch(
+        "sentry.integrations.gitlab.client.GitLabApiClient.check_file",
+        side_effect=ProxiedApiTimeoutError(text="Timed out attempting to reach host"),
+    )
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_get_stacktrace_link_provider_timeout_halts(
+        self, mock_record: mock.MagicMock, mock_check_file: mock.MagicMock
+    ) -> None:
+        with pytest.raises(ProxiedApiTimeoutError):
+            self.installation.get_stacktrace_link(self.repo, "/src/file.py", "master", None)
+
+        assert len(mock_record.mock_calls) == 2
+        assert mock_record.mock_calls[1].args[0] == EventLifecycleOutcome.HALTED
+
+    @mock.patch(
+        "sentry.integrations.gitlab.client.GitLabApiClient.get_blame_for_files",
+        side_effect=ValueError("Not a valid response type: <!doctype html>"),
+    )
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_get_blame_for_files_html_response_halts(
+        self, mock_record: mock.MagicMock, mock_get_blame: mock.MagicMock
+    ) -> None:
+        assert self.installation.get_blame_for_files([], {}) == []
+
+        assert len(mock_record.mock_calls) == 2
+        assert mock_record.mock_calls[1].args[0] == EventLifecycleOutcome.HALTED
+
     @responses.activate
     @mock.patch("requests.sessions.Session.send")
     @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
@@ -574,29 +620,6 @@ class GitlabRefreshAuthTest(GitLabClientTest):
 
         resp = self.gitlab_client.get_commit(self.gitlab_id, commit)
         assert resp == orjson.loads(GET_COMMIT_RESPONSE)
-
-    @responses.activate
-    def test_get_repository_tree(self) -> None:
-        tree_response = [
-            {
-                "id": "a1e8f8d7",
-                "name": "html",
-                "type": "tree",
-                "path": "files/html",
-                "mode": "040000",
-            },
-        ]
-        responses.add(
-            method=responses.GET,
-            url=f"https://example.gitlab.com/api/v4/projects/{self.gitlab_id}/repository/tree",
-            json=tree_response,
-        )
-        resp = self.gitlab_client.get_repository_tree(
-            str(self.gitlab_id), ref="main", recursive=True
-        )
-        assert resp == tree_response
-        assert "ref=main" in responses.calls[0].request.url
-        assert "recursive=true" in responses.calls[0].request.url
 
     @responses.activate
     def test_get_rate_limit_info_from_response(self) -> None:

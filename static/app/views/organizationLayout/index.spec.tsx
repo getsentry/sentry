@@ -41,6 +41,10 @@ describe('OrganizationLayout', () => {
       body: [],
     });
     MockApiClient.addMockResponse({url: '/organizations/org-slug/dashboards/', body: []});
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/dashboards/starred/',
+      body: [],
+    });
     MockApiClient.addMockResponse({url: '/assistant/', body: []});
   });
 
@@ -185,7 +189,7 @@ describe('OrganizationLayout', () => {
         </OrganizationContext.Provider>
       );
 
-      expect(await screen.findByRole('link', {name: 'Account Details'})).toHaveAttribute(
+      expect(await screen.findByRole('link', {name: 'General'})).toHaveAttribute(
         'href',
         '/settings/account/details/'
       );

@@ -158,7 +158,6 @@ function ZoomPane({
   return (
     <ZoomViewport ref={zoom.containerRef}>
       <ImageSizer {...imageSizerProps(image)}>
-        {/* oxlint-disable-next-line react/refs */}
         <ZoomTransformLayer style={zoomTransformStyle(zoom.transform)}>
           {children}
         </ZoomTransformLayer>
@@ -381,7 +380,6 @@ const ImageSizer = styled('div')<{$aspectRatio?: string; $naturalWidth?: number}
 
 const ZoomTransformLayer = styled('div')`
   transform-origin: 0 0;
-  will-change: transform;
 `;
 
 const WipeImg = styled('img')`

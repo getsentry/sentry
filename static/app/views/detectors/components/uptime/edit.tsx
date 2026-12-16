@@ -8,7 +8,6 @@ import * as Layout from 'sentry/components/layouts/thirds';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
-import type {RouteComponentProps} from 'sentry/types/legacyReactRouter';
 import type {Organization} from 'sentry/types/organization';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
@@ -23,7 +22,8 @@ type RouteParams = {projectId: string; ruleId: string};
 type Props = {
   onChangeTitle: (data: string) => void;
   organization: Organization;
-} & RouteComponentProps<RouteParams>;
+  params: RouteParams;
+};
 
 export function UptimeRulesEdit({params, onChangeTitle, organization}: Props) {
   const api = useApi();

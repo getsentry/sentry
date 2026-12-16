@@ -303,9 +303,14 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
             if self.has_quota_available(config)
             else RejectedAdmission(reason="quota_exceeded", decided_at=decided_at)
         )
+        slack_destination = SeerWorkflowConfigExtras.parse_obj(config.extras).slack_destination
         extras = AdmittedRunExtras(
             snapshot=WorkflowRunSnapshot(
                 config_version=config.version,
+                slack_destination=slack_destination,
+                automation_name=config.backing_workflow.name
+                if slack_destination and config.backing_workflow
+                else None,
                 strategy=SeerWorkflowStrategy(config.strategy),
                 filters=config.filters,
                 project_ids=tuple(self.project_ids(config)),
@@ -399,7 +404,7 @@ class ConfigUpdate:
         if not self.definition.takes_action_settings:
             raise WorkflowUpdateError(f"{self.definition.strategy} automations take no settings")
         if not action_settings:
-            raise WorkflowUpdateError("Set a prompt or a skill")
+            return
         action = self._investigation_action()
         data = dict(action_settings)
         if action.data != data:

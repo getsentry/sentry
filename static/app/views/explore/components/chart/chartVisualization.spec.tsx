@@ -1,15 +1,23 @@
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
-import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
+import {render, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
+import type {AnnotationCount} from 'sentry/components/charts/annotations/types';
+import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/bands/useAnnotationBand';
+import {BaseChart} from 'sentry/components/charts/baseChart';
 import {DurationUnit} from 'sentry/utils/discover/fields';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
 import type {Bars} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/bars';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
 import type {SortedTimeSeries} from 'sentry/views/insights/common/queries/useSortedTimeSeries';
 
-import {useChartInfosPlottables} from './chartVisualization';
+import {ChartVisualization, useChartInfosPlottables} from './chartVisualization';
 import type {ChartInfo} from './types';
+
+jest.mock('sentry/components/charts/baseChart', () => {
+  const actual = jest.requireActual('sentry/components/charts/baseChart');
+  return {...actual, BaseChart: jest.fn(actual.BaseChart)};
+});
 
 function durationSeries(yAxis: string, group?: string): TimeSeries {
   return TimeSeriesFixture({
@@ -78,5 +86,50 @@ describe('useChartInfosPlottables', () => {
       'p50(span.duration)',
       'p99(span.duration)',
     ]);
+  });
+});
+
+describe('ChartVisualization', () => {
+  function annotatedStarts() {
+    const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    const band = series?.find(({id}) => id === ANNOTATION_BAND_SERIES_ID);
+    const data = band?.data as Array<{items: AnnotationCount[]; start: number}>;
+    return data.filter(bucket => bucket.items.length > 0).map(bucket => bucket.start);
+  }
+
+  it('keeps the plotted annotations while the series reload', () => {
+    const series = durationSeries('p50(span.duration)');
+    const [first, second] = series.values;
+    const chartInfo = (isPending: boolean) => ({
+      ...chartInfoFixture('p50(span.duration)', [series]),
+      timeseriesResult: {isPending} as SortedTimeSeries,
+    });
+    const countsAt = (start: number): AnnotationCount[] => [
+      {category: 'release', count: 1, start},
+    ];
+
+    const {rerender} = render(
+      <ChartVisualization
+        chartInfo={chartInfo(false)}
+        annotationCounts={countsAt(first!.timestamp)}
+      />
+    );
+    expect(annotatedStarts()).toEqual([first!.timestamp]);
+
+    rerender(
+      <ChartVisualization
+        chartInfo={chartInfo(true)}
+        annotationCounts={countsAt(second!.timestamp)}
+      />
+    );
+    expect(annotatedStarts()).toEqual([first!.timestamp]);
+
+    rerender(
+      <ChartVisualization
+        chartInfo={chartInfo(false)}
+        annotationCounts={countsAt(second!.timestamp)}
+      />
+    );
+    expect(annotatedStarts()).toEqual([second!.timestamp]);
   });
 });

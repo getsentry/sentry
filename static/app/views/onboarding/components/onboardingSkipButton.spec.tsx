@@ -33,11 +33,6 @@ const MAPPED_CASES: MappedCase[] = [
     referrer: 'onboarding-scm-platform-features-skip',
   },
   {
-    stepId: OnboardingStepId.SCM_MESSAGING,
-    sidebarSource: 'onboarding_sidebar',
-    referrer: 'onboarding-scm-messaging-skip',
-  },
-  {
     stepId: OnboardingStepId.SETUP_DOCS,
     sidebarSource: 'targeted_onboarding_first_event_footer_skip',
     referrer: 'onboarding-first-event-footer-skip',
@@ -68,10 +63,6 @@ describe('OnboardingSkipButton', () => {
         );
 
         const dialog = within(screen.getByRole('dialog'));
-        expect(dialog.getByRole('button', {name: 'Explore Sandbox'})).toHaveAttribute(
-          'href',
-          `https://sandbox.sentry.io/?utm_source=onboarding_skip&utm_content=${stepId}`
-        );
         expect(openSpy).not.toHaveBeenCalled();
         await userEvent.click(
           dialog.getByRole('button', {name: "I'll read the docs myself"}),

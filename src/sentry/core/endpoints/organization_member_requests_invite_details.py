@@ -179,7 +179,7 @@ class OrganizationInviteRequestDetailsEndpoint(OrganizationMemberEndpoint):
                 request.user,
                 api_key,
                 request.META["REMOTE_ADDR"],
-                request.data.get("referrer"),
+                result.get("referrer"),
             )
 
         return Response(

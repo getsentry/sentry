@@ -1,7 +1,7 @@
 import {useMemo} from 'react';
-import styled from '@emotion/styled';
 
 import {InfoText} from '@sentry/scraps/info';
+import {Container} from '@sentry/scraps/layout';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {t} from 'sentry/locale';
@@ -50,32 +50,36 @@ export function ProjectAllocationsTable({
   }, [spendAllocations, selectedMetric]);
 
   return (
-    <AllocationsTable aria-label={t('Project allocations')} columns={COLUMNS}>
-      <Table.Head>
-        <Table.Row>
-          <HeaderCell>{t('Project')}</HeaderCell>
-          <HeaderCell>
-            <InfoText
-              variant="inherit"
-              title={t(
-                'Allocated events are guaranteed for your specified projects. If your project goes past its allocated amount, the extra events will consume the root allocation for the organization'
-              )}
-            >
-              {t('Allocated')}
-            </InfoText>
-          </HeaderCell>
-          <HeaderCell>
-            <InfoText
-              variant="inherit"
-              title={t('Consumed events indicate your usage per allocation')}
-            >
-              {t('Consumed')}
-            </InfoText>
-          </HeaderCell>
-          <HeaderCell />
-        </Table.Row>
-      </Table.Head>
-      <Table.Body>
+    <Container margin="xl 0">
+      <Table
+        aria-label={t('Project allocations')}
+        columns={COLUMNS}
+        header={
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Project')}</Table.HeaderCell>
+            <Table.HeaderCell>
+              <InfoText
+                variant="inherit"
+                title={t(
+                  'Allocated events are guaranteed for your specified projects. If your project goes past its allocated amount, the extra events will consume the root allocation for the organization'
+                )}
+              >
+                {t('Allocated')}
+              </InfoText>
+            </Table.HeaderCell>
+            <Table.HeaderCell>
+              <InfoText
+                variant="inherit"
+                title={t('Consumed events indicate your usage per allocation')}
+              >
+                {t('Consumed')}
+              </InfoText>
+            </Table.HeaderCell>
+            <Table.HeaderCell />
+          </Table.HeaderRow>
+        }
+        scrollable
+      >
         {filteredMetrics.map(a => (
           <AllocationRow
             key={a.targetId}
@@ -85,33 +89,8 @@ export function ProjectAllocationsTable({
             metricUnit={metricUnit}
           />
         ))}
-        {!filteredMetrics.length && (
-          <Table.Status>{t('No allocations set')}</Table.Status>
-        )}
-      </Table.Body>
-    </AllocationsTable>
+        {!filteredMetrics.length && <Table.Empty>{t('No allocations set')}</Table.Empty>}
+      </Table>
+    </Container>
   );
 }
-
-const AllocationsTable = styled(Table)`
-  background: ${p => p.theme.tokens.background.primary};
-  border-radius: ${p => p.theme.radius.md};
-  border: 1px ${p => 'solid ' + p.theme.tokens.border.primary};
-  box-shadow: ${p => p.theme.shadow.medium};
-  margin: ${p => p.theme.space.xl} 0;
-  width: 100%;
-  max-width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-`;
-
-const HeaderCell = styled(Table.HeadCell)`
-  align-items: center;
-  color: ${p => p.theme.tokens.content.secondary};
-  font-size: ${p => p.theme.font.size.sm};
-  font-weight: 600;
-  text-transform: uppercase;
-  border-radius: ${p => p.theme.radius.md} ${p => p.theme.radius.md} 0 0;
-  background: ${p => p.theme.tokens.background.secondary};
-  padding: ${p => p.theme.space.md} ${p => p.theme.space.xl};
-`;

@@ -1,16 +1,17 @@
 import {useMemo} from 'react';
-import {useTheme, type Theme} from '@emotion/react';
+import type {Theme} from '@emotion/react';
 import type {CustomSeriesRenderItem} from 'echarts';
 import sortedLastIndex from 'lodash/sortedLastIndex';
 
 import {Stack} from '@sentry/scraps/layout';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {
-  ANNOTATION_KIND_LABELS,
-  ANNOTATION_KINDS,
+  ANNOTATION_CATEGORIES,
+  annotationCategoriesIn,
+  totalAnnotationCount,
 } from 'sentry/components/charts/annotations/kinds';
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
-import {defined} from 'sentry/utils/defined';
+import type {AnnotationCount} from 'sentry/components/charts/annotations/types';
 
 import {groupBars} from './annotationBucketSize';
 import {
@@ -18,19 +19,25 @@ import {
   bandHoverTarget,
   bandLayout,
   bandPill,
+  bandTrack,
   bucketHighlight,
   bucketSlot,
   clampRange,
   type BandBucket,
   type BandElement,
 } from './bandShapes';
-import {bucketAnnotations, type AnnotationBucket} from './bucketAnnotations';
+import {bucketAnnotations} from './bucketAnnotations';
 import {ChartBandTooltipHeading} from './chartBandTooltip';
 import type {ChartBand} from './mergeChartBands';
 
 export const ANNOTATION_BAND_SERIES_ID = '__annotation_band__';
 
-interface AnnotationBandItem extends AnnotationBucket {
+interface CountBucket extends BandBucket {
+  items: AnnotationCount[];
+}
+
+interface AnnotationBandItem extends CountBucket {
+  count: number;
   opacity: number;
   value: [start: number, y: number];
 }
@@ -60,7 +67,7 @@ function annotationBandRenderItem(
     const {track, y} = layout;
     const range = clampRange(slot, track);
     const children: BandElement[] = [...bucketHighlight(slot, params, theme)];
-    if (bucket.items.length > 0) {
+    if (bucket.count > 0) {
       children.push(
         bandPill(range, y, theme.tokens.graphics.neutral.vibrant, {
           opacity: bucket.opacity,
@@ -73,116 +80,125 @@ function annotationBandRenderItem(
   };
 }
 
-function withEarlierRanges(
-  annotationBuckets: AnnotationBucket[],
-  items: readonly AnnotationItem[]
-): AnnotationBucket[] {
-  const [firstBucket, ...otherBuckets] = annotationBuckets;
+function loadingAnnotationBand(buckets: BandBucket[], theme: Theme): ChartBand | null {
+  const firstBucket = buckets[0];
   if (!firstBucket) {
-    return annotationBuckets;
+    return null;
   }
 
-  const earlierRanges = items.filter(
-    ({start, end}) =>
-      start < firstBucket.start &&
-      (end === 'ongoing' || (defined(end) && end >= firstBucket.start))
-  );
-  return earlierRanges.length > 0
-    ? [{...firstBucket, items: [...earlierRanges, ...firstBucket.items]}, ...otherBuckets]
-    : annotationBuckets;
+  const data = [{value: [firstBucket.start, 0]}];
+  return {
+    id: ANNOTATION_BAND_SERIES_ID,
+    buckets: [],
+    height: BAND_HEIGHT,
+    series: bandOffset => ({
+      type: 'custom',
+      renderItem: (params, api) => {
+        const layout = bandLayout(firstBucket, bandOffset, params, api);
+        return layout ? bandTrack(layout.track, layout.y, theme) : null;
+      },
+      name: ANNOTATION_BAND_SERIES_ID,
+      data,
+      silent: true,
+      animation: false,
+      legendHoverLink: false,
+    }),
+  };
 }
 
 /**
- * The annotations of the bucket holding `hovered` that start within it.
- * Ranges carried in from before the bucket count from the bucket's start.
+ * The counts of the bucket holding `hovered` that start within it.
  */
-function itemsInRange(
-  annotationBuckets: AnnotationBucket[],
+function countsInRange(
+  countBuckets: CountBucket[],
   starts: number[],
   hovered: BandBucket
-): AnnotationItem[] | null {
-  const bucket = annotationBuckets[sortedLastIndex(starts, hovered.start) - 1];
+): AnnotationCount[] | null {
+  const bucket = countBuckets[sortedLastIndex(starts, hovered.start) - 1];
   if (!bucket || hovered.start >= bucket.end) {
     return null;
   }
 
   return bucket.items.filter(
-    item =>
-      item.start < hovered.end &&
-      (item.start >= hovered.start || hovered.start === bucket.start)
+    item => item.start >= hovered.start && item.start < hovered.end
   );
 }
 
 interface UseAnnotationBandParams {
   buckets: BandBucket[];
   barsPerBucket?: number;
-  items?: readonly AnnotationItem[];
-  onClick?: (items: AnnotationItem[]) => void;
+  counts?: readonly AnnotationCount[];
+  isLoading?: boolean;
+  onClick?: (range: BandBucket) => void;
 }
 
 /**
  * A band with a pill for every group of `barsPerBucket` bars that has
  * annotations, shaded by how many it has. Groups without annotations can
- * still be hovered.
+ * still be hovered. While `isLoading` and there are no counts yet, the band is
+ * an empty track.
  */
 export function useAnnotationBand({
   buckets,
   barsPerBucket = 1,
-  items,
+  counts,
+  isLoading = false,
   onClick,
 }: UseAnnotationBandParams): ChartBand | null {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return useMemo(() => {
-    const annotationBuckets = withEarlierRanges(
-      bucketAnnotations(items ?? [], groupBars(buckets, barsPerBucket)),
-      items ?? []
+    const countBuckets = bucketAnnotations(
+      counts ?? [],
+      groupBars(buckets, barsPerBucket)
     );
-    const bucketsWithItems = annotationBuckets.filter(bucket => bucket.items.length > 0);
-    if (bucketsWithItems.length === 0) {
-      return null;
+    const bucketCounts = countBuckets.map(bucket => totalAnnotationCount(bucket.items));
+    const nonEmptyCounts = bucketCounts.filter(count => count > 0);
+    if (nonEmptyCounts.length === 0) {
+      return isLoading ? loadingAnnotationBand(buckets, theme) : null;
     }
 
-    const itemCount = bucketsWithItems.reduce(
-      (count, bucket) => count + bucket.items.length,
-      0
-    );
-    const averageCount = itemCount / bucketsWithItems.length;
-    const data: AnnotationBandItem[] = annotationBuckets.map(bucket => ({
-      ...bucket,
-      opacity: markerOpacity(bucket.items.length, averageCount),
-      value: [bucket.start, 0],
-    }));
+    const averageCount =
+      nonEmptyCounts.reduce((total, count) => total + count, 0) / nonEmptyCounts.length;
+    const data: AnnotationBandItem[] = countBuckets.map((bucket, index) => {
+      const count = bucketCounts[index] ?? 0;
+      return {
+        ...bucket,
+        count,
+        opacity: markerOpacity(count, averageCount),
+        value: [bucket.start, 0],
+      };
+    });
 
-    const kindsInBand = ANNOTATION_KINDS.filter(kind =>
-      bucketsWithItems.some(bucket => bucket.items.some(item => item.kind === kind))
+    const categoriesInBand = annotationCategoriesIn(
+      countBuckets.flatMap(bucket => bucket.items)
     );
-    const starts = annotationBuckets.map(bucket => bucket.start);
-    const bucketsByStart = new Map(
-      annotationBuckets.map(bucket => [bucket.start, bucket])
-    );
+    const starts = countBuckets.map(bucket => bucket.start);
+    const bucketsByStart = new Map(countBuckets.map(bucket => [bucket.start, bucket]));
     const firstBar = buckets[0];
     const barInterval = firstBar ? firstBar.end - firstBar.start : 0;
 
     return {
       id: ANNOTATION_BAND_SERIES_ID,
-      buckets: annotationBuckets,
+      buckets: countBuckets,
       height: BAND_HEIGHT,
       onClick: start => {
         const bucket = bucketsByStart.get(start);
         if (bucket) {
-          onClick?.(bucket.items);
+          onClick?.({start: bucket.start, end: bucket.end});
         }
       },
       tooltipSection: hovered => {
-        const itemsInHovered = itemsInRange(annotationBuckets, starts, hovered);
-        return itemsInHovered ? (
+        const countsInHovered = countsInRange(countBuckets, starts, hovered);
+        return countsInHovered ? (
           <Stack as="section" gap="md" padding="lg 0">
-            {kindsInBand.map(kind => (
+            {categoriesInBand.map(category => (
               <ChartBandTooltipHeading
-                key={kind}
-                label={ANNOTATION_KIND_LABELS[kind]}
-                value={itemsInHovered.filter(item => item.kind === kind).length}
+                key={category}
+                label={ANNOTATION_CATEGORIES[category].label}
+                value={totalAnnotationCount(
+                  countsInHovered.filter(item => item.category === category)
+                )}
                 padding="0 xl"
               />
             ))}
@@ -199,5 +215,5 @@ export function useAnnotationBand({
         legendHoverLink: false,
       }),
     };
-  }, [barsPerBucket, buckets, items, onClick, theme]);
+  }, [barsPerBucket, buckets, counts, isLoading, onClick, theme]);
 }

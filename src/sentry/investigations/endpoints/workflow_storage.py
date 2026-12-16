@@ -11,6 +11,7 @@ from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
+from sentry.investigations.services.actor_access import workflow_owner_has_project_access
 from sentry.investigations.services.workflow_runtime import (
     create_run,
     public_snapshot,
@@ -22,6 +23,7 @@ from sentry.seer.auth import SeerRpcViewerContextAuthentication
 from sentry.service_accounts.endpoints.organization_service_account_viewer_context import (
     SeerSystemViewerContextPermission,
 )
+from sentry.viewer_context import ActorType
 
 
 class ActivityUpdate(serializers.Serializer):
@@ -50,9 +52,22 @@ class WorkflowStorageEndpoint(OrganizationEndpoint):
                 raise ResourceDoesNotExist
             if request.GET.get("view") in ("check", "public"):
                 identity = run.checkpoint["execution_identity"]
-                if request.GET.get("owner") != str(run.user_id) or request.GET.get(
-                    "delegate", ""
-                ) != str(identity.get("delegated_user_id") or ""):
+                owner_type = request.GET.get("owner_type", ActorType.USER)
+                requested_owner = request.GET.get("owner")
+                if owner_type == ActorType.SERVICE_ACCOUNT:
+                    owner_id = run.service_account_id
+                    requested_owner = request.GET.get("service_account_id", requested_owner)
+                elif owner_type == ActorType.USER:
+                    owner_id = run.user_id
+                else:
+                    raise ResourceDoesNotExist
+                if (
+                    owner_id is None
+                    or requested_owner != str(owner_id)
+                    or request.GET.get("delegate", "")
+                    != str(identity.get("delegated_user_id") or "")
+                    or not workflow_owner_has_project_access(organization, run)
+                ):
                     raise ResourceDoesNotExist
                 return Response(
                     {}

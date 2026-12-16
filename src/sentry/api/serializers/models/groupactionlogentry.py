@@ -3,7 +3,9 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Annotated, Any, TypedDict
 
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import Q
+from django.contrib.postgres.expressions import ArraySubquery
+from django.db.models import F, OuterRef, Q, TextField
+from django.db.models.functions import Cast, JSONObject
 
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.api.serializers.models.activity import (
@@ -43,7 +45,7 @@ from sentry.models.commit import Commit
 from sentry.models.project import Project
 from sentry.models.pullrequest import PullRequest
 from sentry.notebooks.access import can_view_issue_links
-from sentry.notebooks.models import Notebook
+from sentry.notebooks.models import Notebook, NotebookActionRequest, NotebookActionRequestState
 from sentry.sentry_apps.api.serializers.sentry_app_avatar import SentryAppAvatarSerializer
 from sentry.sentry_apps.services.app import app_service
 from sentry.sentry_apps.services.app.model import RpcSentryApp
@@ -248,23 +250,29 @@ def get_serialized_activity_items(
     return serialized_page + [dict(serialize_first_seen_entry(group, first_seen_entry))]
 
 
-class LinkedInvestigationResponse(TypedDict):
+class SuggestedActionResponse(TypedDict):
+    id: Annotated[str, ApiDescription("The action request ID")]
+    title: Annotated[str, ApiDescription("A short title for the step")]
+    primary: Annotated[bool, ApiDescription("Whether this is the recommended next step")]
+    kind: Annotated[str | None, ApiDescription("The action kind, or null for advice")]
+    rationale: Annotated[str, ApiDescription("Why the investigation suggests this step")]
+    impact: Annotated[str | None, ApiDescription("What the step is expected to change")]
+
+
+class InvestigationResponse(TypedDict):
     id: str
     title: str
     status: str
-
-
-def _investigation_summary(
-    notebook: Notebook | None, organization_id: int | None
-) -> LinkedInvestigationResponse | None:
-    if notebook is None or notebook.organization_id != organization_id:
-        return None
-    return {"id": str(notebook.id), "title": notebook.title, "status": notebook.status}
+    runStatus: str | None
+    runPhase: str | None
+    summary: str | None
+    summaryDescription: str | None
+    suggestedActions: list[SuggestedActionResponse]
 
 
 def _entry_investigations(
     item_list: Sequence[GroupActionLogEntry],
-) -> dict[GroupActionLogEntry, LinkedInvestigationResponse | None]:
+) -> dict[GroupActionLogEntry, InvestigationResponse | None]:
     """The investigation each investigation entry names, or None once it's deleted."""
     links = [item for item in item_list if item.type in INVESTIGATION_ACTION_TYPES]
     if not links:
@@ -274,10 +282,51 @@ def _entry_investigations(
             "id", "organization_id"
         )
     )
-    notebooks = Notebook.objects.in_bulk({item.data["notebook_id"] for item in links})
+    suggested_actions = (
+        NotebookActionRequest.objects.filter(
+            notebook_id=OuterRef("pk"), state=NotebookActionRequestState.SUGGESTED
+        )
+        .order_by("-primary", "id")
+        .values(
+            action=JSONObject(
+                id=Cast("id", TextField()),
+                title="title",
+                primary="primary",
+                kind="action_kind",
+                rationale="rationale",
+                impact="impact",
+            )
+        )
+    )
+    notebooks = Notebook.objects.filter(id__in={item.data["notebook_id"] for item in links}).values(
+        "id",
+        "organization_id",
+        "title",
+        "status",
+        "summary",
+        "summary_description",
+        run_status=F("orchestration_run__status"),
+        run_phase=F("orchestration_run__phase"),
+        suggested_actions=ArraySubquery(suggested_actions),
+    )
+    details = {
+        (row["organization_id"], row["id"]): InvestigationResponse(
+            id=str(row["id"]),
+            title=row["title"],
+            status=row["status"],
+            runStatus=row["run_status"],
+            runPhase=row["run_phase"],
+            summary=row["summary"],
+            summaryDescription=row["summary_description"],
+            suggestedActions=row["suggested_actions"],
+        )
+        for row in notebooks
+    }
     return {
-        item: _investigation_summary(
-            notebooks.get(item.data["notebook_id"]), organization_ids.get(item.project_id)
+        item: (
+            details.get((organization_ids[item.project_id], item.data["notebook_id"]))
+            if item.project_id in organization_ids
+            else None
         )
         for item in links
     }

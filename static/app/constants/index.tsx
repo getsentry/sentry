@@ -111,8 +111,7 @@ export const DISTRIBUTION_SENTRY_APP_PERMISSION: PermissionObj = {
   },
 };
 
-// Only offered on personal tokens, for organizations with
-// `organizations:service-accounts`. The backend doesn't make
+// Only offered on personal tokens. The backend doesn't make
 // `service_account:write` imply read, so Read & Write requests both.
 export const SERVICE_ACCOUNT_SENTRY_APP_PERMISSION: PermissionObj = {
   resource: 'ServiceAccount',
@@ -125,6 +124,21 @@ export const SERVICE_ACCOUNT_SENTRY_APP_PERMISSION: PermissionObj = {
       label: 'Read & Write',
       scopes: ['service_account:read', 'service_account:write'],
     },
+  },
+};
+
+// Only offered on personal tokens. The backend doesn't make
+// `attachment:write` imply read, so Read & Write requests both. A token's
+// attachment scopes only work where the user's role meets the organization's
+// Attachments Access setting.
+export const ATTACHMENT_SENTRY_APP_PERMISSION: PermissionObj = {
+  resource: 'Attachment',
+  label: 'Attachments',
+  help: 'Event and profile attachments, such as minidumps and screenshots',
+  choices: {
+    'no-access': {label: 'No Access', scopes: []},
+    read: {label: 'Read', scopes: ['attachment:read']},
+    write: {label: 'Read & Write', scopes: ['attachment:read', 'attachment:write']},
   },
 };
 
@@ -158,6 +172,16 @@ export const SAVED_QUERY_SENTRY_APP_PERMISSION: PermissionObj = {
     'no-access': {label: 'No Access', scopes: []},
     read: {label: 'Read', scopes: ['saved_query:read']},
     write: {label: 'Read & Write', scopes: ['saved_query:read', 'saved_query:write']},
+  },
+};
+
+export const SEER_SENTRY_APP_PERMISSION: PermissionObj = {
+  resource: 'Seer',
+  help: 'Seer-generated work, such as running Autofix analysis',
+  choices: {
+    'no-access': {label: 'No Access', scopes: []},
+    read: {label: 'Read', scopes: ['seer:read']},
+    write: {label: 'Read & Write', scopes: ['seer:read', 'seer:write']},
   },
 };
 
@@ -244,6 +268,12 @@ export const GRANULAR_SENTRY_APP_PERMISSIONS: GranularPermissionObj[] = [
       GranularPermissionLevel.WRITE,
       GranularPermissionLevel.ADMIN,
     ],
+  },
+  {
+    resource: 'attachment',
+    label: t('Attachments'),
+    help: t('Event and profile attachments, such as minidumps and screenshots'),
+    levels: [GranularPermissionLevel.READ, GranularPermissionLevel.WRITE],
   },
   {
     resource: 'project_v2',
@@ -346,6 +376,12 @@ export const GRANULAR_SENTRY_APP_PERMISSIONS: GranularPermissionObj[] = [
     help: t(
       "Your recent searches, and the dashboards, saved queries, issue views, and transactions you've starred"
     ),
+    levels: [GranularPermissionLevel.READ, GranularPermissionLevel.WRITE],
+  },
+  {
+    resource: 'inbox',
+    label: t('Personal Inbox'),
+    help: t('Your inbox items and activity'),
     levels: [GranularPermissionLevel.READ, GranularPermissionLevel.WRITE],
   },
   // CI and integrations
@@ -477,8 +513,6 @@ export const DEFAULT_DEBOUNCE_DURATION = 300;
 
 // sentry.io project ID for seer-agents.
 export const SEER_AGENTS_PROJECT_ID = 6178942;
-
-export const SLOW_TOOLTIP_DELAY = 1000;
 
 export const MAX_PICKABLE_DAYS = 90;
 
@@ -627,9 +661,9 @@ export const DATA_CATEGORY_INFO = {
     name: DataCategoryExact.USER_REPORT_V2,
     plural: DataCategory.USER_REPORT_V2,
     singular: 'feedback',
-    displayName: 'user feedback',
-    titleName: t('User Feedback'),
-    productName: t('User Feedback'),
+    displayName: 'feedback',
+    titleName: t('Feedback'),
+    productName: t('Feedback'),
     uid: 14,
     isBilledCategory: false,
     docsUrl: 'https://docs.sentry.io/product/user-feedback/',

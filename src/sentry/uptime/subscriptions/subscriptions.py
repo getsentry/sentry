@@ -584,6 +584,10 @@ def enable_uptime_detector(
 
     # The subscription was disabled, it can be re-activated now
     if uptime_subscription.status == UptimeSubscription.Status.DISABLED.value:
+        # Disabled subscriptions miss region changes, so bring them up to date first.
+        check_and_update_regions(
+            uptime_subscription, load_regions_for_uptime_subscription(uptime_subscription.id)
+        )
         uptime_subscription.update(status=UptimeSubscription.Status.CREATING.value)
 
         transaction.on_commit(

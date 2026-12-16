@@ -1,9 +1,8 @@
-import {useRef} from 'react';
-import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 
 import {Button} from '@sentry/scraps/button';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {ExternalIssueList} from 'sentry/components/group/externalIssuesList';
@@ -11,7 +10,7 @@ import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {FeedbackIssue} from 'sentry/utils/feedback/types';
-import {useDimensions} from 'sentry/utils/useDimensions';
+import {useDimensions, type Dimensions} from 'sentry/utils/useDimensions';
 
 import {FeedbackActions} from './feedbackActions';
 import {FeedbackShortId} from './feedbackShortId';
@@ -20,10 +19,9 @@ import {FeedbackViewers} from './feedbackViewers';
 interface Props {
   eventData: Event | undefined;
   feedbackItem: FeedbackIssue;
-  onBackToList?: () => void;
+  onBackToList: () => void;
 }
 
-type Dimensions = ReturnType<typeof useDimensions>;
 function dimensionsToSize({width}: Dimensions) {
   if (width < 600) {
     return 'small';
@@ -35,24 +33,21 @@ function dimensionsToSize({width}: Dimensions) {
 }
 
 export function FeedbackItemHeader({eventData, feedbackItem, onBackToList}: Props) {
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const dimensions = useDimensions({elementRef: wrapperRef});
+  const {ref: wrapperRef, ...dimensions} = useDimensions();
 
   return (
-    <VerticalSpacing ref={wrapperRef}>
+    <Stack gap="md" padding="md xl" borderBottomColor="secondary" ref={wrapperRef}>
       <Flex wrap="wrap" flex="1 1 auto" gap="md" justify="between">
         <Flex gap="md" align="center">
-          {onBackToList && (
-            <Container display={{zero: 'block', '3xl': 'none'}}>
-              <Button
-                variant="primary"
-                icon={<IconArrow direction="left" size="xs" />}
-                onClick={onBackToList}
-                size="zero"
-                aria-label={t('Back to list')}
-              />
-            </Container>
-          )}
+          <Container display={{zero: 'block', '3xl': 'none'}}>
+            <Button
+              variant="primary"
+              icon={<IconArrow direction="left" size="xs" />}
+              onClick={onBackToList}
+              size="zero"
+              aria-label={t('Back to list')}
+            />
+          </Container>
           <FeedbackShortId feedbackItem={feedbackItem} />
         </Flex>
         <FeedbackActions
@@ -75,7 +70,9 @@ export function FeedbackItemHeader({eventData, feedbackItem, onBackToList}: Prop
             {feedbackItem.seenBy.length ? (
               <Flex justify="end">
                 <Flex gap="md" align="center">
-                  <SeenBy>{t('Seen by')}</SeenBy>
+                  <Text variant="muted" size="sm">
+                    {t('Seen by')}
+                  </Text>
                   <FeedbackViewers feedbackItem={feedbackItem} />
                 </Flex>
               </Flex>
@@ -83,19 +80,6 @@ export function FeedbackItemHeader({eventData, feedbackItem, onBackToList}: Prop
           </Flex>
         </ErrorBoundary>
       ) : null}
-    </VerticalSpacing>
+    </Stack>
   );
 }
-
-const VerticalSpacing = styled('div')`
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space.md};
-  padding: ${p => p.theme.space.md} ${p => p.theme.space.xl};
-  border-bottom: 1px solid ${p => p.theme.tokens.border.secondary};
-`;
-
-const SeenBy = styled('span')`
-  color: ${p => p.theme.tokens.content.secondary};
-  font-size: ${p => p.theme.font.size.sm};
-`;

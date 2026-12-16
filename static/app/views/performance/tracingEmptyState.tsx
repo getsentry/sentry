@@ -1,12 +1,11 @@
-import {type ReactNode, useEffect} from 'react';
+import {type ReactNode} from 'react';
 import styled from '@emotion/styled';
-import {createSerializer, parseAsInteger, parseAsString} from 'nuqs';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
 import emptyTraceImg from 'sentry-images/spot/performance-empty-trace.svg';
 
-import {Button, LinkButton} from '@sentry/scraps/button';
+import {LinkButton} from '@sentry/scraps/button';
 import {Image} from '@sentry/scraps/image';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
@@ -21,22 +20,18 @@ import {useSourcePackageRegistries} from 'sentry/components/onboarding/gettingSt
 import {useLoadGettingStarted} from 'sentry/components/onboarding/gettingStartedDoc/utils/useLoadGettingStarted';
 import {ManualSetupSteps} from 'sentry/components/productEmptyState/manualSetupSteps';
 import {ProductEmptyState} from 'sentry/components/productEmptyState/productEmptyState';
-import {
-  withoutPerformanceSupport,
-  withPerformanceOnboarding,
-} from 'sentry/data/platformCategories';
+import {withoutPerformanceSupport} from 'sentry/data/platformCategories';
 import {otherPlatform, allPlatforms as platforms} from 'sentry/data/platforms';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {pulsingIndicatorStyles} from 'sentry/styles/pulsingIndicator';
 import type {Organization} from 'sentry/types/organization';
 import type {PlatformIntegration, Project, ProjectKey} from 'sentry/types/project';
-import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useApi} from 'sentry/utils/useApi';
-import {Tab} from 'sentry/views/explore/hooks/useTab';
 
 import {traceAnalytics} from './traceDetails/traceAnalytics';
 import {useFirstTrace} from './useFirstTrace';
+import {useTrackTracingOnboardingViewed} from './useTrackTracingOnboardingViewed';
 
 const TRACING_BENEFITS = [
   t('See related errors, logs, replays, and metrics alongside each trace'),
@@ -45,47 +40,22 @@ const TRACING_BENEFITS = [
 ];
 
 const TRACING_AGENT_STEPS = [
-  t('Install or update the Sentry SDK with tracing'),
-  t('Set the sample rate and SDK options'),
+  t('Install or update the Sentry CLI'),
+  t('Instrument tracing, set the sample rate and SDK options'),
   t('Send a test request and check traces in Sentry'),
 ];
 
 const PLATFORM_DOCS_URL = 'https://docs.sentry.io/platforms/';
 const TRACE_EXPLORER_DOCS_URL = 'https://docs.sentry.io/product/trace-explorer/';
 
-const serializeTraceRedirect = createSerializer({
-  table: parseAsString,
-  query: parseAsString,
-  guidedStep: parseAsInteger,
-});
-
-function TakeMeToTraceButton({
-  traceId,
-  projectId,
-}: {
-  projectId: string;
-  traceId: string | undefined;
-}) {
+function TraceProcessingIndicator() {
   return (
-    <Button
-      variant="primary"
-      busy={!traceId}
-      tooltipProps={{title: traceId ? undefined : t('Processing trace\u2026')}}
-      analyticsEventKey="product_empty_state.view_data_clicked"
-      analyticsEventName="Product Empty State: View Data Clicked"
-      analyticsParams={{product: 'tracing', project_id: projectId}}
-      onClick={() => {
-        testableWindowLocation.assign(
-          serializeTraceRedirect(`${window.location.pathname}${window.location.search}`, {
-            table: Tab.TRACE,
-            query: `trace:${traceId}`,
-            guidedStep: null,
-          })
-        );
-      }}
-    >
-      {t('Take me to my trace')}
-    </Button>
+    <Flex role="status" gap="sm" align="center">
+      <Text size="md" variant="muted">
+        {t('Processing your trace')}
+      </Text>
+      <InlineLoadingIndicator mini size={16} />
+    </Flex>
   );
 }
 
@@ -154,7 +124,11 @@ function TracingManualSetup({
       <DocsFallback
         href={TRACE_EXPLORER_DOCS_URL}
         onClick={() =>
-          traceAnalytics.trackPerformanceSetupDocsViewed(organization, platformId)
+          traceAnalytics.trackPerformanceSetupDocsViewed(organization, {
+            platform: platformId,
+            project_id: project.id,
+            variant: 'agent_handoff',
+          })
         }
       >
         {tct('Read the docs to instrument tracing in your [platform] project', {
@@ -202,7 +176,7 @@ type Props = {
 export function TracingEmptyState({organization, project, onFirstTraceReady}: Props) {
   const noPerformanceSupport = doesNotSupportPerformance(project);
 
-  const {received, traceId} = useFirstTrace({
+  const {received} = useFirstTrace({
     organization,
     project,
     disabled: noPerformanceSupport,
@@ -220,17 +194,14 @@ export function TracingEmptyState({organization, project, onFirstTraceReady}: Pr
     productType: 'performance',
   });
 
-  useEffect(() => {
-    if (isLoading || !currentPlatform || !dsn || !projectKeyId) {
-      return;
-    }
-    traceAnalytics.trackTracingOnboarding(
-      organization,
-      currentPlatform.id,
-      !noPerformanceSupport,
-      withPerformanceOnboarding.has(currentPlatform.id)
-    );
-  }, [currentPlatform, isLoading, dsn, projectKeyId, organization, noPerformanceSupport]);
+  useTrackTracingOnboardingViewed({
+    currentPlatform,
+    isReady: !isLoading && !!dsn && !!projectKeyId,
+    organization,
+    project,
+    supportsPerformance: !noPerformanceSupport,
+    variant: 'agent_handoff',
+  });
 
   if (isLoading) {
     return <LoadingIndicator />;
@@ -242,7 +213,13 @@ export function TracingEmptyState({organization, project, onFirstTraceReady}: Pr
       <Container column="1 / -1" borderColor="primary" radius="xl" padding="2xl">
         <DocsFallback
           href={PLATFORM_DOCS_URL}
-          onClick={() => traceAnalytics.trackPlatformDocsViewed(organization, platformId)}
+          onClick={() =>
+            traceAnalytics.trackPlatformDocsViewed(organization, {
+              platform: platformId,
+              project_id: project.id,
+              variant: 'agent_handoff',
+            })
+          }
         >
           {tct(
             'Fiddlesticks. Performance isn\u2019t available for your [platform] project yet but we\u2019re definitely still working on it. Stay tuned.',
@@ -253,11 +230,13 @@ export function TracingEmptyState({organization, project, onFirstTraceReady}: Pr
     );
   }
 
-  const footer = (
-    <Flex align="center" justify="between" gap="md">
-      {received ? <EventReceivedIndicator /> : <EventWaitingIndicator />}
-      {received && <TakeMeToTraceButton traceId={traceId} projectId={project.id} />}
+  const footer = received ? (
+    <Flex align="center" gap="xs" wrap="wrap">
+      <EventReceivedIndicator />
+      <TraceProcessingIndicator />
     </Flex>
+  ) : (
+    <EventWaitingIndicator />
   );
 
   return (
@@ -325,7 +304,16 @@ const EventReceivedIndicator = styled((p: React.HTMLAttributes<HTMLDivElement>) 
 ))`
   display: flex;
   align-items: center;
-  flex-grow: 1;
   font-size: ${p => p.theme.font.size.md};
   color: ${p => p.theme.tokens.content.success};
+`;
+
+// The mini loader reserves a 24px box with margins, which leaves its 16px ring
+// sitting above the text it's centered with.
+const InlineLoadingIndicator = styled(LoadingIndicator)`
+  && {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+  }
 `;

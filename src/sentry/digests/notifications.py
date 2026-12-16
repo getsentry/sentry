@@ -169,13 +169,6 @@ def _build_digest_impl(
     return _sort_digest(grouped, event_counts=event_counts, user_counts=user_counts)
 
 
-def get_rules_from_workflows(
-    project: Project, workflow_ids: set[int]
-) -> dict[int, NotificationOrigin]:
-    origins = get_notification_origins(project, workflow_ids=workflow_ids)
-    return {origin.workflow_id: origin for origin in origins if origin.workflow_id is not None}
-
-
 def build_digest(project: Project, records: Sequence[Record]) -> DigestInfo:
     if not records:
         return DigestInfo({}, {}, {})

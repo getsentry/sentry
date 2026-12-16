@@ -1,3 +1,5 @@
+import logging
+from typing import Any
 from uuid import UUID
 
 from django.db import router, transaction
@@ -13,12 +15,20 @@ from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.apidocs import constants
 from sentry.apidocs.parameters import GlobalParams
 from sentry.investigations.models import WorkflowRun
+from sentry.investigations.services.actor_access import workflow_owner_has_project_access
 from sentry.investigations.services.orchestration import rebuild_orchestration_source
-from sentry.investigations.services.workflow_client import forward_workflow_request
-from sentry.investigations.services.workflow_runtime import public_snapshot
+from sentry.investigations.services.workflow_client import (
+    WorkflowRunStart,
+    forward_workflow_request,
+    start_workflow_run,
+    viewer_monitoring_providers,
+)
+from sentry.investigations.services.workflow_runtime import public_snapshot, run_owner
 from sentry.models.organization import Organization
-from sentry.notebooks.endpoints.base import OrganizationNotebooksBaseEndpoint, user_id
+from sentry.notebooks.endpoints.base import OrganizationNotebooksBaseEndpoint, request_creator_actor
 from sentry.notebooks.models import NotebookSourceType, NotebookWorkflowRun
+
+logger = logging.getLogger(__name__)
 
 RUN_ID = OpenApiParameter(
     name="run_id",
@@ -62,7 +72,7 @@ class WorkflowCommandRequest(serializers.Serializer):
 
 @extend_schema(tags=["Investigations"], parameters=[GlobalParams.ORG_ID_OR_SLUG])
 class WorkflowEndpoint(OrganizationNotebooksBaseEndpoint):
-    requires_user = True
+    """A workflow run belongs to the user or service account that started it."""
 
 
 @cell_silo_endpoint
@@ -74,11 +84,47 @@ class OrganizationWorkflowRunsEndpoint(WorkflowEndpoint):
         responses={200: OpenApiTypes.OBJECT, 400: constants.RESPONSE_BAD_REQUEST},
     )
     def post(self, request: Request, organization: Organization) -> Response:
-        """Start an investigation workflow and retrieve its run ID and notebook flag."""
-        payload: object = request.data
-        if not isinstance(payload, dict):
-            return Response({"detail": "Expected a workflow request object."}, status=400)
-        return forward_workflow_request("POST", "/runs", operation="runs", data=payload)
+        """Start an investigation workflow and retrieve its run ID, notebook flag and notebook ID."""
+        request_creator_actor(request)
+        serializer = StartWorkflowRequest(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        start: WorkflowRunStart = {
+            "workflow": values["workflow"],
+            "requestId": str(values["requestId"]),
+            "input": values["input"],
+        }
+        if "maxAttempts" in values:
+            start["maxAttempts"] = values["maxAttempts"]
+        response = start_workflow_run(start)
+        if response.status_code == 200 and isinstance(response.data, dict):
+            response.data = _with_notebook_id(organization, response.data)
+        return response
+
+
+def _with_notebook_id(organization: Organization, response: dict[str, Any]) -> dict[str, Any]:
+    """Seer's start response with the notebook Sentry opened for the run when Seer saved its
+    first checkpoint, or None.
+
+    TODO: this is temporarily used for _start_autofix_workflow. Replace with an outbox handler
+    that makes the seer workflow request on drain.
+    """
+    run_id = response.get("id")
+    log_extra = {"organization_id": organization.id, "workflow_run_id": repr(run_id)}
+    try:
+        run_uuid = UUID(str(run_id))
+    except ValueError:
+        logger.warning("invalid_run_id", extra=log_extra)
+        return {**response, "notebookId": None}
+    run = WorkflowRun.objects.filter(organization=organization, uuid=run_uuid).get_or_none()
+    notebook_id = run.checkpoint.get("notebook_id") if run is not None else None
+    if not isinstance(notebook_id, int):
+        logger.warning(
+            "invalid_notebook_id",
+            extra={**log_extra, "notebook_id": repr(notebook_id)},
+        )
+        return {**response, "notebookId": None}
+    return {**response, "notebookId": str(notebook_id)}
 
 
 @cell_silo_endpoint
@@ -100,10 +146,14 @@ class OrganizationWorkflowRunEndpoint(WorkflowEndpoint):
         with transaction.atomic(using=router.db_for_write(WorkflowRun)):
             run = (
                 WorkflowRun.objects.select_for_update()
-                .filter(organization=organization, uuid=run_id, user_id=user_id(request))
+                .filter(
+                    organization=organization,
+                    uuid=run_id,
+                    **run_owner(request_creator_actor(request)),
+                )
                 .get_or_none()
             )
-            if run is None:
+            if run is None or not workflow_owner_has_project_access(organization, run):
                 raise ResourceDoesNotExist
             return Response(public_snapshot(run, activity=request.GET.get("activity") == "1"))
 
@@ -118,7 +168,8 @@ class OrganizationWorkflowCommandsEndpoint(WorkflowEndpoint):
         responses={200: OpenApiTypes.OBJECT, 409: constants.RESPONSE_CONFLICT},
     )
     def post(self, request: Request, organization: Organization, run_id: str) -> Response:
-        """Send a command to a workflow run owned by the current user."""
+        """Send a command to a workflow run owned by the current user or service account."""
+        owner = run_owner(request_creator_actor(request))
         validator = WorkflowCommandRequest(data=request.data)
         validator.is_valid(raise_exception=True)
         payload = dict(validator.data)
@@ -126,7 +177,7 @@ class OrganizationWorkflowCommandsEndpoint(WorkflowEndpoint):
             owned = WorkflowRun.objects.filter(
                 organization=organization,
                 uuid=run_id,
-                user_id=user_id(request),
+                **owner,
                 definition__name="breached_metrics",
             )
             binding = (
@@ -143,6 +194,7 @@ class OrganizationWorkflowCommandsEndpoint(WorkflowEndpoint):
                 if source is None:
                     return Response({"detail": "The source monitor is unavailable."}, status=409)
                 payload["source"] = source
+        payload["monitoringProviders"] = viewer_monitoring_providers()
         return forward_workflow_request(
             "POST", f"/runs/{UUID(str(run_id))}/commands", operation="commands", data=payload
         )

@@ -203,7 +203,7 @@ describe('getBackground', () => {
       }
     };
     collect(t.tokens.background, '');
-    expect(paths).toHaveLength(15);
+    expect(paths).toHaveLength(16);
   });
 
   it('returns undefined when omitted', () => {

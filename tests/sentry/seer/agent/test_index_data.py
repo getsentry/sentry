@@ -3,7 +3,7 @@ from datetime import timedelta
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from sentry.search.snuba.backend import EventsDatasetSnubaSearchBackend

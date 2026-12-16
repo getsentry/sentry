@@ -1,12 +1,16 @@
 import type {Ref} from 'react';
 import {useMemo} from 'react';
 import type {Theme} from '@emotion/react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Container} from '@sentry/scraps/layout';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import type {
+  AnnotationCount,
+  AnnotationItem,
+} from 'sentry/components/charts/annotations/types';
+import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
 import type {ChartXRangeSelectionProps} from 'sentry/components/charts/useChartXRangeSelection';
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
@@ -16,6 +20,7 @@ import {markDelayedData} from 'sentry/utils/timeSeries/markDelayedData';
 import {usePrevious} from 'sentry/utils/usePrevious';
 import {plottablesCanBeVisualized} from 'sentry/views/dashboards/widgets/plottablesCanBeVisualized';
 import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesLabel';
+import type {Anomalies} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/anomalies';
 import {Area} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/area';
 import {Bars} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/bars';
 import {Line} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/line';
@@ -32,16 +37,19 @@ import type {ChartInfo} from './types';
 
 interface ChartVisualizationProps {
   chartInfo: ChartInfo;
-  annotations?: AnnotationItem[];
+  annotationCounts?: AnnotationCount[];
+  anomalies?: Anomalies;
   chartRef?: Ref<ReactEchartsRef>;
   chartXRangeSelection?: Partial<ChartXRangeSelectionProps>;
   droppedData?: DroppedDataProps;
+  isAnnotationsLoading?: boolean;
   isDroppedDataLoading?: boolean;
-  onAnnotationClick?: (items: AnnotationItem[]) => void;
+  onAnnotationClick?: (range: BandBucket) => void;
   /**
    * Overrides the plottables derived from `chartInfo`, e.g. when several
    * aggregates are plotted on the same chart.
    */
+  pinnedAnnotations?: AnnotationItem[];
   plottables?: Plottable[];
   showConfidence?: boolean;
   /**
@@ -50,6 +58,11 @@ interface ChartVisualizationProps {
    */
   tooltipLimit?: number;
 }
+
+type ChartAnnotations = Pick<
+  ChartVisualizationProps,
+  'annotationCounts' | 'pinnedAnnotations' | 'isAnnotationsLoading'
+>;
 
 function createChartInfoPlottables(
   chartInfo: ChartInfo,
@@ -82,7 +95,7 @@ function createChartInfoPlottables(
 }
 
 export function useChartVisualizationPlottables(chartInfo: ChartInfo) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return useMemo(
     () => createChartInfoPlottables(chartInfo, theme, {combined: false}),
@@ -94,7 +107,7 @@ export function useChartVisualizationPlottables(chartInfo: ChartInfo) {
  * Builds the plottables for one or more aggregates rendered on a single chart.
  */
 export function useChartInfosPlottables(chartInfos: ChartInfo[]) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return useMemo(() => {
     const combined = chartInfos.length > 1;
@@ -105,13 +118,16 @@ export function useChartInfosPlottables(chartInfos: ChartInfo[]) {
 }
 
 export function ChartVisualization({
-  annotations,
+  anomalies,
+  annotationCounts,
   chartXRangeSelection,
   chartInfo,
   chartRef,
   droppedData,
+  isAnnotationsLoading,
   isDroppedDataLoading = false,
   onAnnotationClick,
+  pinnedAnnotations,
   plottables: plottablesOverride,
   showConfidence,
   tooltipLimit,
@@ -125,6 +141,12 @@ export function ChartVisualization({
   // mounts mid-load must not seed it, or it would draw without the band.
   const previousPlottables = usePrevious(isLoading ? [] : plottables, isLoading);
   const previousDroppedData = usePrevious(isLoading ? undefined : droppedData, isLoading);
+  const annotations: ChartAnnotations = {
+    annotationCounts,
+    pinnedAnnotations,
+    isAnnotationsLoading,
+  };
+  const previousAnnotations = usePrevious(isLoading ? {} : annotations, isLoading);
   const renderTooltipSeriesDetails = useIncompleteBucketTooltipDetails(
     chartInfo.series,
     chartInfo.timeseriesResult.meta?.ingestion?.completeThrough
@@ -132,6 +154,7 @@ export function ChartVisualization({
 
   const activePlottables = isLoading ? previousPlottables : plottables;
   const activeDroppedData = isLoading ? previousDroppedData : droppedData;
+  const activeAnnotations = isLoading ? previousAnnotations : annotations;
 
   if (isLoading && !plottablesCanBeVisualized(previousPlottables)) {
     const loadingMessage =
@@ -169,9 +192,12 @@ export function ChartVisualization({
       <TimeSeriesWidgetVisualization
         ref={chartRef}
         plottables={activePlottables}
+        anomalies={isLoading ? undefined : anomalies}
         chartXRangeSelection={chartXRangeSelection}
         droppedData={activeDroppedData}
-        annotations={annotations}
+        annotationCounts={activeAnnotations.annotationCounts}
+        pinnedAnnotations={activeAnnotations.pinnedAnnotations}
+        isAnnotationsLoading={activeAnnotations.isAnnotationsLoading}
         onAnnotationClick={onAnnotationClick}
         renderTooltipSeriesDetails={renderTooltipSeriesDetails}
         showConfidence={showConfidence}

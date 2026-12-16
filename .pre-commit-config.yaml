@@ -70,6 +70,12 @@ repos:
         entry: python3 -m tools.mypy_helpers.prevent_weaklist_additions
         files: ^pyproject\.toml$
         language: python
+      - id: check-test-module-names
+        name: test files have unique module names
+        entry: python3 -m tools.check_test_module_names
+        files: ^tests/.*\.py$
+        pass_filenames: false
+        language: python
       - id: seer-nav-snapshot
         name: seer nav snapshot
         entry: python3 -m tools.seer_nav.generate_snapshot --hook
@@ -138,6 +144,12 @@ repos:
     rev: v1.10.0
     hooks:
       - id: python-use-type-annotations
+        # Override upstream's regex (which flags any comment starting with the word "type," not just
+        # the type annotation comments we're trying to avoid) to require a colon between "type" and
+        # any further text before flagging the comment. (Done here rather than in the upstream repo
+        # as its maintainer has stated he disagrees with this change - see
+        # https://github.com/pre-commit/pygrep-hooks/issues/22.)
+        entry: '#\s*type\s*:(?!\s*ignore([^a-zA-Z0-9]|$))'
       - id: python-check-blanket-type-ignore
 
   - repo: https://github.com/python-jsonschema/check-jsonschema

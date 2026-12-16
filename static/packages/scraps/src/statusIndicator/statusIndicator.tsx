@@ -15,7 +15,7 @@ type StatusIndicatorVariant =
 
 type StatusIndicatorAnimationIterationCount = number | 'infinite';
 
-interface StatusIndicatorProps extends React.HTMLAttributes<HTMLSpanElement> {
+export interface StatusIndicatorProps extends React.HTMLAttributes<HTMLSpanElement> {
   variant: StatusIndicatorVariant;
   animationIterationCount?: StatusIndicatorAnimationIterationCount;
 }

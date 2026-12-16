@@ -1,4 +1,3 @@
-import pick from 'lodash/pick';
 import {ConfigFixture} from 'sentry-fixture/config';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {SentryAppFixture} from 'sentry-fixture/sentryApp';
@@ -10,6 +9,7 @@ import {textWithMarkupMatcher} from 'sentry-test/utils';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization as TOrganization} from 'sentry/types/organization';
 import {generateOrgSlugUrl} from 'sentry/utils';
+import {pick} from 'sentry/utils/object/pick';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import SentryAppExternalInstallation from 'sentry/views/sentryAppExternalInstallation';
 
@@ -246,7 +246,7 @@ describe('SentryAppExternalInstallation', () => {
       });
       await waitFor(() => expect(getInstallationsMock).toHaveBeenCalled());
 
-      await selectEvent.select(screen.getByRole('textbox'), 'org2');
+      await selectEvent.select(screen.getByRole('combobox'), /org2/);
       expect(testableWindowLocation.assign).toHaveBeenCalledWith(
         generateOrgSlugUrl('org2')
       );

@@ -1,6 +1,5 @@
 import {useCallback, useMemo} from 'react';
 import {queryOptions, useQueries, type UseQueryResult} from '@tanstack/react-query';
-import trimStart from 'lodash/trimStart';
 
 import {apiFetch, type ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -21,10 +20,10 @@ import type {DiscoverQueryRequestParams} from 'sentry/utils/discover/genericDisc
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {encodeSort} from 'sentry/utils/queryString';
 import type {EventsTimeSeriesResponse} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
+import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import type {WidgetQueryParams} from 'sentry/views/dashboards/datasetConfig/base';
 import {getTimeseriesRequestQuery} from 'sentry/views/dashboards/datasetConfig/utils/getSeriesRequestData';
 import {spansResponseTransforms} from 'sentry/views/dashboards/datasetConfig/utils/spansResponseTransforms';
-import {useShouldSkipTimeseriesCache} from 'sentry/views/dashboards/skipTimeseriesCache';
 import type {Widget} from 'sentry/views/dashboards/types';
 import {eventViewFromWidget} from 'sentry/views/dashboards/utils';
 import {remapTransformations} from 'sentry/views/dashboards/utils/transformations';
@@ -70,7 +69,7 @@ function isOrderbyValidForAggregates(
   validAggregates: readonly string[],
   columns: readonly string[]
 ): boolean {
-  const orderbyField = trimStart(orderby, '-');
+  const orderbyField = orderby.replace(/^-+/, '');
   if (!orderbyField) {
     return true;
   }
@@ -189,7 +188,7 @@ export function useSpansSeriesQuery(
   } = params;
 
   const {queue} = useWidgetQueryQueue();
-  const skipCache = useShouldSkipTimeseriesCache();
+  const skipCache = useShouldSkipTimeseriesCache(DiscoverDatasets.SPANS);
 
   // Apply dashboard filters
   const filteredWidget = useMemo(
@@ -405,9 +404,9 @@ export function useSpansTableQuery(
 
       let orderBy = query.orderby;
       if (orderBy) {
-        if (isEquationAlias(trimStart(orderBy, '-'))) {
+        if (isEquationAlias(orderBy.replace(/^-+/, ''))) {
           const equations = query.fields?.filter(isEquation) ?? [];
-          const equationIndex = getEquationAliasIndex(trimStart(orderBy, '-'));
+          const equationIndex = getEquationAliasIndex(orderBy.replace(/^-+/, ''));
 
           const orderby = equations[equationIndex];
           if (orderby) {

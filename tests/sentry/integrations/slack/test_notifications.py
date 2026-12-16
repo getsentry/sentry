@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 from slack_sdk.web import SlackResponse
 
 from sentry.integrations.models.integration import Integration

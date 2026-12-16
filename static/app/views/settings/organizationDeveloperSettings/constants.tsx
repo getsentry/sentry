@@ -38,6 +38,7 @@ export const RESOURCE_EVENTS = {
   preprod_artifact: [
     'preprod_artifact.size_analysis_completed',
     'preprod_artifact.build_distribution_completed',
+    'preprod_artifact.status_changed',
   ],
 } as const satisfies Record<WebhookEvent, readonly string[]>;
 

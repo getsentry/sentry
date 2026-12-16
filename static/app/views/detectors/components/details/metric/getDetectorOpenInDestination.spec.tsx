@@ -61,6 +61,19 @@ describe('getDetectorOpenInDestination', () => {
     });
   });
 
+  it('opens an issue-platform highlight on the same errors dataset as its chart', () => {
+    const {queryObj} = SnubaQueryDataSourceFixture();
+    const result = getDetectorOpenInDestination({
+      organization,
+      projectId: '1',
+      snubaQuery: {...queryObj.snubaQuery, dataset: Dataset.ISSUE_PLATFORM},
+      aggregateOnly: true,
+    });
+    expect(result?.to).toMatchObject({
+      query: {dataset: 'errors', field: queryObj.snubaQuery.aggregate},
+    });
+  });
+
   describe('Transactions dataset', () => {
     it('returns "Open in Explore" for transactions dataset', () => {
       const detector = MetricDetectorFixture({

@@ -44,14 +44,17 @@ class InboxItemEventSerializer(Serializer[InboxItemEventResponse]):
         self, obj: InboxItemEvent, attrs: Mapping[str, Any], user: Any, **kwargs: Any
     ) -> InboxItemEventResponse:
         actor: InboxActorResponse
+        actor_name: str | None
         if obj.actor_type == InboxActorType.SYSTEM:
             actor = {"type": "system", "id": None, "name": "Sentry", "avatar": None}
+            actor_name = None
         else:
             actor_user = attrs["user"]
+            actor_name = actor_user["name"] if actor_user else "A former member"
             actor = {
                 "type": "user",
                 "id": str(obj.actor_id),
-                "name": actor_user["name"] if actor_user else "A former member",
+                "name": actor_name,
                 "avatar": actor_user.get("avatar") if actor_user else None,
             }
         event_type = inbox_item_event_type_registry.get(obj.type)
@@ -62,7 +65,7 @@ class InboxItemEventSerializer(Serializer[InboxItemEventResponse]):
             "type": obj.type,
             "actor": actor,
             "data": data.serialize(),
-            "summary": event_type.summary.value,
+            "summary": event_type.get_summary(data=data, actor_name=actor_name),
             "isUnread": last_read_at is None or obj.date_added > last_read_at,
             "dateAdded": obj.date_added,
         }
@@ -142,6 +145,7 @@ class InboxItemSerializer(Serializer[InboxItemResponse | None]):
             "eventCount": attrs["event_count"],
             "unreadEventCount": attrs["unread_event_count"],
             "latestEvent": attrs["latest_event"],
+            "isArchived": obj.is_archived,
             "isUnread": obj.last_read_at is None or obj.last_read_at < obj.last_activity_at,
             "lastActivityAt": obj.last_activity_at,
             "lastReadAt": obj.last_read_at,

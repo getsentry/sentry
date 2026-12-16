@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import styled from '@emotion/styled';
+import {useObjectRef} from '@react-aria/utils';
 import {IconArrow} from '@sentry/icons/arrow';
 import * as Sentry from '@sentry/react';
 import type {Virtualizer} from '@tanstack/react-virtual';
@@ -16,13 +17,13 @@ import {useQueryState} from 'nuqs';
 import {Button} from '@sentry/scraps/button';
 import {useClock} from '@sentry/scraps/dateTime';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {FileSize} from 'sentry/components/fileSize';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {JumpButtons} from 'sentry/components/replays/jumpButtons';
 import {useJumpButtons} from 'sentry/components/replays/useJumpButtons';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -34,6 +35,7 @@ import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import type {ColumnType} from 'sentry/utils/discover/fields';
 import {FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
 import {isRateLimitError} from 'sentry/utils/requestError/requestError';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useElementOffset} from 'sentry/utils/useElementOffset';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -87,7 +89,6 @@ import {
   useQueryParamsSortBys,
   useSetQueryParamsSortBys,
 } from 'sentry/views/explore/queryParams/context';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {EmptyStateText} from 'sentry/views/explore/tables/tracesTable/styles';
 
 import {calculateLogsTableMinWidth} from './calculateLogsTableMinWidth';
@@ -192,6 +193,7 @@ export function LogsInfiniteTable({
       return -1;
     }
     const event = additionalData.event;
+    // oxlint-disable-next-line react/purity
     const eventTimestamp = new Date(event.dateCreated || new Date()).getTime();
     const index = baseData.findIndex(
       row =>
@@ -272,9 +274,9 @@ export function LogsInfiniteTable({
     };
   }, [baseData]);
 
-  const tableRef = useRef<HTMLTableElement>(null);
+  const {ref: measureTableRef, width: tableWidth} = useDimensions();
+  const tableRef = useObjectRef<HTMLTableElement>(measureTableRef);
   const tableBodyRef = useRef<HTMLTableSectionElement>(null);
-  const {width: tableWidth} = useDimensions({elementRef: tableRef});
   const {top: backToTopOffset} = useElementOffset(tableBodyRef, tableRef);
   const [expandedLogRows, setExpandedLogRows] = useState(
     new Set([
@@ -293,6 +295,7 @@ export function LogsInfiniteTable({
     if (!linkedRowId) {
       return;
     }
+    // oxlint-disable-next-line react/set-state-in-effect
     setExpandedLogRows(prev => {
       if (prev.has(linkedRowId)) {
         return prev;
@@ -326,6 +329,7 @@ export function LogsInfiniteTable({
 
   const searchString = search.formatString();
   const highlightTerms = useMemo(() => {
+    // oxlint-disable-next-line react/memo-dependencies
     const terms = getLogBodySearchTerms(search);
     if (localOnlyItemFilters?.filterText) {
       terms.push(localOnlyItemFilters.filterText);
@@ -384,6 +388,7 @@ export function LogsInfiniteTable({
   }, [
     pseudoRowIndex,
     isPseudoRowPastLoadedPages,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     virtualizer,
     tableBodyRef,
     additionalData?.scrollToDisabled,
@@ -457,6 +462,7 @@ export function LogsInfiniteTable({
     fetchPreviousPage,
     lastPageLength,
     scrollOffset,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     isFunctionScrolling,
     scrollFetchDisabled,
     lastFetchTime,
@@ -690,11 +696,11 @@ export function LogsInfiniteTable({
           disableBodyPadding={embeddedStyling?.disableBodyPadding}
         >
           {paddingTop > 0 && (
-            <SimpleTable.Row>
+            <Table.Row>
               {fields.map(field => (
-                <SimpleTable.RowCell key={field} style={{height: paddingTop}} />
+                <Table.RowCell key={field} style={{height: paddingTop}} />
               ))}
-            </SimpleTable.Row>
+            </Table.Row>
           )}
           {/* Only render these in table for non-replay contexts */}
           {!hasReplay && isPending && (
@@ -767,11 +773,11 @@ export function LogsInfiniteTable({
             );
           })}
           {paddingBottom > 0 && (
-            <SimpleTable.Row>
+            <Table.Row>
               {fields.map(field => (
-                <SimpleTable.RowCell key={field} style={{height: paddingBottom}} />
+                <Table.RowCell key={field} style={{height: paddingBottom}} />
               ))}
-            </SimpleTable.Row>
+            </Table.Row>
           )}
           {!autoRefresh && !isPending && isFetchingNextPage && (
             <HoveringRowLoadingRenderer position="bottom" isEmbedded={embedded} />
@@ -827,8 +833,8 @@ function LogsTableHeader({
   );
   const pinningEnabled = !!useLogsPinning();
   return (
-    <SimpleTable.Head>
-      <SimpleTable.HeaderRow>
+    <Table.Head>
+      <Table.HeaderRow>
         <FirstTableHeadCell align="left" />
         {fields.map((field, index) => {
           const direction = sortBys.find(s => s.field === field)?.kind;
@@ -878,20 +884,20 @@ function LogsTableHeader({
             </LogTableHeadCell>
           );
         })}
-      </SimpleTable.HeaderRow>
-    </SimpleTable.Head>
+      </Table.HeaderRow>
+    </Table.Head>
   );
 }
 
 function ErrorRenderer({error, onRetry}: {error?: unknown; onRetry?: () => void}) {
   if (!isRateLimitError(error)) {
-    return <SimpleTable.Error onRetry={onRetry} />;
+    return <Table.Error onRetry={onRetry} />;
   }
 
   return (
-    <SimpleTable.Empty>
+    <Table.Empty>
       <LogsRateLimitError onRetry={onRetry} />
-    </SimpleTable.Empty>
+    </Table.Empty>
   );
 }
 
@@ -908,7 +914,7 @@ export function LoadingRenderer({
   );
 
   return (
-    <SimpleTable.Empty>
+    <Table.Empty>
       <Stack align="center">
         <EmptyStateText size="md" textAlign="center">
           <StyledLoadingIndicator margin="1em auto" />
@@ -930,7 +936,7 @@ export function LoadingRenderer({
           )}
         </EmptyStateText>
       </Stack>
-    </SimpleTable.Empty>
+    </Table.Empty>
   );
 }
 

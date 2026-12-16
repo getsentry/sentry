@@ -3,11 +3,11 @@ import {IconDelete} from '@sentry/icons/delete';
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
@@ -85,8 +85,8 @@ export function OrganizationAuthTokensAuthTokenRow({
   revokeToken?: (token: OrgAuthToken) => void;
 }) {
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell direction="column" align="start">
+    <Table.Row>
+      <Table.RowCell direction="column" align="start">
         <Text wordBreak="break-word">
           <Link to={`/settings/${organization.slug}/auth-tokens/${token.id}/`}>
             {token.name}
@@ -98,9 +98,9 @@ export function OrganizationAuthTokensAuthTokenRow({
             {tokenPreview(token.tokenLastCharacters, 'sntrys_')}
           </Text>
         )}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell gap="xs">
+      <Table.RowCell gap="xs">
         {isProjectLoading ? (
           <Placeholder height="1.25em" />
         ) : (
@@ -108,9 +108,9 @@ export function OrganizationAuthTokensAuthTokenRow({
             <TimeSince date={token.dateCreated} />
           </Text>
         )}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell gap="xs">
+      <Table.RowCell gap="xs">
         {isProjectLoading ? (
           <Placeholder height="1.25em" />
         ) : (
@@ -120,9 +120,9 @@ export function OrganizationAuthTokensAuthTokenRow({
             organization={organization}
           />
         )}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell justify="end">
+      <Table.RowCell justify="end">
         <Tooltip
           title={t('You must be an organization owner or manager to revoke a token.')}
           disabled={!!revokeToken}
@@ -145,7 +145,7 @@ export function OrganizationAuthTokensAuthTokenRow({
             </Button>
           </Confirm>
         </Tooltip>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

@@ -1,4 +1,5 @@
-import {Component, Fragment} from 'react';
+import {Component, Fragment, useEffect} from 'react';
+import {useBlocker, useNavigate, type NavigateFunction} from 'react-router';
 import type {Theme} from '@emotion/react';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
@@ -6,8 +7,6 @@ import {QueryClient, useQueryClient} from '@tanstack/react-query';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import isEqualWith from 'lodash/isEqualWith';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 import {parseAsBoolean, parseAsInteger, useQueryState} from 'nuqs';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -21,26 +20,22 @@ import {
 import {openWidgetViewerModal} from 'sentry/actionCreators/modal';
 import type {Client} from 'sentry/api';
 import * as Layout from 'sentry/components/layouts/thirds';
-import {
-  isWidgetViewerPath,
-  WidgetViewerQueryField,
-} from 'sentry/components/modals/widgetViewerModal/utils';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {USING_CUSTOMER_DOMAIN} from 'sentry/constants';
 import {t} from 'sentry/locale';
-import {LegacyOnRouteLeave} from 'sentry/router/legacy/onRouteLeave';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {scheduleMicroTask} from 'sentry/utils/scheduleMicroTask';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -58,6 +53,11 @@ import {
   isDashboardQueryPriority,
   SavedDashboardQueryPriorityProvider,
 } from './hooks/useDashboardQueryPriority';
+import {
+  isWidgetViewerPath,
+  WidgetViewerQueryField,
+} from './modals/widgetViewerModal/utils';
+import {enforceLayoutMinHeight} from './utils/enforceLayoutMinHeight';
 import {WidgetQueryQueueProvider} from './utils/widgetQueryQueue';
 import {WidgetBuilderV2} from './widgetBuilder/components/newWidgetBuilder';
 import {
@@ -81,8 +81,8 @@ import {
   assignTempId,
   calculateColumnDepths,
   getDashboardLayout,
+  getDefaultWidgetHeight,
 } from './layoutUtils';
-import {DashboardSkipCacheProvider} from './skipTimeseriesCache';
 import type {
   DashboardDetails,
   DashboardFilters,
@@ -99,7 +99,6 @@ import {
   resetPageFilters,
 } from './utils';
 import {WidgetLegendSelectionState} from './widgetLegendSelectionState';
-const UNSAVED_MESSAGE = t('You have unsaved changes, are you sure you want to leave?');
 
 const DATA_SET_TO_WIDGET_TYPE = {
   [DataSet.EVENTS]: WidgetType.ERRORS,
@@ -125,7 +124,7 @@ type Props = {
   initialState: DashboardState;
   isReleasesDrawerOpen: boolean;
   location: Location;
-  navigate: ReactRouter3Navigate;
+  navigate: NavigateFunction;
   openWidgetTemplatesParam: boolean;
   organization: Organization;
   params: RouteParams;
@@ -183,7 +182,50 @@ function getDashboardLocation({
     ? commonPath
     : `/organizations/${organization.slug}${commonPath}`;
 
-  return normalizeUrl({pathname: dashboardUrl, query: filterParams});
+  return {pathname: normalizeUrl(dashboardUrl), search: qs.stringifySearch(filterParams)};
+}
+
+function confirmDiscardChanges() {
+  // eslint-disable-next-line no-alert
+  return window.confirm(t('You have unsaved changes, are you sure you want to leave?'));
+}
+
+function DashboardLeavePrompt({
+  dashboardId,
+  hasUnsavedChanges,
+}: {
+  dashboardId: string;
+  hasUnsavedChanges: () => boolean;
+}) {
+  const blocker = useBlocker(({currentLocation, nextLocation}) => {
+    if (currentLocation.pathname === nextLocation.pathname || !hasUnsavedChanges()) {
+      return false;
+    }
+
+    const nextPath = normalizeUrl(nextLocation.pathname, {forceCustomerDomain: true});
+    if (dashboardId) {
+      return !nextPath.startsWith(`/dashboard/${dashboardId}/`);
+    }
+
+    return (
+      nextPath !== '/dashboards/new/' &&
+      !nextPath.startsWith('/dashboards/new/widget-builder/')
+    );
+  });
+
+  useEffect(() => {
+    if (blocker.state !== 'blocked') {
+      return;
+    }
+
+    if (confirmDiscardChanges()) {
+      blocker.proceed();
+    } else {
+      blocker.reset();
+    }
+  }, [blocker]);
+
+  return null;
 }
 
 const EXPECTED_GENERATED_DASHBOARD_SAVE_STATUSES = new Set([401, 403, 429]);
@@ -288,7 +330,10 @@ class DashboardDetail extends Component<Props, State> {
     // Filter out Widget Viewer Modal query params when exiting the Modal
     const query = omit(location.query, Object.values(WidgetViewerQueryField));
     navigate(
-      {pathname: location.pathname.replace(/widget\/\d+\/$/, ''), query},
+      {
+        pathname: location.pathname.replace(/widget\/\d+\/$/, ''),
+        search: qs.stringifySearch(query),
+      },
       {preventScrollReset: true}
     );
   };
@@ -320,8 +365,7 @@ class DashboardDetail extends Component<Props, State> {
         openWidgetViewerModal({
           organization,
           widget,
-          widgetLegendState: this.state.widgetLegendState,
-          dashboardFilters: getMergedDashboardFilters(dashboard.filters, location),
+          dashboardFilters: getMergedDashboardFilters(dashboard.filters, location.query),
           dashboardPermissions: dashboard.permissions,
           dashboardCreator: dashboard.createdBy,
           isPrebuiltDashboard: defined(dashboard.prebuiltId),
@@ -359,7 +403,7 @@ class DashboardDetail extends Component<Props, State> {
         navigate(
           normalizeUrl({
             pathname: `/organizations/${organization.slug}/dashboard/${dashboard.id}/`,
-            query: location.query,
+            search: qs.stringifySearch(location.query),
           }),
           {replace: true}
         );
@@ -406,19 +450,18 @@ class DashboardDetail extends Component<Props, State> {
     return modifiedDashboard ? modifiedDashboard.title : dashboard.title;
   }
 
-  handleBeforeUnload = (event: BeforeUnloadEvent) => {
-    const {dashboard} = this.props;
-    const {modifiedDashboard, isCommittingChanges, isSavingDashboardFilters} = this.state;
+  hasUnsavedChanges = () => {
+    const {modifiedDashboard} = this.state;
+    return (
+      this.isEditingDashboard &&
+      defined(modifiedDashboard) &&
+      !isEqual(modifiedDashboard, this.props.dashboard)
+    );
+  };
 
-    // Conditions outside of the editing state that we want to trigger the
-    // message for.
-    const warnOnSaving = isCommittingChanges || isSavingDashboardFilters;
-    if (
-      (defined(modifiedDashboard) &&
-        !isEqual(modifiedDashboard, dashboard) &&
-        this.isEditingDashboard) ||
-      warnOnSaving
-    ) {
+  handleBeforeUnload = (event: BeforeUnloadEvent) => {
+    const {isCommittingChanges, isSavingDashboardFilters} = this.state;
+    if (this.hasUnsavedChanges() || isCommittingChanges || isSavingDashboardFilters) {
       event.preventDefault();
       event.returnValue = '';
     }
@@ -480,13 +523,15 @@ class DashboardDetail extends Component<Props, State> {
         .then(() => {
           toast.success(t('Dashboard deleted'));
           trackAnalytics('dashboards2.delete', {organization});
-          navigate(
-            {
-              pathname: `/organizations/${organization.slug}/dashboards/`,
-              query: location.query,
-            },
-            {replace: true}
-          );
+          this.setState({modifiedDashboard: null}, () => {
+            navigate(
+              {
+                pathname: `/organizations/${organization.slug}/dashboards/`,
+                search: qs.stringifySearch(location.query),
+              },
+              {replace: true}
+            );
+          });
         })
         .catch(() => {
           this.setState({dashboardState: previousDashboardState});
@@ -507,19 +552,14 @@ class DashboardDetail extends Component<Props, State> {
       hasDashboardChanged = !isEqual(
         {
           ...modifiedDashboard,
-          widgets: modifiedDashboard?.widgets.map(widget => omit(widget, 'layout')),
+          widgets: modifiedDashboard?.widgets.map(widget => omit(widget, ['layout'])),
         },
-        {...dashboard, widgets: dashboard.widgets.map(widget => omit(widget, 'layout'))}
+        {...dashboard, widgets: dashboard.widgets.map(widget => omit(widget, ['layout']))}
       );
     }
 
-    // Don't confirm preview cancellation regardless of dashboard state
-    if (hasDashboardChanged && !this.isPreview) {
-      // Ignore no-alert here, so that the confirm on cancel matches onUnload & onRouteLeave
-      // eslint-disable-next-line no-alert
-      if (!confirm(UNSAVED_MESSAGE)) {
-        return;
-      }
+    if (hasDashboardChanged && !this.isPreview && !confirmDiscardChanges()) {
+      return;
     }
     if (params.dashboardId) {
       trackAnalytics('dashboards2.edit.cancel', {organization});
@@ -527,13 +567,15 @@ class DashboardDetail extends Component<Props, State> {
       return;
     }
     trackAnalytics('dashboards2.create.cancel', {organization});
-    navigate(
-      normalizeUrl({
-        pathname: `/organizations/${organization.slug}/dashboards/`,
-        query: location.query,
-      }),
-      {replace: true}
-    );
+    this.setState({modifiedDashboard: null}, () => {
+      navigate(
+        normalizeUrl({
+          pathname: `/organizations/${organization.slug}/dashboards/`,
+          search: qs.stringifySearch(location.query),
+        }),
+        {replace: true}
+      );
+    });
   };
 
   handleChangeFilter = (activeFilters: DashboardFilters) => {
@@ -563,7 +605,11 @@ class DashboardDetail extends Component<Props, State> {
       })
     ) {
       // Not nuqs: it would carry location.state (the optimistic dashboard snapshot) into the new entry.
-      navigate({...location, query: {...location.query, ...filterParams}});
+      navigate({
+        pathname: location.pathname,
+        hash: location.hash,
+        search: qs.stringifySearch({...location.query, ...filterParams}),
+      });
     }
   };
 
@@ -601,7 +647,10 @@ class DashboardDetail extends Component<Props, State> {
           this.props.navigate(
             normalizeUrl({
               pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-              query: {...location.query, unselectedSeries: legendQuery},
+              search: qs.stringifySearch({
+                ...location.query,
+                unselectedSeries: legendQuery,
+              }),
             }),
             {replace: true}
           );
@@ -652,7 +701,7 @@ class DashboardDetail extends Component<Props, State> {
           normalizeUrl({
             // TODO: Replace with the old widget builder path when swapping over
             pathname,
-            query: {
+            search: qs.stringifySearch({
               ...location.query,
               ...(openWidgetTemplates
                 ? defaultLibraryWidget
@@ -661,7 +710,7 @@ class DashboardDetail extends Component<Props, State> {
                 : convertWidgetToQueryParams(
                     getDefaultWidget(DATA_SET_TO_WIDGET_TYPE[dataset ?? DataSet.ERRORS])
                   )),
-            },
+            }),
           }),
           {preventScrollReset: true}
         );
@@ -703,7 +752,10 @@ class DashboardDetail extends Component<Props, State> {
     navigate(
       normalizeUrl({
         pathname: path,
-        query: {...location.query, ...convertWidgetToQueryParams(widget)},
+        search: qs.stringifySearch({
+          ...location.query,
+          ...convertWidgetToQueryParams(widget),
+        }),
       }),
       {preventScrollReset: true}
     );
@@ -724,20 +776,27 @@ class DashboardDetail extends Component<Props, State> {
     const currentDashboard = this.state.modifiedDashboard ?? this.props.dashboard;
 
     // Get the "base" widget and merge the changes to persist information like tempIds and layout
-    const baseWidget = defined(index) ? currentDashboard.widgets[index] : {};
+    const baseWidget = defined(index) ? currentDashboard.widgets[index] : undefined;
+    const displayTypeHeightChanged =
+      defined(baseWidget) &&
+      getDefaultWidgetHeight(baseWidget.displayType) !==
+        getDefaultWidgetHeight(widget.displayType);
     const mergedWidget = assignTempId({...baseWidget, ...widget});
+    const nextWidgets = defined(index)
+      ? [
+          ...currentDashboard.widgets.slice(0, index),
+          mergedWidget,
+          ...currentDashboard.widgets.slice(index + 1),
+        ]
+      : [...currentDashboard.widgets, mergedWidget];
 
     // Always ensure added widgets in the save flow have a layout
     // This sets the layout for the request, as well as the optimistic
     // update on save
     const newWidgets = assignDefaultLayout(
-      defined(index)
-        ? [
-            ...currentDashboard.widgets.slice(0, index),
-            mergedWidget,
-            ...currentDashboard.widgets.slice(index + 1),
-          ]
-        : [...currentDashboard.widgets, mergedWidget],
+      displayTypeHeightChanged
+        ? enforceLayoutMinHeight(nextWidgets, w => w === mergedWidget)
+        : nextWidgets,
       calculateColumnDepths(getDashboardLayout(currentDashboard.widgets))
     );
 
@@ -868,8 +927,8 @@ class DashboardDetail extends Component<Props, State> {
             : modifiedDashboard.queryPriority;
           const newModifiedDashboard = {
             ...cloneDashboard(modifiedDashboard),
-            ...getCurrentPageFilters(location),
-            filters: getMergedDashboardFilters(modifiedDashboard.filters, location),
+            ...getCurrentPageFilters(location.query),
+            filters: getMergedDashboardFilters(modifiedDashboard.filters, location.query),
             ...(queryPriority ? {queryPriority} : {}),
           };
           createDashboard(api, organization.slug, newModifiedDashboard).then(
@@ -890,7 +949,9 @@ class DashboardDetail extends Component<Props, State> {
                 navigate(
                   normalizeUrl({
                     pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-                    query: omit(location.query, Object.values(DashboardFilterKeys)),
+                    search: qs.stringifySearch(
+                      omit(location.query, Object.values(DashboardFilterKeys))
+                    ),
                   }),
                   {replace: true}
                 );
@@ -980,7 +1041,7 @@ class DashboardDetail extends Component<Props, State> {
                     navigate(
                       normalizeUrl({
                         pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-                        query: {...location.query},
+                        search: qs.stringifySearch({...location.query}),
                       }),
                       {replace: true}
                     );
@@ -1029,7 +1090,7 @@ class DashboardDetail extends Component<Props, State> {
         const dashboard = cloneDashboard(state.modifiedDashboard ?? this.props.dashboard);
         const updatedDashboard = {
           ...dashboard,
-          widgets,
+          widgets: enforceLayoutMinHeight(widgets),
           ...(title === undefined ? {} : {title}),
         };
         return {
@@ -1083,7 +1144,7 @@ class DashboardDetail extends Component<Props, State> {
 
     const hasUnsavedFilters =
       dashboardState !== DashboardState.CREATE &&
-      hasUnsavedFilterChanges(dashboard, location);
+      hasUnsavedFilterChanges(dashboard, location.query);
 
     const pageContent = (
       <Stack flex={1}>
@@ -1101,6 +1162,7 @@ class DashboardDetail extends Component<Props, State> {
             {/* Mirrors ExploreBodySearch, the sticky controls pattern shared by Logs,
                             Traces, and Replays. */}
             <Layout.Body
+              background="primary"
               borderBottomColor="primary"
               flexGrow={0}
               padding="0"
@@ -1136,7 +1198,12 @@ class DashboardDetail extends Component<Props, State> {
                       widgetLimitReached={widgetLimitReached}
                       onDashboardQueryPrioritySaved={this.handleQueryPrioritySaved}
                       onCancel={() => {
-                        resetPageFilters(dashboard, location, navigate);
+                        resetPageFilters(dashboard, search =>
+                          navigate(
+                            {pathname: location.pathname, hash: location.hash, search},
+                            {replace: true}
+                          )
+                        );
                         trackAnalytics('dashboards2.filter.cancel', {organization});
 
                         this.setState({
@@ -1149,10 +1216,10 @@ class DashboardDetail extends Component<Props, State> {
                       onSave={async () => {
                         const newModifiedDashboard = {
                           ...cloneDashboard(modifiedDashboard ?? dashboard),
-                          ...getCurrentPageFilters(location),
+                          ...getCurrentPageFilters(location.query),
                           filters: getMergedDashboardFilters(
                             (modifiedDashboard ?? dashboard).filters,
-                            location
+                            location.query
                           ),
                           ...(defined(dashboard.prebuiltId) && {widgets: undefined}),
                         };
@@ -1167,9 +1234,11 @@ class DashboardDetail extends Component<Props, State> {
                               this.props.navigate(
                                 normalizeUrl({
                                   pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-                                  query: omit(
-                                    location.query,
-                                    Object.values(DashboardFilterKeys)
+                                  search: qs.stringifySearch(
+                                    omit(
+                                      location.query,
+                                      Object.values(DashboardFilterKeys)
+                                    )
                                   ),
                                 }),
                                 {replace: true}
@@ -1250,7 +1319,7 @@ class DashboardDetail extends Component<Props, State> {
                     onClose={this.handleCloseWidgetBuilder}
                     dashboardFilters={getMergedDashboardFilters(
                       dashboard.filters,
-                      location
+                      location.query
                     )}
                     dashboard={modifiedDashboard ?? dashboard}
                     onSave={this.handleSaveWidget}
@@ -1271,48 +1340,16 @@ class DashboardDetail extends Component<Props, State> {
 
     return (
       <SentryDocumentTitle title={dashboard.title} orgSlug={organization.slug}>
-        <LegacyOnRouteLeave
-          message={UNSAVED_MESSAGE}
-          when={locationChange => {
-            // The widget builder uses its own pathname at the moment, so check if we're navigating
-            // between the dashboard and the widget builder
-            const checkDashboardRoute = (path: string) => {
-              const dashboardRoutes = [
-                // Legacy routes
-                new RegExp('^/organizations/.+/dashboards/new/'),
-                new RegExp(`^/organizations/.+/dashboard/${dashboard.id}/`),
-
-                // Customer domain routes
-                new RegExp('^/dashboards/new/'),
-                new RegExp(`^/dashboard/${dashboard.id}/`),
-              ];
-
-              return dashboardRoutes.some(route => route.test(path ?? location.pathname));
-            };
-            const navigatingWithinDashboards =
-              checkDashboardRoute(locationChange.nextLocation.pathname) ||
-              (checkDashboardRoute(locationChange.currentLocation.pathname) &&
-                checkDashboardRoute(locationChange.nextLocation.pathname));
-            const hasUnsavedChanges =
-              defined(modifiedDashboard) &&
-              !isEqual(modifiedDashboard, dashboard) &&
-              this.isEditingDashboard;
-            return (
-              locationChange.currentLocation.pathname !==
-                locationChange.nextLocation.pathname &&
-              !navigatingWithinDashboards &&
-              hasUnsavedChanges
-            );
-          }}
+        <DashboardLeavePrompt
+          dashboardId={dashboard.id}
+          hasUnsavedChanges={this.hasUnsavedChanges}
         />
 
-        <DashboardSkipCacheProvider>
-          {this.isEmbedded ? (
-            pageContent
-          ) : (
-            <DashboardPageFilters skipLoadLastUsed>{pageContent}</DashboardPageFilters>
-          )}
-        </DashboardSkipCacheProvider>
+        {this.isEmbedded ? (
+          pageContent
+        ) : (
+          <DashboardPageFilters skipLoadLastUsed>{pageContent}</DashboardPageFilters>
+        )}
       </SentryDocumentTitle>
     );
   }

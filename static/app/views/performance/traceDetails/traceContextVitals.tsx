@@ -4,6 +4,7 @@ import {parseAsFloat, parseAsString, useQueryStates} from 'nuqs';
 
 import {getDuration} from '@sentry/scraps/duration';
 import {Flex, type Responsive, useResponsivePropValue} from '@sentry/scraps/layout';
+import {Separator} from '@sentry/scraps/separator';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
@@ -23,7 +24,6 @@ import {
   scoreToStatus,
   STATUS_TEXT,
 } from 'sentry/views/insights/browser/webVitals/utils/scoreToStatus';
-import {SectionDivider} from 'sentry/views/issueDetails/foldSection';
 
 import type {TraceRootEventQueryResults} from './traceApi/useTraceRootEvent';
 import type {TraceTree} from './traceModels/traceTree';
@@ -164,7 +164,7 @@ function VitalPill({onClick, vital, vitalDetails}: VitalPillProps) {
       <div>{description}</div>
       {status === 'none' ? null : (
         <Fragment>
-          <SectionDivider orientation="horizontal" />
+          <Separator orientation="horizontal" margin="lg 0" />
           <div>
             {formattedMeterValueText} - {STATUS_TEXT[status]}
           </div>

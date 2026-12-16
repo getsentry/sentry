@@ -16,6 +16,7 @@ from jwt import (
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.integrations.services.integration.service import integration_service
+from sentry.integrations.types import IntegrationProviderSlug
 from sentry.silo.base import control_silo_function
 from sentry.utils import jwt
 from sentry.utils.http import absolute_uri, percent_encode
@@ -93,7 +94,12 @@ def get_integration_from_jwt(
     issuer = claims.get("iss")
     # Look up the sharedSecret for the clientKey, as stored
     # by the add-on during the installation handshake
-    integration = integration_service.get_integration(provider=provider, external_id=issuer)
+    if provider == IntegrationProviderSlug.JIRA.value:
+        # Jira integrations are moving from clientKey to cloud ID keys, and a rekeyed
+        # one is still named by its clientKey here.
+        integration = integration_service.get_jira_integration_by_client_key(client_key=issuer)
+    else:
+        integration = integration_service.get_integration(provider=provider, external_id=issuer)
     if not integration:
         raise AtlassianConnectValidationError("No integration found")
     # Verify the signature with the sharedSecret and the algorithm specified in the header's

@@ -52,7 +52,6 @@ export function decodeColumnOrder(
       if (outputType !== null) {
         column.type = outputType;
       }
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       const aggregate = AGGREGATIONS[col.function[0]];
       column.isSortable = aggregate?.isSortable;
     } else if (col.kind === 'field') {

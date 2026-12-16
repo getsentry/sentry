@@ -1,12 +1,10 @@
 import {Container} from '@sentry/scraps/layout';
 import type {SelectValue} from '@sentry/scraps/select';
 
-import SelectMembers from 'sentry/components/selectMembers';
+import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+import {SelectMembers} from 'sentry/components/selectMembers';
 import {TeamSelector} from 'sentry/components/teamSelector';
-import {
-  AutomationBuilderSelect,
-  selectControlStyles,
-} from 'sentry/components/workflowEngine/form/automationBuilderSelect';
+import {AutomationBuilderSelect} from 'sentry/components/workflowEngine/form/automationBuilderSelect';
 import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {t, tct} from 'sentry/locale';
 import type {Action} from 'sentry/types/workflowEngine/actions';
@@ -103,6 +101,7 @@ function IdentifierField() {
   const {removeError} = useAutomationBuilderErrorContext();
   const organization = useOrganization();
   const projectIds = useFormField<string[]>('projectIds');
+  const allProjects = useFormField<boolean>('allProjects');
 
   if (action.config.targetType === ActionTarget.TEAM) {
     return (
@@ -123,7 +122,7 @@ function IdentifierField() {
             removeError(action.id);
           }}
           useId
-          styles={selectControlStyles}
+          size="sm"
         />
       </Container>
     );
@@ -134,7 +133,7 @@ function IdentifierField() {
         <SelectMembers
           aria-label={t('User')}
           organization={organization}
-          projectIds={projectIds}
+          projectIds={allProjects ? [String(ALL_ACCESS_PROJECTS)] : projectIds}
           key={`${actionId}.config.targetIdentifier`}
           value={action.config.targetIdentifier}
           onChange={(value: any) => {
@@ -148,7 +147,7 @@ function IdentifierField() {
             });
             removeError(action.id);
           }}
-          styles={selectControlStyles}
+          size="sm"
         />
       </Container>
     );

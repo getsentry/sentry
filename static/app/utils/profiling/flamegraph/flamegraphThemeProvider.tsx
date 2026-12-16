@@ -1,7 +1,8 @@
 import {createContext, useCallback, useMemo, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import cloneDeep from 'lodash/cloneDeep';
 import {useStore} from 'zustand';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 
@@ -23,10 +24,10 @@ interface FlamegraphThemeProviderProps {
   children: React.ReactNode;
 }
 
-function FlamegraphThemeProvider(
+export function FlamegraphThemeProvider(
   props: FlamegraphThemeProviderProps
 ): React.ReactElement {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const colorMode = useStore(ConfigStore, state => state.theme);
   const [mutation, setMutation] = useState<FlamegraphThemeMutationCallback | null>(null);
 
@@ -55,5 +56,3 @@ function FlamegraphThemeProvider(
     </FlamegraphThemeMutationContext>
   );
 }
-
-export {FlamegraphThemeProvider};

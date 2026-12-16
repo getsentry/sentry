@@ -1,5 +1,6 @@
-import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useLayoutEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
+import {useObjectRef} from '@react-aria/utils';
 import debounce from 'lodash/debounce';
 
 import {Flex} from '@sentry/scraps/layout';
@@ -20,12 +21,14 @@ type SingleQueryProps = {
   query: string;
   visualizes: BaseVisualize[];
   agent?: string[];
+  allowCrossAttribute?: boolean;
   allowRegexOperators?: boolean;
   errorsOnly?: boolean;
   groupBys?: string[]; // This needs to be passed in because saveQuery relies on being within the Explore PageParamsContext to fetch params
 };
 
 export function ExploreParams({
+  allowCrossAttribute,
   allowRegexOperators,
   query,
   visualizes,
@@ -35,9 +38,8 @@ export function ExploreParams({
   className,
 }: SingleQueryProps & {className?: string}) {
   const yAxes = visualizes.flatMap(visualize => visualize.yAxes);
-  const containerRef = useRef<HTMLSpanElement>(null);
-
-  const {width} = useDimensions({elementRef: containerRef});
+  const {ref: measureContainerRef, width} = useDimensions();
+  const containerRef = useObjectRef<HTMLSpanElement>(measureContainerRef);
   const [childWidths, setChildWidths] = useState<number[]>([]);
   const [containerWidth, setContainerWidth] = useState(0);
 
@@ -99,8 +101,11 @@ export function ExploreParams({
     });
   }
   const parsedQuery = useMemo(() => {
-    return parseQueryBuilderValue(query, key => getFieldDefinition(key));
-  }, [query]);
+    return parseQueryBuilderValue(query, key => getFieldDefinition(key), {
+      allowCrossAttribute,
+      filterKeys: {},
+    });
+  }, [allowCrossAttribute, query]);
   if (query) {
     tokens.push(
       <Flex as="span" wrap="wrap" gap="xs" overflow="hidden" key="filter">
@@ -114,6 +119,7 @@ export function ExploreParams({
           <Flex as="span" wrap="wrap" gap="xs" overflow="hidden" key={`filter-${index}`}>
             <FormattedQueryWrapper>
               <ProvidedFormattedQuery
+                allowCrossAttribute={allowCrossAttribute}
                 allowRegexOperators={allowRegexOperators}
                 query={text}
               />

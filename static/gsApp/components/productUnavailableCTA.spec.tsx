@@ -193,6 +193,7 @@ describe('ProductUnavailableCTA', () => {
       expect(
         await screen.findByRole('heading', {name: /enable session replays now/i})
       ).toBeInTheDocument();
+      await userEvent.keyboard('{Escape}');
 
       // can not self-serve
       renderMockRequests({organization, canSelfServe: false});

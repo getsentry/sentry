@@ -8,11 +8,6 @@ export function deviceNameMapper(model: string | undefined): string | null {
     return null;
   }
 
-  // If module has not loaded yet, render the unparsed model
-  if (module === null) {
-    return model;
-  }
-
   const [identifier, ...rest] = model.split(' ');
 
   const modelName = iOSDeviceMapping[identifier!];
@@ -27,7 +22,10 @@ interface DeviceNameProps {
 /**
  * This is used to map iOS Device Names to model name.
  */
-function DeviceName({value, children}: DeviceNameProps): React.ReactElement | null {
+export function DeviceName({
+  value,
+  children,
+}: DeviceNameProps): React.ReactElement | null {
   const deviceName = useMemo(() => deviceNameMapper(value), [value]);
 
   return deviceName ? (
@@ -36,5 +34,3 @@ function DeviceName({value, children}: DeviceNameProps): React.ReactElement | nu
     </span>
   ) : null;
 }
-
-export {DeviceName};

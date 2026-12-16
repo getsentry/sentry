@@ -2,6 +2,8 @@
 
 {% load sentry_api sentry_assets sentry_helpers %}
 
+{% block htmlattrs %}{% if color_scheme %} data-color-scheme="{{ color_scheme }}"{% endif %}{% if theme_dark %} data-theme-dark="{{ theme_dark }}"{% endif %}{% endblock %}
+
 {% block body %}
   <div id="blk_router">
     {% loader %}

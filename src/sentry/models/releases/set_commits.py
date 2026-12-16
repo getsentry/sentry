@@ -24,7 +24,6 @@ from sentry.models.commit import Commit
 from sentry.models.commitauthor import COMMIT_AUTHOR_EMAIL_LENGTH, CommitAuthor
 from sentry.models.commitfilechange import CommitFileChange
 from sentry.models.grouphistory import GroupHistoryStatus, record_group_history
-from sentry.models.groupinbox import GroupInbox, GroupInboxRemoveAction, remove_group_from_inbox
 from sentry.models.release import Release
 from sentry.models.releases.exceptions import ReleaseCommitError
 from sentry.signals import issue_resolved
@@ -390,8 +389,6 @@ def update_group_resolutions(
                 using=(
                     router.db_for_write(GroupResolution),
                     router.db_for_write(Group),
-                    # inside the remove_group_from_inbox
-                    router.db_for_write(GroupInbox),
                     router.db_for_write(Activity),
                 )
             ):
@@ -419,7 +416,6 @@ def update_group_resolutions(
                     ).exists()
                 )
                 group.update(status=GroupStatus.RESOLVED, substatus=None)
-                remove_group_from_inbox(group, action=GroupInboxRemoveAction.RESOLVED, user=actor)
                 if should_create_resolution_activity:
                     activity_data: dict[str, Any] = {"version": release.version}
                     resolution_commit_id = commit_id_by_group.get(group_id)

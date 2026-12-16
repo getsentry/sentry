@@ -21,7 +21,7 @@ import {toast} from '@sentry/scraps/toast';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {timezoneOptions} from 'sentry/data/timezones';
-import {t, tct} from 'sentry/locale';
+import {t, tct, tn} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
@@ -29,6 +29,10 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
+import type {
+  SeerWorkflowConfigResponse,
+  WorkflowCronSchedule,
+} from 'sentry/views/seerWorkflows/types';
 import {
   getAutomationDetailPath,
   getAutomationsPath,
@@ -42,7 +46,7 @@ import {
 } from './baseForm';
 import {hasDuplicateCrontabs, isValidCrontab, ScheduleField} from './scheduleField';
 import {
-  DEFAULT_SERVICE_ACCOUNT_SCOPES,
+  DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
   getServiceAccountProjectIds,
   getServiceAccountProjectSelection,
   ProjectSelector,
@@ -51,11 +55,18 @@ import {
   useHasAllProjectsAccess,
   type ProjectSelection,
 } from './serviceAccountAccess';
+import {
+  getSlackChannelChange,
+  getSlackChannelDraft,
+  slackChannelSchema,
+} from './slackChannel';
+import {SlackNotificationsField} from './slackNotificationsField';
 
 /**
- * The most schedules one automation can run on
+ * The most schedules one automation can run on. The backend supports storing
+ * multiple crons but we simplify to 1 cron per config for now.
  */
-const MAX_SCHEDULES = 5;
+const MAX_SCHEDULES = 1;
 
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
@@ -65,6 +76,7 @@ const schema = z.object({
       z
         .string()
         .trim()
+        .max(64, t('A crontab schedule can be at most 64 characters.'))
         .refine(isValidCrontab, {
           message: t('Enter a valid crontab schedule, e.g. 0 0 * * *'),
         })
@@ -91,12 +103,31 @@ const schema = z.object({
   scopes: z
     .array(z.string())
     .min(1, t('Give the service account at least one permission.')),
+  slackChannel: slackChannelSchema,
 });
 
 /**
  * Every day at midnight
  */
 const DEFAULT_CRONTAB = '0 0 * * *';
+
+const DEFAULT_TIMEZONE = 'UTC';
+
+/**
+ * The form's schedule fields for an automation's saved schedules. The form has one
+ * timezone for every crontab, so it uses the first schedule's. Returns undefined
+ * when there are no saved schedules.
+ */
+function getSavedSchedule(cronSchedules: WorkflowCronSchedule[] | null) {
+  const [first] = cronSchedules ?? [];
+  if (!cronSchedules || !first) {
+    return;
+  }
+  return {
+    crontabs: cronSchedules.slice(0, MAX_SCHEDULES).map(schedule => schedule.crontab),
+    timezone: first.timezone,
+  };
+}
 
 const ENVIRONMENTS = ['production', 'staging', 'development'];
 
@@ -111,6 +142,8 @@ export function ScheduledInvestigationForm(
   const organization = useOrganization();
   const navigate = useNavigate();
   const serviceAccount = props.mode === 'edit' ? props.config.serviceAccount : null;
+  const savedSlackDestination =
+    props.mode === 'edit' ? (props.config.slackChannel ?? null) : null;
   const grantableScopes = new Set<string>(organization.access);
   const readOnly = props.mode === 'edit' && props.readOnly;
   const hasAllProjectsAccess = useHasAllProjectsAccess();
@@ -128,6 +161,10 @@ export function ScheduledInvestigationForm(
           projectIds: !hasAllProjectsAccess && firstProject ? [firstProject.id] : [],
         };
 
+  // Nothing is saved yet when creating
+  const savedSchedule =
+    props.mode === 'edit' ? getSavedSchedule(props.config.cronSchedules) : undefined;
+
   // Keeps a saved environment outside the presets selectable
   const currEnvironment =
     props.mode === 'edit' ? (props.config.environments[0] ?? '') : '';
@@ -142,8 +179,16 @@ export function ScheduledInvestigationForm(
     configId: props.mode === 'edit' ? props.config.id : '',
   });
   const mutationError = props.mode === 'create' ? createConfig.error : updateConfig.error;
-  const saveConfig = async (value: z.infer<typeof schema>) => {
+  const saveConfig = async (
+    value: z.infer<typeof schema>
+  ): Promise<SeerWorkflowConfigResponse> => {
     const fields = {
+      slackChannel: form.getFieldMeta('slackChannel')?.isDirty
+        ? getSlackChannelChange(
+            value.slackChannel,
+            form.options.defaultValues?.slackChannel ?? null
+          )
+        : undefined,
       cronSchedules: value.crontabs.map(crontab => ({crontab, timezone: value.timezone})),
       projectIds: value.projects.allProjects
         ? [ALL_ACCESS_PROJECTS]
@@ -191,14 +236,17 @@ export function ScheduledInvestigationForm(
         props.mode === 'create'
           ? t('Scheduled Investigation')
           : (props.config.name ?? STRATEGY_META.scheduled_investigation.label),
-      crontabs: [DEFAULT_CRONTAB],
-      timezone: 'UTC',
+      crontabs: savedSchedule?.crontabs ?? [DEFAULT_CRONTAB],
+      timezone: savedSchedule?.timezone ?? DEFAULT_TIMEZONE,
       projects: defaultProjects,
       environment: currEnvironment,
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
       scopes:
         serviceAccount?.scopes ??
-        DEFAULT_SERVICE_ACCOUNT_SCOPES.filter(scope => grantableScopes.has(scope)),
+        DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES.filter(scope =>
+          grantableScopes.has(scope)
+        ),
+      slackChannel: getSlackChannelDraft(savedSlackDestination),
     },
     validators: {onDynamic: schema},
     onSubmit: async ({value, formApi}) => {
@@ -212,14 +260,16 @@ export function ScheduledInvestigationForm(
           formApi.reset({
             name: value.name,
             enabled: config.enabled,
-            crontabs: value.crontabs,
-            timezone: value.timezone,
+            // Shows the schedules as they were saved
+            crontabs: getSavedSchedule(config.cronSchedules)?.crontabs ?? value.crontabs,
+            timezone: getSavedSchedule(config.cronSchedules)?.timezone ?? value.timezone,
             projects: getProjectSelection(config.projects),
             environment: config.environments[0] ?? '',
             serviceAccountProjects: getServiceAccountProjectSelection(
               config.serviceAccount
             ),
             scopes: config.serviceAccount?.scopes ?? value.scopes,
+            slackChannel: getSlackChannelDraft(config.slackChannel),
           });
         }
       } catch (error) {
@@ -347,7 +397,11 @@ export function ScheduledInvestigationForm(
                             disabled={readOnly || atMax}
                             tooltipProps={{
                               title: atMax
-                                ? t('You have reached the maximum number of crontabs.')
+                                ? tn(
+                                    'An automation can have up to %s crontab.',
+                                    'An automation can have up to %s crontabs.',
+                                    MAX_SCHEDULES
+                                  )
                                 : t('Add a crontab'),
                             }}
                             onClick={() => field.pushValue(DEFAULT_CRONTAB)}
@@ -435,6 +489,13 @@ export function ScheduledInvestigationForm(
               >
                 <Switch checked disabled aria-label={t('Start investigations')} />
               </DisplayField.Row>
+              <SlackNotificationsField
+                form={form}
+                fields={{slackChannel: 'slackChannel'}}
+                readOnly={readOnly}
+                savedDestination={savedSlackDestination}
+                hintText={t('Announce each run in a new Slack thread.')}
+              />
             </form.FieldGroup>
           </FormSection>
 

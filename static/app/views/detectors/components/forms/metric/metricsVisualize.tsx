@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 import {Fragment, useCallback, useContext, useEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
-import debounce from 'lodash/debounce';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 
 import {Tag} from '@sentry/scraps/badge';
 import {
@@ -69,6 +69,8 @@ export function MetricsVisualize() {
     search,
     projectIds: projectId ? [parseInt(projectId, 10)] : undefined,
     environments: environment ? [environment] : undefined,
+    // Monitors don't support histogram metrics yet
+    hideHistograms: true,
   });
 
   const metricSelectValue = makeMetricSelectValue(traceMetric);
@@ -123,17 +125,12 @@ export function MetricsVisualize() {
     ];
   }, [metricOptionsData, optionFromTraceMetric, traceMetric.name]);
 
-  const debouncedSetSearch = useMemo(
-    () =>
-      debounce((newSearch: string) => {
-        setSearch(newSearch);
-      }, DEFAULT_DEBOUNCE_DURATION),
-    [setSearch]
+  const debouncedSetSearch = useDebouncedCallback(
+    (newSearch: string) => {
+      setSearch(newSearch);
+    },
+    {wait: DEFAULT_DEBOUNCE_DURATION}
   );
-
-  useEffect(() => {
-    return () => debouncedSetSearch.cancel();
-  }, [debouncedSetSearch]);
 
   const operationOptions = useMemo(() => {
     const metricType = traceMetric.type?.toLowerCase() ?? '';
@@ -268,6 +265,6 @@ const StyledSelect = styled(CompactSelect)`
   max-width: 425px;
   & > button {
     width: 100%;
-    font-weight: normal;
+    font-weight: ${p => p.theme.font.weight.sans.regular};
   }
 `;

@@ -30,7 +30,8 @@ export type ConversationsEventParameters = {
       | 'previous_step'
       | 'select_setup_option'
       | 'switch_tab'
-      | 'view_conversations';
+      | 'view_conversations'
+      | 'view_other_projects';
     option?: string;
     step?: number;
     tab?: 'agent' | 'human';
@@ -38,6 +39,7 @@ export type ConversationsEventParameters = {
   };
   'conversations.onboarding.page-view': {
     empty_state: 'no_agent_spans' | 'no_conversations';
+    other_projects_with_data: number;
   };
   'conversations.page-view': Record<string, unknown>;
   'conversations.save_as': {chart: string; save_type: 'alert' | 'dashboard'};

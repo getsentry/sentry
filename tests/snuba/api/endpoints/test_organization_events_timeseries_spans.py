@@ -1,11 +1,11 @@
+import threading
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any
 from unittest import mock
 from unittest.mock import MagicMock
 
 import pytest
-from django.http import QueryDict
 from django.urls import reverse
 from rest_framework.response import Response
 from sentry_protos.snuba.v1.downsampled_storage_pb2 import DownsampledStorageConfig
@@ -14,18 +14,15 @@ from sentry_protos.snuba.v1.trace_item_attribute_pb2 import ExtrapolationMode
 from sentry.api.endpoints.timeseries import IncompleteReason
 from sentry.api.helpers.timeseries_cache import (
     TimeseriesCache,
-    add_cache_time_filter,
-    cache_candidate,
-    create_cache_key,
+    update_complete_through_cache,
     update_result_with_cache,
 )
 from sentry.cache import default_cache
-from sentry.search.eap.types import AdditionalQueries
+from sentry.ingestion_delay.status import IngestionDelayStatus, IngestionStatus
 from sentry.search.events.types import SnubaParams
-from sentry.snuba import discover
 from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.helpers.datetime import before_now, freeze_time
-from sentry.utils.snuba_rpc import _make_rpc_requests
+from sentry.utils.snuba_rpc import SnubaRPCBadRequest, _make_rpc_requests
 from tests.snuba.api.endpoints.test_organization_events import OrganizationEventsEndpointTestBase
 from tests.snuba.api.endpoints.test_organization_events_span_indexed import KNOWN_PREFLIGHT_ID
 
@@ -38,6 +35,13 @@ def values_between(
     start_ms = start.timestamp() * 1000
     end_ms = end.timestamp() * 1000
     return [row for row in values if start_ms <= row["timestamp"] < end_ms]
+
+
+def narrowed_calls(timeseries_query: MagicMock) -> int:
+    """How many top events timeseries queries only read the cache's refresh window."""
+    return sum(
+        1 for call in timeseries_query.call_args_list if call.kwargs["timeseries_start"] is not None
+    )
 
 
 def series_points(values: Sequence[Mapping[str, Any]]) -> list[tuple[float, Any]]:
@@ -100,117 +104,6 @@ class AnyConfidence:
 any_confidence = AnyConfidence()
 
 
-def test_legacy_dataset_is_not_cache_candidate() -> None:
-    query = QueryDict(mutable=True)
-    query["statsPeriod"] = "6h"
-    request = mock.Mock(GET=query)
-    assert not cache_candidate(
-        request,
-        discover,
-        "",
-        ["count()"],
-        3600,
-        0,
-        None,
-        "api.dashboards.widget.line-chart",
-        AdditionalQueries(),
-    )
-    assert cache_candidate(
-        request,
-        Spans,
-        "",
-        ["count(span.duration)"],
-        1800,
-        0,
-        None,
-        "api.performance.homepage",
-        AdditionalQueries(),
-    )
-
-
-def test_additional_query_is_not_cache_candidate() -> None:
-    query = QueryDict(mutable=True)
-    query["statsPeriod"] = "6h"
-    request = mock.Mock(GET=query)
-    assert not cache_candidate(
-        request,
-        Spans,
-        "",
-        ["count(span.duration)"],
-        1800,
-        0,
-        None,
-        "api.dashboards.widget.line-chart",
-        AdditionalQueries(span=["is_starred_transaction:true"]),
-    )
-
-
-@pytest.mark.parametrize(
-    ("query", "expected"),
-    [
-        ("", "timestamp:>=2024-01-01T00:00:00Z"),
-        (
-            "transaction:foo OR transaction:bar",
-            "(transaction:foo OR transaction:bar) timestamp:>=2024-01-01T00:00:00Z",
-        ),
-    ],
-)
-def test_cache_time_filter_parenthesizes_or_queries(query: str, expected: str) -> None:
-    start = datetime(2024, 1, 1, tzinfo=timezone.utc)
-    assert add_cache_time_filter(query, start) == expected
-
-
-@pytest.mark.parametrize(
-    ("left", "right", "same"),
-    [
-        pytest.param(
-            ({"query": 'span.description:"{foo}"'}, None, 60),
-            ({"query": "transaction:bar"}, None, 60),
-            False,
-            id="query",
-        ),
-        pytest.param(
-            ({"query": "", "start": "2024-01-01"}, None, 60),
-            ({"query": "", "start": "2024-02-01"}, None, 60),
-            True,
-            id="start",
-        ),
-        pytest.param(
-            ({"query": "", "start": "2024-01-01"}, None, 60),
-            ({"query": "", "start": "2024-01-01", "extrapolationMode": "server"}, None, 60),
-            False,
-            id="extra-param",
-        ),
-        pytest.param(
-            ({"query": ""}, "prod", 3600),
-            ({"query": ""}, "dev", 3600),
-            False,
-            id="environment",
-        ),
-    ],
-)
-def test_create_cache_key(
-    left: tuple[dict[str, str], str | None, int],
-    right: tuple[dict[str, str], str | None, int],
-    same: bool,
-) -> None:
-    def make_cache_key(query_params: dict[str, str], environment: str | None, rollup: int) -> str:
-        params = SnubaParams()
-        if environment is not None:
-            env = mock.Mock()
-            env.name = environment
-            params = SnubaParams(environments=[env])
-        query = QueryDict(mutable=True)
-        for key, value in query_params.items():
-            query[key] = value
-        return create_cache_key(mock.Mock(GET=query), params, rollup)
-
-    left_key = make_cache_key(*left)
-    right_key = make_cache_key(*right)
-    assert left_key.startswith("incremental_timeseries:")
-    assert (left_key == right_key) is same
-
-
 class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpointTestBase):
     endpoint = "sentry-api-0-organization-events-timeseries"
 
@@ -238,6 +131,12 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             return self.client_get(data=data, url=self.url if url is None else url)
 
     def test_count(self) -> None:
+        self.assert_count("spans")
+
+    def test_span_metrics_alias_count(self) -> None:
+        self.assert_count("spansMetrics")
+
+    def assert_count(self, dataset: str) -> None:
         event_counts = [6, 0, 6, 3, 0, 3]
         spans = []
         for hour, count in enumerate(event_counts):
@@ -259,7 +158,7 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
                 "interval": "1h",
                 "yAxis": "count()",
                 "project": self.project.id,
-                "dataset": "spans",
+                "dataset": dataset,
             },
         )
         assert response.status_code == 200, response.content
@@ -3224,9 +3123,11 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         result = mock.Mock()
         result.data = {"data": fresh_rows}
         stored: dict[str, Any] = {}
+        set_keys: list[str] = []
 
         def record_set(key: str, value: Any, timeout: int | None = None) -> None:
-            stored["value"] = value
+            set_keys.append(key)
+            stored[key] = value
 
         with (
             mock.patch("sentry.api.helpers.timeseries_cache.MAX_CACHE_LENGTH", 2),
@@ -3247,7 +3148,11 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
 
         assert [row["time"] for row in result.data["data"]] == [base, base + 60]
         assert [row["count()"] for row in result.data["data"]] == [10, 11]
-        assert [row["time"] for row in stored["value"]] == [base + 60 * 5, base + 60 * 6]
+        assert [row["time"] for row in stored["incremental_timeseries:test"]["rows"]] == [
+            base + 60 * 5,
+            base + 60 * 6,
+        ]
+        assert set_keys == ["incremental_timeseries:test"]
 
     def test_incremental_cache(self) -> None:
         event_counts = [6, 0, 6, 3, 0, 3]
@@ -3313,6 +3218,225 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         assert [row["value"] for row in initial_values] == [
             count * 10 if index % 2 == 0 else 0 for count in event_counts for index in range(2)
         ]
+
+    def test_rejected_routing_hint_rebuilds_the_series(self) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"description": "foo", "sentry_tags": {"status": "success"}},
+                    start_ts=self.start + timedelta(hours=hour),
+                )
+                for hour in range(6)
+            ]
+        )
+        data = {
+            "statsPeriod": "6h",
+            "interval": "30m",
+            "yAxis": "count(span.duration)",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        run_timeseries_query = Spans.run_timeseries_query
+        routing_hints: list[str | None] = []
+
+        def reject_routing_hint(**kwargs: Any) -> Any:
+            routing_hints.append(kwargs["routing_hint"])
+            if kwargs["routing_hint"]:
+                raise SnubaRPCBadRequest("invalid routing_hint")
+            return run_timeseries_query(**kwargs)
+
+        with freeze_time(self.end):
+            first = self._do_request(data=data, features=features)
+            assert first.status_code == 200, first.content
+            with mock.patch.object(Spans, "run_timeseries_query", side_effect=reject_routing_hint):
+                second = self._do_request(data=data, features=features)
+
+        assert second.status_code == 200, second.content
+        assert second.data["meta"]["isCached"] is False
+        assert routing_hints[0]
+        assert routing_hints[1:] == [None]
+        assert values_between(
+            second.data["timeSeries"][0]["values"], self.start, self.end
+        ) == values_between(first.data["timeSeries"][0]["values"], self.start, self.end)
+
+    @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
+    def test_refresh_when_stored_series_reaches_past_the_window(
+        self, mock_measure: MagicMock
+    ) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"description": "foo", "sentry_tags": {"status": "success"}},
+                    start_ts=self.start + timedelta(minutes=30 * index),
+                )
+                for index in range(14)
+            ]
+        )
+        now = self.end + timedelta(minutes=31)
+        mock_measure.return_value = IngestionDelayStatus(
+            delay_seconds=1.0, complete_through=now, status=IngestionStatus.HEALTHY
+        )
+        data = {
+            "start": self.start.isoformat(),
+            "interval": "30m",
+            "yAxis": "count(span.duration)",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:measured-ingestion-delay-metadata": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        with freeze_time(now):
+            first = self._do_request(data={**data, "end": now.isoformat()}, features=features)
+            assert first.status_code == 200, first.content
+            # The stored series has a bucket at end + 30m, which is the rounded end here.
+            second = self._do_request(
+                data={**data, "end": (self.end + timedelta(minutes=29)).isoformat()},
+                features=features,
+            )
+
+        assert second.status_code == 200, second.content
+        assert second.data["meta"]["isCached"] is True
+        values = second.data["timeSeries"][0]["values"]
+        assert [row["timestamp"] for row in values][-1] == self.end.timestamp() * 1000
+        assert [row["value"] for row in values] == [1] * 13
+
+    @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
+    def test_buckets_starting_before_retention_are_marked_outside_it(
+        self, mock_measure: MagicMock
+    ) -> None:
+        mock_measure.return_value = IngestionDelayStatus(
+            delay_seconds=1.0,
+            complete_through=self.end,
+            status=IngestionStatus.HEALTHY,
+        )
+        with (
+            freeze_time(self.end + timedelta(days=1)),
+            mock.patch(
+                "sentry.api.helpers.timeseries_cache.default_cache.set",
+                wraps=default_cache.set,
+            ) as cache_set,
+        ):
+            response = self._do_request(
+                data={
+                    "statsPeriod": "24h",
+                    "interval": "1h",
+                    "yAxis": "count()",
+                    "query": "transaction:foo OR transaction:bar",
+                    "project": self.project.id,
+                    "dataset": "spans",
+                    "referrer": "api.dashboards.widget.line-chart",
+                },
+                features={
+                    "organizations:visibility-explore-view": True,
+                    "organizations:measured-ingestion-delay-metadata": True,
+                    "organizations:explore-incremental-timeseries": True,
+                },
+            )
+        assert cache_set.call_count == 2
+        # Find the cache call where we set the ingestion delay
+        args = [arg_list.args[1] for arg_list in cache_set.call_args_list]
+        assert self.end.timestamp() in args
+        assert response.status_code == 200, response.content
+
+        rows = response.data["timeSeries"][0]["values"]
+        assert rows[0]["incompleteReason"] == IncompleteReason.INGESTION_PENDING
+        assert rows[1]["incompleteReason"] == IncompleteReason.INGESTION_PENDING
+
+    @mock.patch("sentry.api.endpoints.organization_events_timeseries.INGESTION_DELAY_TIMEOUT", 0.5)
+    @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
+    def test_ingestion_delay_timeout_is_shared_by_cache_and_response(
+        self, mock_measure: MagicMock
+    ) -> None:
+        # The lookup finishes only after the cache write has given up waiting for it.
+        # The response must then reuse that timeout instead of waiting a second time,
+        # so the stored cutoff and the response agree.
+        lookup_released = threading.Event()
+
+        def slow_lookup(*args: Any, **kwargs: Any) -> IngestionDelayStatus:
+            lookup_released.wait(timeout=5)
+            return IngestionDelayStatus(
+                delay_seconds=1.0,
+                complete_through=self.end,
+                status=IngestionStatus.HEALTHY,
+            )
+
+        mock_measure.side_effect = slow_lookup
+
+        def update_then_release(*args: Any, **kwargs: Any) -> None:
+            update_complete_through_cache(*args, **kwargs)
+            lookup_released.set()
+
+        with (
+            mock.patch(
+                "sentry.api.helpers.timeseries_cache.update_complete_through_cache",
+                side_effect=update_then_release,
+            ) as cutoff_update,
+            mock.patch(
+                "sentry.api.helpers.timeseries_cache.default_cache.set",
+                wraps=default_cache.set,
+            ) as cache_set,
+        ):
+            response = self._do_request(
+                data={
+                    "statsPeriod": "24h",
+                    "interval": "1h",
+                    "yAxis": "count()",
+                    "query": "transaction:foo OR transaction:bar",
+                    "project": self.project.id,
+                    "dataset": "spans",
+                    "referrer": "api.dashboards.widget.line-chart",
+                },
+                features={
+                    "organizations:visibility-explore-view": True,
+                    "organizations:measured-ingestion-delay-metadata": True,
+                    "organizations:explore-incremental-timeseries": True,
+                },
+            )
+        assert response.status_code == 200, response.content
+        assert cutoff_update.call_count == 1
+        assert cutoff_update.call_args.args[1] is None
+        stored_keys = [call.args[0] for call in cache_set.call_args_list]
+        assert not any(key.startswith("complete_through:") for key in stored_keys)
+        assert "ingestion" not in response.data["meta"]
+
+    def test_cache_write_skips_cutoff_without_ingestion_delay_lookup(self) -> None:
+        # Without the measured ingestion delay flag no cutoff is ever written, so a cache
+        # write must not spend a round trip clearing one.
+        with (
+            mock.patch(
+                "sentry.api.helpers.timeseries_cache.default_cache.set",
+                wraps=default_cache.set,
+            ) as cache_set,
+            mock.patch(
+                "sentry.api.helpers.timeseries_cache.default_cache.delete",
+                wraps=default_cache.delete,
+            ) as cache_delete,
+        ):
+            response = self._do_request(
+                data={
+                    "statsPeriod": "24h",
+                    "interval": "1h",
+                    "yAxis": "count()",
+                    "query": "transaction:foo OR transaction:bar",
+                    "project": self.project.id,
+                    "dataset": "spans",
+                    "referrer": "api.dashboards.widget.line-chart",
+                },
+                features={
+                    "organizations:visibility-explore-view": True,
+                    "organizations:explore-incremental-timeseries": True,
+                },
+            )
+        assert response.status_code == 200, response.content
+        assert cache_set.call_count == 1
+        assert cache_delete.call_count == 0
 
     def test_cache_merge_keeps_buckets_before_refresh_window(self) -> None:
         event_counts = [6, 0, 6, 3, 0, 3]
@@ -3387,7 +3511,7 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
 
             response = self._do_request(data=data, features=features)
             assert response.status_code == 200, response.content
-        assert cache_get.call_count == 2
+        assert cache_get.call_count == 3
         assert cache_set.call_count == 2
         assert cache_reads[1] is not None
         assert len(response.data["timeSeries"]) == 1
@@ -3397,6 +3521,83 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             series_points(values_between(timeseries["values"], self.start, self.end))
             == expected_points
         )
+
+    def test_shorter_window_does_not_drop_cached_buckets(self) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"sentry_tags": {"transaction": "foo", "status": "success"}},
+                    start_ts=self.start + timedelta(minutes=30 * index + 1),
+                )
+                for index in range(18)
+            ]
+        )
+        data = {
+            "interval": "30m",
+            "yAxis": "count()",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        with freeze_time(self.start + timedelta(hours=6, minutes=5)):
+            response = self._do_request(data={**data, "statsPeriod": "6h"}, features=features)
+            assert response.status_code == 200, response.content
+        with freeze_time(self.start + timedelta(hours=9, minutes=5)):
+            # Starts after the cached tail, so it can't re-read the buckets in between
+            response = self._do_request(data={**data, "statsPeriod": "1h"}, features=features)
+            assert response.status_code == 200, response.content
+            cached = self._do_request(data={**data, "statsPeriod": "9h"}, features=features)
+            assert cached.status_code == 200, cached.content
+            uncached = self._do_request(
+                data={**data, "statsPeriod": "9h", "skipCache": "1"}, features=features
+            )
+            assert uncached.status_code == 200, uncached.content
+        assert cached.data["timeSeries"] == uncached.data["timeSeries"]
+        assert sum(row["value"] for row in cached.data["timeSeries"][0]["values"]) == 17
+
+    def test_top_events_shorter_window_does_not_drop_cached_buckets(self) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"sentry_tags": {"transaction": transaction, "status": "success"}},
+                    start_ts=self.start + timedelta(minutes=30 * index + 1),
+                )
+                for index in range(18)
+                for transaction in ["foo", "bar"]
+            ]
+        )
+        data = {
+            "interval": "30m",
+            "yAxis": "count()",
+            "groupBy": ["transaction"],
+            "orderby": "-count()",
+            "topEvents": 2,
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        with freeze_time(self.start + timedelta(hours=6, minutes=5)):
+            response = self._do_request(data={**data, "statsPeriod": "6h"}, features=features)
+            assert response.status_code == 200, response.content
+        with freeze_time(self.start + timedelta(hours=9, minutes=5)):
+            response = self._do_request(data={**data, "statsPeriod": "1h"}, features=features)
+            assert response.status_code == 200, response.content
+            cached = self._do_request(data={**data, "statsPeriod": "9h"}, features=features)
+            assert cached.status_code == 200, cached.content
+            uncached = self._do_request(
+                data={**data, "statsPeriod": "9h", "skipCache": "1"}, features=features
+            )
+            assert uncached.status_code == 200, uncached.content
+        assert cached.data["timeSeries"] == uncached.data["timeSeries"]
+        assert [
+            sum(row["value"] for row in series["values"]) for series in cached.data["timeSeries"]
+        ] == [17, 17]
 
     def test_comparison_delta_is_not_cache_candidate(self) -> None:
         with (
@@ -3480,7 +3681,7 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "organizations:discover-basic": True,
             "organizations:explore-incremental-timeseries": True,
         }
-        # An absolute window is not a statsPeriod query, so it stays uncached.
+        # An absolute window that ended hours ago stays uncached.
         absolute = {key: value for key, value in data.items() if key != "statsPeriod"}
         absolute["start"] = self.start
         absolute["end"] = self.end
@@ -3520,12 +3721,159 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         assert cache_reads[1] is not None
         assert first.data["meta"]["isCached"] is False
         assert second.data["meta"]["isCached"] is True
-        assert cache_set.call_args.kwargs["timeout"] == 60 * 60
+        assert cache_set.call_args.kwargs["timeout"] == 4 * 60 * 60
         assert first.data["timeSeries"] == second.data["timeSeries"]
         assert [
             row["value"]
             for row in values_between(first.data["timeSeries"][0]["values"], self.start, self.end)
         ] == event_counts
+
+    def test_cache_ttl_keeps_longest_window(self) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"sentry_tags": {"transaction": "foo", "status": "success"}},
+                    start_ts=self.end - timedelta(minutes=30),
+                )
+            ]
+        )
+        data = {
+            "interval": "1m",
+            "yAxis": "count()",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        timeouts = []
+        for period in ["1h", "3h", "1h"]:
+            with (
+                freeze_time(self.end),
+                mock.patch(
+                    "sentry.api.helpers.timeseries_cache.default_cache.set",
+                    wraps=default_cache.set,
+                ) as cache_set,
+            ):
+                response = self._do_request(data={**data, "statsPeriod": period}, features=features)
+            assert response.status_code == 200, response.content
+            timeouts.append(max(call.kwargs["timeout"] for call in cache_set.call_args_list))
+        assert timeouts[0] == 60 * 60
+        assert timeouts[1] >= 3 * 60 * 60
+        # A short window refreshing a longer series keeps the longer series' TTL
+        assert timeouts[2] == timeouts[1]
+
+    def test_cache_ttl_stays_with_window_while_refreshing(self) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"sentry_tags": {"transaction": "foo", "status": "success"}},
+                    start_ts=self.end - timedelta(minutes=30),
+                )
+            ]
+        )
+        data = {
+            "statsPeriod": "1h",
+            "interval": "1m",
+            "yAxis": "count()",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        timeouts = []
+        # Each refresh keeps the buckets before its window, so the stored series outgrows it
+        for minutes in [0, 40, 80, 120, 160, 200]:
+            with (
+                freeze_time(self.end + timedelta(minutes=minutes)),
+                mock.patch(
+                    "sentry.api.helpers.timeseries_cache.default_cache.set",
+                    wraps=default_cache.set,
+                ) as cache_set,
+            ):
+                response = self._do_request(data=data, features=features)
+            assert response.status_code == 200, response.content
+            timeouts.append(cache_set.call_args_list[0].kwargs["timeout"])
+        assert timeouts == [60 * 60] * 6
+
+    def test_absolute_window_ending_now_uses_the_cache(self) -> None:
+        event_counts = [6, 0, 6, 3, 0, 3]
+        spans = []
+        for hour, count in enumerate(event_counts):
+            spans.extend(
+                [
+                    self.create_span(
+                        {"sentry_tags": {"transaction": "foo", "status": "success"}},
+                        start_ts=self.start + timedelta(hours=hour, minutes=minute),
+                    )
+                    for minute in range(count)
+                ]
+            )
+        self.store_spans(spans)
+        data = {
+            "start": self.start,
+            "end": self.end - timedelta(seconds=16),
+            "interval": "1h",
+            "yAxis": "count()",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        with freeze_time(self.end):
+            first = self._do_request(data=data, features=features)
+            assert first.status_code == 200, first.content
+            second = self._do_request(data=data, features=features)
+            assert second.status_code == 200, second.content
+        assert first.data["meta"]["isCached"] is False
+        assert second.data["meta"]["isCached"] is True
+        assert first.data["timeSeries"] == second.data["timeSeries"]
+        assert [
+            row["value"]
+            for row in values_between(first.data["timeSeries"][0]["values"], self.start, self.end)
+        ] == event_counts
+
+    def test_unaligned_absolute_window_matches_uncached_response(self) -> None:
+        event_counts = [6, 0, 6, 3, 0, 3]
+        spans = []
+        for hour, count in enumerate(event_counts):
+            spans.extend(
+                [
+                    self.create_span(
+                        {"sentry_tags": {"transaction": "foo", "status": "success"}},
+                        start_ts=self.start + timedelta(hours=hour, minutes=30 + minute),
+                    )
+                    for minute in range(count)
+                ]
+            )
+        self.store_spans(spans)
+        data = {
+            "start": self.start + timedelta(minutes=23, seconds=7),
+            "end": self.end - timedelta(seconds=16),
+            "interval": "1h",
+            "yAxis": "count()",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        with freeze_time(self.end):
+            uncached = self._do_request(data=data)
+            assert uncached.status_code == 200, uncached.content
+            features = {
+                "organizations:discover-basic": True,
+                "organizations:explore-incremental-timeseries": True,
+            }
+            first = self._do_request(data=data, features=features)
+            assert first.status_code == 200, first.content
+            second = self._do_request(data=data, features=features)
+            assert second.status_code == 200, second.content
+        assert second.data["meta"]["isCached"] is True
+        assert first.data["timeSeries"] == uncached.data["timeSeries"]
+        assert second.data["timeSeries"] == uncached.data["timeSeries"]
 
     def test_dashboard_comparison_is_not_cache_candidate(self) -> None:
         features = {
@@ -3670,25 +4018,193 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         assert series_by_group[None][0] == 4
         assert series_by_group[None][-1] == 0
 
-    def test_dashboard_row_referrer_is_not_cached(self) -> None:
+    def test_top_events_cache(self) -> None:
+        event_counts = {
+            "foo": [5, 0, 0, 0, 0, 0],
+            "bar": [0, 0, 0, 0, 0, 6],
+            "baz": [4, 0, 0, 0, 0, 0],
+        }
+        spans = []
+        for transaction, counts in event_counts.items():
+            for hour, count in enumerate(counts):
+                spans.extend(
+                    [
+                        self.create_span(
+                            {"sentry_tags": {"transaction": transaction, "status": "success"}},
+                            start_ts=self.start + timedelta(hours=hour, minutes=minute),
+                        )
+                        for minute in range(count)
+                    ]
+                )
+        self.store_spans(spans)
         data = {
-            "start": self.start,
-            "end": self.end,
-            "interval": "1h",
+            "statsPeriod": "6h",
+            "interval": "30m",
             "yAxis": "count()",
+            "groupBy": ["transaction"],
+            "orderby": "-count()",
+            "topEvents": 2,
             "project": self.project.id,
             "dataset": "spans",
-            "referrer": "api.dashboards.widget.line-chart.row",
         }
         features = {
             "organizations:discover-basic": True,
             "organizations:explore-incremental-timeseries": True,
         }
         with (
-            mock.patch("sentry.api.helpers.timeseries_cache.default_cache.get") as cache_get,
-            mock.patch("sentry.api.helpers.timeseries_cache.default_cache.set") as cache_set,
+            freeze_time(self.end),
+            mock.patch.object(
+                Spans,
+                "run_top_events_timeseries_query",
+                wraps=Spans.run_top_events_timeseries_query,
+            ) as timeseries_query,
         ):
-            response = self._do_request(data=data, features=features)
-        assert response.status_code == 200, response.content
-        cache_get.assert_not_called()
-        cache_set.assert_not_called()
+            first = self._do_request(data=data, features=features)
+            assert first.status_code == 200, first.content
+            second = self._do_request(data=data, features=features)
+            assert second.status_code == 200, second.content
+        assert narrowed_calls(timeseries_query) == 1
+        assert first.data["meta"]["isCached"] is False
+        assert second.data["meta"]["isCached"] is True
+        assert second.data["timeSeries"] == first.data["timeSeries"]
+
+        series_by_group = {}
+        for series in second.data["timeSeries"]:
+            group = series["groupBy"]
+            key = None if group is None else group[0]["value"]
+            series_by_group[key] = sum(
+                row["value"] for row in values_between(series["values"], self.start, self.end)
+            )
+        assert series_by_group == {"bar": 6, "foo": 5, None: 4}
+
+    def test_top_events_cache_misses_when_top_events_change(self) -> None:
+        event_counts = {
+            "foo": [5, 0, 0, 0, 0, 0],
+            "bar": [0, 0, 0, 0, 0, 6],
+            "baz": [4, 0, 0, 0, 0, 0],
+        }
+        spans = []
+        for transaction, counts in event_counts.items():
+            for hour, count in enumerate(counts):
+                spans.extend(
+                    [
+                        self.create_span(
+                            {"sentry_tags": {"transaction": transaction, "status": "success"}},
+                            start_ts=self.start + timedelta(hours=hour, minutes=minute),
+                        )
+                        for minute in range(count)
+                    ]
+                )
+        self.store_spans(spans)
+        data = {
+            "statsPeriod": "6h",
+            "interval": "30m",
+            "yAxis": "count()",
+            "groupBy": ["transaction"],
+            "orderby": "-count()",
+            "topEvents": 2,
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        find_top_events = Spans.run_top_events_table_query
+
+        def reversed_top_events(**kwargs: Any) -> Any:
+            top_events = find_top_events(**kwargs)
+            top_events["data"] = list(reversed(top_events["data"]))
+            return top_events
+
+        with (
+            freeze_time(self.end),
+            mock.patch.object(
+                Spans,
+                "run_top_events_timeseries_query",
+                wraps=Spans.run_top_events_timeseries_query,
+            ) as timeseries_query,
+        ):
+            first = self._do_request(data=data, features=features)
+            assert first.status_code == 200, first.content
+            # Snuba caches the identical table query, so change the top events directly.
+            with mock.patch.object(
+                Spans, "run_top_events_table_query", side_effect=reversed_top_events
+            ):
+                second = self._do_request(data=data, features=features)
+            assert second.status_code == 200, second.content
+        assert narrowed_calls(timeseries_query) == 0
+        assert second.data["meta"]["isCached"] is False
+        assert [
+            (series["groupBy"], series["meta"]["order"]) for series in second.data["timeSeries"]
+        ] == [
+            ([{"key": "transaction", "value": "foo"}], 0),
+            ([{"key": "transaction", "value": "bar"}], 1),
+            (None, 2),
+        ]
+
+    def test_top_events_cache_fills_empty_narrowed_window(self) -> None:
+        event_counts = {
+            "foo": [5, 0, 0, 0, 0, 0],
+            "bar": [6, 0, 0, 0, 0, 0],
+            "baz": [4, 0, 0, 0, 0, 0],
+        }
+        spans = []
+        for transaction, counts in event_counts.items():
+            for hour, count in enumerate(counts):
+                spans.extend(
+                    [
+                        self.create_span(
+                            {"sentry_tags": {"transaction": transaction, "status": "success"}},
+                            start_ts=self.start + timedelta(hours=hour, minutes=minute),
+                        )
+                        for minute in range(count)
+                    ]
+                )
+        self.store_spans(spans)
+        data = {
+            "statsPeriod": "6h",
+            "interval": "30m",
+            "yAxis": "count()",
+            "groupBy": ["transaction"],
+            "orderby": "-count()",
+            "topEvents": 2,
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        with (
+            freeze_time(self.end),
+            mock.patch.object(
+                Spans,
+                "run_top_events_timeseries_query",
+                wraps=Spans.run_top_events_timeseries_query,
+            ) as timeseries_query,
+        ):
+            first = self._do_request(data=data, features=features)
+            assert first.status_code == 200, first.content
+            second = self._do_request(data=data, features=features)
+            assert second.status_code == 200, second.content
+        assert narrowed_calls(timeseries_query) == 1
+        assert second.data["meta"]["isCached"] is True
+        assert second.data["timeSeries"] == first.data["timeSeries"]
+
+    def test_top_events_invalid_interval_skips_table_query(self) -> None:
+        with mock.patch.object(Spans, "_run_table_query") as run_table_query:
+            response = self._do_request(
+                data={
+                    "statsPeriod": "6h",
+                    "interval": "7m",
+                    "yAxis": "count()",
+                    "groupBy": ["transaction"],
+                    "orderby": "-count()",
+                    "topEvents": 2,
+                    "project": self.project.id,
+                    "dataset": "spans",
+                },
+            )
+        assert response.status_code == 400, response.content
+        run_table_query.assert_not_called()

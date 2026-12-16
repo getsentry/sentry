@@ -378,7 +378,11 @@ export function BuildDetailsMainContent(props: BuildDetailsMainContentProps) {
       <Stack gap="sm">
         <Flex align="center" gap="md">
           {categoriesEnabled && (
-            <SegmentedControl value={selectedContent} onChange={handleContentChange}>
+            <SegmentedControl
+              aria-label={t('Build size view')}
+              value={selectedContent}
+              onChange={handleContentChange}
+            >
               <SegmentedControl.Item key="treemap" icon={<IconGrid />} />
               <SegmentedControl.Item key="categories" icon={<IconGraphCircle />} />
             </SegmentedControl>

@@ -79,9 +79,9 @@ export default function ProjectUserFeedback() {
 
   return (
     <FormSearch route="/settings/:orgId/projects/:projectId/user-feedback/">
-      <SentryDocumentTitle title={t('User Feedback')} projectSlug={project.slug}>
+      <SentryDocumentTitle title={t('Feedback')} projectSlug={project.slug}>
         <SettingsPageHeader
-          title={t('User Feedback')}
+          title={t('Feedback')}
           action={
             <Button variant="primary" size="md" onClick={handleClick}>
               {t('Open the Crash Report Modal')}
@@ -133,7 +133,7 @@ export default function ProjectUserFeedback() {
                   <field.Layout.Row
                     label={t('Enable Crash Report Notifications')}
                     hintText={tct(
-                      'Get notified on feedback submissions from the [crashReportModalDocsLink:Crash Report Modal], [webApiEndpointLink:web endpoint], and JS SDK (pre-v8). [feedbackWidgetDocsLink:Feedback widget] notifications are not affected by this setting and are on by default.',
+                      'Get notified on feedback submissions from the [crashReportModalDocsLink:Crash Report Modal], [webApiEndpointLink:web endpoint], and JS SDK (pre-v8). [feedbackWidgetDocsLink:User Feedback Widget] notifications are not affected by this setting and are on by default.',
                       {
                         crashReportModalDocsLink: (
                           <ExternalLink href="https://docs.sentry.io/platforms/javascript/user-feedback/#crash-report-modal" />
@@ -167,7 +167,7 @@ export default function ProjectUserFeedback() {
                     <field.Layout.Row
                       label={t('Enable Spam Detection')}
                       hintText={tct(
-                        'Toggles whether or not to enable auto spam detection in User Feedback. [privacyNotice]',
+                        'Toggles whether or not to enable auto spam detection in Feedback. [privacyNotice]',
                         {privacyNotice: <AiPrivacyNotice />}
                       )}
                     >

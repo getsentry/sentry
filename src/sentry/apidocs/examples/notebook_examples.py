@@ -52,7 +52,6 @@ NOTEBOOK: dict[str, object] = {
     "version": 2,
     "blockCount": 1,
     "isFavorited": False,
-    "titleGeneration": {"status": None},
     "orchestration": None,
     "template": None,
     "source": {"type": "manual", "ref": {}, "revision": None},

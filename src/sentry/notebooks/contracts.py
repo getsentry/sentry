@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, TypedDict
 
-import orjson
+import meteorjson as orjson
 from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
 

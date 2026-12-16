@@ -69,7 +69,7 @@ class FinishInvestigationExecutionsTest(TestCase):
         self.execution.refresh_from_db()
         self.workflow_run.refresh_from_db()
         assert self.execution.status == SeerWorkflowExecutionStatus.COMPLETE
-        assert self.execution.extras == {"error": None}
+        assert self.execution.extras == {}
         assert self.workflow_run.status == SeerWorkflowRunStatus.COMPLETE
 
     def test_finished_executions_are_left_alone(self) -> None:

@@ -7,9 +7,8 @@ const productionEntryPoints = [
   'components/core/*/index.tsx',
   // very dynamically imported
   'gettingStartedDocs/**/*.{js,ts,tsx}',
-  // --- we should be able to get rid of those: ---
-  // todo find out how chartcuterie works
-  'chartcuterie/**/*.{js,ts,tsx}',
+  // entry point used from build-chartcuterie.ts
+  'chartcuterie/config.tsx',
 ];
 
 // Scoped configs reuse the test package's dependencies. Parse the shared config
@@ -57,7 +56,6 @@ const config: KnipConfig = {
         'jest', // CI runner and regression tests resolve Jest from tests/js.
         'tslib', // subdependency of many packages, declare the latest version
         'odiff-bin', // raw binary consumed by Python backend, not a JS import
-        '@sentry/decision-model-linter', // run by .github/workflows/scripts/run-decision-model-lint.sh
         'zrender', // used in echarts
       ],
     },
@@ -78,7 +76,6 @@ const config: KnipConfig = {
         '**/*.mdx',
         // figma code connect files - consumed by Figma CLI
         '**/*.figma.{tsx,jsx}',
-        'stories/storybook.tsx',
         'stories/playground/*.tsx',
       ],
     },
@@ -116,7 +113,13 @@ const config: KnipConfig = {
       oxlint: scopedOxlint,
       // Component docs are rendered by the app's story viewer, so their demos
       // can use app dependencies that the package does not ship with.
-      entry: ['src/**/*.mdx'],
+      // scripts/buildRegistry.mjs writes registry.json from generateShadcnRegistry.
+      entry: [
+        'src/**/*.mdx',
+        'src/shadcn/index.ts',
+        'src/shadcn/themeProvider.tsx',
+        'src/shadcn/ui/*.tsx',
+      ],
       ignoreDependencies: ['nuqs', 'react-router'],
       project: [
         '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,mdx}!',
@@ -139,6 +142,7 @@ const config: KnipConfig = {
   mdx: {config: 'tsconfig.mdx.json'},
   treatConfigHintsAsErrors: true,
   treatTagHintsAsErrors: true,
+  tags: ['-tmpUnused'],
 };
 
 export default config;

@@ -127,7 +127,22 @@ export type SeerServiceAccountResponse = {
   serviceAccountId: string;
 };
 
+export type SeerWorkflowSlackChannel = {
+  channelId: string;
+  channelName: string;
+  integrationId: string;
+};
+
+type SeerWorkflowSlackChannelRequest = {integrationId: string} & (
+  | {channelId: string; channelName?: string}
+  | {channelName: string; channelId?: string}
+);
+
 export type SeerWorkflowConfigResponse = {
+  /**
+   * When a scheduled automation runs. Null when it has no saved schedules
+   */
+  cronSchedules: WorkflowCronSchedule[] | null;
   dateAdded: string;
   dateUpdated: string;
   enabled: boolean;
@@ -138,14 +153,19 @@ export type SeerWorkflowConfigResponse = {
   filters: Record<string, unknown>;
   id: string;
   monitorIds: number[];
+  /**
+   * When the automation next starts on its schedule. Null when it is paused or has
+   * nothing scheduled
+   */
+  nextFireAt: string | null;
   outputPolicy: Record<string, unknown>;
   /**
    * [-1] for all projects, [] for none, otherwise selected project IDs
    */
   projects: number[];
-  schedule: string;
   seededDefault: string | null;
   serviceAccount: SeerServiceAccountResponse | null;
+  slackChannel: SeerWorkflowSlackChannel | null;
   strategy: string;
   version: number;
   /**
@@ -182,7 +202,7 @@ type SeerServiceAccountRequest = {
 /**
  * When a scheduled automation runs
  */
-type WorkflowCronSchedule = {
+export type WorkflowCronSchedule = {
   /**
    * Five field crontab expression, e.g. `0 0 * * *`
    */
@@ -211,7 +231,7 @@ export type SeerWorkflowConfigCreateRequest = {
    * [-1] for all projects, otherwise selected project IDs. Omitted means none
    */
   projectIds?: number[];
-  schedule?: string;
+  slackChannel?: SeerWorkflowSlackChannelRequest | null;
 };
 
 /**
@@ -231,6 +251,7 @@ export type SeerWorkflowConfigUpdateRequest = {
    */
   projectIds?: number[];
   serviceAccount?: SeerServiceAccountRequest;
+  slackChannel?: SeerWorkflowSlackChannelRequest | null;
 };
 
 export type SeerWorkflowConfigsResponse = {configs: SeerWorkflowConfigResponse[]};

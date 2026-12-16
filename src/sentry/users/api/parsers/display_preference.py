@@ -50,6 +50,14 @@ THEME_VARIANT_DARK_CHOICES: "tuple[tuple[ThemeVariantDark, _StrPromise], ...]" =
 )
 
 
+def coerce_theme(raw: object) -> Theme:
+    """Return the stored color scheme, or "system" if it is unset or not a choice."""
+    for value, _label in THEME_CHOICES:
+        if raw == value:
+            return value
+    return "system"
+
+
 def coerce_theme_variant_dark(raw: object) -> ThemeVariantDark:
     """Return the stored dark palette, or "default" if it is unset or no longer a choice."""
     # A palette can be renamed or retired while rows still hold its old name.

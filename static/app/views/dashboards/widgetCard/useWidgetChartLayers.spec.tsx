@@ -98,40 +98,108 @@ describe('useWidgetChartLayers', () => {
     });
   });
 
-  it('adds the dropped data layer once it loads, and toggles and tracks the band', async () => {
+  it('draws the dropped data band without a Dropped data layer', async () => {
     const {result} = renderHookWithProviders(
       () => useWidgetChartLayers({widget: spansWidget, interval: '5m'}),
       {organization}
     );
 
-    await waitFor(() =>
-      expect(result.current.layerControl?.layers.map(layer => layer.label)).toEqual([
-        'Releases',
-        'Dropped Spans',
-      ])
-    );
-
-    act(() => result.current.layerControl?.onChange('dropped-data', false));
-
-    expect(result.current.droppedData.band).toBeUndefined();
-    expect(trackAnalytics).toHaveBeenCalledWith('explore.dropped_data.layer_toggled', {
-      organization,
-      dataset: 'spans',
-      source: 'dashboards',
-      selected: false,
-    });
+    await waitFor(() => expect(result.current.droppedData.band).toBeDefined());
+    expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
+      'releases',
+    ]);
   });
 
-  it('leaves out the dropped data layer when the band is hidden', async () => {
+  it('draws no dropped data band when hidden', async () => {
     const {result} = renderHookWithProviders(
       () => useWidgetChartLayers({widget: spansWidget, interval: '5m', hidden: true}),
       {organization}
     );
 
-    await waitFor(() => expect(result.current.droppedData.layerControl).toBeDefined());
-    expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
-      'releases',
-    ]);
+    await waitFor(() => expect(droppedDataRequest).toHaveBeenCalled());
+    expect(result.current.droppedData.band).toBeUndefined();
+  });
+
+  describe('annotations', () => {
+    const annotationsOrganization = OrganizationFixture({
+      features: ['timeseries-annotations'],
+    });
+    let annotationStatsRequest: jest.Mock;
+
+    beforeEach(() => {
+      annotationStatsRequest = MockApiClient.addMockResponse({
+        url: `/organizations/${annotationsOrganization.slug}/timeseries-annotations/stats/`,
+        body: [{bucketStart: 1_000, bucketEnd: 4_600, releases: 2}],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${annotationsOrganization.slug}/timeseries-annotations/`,
+        body: {data: []},
+      });
+    });
+
+    it('draws releases in the annotations band instead of as bubbles', async () => {
+      const {result} = renderHookWithProviders(
+        () => useWidgetChartLayers({widget: spansWidget, interval: '1h'}),
+        {organization: annotationsOrganization}
+      );
+
+      await waitFor(() =>
+        expect(result.current.annotationCounts).toEqual([
+          {category: 'release', count: 2, start: 1_000_000},
+        ])
+      );
+      expect(result.current.showReleases).toBe(false);
+      expect(result.current.layerControl).toBeUndefined();
+    });
+
+    it('opens the Annotations tab on the clicked bucket', async () => {
+      const {result, router} = renderHookWithProviders(
+        () =>
+          useWidgetChartLayers({
+            widget: WidgetFixture({widgetType: WidgetType.ERRORS}),
+            interval: '1h',
+          }),
+        {organization: annotationsOrganization}
+      );
+
+      act(() => result.current.onAnnotationClick?.({start: 1_000, end: 2_000}));
+
+      await waitFor(() =>
+        expect(router.location.query).toEqual(
+          expect.objectContaining({
+            droppedData: 'errors',
+            contextTab: 'annotations',
+            contextStart: '1000',
+            contextEnd: '2000',
+          })
+        )
+      );
+    });
+
+    it('has no annotations for widget types without an annotation scope', () => {
+      const {result} = renderHookWithProviders(
+        () =>
+          useWidgetChartLayers({
+            widget: WidgetFixture({widgetType: WidgetType.TRANSACTIONS}),
+            interval: '1h',
+          }),
+        {organization: annotationsOrganization}
+      );
+
+      expect(annotationStatsRequest).not.toHaveBeenCalled();
+      expect(result.current.onAnnotationClick).toBeUndefined();
+      expect(result.current.showReleases).toBe(true);
+    });
+
+    it('draws no annotations when hidden', async () => {
+      const {result} = renderHookWithProviders(
+        () => useWidgetChartLayers({widget: spansWidget, interval: '1h', hidden: true}),
+        {organization: annotationsOrganization}
+      );
+
+      await waitFor(() => expect(annotationStatsRequest).toHaveBeenCalled());
+      expect(result.current.annotationCounts).toBeUndefined();
+    });
   });
 
   describe('confidence', () => {

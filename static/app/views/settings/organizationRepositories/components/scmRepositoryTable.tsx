@@ -14,8 +14,6 @@ import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconInfo} from '@sentry/icons/info';
 import {IconOpen} from '@sentry/icons/open';
 import {IconSliders} from '@sentry/icons/sliders';
-import groupBy from 'lodash/groupBy';
-import sortBy from 'lodash/sortBy';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -31,7 +29,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {ProjectList} from 'sentry/components/projectList';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
@@ -214,7 +211,11 @@ function getRepoItems(
       : repositories.filter(r => repoMatches[r.id]);
   const hasMapping = (repoId: string) =>
     (mappedProjectSlugsByRepoId?.[repoId]?.length ?? 0) > 0;
-  const visibleRepos = sortBy(filtered, [r => !hasMapping(r.id), r => r.name]);
+  const visibleRepos = filtered.toSorted(
+    (a, b) =>
+      Number(hasMapping(b.id)) - Number(hasMapping(a.id)) ||
+      (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+  );
 
   if (visibleRepos.length === 0) {
     return [{type: 'empty', key: `${id}:empty`, installation}];
@@ -320,7 +321,7 @@ function RepositoryTableShell({
   tableRef,
 }: RepositoryTableShellProps) {
   return (
-    <SimpleTable
+    <Table
       aria-label={provider.name}
       columns={COLUMNS}
       customSections
@@ -328,13 +329,13 @@ function RepositoryTableShell({
       ref={tableRef}
       scrollable
     >
-      <SimpleTable.Head sticky>
-        <SimpleTable.HeaderRow>
+      <Table.Head sticky>
+        <Table.HeaderRow>
           <ProviderHeaderCell>{header}</ProviderHeaderCell>
-        </SimpleTable.HeaderRow>
-      </SimpleTable.Head>
-      <SimpleTable.Body style={{paddingBottom, paddingTop}}>{children}</SimpleTable.Body>
-    </SimpleTable>
+        </Table.HeaderRow>
+      </Table.Head>
+      <Table.Body style={{paddingBottom, paddingTop}}>{children}</Table.Body>
+    </Table>
   );
 }
 
@@ -437,7 +438,7 @@ function MultiInstallTable({
   const {measureElement, paddingBottom, paddingTop, tableRef, virtualItems} =
     useVirtualTableRows(items);
 
-  const virtualItemsByInstallationId = groupBy(
+  const virtualItemsByInstallationId = Object.groupBy(
     virtualItems,
     virtualItem => items[virtualItem.index]!.installation.integration.id
   );
@@ -527,8 +528,8 @@ function InstallationRow({
   };
 
   return (
-    <SimpleTable.Row {...rowProps}>
-      <SimpleTable.FullWidthCell>
+    <Table.Row {...rowProps}>
+      <Table.FullWidthCell>
         <InstallationToggle
           role="button"
           tabIndex={expandDisabled ? -1 : 0}
@@ -555,8 +556,8 @@ function InstallationRow({
             <InstallationActions installation={merged} providerName={providerName} />
           </Flex>
         </InstallationToggle>
-      </SimpleTable.FullWidthCell>
-    </SimpleTable.Row>
+      </Table.FullWidthCell>
+    </Table.Row>
   );
 }
 
@@ -755,8 +756,8 @@ function RepoRow({
   return (
     <RevealOnHover>
       {revealOnHoverProps => (
-        <SimpleTable.Row {...rowProps} {...revealOnHoverProps}>
-          <SimpleTable.RowCell gap="sm" paddingLeft={nested ? '3xl' : undefined}>
+        <Table.Row {...rowProps} {...revealOnHoverProps}>
+          <Table.RowCell gap="sm" paddingLeft={nested ? '3xl' : undefined}>
             <Text wordBreak="break-word">
               {nameMatch ? highlightFuseMatches(nameMatch, HighlightMark) : repo.name}
             </Text>
@@ -771,8 +772,8 @@ function RepoRow({
                 tooltipProps={{title: t('View repository on %s', providerName)}}
               />
             </RevealOnHover.Action>
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell justify="end">
+          </Table.RowCell>
+          <Table.RowCell justify="end">
             {mappedProjectSlugsByRepoId && (
               <RepoMappings
                 slugs={mappedProjectSlugsByRepoId[repo.id] ?? []}
@@ -785,8 +786,8 @@ function RepoRow({
                 }
               />
             )}
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       )}
     </RevealOnHover>
   );
@@ -801,20 +802,20 @@ function EmptyRow({installation, repoMatches, ...rowProps}: EmptyRowProps) {
   const merged = useMergedInstallation(installation);
 
   return (
-    <SimpleTable.Row {...rowProps}>
-      <SimpleTable.RowCell column="1 / -1" justify="center">
+    <Table.Row {...rowProps}>
+      <Table.RowCell column="1 / -1" justify="center">
         <EmptyRepositoryMessage
           isLoading={merged.reposLoading}
           manageUrl={merged.manageUrl}
           repositories={merged.repositories}
           repoMatches={repoMatches}
         />
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
-const ProviderHeaderCell = styled(Table.HeadCell)`
+const ProviderHeaderCell = styled(Table.CustomHeaderCell)`
   grid-column: 1 / -1;
   align-items: center;
   justify-content: space-between;

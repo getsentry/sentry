@@ -8,9 +8,9 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
-import {useTheme} from '@emotion/react';
 
 import {formatDateTime} from '@sentry/scraps/dateTime';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps, AreaChartSeries} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
@@ -130,7 +130,7 @@ const MemoryChartSeries = memo(function MemoryChartSeriesComponent({
   memoryFrames,
   startTimestampMs,
 }: MemoryChartSeriesProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const chartId = useId();
   const chartOptions: Omit<AreaChartProps, 'series'> = useMemo(
     () => ({

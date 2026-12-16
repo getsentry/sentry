@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
+import {useLocation} from 'react-router';
 import * as Sentry from '@sentry/react';
 import {skipToken, useQuery} from '@tanstack/react-query';
 import {useQueryStates} from 'nuqs';
@@ -32,10 +33,9 @@ import {useAddIntegration} from 'sentry/utils/integrations/useAddIntegration';
 import {getIntegrationFeatureGate} from 'sentry/utils/integrationUtil';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import * as qs from 'sentry/utils/url/qs';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useParams} from 'sentry/utils/useParams';
-import {parseAsSingleScalar} from 'sentry/views/explore/queryParams/parsers';
 import {RouteError} from 'sentry/views/routeError';
 import {IntegrationLayout} from 'sentry/views/settings/organizationIntegrations/detailedView/integrationLayout';
 
@@ -203,7 +203,7 @@ export default function IntegrationOrganizationLink() {
       // Preserve the `next` param (e.g. Vercel's marketplace return URL) so the
       // integration's configure page can offer a "Complete on <provider>" link
       // back to where the install was initiated.
-      const search = nextParam ? `?${qs.stringify({next: nextParam})}` : '';
+      const search = qs.stringifySearch({next: nextParam || undefined});
       testableWindowLocation.assign(
         `${organization?.links.organizationUrl || ''}${normalizedUrl}${search}`
       );
