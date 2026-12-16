@@ -13,8 +13,8 @@ from sentry.integrations.atlassian_forge.invocation_token import ForgeRequestErr
 from sentry.integrations.bitbucket.forge.invocation import (
     FORGE_PUSH_MODULE_KEY,
     authenticate_bitbucket_forge_request,
+    braced_uuid,
     forge_installation_id,
-    push_workspace_uuid,
 )
 from sentry.integrations.bitbucket.forge.push_endpoint import BitbucketForgePushEndpoint
 from sentry.integrations.bitbucket.webhook import BitbucketWebhookEndpoint
@@ -88,8 +88,10 @@ class BitbucketRequestParser(BaseRequestParser):
         except ForgeRequestError as e:
             return HttpResponse(status=e.status)
 
-        workspace_uuid = push_workspace_uuid(self.get_request_body())
+        # From the signed token, as the body isn't signed.
+        workspace_uuid = braced_uuid(invocation.workspace_id)
         if workspace_uuid is None:
+            logger.warning("bitbucket.forge.push.no_workspace")
             return HttpResponse(status=202)
 
         integration = Integration.objects.get_or_none(

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -132,9 +130,7 @@ class BitbucketForgePushParserTest(TestCase):
             metadata={"forge": {"installation_id": INSTALLATION_ID}},
         )
 
-    def post(
-        self, mock_verify: MagicMock, event: Mapping[str, Any] = PUSH_EVENT, **invocation: str
-    ) -> HttpResponseBase:
+    def post(self, mock_verify: MagicMock, **invocation: str) -> HttpResponseBase:
         mock_verify.return_value = ForgeInvocation(
             app_id="ari:cloud:ecosystem::app/test",
             installation_id=invocation.get("installation_id", INSTALLATION_ID),
@@ -143,10 +139,11 @@ class BitbucketForgePushParserTest(TestCase):
             environment_type="DEVELOPMENT",
             module_key=invocation.get("module_key", "repository-push"),
             principal=None,
+            workspace_id=invocation.get("workspace_id", WORKSPACE_UUID.strip("{}")),
         )
         request = self.factory.post(
             path=self.path,
-            data=event,
+            data=PUSH_EVENT,
             content_type="application/json",
             headers={
                 "Authorization": "Bearer fit",
@@ -192,6 +189,7 @@ class BitbucketForgePushParserTest(TestCase):
         # Another app installed on the same workspace.
         assert self.post(mock_verify, installation_id="other").status_code == 202
         # A workspace with no Forge-backed integration.
-        other_workspace = {**PUSH_EVENT, "workspace": {"uuid": str(uuid4())}}
-        assert self.post(mock_verify, other_workspace).status_code == 202
+        assert self.post(mock_verify, workspace_id=str(uuid4())).status_code == 202
+        # A token that doesn't name a workspace, even if the unsigned body does.
+        assert self.post(mock_verify, workspace_id="").status_code == 202
         assert_no_webhook_payloads()

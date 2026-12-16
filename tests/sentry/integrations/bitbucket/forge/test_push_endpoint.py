@@ -40,7 +40,14 @@ class BitbucketForgePushEndpointTest(APITestCase):
             metadata={"forge": {"installation_id": INSTALLATION_ID}},
         )
         # Expired by the time it's delivered, which is fine: control already verified it.
-        token = jwt.encode({"app": {"installationId": INSTALLATION_ID}, "exp": 1}, "unused")
+        self.set_token()
+
+    def set_token(
+        self, installation_id: str = INSTALLATION_ID, workspace_uuid: str = WORKSPACE_UUID
+    ) -> None:
+        installation = {"contexts": [{"workspaceId": workspace_uuid.strip("{}")}]}
+        app = {"installationId": installation_id, "installation": installation}
+        token = jwt.encode({"app": app, "exp": 1}, "unused")
         self.authorization = f"Bearer {token}"
 
     def deliver(self, event: Mapping[str, Any], signed: bool = True) -> int:
@@ -82,8 +89,7 @@ class BitbucketForgePushEndpointTest(APITestCase):
             integration_id=self.integration.id,
             external_id=REPOSITORY_UUID,
         )
-        token = jwt.encode({"app": {"installationId": "other"}, "exp": 1}, "unused")
-        self.authorization = f"Bearer {token}"
+        self.set_token(installation_id="other")
 
         assert self.deliver(PUSH_EVENT) == 202
         assert self.outcome(mock_record) == "unknown_installation"
@@ -92,5 +98,12 @@ class BitbucketForgePushEndpointTest(APITestCase):
         assert self.deliver({**PUSH_EVENT, "repository": {}}) == 202
         assert self.outcome(mock_record) == "invalid_payload"
 
-        assert self.deliver({**PUSH_EVENT, "workspace": {"uuid": "not-a-uuid"}}) == 202
+        self.set_token(workspace_uuid="not-a-uuid")
+        assert self.deliver(PUSH_EVENT) == 202
         assert self.outcome(mock_record) == "invalid_payload"
+
+    def test_ignores_the_workspace_in_the_body(self, mock_record: MagicMock) -> None:
+        self.set_token(workspace_uuid="{99999999-2222-3333-4444-555555555555}")
+
+        assert self.deliver(PUSH_EVENT) == 202
+        assert self.outcome(mock_record) == "unknown_installation"
