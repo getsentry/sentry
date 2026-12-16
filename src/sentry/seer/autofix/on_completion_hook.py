@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from collections import Counter
 from typing import TYPE_CHECKING, Any, Literal
 
 import sentry_sdk
@@ -45,7 +44,7 @@ from sentry.seer.autofix.pr_iteration.completion import (
     log_completion_received,
     record_failed_tool_calls,
 )
-from sentry.seer.autofix.pr_iteration.completion_reactions import react_to_completed_iteration
+from sentry.seer.autofix.pr_iteration.feedback_reactions import record_pushed_feedback
 from sentry.seer.autofix.pr_iteration.iterations import (
     get_latest_iteration_index,
     is_pr_feedback_turn,
@@ -277,9 +276,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                     state,
                     referrer or run_referrer or AutofixReferrer.ON_COMPLETION_HOOK,
                 )
-                cls._log_reaction_outcomes(
-                    organization, run_id, react_to_completed_iteration(organization, run_id, state)
-                )
+                record_pushed_feedback(run_id, organization.id, state)
             else:
                 drain_single_run_feedback_queue(organization, group, run_id, state)
         paused = state.status == "awaiting_user_input"
@@ -512,23 +509,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
 
         record_failed_tool_calls(organization, group, state)
 
-        cls._log_reaction_outcomes(
-            organization, run_id, react_to_completed_iteration(organization, run_id, state)
-        )
-
-    @classmethod
-    def _log_reaction_outcomes(
-        cls, organization: Organization, run_id: int, reaction_outcomes: Counter[str]
-    ) -> None:
-        if reaction_outcomes:
-            logger.info(
-                "autofix.on_completion_hook.completion_reaction.summary",
-                extra={
-                    "run_id": run_id,
-                    "organization_id": organization.id,
-                    "outcomes": dict(reaction_outcomes),
-                },
-            )
+        record_pushed_feedback(run_id, organization.id, state)
 
     @classmethod
     def _run_completed(cls, organization: Organization, run_id: int, state: SeerRunState) -> bool:

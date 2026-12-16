@@ -5,6 +5,7 @@ from enum import StrEnum
 from typing import Any
 
 from sentry.seer.agent.client_models import SeerRunState
+from sentry.seer.autofix.pr_iteration.feedback_reactions import sync_feedback_reactions
 from sentry.seer.autofix.pr_iteration.iterations import is_pr_feedback_turn
 from sentry.seer.autofix.pr_iteration.run_markers import (
     get_run_extra,
@@ -91,6 +92,7 @@ def mark_out_of_credits(
             }
     except SeerRun.DoesNotExist:
         return False
+    sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
     return True
 
 
@@ -173,4 +175,5 @@ def take_out_of_credits(*, run_id: int, organization_id: int) -> OutOfCreditsMar
             marker = extras.pop(OUT_OF_CREDITS_EXTRA, None)
     except SeerRun.DoesNotExist:
         return None
+    sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
     return _parse(marker)
