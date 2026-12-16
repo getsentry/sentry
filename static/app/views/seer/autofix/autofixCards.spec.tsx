@@ -161,7 +161,7 @@ function mockPullRequestFiles(
 ) {
   return MockApiClient.addMockResponse({
     url: '/organizations/org-slug/repos/pull-request-files/',
-    body: {files},
+    body: {files, headSha: 'abc123'},
   });
 }
 
@@ -1178,7 +1178,10 @@ describe('ArtifactCard', () => {
         {status: 'error', failureReason: 'out_of_credits'},
       ])("shows and copies the PR's diff instead of saved edits", async section => {
         renderCard(section);
-        expect(await screen.findByTitle('pr.py')).toBeInTheDocument();
+        expect(await screen.findByTitle('pr.py')).toHaveAttribute(
+          'data-file-url',
+          'https://github.com/org/repo/blob/abc123/pr.py'
+        );
         expect(screen.getByText(/couldn't push the latest changes/)).toBeInTheDocument();
         expect(screen.getByTitle('org/no-pr')).toBeInTheDocument();
         expect(screen.queryByTitle('org/repo')).not.toBeInTheDocument();

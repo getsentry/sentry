@@ -39,7 +39,7 @@ export function usePullRequestDiffs(
           const pullRequest = pullRequests[index]!;
           return [
             pullRequest.repo_name,
-            {files: data?.files ?? [], isPending, pullRequest},
+            {files: data?.files ?? [], headSha: data?.headSha, isPending, pullRequest},
           ];
         })
       ),

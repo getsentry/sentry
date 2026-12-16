@@ -82,11 +82,18 @@ function getFinalExplanation(section: AutofixSection): string | null {
 
 function PullRequestRepoDiff({
   files,
+  headSha,
   isPending,
   pullRequest,
 }: ReturnType<typeof usePullRequestDiffs>[string]) {
-  const pullRequestFiles = useMemo(() => toPullRequestFiles(files), [files]);
   const url = pullRequest.pr_url;
+  const pullRequestFiles = useMemo(() => {
+    const baseUrl =
+      url && headSha && isValidUrl(url)
+        ? url.replace(/[^/]+\/\d+$/, `blob/${headSha}`)
+        : undefined;
+    return toPullRequestFiles(files, baseUrl);
+  }, [files, headSha, url]);
 
   if (isPending) {
     return <Placeholder height="4rem" />;

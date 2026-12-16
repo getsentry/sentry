@@ -33,10 +33,12 @@ interface PullRequestFile {
   defaultExpanded: boolean;
   patch: FilePatch;
   previousPath: string | null;
+  fileUrl?: string;
 }
 
 export function toPullRequestFiles(
-  files: RepositoryPullRequestFile[]
+  files: RepositoryPullRequestFile[],
+  baseUrl?: string
 ): PullRequestFile[] {
   let remainingLines = MAX_EXPANDED_LINES;
   return files.map(file => {
@@ -50,7 +52,11 @@ export function toPullRequestFiles(
     if (defaultExpanded) {
       remainingLines -= lineCount;
     }
-    return {patch, defaultExpanded, previousPath: file.previousPath};
+    const fileUrl =
+      baseUrl && file.status !== 'removed'
+        ? `${baseUrl}/${file.path.split('/').map(encodeURIComponent).join('/')}`
+        : undefined;
+    return {patch, defaultExpanded, fileUrl, previousPath: file.previousPath};
   });
 }
 
@@ -83,6 +89,7 @@ export function PullRequestFiles({files}: {files: PullRequestFile[]}) {
             <FileDiffViewer
               key={file.patch.path}
               patch={file.patch}
+              fileUrl={file.fileUrl}
               showBorder
               collapsible
               defaultExpanded={file.defaultExpanded}
