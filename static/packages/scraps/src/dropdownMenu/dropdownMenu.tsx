@@ -212,7 +212,9 @@ export function DropdownMenu({
         disabledKeys={disabledKeys}
         maxHeight={maxMenuHeight}
         maxWidth={
-          maxMenuWidth === 'trigger' ? overlayProps.style?.minWidth : maxMenuWidth
+          maxMenuWidth === 'trigger'
+            ? (overlayProps.style?.minWidth ?? '100%')
+            : maxMenuWidth
         }
         overlayPositionProps={{
           ...overlayProps,
