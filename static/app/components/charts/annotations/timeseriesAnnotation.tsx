@@ -1,14 +1,16 @@
+import {reasonTitle} from 'sentry/components/droppedData/reasonInfo';
+import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
-import type {AnnotationItem} from './types';
+import {ANNOTATION_CATEGORIES} from './kinds';
+import type {AnnotationCategory, AnnotationItem} from './types';
 
 export type TimeseriesAnnotationType =
   | 'inbound_filter_change'
   | 'infrastructure_change'
   | 'sdk_update'
-  | 'sentry_outage'
   | 'custom'
   | 'feature_flag_change';
 
@@ -23,12 +25,27 @@ const TIMESERIES_ANNOTATION_TYPE_FEATURES: Partial<
  * Annotation types are shown only once their feature flag is on, and types
  * without a flag are never shown.
  */
-export function isTimeseriesAnnotationTypeEnabled(
+function isTimeseriesAnnotationTypeEnabled(
   annotationType: TimeseriesAnnotationType,
   organization: Organization
 ): boolean {
   const feature = TIMESERIES_ANNOTATION_TYPE_FEATURES[annotationType];
   return defined(feature) && organization.features.includes(feature);
+}
+
+export function enabledAnnotationCategories(
+  organization: Organization
+): AnnotationCategory[] {
+  return (Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[]).filter(
+    category =>
+      category === 'release' || isTimeseriesAnnotationTypeEnabled(category, organization)
+  );
+}
+
+export function annotationTypeParam(
+  category: AnnotationCategory
+): 'releases' | TimeseriesAnnotationType {
+  return category === 'release' ? 'releases' : category;
 }
 
 type TimeseriesAnnotationScope =
@@ -72,6 +89,7 @@ export interface TimeseriesAnnotation {
   severity: TimeseriesAnnotationSeverity;
   startTimestamp: string;
   tags: Record<string, unknown> | null;
+  title: string;
 }
 
 function timeseriesAnnotationEnd({
@@ -84,31 +102,96 @@ function timeseriesAnnotationEnd({
   return intervalType === 'range' ? 'ongoing' : undefined;
 }
 
-export function timeseriesAnnotationToItem(
-  annotation: TimeseriesAnnotation
-): AnnotationItem {
-  const {id, annotationType, startTimestamp, description, tags} = annotation;
-  if (annotationType === 'feature_flag_change') {
-    return {
-      id: `flag:${id}`,
-      kind: 'flag',
-      category: annotationType,
-      start: new Date(startTimestamp).getTime(),
-      title: typeof tags?.flag === 'string' ? tags.flag : description,
-      action: typeof tags?.action === 'string' ? tags.action : undefined,
-      pinned: annotation.pinned,
-    };
-  }
+/**
+ * A release in the annotations list. Releases aren't stored annotations, so
+ * the list leaves out the fields they don't have.
+ */
+interface ReleaseAnnotation extends Pick<
+  TimeseriesAnnotation,
+  | 'dateAdded'
+  | 'description'
+  | 'endTimestamp'
+  | 'id'
+  | 'intervalType'
+  | 'organizationId'
+  | 'pinned'
+  | 'startTimestamp'
+  | 'title'
+> {
+  annotationType: 'releases';
+}
 
+/**
+ * A row of `/organizations/{org}/timeseries-annotations/`, which lists releases
+ * alongside the stored annotations.
+ */
+export type AnnotationListRow = TimeseriesAnnotation | ReleaseAnnotation;
+
+function builtinFilterLabel(filter: string): string {
+  // The dropped data drawer calls this "Filtered transaction", after the drop reason.
+  return filter === 'filtered-transaction'
+    ? t('Health check filter')
+    : reasonTitle(filter);
+}
+
+// Matches the producer's wording in `inbound_filter_change.py`. The title
+// already names the filter, so the description drops the name.
+const FILTER_DESCRIPTION =
+  /^(Built-in|Custom) filter '.*' (for .+ (?:created|updated|deleted))$/;
+
+/**
+ * Built-in filters are titled by key (`web-crawlers updated`), so swap in the
+ * filter's display name.
+ */
+function inboundFilterText({
+  title,
+  description,
+  tags,
+}: TimeseriesAnnotation): Pick<TimeseriesAnnotation, 'title' | 'description'> {
+  const filter = tags?.filter;
   return {
-    id: `timeseriesAnnotation:${id}`,
-    kind: 'timeseriesAnnotation',
-    category: annotationType,
-    start: new Date(startTimestamp).getTime(),
-    end: timeseriesAnnotationEnd(annotation),
-    title: description,
-    environmentId: annotation.environmentId,
-    pinned: annotation.pinned,
-    severity: annotation.severity,
+    title:
+      typeof filter === 'string' && filter
+        ? title.replace(filter, builtinFilterLabel(filter))
+        : title,
+    description: description.replace(FILTER_DESCRIPTION, '$1 filter $2'),
   };
+}
+
+export function timeseriesAnnotationToItem(
+  annotation: AnnotationListRow
+): AnnotationItem {
+  const {id, startTimestamp} = annotation;
+  const {title, description} =
+    annotation.annotationType === 'inbound_filter_change'
+      ? inboundFilterText(annotation)
+      : annotation;
+  const text = title ? {title, description} : {title: description};
+  const start = new Date(startTimestamp).getTime();
+
+  switch (annotation.annotationType) {
+    case 'releases':
+      return {id: `release:${id}`, kind: 'release', category: 'release', start, ...text};
+    case 'feature_flag_change':
+      return {
+        id: `flag:${id}`,
+        kind: 'flag',
+        category: annotation.annotationType,
+        start,
+        ...text,
+        pinned: annotation.pinned,
+      };
+    default:
+      return {
+        id: `timeseriesAnnotation:${id}`,
+        kind: 'timeseriesAnnotation',
+        category: annotation.annotationType,
+        start,
+        end: timeseriesAnnotationEnd(annotation),
+        ...text,
+        environmentId: annotation.environmentId,
+        pinned: annotation.pinned,
+        severity: annotation.severity,
+      };
+  }
 }

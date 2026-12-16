@@ -6,8 +6,6 @@ import {IconSpan} from '@sentry/icons/span';
 import {IconTag} from '@sentry/icons/tag';
 
 import {InfoTip} from '@sentry/scraps/info';
-import {Flex} from '@sentry/scraps/layout';
-import {Text} from '@sentry/scraps/text';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
@@ -25,6 +23,7 @@ import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
+import {isAgentFeedback} from 'sentry/utils/feedback/isAgentFeedback';
 import type {FeedbackIssue} from 'sentry/utils/feedback/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
@@ -35,19 +34,22 @@ import {FeedbackItemHeader} from './feedbackItemHeader';
 import {FeedbackItemSection} from './feedbackItemSection';
 import {FeedbackReplay} from './feedbackReplay';
 import {FeedbackUrl} from './feedbackUrl';
-import {FeedbackViewers} from './feedbackViewers';
 import {MessageSection} from './messageSection';
 import {MessageTitle} from './messageTitle';
+import {getReportedTool} from './toolCallQueries';
+import {ToolCallsSection} from './toolCallsSection';
 
 interface Props {
   eventData: Event | undefined;
   feedbackItem: FeedbackIssue;
-  onBackToList?: () => void;
+  onBackToList: () => void;
 }
 
 export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
   const organization = useOrganization();
   const crashReportId = eventData?.contexts?.feedback?.associated_event_id;
+  const isAgent = isAgentFeedback(eventData);
+  const reportedTool = isAgent ? getReportedTool(eventData) : undefined;
   const hasTracePreview =
     !!eventData?.contexts.trace?.trace_id && !eventHasSyntheticTrace(eventData);
 
@@ -80,6 +82,15 @@ export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
 
           <FeedbackUrl eventData={eventData} feedbackItem={feedbackItem} />
 
+          {eventData && feedbackItem.project && reportedTool ? (
+            <ToolCallsSection
+              key={feedbackItem.id}
+              event={eventData}
+              project={feedbackItem.project}
+              reportedTool={reportedTool}
+            />
+          ) : null}
+
           {crashReportId && feedbackItem.project ? (
             <FeedbackItemSection
               collapsible
@@ -97,11 +108,14 @@ export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
             </FeedbackItemSection>
           ) : null}
 
-          <FeedbackReplay
-            eventData={eventData}
-            feedbackItem={feedbackItem}
-            organization={organization}
-          />
+          {/* Agents report from an MCP server, so there's no browser session to replay. */}
+          {isAgent ? null : (
+            <FeedbackReplay
+              eventData={eventData}
+              feedbackItem={feedbackItem}
+              organization={organization}
+            />
+          )}
 
           {eventData && hasTracePreview ? (
             <FeedbackItemSection
@@ -158,16 +172,6 @@ export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
 
           {feedbackItem.project ? (
             <FeedbackItemSection
-              actions={
-                feedbackItem.seenBy.length ? (
-                  <Flex gap="sm" align="center">
-                    <Text variant="muted" size="sm">
-                      {t('Seen by')}
-                    </Text>
-                    <FeedbackViewers feedbackItem={feedbackItem} />
-                  </Flex>
-                ) : null
-              }
               collapsible
               icon={<IconChat size="xs" />}
               sectionKey="activity"

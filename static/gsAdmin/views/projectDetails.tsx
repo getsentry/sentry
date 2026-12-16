@@ -10,17 +10,15 @@ import {ListItem} from 'sentry/components/list/listItem';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ConfigStore} from 'sentry/stores/configStore';
-import {DataCategoryExact} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 
 import {CustomerStats} from 'admin/components/customers/customerStats';
 import {CustomerStatsFilters} from 'admin/components/customers/customerStatsFilters';
+import {useCustomerStatsDataType} from 'admin/components/customers/customerStatsQuery';
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
 import {DetailsPage} from 'admin/components/detailsPage';
@@ -45,8 +43,7 @@ export function ProjectDetails() {
     )
   );
   const api = useApi();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [activeDataType, setActiveDataType] = useCustomerStatsDataType();
 
   const handleRemoveEmail = async (userHash: string) => {
     const endpoint = `/projects/${orgId}/${projectId}/users/${userHash}/`;
@@ -65,14 +62,6 @@ export function ProjectDetails() {
   if (isError) {
     return <LoadingError />;
   }
-
-  const activeDataType = (): DataCategoryExact => {
-    return (location.query.dataType as DataCategoryExact) ?? DataCategoryExact.ERROR;
-  };
-
-  const handleStatsTypeChange = (dataType: DataCategoryExact) => {
-    navigate({pathname: location.pathname, query: {...location.query, dataType}});
-  };
 
   const organization = data.organization;
   let orgUrl = `/organizations/${organization.slug}/`;
@@ -151,8 +140,8 @@ export function ProjectDetails() {
             noPanel: true,
             content: (
               <CustomerStatsFilters
-                dataType={activeDataType()}
-                onChange={handleStatsTypeChange}
+                dataType={activeDataType}
+                onChange={setActiveDataType}
                 organization={organization}
               />
             ),
@@ -161,15 +150,11 @@ export function ProjectDetails() {
             name: 'Usage Stats',
             content: (
               <CustomerStats
-                dataType={activeDataType()}
+                dataType={activeDataType}
                 orgSlug={orgId}
                 projectId={data.id}
               />
             ),
-          },
-          {
-            noPanel: true,
-            content: <ManualPausesTable orgId={orgId} projectId={data.id} />,
           },
           {noPanel: true, content: eventUsers},
           {
@@ -178,6 +163,7 @@ export function ProjectDetails() {
               <DynamicSamplingPanel projectId={data.id} organization={organization} />
             ),
           },
+          {noPanel: true, content: <ManualPausesTable orgId={orgId} project={data} />},
         ]}
       />
     </div>

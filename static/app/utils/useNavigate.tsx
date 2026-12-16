@@ -6,16 +6,16 @@ import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
 
 type NavigateOptions = {preventScrollReset?: boolean; replace?: boolean; state?: any};
 
-export interface ReactRouter3Navigate {
+interface ReactRouter3Navigate {
   (to: LocationDescriptor, options?: NavigateOptions): void;
   (delta: number): void;
 }
 
 /**
- * Returns an imperative method for changing the location. Used by `<Link>`s, but
- * may also be used by other elements to change the location.
+ * Adapts legacy navigation destinations for React Router.
  *
- * @see https://reactrouter.com/hooks/use-navigate
+ * @deprecated Import `useNavigate` from `react-router`. Convert legacy `query`
+ * destinations to a path string or a `To` object with `search`.
  */
 export function useNavigate(): ReactRouter3Navigate {
   const routerNavigate = useReactRouterNavigate();

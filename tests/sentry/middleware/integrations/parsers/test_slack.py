@@ -4,7 +4,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.core.cache import cache

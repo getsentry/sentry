@@ -1,6 +1,7 @@
 from unittest import mock
 
 from django.urls import reverse
+from rest_framework.response import Response
 
 from sentry.constants import SentryAppStatus
 from sentry.sentry_apps.models.sentry_app_avatar import SentryAppAvatar
@@ -135,3 +136,29 @@ class SentryAppPublishRequestTest(APITestCase):
         url = reverse("sentry-api-0-sentry-app-publish-request", args=[self.sentry_app.slug])
         response = self.client.post(url, format="json")
         assert response.status_code == 403
+
+    def post_with_token(self, scope: str) -> Response:
+        self.client.logout()
+        token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+        return self.client.post(
+            self.url,
+            format="json",
+            data={"questionnaire": [{"question": "First question", "answer": "First response"}]},
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+    @mock.patch("sentry.utils.email.message_builder.MessageBuilder.send")
+    def test_sentry_app_publish_token(self, send: mock.MagicMock) -> None:
+        self.upload_logo()
+        self.upload_issue_link_logo()
+        send.return_value = 2
+        response = self.post_with_token("sentry_app:publish")
+        assert response.status_code == 201, response.content
+
+    def test_sentry_app_admin_token_cannot_publish(self) -> None:
+        self.upload_logo()
+        self.upload_issue_link_logo()
+        response = self.post_with_token("sentry_app:admin")
+        assert response.status_code == 403
+        self.sentry_app.refresh_from_db()
+        assert self.sentry_app.status == SentryAppStatus.UNPUBLISHED

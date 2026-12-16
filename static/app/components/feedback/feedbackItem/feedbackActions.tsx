@@ -1,5 +1,4 @@
-import type {CSSProperties} from 'react';
-import {useCallback} from 'react';
+import {type CSSProperties, Fragment, useCallback} from 'react';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 
 import {Button} from '@sentry/scraps/button';
@@ -8,8 +7,6 @@ import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {useGroupExternalIssues} from 'sentry/components/group/externalIssuesList/hooks/useGroupExternalIssues';
-import {IssueTrackerActionDropdown} from 'sentry/components/group/externalIssuesList/issueTrackerActions';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -22,9 +19,9 @@ import {FeedbackAssignedTo} from './feedbackAssignedTo';
 import {useFeedbackActions} from './useFeedbackActions';
 
 interface Props {
+  compact: boolean;
   eventData: Event | undefined;
   feedbackItem: FeedbackIssue;
-  size: 'small' | 'large';
   className?: string;
   style?: CSSProperties;
 }
@@ -33,7 +30,7 @@ export function FeedbackActions({
   className,
   eventData,
   feedbackItem,
-  size,
+  compact,
   style,
 }: Props) {
   const organization = useOrganization();
@@ -75,11 +72,6 @@ export function FeedbackActions({
       errorMessage: t('Failed to copy feedback'),
     });
   }, [copy, eventData, feedbackItem, organization]);
-  const {integrations, isLoading} = useGroupExternalIssues({
-    group: feedbackItem as unknown as Group,
-    event: eventData,
-  });
-
   const {enableDelete, onDelete, isResolved, onResolveClick, isSpam, onSpamClick} =
     useFeedbackActions({feedbackItem});
 
@@ -87,21 +79,13 @@ export function FeedbackActions({
     return null;
   }
 
-  const showResolveButton = size === 'large';
+  const resolveLabel = isResolved ? t('Unresolve') : t('Resolve');
+  const spamLabel = isSpam ? t('Move to Inbox') : t('Mark as Spam');
 
   const menuItems: MenuItemProps[] = [
-    {
-      key: 'resolve',
-      label: isResolved ? t('Unresolve') : t('Resolve'),
-      onAction: onResolveClick,
-      hidden: showResolveButton,
-    },
+    {key: 'resolve', label: resolveLabel, onAction: onResolveClick, hidden: !compact},
+    {key: 'spam', label: spamLabel, onAction: onSpamClick, hidden: !compact},
     {key: 'copy', label: t('Copy as Markdown'), onAction: handleCopyToClipboard},
-    {
-      key: 'spam',
-      label: isSpam ? t('Move to Inbox') : t('Mark as Spam'),
-      onAction: onSpamClick,
-    },
     {
       key: 'delete',
       priority: 'danger',
@@ -115,23 +99,25 @@ export function FeedbackActions({
   return (
     <Flex gap="md" align="center" className={className} style={style}>
       <ErrorBoundary mini>
-        <IssueTrackerActionDropdown integrations={integrations} isLoading={isLoading} />
-      </ErrorBoundary>
-      <ErrorBoundary mini>
         <FeedbackAssignedTo
-          feedbackIssue={feedbackItem as any as Group}
+          feedbackIssue={feedbackItem as unknown as Group}
           feedbackEvent={eventData}
         />
       </ErrorBoundary>
-      {showResolveButton ? (
-        <Button
-          size="xs"
-          variant={isResolved ? 'secondary' : 'primary'}
-          onClick={onResolveClick}
-        >
-          {isResolved ? t('Unresolve') : t('Resolve')}
-        </Button>
-      ) : null}
+      {!compact && (
+        <Fragment>
+          <Button
+            size="xs"
+            variant={isResolved ? 'secondary' : 'primary'}
+            onClick={onResolveClick}
+          >
+            {resolveLabel}
+          </Button>
+          <Button size="xs" variant="secondary" onClick={onSpamClick}>
+            {spamLabel}
+          </Button>
+        </Fragment>
+      )}
       <DropdownMenu
         position="bottom-end"
         trigger={triggerProps => (

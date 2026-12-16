@@ -80,6 +80,14 @@ export const WEB_VITAL_SCORE_METRICS: VirtualTraceMetric[] =
 const VIRTUAL_TRACE_METRICS: VirtualTraceMetric[] = [...WEB_VITAL_SCORE_METRICS];
 
 /**
+ * Whether a name belongs to a virtual metric, ignoring case
+ */
+export function isVirtualTraceMetricName(name: string): boolean {
+  const lowerName = name.toLowerCase();
+  return VIRTUAL_TRACE_METRICS.some(virtual => virtual.name.toLowerCase() === lowerName);
+}
+
+/**
  * The virtual metric a selected metric stands for, if any. The unit is not
  * compared so a stored metric of the same name resolves to the virtual one.
  */

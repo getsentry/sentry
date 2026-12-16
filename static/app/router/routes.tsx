@@ -8,6 +8,10 @@ import {ScrapsProviders} from 'sentry/scrapsProviders';
 import type {OverrideName} from 'sentry/types/overrides';
 import {errorHandler} from 'sentry/utils/errorHandler';
 import {ProvideAriaRouter} from 'sentry/utils/provideAriaRouter';
+import {
+  CONVERSATIONS_DETAIL_SUB_PATH,
+  EXPLORE_AGENTS_SUB_PATH,
+} from 'sentry/utils/url/conversationPathnames';
 import {withDomainRedirect} from 'sentry/utils/withDomainRedirect';
 import {withDomainRequired} from 'sentry/utils/withDomainRequired';
 import {App} from 'sentry/views/app';
@@ -16,10 +20,6 @@ import {AuthenticatedApiErrorHandler} from 'sentry/views/app/authenticatedApiErr
 import {authV2Routes} from 'sentry/views/authV2/routes';
 import {automationRoutes} from 'sentry/views/automations/routes';
 import {detectorRoutes} from 'sentry/views/detectors/routes';
-import {
-  CONVERSATIONS_DETAIL_SUB_PATH,
-  EXPLORE_AGENTS_SUB_PATH,
-} from 'sentry/views/explore/conversations/settings';
 import type {InboxRouteHandle} from 'sentry/views/inbox/types';
 import {MODULE_BASE_URLS} from 'sentry/views/insights/common/utils/useModuleURL';
 import {AGENTS_LANDING_SUB_PATH} from 'sentry/views/insights/pages/agents/settings';
@@ -67,7 +67,7 @@ const routeHook = (name: OverrideName): SentryRouteObject => {
   return getOverride(name)?.() ?? {};
 };
 
-function buildRoutes(): RouteObject[] {
+export function buildRoutes(): RouteObject[] {
   // Read this to understand where to add new routes, how / why the routing
   // tree is structured the way it is, and how the lazy-loading /
   // code-splitting works for pages.
@@ -213,7 +213,10 @@ function buildRoutes(): RouteObject[] {
     {path: '/user-feedback/', redirectTo: '/issues/feedback/'},
     {
       path: '/organizations/new/',
-      component: make(() => import('sentry/views/organizationCreate')),
+      component: make(() => import('sentry/views/organizationCreate/layout')),
+      children: [
+        {index: true, component: make(() => import('sentry/views/organizationCreate'))},
+      ],
     },
     {
       path: '/data-export/:dataExportId',
@@ -258,8 +261,13 @@ function buildRoutes(): RouteObject[] {
       customerDomainOnlyRoute: true,
       children: [
         {
-          index: true,
-          component: make(() => import('sentry/views/onboarding/onboarding')),
+          component: make(() => import('sentry/views/onboarding/layout')),
+          children: [
+            {
+              index: true,
+              component: make(() => import('sentry/views/onboarding/onboarding')),
+            },
+          ],
         },
       ],
     },
@@ -269,8 +277,13 @@ function buildRoutes(): RouteObject[] {
       component: withDomainRedirect(errorHandler(OrganizationContainerRoute)),
       children: [
         {
-          index: true,
-          component: make(() => import('sentry/views/onboarding/onboarding')),
+          component: make(() => import('sentry/views/onboarding/layout')),
+          children: [
+            {
+              index: true,
+              component: make(() => import('sentry/views/onboarding/onboarding')),
+            },
+          ],
         },
       ],
     },
@@ -529,10 +542,6 @@ function buildRoutes(): RouteObject[] {
     routeHook('routes:project-settings'),
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/'},
       },
       index: true,
@@ -542,10 +551,6 @@ function buildRoutes(): RouteObject[] {
     {path: 'install/', redirectTo: '/projects/:projectId/getting-started/'},
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/teams/'},
       },
       path: 'teams/',
@@ -554,10 +559,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/alerts/'},
       },
       path: 'alerts/',
@@ -587,10 +588,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/attributes/',
         },
@@ -622,10 +619,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/tags/'},
       },
       path: 'tags/',
@@ -634,10 +627,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/environments/',
         },
@@ -649,10 +638,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/ownership/',
         },
@@ -664,10 +649,6 @@ function buildRoutes(): RouteObject[] {
     {path: 'data-forwarding/', redirectTo: '/settings/:orgId/data-forwarding/'},
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/user-feedback/',
         },
@@ -678,10 +659,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/toolbar/',
         },
@@ -692,10 +669,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/filters/',
         },
@@ -707,10 +680,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/security-and-privacy/',
         },
@@ -734,10 +703,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/issue-grouping/',
         },
@@ -748,10 +713,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/debug-symbols/',
         },
@@ -762,10 +723,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/symbolication-errors/',
         },
@@ -776,10 +733,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/proguard/',
         },
@@ -790,10 +743,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/source-maps/',
         },
@@ -823,10 +772,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/performance/',
         },
@@ -838,10 +783,6 @@ function buildRoutes(): RouteObject[] {
     {path: 'dynamic-sampling/', redirectTo: 'performance/'},
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/replays/',
         },
@@ -852,10 +793,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/logs/'},
       },
       path: 'logs/',
@@ -864,10 +801,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/playstation/',
         },
@@ -878,10 +811,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/mobile-builds/',
         },
@@ -892,10 +821,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/snapshots/',
         },
@@ -906,10 +831,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/keys/'},
       },
       path: 'keys/',
@@ -937,10 +858,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/loader-script/',
         },
@@ -951,10 +868,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/release-tracking/',
         },
@@ -967,10 +880,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/security-headers/',
         },
@@ -1004,10 +913,6 @@ function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsBreadcrumb: {
-          type: 'project',
-          to: '/settings/:orgId/projects/:projectId/',
-        },
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/legacy-webhooks/',
         },
@@ -1148,51 +1053,43 @@ function buildRoutes(): RouteObject[] {
       name: t('Service Accounts'),
       children: [
         {
+          index: true,
           component: make(
-            () =>
-              import('sentry/views/settings/organizationServiceAccounts/serviceAccountsLayout')
+            () => import('sentry/views/settings/organizationServiceAccounts')
           ),
+        },
+        {
+          handle: {
+            settingsBreadcrumb: {
+              type: 'link',
+              label: t('Service Accounts'),
+              to: `/settings/:orgId/${SERVICE_ACCOUNTS_PATH}`,
+            },
+          },
           children: [
             {
-              index: true,
+              path: NEW_SERVICE_ACCOUNT_PATH,
+              name: t('New Service Account'),
               component: make(
-                () => import('sentry/views/settings/organizationServiceAccounts')
+                () =>
+                  import('sentry/views/settings/organizationServiceAccounts/newServiceAccount')
               ),
             },
             {
-              handle: {
-                settingsBreadcrumb: {
-                  type: 'link',
-                  label: t('Service Accounts'),
-                  to: `/settings/:orgId/${SERVICE_ACCOUNTS_PATH}`,
-                },
-              },
-              children: [
-                {
-                  path: NEW_SERVICE_ACCOUNT_PATH,
-                  name: t('New Service Account'),
-                  component: make(
-                    () =>
-                      import('sentry/views/settings/organizationServiceAccounts/newServiceAccount')
-                  ),
-                },
-                {
-                  path: ':serviceAccountId/',
-                  name: t('Service Account'),
-                  component: make(
-                    () =>
-                      import('sentry/views/settings/organizationServiceAccounts/serviceAccountDetails')
-                  ),
-                },
-                {
-                  path: `:serviceAccountId/${EDIT_SERVICE_ACCOUNT_PATH}`,
-                  name: t('Edit Service Account'),
-                  component: make(
-                    () =>
-                      import('sentry/views/settings/organizationServiceAccounts/editServiceAccount')
-                  ),
-                },
-              ],
+              path: ':serviceAccountId/',
+              name: t('Service Account'),
+              component: make(
+                () =>
+                  import('sentry/views/settings/organizationServiceAccounts/serviceAccountDetails')
+              ),
+            },
+            {
+              path: `:serviceAccountId/${EDIT_SERVICE_ACCOUNT_PATH}`,
+              name: t('Edit Service Account'),
+              component: make(
+                () =>
+                  import('sentry/views/settings/organizationServiceAccounts/editServiceAccount')
+              ),
             },
           ],
         },
@@ -1675,7 +1572,13 @@ function buildRoutes(): RouteObject[] {
     {index: true, component: make(() => import('sentry/views/projectsDashboard'))},
     {
       path: 'new/',
-      component: make(() => import('sentry/views/projectInstall/newProject')),
+      component: make(() => import('sentry/views/projectInstall/newProjectLayout')),
+      children: [
+        {
+          index: true,
+          component: make(() => import('sentry/views/projectInstall/newProject')),
+        },
+      ],
     },
     {path: ':projectId/', component: make(() => import('sentry/views/projectDetail'))},
     {path: ':projectId/events/:eventId/', component: errorHandler(ProjectEventRedirect)},
@@ -1840,14 +1743,11 @@ function buildRoutes(): RouteObject[] {
           ],
         },
         {
-          path: 'crons/',
-          component: make(() => import('sentry/views/alerts/rules/crons')),
-          children: [
-            {
-              path: ':projectId/:monitorSlug/details/',
-              component: make(() => import('sentry/views/alerts/rules/crons/details')),
-            },
-          ],
+          path: 'crons/:projectId/:monitorSlug/details/',
+          component: make(
+            () =>
+              import('sentry/views/alerts/workflowEngineRedirectWrappers/cronMonitorDetailsRedirect')
+          ),
         },
       ],
     },
@@ -1900,19 +1800,11 @@ function buildRoutes(): RouteObject[] {
       ],
     },
     {
-      path: 'crons-rules/',
-      children: [
-        {
-          path: ':projectId/',
-          component: make(() => import('sentry/views/alerts/builder/projectProvider')),
-          children: [
-            {
-              path: ':monitorSlug/',
-              component: make(() => import('sentry/views/alerts/edit')),
-            },
-          ],
-        },
-      ],
+      path: 'crons-rules/:projectId/:monitorSlug/',
+      component: make(
+        () =>
+          import('sentry/views/alerts/workflowEngineRedirectWrappers/cronMonitorEditRedirect')
+      ),
     },
     {
       path: 'wizard/',
@@ -3357,7 +3249,6 @@ function buildRoutes(): RouteObject[] {
 export const routes = memoize(buildRoutes);
 
 // Exported for use in tests.
-export {buildRoutes};
 
 function NoOp() {
   return <Outlet />;

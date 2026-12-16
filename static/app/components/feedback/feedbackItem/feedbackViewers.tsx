@@ -17,7 +17,7 @@ export function FeedbackViewers({feedbackItem}: Props) {
   return (
     <StyledAvatarList
       users={displayUsers}
-      avatarSize={20}
+      avatarSize={28}
       maxVisibleAvatars={5}
       tooltipOptions={{position: 'top'}}
       renderTooltip={user => {

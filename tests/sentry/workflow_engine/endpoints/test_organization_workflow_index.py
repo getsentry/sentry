@@ -890,6 +890,15 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
             status_code=400,
         )
 
+    def test_create_rejects_inbox_default_key(self) -> None:
+        with override_workflow_api_availability(
+            WorkflowType.INBOX, WorkflowSettings.DEFAULT_API_AVAILABILITY
+        ):
+            response = self._assert_create_rejected_without_writes(
+                {"type": "inbox", "config": {"defaultKey": "inbox_default"}}, status_code=400
+            )
+        assert response.data == {"config": ["defaultKey is read-only."]}
+
     def test_create_rejects_internal_trigger(self) -> None:
         handler = condition_handler_registry.get(Condition.FIRST_SEEN_EVENT)
         with mock.patch.object(handler, "is_internal", True):
@@ -1067,6 +1076,7 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
             self.organization.slug, raw_data=self.valid_workflow, status_code=400
         )
         assert "is not a valid workflow_trigger condition" in str(response.data)
+        assert response.data["code"] == "invalid_trigger_condition"
 
     def test_create_workflow__rejects_operator_condition_in_triggers(self) -> None:
         self.valid_workflow["triggers"] = {
@@ -1084,6 +1094,7 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
             self.organization.slug, raw_data=self.valid_workflow, status_code=400
         )
         assert "is not a valid workflow_trigger condition" in str(response.data)
+        assert response.data["code"] == "invalid_trigger_condition"
         assert not Workflow.objects.filter(name=self.valid_workflow["name"]).exists()
 
     def test_create_workflow__rejects_operator_condition_in_action_filters(self) -> None:
@@ -1105,6 +1116,17 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
             self.organization.slug, raw_data=self.valid_workflow, status_code=400
         )
         assert "is not a valid action_filter condition" in str(response.data)
+        assert response.data["code"] == "invalid_filter_condition"
+
+    def test_create_workflow__unknown_environment(self) -> None:
+        self.valid_workflow["environment"] = "no-such-environment"
+
+        response = self.get_error_response(
+            self.organization.slug, raw_data=self.valid_workflow, status_code=400
+        )
+        assert response.data["environment"] == ["Environment is not part of this organization"]
+        assert response.data["code"] == "environment_not_found"
+        assert list(response.data)[-1] == "code"
 
     def test_create_workflow__with_triggers_valid_logic_type(self) -> None:
         self.valid_workflow["triggers"] = {

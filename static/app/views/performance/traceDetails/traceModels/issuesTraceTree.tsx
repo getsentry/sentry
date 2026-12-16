@@ -1,6 +1,6 @@
 import type {Event} from 'sentry/types/event';
 import type {Organization} from 'sentry/types/organization';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import type {TraceTreePreferences} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
 
 import type {BaseNode} from './traceTreeNode/baseNode';

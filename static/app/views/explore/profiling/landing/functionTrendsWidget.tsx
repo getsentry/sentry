@@ -16,8 +16,8 @@ import {Pagination} from '@sentry/scraps/pagination';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {LineChart} from 'sentry/components/charts/lineChart';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {Count} from 'sentry/components/count';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
 import {IdBadge} from 'sentry/components/idBadge';
@@ -28,6 +28,7 @@ import {TextOverflow} from 'sentry/components/textOverflow';
 import {t, tct} from 'sentry/locale';
 import type {Series} from 'sentry/types/echarts';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {axisLabelFormatter, tooltipFormatter} from 'sentry/utils/discover/charts';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import type {FunctionTrend, TrendType} from 'sentry/utils/profiling/hooks/types';
@@ -369,17 +370,14 @@ interface FunctionTrendsChartProps {
 }
 
 function FunctionTrendsChart({func, trendFunction}: FunctionTrendsChartProps) {
-  const {selection} = usePageFilters();
+  const {start, end, period, utc} = usePageFilters().selection.datetime;
   const theme = useResolvedTheme();
+  const zoomRenderProps = useChartZoom({});
 
   const series: Series[] = useMemo(() => {
     const trendSeries = {
       data: func.stats.data.map(([timestamp, data]) => {
-        return {
-          name: timestamp * 1e3,
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          value: data[0].count / 1e6,
-        };
+        return {name: timestamp * 1e3, value: data[0].count / 1e6};
       }),
       seriesName: trendFunction,
       color: getTrendLineColor(func.change, theme),
@@ -479,11 +477,16 @@ function FunctionTrendsChart({func, trendFunction}: FunctionTrendsChartProps) {
   }, [theme.tokens.content.secondary]);
 
   return (
-    <ChartZoom {...selection.datetime}>
-      {zoomRenderProps => (
-        <LineChart {...zoomRenderProps} {...chartOptions} series={series} />
-      )}
-    </ChartZoom>
+    <LineChart
+      {...zoomRenderProps}
+      period={period}
+      start={start ? getUtcToLocalDateObject(start) : undefined}
+      end={end ? getUtcToLocalDateObject(end) : undefined}
+      utc={utc ?? undefined}
+      showTimeInTooltip
+      {...chartOptions}
+      series={series}
+    />
   );
 }
 

@@ -1,7 +1,7 @@
 import {useEffect, useLayoutEffect, useRef} from 'react';
 import type {RefObject} from 'react';
 import {css, keyframes} from '@emotion/react';
-import {useReducedMotion} from 'framer-motion';
+import {useReducedMotion} from 'motion/react';
 
 import {baseTheme} from '@sentry/scraps/theme';
 

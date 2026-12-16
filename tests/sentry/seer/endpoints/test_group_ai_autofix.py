@@ -756,6 +756,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.status_code == 409, response.data
         assert response.data["code"] == "run_in_flight"
         assert response.data["run_id"] == 123
+        assert cache.get(f"autofix:new-run:{group.id}") is None
         mock_trigger_explorer.assert_not_called()
 
     @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state")
@@ -811,8 +812,9 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
 
         assert response.status_code == 409, response.data
         assert response.data["code"] == "run_in_flight"
-        assert "run_id" not in response.data
-        assert "sentry_run_id" not in response.data
+        assert response.data["run_id"] is None
+        assert response.data["sentry_run_id"] is None
+        mock_agent_state.assert_not_called()
         mock_trigger_explorer.assert_not_called()
 
     @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state", return_value=None)
@@ -1241,7 +1243,6 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         mock_trigger_explorer.assert_called_once()
 
     @override_settings(SEER_API_SHARED_SECRET=AGENT_TOKEN_SECRET)
-    @with_feature("organizations:service-accounts")
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
     def test_post_service_account_starts_run_without_user(
         self, mock_trigger_explorer: MagicMock
@@ -1273,7 +1274,6 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.status_code == 202, response.data
         assert mock_trigger_explorer.call_args.kwargs["user"] is None
 
-    @with_feature("organizations:service-accounts")
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
     def test_post_service_account_token_is_user_required(
         self, mock_trigger_explorer: MagicMock

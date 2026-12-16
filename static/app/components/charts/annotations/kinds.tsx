@@ -1,6 +1,5 @@
 import type {ComponentType} from 'react';
 import {IconFilter} from '@sentry/icons/filter';
-import {IconFire} from '@sentry/icons/fire';
 import {IconFlag} from '@sentry/icons/flag';
 import {IconLightning} from '@sentry/icons/lightning';
 import {IconReleases} from '@sentry/icons/releases';
@@ -8,7 +7,12 @@ import type {SVGIconProps} from '@sentry/icons/svgIcon';
 
 import {t} from 'sentry/locale';
 
-import type {AnnotationCategory, AnnotationItem} from './types';
+import type {
+  AnnotationCategory,
+  AnnotationCount,
+  AnnotationItem,
+  AnnotationKind,
+} from './types';
 
 interface AnnotationCategoryConfig {
   icon: ComponentType<SVGIconProps>;
@@ -19,7 +23,6 @@ export const ANNOTATION_CATEGORIES: Record<AnnotationCategory, AnnotationCategor
   {
     release: {label: t('Release'), icon: IconReleases},
     feature_flag_change: {label: t('Feature flags'), icon: IconFlag},
-    sentry_outage: {label: t('Sentry outage'), icon: IconFire},
     inbound_filter_change: {label: t('Inbound filter change'), icon: IconFilter},
     infrastructure_change: {label: t('Infrastructure change'), icon: IconLightning},
     sdk_update: {label: t('SDK update'), icon: IconLightning},
@@ -33,4 +36,19 @@ export function annotationCategoriesIn(
   return (Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[]).filter(category =>
     categories.has(category)
   );
+}
+
+export function annotationKindOf(category: AnnotationCategory): AnnotationKind {
+  switch (category) {
+    case 'release':
+      return 'release';
+    case 'feature_flag_change':
+      return 'flag';
+    default:
+      return 'timeseriesAnnotation';
+  }
+}
+
+export function totalAnnotationCount(counts: readonly AnnotationCount[]): number {
+  return counts.reduce((total, {count}) => total + count, 0);
 }

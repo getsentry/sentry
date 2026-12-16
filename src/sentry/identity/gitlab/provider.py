@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from time import time
 from typing import Any, cast
 
-import orjson
+import meteorjson as orjson
 
 from sentry import http
 from sentry.auth.exceptions import IdentityNotValid

@@ -113,7 +113,9 @@ describe('Subscription > BillingInformation', () => {
     expect(screen.getByRole('button', {name: 'Edit payment method'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Save Changes'})).not.toBeInTheDocument();
 
-    const billingDetailsPanel = await screen.findByTestId('billing-details-panel');
+    const billingDetailsPanel = await screen.findByRole('region', {
+      name: 'Business address',
+    });
     expect(screen.getByText('Business address')).toBeInTheDocument();
     expect(screen.getByText('test@gmail.com')).toBeInTheDocument();
     expect(screen.getByText('Test company')).toBeInTheDocument();
@@ -157,7 +159,9 @@ describe('Subscription > BillingInformation', () => {
       screen.queryByRole('button', {name: 'Edit payment method'})
     ).not.toBeInTheDocument();
 
-    const billingDetailsPanel = await screen.findByTestId('billing-details-panel');
+    const billingDetailsPanel = await screen.findByRole('region', {
+      name: 'Business address',
+    });
     expect(
       await within(billingDetailsPanel).findByRole('button', {name: 'Save Changes'})
     ).toBeInTheDocument();

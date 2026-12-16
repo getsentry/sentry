@@ -1,6 +1,5 @@
 import type {ReactNode} from 'react';
 import {Fragment, useEffect, useMemo, useState} from 'react';
-import styled from '@emotion/styled';
 import {parseAsStringLiteral, useQueryState} from 'nuqs';
 import {PlatformIcon} from 'platformicons';
 
@@ -8,10 +7,11 @@ import HighlightTopRightPattern from 'sentry-images/pattern/highlight-top-right.
 
 import {LinkButton} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
-import {useDrawer} from '@sentry/scraps/drawer';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Image} from '@sentry/scraps/image';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import type {SelectValue} from '@sentry/scraps/select';
+import {Text} from '@sentry/scraps/text';
 
 import {CRASH_REPORT_HASH} from 'sentry/components/feedback/useFeedbackOnboarding';
 import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';
@@ -25,21 +25,16 @@ import {pickPlatformOptions} from 'sentry/components/replaysOnboarding/pickPlatf
 import {replayJsFrameworkOptions} from 'sentry/components/replaysOnboarding/utils';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {
+  feedbackBackendWidgetPlatforms,
   feedbackCrashApiPlatforms,
   feedbackNpmPlatforms,
   feedbackOnboardingPlatforms,
   feedbackWebApiPlatforms,
   feedbackWidgetPlatforms,
-  replayBackendPlatforms,
-  replayJsLoaderInstructionsPlatformList,
 } from 'sentry/data/platformCategories';
 import {otherPlatform, allPlatforms as platforms} from 'sentry/data/platforms';
 import {t, tct} from 'sentry/locale';
-import {
-  OnboardingDrawerKey,
-  OnboardingDrawerStore,
-  useIsOnboardingDrawerOpen,
-} from 'sentry/stores/onboardingDrawerStore';
+import {OnboardingDrawerKey} from 'sentry/stores/onboardingDrawerStore';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -48,36 +43,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {FeedbackOnboardingLayout} from './feedbackOnboardingLayout';
 
-export function useFeedbackOnboardingDrawer() {
-  const organization = useOrganization();
-  const isActive = useIsOnboardingDrawerOpen(OnboardingDrawerKey.FEEDBACK_ONBOARDING);
-  const hasProjectAccess = organization.access.includes('project:read');
-
-  const {openDrawer} = useDrawer();
-
-  useEffect(() => {
-    if (isActive && hasProjectAccess) {
-      openDrawer(() => <DrawerContent />, {
-        ariaLabel: t('Getting Started with Feedback'),
-        // Prevent the drawer from closing when the query params change
-        shouldCloseOnLocationChange: location =>
-          location.pathname !== window.location.pathname,
-      });
-    }
-  }, [isActive, hasProjectAccess, openDrawer]);
-}
-
-function DrawerContent() {
-  useEffect(() => {
-    return () => {
-      OnboardingDrawerStore.close();
-    };
-  }, []);
-
-  return <SidebarContent />;
-}
-
-function SidebarContent() {
+export function FeedbackOnboardingSidebar() {
   const organization = useOrganization();
 
   const {allProjects, currentProject, setCurrentProject} = useCurrentProjectState({
@@ -100,7 +66,7 @@ function SidebarContent() {
 
   const projectSelectOptions = useMemo(() => {
     const supportedProjectItems: Array<SelectValue<string>> = allProjects
-      .sort((aProject, bProject) => {
+      .toSorted((aProject, bProject) => {
         // if we're comparing two projects w/ or w/o feedback alphabetical sort
         if (aProject.hasNewFeedbacks === bProject.hasNewFeedbacks) {
           return aProject.slug.localeCompare(bProject.slug);
@@ -111,9 +77,15 @@ function SidebarContent() {
       .map(project => {
         return {
           value: project.id,
-          textValue: project.id,
+          textValue: project.slug,
           label: (
-            <StyledIdBadge project={project} avatarSize={16} hideOverflow disableLink />
+            <IdBadge
+              maxWidth="100%"
+              project={project}
+              avatarSize={16}
+              hideOverflow
+              disableLink
+            />
           ),
         };
       });
@@ -126,50 +98,30 @@ function SidebarContent() {
   }
 
   return (
-    <Fragment>
-      <TopRightBackgroundImage src={HighlightTopRightPattern} />
-      <TaskList>
-        <Heading>{t('Getting Started with Feedback')}</Heading>
-        <Flex justify="between" gap="2xl">
-          <div
-            onClick={e => {
-              // we need to stop bubbling the CompactSelect click event
-              // failing to do so will cause the sidebar panel to close
-              // the event.target will be unmounted by the time the panel listener
-              // receives the event and assume the click was outside the panel
-              e.stopPropagation();
-            }}
-          >
-            <CompactSelect
-              value={currentProject?.id}
-              onChange={opt =>
-                setCurrentProject(allProjects.find(p => p.id === opt.value))
-              }
-              trigger={triggerProps => (
-                <OverlayTrigger.Button
-                  {...triggerProps}
-                  aria-label={currentProject?.slug}
-                >
-                  {currentProject ? (
-                    <StyledIdBadge
-                      project={currentProject}
-                      avatarSize={16}
-                      hideOverflow
-                      disableLink
-                    />
-                  ) : (
-                    t('Select a project')
-                  )}
-                </OverlayTrigger.Button>
-              )}
-              options={projectSelectOptions}
-              position="bottom-end"
-            />
-          </div>
-        </Flex>
+    <Container position="relative" padding="3xl">
+      <Container position="absolute" top="0" right="0" width="60%" pointerEvents="none">
+        <Image src={HighlightTopRightPattern} alt="" />
+      </Container>
+      <Stack position="relative" gap="md" marginTop="md" paddingTop="3xl">
+        <Text variant="accent" size="xs" density="compressed" uppercase bold>
+          {t('Getting Started with Feedback')}
+        </Text>
+        <Container
+          alignSelf="start"
+          maxWidth="100%"
+          // The drawer would treat clicks on unmounted menu items as outside clicks.
+          onClick={event => event.stopPropagation()}
+        >
+          <CompactSelect
+            value={currentProject.id}
+            onChange={opt => setCurrentProject(allProjects.find(p => p.id === opt.value))}
+            options={projectSelectOptions}
+            position="bottom-end"
+          />
+        </Container>
         <OnboardingContent currentProject={currentProject} />
-      </TaskList>
-    </Fragment>
+      </Stack>
+    </Container>
   );
 }
 
@@ -206,7 +158,7 @@ function OnboardingContent({currentProject}: {currentProject: Project}) {
     ? (platforms.find(p => p.id === currentProject.platform) ?? otherPlatform)
     : otherPlatform;
 
-  const webBackendPlatform = replayBackendPlatforms.includes(currentPlatform.id);
+  const webBackendPlatform = feedbackBackendWidgetPlatforms.includes(currentPlatform.id);
   const showJsFrameworkInstructions = webBackendPlatform && setupMode === 'npm';
 
   const crashApiPlatform = feedbackCrashApiPlatforms.includes(currentPlatform.id);
@@ -218,8 +170,7 @@ function OnboardingContent({currentProject}: {currentProject: Project}) {
     .includes(currentPlatform.id);
 
   const showRadioButtons =
-    replayJsLoaderInstructionsPlatformList.includes(currentPlatform.id) &&
-    !crashReportOnboarding;
+    (currentPlatform.id === 'javascript' || webBackendPlatform) && !crashReportOnboarding;
 
   const jsFrameworkPlatform =
     replayJsFrameworkOptions().find(p => p.id === jsFramework.value) ??
@@ -341,13 +292,13 @@ function OnboardingContent({currentProject}: {currentProject: Project}) {
   ) {
     return (
       <Fragment>
-        <div>
+        <Text>
           {tct(
             'Fiddlesticks. This checklist isn’t available for your [project] project yet, but for now, go to Sentry docs for installation details.',
             {project: currentProject.slug}
           )}
-        </div>
-        <div>
+        </Text>
+        <Container>
           <LinkButton
             size="sm"
             href="https://docs.sentry.io/platforms/javascript/user-feedback/"
@@ -355,7 +306,7 @@ function OnboardingContent({currentProject}: {currentProject: Project}) {
           >
             {t('Read Docs')}
           </LinkButton>
-        </div>
+        </Container>
       </Fragment>
     );
   }
@@ -391,36 +342,3 @@ function OnboardingContent({currentProject}: {currentProject: Project}) {
     </Fragment>
   );
 }
-
-const TopRightBackgroundImage = styled('img')`
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 60%;
-  user-select: none;
-`;
-
-const TaskList = styled('div')`
-  display: grid;
-  grid-auto-flow: row;
-  grid-template-columns: 100%;
-  gap: ${p => p.theme.space.md};
-  margin: 50px ${p => p.theme.space['3xl']} ${p => p.theme.space['3xl']}
-    ${p => p.theme.space['3xl']};
-`;
-
-const Heading = styled('div')`
-  display: flex;
-  color: ${p => p.theme.tokens.interactive.link.accent.rest};
-  font-size: ${p => p.theme.font.size.xs};
-  text-transform: uppercase;
-  font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1;
-  margin-top: ${p => p.theme.space['2xl']};
-`;
-
-const StyledIdBadge = styled(IdBadge)`
-  overflow: hidden;
-  white-space: nowrap;
-  flex-shrink: 1;
-`;

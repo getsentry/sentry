@@ -13,8 +13,9 @@ import {isSimilarOrigin} from './utils/api/isSimilarOrigin';
 import {resolveHostname} from './utils/api/resolveHostname';
 import {isDemoModeActive} from './utils/demoMode';
 import {getCsrfToken} from './utils/getCsrfToken';
+import {getErrorLogAttributes} from './utils/getErrorLogAttributes';
 import {uniqueId} from './utils/guid';
-import {RequestError} from './utils/requestError/requestError';
+import {RelativePathSegmentError, RequestError} from './utils/requestError/requestError';
 import {sanitizePath} from './utils/requestError/sanitizePath';
 import {testableWindowLocation} from './utils/testableWindowLocation';
 import * as qs from './utils/url/qs';
@@ -159,10 +160,44 @@ export const initApiClientErrorHandling = () =>
     return true;
   });
 
+const DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i;
+const ORIGIN = /^[a-z][a-z\d+.-]*:[/\\]{2}[^/\\]*/i;
+
+/**
+ * Whether the path part of a URL (before any query or fragment) has a `.` or
+ * `..` segment, plain or percent-encoded.
+ */
+function hasDotSegment(path: string): boolean {
+  // URL parsing trims C0 controls and spaces, and drops tabs and newlines, first
+  let start = 0;
+  let end = path.length;
+  while (start < end && path.charCodeAt(start) <= 0x20) {
+    start++;
+  }
+  while (end > start && path.charCodeAt(end - 1) <= 0x20) {
+    end--;
+  }
+  const normalized = path.slice(start, end).replace(/[\t\n\r]/g, '');
+  const pathname = (normalized.split(/[?#]/, 1)[0] ?? '').replace(ORIGIN, '');
+  return pathname.split(/[/\\]/).some(segment => DOT_SEGMENT.test(segment));
+}
+
 /**
  * Construct a full request URL
  */
 function buildRequestUrl(baseUrl: string, path: string, options: RequestOptions) {
+  if (hasDotSegment(path)) {
+    const err = new RelativePathSegmentError();
+    Sentry.withScope(scope => {
+      scope.setLevel('warning');
+      scope.setFingerprint(['api-relative-path-segment']);
+      scope.setTag('url', sanitizePath(path));
+      scope.setExtra('path', path);
+      Sentry.captureException(err);
+    });
+    throw err;
+  }
+
   let params: string;
   try {
     params = qs.stringify(options.query);
@@ -176,7 +211,10 @@ function buildRequestUrl(baseUrl: string, path: string, options: RequestOptions)
   }
 
   // Append the baseUrl if required
-  let fullUrl = path.includes(baseUrl) ? path : baseUrl + path;
+  let fullUrl =
+    path.startsWith(baseUrl) || (ORIGIN.test(path) && path.includes(baseUrl))
+      ? path
+      : baseUrl + path;
 
   // Apply path and domain transforms for hybrid-cloud
   fullUrl = resolveHostname(fullUrl, options.host);
@@ -199,8 +237,11 @@ type RequestCallbacks = {
   /**
    * Callback for the request failing with an error
    */
-  // TODO(ts): Update this when sentry is mostly migrated to TS
-  error?: FunctionCallback;
+  error?: (
+    resp: ResponseMeta | RequestError,
+    textStatus?: string,
+    errorThrown?: string
+  ) => void;
   /**
    * Callback for the request completing successfully
    */
@@ -354,7 +395,8 @@ export class Client {
             requestOptions.success?.(retryData, retryTextStatus, retryResponse);
             didSuccessfullyRetry = true;
           } catch (err) {
-            requestOptions.error?.(err);
+            // `requestPromise` rejects with a `RequestError`
+            requestOptions.error?.(err as RequestError);
           }
         },
         onClose: () =>
@@ -612,8 +654,10 @@ export class Client {
         }
       )
       .catch((error: Error) => {
-        // eslint-disable-next-line no-console
-        console.error(error);
+        Sentry.logger.error(
+          'Failed to process API response',
+          getErrorLogAttributes(error)
+        );
 
         if (error?.name !== 'AbortError' && error?.message !== 'Response is undefined') {
           Sentry.captureException(error);
@@ -658,7 +702,7 @@ export class Client {
             resolve(data);
           }
         },
-        error: (resp: ResponseMeta) => {
+        error: resp => {
           const errorObjectToUse = new RequestError(
             options.method,
             path,

@@ -10,7 +10,7 @@ from requests import Response
 from requests.adapters import RetryError
 from requests.exceptions import RequestException
 
-from sentry.silo.util import PROXY_ERROR_HEADER, ProxyErrorType
+from sentry.silo.util import PROXY_ERROR_HEADER, PROXY_PROVIDER_STATUS_HEADER, ProxyErrorType
 from sentry.utils import json
 
 __all__ = (
@@ -95,6 +95,13 @@ class ApiError(Exception):
             return ProxiedApiTimeoutError(
                 f"Timed out attempting to reach host: {host} (via integration proxy)", url=url
             )
+        elif proxy_error == ProxyErrorType.AUTHORIZATION_FAILED:
+            provider_status = response.headers.get(PROXY_PROVIDER_STATUS_HEADER, "")
+            return ProxiedApiAuthorizationError(
+                f"Unable to authorize the request to host: {host} (via integration proxy)",
+                url=url,
+                provider_status=int(provider_status) if provider_status.isdigit() else None,
+            )
 
         if response.status_code == 401:
             return ApiUnauthorized(response.text, url=url)
@@ -168,6 +175,21 @@ class ProxiedApiTimeoutError(ApiTimeoutError):
     """The integration proxy reached the provider, but the provider didn't answer in time."""
 
 
+class ProxiedApiAuthorizationError(ApiError):
+    """
+    The integration proxy couldn't get credentials from the provider to authorize the request,
+    e.g. the provider refused to mint an installation token.
+    """
+
+    code = 502
+
+    def __init__(
+        self, text: str, url: str | None = None, provider_status: int | None = None
+    ) -> None:
+        super().__init__(text, url=url)
+        self.provider_status = provider_status
+
+
 class ApiUnauthorized(ApiError):
     code = 401
 
@@ -224,9 +246,9 @@ class UnsupportedResponseType(ApiError):
 class ApiPaginationTruncated(Exception):
     """
     Raised by paginated fetch helpers when they hit a cap (e.g. a
-    `page_number_limit`) while more pages were still available on the provider.
+    `page_number_limit` or a time limit) while more pages were still available on the provider.
 
-    Callers that opt in use this to distinguish "we got everything" from "we got a prefix, there's more."
+    Callers that opt in use this to distinguish "we got everything" from "we got some, there's more."
     The partial results fetched before the cap are attached as ``partial_data`` so
     callers can still use what was retrieved.
     """

@@ -2,7 +2,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.core import mail
 from django.test import override_settings
 from django.urls import reverse
@@ -1034,7 +1034,6 @@ class OrganizationMemberListPostTest(OrganizationMemberListTestBase, HybridCloud
         )
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_invite(self) -> None:
         response = self.client.post(
             reverse(self.endpoint, args=[self.organization.slug]),

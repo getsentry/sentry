@@ -1,4 +1,4 @@
-import {Fragment, useRef} from 'react';
+import {Fragment, useMemo, useRef} from 'react';
 import styled from '@emotion/styled';
 import {IconSort} from '@sentry/icons/sort';
 import {useQueryStates} from 'nuqs';
@@ -11,13 +11,20 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Heading, Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
-import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
+import {
+  ANNOTATION_CATEGORIES,
+  totalAnnotationCount,
+} from 'sentry/components/charts/annotations/kinds';
 import type {
   AnnotationCategory,
+  AnnotationCount,
   AnnotationItem,
+  AnnotationKind,
 } from 'sentry/components/charts/annotations/types';
 import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {Count} from 'sentry/components/count';
+import {LoadingError} from 'sentry/components/loadingError';
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
 import {t, tn} from 'sentry/locale';
@@ -26,6 +33,7 @@ import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAna
 import {defined} from 'sentry/utils/defined';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
+import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {
@@ -44,46 +52,101 @@ import {
   type AnnotationListSortDirection,
 } from './useAnnotationListRows';
 
+const CATEGORY_ORDER = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
+
+function intersectRanges(a: TimeRange, b: TimeRange): TimeRange | null {
+  const start = Math.max(a.start, b.start);
+  const end = Math.min(a.end, b.end);
+  return start < end ? {start, end} : null;
+}
+
 interface AnnotationsPanelProps {
+  annotationKinds: readonly AnnotationKind[];
+  counts: readonly AnnotationCount[];
   dataset: DiscoverDatasets;
   interval: string;
-  items: readonly AnnotationItem[];
+  pinned: readonly AnnotationItem[];
   source: DroppedDataAnalyticsSource;
+  isError?: boolean;
+  isLoading?: boolean;
+  onRetry?: () => void;
 }
 
 export function AnnotationsPanel({
-  items,
+  annotationKinds,
+  counts,
+  pinned,
   dataset,
   interval,
   source,
+  isLoading = false,
+  isError = false,
+  onRetry,
 }: AnnotationsPanelProps) {
   const theme = useResolvedTheme();
   const organization = useOrganization();
   const {since, until} = usePageFilterDates();
   const timeRange = {start: since.getTime(), end: until.getTime()};
-  const bucketOf = (item: AnnotationItem) =>
-    getAnnotationBucket(item.start, intervalToMilliseconds(interval), timeRange);
-  const [{contextStart, contextEnd}] = useQueryStates(ANNOTATION_FOCUS_PARSERS);
-  const isSelected =
+  const [{contextStart, contextEnd}, setFocusQuery] = useQueryStates(
+    ANNOTATION_FOCUS_PARSERS,
+    {history: 'replace'}
+  );
+  const selectedChip =
     defined(contextStart) && defined(contextEnd)
-      ? (item: AnnotationItem) => {
-          const bucket = bucketOf(item);
-          return bucket >= contextStart && bucket < contextEnd;
-        }
-      : undefined;
+      ? {start: contextStart, end: contextEnd}
+      : null;
+  // The chip can start before the page's time range or, after the range
+  // changes, miss it altogether
+  const focus = selectedChip && intersectRanges(selectedChip, timeRange);
+  const focusedCounts =
+    selectedChip && focus
+      ? counts.filter(({start}) => {
+          const bucket = getAnnotationBucket(
+            start,
+            intervalToMilliseconds(interval),
+            timeRange
+          );
+          return bucket >= selectedChip.start && bucket < selectedChip.end;
+        })
+      : counts;
+
   const {
-    chartItems,
     rows,
+    isLoading: isListLoading,
+    isError: isListError,
+    isUpdating: isListUpdating,
+    refetch: refetchList,
     page,
-    pageCount,
-    categoryCounts,
+    hasPrevious,
+    hasNext,
+    goToPage,
     selectedTypes,
     sort,
     direction,
-    setPage,
     setTypes,
     setSort,
-  } = useAnnotationListRows(items, isSelected);
+  } = useAnnotationListRows({annotationKinds, dataset, interval, focus});
+
+  const categoryCounts = CATEGORY_ORDER.filter(
+    category =>
+      selectedTypes?.includes(category) ||
+      focusedCounts.some(count => count.category === category)
+  ).map(category => ({
+    category,
+    count: totalAnnotationCount(
+      focusedCounts.filter(count => count.category === category)
+    ),
+  }));
+  const chartCounts = useMemo(
+    () =>
+      counts.filter(({category}) => !selectedTypes || selectedTypes.includes(category)),
+    [counts, selectedTypes]
+  );
+  const chartPinned = useMemo(
+    () =>
+      pinned.filter(({category}) => !selectedTypes || selectedTypes.includes(category)),
+    [pinned, selectedTypes]
+  );
 
   const categoryColors = getAnnotationCategoryColors(theme);
   const iconColors = getAnnotationIconColors(theme);
@@ -163,10 +226,77 @@ export function AnnotationsPanel({
       direction: nextDirection,
     });
   };
+  const changePage = (delta: -1 | 1) => {
+    goToPage(delta);
+    trackAnalytics('explore.chart_context.annotation_page_changed', {
+      organization,
+      dataset,
+      source,
+      direction: delta === 1 ? 'next' : 'previous',
+      page: page + delta,
+      focused: defined(focus),
+    });
+  };
+
+  const trackReleaseClick = () =>
+    trackAnalytics('explore.chart_context.annotation_release_clicked', {
+      organization,
+      dataset,
+      source,
+      page,
+      focused: defined(focus),
+    });
+
+  const listEmptyState = hasPrevious ? (
+    <EmptyState title={t('No more annotations.')} />
+  ) : selectedTypes ? (
+    <EmptyState
+      title={t('No annotations match these types.')}
+      action={
+        <Button size="sm" onClick={() => changeTypes([])}>
+          {t('Show all types')}
+        </Button>
+      }
+    />
+  ) : focus ? (
+    <EmptyState
+      title={t('No annotations in the selected stretch.')}
+      action={
+        <Button
+          size="sm"
+          onClick={() => void setFocusQuery({contextStart: null, contextEnd: null})}
+        >
+          {t('Clear selection')}
+        </Button>
+      }
+    />
+  ) : (
+    <EmptyState title={t('No annotations to list.')} />
+  );
+
   const directionToggleLabel =
     direction === 'desc' ? t('Sort ascending') : t('Sort descending');
 
-  if (items.length === 0) {
+  if (isError) {
+    return (
+      <Container padding="xl 2xl">
+        <LoadingError
+          message={t('There was an error loading annotations.')}
+          onRetry={onRetry}
+        />
+      </Container>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <Container padding="xl 2xl">
+        <LoadingIndicator />
+      </Container>
+    );
+  }
+
+  if (counts.length === 0) {
     return (
       <Container padding="xl 2xl">
         <EmptyState
@@ -182,16 +312,19 @@ export function AnnotationsPanel({
       <Stack background="primary" padding="xl 3xl lg" gap="md">
         <Stack gap="sm">
           <Heading as="h2" size="lg">
-            {tn('%s annotation', '%s annotations', chartItems.length)}
+            {tn('%s annotation', '%s annotations', totalAnnotationCount(chartCounts))}
           </Heading>
           <Text size="sm">
             {t('Your releases, flag changes, and filters are listed below.')}
           </Text>
         </Stack>
         <AnnotationsChart
-          items={chartItems}
+          counts={chartCounts}
+          pinned={chartPinned}
           colors={categoryColors}
+          dataset={dataset}
           interval={interval}
+          source={source}
           timeRange={timeRange}
         />
       </Stack>
@@ -230,10 +363,8 @@ export function AnnotationsPanel({
               ) : null
             }
             trigger={triggerProps => (
-              <OverlayTrigger.Button {...triggerProps}>
-                {typeSelect.value.length === 0
-                  ? t('All Annotations')
-                  : triggerProps.children}
+              <OverlayTrigger.Button {...triggerProps} aria-label={t('Annotation types')}>
+                {typeSelect.value.length === 0 ? t('All') : triggerProps.children}
               </OverlayTrigger.Button>
             )}
           />
@@ -247,7 +378,7 @@ export function AnnotationsPanel({
               ]}
               onChange={option => changeSort(option.value, direction)}
               trigger={triggerProps => (
-                <OverlayTrigger.Button {...triggerProps} prefix={t('Sort by')} />
+                <OverlayTrigger.Button {...triggerProps} prefix={t('Sort By')} />
               )}
             />
             <Container data-sort-direction>
@@ -261,13 +392,23 @@ export function AnnotationsPanel({
             </Container>
           </SortBar>
         </Flex>
-        {rows.length > 0 && (
+        {isListError ? (
+          <LoadingError
+            message={t('There was an error loading annotations.')}
+            onRetry={() => void refetchList()}
+          />
+        ) : isListLoading ? (
+          <LoadingIndicator />
+        ) : (
           <AnnotationsList
             rows={rows}
             colors={iconColors}
-            page={page}
-            pageCount={pageCount}
-            onPageChange={setPage}
+            empty={listEmptyState}
+            isUpdating={isListUpdating}
+            hasPrevious={hasPrevious}
+            hasNext={hasNext}
+            onPageChange={changePage}
+            onReleaseClick={trackReleaseClick}
           />
         )}
       </Stack>

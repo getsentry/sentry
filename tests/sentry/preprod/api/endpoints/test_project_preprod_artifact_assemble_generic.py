@@ -1,7 +1,7 @@
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.test import override_settings
 
 from sentry.models.files.fileblob import FileBlob

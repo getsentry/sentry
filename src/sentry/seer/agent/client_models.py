@@ -397,6 +397,13 @@ class UsageAccumulator(BaseModel):
         return sum(u.total_tokens for u in self.usages)
 
 
+class RunModelSelection(BaseModel):
+    """The model alias and reasoning effort a chat runs on."""
+
+    model: str
+    reasoning_effort: str
+
+
 class SeerRunState(BaseModel):
     """State of a Seer Agent session."""
 
@@ -414,6 +421,8 @@ class SeerRunState(BaseModel):
     input_revision: int | None = None
     repo_pr_states: dict[str, RepoPRState] = Field(default_factory=dict)
     credit_denial_reason: str | None = None
+    # The model and effort the chat runs on, set by the latest message that carried one.
+    model_selection: RunModelSelection | None = None
     # exclude=True omits these from .dict() so they're not exposed via the public
     # chat API. Internal callers (autofix, agentic triage) still access them directly.
     metadata: dict[str, Any] | None = Field(default=None, exclude=True)

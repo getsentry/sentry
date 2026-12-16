@@ -37,6 +37,7 @@ function UpgradeItem(text: string, index: number) {
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function TrialEndingModal({organization, closeModal}: Props) {
   const subscription = useSubscription({organization});
 

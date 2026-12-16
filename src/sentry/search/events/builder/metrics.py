@@ -69,9 +69,6 @@ class MetricsQueryBuilder(BaseQueryBuilder):
             dataset = Dataset.Metrics
         if dataset is not Dataset.Metrics:
             raise InvalidSearchQuery("Only session metrics are supported")
-        if config is None:
-            config = QueryBuilderConfig()
-        config.has_metrics = True
         self.distributions: list[CurriedFunction] = []
         self.sets: list[CurriedFunction] = []
         self.counters: list[CurriedFunction] = []

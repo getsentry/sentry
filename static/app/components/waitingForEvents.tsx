@@ -12,7 +12,7 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 
 import {CreateSampleEventButton} from './onboarding/createSampleEventButton';
 import {PeekingBug} from './peekingBug/peekingBug';
@@ -29,6 +29,7 @@ type Props = {
   sampleIssueId?: string;
 };
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function WaitingForEvents({
   org,
   project,
