@@ -115,7 +115,7 @@ describe('analyticsInitUser', () => {
     expect(trackMarketingEvent).not.toHaveBeenCalled();
   });
   it('tracks the valid events and warns about each invalid one', () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = jest.spyOn(Sentry.logger, 'warn').mockImplementation(() => {});
     const events = [
       {event_name: 'Sign Up', event_label: 'github', extra: true},
       {event_name: ''},
@@ -138,8 +138,8 @@ describe('analyticsInitUser', () => {
     expect(Sentry.captureException).not.toHaveBeenCalled();
     expect(sessionStorageWrapper.getItem('marketing_event_recorded')).toEqual(jsonEvents);
   });
-  it('warns without reporting to Sentry when frontend_events is null', () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  it('logs a warning when frontend_events is null', () => {
+    const warn = jest.spyOn(Sentry.logger, 'warn').mockImplementation(() => {});
     setWindowLocation('http://localhost/?frontend_events=null');
     analyticsInitUser(user);
     expect(trackMarketingEvent).not.toHaveBeenCalled();
