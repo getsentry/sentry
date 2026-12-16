@@ -105,7 +105,12 @@ export function ExploreTables(props: ExploreTablesProps) {
   return (
     <Fragment>
       <Flex justify="between" marginBottom="md" gap="md" wrap="wrap">
-        <Tabs value={tab} onChange={newTab => setTab(newTab, 'click')} size="sm">
+        <Tabs
+          aria-label={t('Views of query results')}
+          value={tab}
+          onChange={newTab => setTab(newTab, 'click')}
+          size="sm"
+        >
           {({TabList}) => (
             <TabList variant="floating">
               <TabList.Item key={Tab.SPAN}>{t('Span Samples')}</TabList.Item>

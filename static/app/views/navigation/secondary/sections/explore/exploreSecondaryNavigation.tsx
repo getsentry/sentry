@@ -2,8 +2,8 @@ import {Fragment} from 'react';
 
 import {Feature} from 'sentry/components/acl/feature';
 import {t} from 'sentry/locale';
+import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/views/explore/conversations/settings';
 import {
   MAX_STARRED_SAVED_QUERIES_IN_NAV,
   useGetSavedQueries,
@@ -21,12 +21,10 @@ import {
   getAutomationsPath,
   useAutomationsEnabled,
 } from 'sentry/views/seerWorkflows/utils';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {ExploreSavedQueryNavigationItems} from './exploreSavedQueryNavigationItems';
 
 function ExploreSecondaryNavigationImpl() {
-  const settingsV3 = useSettingsV3();
   const organization = useOrganization();
 
   const baseUrl = `/organizations/${organization.slug}/explore`;
@@ -153,12 +151,7 @@ function ExploreSecondaryNavigationImpl() {
                   to={`${baseUrl}/errors-v2/`}
                   activeTo={`${baseUrl}/errors-v2/`}
                   analyticsItemName="explore_errors"
-                  leadingItems={
-                    settingsV3 ? <SecondaryNavigation.FeatureBadge type="alpha" /> : null
-                  }
-                  trailingItems={
-                    settingsV3 ? null : <SecondaryNavigation.FeatureBadge type="alpha" />
-                  }
+                  leadingItems={<SecondaryNavigation.FeatureBadge type="alpha" />}
                 >
                   {t('Errors')}
                 </SecondaryNavigation.Link>
@@ -224,12 +217,7 @@ function ExploreSecondaryNavigationImpl() {
                   search: '?statsPeriod=24h&referrer=sidebar',
                 }}
                 analyticsItemName="explore_conversations"
-                leadingItems={
-                  settingsV3 ? <SecondaryNavigation.FeatureBadge type="new" /> : null
-                }
-                trailingItems={
-                  settingsV3 ? null : <SecondaryNavigation.FeatureBadge type="new" />
-                }
+                leadingItems={<SecondaryNavigation.FeatureBadge type="new" />}
               >
                 {t('Agents')}
               </SecondaryNavigation.Link>
@@ -239,12 +227,7 @@ function ExploreSecondaryNavigationImpl() {
                 <SecondaryNavigation.Link
                   to={automationsPath}
                   analyticsItemName="explore_automations"
-                  leadingItems={
-                    settingsV3 ? <SecondaryNavigation.FeatureBadge type="alpha" /> : null
-                  }
-                  trailingItems={
-                    settingsV3 ? null : <SecondaryNavigation.FeatureBadge type="alpha" />
-                  }
+                  leadingItems={<SecondaryNavigation.FeatureBadge type="alpha" />}
                 >
                   {t('Automations')}
                 </SecondaryNavigation.Link>
@@ -255,12 +238,7 @@ function ExploreSecondaryNavigationImpl() {
                 <SecondaryNavigation.Link
                   to={investigationsPath}
                   analyticsItemName="explore_investigations"
-                  leadingItems={
-                    settingsV3 ? <SecondaryNavigation.FeatureBadge type="alpha" /> : null
-                  }
-                  trailingItems={
-                    settingsV3 ? null : <SecondaryNavigation.FeatureBadge type="alpha" />
-                  }
+                  leadingItems={<SecondaryNavigation.FeatureBadge type="alpha" />}
                 >
                   {t('Investigations')}
                 </SecondaryNavigation.Link>
@@ -298,14 +276,7 @@ function ExploreSecondaryNavigationImpl() {
                               to={`${baseUrl}/saved-formulas/`}
                               analyticsItemName="explore_saved_formulas"
                               leadingItems={
-                                settingsV3 ? (
-                                  <SecondaryNavigation.FeatureBadge type="alpha" />
-                                ) : null
-                              }
-                              trailingItems={
-                                settingsV3 ? null : (
-                                  <SecondaryNavigation.FeatureBadge type="alpha" />
-                                )
+                                <SecondaryNavigation.FeatureBadge type="alpha" />
                               }
                             >
                               {t('Saved Formulas')}

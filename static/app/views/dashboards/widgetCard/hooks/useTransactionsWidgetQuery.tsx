@@ -1,6 +1,5 @@
 import {useMemo} from 'react';
 import {keepPreviousData, queryOptions, useQueries} from '@tanstack/react-query';
-import cloneDeep from 'lodash/cloneDeep';
 
 import type {
   EventsStats,
@@ -213,7 +212,7 @@ export function useTransactionsTableQuery(
   const {results: queryResults, data: rawData} = useQueries({
     queries: filteredWidget.queries.map(query => {
       // Clone the query to avoid mutating the original
-      const modifiedQuery = cloneDeep(query);
+      const modifiedQuery = structuredClone(query);
 
       // To generate the target url for TRACE ID links we always include a timestamp,
       // to speed up the trace endpoint. Adding timestamp for the non-aggregate case and

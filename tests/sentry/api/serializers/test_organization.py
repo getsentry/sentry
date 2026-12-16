@@ -82,6 +82,8 @@ non_default_owner_scopes = [
     "profile",
     "project:distribution",
     *ungranted_scopes,
+    # Roles grant the scopes in a bundle, not the bundle itself.
+    *settings.SENTRY_SCOPE_BUNDLES,
 ]
 default_owner_scopes = frozenset(
     filter(lambda scope: scope not in non_default_owner_scopes, settings.SENTRY_SCOPES)
@@ -272,6 +274,16 @@ class OrganizationSerializerTest(TestCase):
         result = _serialize_organization(organization, user, serializer, acc)
 
         assert result["experiments"] == {}
+
+    def test_org_is_test(self) -> None:
+        user = self.create_user()
+        organization = self.create_organization(owner=user, is_test=True)
+        acc = access.from_user(user, organization)
+
+        serializer = OrganizationSerializer()
+        result = _serialize_organization(organization, user, serializer, acc)
+
+        assert result["isTest"] is True
 
     def test_experiments_field_populated_from_entity_handler(self) -> None:
         user = self.create_user()

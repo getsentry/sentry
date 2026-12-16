@@ -94,20 +94,20 @@ const DragHandleLine = styled('div')<{$cursor: CSS['cursor']}>`
   touch-action: none;
   pointer-events: none;
 
-  /* Keep the hit area and highlight above pane content and below dropdowns and drawers. */
-  &::before {
+  /* Keep both the drag target and the highlight below menus and drawers. */
+  &::before,
+  &::after {
     content: '';
     position: absolute;
-    z-index: ${p => p.theme.zIndex.dropdown - 1};
+    z-index: ${p => p.theme.zIndex.dragHandle};
+  }
+
+  &::before {
     pointer-events: auto;
     cursor: ${p => p.$cursor};
   }
 
-  /* Accent bar that lights up on hover/drag */
   &::after {
-    content: '';
-    position: absolute;
-    z-index: ${p => p.theme.zIndex.dropdown - 1};
     opacity: 0.8;
     background: transparent;
     transition: background ${p => p.theme.motion.smooth.slow};

@@ -26,7 +26,6 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 import {OrganizationPermissionAlert} from 'sentry/views/settings/organization/organizationPermissionAlert';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {defaultEnableSeerFeaturesValue} from './aiFeatureSettings';
 import {OrganizationSettingsForm} from './organizationSettingsForm';
@@ -36,7 +35,6 @@ export default function OrganizationGeneralSettings() {
   const organization = useOrganization();
   const {projects} = useProjects();
   const navigate = useNavigate();
-  const settingsV3 = useSettingsV3();
   const removeConfirmMessage = (
     <Fragment>
       <TextBlock>
@@ -97,13 +95,11 @@ export default function OrganizationGeneralSettings() {
   return (
     <Fragment>
       <SentryDocumentTitle
-        title={settingsV3 ? getSettingsScopeTitle('org') : t('General Settings')}
+        title={getSettingsScopeTitle('org')}
         orgSlug={organization.slug}
       />
       <div>
-        <SettingsPageHeader
-          title={settingsV3 ? t('General') : t('Organization Settings')}
-        />
+        <SettingsPageHeader title={t('General')} />
         <OrganizationPermissionAlert />
 
         <OrganizationSettingsForm

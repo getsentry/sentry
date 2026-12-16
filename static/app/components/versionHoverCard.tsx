@@ -90,7 +90,6 @@ function VersionHoverCardDetails({
                   users={authors}
                   avatarSize={25}
                   tooltipOptions={{container: 'body'} as any}
-                  typeAvatars="authors"
                 />
               </Flex>
             </div>

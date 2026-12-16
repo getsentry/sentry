@@ -2,6 +2,7 @@ from collections import defaultdict
 from typing import TypedDict
 
 from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -11,6 +12,7 @@ from sentry import tagstore
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.api.utils import handle_query_errors, update_snuba_params_with_timestamp
 from sentry.apidocs.constants import RESPONSE_NOT_FOUND
@@ -30,13 +32,37 @@ class _KeyTopValues(TypedDict):
     topValues: list[_TopValue]
 
 
+class OrganizationEventsFacetsQuerySerializer(serializers.Serializer[dict[str, str]]):
+    dataset = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="The dataset to read facets from. Defaults to discover.",
+    )
+    query = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        # passed to get_facets as sent, the way get() read it before
+        trim_whitespace=False,
+        help_text="A search query that filters the events the facets are counted from.",
+    )
+    includeAll = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        # any non-empty value turns it on, even whitespace
+        trim_whitespace=False,
+        help_text="Any non-empty value returns every facet in one response instead of a page.",
+    )
+
+
 @cell_silo_endpoint
 class OrganizationEventsFacetsEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }
 
     @extend_schema(
+        parameters=[OrganizationEventsFacetsQuerySerializer],
         responses={
             200: inline_sentry_response_serializer(
                 "OrganizationEventsFacetsResponse", list[_KeyTopValues]
@@ -45,6 +71,10 @@ class OrganizationEventsFacetsEndpoint(OrganizationEventsEndpointBase):
         },
     )
     def get(self, request: Request, organization: Organization) -> Response:
+        serializer = OrganizationEventsFacetsQuerySerializer(data=request.GET)
+        serializer.is_valid(raise_exception=True)
+        params = serializer.validated_data
+
         try:
             snuba_params = self.get_snuba_params(request, organization)
         except NoProjects:
@@ -58,8 +88,9 @@ class OrganizationEventsFacetsEndpoint(OrganizationEventsEndpointBase):
         dataset = self.get_dataset(request, organization)
         get_facets = getattr(dataset, "get_facets", None)
         if get_facets is None:
-            dataset_label = request.GET.get("dataset")
-            raise ParseError(detail=f"Facets are not supported for dataset {dataset_label}.")
+            raise ParseError(
+                detail=f"Facets are not supported for dataset {params.get('dataset')}."
+            )
 
         def data_fn(offset: int, limit: int) -> list[_KeyTopValues]:
             with traces.start_span(
@@ -67,7 +98,7 @@ class OrganizationEventsFacetsEndpoint(OrganizationEventsEndpointBase):
             ):
                 with handle_query_errors():
                     facets = get_facets(
-                        query=request.GET.get("query"),
+                        query=params.get("query"),
                         snuba_params=snuba_params,
                         referrer="api.organization-events-facets.top-tags",
                         per_page=limit,
@@ -121,7 +152,7 @@ class OrganizationEventsFacetsEndpoint(OrganizationEventsEndpointBase):
 
             return list(resp.values())
 
-        if request.GET.get("includeAll"):
+        if params.get("includeAll"):
             return Response(data_fn(0, 10000))
 
         return self.paginate(

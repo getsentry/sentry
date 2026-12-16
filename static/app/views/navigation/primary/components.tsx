@@ -4,10 +4,10 @@ import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {FocusScope, useFocusRing} from '@react-aria/focus';
 import {useHover} from '@react-aria/interactions';
-import {mergeProps} from '@react-aria/utils';
+import {mergeProps, mergeRefs} from '@react-aria/utils';
 import {IconDefaultsProvider} from '@sentry/icons/useIconDefaults';
-import {motion} from 'framer-motion';
 import type {LocationDescriptor} from 'history';
+import {motion} from 'motion/react';
 
 import type {ButtonBarProps, ButtonProps} from '@sentry/scraps/button';
 import {Button, ButtonBar} from '@sentry/scraps/button';
@@ -201,6 +201,7 @@ interface PrimaryNavigationButtonProps extends PrimaryNavigationItemBaseProps {
     Pick<OverlayTriggerIconButtonProps, 'icon'>;
   label: string;
   indicator?: 'accent' | 'danger' | 'warning';
+  ref?: React.Ref<HTMLButtonElement>;
 }
 
 function PrimaryNavigationButton(props: PrimaryNavigationButtonProps) {
@@ -216,6 +217,7 @@ function PrimaryNavigationButton(props: PrimaryNavigationButtonProps) {
     >
       <NavigationButton
         {...props.buttonProps}
+        ref={mergeRefs(props.buttonProps.ref, props.ref)}
         analyticsParams={props.analyticsParams}
         aria-label={props.label}
         onClick={(e: React.MouseEvent<HTMLButtonElement>) => {

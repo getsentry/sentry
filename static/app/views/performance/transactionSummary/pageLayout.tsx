@@ -249,7 +249,7 @@ export function PageLayout(props: Props) {
             : undefined
         }
       >
-        <Tabs value={tab} onChange={onTabChange}>
+        <Tabs aria-label={t('Transaction views')} value={tab} onChange={onTabChange}>
           {({TabList}) => (
             <Stack flex={1}>
               <TransactionHeader

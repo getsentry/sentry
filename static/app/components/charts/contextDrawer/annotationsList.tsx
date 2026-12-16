@@ -2,25 +2,26 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconPin} from '@sentry/icons/pin';
 
-import {useTimezone} from '@sentry/scraps/dateTime';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {getDuration} from '@sentry/scraps/duration';
+import {Container, Stack} from '@sentry/scraps/layout';
+import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {describeRelease} from 'sentry/components/charts/annotations/describeRelease';
 import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
-import {formatAnnotationTime} from 'sentry/components/charts/annotations/summarizeAnnotation';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
-import {getFlagActionLabel} from 'sentry/components/featureFlags/utils';
+import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
+import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
-import type {Release} from 'sentry/types/release';
+import {defined} from 'sentry/utils/defined';
+import {useOrganization} from 'sentry/utils/useOrganization';
+import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 
 import type {AnnotationCategoryColors} from './annotationCategoryColors';
-import {useReleaseDetails} from './useReleaseDetails';
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'icon', width: 'max-content'},
@@ -31,107 +32,134 @@ const COLUMNS: TableColumnConfig[] = [
 
 interface AnnotationsListProps {
   colors: AnnotationCategoryColors;
-  onPageChange: (page: number) => void;
-  onRowHover: (item: AnnotationItem | null) => void;
-  page: number;
-  pageCount: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
+  isUpdating: boolean;
+  onPageChange: (delta: -1 | 1) => void;
   rows: readonly AnnotationItem[];
-  isRowSelected?: (item: AnnotationItem) => boolean;
 }
 
 export function AnnotationsList({
   rows,
   colors,
-  page,
-  pageCount,
+  hasPrevious,
+  hasNext,
+  isUpdating,
   onPageChange,
-  onRowHover,
-  isRowSelected,
 }: AnnotationsListProps) {
-  const {selection} = usePageFilters();
-  const userTimezone = useTimezone();
-  const timezone = selection.datetime.utc ? 'UTC' : userTimezone;
-  const releasesByVersion = useReleaseDetails(rows);
-
   return (
     <Stack>
-      <SimpleTable aria-label={t('Annotations')} columns={COLUMNS}>
-        {rows.map(item => {
-          const {label, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
-          return (
-            <AnnotationRow
-              key={item.id}
-              pinned={item.pinned ?? false}
-              data-selected={isRowSelected?.(item) || undefined}
-              tabIndex={0}
-              onMouseEnter={() => onRowHover(item)}
-              onMouseLeave={() => onRowHover(null)}
-              onFocus={() => onRowHover(item)}
-              onBlur={() => onRowHover(null)}
-            >
-              <SimpleTable.RowCell>
-                <Tooltip title={label} skipWrapper>
-                  <CategoryIcon
-                    size="xs"
-                    aria-label={label}
-                    style={{color: colors[item.category]}}
-                  />
-                </Tooltip>
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell>
-                <AnnotationDescription
-                  item={item}
-                  release={releasesByVersion.get(item.title)}
-                />
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell>
-                <Text variant="muted">{formatAnnotationTime(item, timezone)}</Text>
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell>
-                {item.pinned ? (
-                  <IconPin isSolid size="xs" variant="accent" aria-label={t('Pinned')} />
-                ) : null}
-              </SimpleTable.RowCell>
-            </AnnotationRow>
-          );
-        })}
-      </SimpleTable>
-      {pageCount > 1 && (
+      <Container position="relative">
+        <Table aria-label={t('Annotations')} columns={COLUMNS} aria-busy={isUpdating}>
+          {rows.map(item => {
+            const {label, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
+            return (
+              <AnnotationRow key={item.id} pinned={item.pinned ?? false}>
+                <Table.RowCell>
+                  <Tooltip title={label} skipWrapper>
+                    <CategoryIcon
+                      size="xs"
+                      aria-label={label}
+                      style={{color: colors[item.category]}}
+                    />
+                  </Tooltip>
+                </Table.RowCell>
+                <Table.RowCell>
+                  <AnnotationText item={item} />
+                </Table.RowCell>
+                <Table.RowCell>
+                  <AnnotationTime item={item} />
+                </Table.RowCell>
+                <Table.RowCell>
+                  {item.pinned ? (
+                    <IconPin
+                      isSolid
+                      size="xs"
+                      variant="accent"
+                      aria-label={t('Pinned')}
+                    />
+                  ) : null}
+                </Table.RowCell>
+              </AnnotationRow>
+            );
+          })}
+        </Table>
+        <TransparentLoadingMask visible={isUpdating} />
+      </Container>
+      {(hasPrevious || hasNext) && (
         <Pagination
-          previous={{cursor: String(page - 1), disabled: page === 0}}
-          next={{cursor: String(page + 1), disabled: page >= pageCount - 1}}
-          onCursor={cursor => onPageChange(Number(cursor))}
+          previous={{disabled: !hasPrevious || isUpdating}}
+          next={{disabled: !hasNext}}
+          onCursor={(_cursor, delta) => onPageChange(delta)}
         />
       )}
     </Stack>
   );
 }
 
-function AnnotationDescription({
-  item,
-  release,
-}: {
-  item: AnnotationItem;
-  release?: Release;
-}) {
-  switch (item.kind) {
-    case 'release':
-      return <Text wordBreak="break-word">{describeRelease(item.title, release)}</Text>;
-    case 'flag':
-      return (
-        <Flex align="center" gap="sm" wrap="wrap">
-          <Text wordBreak="break-word">{item.title}</Text>
-          {item.action ? getFlagActionLabel(item.action) : null}
-        </Flex>
-      );
-    case 'timeseriesAnnotation':
-      return <Text wordBreak="break-word">{item.title}</Text>;
-  }
+function AnnotationText({item: {kind, title, description}}: {item: AnnotationItem}) {
+  return (
+    <Stack gap="2xs">
+      <Text wordBreak="break-word">
+        {kind === 'release' ? <ReleaseLink version={title} /> : title}
+      </Text>
+      {description && description !== title ? (
+        <Text variant="muted" wordBreak="break-word">
+          {description}
+        </Text>
+      ) : null}
+    </Stack>
+  );
 }
 
-const AnnotationRow = styled(SimpleTable.Row, {
-  shouldForwardProp: prop => prop !== 'pinned',
-})<{pinned: boolean}>`
+function ReleaseLink({version}: {version: string}) {
+  const organization = useOrganization();
+  const {selection} = usePageFilters();
+  return (
+    <Link
+      to={{
+        pathname: makeReleasesPathname({
+          organization,
+          path: `/${encodeURIComponent(version)}/`,
+        }),
+        // "All Projects" isn't a project the release page can show.
+        query: {project: selection.projects.filter(id => id !== ALL_ACCESS_PROJECTS)},
+      }}
+    >
+      {version}
+    </Link>
+  );
+}
+
+function AnnotationTime({item: {start, end}}: {item: AnnotationItem}) {
+  const rangeLabel =
+    end === 'ongoing'
+      ? t('Ongoing')
+      : defined(end) && end > start
+        ? t('for %s', getDuration((end - start) / 1000, {style: 'narrow'}))
+        : undefined;
+  return (
+    <Stack align="end" gap="2xs">
+      <Text variant="muted">
+        <TimeSince
+          date={start}
+          unitStyle="short"
+          tooltipShowSeconds
+          tooltipPrefix={rangeLabel ? t('Started') : undefined}
+        />
+      </Text>
+      {rangeLabel ? (
+        <Text variant="muted" size="sm">
+          {rangeLabel}
+        </Text>
+      ) : null}
+    </Stack>
+  );
+}
+
+const AnnotationRow = styled(Table.Row, {shouldForwardProp: prop => prop !== 'pinned'})<{
+  pinned: boolean;
+}>`
   /* Placeholder treatment for pinned rows until the design settles */
   ${p =>
     p.pinned &&
@@ -139,14 +167,7 @@ const AnnotationRow = styled(SimpleTable.Row, {
       background: ${p.theme.tokens.background.transparent.accent.muted};
     `}
 
-  /* Rows in the stretch of the clicked chip */
-  &[data-selected] {
-    background: ${p => p.theme.tokens.background.transparent.neutral.muted};
-    box-shadow: inset 2px 0 0 ${p => p.theme.tokens.graphics.accent.vibrant};
-  }
-
-  &:hover,
-  &:focus-visible {
+  &:hover {
     background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
   }
 `;

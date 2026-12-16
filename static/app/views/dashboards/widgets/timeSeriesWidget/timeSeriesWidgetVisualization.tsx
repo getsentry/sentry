@@ -7,19 +7,21 @@ import type {
   TooltipFormatterCallback,
   TopLevelFormatterParams,
 } from 'echarts/types/dist/shared';
-import sum from 'lodash/sum';
 import unescape from 'lodash/unescape';
 
+import type {CSS} from '@sentry/scraps/cssTypes';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import type {
+  AnnotationCount,
+  AnnotationItem,
+} from 'sentry/components/charts/annotations/types';
 import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
 import {BAND_Y_AXIS, type BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {useBandTooltips} from 'sentry/components/charts/bands/bandTooltip';
-import type {AnnotationBucket} from 'sentry/components/charts/bands/bucketAnnotations';
 import {mergeChartBands} from 'sentry/components/charts/bands/mergeChartBands';
 import {useAnnotationBand} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
@@ -50,6 +52,7 @@ import {escape} from 'sentry/utils';
 import {getUserTimezone} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
+import {getTimestampOfEChartsData} from 'sentry/utils/timeSeries/getTimestampOfEChartsData';
 import {mergeTimeRanges} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -70,12 +73,14 @@ import type {LoadableChartWidgetProps} from 'sentry/views/insights/common/compon
 import {formatTooltipValue} from './formatters/formatTooltipValue';
 import {formatXAxisTimestamp} from './formatters/formatXAxisTimestamp';
 import {formatYAxisValue} from './formatters/formatYAxisValue';
+import type {Anomalies} from './plottables/anomalies';
 import {
   ContinuousTimeSeries,
   isLowConfidenceDataPoint,
 } from './plottables/continuousTimeSeries';
 import {HatchAreas} from './plottables/hatchAreas';
-import type {Plottable} from './plottables/plottable';
+import type {Plottable, PlottableTimeSeriesValueType} from './plottables/plottable';
+import {renderAnomalyDelta, renderAnomalyTooltipDetails} from './anomalyTooltip';
 import {assignPlottablesToYAxes} from './assignPlottablesToYAxes';
 import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
 import {createTimeSeriesWidgetYAxisOptions} from './createTimeSeriesWidgetYAxisOptions';
@@ -91,11 +96,17 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   plottables: Plottable[];
 
   /**
-   * Releases, flag changes, and other annotations, drawn as a band under the
-   * plot that marks each chart bucket with annotations. Buckets with a pinned
-   * annotation also get a marker on the plot.
+   * How many releases, flag changes, and other annotations start in each chart
+   * bucket, drawn as a band under the plot that marks each bucket with
+   * annotations.
    */
-  annotations?: AnnotationItem[];
+  annotationCounts?: AnnotationCount[];
+
+  /**
+   * Seer anomaly detection results. Includes both the predicted band and anomalies.
+   * The band is drawn as a shaded area, and anomalies are drawn as rectangular regions
+   */
+  anomalies?: Anomalies;
 
   /**
    * Sets the range of the Y axis.
@@ -116,6 +127,12 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   chartXRangeSelection?: Partial<ChartXRangeSelectionProps>;
 
   /**
+   * Cursor over the whole chart, in place of the pointer ECharts shows over
+   * hoverable elements.
+   */
+  cursor?: CSS['cursor'];
+
+  /**
    * Disables drag-to-zoom, so zooming never updates the URL or page filters.
    */
   disableZoom?: boolean;
@@ -128,6 +145,12 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   droppedData?: DroppedDataProps;
 
   /**
+   * Keeps the annotations band's space, as an empty track, until
+   * `annotationCounts` arrive.
+   */
+  isAnnotationsLoading?: boolean;
+
+  /**
    * Controls rendered at the end of the legend row. They render even when the legend is hidden.
    */
   legendActions?: React.ReactNode;
@@ -138,9 +161,10 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   legendSelection?: LegendSelection;
 
   /**
-   * Called with a bucket's range and annotations when it's clicked in the annotations band.
+   * Called with a bucket's range when it's clicked in the annotations band or
+   * on a pinned marker.
    */
-  onAnnotationClick?: (bucket: AnnotationBucket) => void;
+  onAnnotationClick?: (range: BandBucket) => void;
 
   /**
    * Callback that returns an updated `LegendSelection` after a user manipulations the selection via the legend
@@ -151,6 +175,11 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * Callback that returns an updated ECharts zoom selection. If omitted, the default behavior is to update the URL with updated `start` and `end` query parameters.
    */
   onZoom?: EChartDataZoomHandler;
+
+  /**
+   * Annotations that get a marker on the plot, at the bucket they start in.
+   */
+  pinnedAnnotations?: AnnotationItem[];
 
   ref?: React.Ref<ReactEchartsRef>;
 
@@ -180,6 +209,12 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * Default: `auto`
    */
   showLegend?: 'auto' | 'never' | 'always';
+
+  /**
+   * Hides the tooltip. The axis pointer still follows the cursor and
+   * highlights the hovered values.
+   */
+  showTooltip?: boolean;
 
   /**
    * Defines the X axis visibility. Note that hiding the X axis also hides release bubbles.
@@ -219,6 +254,12 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * room and should keep the untruncated names, which is the default.
    */
   truncateLegendMenuLabels?: boolean;
+
+  /**
+   * Smallest gap between Y axis ticks. Set it to 1 for counts, so ticks are
+   * never fractional.
+   */
+  yAxisMinInterval?: number;
 }
 
 export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizationProps) {
@@ -299,6 +340,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           formatYAxisValue(value, leftYAxisType, unitForType[leftYAxisType] ?? undefined),
       },
       position: 'left',
+      minInterval: props.yAxisMinInterval,
     },
     leftYAxisType,
     axisRangeProp
@@ -317,6 +359,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
               ),
           },
           position: 'right',
+          minInterval: props.yAxisMinInterval,
         },
         rightYAxisType,
         axisRangeProp
@@ -334,6 +377,9 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const plottablesByName = Object.fromEntries(
     props.plottables.map(plottable => [plottable.name, plottable])
   );
+
+  const formatValueOfType = (value: number, type: PlottableTimeSeriesValueType) =>
+    formatTooltipValue(value, type, unitForType[type] ?? undefined);
 
   // Create tooltip formatter
   const formatTooltip: TooltipFormatterCallback<TopLevelFormatterParams> = (
@@ -353,7 +399,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       // have the same name. The two series overlap at one point on the chart,
       // to create a continuous line. This code prevents both series from
       // showing up on the tooltip
-      const uniqueSeries = new Set<string>();
+      const uniqueSeries = new Set<string | undefined>();
 
       deDupedParams = params.filter(param => {
         // When a chart re-renders while its tooltip is open, ECharts replays the
@@ -368,12 +414,18 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           return false;
         }
 
-        // @ts-expect-error TS(2345): Argument of type 'string | undefined' is not assig... Remove this comment to see the full error message
+        // Plottables the chart creates itself, like anomalies, have no rows
+        const correspondingPlottable = defined(param.seriesIndex)
+          ? seriesIndexToPlottableRangeMap.get(param.seriesIndex)
+          : undefined;
+        if (correspondingPlottable && !plottablesByName[correspondingPlottable.name]) {
+          return false;
+        }
+
         if (uniqueSeries.has(param.seriesName)) {
           return false;
         }
 
-        // @ts-expect-error TS(2345): Argument of type 'string | undefined' is not assig... Remove this comment to see the full error message
         uniqueSeries.add(param.seriesName);
         return true;
       });
@@ -444,24 +496,35 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
         const fieldType = correspondingPlottable?.dataType ?? FALLBACK_TYPE;
 
-        const formattedValue = formatTooltipValue(
-          value,
-          fieldType,
-          unitForType[fieldType] ?? undefined
-        );
+        const formattedValue = formatValueOfType(value, fieldType);
+
+        // Anomalies are detected on the chart's first series
+        const pointTimestamp = getTimestampOfEChartsData(valueFormatterParams);
+        const anomalyDelta =
+          props.anomalies &&
+          correspondingPlottable === props.plottables[0] &&
+          pointTimestamp !== undefined
+            ? renderAnomalyDelta(value, props.anomalies.getThresholdAt(pointTimestamp), {
+                formatValue: delta => formatValueOfType(delta, fieldType),
+                renderToString,
+              })
+            : '';
 
         if (props.showConfidence && isLowConfidenceDataPoint(valueFormatterParams.data)) {
-          return renderToString(
-            // Trimming the text box, or laying the icon out in a flex row, moves
-            // the value's baseline and makes the row taller than its neighbours
-            <Text variant="inherit" wrap="nowrap" trim={false}>
-              <IconWarning size="xs" aria-hidden style={{verticalAlign: '-0.125em'}} />{' '}
-              {formattedValue}
-            </Text>
+          return (
+            anomalyDelta +
+            renderToString(
+              // Trimming the text box, or laying the icon out in a flex row, moves
+              // the value's baseline and makes the row taller than its neighbours
+              <Text variant="inherit" wrap="nowrap" trim={false}>
+                <IconWarning size="xs" aria-hidden style={{verticalAlign: '-0.125em'}} />{' '}
+                {formattedValue}
+              </Text>
+            )
           );
         }
 
-        return escape(formattedValue);
+        return anomalyDelta + escape(formattedValue);
       },
       renderHeader: seriesParams =>
         props.showConfidence &&
@@ -482,7 +545,22 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
               </Flex>
             )
           : '',
-      renderSeriesDetails: props.renderTooltipSeriesDetails,
+      renderSeriesDetails: props.anomalies
+        ? (seriesNames, timestamp) =>
+            renderAnomalyTooltipDetails(
+              props.anomalies?.getAnomalyAt(timestamp) ?? null,
+              props.anomalies?.getThresholdAt(timestamp) ?? null,
+              {
+                formatValue: anomalyValue =>
+                  formatValueOfType(
+                    anomalyValue,
+                    props.anomalies?.dataType ?? FALLBACK_TYPE
+                  ),
+                renderToString,
+                utc: utc ?? false,
+              }
+            ) + (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? '')
+        : props.renderTooltipSeriesDetails,
       limit: props.tooltipLimit,
       truncate: false,
       utc: utc ?? false,
@@ -540,7 +618,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     'offset' in releaseBubbleXAxis ? releaseBubbleXAxis.offset : 0;
   const releaseGridBottom = 'bottom' in releaseBubbleGrid ? releaseBubbleGrid.bottom : 0;
 
-  const hasAnnotations = (props.annotations?.length ?? 0) > 0;
+  const hasAnnotations =
+    props.isAnnotationsLoading ||
+    (props.annotationCounts?.length ?? 0) > 0 ||
+    (props.pinnedAnnotations?.length ?? 0) > 0;
   const bandBuckets = useMemo(
     () => (hasAnnotations ? getBandBuckets(props.plottables) : []),
     [hasAnnotations, props.plottables]
@@ -553,13 +634,14 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const annotationBand = useAnnotationBand({
     buckets: bandBuckets,
     barsPerBucket: barsPerAnnotationBucket,
-    items: props.annotations,
+    counts: props.annotationCounts,
+    isLoading: props.isAnnotationsLoading,
     onClick: props.onAnnotationClick,
   });
   const annotationMarkers = useAnnotationMarkers({
     buckets: bandBuckets,
     chartRef,
-    items: props.annotations,
+    items: props.pinnedAnnotations,
     onClick: props.onAnnotationClick,
     utc,
   });
@@ -622,13 +704,18 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     [handleLegendSelectionChange]
   );
 
+  const {cursor} = props;
   const handleChartReady = useCallback(
     (instance: ECharts) => {
       onChartReadyZoom(instance);
       unregisterRef.current?.();
       unregisterRef.current = registerWithWidgetSyncContext(instance);
+      if (cursor) {
+        const zr = instance.getZr();
+        zr.on('mousemove', () => zr.setCursorStyle(cursor));
+      }
     },
-    [onChartReadyZoom, registerWithWidgetSyncContext]
+    [onChartReadyZoom, registerWithWidgetSyncContext, cursor]
   );
 
   const showXAxisProp = props.showXAxis ?? 'auto';
@@ -720,10 +807,11 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
   // Plottables the chart creates itself go last, so they stay out of the
   // legend and the Y axis assignment, which only read `props.plottables`
-  const plottables: Plottable[] =
-    lowConfidenceAreas && !lowConfidenceAreas.isEmpty
-      ? [...props.plottables, lowConfidenceAreas]
-      : props.plottables;
+  const plottables: Plottable[] = [
+    ...props.plottables,
+    ...(props.anomalies && !props.anomalies.isEmpty ? [props.anomalies] : []),
+    ...(lowConfidenceAreas && !lowConfidenceAreas.isEmpty ? [lowConfidenceAreas] : []),
+  ];
 
   // Keep track of which `Series[]` indexes correspond to which `Plottable` so
   // we can look up the types in the tooltip. We need this so we can find the
@@ -928,6 +1016,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
             appendToBody: true,
             trigger: 'axis',
             axisPointer: {type: 'cross'},
+            showContent: props.showTooltip ?? true,
             formatter: formatTooltip,
           }}
           xAxis={band.xAxis}
@@ -971,11 +1060,14 @@ function getPlottableEventDataIndex(
 ): number {
   const {dataIndex, seriesIndex} = event;
 
-  const dataIndexOffset = sum(
-    series.slice(affectedRange.min ?? 0, seriesIndex).map(seriesOfPlottable => {
-      return Array.isArray(seriesOfPlottable.data) ? seriesOfPlottable.data.length : 0;
-    })
-  );
+  const dataIndexOffset = series
+    .slice(affectedRange.min ?? 0, seriesIndex)
+    .reduce(
+      (total, seriesOfPlottable) =>
+        total +
+        (Array.isArray(seriesOfPlottable.data) ? seriesOfPlottable.data.length : 0),
+      0
+    );
 
   return dataIndexOffset + dataIndex;
 }

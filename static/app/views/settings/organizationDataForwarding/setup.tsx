@@ -130,6 +130,7 @@ export default function OrganizationDataForwardingSetup() {
                   />
                 )}
                 <Tabs
+                  aria-label={t('Data forwarding provider')}
                   value={provider ?? PROVIDER_TAB_ORDER[0]}
                   onChange={setSelectedProvider}
                 >

@@ -277,9 +277,6 @@ src/sentry/web/forms/accounts.py
 src/sentry/web/forms/fields.py
 src/sentry/web/helpers.py
 src/sentry/web/urls.py
-src/sentry/web_vitals/issue_platform_adapter.py
-src/sentry/web_vitals/query.py
-src/sentry/web_vitals/types.py
 src/sentry/wsgi.py
 src/sudo/LICENSE
 src/sudo/__init__.py
@@ -1163,7 +1160,6 @@ static/app/types/fileLoader.d.ts
 static/app/types/group.tsx
 static/app/types/hooks.tsx
 static/app/types/integrations.tsx
-static/app/types/legacyReactRouter.tsx
 static/app/types/notificationActions.tsx
 static/app/types/organization.tsx
 static/app/types/profiling/core.tsx
@@ -1391,8 +1387,6 @@ static/gsAdmin/components/customers/pendingChanges.tsx
 static/gsAdmin/components/customers/updateRetentionSettingsModal.spec.tsx
 static/gsAdmin/components/customers/updateRetentionSettingsModal.tsx
 static/gsAdmin/components/debounceSearch.tsx
-static/gsAdmin/components/deleteBillingMetricHistory.spec.tsx
-static/gsAdmin/components/deleteBillingMetricHistory.tsx
 static/gsAdmin/components/detailLabel.tsx
 static/gsAdmin/components/detailList.tsx
 static/gsAdmin/components/detailsContainer.tsx
@@ -1446,8 +1440,6 @@ static/gsAdmin/utils.tsx
 static/gsAdmin/views/beaconDetails.tsx
 static/gsAdmin/views/beacons.tsx
 static/gsAdmin/views/billingAdmins.tsx
-static/gsAdmin/views/billingPlans.spec.tsx
-static/gsAdmin/views/billingPlans.tsx
 static/gsAdmin/views/broadcastDetails.spec.tsx
 static/gsAdmin/views/broadcastDetails.tsx
 static/gsAdmin/views/broadcasts.spec.tsx
@@ -1910,9 +1902,6 @@ tests/sentry/loader/test_dynamic_sdk_options.py
 tests/sentry/logging/__init__.py
 tests/sentry/logging/test_handler.py
 tests/sentry/mail/__init__.py
-tests/sentry/mail/activity/__init__.py
-tests/sentry/mail/activity/test_note.py
-tests/sentry/mail/activity/test_release.py
 tests/sentry/mail/test_actions.py
 tests/sentry/mail/test_adapter.py
 tests/sentry/management/commands/test_generate_controlsilo_urls.py
@@ -2214,7 +2203,6 @@ tests/sentry/tasks/test_store.py
 tests/sentry/tasks/test_symbolication.py
 tests/sentry/tasks/test_update_code_owners_schema.py
 tests/sentry/tasks/test_user_report.py
-tests/sentry/tasks/test_web_vitals_issue_detection.py
 tests/sentry/tasks/test_weekly_reports.py
 tests/sentry/templatetags/test_sentry_api.py
 tests/sentry/templatetags/test_sentry_assets.py

@@ -3,7 +3,7 @@ import threading
 import time
 from unittest.mock import MagicMock, Mock, call, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (

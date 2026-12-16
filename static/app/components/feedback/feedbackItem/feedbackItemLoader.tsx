@@ -1,4 +1,4 @@
-import {useEffect} from 'react';
+import {useEffect, useEffectEvent} from 'react';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {FeedbackEmptyDetails} from 'sentry/components/feedback/details/feedbackEmptyDetails';
@@ -8,45 +8,64 @@ import {useFetchFeedbackData} from 'sentry/components/feedback/useFetchFeedbackD
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {isAgentFeedback} from 'sentry/utils/feedback/isAgentFeedback';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {FeedbackItem} from './feedbackItem';
 
 interface Props {
-  onBackToList?: () => void;
+  onBackToList: () => void;
 }
 
-export function FeedbackItemLoader({onBackToList}: Props = {}) {
+export function FeedbackItemLoader({onBackToList}: Props) {
   const organization = useOrganization();
   const [feedbackSlug] = useFeedbackSlug();
   const feedbackId = feedbackSlug?.feedbackId ?? '';
 
-  const {issueResult, issueData, eventData} = useFetchFeedbackData({feedbackId});
+  const {issueResult, issueData, eventData, isEventPending} = useFetchFeedbackData({
+    feedbackId,
+  });
 
-  useEffect(() => {
-    if (issueResult.isError) {
-      trackAnalytics('feedback.feedback-item-not-found', {organization, feedbackId});
+  // Only the event says whether an agent sent the feedback, so wait for it.
+  const loadStatus = issueResult.isError
+    ? 'error'
+    : issueData && !isEventPending
+      ? 'loaded'
+      : 'pending';
+
+  const trackLoadStatus = useEffectEvent((id: string, status: 'loaded' | 'error') => {
+    if (status === 'error') {
+      trackAnalytics('feedback.feedback-item-not-found', {organization, feedbackId: id});
+    } else {
+      trackAnalytics('feedback.feedback-item-rendered', {
+        organization,
+        is_agent: isAgentFeedback(eventData),
+      });
     }
-  }, [organization, issueResult.isError, feedbackId]);
+  });
 
+  // Keyed on the status rather than the data, which every refetch and cache
+  // update replaces, so each visit to a feedback is counted once. A cached
+  // feedback opens already loaded, so the id has to count too.
   useEffect(() => {
-    if (issueData) {
-      trackAnalytics('feedback.feedback-item-rendered', {organization});
+    if (loadStatus !== 'pending') {
+      trackLoadStatus(feedbackId, loadStatus);
     }
-  }, [issueData, organization]);
+  }, [feedbackId, loadStatus]);
 
-  // There is a case where we are done loading, but we're fetching updates
-  // This happens when the user has seen a feedback, clicks around a bit, then
-  // lands on the same one again.
-  // When the new data arrives the feedback status can flip from read to un-read
-  // or resolved to unresolved, if something happened in another tab (or from
-  // other user) to update the feedback.
+  // A refetch keeps showing the feedback, whose status may have changed in
+  // another tab, rather than a placeholder.
+  if (issueResult.isLoading) {
+    return <Placeholder height="100%" />;
+  }
+  if (issueResult.isError) {
+    return <FeedbackErrorDetails error={t('Unable to load feedback')} />;
+  }
+  if (!issueData) {
+    return <FeedbackEmptyDetails />;
+  }
 
-  return issueResult.isPending && issueResult.isFetching ? (
-    <Placeholder height="100%" />
-  ) : issueResult.isError ? (
-    <FeedbackErrorDetails error={t('Unable to load feedback')} />
-  ) : issueData ? (
+  return (
     <ErrorBoundary
       customComponent={() => (
         <FeedbackErrorDetails error={t('Unable to load feedback')} />
@@ -58,7 +77,5 @@ export function FeedbackItemLoader({onBackToList}: Props = {}) {
         onBackToList={onBackToList}
       />
     </ErrorBoundary>
-  ) : (
-    <FeedbackEmptyDetails />
   );
 }

@@ -81,6 +81,7 @@ it('preserves the variant unions and constrains tracked button variants', () => 
     | 'danger.vibrant'
     | 'warning.vibrant'
     | 'success.vibrant'
+    | 'backdrop'
     | 'transparent.neutral.muted'
     | 'transparent.accent.muted'
     | 'transparent.promotion.muted'

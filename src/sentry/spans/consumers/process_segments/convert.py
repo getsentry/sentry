@@ -1,7 +1,7 @@
 import uuid
 from typing import Any, cast
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from google.protobuf.timestamp_pb2 import Timestamp
 from sentry_conventions.attributes import ATTRIBUTE_NAMES

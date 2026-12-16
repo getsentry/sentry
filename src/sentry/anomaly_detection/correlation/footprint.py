@@ -48,6 +48,7 @@ SIGNAL_LAYERS: Final[Mapping[Signal, ServiceLayer]] = {
     Signal.OUTBOUND_HTTP: ServiceLayer.DEPENDENCY,
 }
 DEPENDENCY_SIGNALS = frozenset({Signal.OUTBOUND_DB, Signal.OUTBOUND_HTTP})
+ERROR_SIGNALS = frozenset({Signal.ERRORS, Signal.ERROR_RATE, Signal.FAILED_RATE, Signal.NEW_ISSUE})
 
 
 # `ServiceSlice` and `CallEdge` are NamedTuples because they are dict keys. Like the

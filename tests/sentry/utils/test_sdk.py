@@ -16,8 +16,10 @@ from rest_framework.request import Request
 from sentry_sdk import Scope
 from sentry_sdk.types import Log
 
+from sentry.db.postgres import savepoint_overflow
 from sentry.models.organization import Organization
 from sentry.testutils.cases import TestCase
+from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.utils import sdk
 from sentry.utils.sdk import (
     bind_ambiguous_org_context,
@@ -151,6 +153,29 @@ def test_set_resource_attributes_unset_is_noop() -> None:
         sdk._set_resource_attributes()
 
     assert global_scope._attributes == {}
+
+
+@django_db_all
+@override_settings(SENTRY_SDK_CONFIG={"backend_dsn": "https://public@o1.ingest.example.com/1"})
+@patch.object(savepoint_overflow, "_overflow_scope", None)
+def test_overflow_client_is_built_before_the_main_client() -> None:
+    scopes_at_main_init: list[Scope | None] = []
+
+    def record_overflow_scope(**sdk_options: Any) -> None:
+        scopes_at_main_init.append(savepoint_overflow._overflow_scope)
+
+    with patch("sentry_sdk.init", side_effect=record_overflow_scope):
+        with override_settings(SENTRY_SAVEPOINT_OVERFLOW_DSN="not-a-dsn"):
+            sdk.configure_sdk()
+        with override_settings(
+            SENTRY_SAVEPOINT_OVERFLOW_DSN="https://public@o1.ingest.example.com/2"
+        ):
+            sdk.configure_sdk()
+
+    [scope_with_bad_dsn, scope_with_good_dsn] = scopes_at_main_init
+    assert scope_with_bad_dsn is None
+    assert scope_with_good_dsn is not None
+    assert scope_with_good_dsn.client.dsn == "https://public@o1.ingest.example.com/2"
 
 
 class SDKUtilsTest(TestCase):

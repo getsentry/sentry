@@ -18,12 +18,12 @@ import {LinkButton} from '@sentry/scraps/button';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {Flex, Stack, Container} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
-import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Tabs} from '@sentry/scraps/tabs';
+import {Heading} from '@sentry/scraps/text';
 
 import {ContentSliderDiff} from 'sentry/components/contentSliderDiff';
-import {FeedbackModal} from 'sentry/components/featureFeedback/feedbackModal';
+import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {ProgressRing} from 'sentry/components/progressRing';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -505,8 +505,6 @@ export function SourceMapsDebuggerModal({
   organization,
   projectId,
 }: SourceMapsDebuggerModalProps) {
-  const {openModal} = useModal();
-
   const theme = useTheme();
 
   const {projects} = useProjects();
@@ -569,7 +567,7 @@ export function SourceMapsDebuggerModal({
   return (
     <Fragment>
       <Header closeButton>
-        <h4>{t('Make Your Stack Traces Readable')}</h4>
+        <Heading as="h4">{t('Make Your Stack Traces Readable')}</Heading>
       </Header>
       <Body>
         <p>
@@ -644,7 +642,11 @@ export function SourceMapsDebuggerModal({
               )}
             </p>
           )}
-          <Tabs value={activeTab} onChange={setActiveTab}>
+          <Tabs
+            aria-label={t('Source map debug details')}
+            value={activeTab}
+            onChange={setActiveTab}
+          >
             {({TabList, TabPanels}) => (
               <Fragment>
                 <TabList>
@@ -887,23 +889,20 @@ export function SourceMapsDebuggerModal({
         </DebuggerSection>
       </Body>
       <Footer>
-        <Link
-          to="#"
-          onClick={e => {
-            e.preventDefault();
-            e.stopPropagation();
-            openModal(modalProps => (
-              <FeedbackModal
-                featureName="sourcemaps-debugger"
-                feedbackTypes={[t('This was helpful'), t('This was not helpful')]}
-                useNewUserFeedback
-                {...modalProps}
-              />
-            ));
+        <FeedbackButton
+          variant="link"
+          size="zero"
+          icon={null}
+          feedbackOptions={{
+            messagePlaceholder: t('Was this helpful? What did you expect?'),
+            tags: {
+              'feedback.source': 'sourcemaps-debugger',
+              feature: 'sourcemaps-debugger',
+            },
           }}
         >
           {t('Was this helpful? Give us feedback!')} <IconMegaphone size="xs" />
-        </Link>
+        </FeedbackButton>
       </Footer>
     </Fragment>
   );
@@ -1150,7 +1149,7 @@ function SentryCliMessage({
           'Since you are utilizing [sentryCliLink:Sentry CLI], ensure that you deploy the exact files that the [injectCommand] command has modified.',
           {
             sentryCliLink: <ExternalLinkWithIcon href={sourceMapsDocLinks.sentryCli} />,
-            injectCommand: <MonoBlock>sentry-cli sourcemaps inject</MonoBlock>,
+            injectCommand: <MonoBlock>sentry sourcemap inject</MonoBlock>,
           }
         )}
       </p>
@@ -1163,7 +1162,7 @@ function SentryCliMessage({
         'If you are utilizing [sentryCliLink:Sentry CLI], ensure that you deploy the exact files that the [injectCommand] command has modified.',
         {
           sentryCliLink: <ExternalLinkWithIcon href={sourceMapsDocLinks.sentryCli} />,
-          injectCommand: <MonoBlock>sentry-cli sourcemaps inject</MonoBlock>,
+          injectCommand: <MonoBlock>sentry sourcemap inject</MonoBlock>,
         }
       )}
     </p>

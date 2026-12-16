@@ -184,7 +184,7 @@ function getStartTime(
 }
 
 /** The words for a running run; the tool calls and clock are added by the caller. */
-function getRunningCopy(
+export function getRunningCopy(
   projection: Pick<InvestigationOrchestration, 'phase' | 'hypotheses'>
 ): SeerStatusBlockContent {
   const causeCount = projection.hypotheses.length;
@@ -293,18 +293,22 @@ export function getSeerStatusBlock(
   );
 }
 
+export function getQueuedContent() {
+  return {
+    variant: 'running',
+    title: t('Waiting for a worker'),
+    showThinking: false,
+    statusLabel: t('Queued'),
+  } as const;
+}
+
 export function getWorkflowStatusBlock(report: WorkflowReport, receivedAt?: number) {
   const status = report.status ?? (report.active ? 'running' : 'succeeded');
   if (report.reportReady && status === 'running') {
     return getCompleteContent(report);
   }
   if (status === 'pending' || report.queued) {
-    return {
-      variant: 'running',
-      title: t('Waiting for a worker'),
-      showThinking: false,
-      statusLabel: t('Queued'),
-    } as const;
+    return getQueuedContent();
   }
   const startTime =
     receivedAt !== undefined && typeof report.elapsedSeconds === 'number'

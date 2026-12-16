@@ -9,15 +9,15 @@ export interface InboxRouteHandle {
 }
 
 export const INBOX_RECIPIENTS = ['team', 'user'] as const;
-
-export type InboxRecipient = (typeof INBOX_RECIPIENTS)[number];
+export const DEFAULT_INBOX_RECIPIENT = 'user';
 
 export const INBOX_EVENT_TYPES = [
   'issue.user_assigned',
   'issue.team_assigned',
   'issue.user_mentioned',
   'issue.team_mentioned',
-  'issue.pr_ready_for_review',
+  'issue.user_pr_ready_for_review',
+  'issue.team_pr_ready_for_review',
   'notebook.completed',
   'notebook.user_mentioned',
   'notebook.team_mentioned',
@@ -38,12 +38,19 @@ interface InboxIssueAssignedData {
     | null;
 }
 
+interface InboxPRReadyForReviewData {
+  activityId: string;
+  prUrls: string[];
+  seerRunId: string;
+}
+
 interface InboxEventDataByType {
-  'issue.pr_ready_for_review': {prUrls: string[]; seerRunId: string};
   'issue.team_assigned': InboxIssueAssignedData;
   'issue.team_mentioned': {commentId: string};
+  'issue.team_pr_ready_for_review': InboxPRReadyForReviewData;
   'issue.user_assigned': InboxIssueAssignedData;
   'issue.user_mentioned': {commentId: string};
+  'issue.user_pr_ready_for_review': InboxPRReadyForReviewData;
   'notebook.completed': {seerRunId: string};
   'notebook.participant_added': Record<string, never>;
   'notebook.team_mentioned': {blockId: string | null; commentId: string};
@@ -98,10 +105,4 @@ export interface InboxItem {
   subtitle: string;
   unreadEventCount: number;
   url: string;
-}
-
-export interface InboxFilters {
-  eventType: InboxEventType[];
-  recipient: InboxRecipient[];
-  subjectType: InboxSubjectType[];
 }

@@ -73,7 +73,12 @@ export function AgentsTable({
 
   return (
     <Stack gap="md">
-      <Tabs value={activeTab} onChange={onTabChange} size="sm">
+      <Tabs
+        aria-label={t('Agent data')}
+        value={activeTab}
+        onChange={onTabChange}
+        size="sm"
+      >
         {({TabList}) => (
           <TabList variant="floating">
             <TabList.Item key="conversations">{t('Conversations')}</TabList.Item>

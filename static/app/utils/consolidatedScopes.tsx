@@ -1,7 +1,3 @@
-import groupBy from 'lodash/groupBy';
-import invertBy from 'lodash/invertBy';
-import pick from 'lodash/pick';
-
 import {
   SPECIAL_SENTRY_APP_PERMISSIONS,
   type SpecialPermissionObj,
@@ -58,7 +54,7 @@ const permissionLevel = (scope: string): number =>
 
 const compareScopes = (a: string, b: string) => permissionLevel(a) - permissionLevel(b);
 
-const comparePermissionLevels = (
+export const comparePermissionLevels = (
   a: PermissionValue | undefined,
   b: PermissionValue | undefined
 ) => getPermissionLevel(a) - getPermissionLevel(b);
@@ -74,8 +70,8 @@ const comparePermissionLevels = (
  *      ['project:write', 'team:admin']
  */
 function topScopes(scopeList: string[]) {
-  return Object.values(groupBy(scopeList, scope => scope.split(':')[0]))
-    .map(scopes => scopes.sort(compareScopes))
+  return Object.values(Object.groupBy(scopeList, scope => scope.split(':')[0]!))
+    .map(scopes => (scopes ?? []).sort(compareScopes))
     .map(scopes => scopes.pop());
 }
 
@@ -95,7 +91,7 @@ function topScopes(scopeList: string[]) {
  *      ...
  *    }
  */
-function toResourcePermissions(scopes: string[]): Permissions {
+export function toResourcePermissions(scopes: string[]): Permissions {
   const permissions = {...DEFAULT_RESOURCE_PERMISSIONS};
   let filteredScopes = scopes.filter(scope => !SPECIAL_PERMISSION_SCOPES.has(scope));
   // The scope for releases is `project:releases`, but instead of displaying
@@ -150,24 +146,18 @@ function toResourcePermissions(scopes: string[]): Permissions {
  *      admin: ['Release']
  *    }
  */
-function toPermissions(scopes: string[]): PermissionLevelResources {
-  const defaultPermissions = {read: [], write: [], admin: []};
-  const resourcePermissions = toResourcePermissions(scopes);
-
-  // Filter out the 'no-access' permissions
-  const permissions = pick(invertBy(resourcePermissions), ['read', 'write', 'admin']);
-  return {...defaultPermissions, ...permissions};
+export function toPermissions(scopes: string[]): PermissionLevelResources {
+  const permissions: PermissionLevelResources = {read: [], write: [], admin: []};
+  for (const [resource, permission] of Object.entries(toResourcePermissions(scopes))) {
+    if (permission === 'read' || permission === 'write' || permission === 'admin') {
+      permissions[permission].push(resource);
+    }
+  }
+  return permissions;
 }
 
-function getSpecialPermissions(scopes: string[]): SpecialPermissionObj[] {
+export function getSpecialPermissions(scopes: string[]): SpecialPermissionObj[] {
   return SPECIAL_SENTRY_APP_PERMISSIONS.filter(permission =>
     scopes.includes(permission.scope)
   );
 }
-
-export {
-  comparePermissionLevels,
-  getSpecialPermissions,
-  toPermissions,
-  toResourcePermissions,
-};

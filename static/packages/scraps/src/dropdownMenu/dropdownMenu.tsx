@@ -15,10 +15,9 @@ import {ThemeScopePortalContents} from '../theme/themeScope';
 import {DropdownMenuContent} from './content';
 import {DropdownMenuContext} from './context';
 import type {MenuItemProps} from './item';
+export type {MenuItemProps} from './item';
 import type {DropdownMenuContentProps, DropdownMenuListProps} from './list';
 import {useDropdownRootMenuState} from './useDropdownRootMenuState';
-
-export type {MenuItemProps};
 
 interface BaseDropdownMenuProps
   extends
@@ -97,6 +96,16 @@ type DropdownMenuTriggerProps =
       trigger?: never;
     }
   | {
+      /**
+       * Replaces the default trigger button. Return `OverlayTrigger.Button` or
+       * `OverlayTrigger.IconButton` from `@sentry/scraps/overlayTrigger` and
+       * spread `props` onto it; other components fail type-checking.
+       *
+       * @example
+       * trigger={props => (
+       *   <OverlayTrigger.Button {...props}>Actions</OverlayTrigger.Button>
+       * )}
+       */
       trigger: (props: TriggerProps, isOpen: boolean) => React.ReactNode;
       triggerLabel?: never;
     };
@@ -107,7 +116,7 @@ export type DropdownMenuProps = BaseDropdownMenuProps & DropdownMenuTriggerProps
  * A menu component that renders both the trigger button and the dropdown
  * menu. See: https://react-spectrum.adobe.com/react-aria/useMenuTrigger.html
  */
-function DropdownMenu({
+export function DropdownMenu({
   items,
   disabledKeys,
   trigger,
@@ -241,8 +250,6 @@ function DropdownMenu({
     </DropdownMenuWrap>
   );
 }
-
-export {DropdownMenu};
 
 const DropdownMenuWrap = styled('div')`
   display: contents;

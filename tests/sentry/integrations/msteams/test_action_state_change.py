@@ -2,7 +2,7 @@ import time
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import responses
 from django.http import HttpResponse
 from django.urls import reverse

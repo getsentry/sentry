@@ -12,8 +12,8 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {DocIntegration} from 'sentry/types/integrations';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 
@@ -41,7 +41,7 @@ export default function DocIntegrationDetailsView() {
   const featureData = useMemo(() => doc?.features ?? [], [doc]);
 
   useEffect(() => {
-    trackIntegrationAnalytics('integrations.integration_viewed', {
+    trackAnalytics('integrations.integration_viewed', {
       view: 'integrations_directory_integration_detail',
       integration: integrationSlug,
       integration_type: integrationType,
@@ -59,7 +59,7 @@ export default function DocIntegrationDetailsView() {
       <ExternalLink
         href={doc.url}
         onClick={() => {
-          trackIntegrationAnalytics('integrations.installation_start', {
+          trackAnalytics('integrations.installation_start', {
             view: 'integrations_directory_integration_detail',
             integration: integrationSlug,
             integration_type: integrationType,

@@ -24,6 +24,7 @@ from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import cell_silo_test
+from sentry.utils import json
 
 NOW = datetime(2020, 1, 1, 12, 7, 31, tzinfo=UTC)
 LATER = datetime(2020, 1, 1, 12, 12, 31, tzinfo=UTC)
@@ -193,7 +194,17 @@ class ClassifyEntityTest(ClassifierTaskTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.source = TelemetryInput(
-            events=[{"role": "user", "content": "This is broken"}],
+            events=[
+                {
+                    "gen_ai.input.messages": json.dumps(
+                        [
+                            {"role": "user", "content": "This is broken"},
+                            {"role": "tool", "content": "No results"},
+                        ]
+                    ),
+                    "gen_ai.output.messages": None,
+                },
+            ],
             truncated=False,
             trace_id="a" * 32,
             timestamp=datetime(2020, 1, 1, 12, 0, tzinfo=UTC),
@@ -212,6 +223,7 @@ class ClassifyEntityTest(ClassifierTaskTestCase):
         self.dataset.load.assert_called_once_with(self.project, "conversation")
         self.classify.assert_called_once_with(
             resolve_prebuilt_definition("conversation_user_frustration", Dataset.CONVERSATION),
+            # The classifier's processor turns spans into messages and drops the tool message.
             ({"role": "user", "content": "This is broken"},),
             self.organization,
         )
@@ -252,7 +264,14 @@ class ClassifyEntityTest(ClassifierTaskTestCase):
             project=self.project,
             prebuilt_classifier_key=None,
             natural_language_prompt="Is the user frustrated?",
-            compiled_prompt="Return yes when the user is frustrated.",
+            compiled_prompt={
+                "runner": "seer_decision",
+                "version": 1,
+                "question": {
+                    "type": "predicate",
+                    "instructions": "Return yes when the user is frustrated.",
+                },
+            },
             output_type=TelemetryClassifierOutputType.BINARY,
         )
 

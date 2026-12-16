@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Annotated, Any, NotRequired, TypedDict
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from drf_spectacular.utils import extend_schema
 from rest_framework.request import Request

@@ -4,9 +4,8 @@ import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTra
 import {ensureAttributeObject} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
 import {getIsMCPNode} from 'sentry/views/insights/pages/mcp/utils/mcpTraceNodes';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 
 const ARGUMENTS_KEY_PREFIX = 'mcp.request.argument.';
@@ -56,15 +55,11 @@ export function MCPInputSection({
   const inputAttributesObject = Object.fromEntries(inputAttributes);
 
   return (
-    <FoldSection
-      sectionKey={SectionKey.MCP_INPUT}
-      title={t('Input')}
-      disableCollapsePersistence
-    >
+    <TraceDrawerSection sectionKey="mcp-input" title={t('Input')}>
       <TraceDrawerComponents.MultilineJSON
         value={inputAttributesObject}
         maxDefaultDepth={1}
       />
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }

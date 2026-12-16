@@ -299,6 +299,38 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
 
         assert self.workflow.name == "Test Workflow"
 
+    def test_update_accepts_matching_type(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug,
+            self.workflow.id,
+            raw_data={**self.valid_workflow, "name": "Updated Workflow", "type": "alert"},
+        )
+
+        assert response.data["type"] == "alert"
+
+        self.workflow.refresh_from_db()
+
+        assert self.workflow.name == "Updated Workflow"
+
+    def test_type_open_for_put_rejects_a_different_type(self) -> None:
+        self.workflow.update(type=WorkflowType.INBOX)
+
+        with override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.workflow.id,
+                raw_data={**self.valid_workflow, "name": "Updated Workflow", "type": "alert"},
+                status_code=400,
+            )
+
+        assert response.data == {"type": ["Workflow type cannot be changed"]}
+
+        self.workflow.refresh_from_db()
+
+        assert self.workflow.name == "Test Workflow"
+
+        assert self.workflow.type == WorkflowType.INBOX
+
     def test_team_admin_can_update_project_scoped_workflow(self) -> None:
         detector = self.create_detector(project=self.project)
         self.create_detector_workflow(workflow=self.workflow, detector=detector)
@@ -731,6 +763,7 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
             status_code=400,
         )
         assert "is not a valid workflow_trigger condition" in str(response.data)
+        assert response.data["code"] == "invalid_trigger_condition"
         assert self.workflow.when_condition_group is not None
         assert not self.workflow.when_condition_group.conditions.filter(
             type=Condition.GREATER
@@ -926,8 +959,9 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
                 actor=self.user,
             )
             assert audit_entries.count() == 2
-            assert audit_entries[0].target_object == detector_workflows[0].id
-            assert audit_entries[1].target_object == detector_workflows[1].id
+            assert {entry.target_object for entry in audit_entries} == {
+                dw.id for dw in detector_workflows
+            }
 
     def test_update_detectors_replace_detectors(self) -> None:
         """Test replacing existing detectors with new ones"""

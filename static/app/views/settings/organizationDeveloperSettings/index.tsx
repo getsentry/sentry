@@ -18,11 +18,11 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import type {SentryApp} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {
   platformEventLinkMap,
   PlatformEvents,
 } from 'sentry/utils/analytics/integrations/platformAnalyticsEvents';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -76,7 +76,7 @@ function IntegrationPanel({
   );
 }
 
-function OrganizationDeveloperSettings() {
+export default function OrganizationDeveloperSettings() {
   const organization = useOrganization();
   const api = useApi({persistInFlight: true});
 
@@ -141,7 +141,7 @@ function OrganizationDeveloperSettings() {
                 <ExternalLink
                   href={platformEventLinkMap[PlatformEvents.DOCS]}
                   onClick={() => {
-                    trackIntegrationAnalytics(PlatformEvents.DOCS, {
+                    trackAnalytics(PlatformEvents.DOCS, {
                       organization,
                       view: analyticsView,
                     });
@@ -154,7 +154,7 @@ function OrganizationDeveloperSettings() {
       />
       <TabsContainer>
         <Flex align="center" justify="between" gap="md">
-          <Tabs value={tab} onChange={setTab}>
+          <Tabs aria-label={t('Integration types')} value={tab} onChange={setTab}>
             {({TabList}) => (
               <TabList>
                 {TABS.map(key => (
@@ -185,5 +185,3 @@ function OrganizationDeveloperSettings() {
 const TabsContainer = styled('div')`
   margin-bottom: ${p => p.theme.space.xl};
 `;
-
-export default OrganizationDeveloperSettings;

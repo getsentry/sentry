@@ -8,7 +8,6 @@ import type {Guide} from 'sentry/components/assistant/types';
 import type {ProductSelectionProps} from 'sentry/components/onboarding/productSelection';
 import type {UseScmFeatureMetaResult} from 'sentry/components/onboarding/scm/useScmFeatureMeta';
 import type {InstallationInfo} from 'sentry/components/pipeline/integrationGitHub';
-import type {SeerCreditUsageMeterProps} from 'sentry/components/seer/outOfCredits/seerCreditUsageMeter';
 import type {SeerOutOfCreditsCtaProps} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import type {DateRange} from 'sentry/components/timeRangeSelector/dateRange';
 import type {SelectorItems} from 'sentry/components/timeRangeSelector/selectorItems';
@@ -25,6 +24,12 @@ import type {OrganizationStatsProps} from 'sentry/views/organizationStats/types'
 import type {RouteAnalyticsContext} from 'sentry/views/routeAnalyticsContextProvider';
 import type {NavigationSection} from 'sentry/views/settings/types';
 
+import type {
+  AuthConfig,
+  SignupAttribution,
+  SignupResult,
+  SignupSecondaryAction,
+} from './auth';
 import type {Integration, IntegrationProvider} from './integrations';
 import type {Member, Organization, OrgRole} from './organization';
 import type {DetailedProject, Project} from './project';
@@ -154,6 +159,14 @@ export type MembershipSettingsProps = {
   organization: Organization;
 };
 
+type SignupFormProps = {
+  authConfig: AuthConfig;
+  onComplete: (result: SignupResult) => void;
+  secondaryAction: SignupSecondaryAction;
+  attribution?: SignupAttribution;
+  returnTo?: string;
+};
+
 type DashboardLimitProviderProps = {
   children:
     | ((limitData: {
@@ -202,9 +215,9 @@ type ComponentOverrides = {
   'component:replay-list-page-header': () => React.ComponentType<ReplayListPageHeaderProps> | null;
   'component:replay-settings-alert': () => React.ComponentType | null;
   'component:scm-github-multi-org-install': () => React.ComponentType<ScmGithubMultiOrgInstallProps>;
-  'component:seer-credit-usage-meter': () => React.ComponentType<SeerCreditUsageMeterProps>;
   'component:seer-out-of-credits-cta': () => React.ComponentType<SeerOutOfCreditsCtaProps>;
   'component:seer-trial-cta': () => React.ComponentType | null;
+  'component:signup-form': () => React.ComponentType<SignupFormProps>;
   'component:superuser-access-category': React.ComponentType<SuperuserAccessCategoryProps>;
   'component:superuser-warning': React.ComponentType<any>;
   'component:superuser-warning-excluded': SuperuserWarningExcluded;
@@ -217,6 +230,7 @@ type ComponentOverrides = {
  * These are very similar to the component wrapping overrides
  */
 type CustomizationOverrides = {
+  'auth:has-signup-form': (authConfig: AuthConfig | undefined) => boolean;
   'integrations:feature-gates': IntegrationsFeatureGatesOverride;
   'member-invite-button:customization': InviteButtonCustomizationOverride;
   'member-invite-modal:customization': InviteModalCustomizationOverride;
@@ -262,6 +276,7 @@ export type FeatureDisabledOverrides = {
  * Interface chrome overrides.
  */
 type InterfaceChromeOverrides = {
+  'cmdk:admin-actions': GenericComponentOverride;
   'cmdk:global-settings-actions': GenericComponentOverride;
   'sidebar:billing-status': GenericOrganizationComponentOverride;
   'sidebar:item-label': SidebarItemLabelOverride;

@@ -2,6 +2,7 @@ import {
   formatTo,
   fromNanoJoulesToWatts,
   makeFormatter,
+  makeFormatTo,
   makeTimelineFormatter,
 } from './units';
 
@@ -61,5 +62,13 @@ describe('formatTo', () => {
   it('works for smaller units', () => {
     expect(formatTo(1, 'seconds', 'milliseconds')).toBe(1000);
     expect(formatTo(1, 'milliseconds', 'seconds')).toBe(0.001);
+  });
+});
+
+describe('makeFormatTo', () => {
+  it('throws naming the target unit when the target unit is unknown', () => {
+    expect(() => makeFormatTo('seconds', 'bogus')).toThrow(
+      'Cannot format unit bogus, duration mapping is not defined'
+    );
   });
 });

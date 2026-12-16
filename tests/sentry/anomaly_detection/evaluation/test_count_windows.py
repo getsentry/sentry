@@ -1,18 +1,20 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from sentry.anomaly_detection.contracts import (
     EpisodeAction,
     Metric,
+    Minute,
     SeriesKey,
     SeriesRow,
     SeriesSlice,
     Signal,
+    utc_minute,
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.deviations import DeviationTracker
 from sentry.anomaly_detection.evaluation.series import build
 
-START = datetime(2024, 1, 8, 12, tzinfo=UTC)
+START = utc_minute(2024, 1, 8, 12)
 ERRORS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT)
 FAILED_RATE = SeriesKey(1, "prod", Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST)
 # 10 of every 10,000 requests are sampled, so each sampled failure extrapolates to 1,000. Too
@@ -20,7 +22,7 @@ FAILED_RATE = SeriesKey(1, "prod", Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST
 REQUESTS_PER_MINUTE, SAMPLED_PER_MINUTE = 10_000.0, 10.0
 
 
-def minute(i: int) -> datetime:
+def minute(i: int) -> Minute:
     return START + timedelta(minutes=i)
 
 
@@ -41,7 +43,7 @@ def run_failed_rate(
     sampled_failures: dict[int, float], end: int, *, quiet_minutes: frozenset[int] = frozenset()
 ) -> tuple[DeviationTracker, list[EpisodeAction]]:
     requests = SeriesSlice(1, "prod", Signal.REQUESTS)
-    rows: list[SeriesRow] = []
+    rows: list[SeriesRow[Minute]] = []
     for i, failures in sampled_failures.items():
         if i in quiet_minutes:
             # As collected: a minute without requests counts zero requests, and its failed

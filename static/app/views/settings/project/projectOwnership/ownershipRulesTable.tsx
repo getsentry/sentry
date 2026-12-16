@@ -8,12 +8,11 @@ import uniqBy from 'lodash/uniqBy';
 import {Tag} from '@sentry/scraps/badge';
 import {Button, ButtonBar} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {SearchBar} from 'sentry/components/searchBar';
 import {SuggestedAvatarStack} from 'sentry/components/suggestedAvatarStack';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tn} from 'sentry/locale';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {Actor} from 'sentry/types/core';
@@ -191,15 +190,15 @@ export function OwnershipRulesTable({
       <StyledSimpleTable
         columns={OWNERSHIP_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Type')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Rule')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Owner')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Type')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Rule')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Owner')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {chunkedRules.length === 0 && (
-          <SimpleTable.Empty>{t('No ownership rules found')}</SimpleTable.Empty>
+          <Table.Empty>{t('No ownership rules found')}</Table.Empty>
         )}
         {chunkedRules[page]?.map((rule, index) => {
           const isExclusionRule = rule.owners.length === 0;
@@ -219,14 +218,12 @@ export function OwnershipRulesTable({
           const name = ownerNames[0] ?? 'unknown';
 
           return (
-            <SimpleTable.Row
-              key={`${rule.matcher.type}:${rule.matcher.pattern}-${index}`}
-            >
-              <SimpleTable.RowCell gap="md">
+            <Table.Row key={`${rule.matcher.type}:${rule.matcher.pattern}-${index}`}>
+              <Table.RowCell gap="md">
                 <Tag variant="info">{rule.matcher.type}</Tag>
-              </SimpleTable.RowCell>
+              </Table.RowCell>
               <RowRule>{rule.matcher.pattern}</RowRule>
-              <SimpleTable.RowCell gap="md">
+              <Table.RowCell gap="md">
                 {isExclusionRule ? (
                   <Text variant="muted">{t('No Owner')}</Text>
                 ) : (
@@ -247,8 +244,8 @@ export function OwnershipRulesTable({
                       tn(' and %s other', ' and %s others', rule.owners.length - 1)}
                   </Fragment>
                 )}
-              </SimpleTable.RowCell>
-            </SimpleTable.Row>
+              </Table.RowCell>
+            </Table.Row>
           );
         })}
       </StyledSimpleTable>
@@ -282,7 +279,7 @@ const StyledSearchBar = styled(SearchBar)`
   flex-grow: 1;
 `;
 
-const StyledSimpleTable = styled(SimpleTable)`
+const StyledSimpleTable = styled(Table)`
   font-size: ${p => p.theme.font.size.md};
 
   [role='cell'] {
@@ -290,7 +287,7 @@ const StyledSimpleTable = styled(SimpleTable)`
   }
 `;
 
-const RowRule = styled(SimpleTable.RowCell)`
+const RowRule = styled(Table.RowCell)`
   display: flex;
   align-items: center;
   gap: ${p => p.theme.space.md};

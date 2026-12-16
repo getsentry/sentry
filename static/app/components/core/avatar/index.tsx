@@ -1,6 +1,6 @@
 export {Avatar, type AvatarProps, type BaseAvatarProps} from './avatar';
 export {ActorAvatar, type ActorAvatarProps} from './actorAvatar';
-export {AvatarList, CollapsedAvatars} from './avatarList';
+export {AvatarList, type AvatarVariant, CollapsedAvatars} from './avatarList';
 export {DocIntegrationAvatar} from './docIntegrationAvatar';
 export {ImageAvatar} from './imageAvatar/imageAvatar';
 export {LetterAvatar} from './letterAvatar/letterAvatar';

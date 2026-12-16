@@ -18,7 +18,7 @@ matching the icon variants; `muted` uses `secondary`. The `warning` variant uses
 `tokens.graphics.warning.vibrant`.
 
 This package must not import scraps, application code, or application assets.
-React and Emotion are peer dependencies. Seer animation uses framer-motion.
+React and Emotion are peer dependencies. Seer animation uses motion.
 
 Run `pnpm --filter @sentry/icons typecheck` and `pnpm --filter @sentry/icons test`
 to check the package independently.

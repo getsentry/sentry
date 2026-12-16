@@ -57,6 +57,11 @@ TRACE_METRICS_ATTRIBUTE_DEFINITIONS = {
             internal_name="sentry.replay_id",
             search_type="string",
         ),
+        ResolvedAttribute(
+            public_alias="profile.id",
+            internal_name="sentry.profile_id",
+            search_type="string",
+        ),
         simple_sentry_field("trace.parent_span_id"),
         simple_sentry_field("sdk.name"),
         simple_sentry_field("sdk.version"),
