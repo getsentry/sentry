@@ -13,6 +13,7 @@ from sentry.models.group import Group
 from sentry.models.groupemailthread import GroupEmailThread
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.models.team import Team
 from sentry.notifications.platform.types import (
     CodeSection,
     CodeTextBlock,
@@ -279,6 +280,34 @@ def build_activity_email_headers(
     return headers
 
 
+def get_assignee_str(activity: Activity, organization: Organization) -> str:
+    """Get a human-readable version of the assignment's target."""
+
+    assignee_id = activity.data.get("assignee") if activity.data else None
+    assignee_email: str | None = activity.data.get("assigneeEmail") if activity.data else None
+
+    if activity.data and activity.data.get("assigneeType") == "team":
+        assignee_team = (
+            Team.objects.get_or_none(id=assignee_id, organization=organization)
+            if assignee_id is not None
+            else None
+        )
+        if assignee_team:
+            return f"the {assignee_team.slug} team"
+        return "an unknown team"
+
+    if str(activity.user_id) == str(assignee_id):
+        return "themselves"
+
+    assignee_user = user_service.get_user(user_id=assignee_id) if assignee_id is not None else None
+    if assignee_user:
+        assignee: str = assignee_user.get_display_name()
+        return assignee
+    if assignee_email:
+        return assignee_email
+    return "an unknown user"
+
+
 def build_activity_notification_data(
     activity: Activity,
     *,
@@ -295,7 +324,6 @@ def build_activity_notification_data(
         build_attachment_title,
     )
     from sentry.mail.notifications import build_subject_prefix
-    from sentry.notifications.notifications.activity.assigned import get_assignee_str
 
     source = ACTIVITY_TYPE_TO_SOURCE.get(activity.type)
     if source is None:

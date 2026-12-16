@@ -166,7 +166,7 @@ export function ChannelSelect({
       placeholder={providerDetails[provider as keyof typeof providerDetails]?.placeholder}
       searchable
       options={optionsWithSelectedValue ?? []}
-      isLoading={isLoading}
+      loading={isLoading}
       disabled={disabled}
       value={value?.value ?? null}
       onChange={option =>

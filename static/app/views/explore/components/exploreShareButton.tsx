@@ -1,5 +1,5 @@
+import {useLocation, type Location} from 'react-router';
 import {IconUpload} from '@sentry/icons/upload';
-import type {Location} from 'history';
 
 import {Button} from '@sentry/scraps/button';
 
@@ -16,7 +16,6 @@ import {getUtcDateString} from 'sentry/utils/dates';
 import {getAbsoluteRangeFromPeriod} from 'sentry/utils/duration/getAbsoluteRangeFromPeriod';
 import {getPageUrlWithParams} from 'sentry/utils/url/getPageUrlWithParams';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 export function getExploreShareLink({

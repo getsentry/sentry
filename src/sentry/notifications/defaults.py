@@ -38,7 +38,7 @@ NOTIFICATION_SETTINGS_TYPE_DEFAULTS = {
     NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS: NotificationSettingsOptionEnum.NEVER,
     NotificationSettingEnum.INBOX_MENTIONS: NotificationSettingsOptionEnum.ALWAYS,
     NotificationSettingEnum.INBOX_PULL_REQUESTS_READY: NotificationSettingsOptionEnum.ALWAYS,
-    NotificationSettingEnum.INBOX_COMPLETION_STATUS: NotificationSettingsOptionEnum.ALWAYS,
+    NotificationSettingEnum.INBOX_INVESTIGATIONS: NotificationSettingsOptionEnum.ALWAYS,
 }
 
 

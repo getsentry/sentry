@@ -10,8 +10,7 @@ const COST = 'sum_if(`!gen_ai.operation.type:agent`,gen_ai.cost.total_tokens)';
 const TRACE_ID = 'a'.repeat(32);
 
 describe('TracesTable', () => {
-  it('sorts all traces from the column headers and returns to the first page', async () => {
-    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+  function mockTraceRequests() {
     // Finds the traces on the page, reading only the sorted column
     const traceIdsRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
@@ -44,6 +43,33 @@ describe('TracesTable', () => {
       body: {data: [{trace: TRACE_ID, 'gen_ai.agent.name': 'support-bot'}]},
       match: [(_url, options) => options.query?.field.includes('gen_ai.agent.name')],
     });
+    return traceIdsRequest;
+  }
+
+  it('links to Agent Activity with the same project, environment, and time filters as the table', async () => {
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({
+        projects: [1, 2],
+        environments: ['prod', 'test'],
+        datetime: {start: null, end: null, period: '7d', utc: null},
+      })
+    );
+    mockTraceRequests();
+    render(<TracesTable agentFilterMode="page-agent" />);
+
+    const link = await screen.findByRole<HTMLAnchorElement>('link', {
+      name: TRACE_ID.slice(0, 8),
+    });
+    const {searchParams} = new URL(link.href);
+    expect(searchParams.getAll('project')).toEqual(['1', '2']);
+    expect(searchParams.getAll('environment')).toEqual(['prod', 'test']);
+    expect(searchParams.get('statsPeriod')).toBe('7d');
+    expect(searchParams.get('tab')).toBe('ai-spans');
+  });
+
+  it('sorts all traces from the column headers and returns to the first page', async () => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+    const traceIdsRequest = mockTraceRequests();
     const expectLastSort = (sort: string, field: string[]) =>
       waitFor(() =>
         expect(traceIdsRequest).toHaveBeenLastCalledWith(

@@ -1,6 +1,8 @@
 import Prism from 'prismjs';
 import prismComponents from 'prismjs/components.js';
 
+import type {Diagnostics} from '../diagnostics/context';
+
 type PrismLanguageDefinition = {alias?: string | string[]; require?: string | string[]};
 
 const prismLanguages = prismComponents.languages as Record<
@@ -130,17 +132,22 @@ function loadGrammar(language: string): Promise<void> {
 export async function loadPrismLanguage(
   lang: string,
   {
+    logger,
     onError,
     onLoad,
     suppressExistenceWarning,
   }: {
+    logger?: Pick<Diagnostics['logger'], 'warn'>;
     onError?: (error: unknown) => void;
     onLoad?: () => void;
     suppressExistenceWarning?: boolean;
   }
 ) {
+  // oxlint-disable-next-line no-console -- Standalone Scraps consumers may have no diagnostics provider.
+  const warn = logger?.warn ?? console.warn;
+  let language: string | undefined;
   try {
-    const language = getPrismLanguage(lang);
+    language = getPrismLanguage(lang);
 
     // Short-circuit if language already loaded
     if (language && Prism.languages[language]) {
@@ -151,10 +158,7 @@ export async function loadPrismLanguage(
     // If Prism doesn't have any grammar file available for the language
     if (!language) {
       if (!suppressExistenceWarning) {
-        // eslint-disable-next-line no-console
-        console.warn(
-          `No Prism grammar file for \`${lang}\` exists. Check the \`lang\` argument passed to \`loadPrismLanguage()\`.`
-        );
+        warn('No Prism grammar available for the requested language');
       }
       // to make sure the async call gets resolved and unformatted text shows up instead of hanging
       onError?.(new Error(`No Prism grammar file for \`${lang}\` exists.`));
@@ -165,10 +169,7 @@ export async function loadPrismLanguage(
 
     onLoad?.();
   } catch (error) {
-    // eslint-disable-next-line no-console
-    console.warn(
-      `Cannot download Prism grammar file for \`${lang}\`. Check the internet connection, and the \`lang\` argument passed to \`loadPrismLanguage()\`.`
-    );
+    warn('Failed to load Prism grammar', {language: language ?? 'unknown'});
     onError?.(error);
   }
 }
