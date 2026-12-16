@@ -1,11 +1,19 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 from rest_framework.response import Response
 
-from sentry.anomaly_detection.contracts import AnomalyKey, ChangeType, Metric, Signal, Urgency
+from sentry.anomaly_detection.contracts import (
+    AnomalyKey,
+    ChangeType,
+    Metric,
+    Minute,
+    Signal,
+    Urgency,
+    utc_minute,
+)
 from sentry.anomaly_detection.detector import (
     TRIGGERED,
     AnomalyDetectionDetectorHandler,
@@ -32,7 +40,7 @@ from sentry.workflow_engine.types import (
 )
 from tests.sentry.anomaly_detection.test_helpers import anomaly_decision
 
-MINUTE = datetime(2025, 1, 1, 12, tzinfo=UTC)
+MINUTE = utc_minute(2025, 1, 1, 12)
 
 PRODUCE = (
     "sentry.workflow_engine.handlers.detector_outcome.issue_platform.produce_occurrence_to_kafka"
@@ -52,9 +60,7 @@ EVIDENCE: AnomalyEvidence = {
 class TestAnomalyDetectionDetectorHandler(TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.enterContext(
-            self.feature(["organizations:investigations", "organizations:service-accounts"])
-        )
+        self.enterContext(self.feature("organizations:investigations"))
         self.organization.flags.allow_joinleave = True
         self.organization.save()
         self.service_account_id = self.service_account("anomalies", [self.project.id])
@@ -82,7 +88,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
 
     def decision(
         self,
-        minute: datetime,
+        minute: Minute,
         *,
         urgency: Urgency = Urgency.MEDIUM,
         resolved: bool = False,
@@ -174,6 +180,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "evidence": EVIDENCE,
                 },
                 "monitoringProviders": [gcp.dict()],
+                "userOrgContext": {"org_slug": self.organization.slug},
             },
         )
 
@@ -216,6 +223,21 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         assert self.process(self.decision(MINUTE + timedelta(minutes=1), resolved=True)) == []
         assert self.process(self.decision(MINUTE + timedelta(minutes=2))) == []
         assert self.seer.call_count == 2
+
+    def test_counts_each_open_once_by_urgency(self) -> None:
+        with patch.object(metrics, "incr") as incr:
+            self.open(self.decision(MINUTE))
+            self.process(self.decision(MINUTE + timedelta(minutes=1), urgency=Urgency.HIGH))
+            self.resolve(self.decision(MINUTE + timedelta(minutes=2), resolved=True))
+            self.open(self.decision(MINUTE + timedelta(minutes=3), urgency=Urgency.HIGH))
+            # A retry before the checkpoint commit republishes the same minutes.
+            self.process(self.decision(MINUTE + timedelta(minutes=3), urgency=Urgency.HIGH))
+
+        assert [
+            call.kwargs["tags"]
+            for call in incr.call_args_list
+            if call.args == ("anomaly_detection.anomalies_detected",)
+        ] == [{"urgency": "medium"}, {"urgency": "high"}]
 
     def test_replayed_minute_is_skipped(self) -> None:
         self.open(self.decision(MINUTE))
@@ -270,7 +292,9 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             )
         ) == {"held": True, "lost": False}
         assert self.seer.call_count == 2
-        incr.assert_any_call("anomaly_detection.stranded_groups_resolved", amount=1)
+        incr.assert_any_call(
+            "anomaly_detection.stranded_groups_resolved", amount=1, sample_rate=1.0
+        )
 
     def test_seer_failure_retries_with_the_same_request(self) -> None:
         with patch.object(create_detector_investigation, "delay") as enqueue:

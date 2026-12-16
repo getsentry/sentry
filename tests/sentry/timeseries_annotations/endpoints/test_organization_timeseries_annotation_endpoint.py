@@ -1,9 +1,13 @@
 from datetime import timedelta
 from math import log1p
+from unittest.mock import patch
 
+from django.db import connections, router
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from sentry.models.deploy import Deploy
+from sentry.models.release import Release
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
@@ -15,6 +19,20 @@ from sentry.timeseries_annotations.models import (
     TimeseriesAnnotation,
 )
 from sentry.utils.cache import cache
+
+
+def _limited_sql(captured: CaptureQueriesContext, table: str, limit: int) -> list[str]:
+    needle = f"LIMIT {limit}"
+    matched: list[str] = []
+    for query in captured.captured_queries:
+        sql = query["sql"]
+        start = sql.find(needle)
+        if table not in sql or start < 0:
+            continue
+        after = start + len(needle)
+        if after == len(sql) or not sql[after].isdigit():
+            matched.append(sql)
+    return matched
 
 
 @with_feature("organizations:timeseries-annotations")
@@ -477,6 +495,333 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             cursor=self.get_cursor_headers(first)[1],
         )
         assert [row["id"] for row in second.data] == [str(release.id)]
+        assert isinstance(second.data, list)
+
+    def test_two_cursors_page_releases_without_rereading(self) -> None:
+        annotation = self._annotation(start_timestamp=before_now(days=4))
+        first_release = self.create_release(
+            self.project, version="1.0.0", date_added=before_now(days=3)
+        )
+        second_release = self.create_release(
+            self.project, version="1.1.0", date_added=before_now(days=2)
+        )
+        third_release = self.create_release(
+            self.project, version="1.2.0", date_added=before_now(days=1)
+        )
+        connection = connections[router.db_for_read(Release)]
+        with CaptureQueriesContext(connection) as first_queries:
+            first = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=2)
+        assert [row["id"] for row in first.data["data"]] == [
+            str(annotation.id),
+            str(first_release.id),
+        ]
+        assert "annotationCursor" not in first.data
+        assert "releaseCursor" in first.data
+        assert _limited_sql(first_queries, "sentry_release", 2)
+        assert _limited_sql(first_queries, "timeseries_annotations_timeseriesannotation", 2)
+
+        with (
+            CaptureQueriesContext(connection) as second_queries,
+            patch(
+                "sentry.timeseries_annotations.endpoints."
+                "organization_timeseries_annotation_endpoint.get_annotations"
+            ) as get_annotations,
+        ):
+            second = self.get_success_response(
+                self.organization.slug,
+                statsPeriod="14d",
+                pageSize=2,
+                releaseCursor=first.data["releaseCursor"],
+            )
+        assert get_annotations.call_count == 0
+        assert [row["id"] for row in second.data["data"]] == [
+            str(second_release.id),
+            str(third_release.id),
+        ]
+        assert _limited_sql(second_queries, "sentry_release", 2)
+        release_sql = " ".join(_limited_sql(second_queries, "sentry_release", 2))
+        assert str(first_release.id) not in {row["id"] for row in second.data["data"]}
+        assert (
+            str(first_release.date_added.date()) in release_sql
+            or str(first_release.id) in release_sql
+        )
+
+    def test_two_cursors_break_timestamp_ties_by_id(self) -> None:
+        stamp = before_now(days=1)
+        release = self.create_release(self.project, version="tie@1.0.0", date_added=stamp)
+        annotation = self._annotation(start_timestamp=stamp)
+        ordered = sorted(
+            [
+                (release.date_added, release.id, 1, str(release.id)),
+                (annotation.start_timestamp, annotation.id, 0, str(annotation.id)),
+            ]
+        )
+        first = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=1)
+        assert [row["id"] for row in first.data["data"]] == [ordered[0][3]]
+        assert "annotationCursor" in first.data
+        assert "releaseCursor" in first.data
+        second = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            annotationCursor=first.data["annotationCursor"],
+            releaseCursor=first.data["releaseCursor"],
+        )
+        assert [row["id"] for row in second.data["data"]] == [ordered[1][3]]
+
+    def test_page_size_defaults_to_100(self) -> None:
+        oldest = self._annotation(start_timestamp=before_now(days=3))
+        middle = self._annotation(start_timestamp=before_now(days=2))
+        newest = self._annotation(start_timestamp=before_now(days=1))
+        first = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=1)
+        connection = connections[router.db_for_read(Release)]
+        with CaptureQueriesContext(connection) as queries:
+            second = self.get_success_response(
+                self.organization.slug,
+                statsPeriod="14d",
+                annotationCursor=first.data["annotationCursor"],
+            )
+        assert [row["id"] for row in second.data["data"]] == [str(middle.id), str(newest.id)]
+        assert str(oldest.id) not in {row["id"] for row in second.data["data"]}
+        assert _limited_sql(queries, "timeseries_annotations_timeseriesannotation", 100)
+
+    def test_page_size_caps_at_100(self) -> None:
+        self._annotation()
+        connection = connections[router.db_for_read(Release)]
+        with CaptureQueriesContext(connection) as queries:
+            response = self.get_success_response(
+                self.organization.slug, statsPeriod="14d", pageSize=500
+            )
+        assert len(response.data["data"]) == 1
+        assert _limited_sql(queries, "timeseries_annotations_timeseriesannotation", 100)
+        assert not _limited_sql(queries, "timeseries_annotations_timeseriesannotation", 500)
+
+    def test_two_cursors_empty_page_omits_both_cursors(self) -> None:
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=10)
+        assert response.data == {"data": []}
+
+    def test_rejects_invalid_page_size_and_cursor(self) -> None:
+        self.get_error_response(
+            self.organization.slug, statsPeriod="14d", pageSize="nope", status_code=400
+        )
+        self.get_error_response(
+            self.organization.slug, statsPeriod="14d", pageSize=0, status_code=400
+        )
+        self.get_error_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=10,
+            annotationCursor="not-a-cursor",
+            status_code=400,
+        )
+
+    def test_pin_is_opt_in_and_pages_in_that_order(self) -> None:
+        older = self._annotation(start_timestamp=before_now(days=5))
+        middle = self._annotation(start_timestamp=before_now(days=3))
+        pinned = self._annotation(start_timestamp=before_now(days=1), pinned=True)
+        listed = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        assert [row["id"] for row in listed.data] == [
+            str(older.id),
+            str(middle.id),
+            str(pinned.id),
+        ]
+
+        pinned_first = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", pin="pinned"
+        )
+        assert [row["id"] for row in pinned_first.data] == [
+            str(pinned.id),
+            str(older.id),
+            str(middle.id),
+        ]
+        first = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", per_page=1, pin="pinned"
+        )
+        assert [row["id"] for row in first.data] == [str(pinned.id)]
+        second = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            per_page=1,
+            pin="pinned",
+            cursor=self.get_cursor_headers(first)[1],
+        )
+        assert [row["id"] for row in second.data] == [str(older.id)]
+
+        page = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", pageSize=1, pin="pinned"
+        )
+        assert [row["id"] for row in page.data["data"]] == [str(pinned.id)]
+        assert page.data["annotationCursor"].startswith("1,")
+        nxt = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            pin="pinned",
+            annotationCursor=page.data["annotationCursor"],
+        )
+        assert [row["id"] for row in nxt.data["data"]] == [str(older.id)]
+        last = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            pin="pinned",
+            annotationCursor=nxt.data["annotationCursor"],
+        )
+        assert [row["id"] for row in last.data["data"]] == [str(middle.id)]
+
+    def test_pinned_rows_keep_the_list_filters(self) -> None:
+        self._annotation(pinned=True, scope=AnnotationScope.LOGS)
+        spans = self._annotation(scope=AnnotationScope.SPANS)
+        response = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", scope="spans", pin="pinned"
+        )
+        assert [row["id"] for row in response.data] == [str(spans.id)]
+
+    def test_timestamp_descending_pages_without_skipping(self) -> None:
+        older = self._annotation(start_timestamp=before_now(days=4))
+        release = self.create_release(self.project, version="1.0.0", date_added=before_now(days=2))
+        newer = self._annotation(start_timestamp=before_now(days=1))
+        listed = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", sort="-timestamp"
+        )
+        assert [row["id"] for row in listed.data] == [
+            str(newer.id),
+            str(release.id),
+            str(older.id),
+        ]
+        first = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", pageSize=1, sort="-timestamp"
+        )
+        assert [row["id"] for row in first.data["data"]] == [str(newer.id)]
+        second = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            sort="-timestamp",
+            annotationCursor=first.data["annotationCursor"],
+            releaseCursor=first.data["releaseCursor"],
+        )
+        assert [row["id"] for row in second.data["data"]] == [str(release.id)]
+        third = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            sort="-timestamp",
+            releaseCursor=second.data["releaseCursor"],
+            **(
+                {"annotationCursor": second.data["annotationCursor"]}
+                if "annotationCursor" in second.data
+                else {}
+            ),
+        )
+        assert [row["id"] for row in third.data["data"]] == [str(older.id)]
+
+    def test_annotation_type_sort_pages_and_pin_is_separate(self) -> None:
+        custom = self._annotation(
+            annotation_type=AnnotationType.CUSTOM, start_timestamp=before_now(days=1)
+        )
+        inbound = self._annotation(
+            annotation_type=AnnotationType.INBOUND_FILTER_CHANGE,
+            start_timestamp=before_now(days=4),
+        )
+        release = self.create_release(self.project, version="1.0.0", date_added=before_now(days=2))
+        pinned = self._annotation(
+            annotation_type=AnnotationType.SENTRY_OUTAGE,
+            start_timestamp=before_now(days=3),
+            pinned=True,
+        )
+        listed = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", sort="annotationType"
+        )
+        assert [row["id"] for row in listed.data] == [
+            str(custom.id),
+            str(inbound.id),
+            str(release.id),
+            str(pinned.id),
+        ]
+        descending = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", sort="-annotationType"
+        )
+        assert [row["id"] for row in descending.data] == [
+            str(pinned.id),
+            str(release.id),
+            str(inbound.id),
+            str(custom.id),
+        ]
+        pinned_first = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", sort="annotationType", pin="pinned"
+        )
+        assert [row["id"] for row in pinned_first.data] == [
+            str(pinned.id),
+            str(custom.id),
+            str(inbound.id),
+            str(release.id),
+        ]
+
+        first = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            sort="annotationType",
+            pin="pinned",
+        )
+        assert [row["id"] for row in first.data["data"]] == [str(pinned.id)]
+        assert first.data["annotationCursor"].startswith("1,sentry_outage,")
+        second = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            sort="annotationType",
+            pin="pinned",
+            annotationCursor=first.data["annotationCursor"],
+            releaseCursor=first.data["releaseCursor"],
+        )
+        assert [row["id"] for row in second.data["data"]] == [str(custom.id)]
+        third = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            sort="annotationType",
+            pin="pinned",
+            annotationCursor=second.data["annotationCursor"],
+            releaseCursor=second.data["releaseCursor"],
+        )
+        assert [row["id"] for row in third.data["data"]] == [str(inbound.id)]
+        fourth = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            sort="annotationType",
+            pin="pinned",
+            annotationCursor=third.data["annotationCursor"],
+            releaseCursor=third.data["releaseCursor"],
+        )
+        assert [row["id"] for row in fourth.data["data"]] == [str(release.id)]
+
+    def test_timestamp_cursor_is_time_and_id(self) -> None:
+        older = self._annotation(start_timestamp=before_now(days=3))
+        newer = self._annotation(start_timestamp=before_now(days=1), pinned=True)
+        first = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=1)
+        assert [row["id"] for row in first.data["data"]] == [str(older.id)]
+        assert first.data["annotationCursor"].count(",") == 1
+        second = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            annotationCursor=first.data["annotationCursor"],
+        )
+        assert [row["id"] for row in second.data["data"]] == [str(newer.id)]
+
+    def test_rejects_invalid_sort_and_pin(self) -> None:
+        self.get_error_response(
+            self.organization.slug, statsPeriod="14d", sort="kind", status_code=400
+        )
+        self.get_error_response(
+            self.organization.slug, statsPeriod="14d", sort="-nope", status_code=400
+        )
+        self.get_error_response(
+            self.organization.slug, statsPeriod="14d", pin="favorites", status_code=400
+        )
 
 
 @with_feature(

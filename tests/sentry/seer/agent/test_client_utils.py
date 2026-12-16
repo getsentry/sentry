@@ -1,13 +1,17 @@
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
+from urllib3.connectionpool import ConnectionPool
+from urllib3.exceptions import MaxRetryError, ProtocolError, ReadTimeoutError
 
+from sentry.constants import ObjectStatus
 from sentry.hybridcloud.models.outbox import CellOutbox
 from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.models.organizationmember import OrganizationMember
+from sentry.models.repository import Repository
 from sentry.seer.agent.client_utils import (
     _normalize_wildcard_operators,
     _sanitize_json_strings,
@@ -219,6 +223,62 @@ class CollectUserOrgContextTest(TestCase):
         user_by_id = {p["id"]: p for p in context["user_projects"]}
         assert [r["external_id"] for r in user_by_id[self.project1.id]["repos"]] == ["ext-1"]
         assert [r["external_id"] for r in user_by_id[self.project2.id]["repos"]] == ["ext-2"]
+
+    def test_scm_providers_are_left_out_unless_asked_for(self) -> None:
+        self.create_integration(
+            organization=self.organization, provider="github", name="acme-corp", external_id="1"
+        )
+
+        assert "scm_providers" not in collect_user_org_context(self.user, self.organization)
+
+    def test_scm_providers_list_connected_accounts_with_the_most_repos_first(self) -> None:
+        small = self.create_integration(
+            organization=self.organization, provider="github", name="acme-labs", external_id="1"
+        )
+        large = self.create_integration(
+            organization=self.organization, provider="github", name="acme-corp", external_id="2"
+        )
+        self.create_integration(
+            organization=self.organization, provider="github", name="acme-empty", external_id="3"
+        )
+        gitlab = self.create_integration(
+            organization=self.organization,
+            provider="gitlab",
+            name="My Group / Sub",
+            external_id="gitlab.example.com:4",
+            metadata={"domain_name": "gitlab.example.com/my-group/sub"},
+        )
+        self.create_integration(
+            organization=self.organization, provider="slack", name="acme-chat", external_id="5"
+        )
+
+        def add_repo(
+            name: str, integration_id: int | None, provider: str = "integrations:github"
+        ) -> Repository:
+            return self.create_repo(
+                project=self.project1, name=name, provider=provider, integration_id=integration_id
+            )
+
+        add_repo("acme-labs/app", small.id)
+        add_repo("acme-corp/api", large.id)
+        add_repo("acme-corp/web", large.id)
+        add_repo("My Group / Sub / App", gitlab.id, provider="integrations:gitlab")
+        add_repo("acme-corp/old", large.id).update(status=ObjectStatus.DISABLED)
+        add_repo("acme-corp/unlinked", None)
+
+        context = collect_user_org_context(self.user, self.organization, include_scm_providers=True)
+
+        assert context["scm_providers"] == [
+            {"provider": "github", "name": "acme-corp", "repo_count": 2},
+            {"provider": "github", "name": "acme-labs", "repo_count": 1},
+            {"provider": "gitlab", "name": "my-group/sub", "repo_count": 1},
+            {"provider": "github", "name": "acme-empty", "repo_count": 0},
+        ]
+
+    def test_scm_providers_are_empty_without_source_control(self) -> None:
+        context = collect_user_org_context(self.user, self.organization, include_scm_providers=True)
+
+        assert context["scm_providers"] == []
 
 
 class SnapshotToMarkdownTest(TestCase):
@@ -574,6 +634,17 @@ class GetAgentStateFromPrIdTest(TestCase):
         with mock.patch(self._REQUEST, return_value=mock.Mock(status=503)):
             with pytest.raises(SeerUnavailableError):
                 get_agent_state_from_pr_id(1, "integrations:github", 2)
+
+    def test_raises_unavailable_when_request_does_not_complete(self) -> None:
+        for error in (
+            ReadTimeoutError(ConnectionPool("seer"), "/", "Read timed out."),
+            MaxRetryError(ConnectionPool("seer"), "/"),
+            ProtocolError("Connection aborted."),
+        ):
+            with mock.patch(self._REQUEST, side_effect=error):
+                with pytest.raises(SeerUnavailableError) as excinfo:
+                    get_agent_state_from_pr_id(1, "integrations:github", 2)
+            assert excinfo.value.__cause__ is error
 
     def test_sends_pr_id_as_string(self) -> None:
         for pr_id in (2, "2", "pr_01abc"):

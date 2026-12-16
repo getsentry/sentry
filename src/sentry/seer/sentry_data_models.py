@@ -884,9 +884,8 @@ MonitoringProviderConnectionData = Annotated[
 
 
 class MonitoringProviderConnectionsResponse(BaseModel):
-    """`get_monitoring_provider_connections` success: the caller's connected
-    monitoring provider identities, each carrying freshly-encrypted auth
-    headers."""
+    """`get_monitoring_provider_connections` success: the caller's personal and
+    organization-level monitoring connections."""
 
     connections: list[MonitoringProviderConnectionData]
 
@@ -932,21 +931,3 @@ class RefreshMonitoringProviderTokenErrorResponse(BaseModel):
 
     def __hash__(self) -> int:
         return id(self)
-
-
-class InvestigationEventDeliveryResponse(BaseModel):
-    accepted: Literal[True] = True
-    duplicate: bool = False
-    application_status: Literal["pending", "applied", "ignored", "failed"] = Field(
-        alias="applicationStatus"
-    )
-    last_applied_sequence: int = Field(alias="lastAppliedSequence", ge=0)
-    next_expected_sequence: int = Field(alias="nextExpectedSequence", ge=1)
-    notebook_revision: int = Field(alias="notebookRevision", ge=0)
-
-    class Config:
-        allow_population_by_field_name = True
-
-    def dict(self, **kwargs: Any) -> dict[str, Any]:
-        kwargs.setdefault("by_alias", True)
-        return super().dict(**kwargs)

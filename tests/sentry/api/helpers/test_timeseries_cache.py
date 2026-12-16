@@ -7,12 +7,13 @@ from django.http import QueryDict
 
 from sentry.api.helpers.timeseries_cache import (
     TimeseriesCache,
-    add_cache_time_filter,
     cache_candidate,
     complete_through_cache_key,
     create_cache_key,
+    drop_cached_series,
     inspect_cached_series,
     merge_from_for_cached_series,
+    read_timeseries_cache,
     read_top_events_cache,
     top_events_cache_key,
     update_complete_through_cache,
@@ -23,6 +24,8 @@ from sentry.search.events.types import SnubaParams
 from sentry.snuba import discover
 from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.pytest.fixtures import django_db_all
 
 NOW = datetime(2024, 1, 2, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -135,18 +138,58 @@ def test_recent_absolute_window_still_needs_a_cacheable_query() -> None:
 
 
 @pytest.mark.parametrize(
-    ("query", "expected"),
+    ("cached", "stored_window", "expected", "expected_window"),
     [
-        ("", "timestamp:>=2024-01-01T00:00:00Z"),
-        (
-            "transaction:foo OR transaction:bar",
-            "(transaction:foo OR transaction:bar) timestamp:>=2024-01-01T00:00:00Z",
+        pytest.param(None, None, 3600, 3600, id="new_series"),
+        pytest.param(
+            [{"time": 0, "count()": 1}], 3 * 3600, 3 * 3600, 3 * 3600, id="longer_stored_window"
         ),
+        pytest.param([{"time": 0, "count()": 1}], 600, 3600, 3600, id="shorter_stored_window"),
+        pytest.param([{"time": 0, "count()": 1}], None, 3600, 3600, id="no_stored_window"),
+        pytest.param(
+            [{"time": 0, "count()": 1}], 24 * 3600, 4 * 3600, 24 * 3600, id="capped_by_option"
+        ),
+        pytest.param(None, 24 * 3600, 3600, 3600, id="replaced_series"),
     ],
 )
-def test_cache_time_filter_parenthesizes_or_queries(query: str, expected: str) -> None:
-    start = datetime(2024, 1, 1, tzinfo=timezone.utc)
-    assert add_cache_time_filter(query, start) == expected
+@django_db_all
+def test_update_result_with_cache_ttl_follows_longest_window(
+    cached: list[dict[str, Any]] | None,
+    stored_window: int | None,
+    expected: int,
+    expected_window: int,
+) -> None:
+    params = SnubaParams(start=NOW - timedelta(hours=1), end=NOW)
+    result = mock.Mock()
+    result.data = {"data": [{"time": int(NOW.timestamp()), "count()": 1}]}
+
+    with (
+        override_options({"explore.incremental-timeseries.cache-ttl-seconds": 4 * 60 * 60}),
+        mock.patch("sentry.api.helpers.timeseries_cache.default_cache.set") as cache_set,
+        mock.patch(
+            "sentry.api.helpers.timeseries_cache.sentry_sdk.metrics.distribution"
+        ) as distribution,
+    ):
+        update_result_with_cache(
+            TimeseriesCache(
+                candidate=True,
+                cache_key="incremental_timeseries:test",
+                cached=cached,
+                cached_timestamps=[0] if cached else None,
+                window=stored_window,
+            ),
+            result,
+            params,
+        )
+
+    assert cache_set.call_args.kwargs["timeout"] == expected
+    assert cache_set.call_args.args[1]["window"] == expected_window
+    distribution.assert_any_call(
+        "events.timeseries.cache.ttl",
+        expected,
+        unit="second",
+        attributes={"merged": cached is not None},
+    )
 
 
 @pytest.mark.parametrize(
@@ -222,7 +265,7 @@ def test_inspect_cached_series_reads_complete_through_sibling() -> None:
 
     def fake_get(key: str, *args: Any, **kwargs: Any) -> Any:
         if key == cache_key:
-            return rows
+            return {"rows": rows, "routing_hint": "hint"}
         if key == complete_through_cache_key(cache_key):
             return 1480
         return None
@@ -244,7 +287,7 @@ def test_inspect_cached_series_falls_back_without_complete_through() -> None:
 
     def fake_get(key: str, *args: Any, **kwargs: Any) -> Any:
         if key == cache_key:
-            return rows
+            return {"rows": rows, "routing_hint": "hint"}
         return None
 
     with mock.patch("sentry.api.helpers.timeseries_cache.default_cache.get", side_effect=fake_get):
@@ -255,12 +298,76 @@ def test_inspect_cached_series_falls_back_without_complete_through() -> None:
 
 
 @pytest.mark.parametrize(
+    ("row_count", "start", "stored_hint", "expected_hint", "expected_filter_start"),
+    [
+        pytest.param(10, 1000, "hint", "hint", 1420, id="refresh reads the stored tier"),
+        pytest.param(3, 1000, "hint", "hint", None, id="full query reads the stored tier"),
+        pytest.param(10, 940, "hint", None, None, id="earlier start picks a new tier"),
+        pytest.param(10, 1000, None, None, None, id="no stored hint runs a full query"),
+    ],
+)
+def test_read_timeseries_cache_routing_hint(
+    row_count: int,
+    start: int,
+    stored_hint: str | None,
+    expected_hint: str | None,
+    expected_filter_start: int | None,
+) -> None:
+    rows = [{"time": 1000 + 60 * index, "count()": index} for index in range(row_count)]
+    params = SnubaParams(
+        start=datetime.fromtimestamp(start, tz=timezone.utc),
+        end=datetime.fromtimestamp(1600, tz=timezone.utc),
+    )
+
+    def fake_get(key: str, *args: Any, **kwargs: Any) -> Any:
+        if key.startswith("incremental_timeseries:"):
+            return {"rows": rows, "routing_hint": stored_hint}
+        return None
+
+    with mock.patch("sentry.api.helpers.timeseries_cache.default_cache.get", side_effect=fake_get):
+        loaded = read_timeseries_cache(
+            disabled_reason=None,
+            request=stats_period_request(),
+            dataset=Spans,
+            rollup=60,
+            top_events=0,
+            comparison_delta=None,
+            snuba_params=params,
+            additional_queries=AdditionalQueries(),
+        )
+
+    assert loaded.routing_hint == expected_hint
+    assert loaded.filter_start == (
+        datetime.fromtimestamp(expected_filter_start, tz=timezone.utc)
+        if expected_filter_start is not None
+        else None
+    )
+
+
+def test_drop_cached_series() -> None:
+    loaded = TimeseriesCache(
+        candidate=True,
+        cache_key="incremental_timeseries:test",
+        cached=[{"time": 1000, "count()": 1}],
+        cached_timestamps=[1000],
+        filter_start=datetime.fromtimestamp(1000, tz=timezone.utc),
+        merge_from=1000,
+        routing_hint="hint",
+    )
+
+    assert drop_cached_series(loaded) == TimeseriesCache(
+        candidate=True, cache_key="incremental_timeseries:test"
+    )
+
+
+@pytest.mark.parametrize(
     ("complete_through", "expected"),
     [
         pytest.param(1540.0, {"complete_through:incremental_timeseries:test": 1540.0}, id="set"),
         pytest.param(None, {}, id="clear"),
     ],
 )
+@django_db_all
 def test_update_complete_through_cache(
     complete_through: float | None, expected: dict[str, Any]
 ) -> None:
@@ -286,6 +393,7 @@ def test_update_complete_through_cache(
     assert stored == expected
 
 
+@django_db_all
 def test_update_result_with_cache_leaves_stored_cutoff_alone() -> None:
     cache_key = "incremental_timeseries:test"
     rows = [{"time": 1000 + 60 * index, "count()": index} for index in range(10)]
@@ -376,7 +484,7 @@ def test_read_top_events_cache(
     cache_key = "incremental_timeseries:test"
     top_events: EAPResponse = {
         "data": [{"transaction": "foo"}, {"transaction": "bar"}],
-        "meta": {"fields": {}},
+        "meta": {"fields": {}, "routing_hint": "hint"},
         "confidence": [],
     }
     rows = [{"time": 1000 + 60 * index, "count()": index} for index in range(10)]
@@ -385,7 +493,10 @@ def test_read_top_events_cache(
         end=datetime.fromtimestamp(1600, tz=timezone.utc),
     )
     stored = {
-        top_events_cache_key(cache_key, top_events, ["transaction"], result_key): rows
+        top_events_cache_key(cache_key, top_events, ["transaction"], result_key): {
+            "rows": rows,
+            "routing_hint": "hint",
+        }
         for result_key in cached_series
     }
 
@@ -413,3 +524,5 @@ def test_read_top_events_cache(
         series_cache.filter_start == expected_filter_start
         for series_cache in series_caches.values()
     )
+    # Top events don't pin a tier.
+    assert all(series_cache.routing_hint is None for series_cache in series_caches.values())

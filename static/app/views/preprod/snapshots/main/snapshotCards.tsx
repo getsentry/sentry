@@ -7,6 +7,7 @@ import {IconLink} from '@sentry/icons/link';
 import {IconMoon} from '@sentry/icons/moon';
 import {IconSun} from '@sentry/icons/sun';
 import {IconWarning} from '@sentry/icons/warning';
+import {useStore} from 'zustand';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
@@ -43,6 +44,10 @@ import {
 import {SnapshotCanvasWrapper, SnapshotVariantFrame} from './snapshotFrames';
 import {ViewedCheckbox} from './viewedCheckbox';
 
+function useSiteIsDark(): boolean {
+  return useStore(ConfigStore, state => state.theme === 'dark');
+}
+
 export function DarkAware({
   isDark,
   children,
@@ -52,7 +57,7 @@ export function DarkAware({
 }) {
   // `isDark` is an absolute target: only impose a theme when it differs from the
   // site theme, otherwise inherit the ambient one.
-  const siteIsDark = ConfigStore.get('theme') === 'dark';
+  const siteIsDark = useSiteIsDark();
   if (isDark === siteIsDark) {
     return children;
   }
@@ -63,17 +68,6 @@ export function DarkAware({
 
 type CanvasTheme = 'light' | 'dark' | 'auto';
 
-function isDarkCanvas(theme: CanvasTheme): boolean {
-  switch (theme) {
-    case 'dark':
-      return true;
-    case 'light':
-      return false;
-    case 'auto':
-      return ConfigStore.get('theme') === 'dark';
-  }
-}
-
 // Canvas (dark/light) for a snapshot image: its canvas_theme, else the site
 // theme; user-toggleable. With resyncKey set, navigating to a themed image
 // adopts its canvas while a themeless one keeps the current (so a toggle sticks).
@@ -81,6 +75,7 @@ export function useCanvasTheme(
   imageTheme: SnapshotImage['canvas_theme'],
   resyncKey?: string
 ): {isDark: boolean; toggleIsDark: () => void} {
+  const siteIsDark = useSiteIsDark();
   const [canvasTheme, setCanvasTheme] = useState<CanvasTheme>(() => imageTheme ?? 'auto');
 
   const [lastKey, setLastKey] = useState(resyncKey);
@@ -91,12 +86,13 @@ export function useCanvasTheme(
     }
   }
 
+  const isDark = canvasTheme === 'auto' ? siteIsDark : canvasTheme === 'dark';
   const toggleIsDark = useCallback(
-    () => setCanvasTheme(theme => (isDarkCanvas(theme) ? 'light' : 'dark')),
-    []
+    () => setCanvasTheme(isDark ? 'light' : 'dark'),
+    [isDark]
   );
 
-  return {isDark: isDarkCanvas(canvasTheme), toggleIsDark};
+  return {isDark, toggleIsDark};
 }
 
 export function ErroredBanner() {

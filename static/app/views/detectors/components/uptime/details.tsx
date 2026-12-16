@@ -41,6 +41,7 @@ import {CheckStatus, type CheckStatusBucket} from './types';
 import {UptimeChecksTable} from './uptimeChecksTable';
 import {UptimeIssues} from './uptimeIssues';
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function UptimeAlertDetails() {
   const {detectorId, projectId} = useParams<{detectorId: string; projectId: string}>();
 

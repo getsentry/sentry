@@ -52,7 +52,7 @@ export function CustomerIntegrationDebugDetails({orgId}: Props) {
     openAdminConfirmModal({
       header: <h4>Reset Integrations</h4>,
       confirmText: 'Reset Integrations',
-      priority: 'danger',
+      variant: 'danger',
       modalSpecificContent:
         "Reconcile this organization's integrations with its current plan. Supported integrations will be enabled and their grace periods cleared.",
       onConfirm: async data => {
@@ -189,7 +189,7 @@ export function CustomerIntegrationDebugDetails({orgId}: Props) {
 const MetadataContent = styled('pre')`
   margin: 0;
   padding: ${p => p.theme.space.lg};
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
   overflow-x: auto;
   font-size: ${p => p.theme.font.size.sm};
   font-family: ${p => p.theme.font.family.mono};

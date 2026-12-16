@@ -34,7 +34,11 @@ import {
 
 import {GroupEventDetailsLoading} from './groupEventDetailsLoading';
 
-export default function GroupEventDetails() {
+export default function GroupEventDetailsRoute() {
+  return <GroupEventDetails />;
+}
+
+export function GroupEventDetails({retryOnMount}: {retryOnMount?: boolean}) {
   const navigate = useNavigate();
   const location = useLocation();
   const organization = useOrganization();
@@ -48,7 +52,7 @@ export default function GroupEventDetails() {
     isError: isEventError,
     error: eventError,
     refetch: refetchEvent,
-  } = useGroupEvent({groupId, eventId});
+  } = useGroupEvent({groupId, eventId, options: {retryOnMount}});
 
   const {
     data: group,

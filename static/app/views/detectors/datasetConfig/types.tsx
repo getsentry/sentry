@@ -5,4 +5,5 @@ export enum DetectorDataset {
   RELEASES = 'releases',
   LOGS = 'logs',
   METRICS = 'metrics',
+  CLASSIFIERS = 'classifiers',
 }

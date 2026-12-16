@@ -269,6 +269,7 @@ class OrganizationExamples:
                 ],
                 "experiments": {},
                 "isDefault": False,
+                "isTest": False,
                 "defaultRole": "member",
                 "orgRoleList": ORG_ROLE_LIST,
                 "teamRoleList": TEAM_ROLE_LIST,
@@ -396,6 +397,7 @@ class OrganizationExamples:
                         "hasInsightsMCP": False,
                         "hasLogs": False,
                         "hasTraceMetrics": False,
+                        "hasAiConversations": False,
                         "platform": "node",
                         "platforms": [],
                         "latestRelease": None,
@@ -461,6 +463,7 @@ class OrganizationExamples:
                     "hasInsightsMCP": False,
                     "hasLogs": False,
                     "hasTraceMetrics": False,
+                    "hasAiConversations": False,
                     "latestRelease": None,
                 }
             ],

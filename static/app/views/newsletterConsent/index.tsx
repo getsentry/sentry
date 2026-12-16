@@ -22,6 +22,7 @@ const defaultValues: z.input<typeof schema> = {subscribed: ''};
 
 type Props = {onSubmitSuccess?: () => void};
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function NewsletterConsent({onSubmitSuccess}: Props) {
   const mutation = useMutation({
     mutationFn: (data: z.infer<typeof schema>) =>

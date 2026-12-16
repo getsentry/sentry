@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import responses
 from django.http import HttpRequest, HttpResponse
 from django.test import RequestFactory

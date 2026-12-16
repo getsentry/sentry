@@ -124,14 +124,14 @@ function EntityAvatarType({
 const DisplayNameAndDescription = styled('div')`
   display: flex;
   flex-direction: column;
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   overflow: hidden;
 `;
 
 const DisplayName = styled('span')`
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const Description = styled('div')`

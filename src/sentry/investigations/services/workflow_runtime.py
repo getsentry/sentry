@@ -15,11 +15,18 @@ from rest_framework.exceptions import APIException, PermissionDenied
 
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.services.actor_access import actor_can_investigate
+from sentry.investigations.services.anomaly import (
+    WorkflowAnomaly,
+    get_or_create_anomaly_notebook,
+    workflow_anomaly,
+)
 from sentry.investigations.services.breached_metrics import resolve_investigation_source
+from sentry.investigations.services.highlight_query import anomaly_highlight
 from sentry.investigations.services.orchestration import (
     get_or_create_metric_workflow_notebook,
 )
-from sentry.investigations.tasks import enqueue_workflow_run_events
+from sentry.investigations.tasks import enqueue_work_object_update, enqueue_workflow_run_events
+from sentry.investigations.types import ANOMALY_INVESTIGATION_WORKFLOW
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services import NotebookSourceNotFound, NotebookValidationError
@@ -226,6 +233,24 @@ def _breach_source(
     return source
 
 
+def _anomaly_source(
+    definition: dict[str, Any],
+    workflow_input: dict[str, Any],
+    destination: dict[str, Any] | None,
+) -> WorkflowAnomaly | None:
+    """Read the anomaly from Seer's normalized input when the caller chose no notebook."""
+    if (
+        not definition.get("notebook")
+        or destination is None
+        or destination.get("notebookId") is not None
+    ):
+        return None
+    try:
+        return workflow_anomaly(workflow_input)
+    except NotebookValidationError as exc:
+        raise serializers.ValidationError(exc.errors) from exc
+
+
 def _breach_notebook(
     organization: Organization,
     source: dict[str, Any],
@@ -275,10 +300,15 @@ def create_run(
     ):
         raise serializers.ValidationError("Invalid workflow owner.")
     source = _breach_source(definition, checkpoint["input"], destination)
+    anomaly = _anomaly_source(definition, checkpoint["input"], destination)
     creator = ActorId(ActorType(identity["actor_type"]), identity["actor_id"])
     owner = run_owner(creator)
     if source is not None and not actor_can_investigate(
         organization=organization, actor=creator, project_ids=[]
+    ):
+        raise PermissionDenied
+    if anomaly is not None and not actor_can_investigate(
+        organization=organization, actor=creator, project_ids=anomaly.project_ids
     ):
         raise PermissionDenied
     with transaction.atomic(using=router.db_for_write(WorkflowRun)):
@@ -310,14 +340,21 @@ def create_run(
                             raise StaleWorkflow("The notebook is no longer active.")
                         raise serializers.ValidationError("Unknown notebook.")
                 try:
-                    new_breach_notebook = False
+                    new_source_notebook = False
                     if source is not None:
-                        target, new_breach_notebook = _breach_notebook(
+                        target, new_source_notebook = _breach_notebook(
                             organization,
                             source,
                             checkpoint["input"]["detector_id"],
                             destination["projectIds"],
                             creator,
+                        )
+                    elif anomaly is not None:
+                        target, new_source_notebook = get_or_create_anomaly_notebook(
+                            organization=organization,
+                            anomaly=anomaly,
+                            request_id=run.request_id,
+                            creator=creator,
                         )
                     notebook = open_workflow_notebook(
                         organization,
@@ -326,7 +363,7 @@ def create_run(
                         previous_run_id=UUID(destination["previousRunId"])
                         if destination.get("previousRunId")
                         else None,
-                        generate_placeholder_title=new_breach_notebook
+                        generate_placeholder_title=new_source_notebook
                         or (
                             target is not None
                             and (
@@ -353,6 +390,20 @@ def create_run(
                     ) from exc
                 except NotebookValidationError as exc:
                     raise serializers.ValidationError(exc.errors) from exc
+                if (
+                    definition["name"] == ANOMALY_INVESTIGATION_WORKFLOW
+                    and (
+                        target is None
+                        or (
+                            target.source_type == NotebookSourceType.DETECTOR
+                            and target.source_key in (run.request_id.hex, str(run.request_id))
+                        )
+                    )
+                    and checkpoint["input"].get("type") == "anomaly"
+                ):
+                    highlight = anomaly_highlight(checkpoint["input"], destination["projectIds"])
+                    if highlight:
+                        notebook.update(source={**notebook.source, "highlightQuery": highlight})
                 if notebook.workflow_launch:
                     notebook.update(workflow_launch=None)
                 run.checkpoint = {**checkpoint, "notebook_id": notebook.id}
@@ -486,9 +537,8 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         if events:
             WorkflowRunEvent.objects.using(using).bulk_create(events)
             transaction.on_commit(partial(enqueue_workflow_run_events, run.id), using=using)
-        if previous.get("notebook_id") and (
-            events or previous["status"] != run.checkpoint["status"]
-        ):
+        status_changed = previous.get("status") != run.checkpoint.get("status")
+        if previous.get("notebook_id") and (events or status_changed):
             notebook_id = int(previous["notebook_id"])
             if (
                 # For now, only update Slack and other entrypoints for alert-started breached metric investigations.
@@ -502,6 +552,10 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
                 )
             transaction.on_commit(
                 lambda: finish_investigation_executions.delay(investigation_id=notebook_id),
+                using=using,
+            )
+            transaction.on_commit(
+                lambda: enqueue_work_object_update(run, events, status_changed=status_changed),
                 using=using,
             )
 

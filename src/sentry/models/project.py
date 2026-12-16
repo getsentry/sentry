@@ -177,7 +177,10 @@ GETTING_STARTED_DOCS_PLATFORMS = [
     "ruby-rack",
     "ruby-rails",
     "rust",
+    "rust-actix",
+    "rust-axum",
     "rust-laravel",
+    "rust-tracing",
     "unity",
     "unreal",
     "xbox",
@@ -376,6 +379,9 @@ class Project(Model):
 
         # This project has sent trace metrics
         has_trace_metrics: bool
+
+        # This project has sent a span with a gen_ai.conversation.id
+        has_ai_conversations: bool
 
         bitfield_default = 10
 

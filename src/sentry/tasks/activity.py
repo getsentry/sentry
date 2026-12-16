@@ -15,12 +15,6 @@ if TYPE_CHECKING:
     from sentry.models.organization import Organization
 
 
-def _send_legacy_activity_notification(activity: Activity) -> None:
-    from sentry.mail import mail_adapter
-
-    mail_adapter.notify_about_activity(activity)
-
-
 def _send_deploy_activity_notification(activity: Activity, organization: Organization) -> None:
     from sentry.notifications.platform.service import NotificationService
     from sentry.notifications.platform.strategies.deploy_release import DeployReleaseStrategy
@@ -29,23 +23,13 @@ def _send_deploy_activity_notification(activity: Activity, organization: Organiz
         build_deploy_release_data,
         create_target_specific_deploy_data,
     )
-    from sentry.notifications.platform.types import NotificationSource
     from sentry.notifications.utils import get_deploy, get_release
 
-    if not NotificationService.has_access(
-        organization=organization, source=NotificationSource.DEPLOY_RELEASE
-    ):
-        _send_legacy_activity_notification(activity=activity)
-        return
-
-    deploy = get_deploy(activity)
     release = get_release(activity, organization)
-
-    if not deploy or not release:
-        _send_legacy_activity_notification(activity=activity)
+    if not release:
         return
 
-    result = build_deploy_release_data(deploy=deploy, release=release)
+    result = build_deploy_release_data(deploy=get_deploy(activity), release=release)
     strategy = DeployReleaseStrategy(
         projects=frozenset(result["projects"]),
         activity=activity,
@@ -97,13 +81,7 @@ def send_activity_notifications(activity_id: int) -> None:
         _send_deploy_activity_notification(activity=activity, organization=organization)
         return
 
-    source = ACTIVITY_TYPE_TO_SOURCE.get(activity.type)
-    if not source:
-        _send_legacy_activity_notification(activity=activity)
-        return
-
-    if not NotificationService.has_access(organization=organization, source=source):
-        _send_legacy_activity_notification(activity=activity)
+    if activity.type not in ACTIVITY_TYPE_TO_SOURCE:
         return
 
     strategy = IssueSubscribersActivityStrategy(activity=activity)

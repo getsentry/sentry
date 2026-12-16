@@ -1,9 +1,8 @@
-import {useCallback} from 'react';
+import {useCallback, type ReactNode} from 'react';
 import styled from '@emotion/styled';
 import {IconClose} from '@sentry/icons/close';
 import {IconInfo} from '@sentry/icons/info';
 import {IconWarning} from '@sentry/icons/warning';
-import classNames from 'classnames';
 
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -58,12 +57,13 @@ export function ConsoleLogRow({
     <ConsoleLog
       ref={ref}
       data-index={dataIndex}
-      className={classNames({
-        beforeCurrentTime: hasOccurred,
-        afterCurrentTime: !hasOccurred,
-        beforeHoverTime: currentHoverTime !== undefined && isBeforeHover,
-        afterHoverTime: currentHoverTime !== undefined && !isBeforeHover,
-      })}
+      className={[
+        hasOccurred ? 'beforeCurrentTime' : 'afterCurrentTime',
+        currentHoverTime !== undefined &&
+          (isBeforeHover ? 'beforeHoverTime' : 'afterHoverTime'),
+      ]
+        .filter(Boolean)
+        .join(' ')}
       hasOccurred={hasOccurred}
       level={(frame as ConsoleFrame).level}
       onMouseEnter={() => onMouseEnter(frame)}
@@ -118,7 +118,7 @@ const ConsoleLog = styled('div')<{hasOccurred: boolean; level: undefined | strin
   }
 `;
 
-const ICONS = {
+const ICONS: Record<string, ReactNode> = {
   [BreadcrumbLevelType.ERROR]: (
     <Tooltip title={BreadcrumbLevelType.ERROR}>
       <IconClose size="xs" variant="danger" />
@@ -142,7 +142,6 @@ const MediumFontSize = styled('span')`
 
 function ConsoleLevelIcon({level}: {level: string | undefined}) {
   return level && level in ICONS ? (
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     <MediumFontSize>{ICONS[level]}</MediumFontSize>
   ) : (
     <i />

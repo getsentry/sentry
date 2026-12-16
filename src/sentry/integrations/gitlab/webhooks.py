@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from datetime import timezone
 from typing import Any, Protocol
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from dateutil.parser import parse as parse_date
 from django.db import IntegrityError, router, transaction

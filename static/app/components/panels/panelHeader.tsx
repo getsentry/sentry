@@ -36,13 +36,14 @@ export const PanelHeader = styled('div')<Props>`
     font-size: ${p => p.theme.font.size.sm};
     font-weight: ${p => p.theme.font.weight.sans.medium};
     text-transform: uppercase;
-    line-height: 1;
+    line-height: ${p => p.theme.font.lineHeight.compressed};
   }
 
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
-  border-radius: calc(${p => p.theme.radius.md} + 1px)
-    calc(${p => p.theme.radius.md} + 1px) 0 0;
-  background: ${p => p.theme.tokens.background.secondary};
+  /* Fit the inside edge of the panel's 1px border. */
+  border-radius: calc(${p => p.theme.radius.md} - 1px)
+    calc(${p => p.theme.radius.md} - 1px) 0 0;
+  background: ${p => p.theme.tokens.background.primary};
   position: relative;
   ${getPadding};
 `;

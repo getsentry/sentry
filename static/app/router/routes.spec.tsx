@@ -131,7 +131,6 @@ describe('buildRoutes()', () => {
           'projects/javascript/keys/key-1/',
           [
             {type: 'link', label: 'Settings', to: '/settings/'},
-            {type: 'project', to: '/settings/:orgId/projects/:projectId/'},
             {
               type: 'link',
               label: 'Client Keys',

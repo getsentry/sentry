@@ -113,7 +113,7 @@ export function AdminSearchCombobox<TQueryData, TResult, TQueryKey extends Query
       <Select<string, AdminSearchComboboxOption<TResult>>
         id={inputId}
         inputValue={inputValue}
-        isLoading={isLoading}
+        loading={isLoading}
         searchable
         openMenuOnClick={hasInput}
         openMenuOnFocus={hasInput}

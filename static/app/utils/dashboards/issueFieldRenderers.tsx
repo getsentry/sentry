@@ -307,7 +307,7 @@ const SecondaryCount = styled(Count)`
   :before {
     content: '/';
     padding-left: ${p => p.theme.space['2xs']};
-    padding-right: 2px;
+    padding-right: ${p => p.theme.space['2xs']};
   }
 `;
 

@@ -41,6 +41,7 @@ function getDisplayData(
   return diffWords(leftText, rightText);
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function SplitDiff({className, base, target}: Props) {
   // split one change that includes multiple lines into one change per line (for formatting)
   const groupedChanges = useMemo((): Change[][] => {

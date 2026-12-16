@@ -887,7 +887,10 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
     def test_legacy_dataset_brownout(self) -> None:
         data = {"interval": "1h", "statsPeriod": "1d", "project": [self.project.id]}
         brownout = LEGACY_DATASETS_DEPRECATION_DATE.replace(hour=12)
-        with self.settings(SENTRY_SELF_HOSTED=False), freeze_time(brownout):
+        with (
+            self.settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True),
+            freeze_time(brownout),
+        ):
             response = self._api_token_request(
                 data,
                 features={

@@ -35,6 +35,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import (
+    AllProjects,
     AutomationDefinition,
     ConfigUpdate,
     SeerServiceAccountGrant,
@@ -43,7 +44,12 @@ from sentry.seer.workflows.base import (
 )
 from sentry.seer.workflows.breached_metrics import ConnectedMonitor
 from sentry.seer.workflows.workflow import SeerWorkflow
-from sentry.service_accounts.models import ServiceAccount, ServiceAccountProject
+from sentry.service_accounts.models import (
+    ServiceAccount,
+    ServiceAccountProject,
+    ServiceAccountToken,
+)
+from sentry.service_accounts.tokens import generate_token, stored_token_fields
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.factories import Factories
@@ -55,6 +61,7 @@ from sentry.testutils.requests import drf_request_from_request
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.users.models.user import User
 from sentry.utils import json
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 from sentry.workflow_engine.models import Detector, DetectorWorkflow, Workflow
 
 GRANT = SeerServiceAccountGrant(scopes=["event:read"])
@@ -1213,7 +1220,6 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             [accessible.id, hidden.id]
         )
 
-    @with_feature("organizations:service-accounts")
     def test_member_put_service_account_keeps_hidden_projects_without_adding_scopes(self) -> None:
         member, accessible = self.create_member_with_project(open_membership=False)
         hidden = self.create_project(teams=[self.create_team(organization=self.organization)])
@@ -1251,7 +1257,6 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         assert account.scope_list == ["event:read"]
         assert service_account_project_ids(account) == sorted([accessible.id, hidden.id])
 
-    @with_feature("organizations:service-accounts")
     def test_put_service_account_on_a_config_without_one_returns_400(self) -> None:
         config = self.create_config()
 
@@ -1268,7 +1273,6 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         with assume_test_silo_mode(SiloMode.CONTROL):
             assert not ServiceAccount.objects.filter(organization_id=self.organization.id).exists()
 
-    @with_feature("organizations:service-accounts")
     def test_put_updates_the_existing_service_account(self) -> None:
         with outbox_runner():
             workflow = self.create_metric_workflow()
@@ -1305,7 +1309,6 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
                 == 1
             )
 
-    @with_feature("organizations:service-accounts")
     def test_put_service_account_is_limited_to_the_callers_access(self) -> None:
         workflow = self.create_metric_workflow()
         token = self.create_user_auth_token(user=self.user, scope_list=["project:read"])
@@ -1337,15 +1340,6 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             status_code=403,
         )
         assert get_service_account(workflow.config_id).all_projects
-
-        with self.feature({"organizations:service-accounts": False}):
-            self.get_error_response(
-                self.organization.slug,
-                workflow.config_id,
-                method="put",
-                serviceAccount={"scopes": ["event:read"]},
-                status_code=404,
-            )
 
     def test_put_breached_metric_replaces_monitors(self) -> None:
         kept, removed, added = (self.create_metric_monitor(self.create_project()) for _ in range(3))
@@ -1735,7 +1729,6 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         with self.workflow.update_config() as update:
             update.set_enabled(True)
 
-    @with_feature("organizations:service-accounts")
     @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
     def test_starts_a_manual_run_as_the_caller(self, top_issue: MagicMock, post: MagicMock) -> None:
@@ -1778,6 +1771,42 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         assert post.call_args.kwargs["user"].service_account_id == account.id
         assert post.call_args.kwargs["auth"].entity_id == account.id
 
+    @with_feature("organizations:investigations")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
+    def test_manual_run_uses_the_saved_prompt(self, post: MagicMock) -> None:
+        prompt = "Summarize the latest release."
+        with self.workflow.update_config() as update:
+            update.set_action_settings({"prompt": prompt})
+            update.set_scope(AllProjects())
+        with outbox_runner():
+            account = self.create_service_account(
+                organization=self.organization,
+                all_projects=True,
+                scope_list=["org:read", "seer:write"],
+            )
+        self.config.update(service_account_id=account.id)
+        post.return_value = Response({"notebook": True})
+
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
+            self.get_success_response(
+                self.organization.slug, configId=self.config.id, status_code=201
+            )
+
+        run = self.workflow.get_runs().get()
+        assert run.status == SeerWorkflowRunStatus.RUNNING
+        post.assert_called_once()
+        data = post.call_args.args[0]
+        assert data["workflow"] == "automation_prompt"
+        notebook = run.executions.get().output_links.get().notebook
+        assert notebook is not None
+        assert data["input"] == {
+            "prompt": prompt,
+            "notebookId": str(notebook.id),
+            "projectIds": [],
+        }
+        assert notebook.created_by_service_account_id == account.id
+        assert not notebook.projects.exists()
+
     def test_disabled_config_returns_400(self) -> None:
         with self.workflow.update_config() as update:
             update.set_enabled(False)
@@ -1818,7 +1847,6 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
 
 @override_settings(SENTRY_SELF_HOSTED=False)
 @with_feature("organizations:seer-automations")
-@with_feature("organizations:service-accounts")
 class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
     endpoint = "sentry-api-0-organization-seer-workflow-configs"
     method = "post"
@@ -1974,7 +2002,6 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "trigger_settings": {"cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]}
         }
 
-    @with_feature("organizations:service-accounts")
     def test_creates_metric_automation_with_broader_agent_access(self) -> None:
         monitor = self.create_metric_monitor(self.project)
         additional_project = self.create_project()
@@ -2001,7 +2028,6 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert response.data["projects"] == [self.project.id]
         assert response.data["monitorIds"] == [monitor.id]
 
-    @with_feature("organizations:service-accounts")
     def test_creates_scheduled_automation_with_agent(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
@@ -2022,7 +2048,6 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "allProjects": True,
         }
 
-    @with_feature("organizations:service-accounts")
     def test_failed_create_removes_the_service_account(self) -> None:
         for _ in range(MAX_WORKFLOW_CONFIGS_PER_ORG):
             Factories.create_seer_workflow_config(
@@ -2101,16 +2126,6 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
         with assume_test_silo_mode(SiloMode.CONTROL):
             assert not ServiceAccount.objects.exists()
-
-    def test_requires_service_accounts_feature(self) -> None:
-        with self.feature({"organizations:service-accounts": False}):
-            self.get_error_response(
-                self.organization.slug,
-                strategy="scheduled_investigation",
-                actionSettings=PROMPT,
-                status_code=404,
-            )
-        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 
     def test_creates_config_with_fields(self) -> None:
         other = self.create_project()
@@ -2485,19 +2500,22 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 
     def test_rate_limits_creation(self) -> None:
-        for _ in range(5):
-            self.get_success_response(
+        # The limiter counts in fixed one-minute windows. Freeze at the start of a
+        # minute so every request lands in one window whose Redis key outlives the test.
+        with freeze_time("2000-01-01"):
+            for _ in range(5):
+                self.get_success_response(
+                    self.organization.slug,
+                    strategy="scheduled_investigation",
+                    actionSettings=PROMPT,
+                    status_code=201,
+                )
+            self.get_error_response(
                 self.organization.slug,
                 strategy="scheduled_investigation",
                 actionSettings=PROMPT,
-                status_code=201,
+                status_code=429,
             )
-        self.get_error_response(
-            self.organization.slug,
-            strategy="scheduled_investigation",
-            actionSettings=PROMPT,
-            status_code=429,
-        )
 
     def create_metric_monitor(self, project: Project) -> Detector:
         return self.create_detector(project=project, type=MetricIssue.slug)
@@ -2520,6 +2538,87 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
                 "project_id", flat=True
             )
         )
+
+
+@override_settings(SENTRY_SELF_HOSTED=False, SEER_API_SHARED_SECRET="service-account-secret")
+@with_feature("organizations:seer-automations")
+class OrganizationSeerWorkflowConfigServiceAccountTest(APITestCase):
+    SCOPES = ["event:read", "org:admin", "project:read", "seer:write"]
+
+    def setUp(self) -> None:
+        super().setUp()
+        with outbox_runner():
+            self.account = self.create_service_account(
+                organization=self.organization, scope_list=self.SCOPES, all_projects=True
+            )
+        self.config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+        )
+        self.index_url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/"
+        self.details_url = f"{self.index_url}{self.config.id}/"
+
+    def token_auth(self) -> dict[str, str]:
+        token_str = generate_token(self.organization.slug, "https://test-region.sentry.io")
+        stored = stored_token_fields(token_str)
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            ServiceAccountToken.objects.create(
+                service_account=self.account,
+                organization_id=self.organization.id,
+                name="ci",
+                token_hashed=stored.token_hashed,
+                token_last_characters=stored.token_last_characters,
+                scope_list=self.SCOPES,
+                created_by=self.user,
+            )
+        return {"HTTP_AUTHORIZATION": f"Bearer {token_str}"}
+
+    def viewer_context_auth(self) -> dict[str, str]:
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=self.account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+        return {"HTTP_X_VIEWER_CONTEXT": viewer_context}
+
+    def assert_user_required(self, response: Response) -> None:
+        assert response.status_code == 403, response.content
+        assert response.data["detail"]["code"] == "user-required"
+
+    def test_service_account_cannot_change_configs(self) -> None:
+        version = self.config.version
+        for auth in (self.token_auth(), self.viewer_context_auth()):
+            self.assert_user_required(
+                self.client.post(
+                    self.index_url,
+                    data={
+                        "strategy": "scheduled_investigation",
+                        "actionSettings": PROMPT,
+                        "cronSchedules": [{"crontab": "0 10 * * *"}],
+                        "serviceAccount": {"scopes": ["event:read"]},
+                    },
+                    format="json",
+                    **auth,
+                )
+            )
+            self.assert_user_required(
+                self.client.put(self.details_url, data={"name": "renamed"}, format="json", **auth)
+            )
+            self.assert_user_required(self.client.delete(self.details_url, **auth))
+
+        self.config.refresh_from_db()
+        assert self.config.version == version
+        assert list(SeerWorkflowConfig.objects.filter(organization=self.organization)) == [
+            self.config
+        ]
+
+    def test_service_account_can_read_configs(self) -> None:
+        for auth in (self.token_auth(), self.viewer_context_auth()):
+            response = self.client.get(self.index_url, **auth)
+            assert response.status_code == 200, response.content
+            response = self.client.get(self.details_url, **auth)
+            assert response.status_code == 200, response.content
 
 
 class WithNoAccessIdsTest(TestCase):
