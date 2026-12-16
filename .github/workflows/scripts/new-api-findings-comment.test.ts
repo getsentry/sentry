@@ -4,7 +4,11 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {describe, it} from 'node:test';
 
-import {syncNewApiFindingsComment, Tool} from './new-api-findings-comment.ts';
+import {
+  type DeletedLineMatch,
+  syncNewApiFindingsComment,
+  Tool,
+} from './new-api-findings-comment.ts';
 
 interface CommentCall {
   body?: string;
@@ -34,6 +38,7 @@ const FINDING = {
   }),
   path: 'src/sentry/api/endpoints/example.py',
   line: 12,
+  deleted: null as DeletedLineMatch | null,
   scope: 'ExampleEndpoint.get',
   key: 'query:id',
   rule: 'S026',
@@ -308,6 +313,27 @@ describe('syncNewApiFindingsComment', () => {
     assert.equal(
       body.includes('/blob/deadbeef/tests/apidocs/openapi-derefed.json'),
       false
+    );
+  });
+
+  it('links a removed field to the line the PR deleted it on', async () => {
+    const linked = {
+      ...SPEC_FINDING,
+      deleted: {
+        path: 'src/sentry/api/serializers/models/team.py',
+        line: 42,
+        field: 'role',
+      },
+    };
+
+    const calls = await run(writeFindings([linked]), {tool: Tool.SCHEMA_DIFF});
+
+    // the sha256 of the path, which github anchors the file at in Files changed
+    const fileHash = 'eaced335fe12ab854ca7edf97e0c12264deb395f5b81a859f49f765a666e5019';
+    assert.ok(
+      calls.create[0]!.body!.includes(
+        `(https://github.com/getsentry/sentry/pull/42/files#diff-${fileHash}L42)`
+      )
     );
   });
 
