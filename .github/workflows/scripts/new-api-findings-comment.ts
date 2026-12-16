@@ -510,31 +510,89 @@ function whereTable(findings: Finding[], {blobUrl}: FindingLinks): string {
 }
 
 /**
- * The findings of a tool that points at spec fields, one table per rule with its fix
+ * An endpoint | field table
+ * `findings` the findings, one row each
+ * `filesUrl` the PR's Files changed tab, or null to skip links, i.e under a group's link
+ * Returns the table's lines
+ */
+function endpointTable(findings: Finding[], filesUrl: string | null): string[] {
+  const rows = ['| Endpoint | Field |', '|---|---|'];
+  for (const finding of findings) {
+    let field = finding.key === null ? '-' : `\`${cell(finding.key)}\``;
+    if (filesUrl !== null && finding.deleted !== null) {
+      field = `[${field}](${deletedLineUrl(filesUrl, finding.deleted.path, finding.deleted.line)})`;
+    }
+    rows.push(`| \`${cell(finding.scope)}\`${statusTag(finding)} | ${field} |`);
+  }
+  return rows;
+}
+
+// the findings of one field removed on one deleted line
+interface DeletedFieldGroup {
+  deleted: DeletedLineMatch;
+  findings: Finding[];
+}
+
+/**
+ * The findings grouped by the deleted line and field they link to
+ * `findings` the findings of one rule
+ * Returns the groups in first-seen order, and the findings with no deleted line
+ */
+function groupByDeletedLine(findings: Finding[]): {
+  groups: DeletedFieldGroup[];
+  unlinked: Finding[];
+} {
+  // by field too, since one line can name two fields, i.e "role": attrs["teamRole"]
+  const byGroupKey = new Map<string, DeletedFieldGroup>();
+  const unlinked: Finding[] = [];
+  for (const finding of findings) {
+    if (finding.deleted === null) {
+      unlinked.push(finding);
+      continue;
+    }
+    const {path, line, field} = finding.deleted;
+    const groupKey = `${path}:${line}:${field}`;
+    const group = byGroupKey.get(groupKey) ?? {deleted: finding.deleted, findings: []};
+    group.findings.push(finding);
+    byGroupKey.set(groupKey, group);
+  }
+  return {groups: [...byGroupKey.values()], unlinked};
+}
+
+/**
+ * The findings of a tool that points at spec fields, one block per rule with its fix
  * above it, since every row of a rule has the same fix
  * `findings` the findings to list
  * `links` where the line links point into
- * Returns the tables, an endpoint | field table under each rule's code and fix. A field
- * links to the line the PR deleted it on, when there's one
+ * Returns the blocks. Fields removed on one deleted line show once, linked, with their
+ * responses collapsed. The rest go in a table
  */
 function fieldTables(findings: Finding[], {filesUrl}: FindingLinks): string {
   const blocks: string[] = [];
   for (const [rule, ruleFindings] of groupByRule(findings)) {
     const {fix, docs_url} = ruleFindings[0]!;
-    const rows = [
-      `\`${rule}\` ${fix} [Docs](${docs_url})`,
-      '',
-      '| Endpoint | Field |',
-      '|---|---|',
-    ];
-    for (const finding of ruleFindings) {
-      let field = finding.key === null ? '-' : `\`${cell(finding.key)}\``;
-      if (finding.deleted !== null) {
-        field = `[${field}](${deletedLineUrl(filesUrl, finding.deleted.path, finding.deleted.line)})`;
+    const {groups, unlinked} = groupByDeletedLine(ruleFindings);
+    const lines = [`\`${rule}\` ${fix} [Docs](${docs_url})`];
+    const tableFindings: Finding[] = [];
+    for (const {deleted, findings: grouped} of groups) {
+      // one response has nothing to collapse, so it's a linked row in the table
+      if (grouped.length === 1) {
+        tableFindings.push(grouped[0]!);
+        continue;
       }
-      rows.push(`| \`${cell(finding.scope)}\`${statusTag(finding)} | ${field} |`);
+      const url = deletedLineUrl(filesUrl, deleted.path, deleted.line);
+      lines.push(
+        '',
+        `[\`${deleted.field}\`](${url}) removed from ${grouped.length} responses`,
+        '',
+        collapsed('Responses', endpointTable(grouped, null).join('\n'))
+      );
     }
-    blocks.push(rows.join('\n'));
+    tableFindings.push(...unlinked);
+    if (tableFindings.length > 0) {
+      lines.push('', ...endpointTable(tableFindings, filesUrl));
+    }
+    blocks.push(lines.join('\n'));
   }
   return blocks.join('\n\n');
 }
