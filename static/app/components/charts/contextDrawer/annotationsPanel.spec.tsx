@@ -223,10 +223,18 @@ describe('AnnotationsPanel', () => {
     // A missing cursor means that source is finished, so it isn't sent back
     expect(nextPageRequest.mock.calls[0][1].query).not.toHaveProperty('annotationCursor');
     expect(screen.getByRole('button', {name: 'Next'})).toBeDisabled();
+    expect(trackAnalytics).toHaveBeenLastCalledWith(
+      'explore.chart_context.annotation_page_changed',
+      expect.objectContaining({direction: 'next', page: 2, focused: false})
+    );
 
     await userEvent.click(screen.getByRole('button', {name: 'Previous'}));
 
     expect(await screen.findByText('first page')).toBeInTheDocument();
+    expect(trackAnalytics).toHaveBeenLastCalledWith(
+      'explore.chart_context.annotation_page_changed',
+      expect.objectContaining({direction: 'previous', page: 1, focused: false})
+    );
   });
 
   it('keeps Previous when Next lands on an empty page', async () => {
@@ -247,7 +255,8 @@ describe('AnnotationsPanel', () => {
     );
 
     await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
-    await waitFor(() => expect(screen.queryByText('first page')).not.toBeInTheDocument());
+    expect(await screen.findByText('No more annotations.')).toBeInTheDocument();
+    expect(screen.queryByText('first page')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Previous'}));
 
     expect(await screen.findByText('first page')).toBeInTheDocument();
@@ -330,6 +339,52 @@ describe('AnnotationsPanel', () => {
     expect(router.location.query.contextTypes).toBeUndefined();
   });
 
+  it('offers to show all types when the selected types have no annotations', async () => {
+    const props = annotations([release]);
+    mockList([]);
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        {...props}
+      />,
+      {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}}}
+    );
+
+    expect(
+      await screen.findByText('No annotations match these types.')
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Show all types'}));
+
+    expect(router.location.query.contextTypes).toBeUndefined();
+  });
+
+  it('offers to show all types when none of the selected types can be listed', async () => {
+    const listRequest = mockList([release]);
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        {...annotations([release])}
+        annotationKinds={['release']}
+      />,
+      {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}}}
+    );
+
+    expect(
+      await screen.findByText('No annotations match these types.')
+    ).toBeInTheDocument();
+    expect(listRequest).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', {name: 'Show all types'}));
+
+    expect(router.location.query.contextTypes).toBeUndefined();
+    expect(await screen.findByText('frontend@1.2.0')).toBeInTheDocument();
+  });
+
   it('keeps the type filter when the menu closes unchanged', async () => {
     setSixHourRange();
 
@@ -390,6 +445,31 @@ describe('AnnotationsPanel', () => {
     expect(series.map(({id}: any) => id)).toContain('focus');
     const custom: any = series.find(({name}: any) => name === 'Custom');
     expect(custom.data.filter(({value: [, count]}: any) => count > 0)).toHaveLength(2);
+  });
+
+  it('offers to clear the selected stretch when it has no annotations', async () => {
+    setSixHourRange();
+    const props = annotations([change('outside', Date.parse('2026-01-01T04:00:00Z'))]);
+    mockList([], {start: '2026-01-01T02:00:00', end: '2026-01-01T03:00:00'});
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        {...props}
+      />,
+      {initialRouterConfig: {location: selectedStretch}}
+    );
+
+    expect(
+      await screen.findByText('No annotations in the selected stretch.')
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Clear selection'}));
+
+    expect(router.location.query.contextStart).toBeUndefined();
+    expect(router.location.query.contextEnd).toBeUndefined();
+    expect(await screen.findByText('outside')).toBeInTheDocument();
   });
 
   it('counts only the clicked stretch in the type selector', async () => {
@@ -582,6 +662,35 @@ describe('AnnotationsPanel', () => {
       `/organizations/${organization.slug}/explore/releases/frontend%401.2.0/?project=2`
     );
     expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('tracks a click on a release link with the page and focus it was on', async () => {
+    setSixHourRange();
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        {...annotations([release])}
+      />,
+      {organization, initialRouterConfig: {location: selectedStretch}}
+    );
+
+    await userEvent.click(await screen.findByRole('link', {name: 'frontend@1.2.0'}));
+
+    expect(router.location.pathname).toBe(
+      `/organizations/${organization.slug}/explore/releases/frontend%401.2.0/`
+    );
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'explore.chart_context.annotation_release_clicked',
+      {
+        organization,
+        dataset: DiscoverDatasets.SPANS,
+        source: 'explore',
+        page: 1,
+        focused: true,
+      }
+    );
   });
 
   it('links a release without a project when all projects are selected', async () => {

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 
 from sentry.issue_detection.base import DetectorType
 from sentry.issue_detection.performance_detection import get_detection_settings
@@ -43,11 +43,11 @@ def get_settings_for_detector(
 
 
 def get_op(span: StandaloneSpan) -> str:
-    return (attribute_value(span, ATTRIBUTE_NAMES.SENTRY_OP) or "").strip()
+    return (attribute_value(span, ATTRIBUTE.SENTRY_OP) or "").strip()
 
 
 def get_description(span: StandaloneSpan) -> str:
-    return (attribute_value(span, ATTRIBUTE_NAMES.SENTRY_DESCRIPTION) or "").strip()
+    return (attribute_value(span, ATTRIBUTE.SENTRY_DESCRIPTION) or "").strip()
 
 
 def get_grouping_hash(span: StandaloneSpan) -> str:
@@ -62,7 +62,7 @@ def get_grouping_hash(span: StandaloneSpan) -> str:
 
 
 def get_segment_transaction(segment_span: StandaloneSpan) -> str:
-    return (attribute_value(segment_span, ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME) or "").strip()
+    return (attribute_value(segment_span, ATTRIBUTE.SENTRY_SEGMENT_NAME) or "").strip()
 
 
 def get_duration(span: StandaloneSpan) -> float:

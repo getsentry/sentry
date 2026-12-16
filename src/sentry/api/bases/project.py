@@ -23,7 +23,7 @@ from sentry.service_accounts.auth import is_service_account_auth
 from sentry.utils.sdk import Scope, bind_organization_context
 from sentry.viewer_context import set_viewer_context_project
 
-from .organization import OrganizationPermission
+from .organization import OrganizationPermission, TraceItemTypePermission
 
 
 class ProjectDoesNotExist(ResourceDoesNotExist):
@@ -168,6 +168,30 @@ class ProjectTelemetryPermission(ProjectPermission):
     scope_map = {
         "GET": ["project:read", "project:write", "project:admin", "telemetry:read"],
     }
+
+
+class ProjectTraceItemPermission(TraceItemTypePermission, ProjectPermission):
+    item_type_params = ("item_type",)
+    broad_scopes = frozenset({"project:read", "project:write", "project:admin"})
+    scope_map = {
+        "GET": [
+            "project:read",
+            "project:write",
+            "project:admin",
+            "attachment:read",
+            "replay:read",
+            "telemetry:read",
+        ],
+    }
+
+    def has_object_permission(self, request: Request, view: APIView, project: Project) -> bool:  # type: ignore[override]  # XXX: inheritance-for-convenience
+        if not super().has_object_permission(request, view, project):
+            return False
+        return self.reads_item_types(
+            request,
+            project.organization,
+            lambda scope: request.access.has_project_scope(project, scope),
+        )
 
 
 class ProjectSettingPermission(ProjectPermission):

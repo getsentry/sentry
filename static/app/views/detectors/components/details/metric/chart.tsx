@@ -485,6 +485,7 @@ function OpenInButton({detector}: OpenInButtonProps) {
   }
 
   const destination = getDetectorOpenInDestination({
+    classifierId: detector.config.classifierId,
     detectorName: detector.name,
     organization,
     projectId: detector.projectId,
@@ -579,6 +580,7 @@ export function MetricDetectorDetailsChart({detector}: MetricDetectorDetailsChar
   const destination =
     snubaQuery &&
     getDetectorOpenInDestination({
+      classifierId: detector.config.classifierId,
       detectorName: detector.name,
       organization,
       projectId: detector.projectId,

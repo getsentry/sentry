@@ -5,9 +5,13 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
 import type {Overrides} from 'sentry/types/overrides';
 import type {User} from 'sentry/types/user';
+import {
+  logAnalyticsEvent,
+  skipped,
+  type SendResult,
+} from 'sentry/utils/analytics/analyticsDebug';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 import {uniqueId} from 'sentry/utils/guid';
-import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {readStorageValue} from 'sentry/utils/useSessionStorage';
@@ -16,7 +20,7 @@ import type {Subscription} from 'getsentry/types';
 import {isTrial} from 'getsentry/utils/billing';
 
 import {trackAmplitudeEvent} from './trackAmplitudeEvent';
-import {trackMarketingEvent} from './trackMarketingEvent';
+import {sendMarketingEvent} from './trackMarketingEvent';
 import {trackPendoEvent} from './trackPendoEvent';
 import {trackReloadEvent} from './trackReloadEvent';
 
@@ -67,8 +71,6 @@ const startAnalyticsSession = () => {
 };
 
 const getAnalyticsSessionId = () => sessionStorageWrapper.getItem(ANALYTICS_SESSION);
-
-const hasAnalyticsDebug = () => localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1';
 
 const getCustomReferrer = () => {
   const {referrer} = createLoader({referrer: parseAsSingleScalar})(
@@ -202,20 +204,20 @@ export function rawTrackAnalyticsEvent(
       // since Amplitude is an external vendor
     }
 
-    // debug mode will console.log the event parameters
-    if (hasAnalyticsDebug()) {
-      // eslint-disable-next-line no-console
-      console.log('rawTrackAnalyticsEvent', {eventKey, eventName, ...data});
-    }
-
     // Prepare reloads data payload. If the organization_id is passed we include
     // that in the data payload.
     const user = ConfigStore.get('user');
     const userId = coerceNumber(user?.id);
     const reloadOrganizationId = data.organization_id ?? organization_id;
 
+    const results: Partial<
+      Record<'Reload' | 'Amplitude' | 'Pendo' | 'Google', SendResult>
+    > = {};
+    let reloadData: Record<PropertyKey, unknown> | undefined;
+    let amplitudeData: Record<PropertyKey, unknown> | undefined;
+
     if (eventKey && (userId || reloadOrganizationId)) {
-      const reloadData = {
+      reloadData = {
         user_id: userId,
         org_id: organization_id,
         organization_id: reloadOrganizationId,
@@ -223,26 +225,41 @@ export function rawTrackAnalyticsEvent(
         sent_at: (time || Date.now()).toString(),
         ...data,
       };
-      trackReloadEvent(eventKey, reloadData);
+      results.Reload = trackReloadEvent(eventKey, reloadData);
+    } else {
+      results.Reload = skipped(eventKey ? 'no user or organization id' : 'no eventKey');
     }
     if (eventName && organization_id !== undefined) {
       const orgAge = getOrganizationAge(organization);
       const userAge = getUserAge(user);
 
       // add in url for amplitude events as reload has it automatically added
-      const dataWithUrl = {
+      amplitudeData = {
         url: window.location.href,
         user_age: userAge,
         organization_age: orgAge,
         ...data,
       };
-      trackAmplitudeEvent(eventName, organization_id, dataWithUrl, {time});
-      trackPendoEvent(eventName, data);
+      results.Amplitude = trackAmplitudeEvent(eventName, organization_id, amplitudeData, {
+        time,
+      });
+      results.Pendo = trackPendoEvent(eventName, data);
+    } else {
+      const reason = eventName ? 'no organization' : 'no eventName';
+      results.Amplitude = skipped(reason);
+      results.Pendo = skipped(reason);
     }
     // using the eventName for marketing event names
     if (eventName && MARKETING_EVENT_NAMES.has(eventName)) {
-      trackMarketingEvent(eventName);
+      results.Google = sendMarketingEvent(eventName);
     }
+
+    logAnalyticsEvent({
+      eventKey,
+      eventName,
+      properties: {...reloadData, ...amplitudeData, ...data},
+      results,
+    });
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error('Error tracking analytics event', err);

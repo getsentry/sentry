@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -16,7 +17,6 @@ import {
 } from 'sentry/utils/cells';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 const schema = z.object({regionUrl: z.string().min(1, 'Region is required')});
 
