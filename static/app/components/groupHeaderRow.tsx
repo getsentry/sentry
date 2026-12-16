@@ -82,7 +82,7 @@ export function GroupHeaderRow({data, query, eventId, source}: GroupHeaderRowPro
     data,
     eventId,
     referrer: source,
-    location,
+    pageQuery: location.query,
     query,
   });
 

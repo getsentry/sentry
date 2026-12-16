@@ -11,6 +11,7 @@ from sentry.testutils.helpers.features import with_feature
 
 AGENT = "chat"
 CONVERSATION_ID = "conv_abc123"
+NO_CAPABILITIES = {"crossEvent": False, "transformationCapabilities": {"datasets": []}}
 REQUEST_PATH = (
     "sentry.seer.endpoints.organization_seer_agent_conversations.make_agent_conversations_request"
 )
@@ -266,7 +267,10 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
         for key in ("projectIds", "project_ids"):
             parameters = {key: [self.project.id, self.project.id], "strategy": "Traces"}
             self.create_query(parameters, 201)
-            assert mock_request.call_args.kwargs["body"]["parameters"] == parameters
+            assert mock_request.call_args.kwargs["body"]["parameters"] == {
+                **parameters,
+                **NO_CAPABILITIES,
+            }
             self.assert_viewer_context(mock_request)
 
     @patch(REQUEST_PATH)
@@ -291,7 +295,44 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
             assert mock_request.call_args.kwargs["body"]["parameters"] == {
                 key: sorted(project.id for project in projects),
                 "strategy": "Traces",
+                **NO_CAPABILITIES,
             }
+
+    @patch(REQUEST_PATH)
+    def test_client_cannot_grant_capabilities(self, mock_request: MagicMock) -> None:
+        mock_request.return_value = seer_response({}, status=201)
+        self.create_query(
+            {
+                "projectIds": [self.project.id],
+                "crossEvent": True,
+                "cross_event": True,
+                "transformationCapabilities": {"datasets": ["spans"]},
+                "transformation_capabilities": {"datasets": ["spans"]},
+            },
+            201,
+        )
+        assert mock_request.call_args.kwargs["body"]["parameters"] == {
+            "projectIds": [self.project.id],
+            **NO_CAPABILITIES,
+        }
+
+    @with_feature(
+        [
+            "organizations:seer-assisted-query-cross-event-explorer",
+            "organizations:explore-interpolation-and-smoothing",
+            "organizations:visibility-explore-view",
+            "organizations:ourlogs-enabled",
+        ]
+    )
+    @patch(REQUEST_PATH)
+    def test_capabilities_follow_feature_flags(self, mock_request: MagicMock) -> None:
+        mock_request.return_value = seer_response({}, status=201)
+        self.create_query({"projectIds": [self.project.id], "crossEvent": False}, 201)
+        assert mock_request.call_args.kwargs["body"]["parameters"] == {
+            "projectIds": [self.project.id],
+            "crossEvent": True,
+            "transformationCapabilities": {"datasets": ["spans", "logs"]},
+        }
 
     @patch(REQUEST_PATH)
     def test_all_projects_without_access(self, mock_request: MagicMock) -> None:

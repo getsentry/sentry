@@ -20,12 +20,14 @@ from sentry.integrations.aws.client import (
     build_cloudformation_template,
     get_external_id,
     get_mcp_url,
+    get_role_arn,
     issue_seer_token,
     parse_role_arn,
 )
 from sentry.integrations.aws.serializers import (
-    AwsRoleInput,
     AwsRoleSerializer,
+    AwsSetupRoleInput,
+    AwsSetupRoleSerializer,
     AwsVerificationInput,
     AwsVerificationInputSerializer,
 )
@@ -127,15 +129,17 @@ class AwsRoleApiStep:
         }
 
     def get_serializer_cls(self) -> type:
-        return AwsRoleSerializer
+        return AwsSetupRoleSerializer
 
     def handle_post(
         self,
-        validated_data: AwsRoleInput,
+        validated_data: AwsSetupRoleInput,
         pipeline: IntegrationPipeline,
         request: HttpRequest,
     ) -> PipelineStepResult:
-        pipeline.bind_state("config", dict(validated_data))
+        assert pipeline.organization is not None
+        role_arn = get_role_arn(validated_data["account_id"], pipeline.organization.id)
+        pipeline.bind_state("config", {"role_arn": role_arn, "region": validated_data["region"]})
         return PipelineStepResult.advance()
 
 

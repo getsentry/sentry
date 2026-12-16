@@ -114,7 +114,7 @@ export function ChatModelPicker({
       // Wide enough that the org default's model and effort stay on one line.
       minMenuWidth={220}
       preventOverflowOptions={{boundary: document.body}}
-      isDisabled={readOnly}
+      disabled={readOnly}
       trigger={triggerProps => (
         <OverlayTrigger.Button
           {...triggerProps}

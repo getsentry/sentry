@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import random
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from functools import partial
@@ -23,15 +24,17 @@ from sentry.outage_detector.history import (
     baseline_key,
     compact_baselines,
     count_stash_healthy,
+    day_failing_shares,
     delete_baseline_since,
     drop_stash,
     read_baselines,
     recent_volume,
     record_windows,
     restore_baseline,
+    same_hour_counts,
     stash_baseline,
 )
-from sentry.outage_detector.keys import BUCKET_TTL_SECONDS, bucket_start, volume_key
+from sentry.outage_detector.keys import BUCKET_TTL_SECONDS, bucket_key, bucket_start, volume_key
 from sentry.outage_detector.outcomes import Outcome
 from sentry.outage_detector.ready import Readiness, ReadyInput
 from sentry.outage_detector.score import WindowScore, score_window
@@ -63,6 +66,7 @@ from sentry.outage_detector.windows import (
     record_recent_call_rates,
     rollup_parents,
     vote_kind,
+    window_from_fields,
     with_rollups,
 )
 from sentry.utils import metrics
@@ -77,6 +81,12 @@ LOCK_SECONDS = 30
 # Caps a run that's catching up so it ends before the deadline. The next run picks up from there.
 MAX_WINDOWS_PER_RUN = 10
 GAUGE_STATUSES = frozenset({Status.ABNORMAL, Status.SUSPECTED, Status.CONFIRMED})
+# Keeps a window_orgs log line well under 256 KB.
+ORGS_PER_LOG_LINE = 500
+# How many windows before an outage's first suspected window get their orgs logged too.
+LEAD_UP_WINDOWS = 30
+# Many leaves can open at once, and reading all their lead-ups could run past the deadline.
+MAX_LEAD_UPS_PER_RUN = 5
 
 
 @dataclasses.dataclass
@@ -85,6 +95,7 @@ class _Run:
 
     bucket: int
     readiness: Readiness
+    volume_share: float | None
     now: float
     leaves: dict[str, WindowCounts]
     windows: dict[str, WindowCounts]
@@ -99,7 +110,10 @@ class _Run:
     check_counts: Counter[tuple[str, CheckStatus]] = dataclasses.field(default_factory=Counter)
     org_votes: Counter[VoteKind] = dataclasses.field(default_factory=Counter)
     error_events: Counter[VoteKind] = dataclasses.field(default_factory=Counter)
+    sparse_rates: list[tuple[VoteKind, float]] = dataclasses.field(default_factory=list)
+    scored: int = 0
     gauges: list[tuple[str, float]] = dataclasses.field(default_factory=list)
+    logged: list[LoggedWindow] = dataclasses.field(default_factory=list)
     transitions: list[tuple[OutageState, OutageState, dict[str, object]]] = dataclasses.field(
         default_factory=list
     )
@@ -114,6 +128,35 @@ class _Scored:
     score: WindowScore
     checks: dict[str, CheckResult]
     status: CheckStatus
+
+
+@dataclasses.dataclass(frozen=True)
+class LoggedWindow:
+    dependency: str
+    old: OutageState
+    new: OutageState
+    score: WindowScore
+    fields: dict[str, object]
+    # Whether to log an outage_detector.window line, and whether that's only from the sample.
+    window_line: bool
+    sampled: bool
+
+
+def org_rows(window: WindowCounts) -> list[list[int | float | None]]:
+    """One row per org for the window_orgs log: its ID, then its counts in this order."""
+    return [
+        [
+            org_id,
+            org.ok_calls,
+            org.failures,
+            org.real_spans,
+            org.real_failures,
+            org.span_failures,
+            org.real_failed_spans,
+            None if org.recent_call_rate is None else round(org.recent_call_rate, 3),
+        ]
+        for org_id, org in window.orgs.items()
+    ]
 
 
 def last_scored_key(window_seconds: int, client_class: str) -> str:
@@ -136,8 +179,9 @@ def run_detector(now: float) -> None:
         # One class failing shouldn't stop the others.
         try:
             client = redis_client()
+            defaults = client_class.default_settings
             settings = fit_ready_waits(
-                load_settings(client_class.thresholds_option), window_seconds
+                load_settings(client_class.thresholds_option, defaults), window_seconds, defaults
             )
             detector = ClassDetector(
                 client, client_class, settings, window_seconds, failure_outcomes
@@ -158,6 +202,7 @@ class ClassDetector:
     settings: ClassSettings
     window_seconds: int
     failure_outcomes: frozenset[Outcome]
+    sample: Callable[[], float] = random.random
 
     def score_ready_windows(self, now: float) -> None:
         """Score ready windows oldest first, and stop at the first that isn't ready."""
@@ -184,7 +229,8 @@ class ClassDetector:
             )
             if readiness is Readiness.WAIT:
                 return
-            self.score_dependencies(bucket, readiness, now)
+            volume_share = volume / recent if recent else None
+            self.score_dependencies(bucket, readiness, volume_share, now)
             # Move the cursor only after the window's states are saved, so a failure retries it.
             self.client.set(last_key, bucket, ex=BUCKET_TTL_SECONDS)
             tags = {
@@ -193,19 +239,22 @@ class ClassDetector:
                 "readiness": readiness,
             }
             metrics.timing("outage_detector.detector.time_to_ready", since_end, tags=tags)
-            if recent:
+            if volume_share is not None:
                 metrics.distribution(
-                    "outage_detector.detector.ready_volume_share", volume / recent, tags=tags
+                    "outage_detector.detector.ready_volume_share", volume_share, tags=tags
                 )
             bucket += size
 
-    def score_dependencies(self, bucket: int, readiness: Readiness, now: float) -> None:
+    def score_dependencies(
+        self, bucket: int, readiness: Readiness, volume_share: float | None, now: float
+    ) -> None:
         name = self.client_class.name
         size = self.window_seconds
         skey = state_key(size, name)
         states, saved_bucket = load_states(self.client, skey)
         if saved_bucket is not None and saved_bucket >= bucket:
-            # This is a retry after the states were saved, so everything else is already written.
+            # The states were saved, so scoring again would advance them twice. Writes after the
+            # save are lost if they failed.
             metrics.incr("outage_detector.detector.already_scored", tags={"class": name})
             return
         if saved_bucket is None:
@@ -222,17 +271,26 @@ class ClassDetector:
         read_recent_call_rates(
             self.client, size, name, leaves, self.settings.recent_call_rate_weight
         )
-        run = _Run(bucket, readiness, now, leaves, with_rollups(leaves))
+        run = _Run(bucket, readiness, volume_share, now, leaves, with_rollups(leaves))
         self._score_all(run, states)
-        self._write(run, skey)
-        # Send these after the window is saved, so a retry doesn't send them twice.
+        # A retry skips windows whose states are saved, so send these first.
         self._emit(run)
+        self._write(run, skey)
+        # This reads Redis again, so do it after the save and don't let it fail the run.
+        try:
+            self._log_lead_ups(run)
+        except Exception:
+            logger.exception(
+                "outage_detector.detector.lead_up_failed", extra={"client_class": name}
+            )
+            metrics.incr("outage_detector.detector.lead_up_failed", tags={"class": name})
 
     def _score_all(self, run: _Run, states: Mapping[str, OutageState]) -> None:
         # Forget states for dependencies that aren't listed.
         unlisted = [dep for dep in states if dep not in DEPENDENCIES and dep not in PARENTS]
         run.changed.update(dict.fromkeys(unlisted, HEALTHY))
         names = sorted((set(run.windows) | set(states)) - set(unlisted))
+        run.scored = len(names)
         # Score leaves first so parents know how many of their leaves are abnormal.
         names.sort(key=lambda dep: dep in PARENTS)
         baselines = read_baselines(
@@ -250,6 +308,7 @@ class ClassDetector:
                         state, parent=parent
                     )
                     run.moved.append((leaf, parent))
+        self._score_logged_against_day_and_hour(run)
 
         for dependency in unlisted:
             old = states[dependency]
@@ -274,6 +333,13 @@ class ClassDetector:
                 if not org.real_spans:
                     # Without spans, an org's failures are all error events.
                     run.error_events[kind] += org.real_failures
+                # Sample the rates that decide a vote, to see how many are near the minimum.
+                if (
+                    org.real_spans <= 1
+                    and org.recent_call_rate is not None
+                    and self.sample() < settings.log_sample_rate
+                ):
+                    run.sparse_rates.append((kind, org.recent_call_rate))
             old = states.get(dependency, HEALTHY)
             warmed_up = baseline.warmed_up(run.now, settings)
             if warmed_up and self.is_abnormal_leaf(scored.status, scored.score):
@@ -372,21 +438,82 @@ class ClassDetector:
         score = scored.score
         if new.status in GAUGE_STATUSES:
             run.gauges.append((dependency, score.score))
-        if new.status is not old.status:
-            log = self._transition_log(
-                dependency,
-                run.bucket,
-                old,
-                new,
-                score=round(score.score, 2),
-                failing=score.failing,
-                active=score.active,
-                recent_active=baseline.recent_active_orgs,
-                baseline=score.baseline,
-                outcomes={o.value: count for o, count in scored.window.outcomes.items()},
-                checks={k: f"{r.status}: {r.reason}" for k, r in scored.checks.items()},
+        window_line = self.logs_window(new, score)
+        # Log a sample of the rest too, to see the share of healthy windows and how baselines
+        # drift.
+        sampled = not window_line and self.sample() < self.settings.log_sample_rate
+        if new.status is not old.status or window_line or sampled:
+            fields = self._window_log(run, dependency, baseline, scored, new)
+            run.logged.append(
+                LoggedWindow(dependency, old, new, score, fields, window_line or sampled, sampled)
             )
-            run.transitions.append((old, new, log))
+
+    def _window_log(
+        self,
+        run: _Run,
+        dependency: str,
+        baseline: Baseline,
+        scored: _Scored,
+        new: OutageState,
+    ) -> dict[str, object]:
+        score = scored.score
+        return {
+            "dependency": dependency,
+            "client_class": self.client_class.name,
+            "window_seconds": self.window_seconds,
+            "bucket": run.bucket,
+            "score": round(score.score, 2),
+            "failing": score.failing,
+            "active": score.active,
+            "vote_kinds": {k.value: n for k, n in scored.window.vote_kinds(self.settings).items()},
+            "recent_active": baseline.recent_active_orgs,
+            "baseline": score.baseline,
+            "dispersion": baseline.dispersion,
+            "outcomes": {o.value: count for o, count in scored.window.outcomes.items()},
+            "checks": {k: f"{r.status}: {r.reason}" for k, r in scored.checks.items()},
+            "readiness": run.readiness,
+            "volume_share": run.volume_share,
+            "progress": {
+                "confirmed_seconds": new.confirmed_seconds,
+                "fast_confirm_streak": new.fast_confirm_streak,
+                "paused_seconds": new.paused_seconds,
+                "healthy_seconds": new.healthy_seconds,
+                "suspect_at": new.suspect_at,
+                "scored_at": new.scored_at,
+            },
+        }
+
+    def _score_logged_against_day_and_hour(self, run: _Run) -> None:
+        settings = self.settings
+        # Also score against the last day, to compare with the 7-day baseline. It's only logged.
+        keys = [
+            baseline_key(self.window_seconds, self.client_class.name, item.dependency)
+            for item in run.logged
+        ]
+        for item, share in zip(run.logged, day_failing_shares(self.client, keys, run.now)):
+            item.fields["baseline_24h"] = item.fields["score_24h"] = None
+            if share is not None:
+                day = score_window(item.score.failing, item.score.active, share, None, settings)
+                item.fields["baseline_24h"] = day.baseline
+                item.fields["score_24h"] = round(day.score, 2)
+        # And against the same time of day, an hour either side, to see daily cycles.
+        for item, counts in zip(run.logged, same_hour_counts(self.client, keys, run.bucket)):
+            item.fields["baseline_hour"] = item.fields["score_hour"] = None
+            item.fields["active_vs_hour"] = None
+            if counts is not None:
+                hour_windows, hour_active, hour_failing = counts
+                hour = score_window(
+                    item.score.failing,
+                    item.score.active,
+                    hour_failing / hour_active,
+                    None,
+                    settings,
+                )
+                item.fields["baseline_hour"] = hour.baseline
+                item.fields["score_hour"] = round(hour.score, 2)
+                item.fields["active_vs_hour"] = round(
+                    item.score.active * hour_windows / hour_active, 3
+                )
 
     def _update_baseline(
         self,
@@ -528,12 +655,36 @@ class ClassDetector:
                 amount=count,
                 tags={"class": name, "kind": kind},
             )
+        for kind, rate in run.sparse_rates:
+            metrics.distribution(
+                "outage_detector.detector.sparse_org_call_rate",
+                rate,
+                tags={"class": name, "kind": kind},
+            )
         for dependency, value in run.gauges:
             metrics.gauge(
                 "outage_detector.detector.score",
                 value,
                 tags={"class": name, "dependency": dependency},
             )
+        # Most windows below log_score aren't logged, so count every scored one to compare against.
+        metrics.incr("outage_detector.detector.scored", amount=run.scored, tags={"class": name})
+        for item in run.logged:
+            old, new = item.old, item.new
+            if new.status is not old.status:
+                metrics.incr(
+                    "outage_detector.detector.transition",
+                    tags={"class": name, "from": old.status, "to": new.status},
+                )
+                transition = self._transition_log(item.dependency, run.bucket, old, new)
+                logger.info("outage_detector.transition", extra={**item.fields, **transition})
+            if item.window_line:
+                extra = {**item.fields, "state": new.status, "sampled": item.sampled}
+                logger.info("outage_detector.window", extra=extra)
+                if item.dependency in run.leaves:
+                    # Log the orgs with their errors, even if the window was scored on spans alone.
+                    self.log_window_orgs(run.leaves[item.dependency], run.readiness)
+        # Unlisted dependencies have no window, so their transitions aren't in logged.
         for old, new, extra in run.transitions:
             metrics.incr(
                 "outage_detector.detector.transition",
@@ -550,6 +701,66 @@ class ClassDetector:
                     "bucket": run.bucket,
                 },
             )
+
+    def _log_lead_ups(self, run: _Run) -> None:
+        name = self.client_class.name
+        # Only log lead-ups when an outage opens, since abnormal starts too often.
+        opened = [
+            item
+            for item in run.logged
+            if item.dependency not in PARENTS
+            and item.old.status in (Status.HEALTHY, Status.ABNORMAL)
+            and item.new.status in OUTAGE_STATUSES
+        ]
+        if len(opened) > MAX_LEAD_UPS_PER_RUN:
+            metrics.incr(
+                "outage_detector.detector.lead_up_skipped",
+                amount=len(opened) - MAX_LEAD_UPS_PER_RUN,
+                tags={"class": name},
+            )
+        opened.sort(key=lambda item: item.score.score, reverse=True)
+        for item in opened[:MAX_LEAD_UPS_PER_RUN]:
+            self.log_lead_up(item.dependency, run.bucket)
+
+    def logs_window(self, state: OutageState, score: WindowScore) -> bool:
+        return state.status is not Status.HEALTHY or score.score >= self.settings.log_score
+
+    def log_window_orgs(
+        self, window: WindowCounts, readiness: Readiness | None, lead_up: bool = False
+    ) -> None:
+        rows = org_rows(window)
+        parts = -(-len(rows) // ORGS_PER_LOG_LINE)
+        for part in range(parts):
+            start = part * ORGS_PER_LOG_LINE
+            logger.info(
+                "outage_detector.window_orgs",
+                extra={
+                    "dependency": window.dependency,
+                    "client_class": self.client_class.name,
+                    "window_seconds": self.window_seconds,
+                    "bucket": window.bucket,
+                    "readiness": readiness,
+                    "lead_up": lead_up,
+                    "part": part,
+                    "parts": parts,
+                    "orgs": rows[start : start + ORGS_PER_LOG_LINE],
+                },
+            )
+
+    def log_lead_up(self, dependency: str, bucket: int) -> None:
+        """Log the orgs of the windows before an outage's first suspected window.
+
+        They're read from Redis again, so they have no recent call rate or readiness.
+        """
+        size = self.window_seconds
+        buckets = [bucket - i * size for i in range(LEAD_UP_WINDOWS, 0, -1)]
+        pipeline = self.client.pipeline(transaction=False)
+        for earlier in buckets:
+            pipeline.hgetall(bucket_key(size, self.client_class.name, dependency, earlier))
+        for earlier, fields in zip(buckets, pipeline.execute()):
+            if fields:
+                window = window_from_fields(dependency, earlier, fields, self.failure_outcomes)
+                self.log_window_orgs(window, None, lead_up=True)
 
     def failing_outside_outages(
         self,
