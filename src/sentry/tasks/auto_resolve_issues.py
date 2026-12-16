@@ -2,14 +2,17 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from time import monotonic, time
 from typing import Any
 
+from django.db import router, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone as django_timezone
 
 from sentry import analytics
 from sentry.analytics.events.issue_auto_resolved import IssueAutoResolvedEvent
+from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.integrations.tasks.kick_off_status_syncs import kick_off_status_syncs
 from sentry.issues import grouptype
 from sentry.issues.action_log import SYSTEM_ACTOR, ActionSource, action_context_scope
@@ -19,7 +22,7 @@ from sentry.models.grouphistory import GroupHistoryStatus, record_group_history
 from sentry.models.groupopenperiod import update_group_open_period
 from sentry.models.options.project_option import ProjectOption
 from sentry.models.project import Project
-from sentry.signals import issue_resolved
+from sentry.signals import issue_resolved, post_update
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import issues_tasks
@@ -113,9 +116,8 @@ def auto_resolve_project_issues(
             group_id=OuterRef("id")
         )
     )
-    queryset = list(
-        Group.objects.filter(**filter_conditions).exclude(recently_reopened)[:chunk_size]
-    )
+    eligible = Group.objects.filter(**filter_conditions).exclude(recently_reopened)
+    queryset = list(eligible[:chunk_size])
 
     might_have_more = len(queryset) == chunk_size
     made_progress = False
@@ -125,23 +127,49 @@ def auto_resolve_project_issues(
             might_have_more = True
             break
 
-        resolution_time = django_timezone.now()
-        # Recheck this issue's Activity in the UPDATE: it may have been reopened
-        # after candidate selection. Status and Activity writes are not atomic,
-        # so a reopening whose Activity is not yet committed can still race.
+        if _resolve_group(group, eligible, age):
+            made_progress = True
+
+    # If setup used the entire budget, let the scheduler retry instead of chaining the same page.
+    if made_progress and might_have_more:
+        auto_resolve_project_issues.apply_async(
+            args=[project_id],
+            kwargs={"cutoff": int(cutoff_dt.strftime("%s")), "chunk_size": chunk_size},
+            expires=TEN_MINUTES,
+            headers={"sentry-propagate-traces": False},
+        )
+
+
+def _resolve_group(group: Group, eligible: BaseQuerySet[Group], age: int) -> bool:
+    project = group.project
+    resolution_time = django_timezone.now()
+    using = router.db_for_write(Group)
+    with transaction.atomic(using=using):
+        # Recheck eligibility in the UPDATE. A concurrent reopening whose
+        # SET_UNRESOLVED activity hasn't committed yet can still race this write.
         happened = (
-            Group.objects.filter(id=group.id, **filter_conditions)
-            .exclude(recently_reopened)
+            eligible.filter(id=group.id)
+            .with_post_update_signal(False)
             .update(status=GroupStatus.RESOLVED, resolved_at=resolution_time, substatus=None)
         )
         if not happened:
-            continue
+            return False
 
-        made_progress = True
         group.status = GroupStatus.RESOLVED
         group.resolved_at = resolution_time
         group.substatus = None
 
+        # The default post_update receiver publishes a search snapshot immediately.
+        # Defer the signal, including cache invalidation, until the writes commit.
+        transaction.on_commit(
+            partial(
+                post_update.send,
+                sender=Group,
+                updated_fields=["status", "resolved_at", "substatus"],
+                model_ids=[group.id],
+            ),
+            using=using,
+        )
         with action_context_scope(ActionSource.SYSTEM, SYSTEM_ACTOR):
             Activity.objects.create(
                 group=group,
@@ -155,38 +183,29 @@ def auto_resolve_project_issues(
             new_status=GroupStatus.RESOLVED,
             resolution_time=resolution_time,
         )
+        transaction.on_commit(partial(_notify_resolution, group), using=using)
+    return True
 
-        kick_off_status_syncs.apply_async(
-            kwargs={"project_id": group.project_id, "group_id": group.id}
-        )
 
-        analytics.record(
-            IssueAutoResolvedEvent(
-                project_id=project.id,
-                organization_id=project.organization_id,
-                group_id=group.id,
-                issue_type=group.issue_type.slug,
-                issue_category=group.issue_category.name.lower(),
-            )
-        )
-        # auto-resolve is a kind of resolve and this signal makes
-        # sure all things that need to happen after resolve are triggered
-        # examples are analytics and webhooks
-        issue_resolved.send_robust(
+def _notify_resolution(group: Group) -> None:
+    project = group.project
+    kick_off_status_syncs.apply_async(kwargs={"project_id": group.project_id, "group_id": group.id})
+
+    analytics.record(
+        IssueAutoResolvedEvent(
+            project_id=project.id,
             organization_id=project.organization_id,
-            user=None,
-            group=group,
-            project=project,
-            resolution_type="autoresolve",
-            commit_id=None,
-            sender="auto_resolve_issues",
+            group_id=group.id,
+            issue_type=group.issue_type.slug,
+            issue_category=group.issue_category.name.lower(),
         )
-
-    # If setup used the entire budget, let the scheduler retry instead of chaining the same page.
-    if made_progress and might_have_more:
-        auto_resolve_project_issues.apply_async(
-            args=[project_id],
-            kwargs={"cutoff": int(cutoff_dt.strftime("%s")), "chunk_size": chunk_size},
-            expires=TEN_MINUTES,
-            headers={"sentry-propagate-traces": False},
-        )
+    )
+    issue_resolved.send_robust(
+        organization_id=project.organization_id,
+        user=None,
+        group=group,
+        project=project,
+        resolution_type="autoresolve",
+        commit_id=None,
+        sender="auto_resolve_issues",
+    )
