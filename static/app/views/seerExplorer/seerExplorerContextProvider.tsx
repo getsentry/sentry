@@ -28,7 +28,7 @@ import {setSeerExplorerAutoOpenDismissed} from './hooks/useAutoOpenSeerExplorer'
 import {useIsSeerChatBusy} from './hooks/useIsSeerChatBusy';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
 import {serializeChatPromptContext} from './chatPrompt';
-import {SEER_EXPLORER_HOTKEYS} from './hotkeys';
+import {SEER_EXPLORER_HOTKEY} from './hotkeys';
 import {
   useSeerExplorerChatDispatch,
   useSeerExplorerChatState,
@@ -466,13 +466,13 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   // Links opened with `explorerRunId` keep it in the URL and follow session switches.
   useSyncSeerExplorerRunIdToUrl(runId);
 
-  useHotkeys(
-    SEER_EXPLORER_HOTKEYS.map(hotkey => ({
-      hotkey,
+  useHotkeys([
+    {
+      hotkey: SEER_EXPLORER_HOTKEY,
       callback: toggleSeerExplorer,
       options: {ignoreInputs: false},
-    }))
-  );
+    },
+  ]);
 
   return (
     <SeerExplorerContext.Provider value={contextValue}>

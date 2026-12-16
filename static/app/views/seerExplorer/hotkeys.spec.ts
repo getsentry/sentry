@@ -1,18 +1,18 @@
-import {matchesKeyboardEvent} from '@sentry/scraps/hotkey';
+import {matchesKeyboardEvent, resolveHotkeys} from '@sentry/scraps/hotkey';
 
-import {SEER_EXPLORER_HOTKEYS} from './hotkeys';
+import {SEER_EXPLORER_HOTKEY} from './hotkeys';
 
 function togglesSeerExplorer(
   init: KeyboardEventInit,
   platform: 'mac' | 'windows'
 ): boolean {
   const event = new KeyboardEvent('keydown', init);
-  return SEER_EXPLORER_HOTKEYS.some(hotkey =>
+  return resolveHotkeys(SEER_EXPLORER_HOTKEY, platform).some(hotkey =>
     matchesKeyboardEvent(event, hotkey, platform)
   );
 }
 
-describe('SEER_EXPLORER_HOTKEYS', () => {
+describe('SEER_EXPLORER_HOTKEY', () => {
   it.each([
     ['US', {key: '/', code: 'Slash', ctrlKey: true}],
     [
@@ -54,6 +54,7 @@ describe('SEER_EXPLORER_HOTKEYS', () => {
       'windows',
     ],
     ['US Ctrl+_', {key: '_', code: 'Minus', ctrlKey: true, shiftKey: true}, 'windows'],
+    ['US Ctrl+&', {key: '&', code: 'Digit7', ctrlKey: true, shiftKey: true}, 'windows'],
     [
       'German Ctrl+:',
       {key: ':', code: 'Period', ctrlKey: true, shiftKey: true},
