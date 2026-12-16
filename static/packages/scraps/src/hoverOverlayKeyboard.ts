@@ -37,7 +37,7 @@ export function handleTriggerTab(event: KeyboardEvent, overlay: HTMLElement) {
 export function handleOverlayTab(
   event: KeyboardEvent<HTMLElement>,
   getTrigger: () => HTMLElement | null,
-  dismiss?: () => void
+  dismiss: () => void
 ) {
   if (
     event.defaultPrevented ||
@@ -67,6 +67,6 @@ export function handleOverlayTab(
   }).nextNode();
   if (next instanceof HTMLElement) {
     moveFocus(event, next);
-    dismiss?.();
+    dismiss();
   }
 }

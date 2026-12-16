@@ -541,6 +541,9 @@ export function useHoverOverlay({
     previousForceVisibleRef.current = forceVisible;
   }, [forceVisible, handleMouseEnter, handleMouseLeave]);
 
+  // A forced-open portal stays in the tab order. Redirecting Tab would revisit it.
+  const shouldHandleTab = isOpen && forceVisible !== true;
+
   /**
    * Wraps the passed in react elements with a container that has the proper
    * event handlers to trigger the overlay.
@@ -562,7 +565,7 @@ export function useHoverOverlay({
           handleMouseEnter(isFocusVisible());
         },
         onKeyDown(event: React.KeyboardEvent) {
-          if (isOpen && overlayElement) {
+          if (shouldHandleTab && overlayElement) {
             handleTriggerTab(event, overlayElement);
           }
         },
@@ -629,6 +632,7 @@ export function useHoverOverlay({
       handleMouseLeave,
       isOpen,
       overlayElement,
+      shouldHandleTab,
       showUnderline,
       skipWrapper,
       describeById,
@@ -701,7 +705,9 @@ export function useHoverOverlay({
         }
       },
       onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
-        handleOverlayTab(event, getTrigger, isDismissable ? dismiss : undefined);
+        if (shouldHandleTab) {
+          handleOverlayTab(event, getTrigger, dismiss);
+        }
       },
       onMouseEnter: () => handleMouseEnter(),
       onMouseLeave: handleMouseLeave,
@@ -712,7 +718,7 @@ export function useHoverOverlay({
     floatingStyles,
     anchor,
     getTrigger,
-    isDismissable,
+    shouldHandleTab,
     dismiss,
     handleMouseEnter,
     handleMouseLeave,
