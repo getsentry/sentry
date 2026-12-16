@@ -207,6 +207,8 @@ def fetch_metadata(client_id: str) -> CIMDMetadata:
             stream=True,
         )
         with response:
+            if response.status_code in (408, 429) or 500 <= response.status_code < 600:
+                raise CIMDTransientError("Client document temporarily unavailable")
             if response.status_code != 200:
                 raise CIMDError("Client document returned an error")
             body = bytearray()

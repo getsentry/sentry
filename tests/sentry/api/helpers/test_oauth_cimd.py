@@ -217,6 +217,25 @@ def test_rejects_non_json_response() -> None:
             fetch_metadata(CLIENT_ID)
 
 
+@pytest.mark.parametrize("status", [408, 429, 500, 502, 503, 504, 599])
+@responses.activate
+def test_classifies_transient_http_errors(status: int) -> None:
+    responses.get(CLIENT_ID, status=status)
+
+    with pytest.raises(CIMDTransientError):
+        fetch_metadata(CLIENT_ID)
+
+
+@pytest.mark.parametrize("status", [204, 400, 403, 404, 410, 499])
+@responses.activate
+def test_classifies_terminal_http_errors(status: int) -> None:
+    responses.get(CLIENT_ID, status=status)
+
+    with pytest.raises(CIMDError) as exc:
+        fetch_metadata(CLIENT_ID)
+    assert not isinstance(exc.value, CIMDTransientError)
+
+
 def test_classifies_timeout_as_transient() -> None:
     with patch("sentry.api.helpers.oauth_cimd.safe_urlopen", side_effect=Timeout):
         with pytest.raises(CIMDTransientError):
