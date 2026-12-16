@@ -10,7 +10,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {CopyFrameLink} from 'sentry/components/stackTrace/frame/copyFrameLink';
 import {useStacktraceLink} from 'sentry/components/stackTrace/frame/useStacktraceLink';
-import {hasFileExtension} from 'sentry/components/stackTrace/frame/utils';
+import {getPlatform, hasFileExtension} from 'sentry/components/stackTrace/frame/utils';
 import {t} from 'sentry/locale';
 import type {Event, Frame} from 'sentry/types/event';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -188,7 +188,7 @@ export function StacktraceLink({frame, event, line, disableSetup}: StacktraceLin
   // Java frames without a source file use the class name as the filename. Setup requires
   // a source URL with the same filename, so it can't succeed for them.
   const isJavaFrameWithoutFile =
-    event.platform === 'java' &&
+    getPlatform(frame.platform, event.platform ?? 'other') === 'java' &&
     !frame.absPath &&
     !!frame.module &&
     frame.filename === frame.module;
