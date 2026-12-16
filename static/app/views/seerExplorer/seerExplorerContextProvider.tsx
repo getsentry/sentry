@@ -256,9 +256,10 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     sidebarHasDraftRef.current = hasDraft;
   }, []);
 
-  // Sending is what counts, not the run id: the first message has no run id
-  // until Seer responds, and a chat restored after a reload already has one.
-  const markSidebarMessageSent = useCallback(() => {
+  // Sending a message or starting a new chat is what counts, not the run id:
+  // the first message has no run id until Seer responds, a chat restored after a
+  // reload already has one, and a new chat clears it.
+  const markSidebarUsed = useCallback(() => {
     setUntouchedAutoOpen(false);
   }, []);
 
@@ -492,7 +493,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const contextValue = useMemo<SeerExplorerContextValue>(
     () => ({
       isOpen,
-      markSidebarMessageSent,
+      markSidebarUsed,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,
@@ -511,7 +512,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     }),
     [
       isOpen,
-      markSidebarMessageSent,
+      markSidebarUsed,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,

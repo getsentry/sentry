@@ -139,8 +139,8 @@ export function SeerExplorerContent({
   autoFocusComposer = true,
   onClose,
   onDraftChange,
-  onMessageSent,
   onPopOut,
+  onUse,
   renderHeader,
   sidebarPosition,
   onSidebarPositionChange,
@@ -155,14 +155,17 @@ export function SeerExplorerContent({
   initialQuery?: string;
   /** Called with whether the composer holds unsent text. */
   onDraftChange?: (hasDraft: boolean) => void;
-  /** Called when the user sends a message, before Seer responds. */
-  onMessageSent?: () => void;
   /**
    * Hides the current surface once its content moves to the popped-out window.
    * Defaults to `onClose`.
    */
   onPopOut?: () => void;
   onSidebarPositionChange?: (position: SeerExplorerSidebarPosition) => void;
+  /**
+   * Called when the user sends a message, before Seer responds, or starts a
+   * new chat.
+   */
+  onUse?: () => void;
   /** Surface chrome for the header. Defaults to the sidebar shell. */
   renderHeader?: RenderHeader;
   sidebarPosition?: SeerExplorerSidebarPosition;
@@ -256,12 +259,12 @@ export function SeerExplorerContent({
   // enabled, that chat goes to harness v2 even from an Explorer chat.
   const sendMessage = useCallback(
     (...args: Parameters<typeof sendToOpenChat>) => {
-      onMessageSent?.();
+      onUse?.();
       return args[2] === null && isHarnessV2Enabled
         ? sendHarnessV2Message(...args)
         : sendToOpenChat(...args);
     },
-    [isHarnessV2Enabled, onMessageSent, sendHarnessV2Message, sendToOpenChat]
+    [isHarnessV2Enabled, onUse, sendHarnessV2Message, sendToOpenChat]
   );
 
   // Persist the input draft per-run so drawer closes / run switches
@@ -638,6 +641,11 @@ export function SeerExplorerContent({
     [sessionData?.repo_pr_states]
   );
 
+  const startNewChat = useCallback(() => {
+    onUse?.();
+    startNewSession();
+  }, [onUse, startNewSession]);
+
   // Menu component
   const {menu, toolbarMenu, closeMenu} = useExplorerMenu({
     clearInput,
@@ -647,7 +655,7 @@ export function SeerExplorerContent({
     composerRef,
     panelSize: 'max',
     slashCommandHandlers: {
-      onNew: startNewSession,
+      onNew: startNewChat,
       canInvestigate: startInvestigation !== undefined,
       onFeedback: openFeedbackForm ? handleFeedback : undefined,
       onConversations: conversationsUrl ? handleOpenConversations : undefined,
@@ -692,7 +700,7 @@ export function SeerExplorerContent({
     if (pendingRestart) {
       if (!restartInFlightRef.current) {
         restartInFlightRef.current = true;
-        onMessageSent?.();
+        onUse?.();
         pendingRestart
           .onSubmit(text)
           .then(clearInput, () => {})
@@ -713,7 +721,7 @@ export function SeerExplorerContent({
     startInvestigation,
     sendMessage,
     clearInput,
-    onMessageSent,
+    onUse,
   ]);
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -740,7 +748,7 @@ export function SeerExplorerContent({
   };
 
   const handleStartNewChat = useCallback(() => {
-    startNewSession();
+    startNewChat();
     if (readOnly || showLoadError) {
       // Exactly when `InputSection` renders its disabled branch - a different
       // textarea that never takes `composerRef` - so focusing now would be a
@@ -750,7 +758,7 @@ export function SeerExplorerContent({
       return;
     }
     focusInput();
-  }, [startNewSession, focusInput, readOnly, showLoadError]);
+  }, [startNewChat, focusInput, readOnly, showLoadError]);
 
   const handleRetry = useCallback(() => {
     if (!retryTarget || readOnly || isSendBlocked) {

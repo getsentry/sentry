@@ -729,7 +729,7 @@ describe('SeerExplorerContent', () => {
     });
 
     it('reports a sent message before Seer responds', async () => {
-      const onMessageSent = jest.fn();
+      const onUse = jest.fn();
       jest
         .spyOn(useSeerExplorerModule, 'useSeerExplorer')
         .mockReturnValue({...defaultHookReturn, sendMessage: jest.fn()});
@@ -740,7 +740,7 @@ describe('SeerExplorerContent', () => {
             <SeerExplorerContent
               getPageReferrer={mockGetPageReferrer}
               onClose={() => {}}
-              onMessageSent={onMessageSent}
+              onUse={onUse}
             />
           </SeerExplorerSessionsProvider>
         </PictureInPictureProvider>,
@@ -748,10 +748,51 @@ describe('SeerExplorerContent', () => {
       );
 
       await userEvent.type(await getSeerExplorerInput(), 'Test message');
-      expect(onMessageSent).not.toHaveBeenCalled();
+      expect(onUse).not.toHaveBeenCalled();
       await userEvent.click(screen.getByRole('button', {name: 'Send message'}));
 
-      expect(onMessageSent).toHaveBeenCalledTimes(1);
+      expect(onUse).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports starting a new chat', async () => {
+      const onUse = jest.fn();
+      const startNewSession = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          startNewSession,
+          sessionData: {
+            blocks: [
+              {
+                id: 'user-1',
+                message: {role: 'user', content: 'First question'},
+                timestamp: '2024-01-01T00:00:00Z',
+              },
+            ],
+            status: 'completed',
+            updated_at: '2024-01-01T00:01:00Z',
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'New chat'}));
+
+      expect(startNewSession).toHaveBeenCalledTimes(1);
+      expect(onUse).toHaveBeenCalledTimes(1);
     });
 
     it('calls sendMessage and clears input when send button is clicked', async () => {

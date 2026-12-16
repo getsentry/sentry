@@ -44,13 +44,8 @@ function SeerProviders({children}: {children?: React.ReactNode}) {
 }
 
 function SeerState() {
-  const {
-    isOpen,
-    hideSidebar,
-    markSidebarMessageSent,
-    setSidebarHasDraft,
-    toggleSeerExplorer,
-  } = useSeerExplorerContext();
+  const {isOpen, hideSidebar, markSidebarUsed, setSidebarHasDraft, toggleSeerExplorer} =
+    useSeerExplorerContext();
   const dispatch = useSeerExplorerChatDispatch();
   return (
     <Fragment>
@@ -60,7 +55,7 @@ function SeerState() {
       <button type="button" onClick={hideSidebar}>
         pop out
       </button>
-      <button type="button" onClick={markSidebarMessageSent}>
+      <button type="button" onClick={markSidebarUsed}>
         send message
       </button>
       <button type="button" onClick={() => dispatch({type: 'set run id', payload: 1})}>

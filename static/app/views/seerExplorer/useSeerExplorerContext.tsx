@@ -14,11 +14,11 @@ export type SeerExplorerContextValue = {
   hideSidebar: () => void;
   isOpen: boolean;
   /**
-   * Records that the user sent a message from the sidebar, so an auto-opened
-   * panel stays open when they leave the route that opened it, even before Seer
-   * answers.
+   * Records that the user sent a message from the sidebar, even before Seer
+   * answers, or started a new chat there, so an auto-opened panel stays open
+   * when they leave the route that opened it.
    */
-  markSidebarMessageSent: () => void;
+  markSidebarUsed: () => void;
   /**
    * Opens Explorer on an "Ask Seer" question from Seer and sends nothing until the user
    * replies. `context` is any JSON-serializable value describing what the question is about.
@@ -64,7 +64,7 @@ export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
   closeSeerExplorer: () => {},
   hideSidebar: () => {},
   isOpen: false,
-  markSidebarMessageSent: () => {},
+  markSidebarUsed: () => {},
   openChatPrompt: () => {},
   openSeerExplorer: () => {},
   sessionState: 'inactive',
