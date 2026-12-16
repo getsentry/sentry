@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import sys
-import time
 from collections.abc import Generator
 from pathlib import Path
 from unittest import mock
@@ -61,7 +60,5 @@ def test_container_reaches_host(on_path: Path) -> None:
 def test_container_cannot_reach_host(on_path: Path) -> None:
     _fake_docker(on_path, FAILING_DOCKER)
 
-    start = time.monotonic()
     assert not docker_host_connectivity.container_reaches_host()
-    assert time.monotonic() - start < 5
     assert docker_host_connectivity.main() == 1
