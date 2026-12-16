@@ -733,7 +733,7 @@ def test_a_leaf_outage_doesnt_raise_its_parents_baselines(client: Client) -> Non
     assert score_window(16, 200, region_baseline.failing_share, 200.0, SETTINGS).suspect
 
 
-def test_transitions_are_logged_once_when_a_write_fails(
+def test_transitions_are_logged_when_a_write_after_the_save_fails(
     client: Client, caplog: pytest.LogCaptureFixture
 ) -> None:
     warm_baseline(client, "stripe")
@@ -742,14 +742,42 @@ def test_transitions_are_logged_once_when_a_write_fails(
 
     with caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"):
         with (
-            mock.patch.object(detector_module, "save_states", side_effect=TimeoutError),
+            mock.patch.object(detector_module, "record_windows", side_effect=TimeoutError),
+            mock.patch("sentry.outage_detector.detector.metrics.incr") as incr,
             pytest.raises(TimeoutError),
         ):
             detector(client).score_ready_windows(W0 + WINDOW + 10)
         detector(client).score_ready_windows(W0 + WINDOW + 10)
 
+    assert cursor(client) == W0
     transitions = [r for r in caplog.records if r.message == "outage_detector.transition"]
     assert [r.__dict__["to"] for r in transitions] == ["suspected"]
+    incr.assert_any_call(
+        "outage_detector.detector.transition",
+        tags={"class": "backend", "from": "healthy", "to": "suspected"},
+    )
+
+
+def test_a_failed_lead_up_read_still_saves_the_outage(
+    client: Client, caplog: pytest.LogCaptureFixture
+) -> None:
+    warm_baseline(client, "stripe")
+    write_window(client, "stripe", W0, healthy=140, failing=60)
+    start_at(client, W0)
+
+    with (
+        caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"),
+        mock.patch.object(ClassDetector, "log_lead_up", side_effect=TimeoutError),
+        mock.patch("sentry.outage_detector.detector.metrics.incr") as incr,
+    ):
+        detector(client).score_ready_windows(W0 + WINDOW + 10)
+
+    assert states(client) == {"stripe": Status.SUSPECTED}
+    assert cursor(client) == W0
+    messages = [r.message for r in caplog.records]
+    assert "outage_detector.transition" in messages
+    assert "outage_detector.detector.lead_up_failed" in messages
+    incr.assert_any_call("outage_detector.detector.lead_up_failed", tags={"class": "backend"})
 
 
 def test_counts_a_run_that_finds_no_saved_states(client: Client) -> None:
@@ -1133,6 +1161,17 @@ def test_run_detector_scores_a_window() -> None:
 
     assert cursor(client) == W0
     assert states(client) == {"stripe": Status.SUSPECTED}
+
+
+@django_db_all
+def test_run_detector_uses_the_class_defaults() -> None:
+    with mock.patch.object(detector_module, "ClassDetector", wraps=ClassDetector) as spy:
+        run_detector(NOW)
+
+    settings = {call.args[1].name: call.args[2] for call in spy.call_args_list}
+    assert settings["backend"].fast_confirm_seconds == 60
+    assert settings["mobile"].fast_confirm_seconds == 90
+    assert settings["browser"].fast_confirm_seconds == 90
 
 
 @django_db_all

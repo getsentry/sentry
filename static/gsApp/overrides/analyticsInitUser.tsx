@@ -103,8 +103,7 @@ export function analyticsInitUser(user: User) {
       events.forEach(event => {
         const result = marketingEventSchema.safeParse(event);
         if (!result.success) {
-          // eslint-disable-next-line no-console
-          console.warn('Invalid frontend_events event', event);
+          Sentry.logger.warn('Invalid frontend_events event');
           return;
         }
         const {event_name, event_label} = result.data;

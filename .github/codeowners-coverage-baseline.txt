@@ -1387,8 +1387,6 @@ static/gsAdmin/components/customers/pendingChanges.tsx
 static/gsAdmin/components/customers/updateRetentionSettingsModal.spec.tsx
 static/gsAdmin/components/customers/updateRetentionSettingsModal.tsx
 static/gsAdmin/components/debounceSearch.tsx
-static/gsAdmin/components/deleteBillingMetricHistory.spec.tsx
-static/gsAdmin/components/deleteBillingMetricHistory.tsx
 static/gsAdmin/components/detailLabel.tsx
 static/gsAdmin/components/detailList.tsx
 static/gsAdmin/components/detailsContainer.tsx

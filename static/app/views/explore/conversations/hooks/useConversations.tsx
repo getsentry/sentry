@@ -7,6 +7,7 @@ import {t} from 'sentry/locale';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {FieldValueType} from 'sentry/utils/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import type {ClassifierOutputType} from 'sentry/views/classifiers/types';
 import {useCombinedQuery} from 'sentry/views/insights/pages/agents/hooks/useCombinedQuery';
 import {useTableCursor} from 'sentry/views/insights/pages/agents/hooks/useTableCursor';
 
@@ -17,6 +18,15 @@ export interface ConversationUser {
   id: string | null;
   ip_address: string | null;
   username: string | null;
+}
+
+interface ConversationClassifier {
+  classifierId: string;
+  // The classifier's result: "true" or "false" for a binary classifier.
+  label: string;
+  name: string;
+  outputType: ClassifierOutputType;
+  resultAttribute: string;
 }
 
 export interface Conversation {
@@ -48,6 +58,8 @@ export interface Conversation {
   traceCount: number;
   traceIds: string[];
   user: ConversationUser | null;
+  // Only returned with the classifiers-ui feature.
+  classifiers?: ConversationClassifier[];
 }
 
 const CONVERSATION_LIST_PER_PAGE = 50;

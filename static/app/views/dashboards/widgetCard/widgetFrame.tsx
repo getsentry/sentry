@@ -142,7 +142,7 @@ export function WidgetFrame(props: WidgetFrameProps) {
               {actions.length > 1 ? (
                 <DropdownMenu
                   items={actions}
-                  isDisabled={props.actionsDisabled}
+                  disabled={props.actionsDisabled}
                   trigger={triggerProps => (
                     <OverlayTrigger.IconButton
                       {...triggerProps}

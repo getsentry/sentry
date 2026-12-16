@@ -20,6 +20,7 @@ from sentry.outage_detector.collect import (
     MAX_PENDING_AGES,
     MAX_PENDING_KEYS,
     NO_RESP_LOG_RATE,
+    NO_URL_LOG_RATE,
     UNLISTED_SDK_LOG_RATE,
     BatchCounts,
     CollectConfig,
@@ -190,6 +191,50 @@ def test_collect_config() -> None:
         (_span({"sentry.op": None}), set(), set(), {}),
         ({**_span(), "attributes": None}, set(), set(), {}),
         (_span({"url.full": None}), set(), set(), {"no_url": 1}),
+        *(
+            (
+                _span({"url.full": None, **attributes}),
+                {(STRIPE_KEY, "1:12:ok:1")},
+                {BACKEND_VOLUME},
+                {},
+            )
+            for attributes in (
+                {"http.url": "https://api.stripe.com/v1/charges"},
+                {"url": "https://api.stripe.com/v1/charges"},
+                {"sentry.description": "POST https://api.stripe.com/v1/charges"},
+                {
+                    "url": "https://example.com/",
+                    "sentry.description": "GET https://example.com/",
+                    "http.url": "https://api.stripe.com/v1/charges",
+                },
+            )
+        ),
+        (
+            _span(
+                {
+                    "http.url": "https://example.com/",
+                    "url": "https://example.com/",
+                    "sentry.description": "GET https://example.com/",
+                }
+            ),
+            {(STRIPE_KEY, "1:12:ok:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        *(
+            (
+                _span({"url.full": None, "sentry.description": description}),
+                set(),
+                set(),
+                {"no_url": 1},
+            )
+            for description in (
+                "GET /v1/charges",
+                "get https://api.stripe.com/v1/charges",
+                "https://api.stripe.com/v1/charges",
+                "GET",
+            )
+        ),
         (_span({"url.full": "https://example.com/"}), set(), set(), {"not_listed": 1}),
         (_span({"sentry.sdk.name": None}), set(), set(), {"no_sdk_or_platform": 1}),
         (_span(end=NOW - 15 * 60 - 1), set(), set(), {"too_old": 1}),
@@ -296,8 +341,10 @@ def test_count_span_samples_call_age(rate: float, ages: list[tuple[str, Outcome,
 
 UNLISTED_SDK_LOG = "outage_detector.collect.sample.unlisted_sdk"
 NO_RESP_LOG = "outage_detector.collect.sample.no_resp"
+NO_URL_LOG = "outage_detector.collect.sample.no_url"
 UNLISTED_SDK_SPAN = _span({"sentry.sdk.name": "sentry.native.unreal"})
 NO_RESP_SPAN = _span({"http.response.status_code": None})
+NO_URL_SPAN = _span({"url.full": None})
 
 
 def _sample_logs(
@@ -315,7 +362,9 @@ def _sample_logs(
         for span in spans:
             decoded = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(span))
             count_span(BatchCounts(), CONFIG, decoded, now)
-    return [vars(r) for r in caplog.records if r.message in (UNLISTED_SDK_LOG, NO_RESP_LOG)]
+    return [
+        vars(r) for r in caplog.records if r.message in (UNLISTED_SDK_LOG, NO_RESP_LOG, NO_URL_LOG)
+    ]
 
 
 @pytest.mark.parametrize(
@@ -395,11 +444,35 @@ def test_count_span_logs_a_sample_of_no_resp_calls(
     assert {name: log[name] for name in expected} == expected
 
 
+def test_count_span_logs_a_sample_of_no_url_calls(caplog: pytest.LogCaptureFixture) -> None:
+    (log,) = _sample_logs(
+        caplog,
+        _span(
+            {
+                "url.full": None,
+                "sentry.platform": "csharp",
+                "sentry.origin": "auto.http.client",
+                "sentry.description": "GET /v1/charges",
+            }
+        ),
+    )
+    assert log["message"] == NO_URL_LOG
+    expected = {
+        "sdk_name": "sentry.python.django",
+        "platform": "csharp",
+        "origin": "auto.http.client",
+        "organization_id": 1,
+        "project_id": 12,
+    }
+    assert {name: log[name] for name in expected} == expected
+
+
 def test_count_span_logs_nothing_when_not_sampled(caplog: pytest.LogCaptureFixture) -> None:
     assert _sample_logs(caplog, UNLISTED_SDK_SPAN, random_value=UNLISTED_SDK_LOG_RATE) == []
     assert _sample_logs(caplog, NO_RESP_SPAN, random_value=NO_RESP_LOG_RATE) == []
+    assert _sample_logs(caplog, NO_URL_SPAN, random_value=NO_URL_LOG_RATE) == []
     # Other spans never log, whatever the draw.
-    other = [_span(), _span({"url.full": "https://example.com/"}), _span({"url.full": None})]
+    other = [_span(), _span({"url.full": "https://example.com/"})]
     assert _sample_logs(caplog, *other) == []
 
 
@@ -414,6 +487,7 @@ def test_count_span_logs_nothing_when_not_sampled(caplog: pytest.LogCaptureFixtu
             "http.response.status_code": None,
             "url.full": "https://secret.s3.eu-central-1.amazonaws.com/secret?token=secret",
         },
+        {"url.full": None},
     ],
 )
 def test_sample_logs_leave_out_the_url_and_span_name(
