@@ -7,7 +7,6 @@ import {createLoader, parseAsString} from 'nuqs';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
-import type {PageFilters} from 'sentry/types/core';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
@@ -70,7 +69,6 @@ type TraceQueryParams = {include_uptime: string; limit: number; errorId?: string
 
 export function getTraceQueryParams(
   query: Location['query'],
-  filters?: Partial<PageFilters>,
   options: TraceQueryParamOptions = {}
 ): TraceQueryParams {
   const normalizedParams = normalizeDateTimeParams(query, {
@@ -90,7 +88,7 @@ export function getTraceQueryParams(
 
   const timeRangeParams = timestamp
     ? {timestamp: timestamp.toString()}
-    : getTraceTimeRange(normalizedParams, filters?.datetime?.period);
+    : getTraceTimeRange(normalizedParams);
 
   return {
     ...timeRangeParams,
@@ -125,29 +123,27 @@ export type TraceQueryResult = UseQueryResult<TraceTree.EAPTrace>;
 export function useTrace(options: UseTraceOptions): TraceQueryResult {
   const filters = usePageFilters();
   const organization = useOrganization();
-  const query = options.disableUrlSync
-    ? EMPTY_QUERY
-    : loadTraceQueryParams(location.search);
 
   const hasValidTrace = Boolean(options.traceSlug && organization.slug);
 
+  // Re-read the URL when page filters change. Selecting a span also changes the URL
+  // and should leave the current trace request alone.
   const queryParams = useMemo(() => {
-    // oxlint-disable-next-line react/memo-dependencies
-    return getTraceQueryParams(query, filters.selection, {
+    const query = options.disableUrlSync
+      ? EMPTY_QUERY
+      : loadTraceQueryParams(location.search);
+    return getTraceQueryParams(query, {
       limit: options.limit,
       timestamp: options.timestamp,
       targetId: options.targetEventId,
     });
-
-    // Only re-run this if the view query param changes, otherwise if we pass location.search
-    // as a dependency, the query will re-run every time we perform actions on the trace view; like
-    // clicking on a span, that updates the url.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     options.disableUrlSync,
     options.limit,
     options.timestamp,
     options.targetEventId,
+    // oxlint-disable-next-line react/memo-dependencies
     filters.selection,
   ]);
 

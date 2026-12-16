@@ -2,7 +2,6 @@ import {useQuery, type QueryClient, type QueryStatus} from '@tanstack/react-quer
 import {createLoader} from 'nuqs';
 
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useDefaultMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
@@ -120,7 +119,6 @@ export function useTraceMeta(
    */
   {disableUrlSync = false}: {disableUrlSync?: boolean} = {}
 ): TraceMetaQueryResults {
-  const filters = usePageFilters();
   const {slug: organizationSlug} = useOrganization();
   const maxPickableDays = useDefaultMaxPickableDays();
   const traces = getTraceMetaTraces(options);
@@ -130,7 +128,7 @@ export function useTraceMeta(
     {allowAbsolutePageDatetime: true}
   );
 
-  const range = getTraceTimeRange(normalizedParams, filters.selection.datetime.period);
+  const range = getTraceTimeRange(normalizedParams);
   const {data, isLoading, status} = useQuery({
     queryKey: [
       'traceData',

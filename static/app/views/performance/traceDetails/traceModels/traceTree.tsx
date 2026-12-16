@@ -1427,7 +1427,6 @@ export class TraceTree extends TraceTreeEventDispatcher {
 
   fetchAdditionalTraces(options: {
     api: Client;
-    filters: any;
     organization: Organization;
     replayTraces: ReplayTrace[];
     rerender: () => void;
@@ -1435,7 +1434,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
     preferences?: TraceTreePreferences;
   }): () => void {
     let cancelled = false;
-    const {organization, api, urlParams, filters, rerender, replayTraces} = options;
+    const {organization, api, urlParams, rerender, replayTraces} = options;
     const clonedTraceIds = [...replayTraces];
 
     const root = this.root.children[0];
@@ -1453,9 +1452,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
             return fetchTrace(api, {
               orgSlug: organization.slug,
               query: qs.stringify(
-                getTraceQueryParams(urlParams, filters.selection, {
-                  timestamp: batchTraceData.timestamp,
-                })
+                getTraceQueryParams(urlParams, {timestamp: batchTraceData.timestamp})
               ),
               traceId: batchTraceData.traceSlug,
             });

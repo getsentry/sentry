@@ -17,13 +17,14 @@ export const traceDateTimeParsers = {
   statsPeriod: parseAsRawList,
 };
 
-export function getTraceTimeRange(
-  {start, end, statsPeriod}: ReturnType<typeof normalizeDateTimeParams>,
-  fallbackPeriod?: string | null
-): {end: string; start: string} | {statsPeriod: string} {
-  return start && end
-    ? {start, end}
-    : {statsPeriod: statsPeriod || fallbackPeriod || DEFAULT_STATS_PERIOD};
+export function getTraceTimeRange({
+  start,
+  end,
+  statsPeriod,
+}: ReturnType<typeof normalizeDateTimeParams>):
+  | {end: string; start: string}
+  | {statsPeriod: string} {
+  return start && end ? {start, end} : {statsPeriod: statsPeriod ?? DEFAULT_STATS_PERIOD};
 }
 
 const loadTraceViewQueryParams = createLoader({

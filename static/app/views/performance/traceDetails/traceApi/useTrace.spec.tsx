@@ -1,8 +1,10 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
-import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 import {setWindowLocation} from 'sentry-test/utils';
+
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 
 import {useTrace} from './useTrace';
 
@@ -16,7 +18,34 @@ describe('useTrace', () => {
     MockApiClient.clearMockResponses();
   });
 
-  afterEach(() => setWindowLocation('http://localhost/'));
+  afterEach(() => {
+    setWindowLocation('http://localhost/');
+    act(() => PageFiltersStore.reset());
+  });
+
+  it('refreshes the trace on page filter changes and ignores span selection', async () => {
+    PageFiltersStore.updateDateTime({period: '90d', start: null, end: null, utc: null});
+    const props = {traceSlug: 'range-id'};
+    const request = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace/range-id/',
+      body: [{event_id: 'abc123', event_type: 'error'}],
+    });
+    setWindowLocation('http://localhost/');
+    const {result, rerender} = renderHookWithProviders(useTrace, {initialProps: props});
+    await waitFor(() => expect(result.current.status).toBe('success'));
+    expect(request.mock.calls[0]![1].query.statsPeriod).toBe('14d');
+
+    setWindowLocation('http://localhost/?node=span-550e8400e29b41d4a716446655440000');
+    rerender(props);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    setWindowLocation('http://localhost/?statsPeriod=2d');
+    act(() => {
+      PageFiltersStore.updateDateTime({period: '2d', start: null, end: null, utc: null});
+    });
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(request.mock.calls[1]![1].query.statsPeriod).toBe('2d');
+  });
 
   it('requests the absolute range from a trace link without widening it', async () => {
     const start = '2026-01-01T00:00:00.000';
