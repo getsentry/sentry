@@ -41,7 +41,10 @@ import * as types from './types';
 import {DashboardState} from './types';
 import ViewEditDashboard from './view';
 
-jest.mock('sentry/views/dashboards/widgetBuilder/hooks/useWidgetBuilderState');
+jest.mock('sentry/views/dashboards/widgetBuilder/hooks/useWidgetBuilderState', () => ({
+  ...jest.requireActual('sentry/views/dashboards/widgetBuilder/constants'),
+  useWidgetBuilderState: jest.fn(),
+}));
 function StarredDashboardTitle() {
   const {data: dashboards = []} = useGetStarredDashboards();
   return <span aria-label="Starred dashboard title">{dashboards[0]?.title}</span>;

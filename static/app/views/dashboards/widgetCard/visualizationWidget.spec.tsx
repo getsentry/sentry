@@ -17,7 +17,9 @@ import {SpanFields} from 'sentry/views/insights/types';
 import {VisualizationWidget} from './visualizationWidget';
 import {WidgetCardDataLoader} from './widgetCardDataLoader';
 
-jest.mock('sentry/views/dashboards/widgetCard/widgetCardDataLoader');
+jest.mock('sentry/views/dashboards/widgetCard/widgetCardDataLoader', () => ({
+  WidgetCardDataLoader: jest.fn(),
+}));
 jest.mock(
   'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization',
   () => ({

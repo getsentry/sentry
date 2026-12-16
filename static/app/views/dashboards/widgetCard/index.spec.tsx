@@ -34,7 +34,9 @@ import {ReleaseWidgetQueries} from './releaseWidgetQueries';
 jest.mock('sentry/views/dashboards/widgets/tableWidget/tableWidgetVisualization', () => ({
   TableWidgetVisualization: jest.fn(() => <div />),
 }));
-jest.mock('sentry/views/dashboards/widgetCard/releaseWidgetQueries');
+jest.mock('sentry/views/dashboards/widgetCard/releaseWidgetQueries', () => ({
+  ReleaseWidgetQueries: jest.fn(),
+}));
 
 describe('Dashboards > WidgetCard', () => {
   const {organization} = initializeOrg({

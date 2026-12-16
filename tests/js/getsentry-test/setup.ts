@@ -103,7 +103,12 @@ jest.mock('@stripe/react-stripe-js', () => {
     })),
   };
 });
-jest.mock('getsentry/utils/trackMarketingEvent');
-jest.mock('getsentry/utils/trackAmplitudeEvent');
-jest.mock('getsentry/utils/trackReloadEvent');
-jest.mock('getsentry/utils/trackMetric');
+jest.mock('getsentry/utils/trackMarketingEvent', () => ({
+  sendMarketingEvent: jest.fn(),
+  trackMarketingEvent: jest.fn(),
+}));
+jest.mock('getsentry/utils/trackAmplitudeEvent', () => ({
+  trackAmplitudeEvent: jest.fn(),
+}));
+jest.mock('getsentry/utils/trackReloadEvent', () => ({trackReloadEvent: jest.fn()}));
+jest.mock('getsentry/utils/trackMetric', () => ({trackMetric: jest.fn()}));
