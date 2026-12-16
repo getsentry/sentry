@@ -1,4 +1,4 @@
-import {LocationFixture} from 'sentry-fixture/locationFixture';
+import {useNavigate} from 'react-router';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
@@ -7,10 +7,9 @@ import {act, fireEvent, render, screen, userEvent} from 'sentry-test/reactTestin
 import {updateEnvironments, updateProjects} from 'sentry/components/pageFilters/actions';
 import {getPageFilterStorage} from 'sentry/components/pageFilters/persistence';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {EnvironmentPageFilter} from './environmentPageFilter';
 
@@ -59,6 +58,46 @@ describe('EnvironmentPageFilter', () => {
     expect(router.location.query).toEqual(expect.objectContaining({environment: 'prod'}));
   });
 
+  it('preserves project and date changes made before an environment selection is applied', async () => {
+    const pathname = '/organizations/org-slug/issues/';
+    const {router} = render(
+      <EnvironmentPageFilter
+        onChange={() => router.navigate(`${pathname}?project=2&statsPeriod=24h`)}
+      />,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname, query: {project: '1', statsPeriod: '7d'}},
+        },
+      }
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'All Envs'}));
+    await userEvent.click(screen.getByRole('row', {name: 'prod'}));
+
+    expect(router.location.query).toEqual({
+      environment: 'prod',
+      project: '2',
+      statsPeriod: '24h',
+    });
+  });
+
+  it('drops a delayed environment selection after leaving the page', async () => {
+    const pathname = '/organizations/org-slug/issues/';
+    const nextPathname = '/organizations/org-slug/releases/';
+    const {router} = render(
+      <EnvironmentPageFilter onChange={() => router.navigate(nextPathname)} />,
+      {organization, initialRouterConfig: {location: {pathname}}}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'All Envs'}));
+    await userEvent.click(screen.getByRole('row', {name: 'prod'}));
+    await act(tick);
+
+    expect(router.location).toMatchObject({pathname: nextPathname, search: ''});
+    expect(PageFiltersStore.getState().selection.environments).toEqual([]);
+  });
+
   it('handles multiple selection', async () => {
     const {router} = render(<EnvironmentPageFilter />, {
       organization,
@@ -94,13 +133,16 @@ describe('EnvironmentPageFilter', () => {
       updateProjects([1], undefined, undefined, {environments: []});
 
       function Filters() {
-        const location = useLocation();
+        const getLocation = useGetPageFilterLocation();
         const navigate = useNavigate();
         return (
           <EnvironmentPageFilter
             onChange={() => {
               queueMicrotask(() => {
-                updateProjects([2], location, navigate, {environments: next, save: true});
+                updateProjects([2], getLocation, navigate, {
+                  environments: next,
+                  save: true,
+                });
               });
             }}
           />
@@ -159,8 +201,6 @@ describe('EnvironmentPageFilter', () => {
   });
 
   it('responds to page filter changes, async e.g. from back button nav', async () => {
-    const navigate = jest.fn();
-
     render(<EnvironmentPageFilter />, {
       organization,
       initialRouterConfig: {
@@ -172,13 +212,7 @@ describe('EnvironmentPageFilter', () => {
     expect(await screen.findByRole('button', {name: 'All Envs'})).toBeInTheDocument();
 
     // Edit store value
-    act(() =>
-      updateEnvironments(
-        ['prod'],
-        LocationFixture({pathname: '/organizations/org-slug/issues/', query: {}}),
-        navigate
-      )
-    );
+    act(() => updateEnvironments(['prod']));
 
     // <EnvironmentPageFilter /> is updated
     expect(screen.getByRole('button', {name: 'prod'})).toBeInTheDocument();

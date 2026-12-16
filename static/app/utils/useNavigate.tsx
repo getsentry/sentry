@@ -1,19 +1,14 @@
-import {use, useMemo} from 'react';
+import {useCallback} from 'react';
 import {useNavigate as useReactRouterNavigate} from 'react-router';
 import type {LocationDescriptor} from 'history';
 
 import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
-import {
-  LocationReaderContext,
-  type LocationReader,
-} from 'sentry/router/locationReaderContext';
 
 type NavigateOptions = {preventScrollReset?: boolean; replace?: boolean; state?: any};
 
 interface ReactRouter3Navigate {
   (to: LocationDescriptor, options?: NavigateOptions): void;
   (delta: number): void;
-  getCurrentLocation?: LocationReader;
 }
 
 /**
@@ -24,20 +19,17 @@ interface ReactRouter3Navigate {
  */
 export function useNavigate(): ReactRouter3Navigate {
   const routerNavigate = useReactRouterNavigate();
-  const getCurrentLocation = use(LocationReaderContext);
 
-  return useMemo(() => {
-    const navigate: ReactRouter3Navigate = (
-      to: LocationDescriptor | number,
-      options: NavigateOptions = {}
-    ) => {
+  const navigate = useCallback<ReactRouter3Navigate>(
+    (to: LocationDescriptor | number, options: NavigateOptions = {}) => {
       if (typeof to === 'number') {
         return routerNavigate(to);
       }
 
       return routerNavigate(legacyLocationDescriptorToTo(to), options);
-    };
+    },
+    [routerNavigate]
+  );
 
-    return Object.assign(navigate, {getCurrentLocation});
-  }, [getCurrentLocation, routerNavigate]);
+  return navigate;
 }

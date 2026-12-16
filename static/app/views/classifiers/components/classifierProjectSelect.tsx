@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo} from 'react';
-import {useLocation, useNavigate} from 'react-router';
+import {useNavigate} from 'react-router';
 
 import {ProjectAvatar} from '@sentry/scraps/avatar';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -9,6 +9,7 @@ import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {updateProjects} from 'sentry/components/pageFilters/actions';
 import {getAvailableEnvironments} from 'sentry/components/pageFilters/environment/getAvailableEnvironments';
 import {getPageFilterStorage} from 'sentry/components/pageFilters/persistence';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
@@ -40,7 +41,7 @@ function findPreselectedProject(
  */
 export function ClassifierProjectSelect({resetParams}: {resetParams?: string[]}) {
   const organization = useOrganization();
-  const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const navigate = useNavigate();
   const {projects} = useProjects();
   const {selection, isReady} = usePageFilters();
@@ -60,7 +61,7 @@ export function ClassifierProjectSelect({resetParams}: {resetParams?: string[]})
         projects,
         new Set([projectId])
       );
-      updateProjects([projectId], location, navigate, {
+      updateProjects([projectId], getLocation, navigate, {
         replace: true,
         save: false,
         resetParams,
@@ -69,7 +70,7 @@ export function ClassifierProjectSelect({resetParams}: {resetParams?: string[]})
         ),
       });
     },
-    [location, navigate, projects, resetParams, selection.environments]
+    [getLocation, navigate, projects, resetParams, selection.environments]
   );
 
   useEffect(() => {

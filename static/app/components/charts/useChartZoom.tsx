@@ -3,6 +3,7 @@ import {useNavigate} from 'react-router';
 import type {DataZoomComponentOption, ECharts, ToolboxComponentOption} from 'echarts';
 
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import type {DateString} from 'sentry/types/core';
 import type {
   EChartChartReadyHandler,
@@ -208,6 +209,7 @@ export function useChartZoom({
 }: UseChartZoomOptions): ZoomRenderProps {
   const {handleChartReady} = useChartZoomCancel(disabled);
   const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const navigate = useNavigate();
 
   const commitZoomPeriod = useCallback(
@@ -222,10 +224,10 @@ export function useChartZoom({
 
         navigateIfQueryChanged(navigate, location, {query: newQuery});
       } else {
-        updateDateTime(formattedPeriod, location, navigate, {save: saveOnZoom});
+        updateDateTime(formattedPeriod, getLocation, navigate, {save: saveOnZoom});
       }
     },
-    [location, navigate, saveOnZoom, usePageDate]
+    [getLocation, location, navigate, saveOnZoom, usePageDate]
   );
 
   const setPeriod = useCallback(

@@ -25,6 +25,7 @@ import {
 import {PageFilterAdjustmentReason} from './adjustments';
 import {getDatetimeFromState, getStateFromQuery} from './parse';
 import {PageFiltersStore} from './store';
+import {useGetPageFilterLocation} from './useGetPageFilterLocation';
 import {usePageFilters} from './usePageFilters';
 
 type InitializeUrlStateProps = Omit<
@@ -73,6 +74,7 @@ export function PageFiltersContainer({
     storageNamespace,
   } = props;
   const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const navigate = useNavigate();
   const organization = useOrganization();
   const [hasInitialized, setHasInitialized] = useState(false);
@@ -97,9 +99,13 @@ export function PageFiltersContainer({
   maxPickableDays = maxPickableDays ?? defaultMaxPickableDays;
 
   const doInitialization = () => {
+    const current = getLocation();
+    if (!current) {
+      return;
+    }
     initializeUrlState({
       organization,
-      location,
+      location: current,
       navigate,
       skipLoadLastUsed,
       skipLoadLastUsedEnvironment,
@@ -161,7 +167,7 @@ export function PageFiltersContainer({
       environment: [],
       project: [],
     });
-    updateDateTime(newDateState, location, navigate);
+    updateDateTime(newDateState, getLocation, navigate);
 
     // Recorded after the update, which clears any prior datetime adjustment.
     PageFiltersStore.addAdjustment('datetime', {
@@ -171,7 +177,7 @@ export function PageFiltersContainer({
       days: resetPeriodDays,
     });
   }, [
-    location,
+    getLocation,
     maxDateRange,
     navigate,
     resetPeriodDays,

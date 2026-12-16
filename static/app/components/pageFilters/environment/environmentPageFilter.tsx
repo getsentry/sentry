@@ -11,13 +11,13 @@ import {Text} from '@sentry/scraps/text';
 
 import {updateEnvironments} from 'sentry/components/pageFilters/actions';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
 import {t, tct} from 'sentry/locale';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 
@@ -64,7 +64,7 @@ export function EnvironmentPageFilter({
   ...selectProps
 }: EnvironmentPageFilterProps) {
   const matches = useMatches();
-  const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const navigate = useNavigate();
   const organization = useOrganization();
 
@@ -138,7 +138,7 @@ export function EnvironmentPageFilter({
         return;
       }
 
-      updateEnvironments(validEnvironments, location, navigate, {
+      updateEnvironments(validEnvironments, getLocation, navigate, {
         save: true,
         resetParams: resetParamsOnChange,
         storageNamespace,
@@ -147,7 +147,7 @@ export function EnvironmentPageFilter({
     [
       envPageFilterValue,
       resetParamsOnChange,
-      location,
+      getLocation,
       navigate,
       organization,
       onChange,

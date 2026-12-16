@@ -1,7 +1,6 @@
 import type {Location as RouterLocation} from 'react-router';
 import * as Sentry from '@sentry/react';
 
-import type {LocationReader} from 'sentry/router/locationReaderContext';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import type {
   DateString,
@@ -34,6 +33,7 @@ import {getPageFilterStorage, setPageFiltersStorage} from './persistence';
 import {PageFiltersStore} from './store';
 
 type FilterLocation = Pick<RouterLocation, 'pathname' | 'search'>;
+type GetPageFilterLocation = () => FilterLocation | null;
 type Navigate = Parameters<typeof navigateIfQueryChanged>[0];
 
 type EnvironmentId = Environment['id'];
@@ -431,15 +431,12 @@ function isProjectsValid(projects: number[]) {
 }
 
 /**
- * Updates store and selection URL param if `location` and `navigate` is supplied
- *
- * This accepts `environments` from `options` to also update environments
- * simultaneously as environments are tied to a project, so if you change
- * projects, you may need to clear environments.
+ * Updates the selected projects. Pass `environments` to change both filters together.
+ * Supply `getLocation` and `navigate` to sync the selection to the URL.
  */
 export function updateProjects(
   projects: number[],
-  location?: FilterLocation,
+  getLocation?: GetPageFilterLocation,
   navigate?: Navigate,
   options?: Options & {environments?: EnvironmentId[]}
 ) {
@@ -456,34 +453,34 @@ export function updateProjects(
       project: projects,
       ...(options?.environments && {environment: options.environments}),
     },
-    location,
+    getLocation,
     navigate,
     options
   );
 }
 
 /**
- * Updates store and updates global environment selection URL param if `location` and `navigate` is supplied
+ * Updates the selected environments and syncs the URL when routing is supplied.
  */
 export function updateEnvironments(
   environment: EnvironmentId[] | null,
-  location?: FilterLocation,
+  getLocation?: GetPageFilterLocation,
   navigate?: Navigate,
   options?: Options
 ) {
-  applyFilterUpdate({environment}, location, navigate, options);
+  applyFilterUpdate({environment}, getLocation, navigate, options);
 }
 
 /**
- * Updates store and global datetime selection URL param if `location` and `navigate` is supplied
+ * Updates the date range and syncs the URL when routing is supplied.
  */
 export function updateDateTime(
   datetime: DateTimeUpdate,
-  location?: FilterLocation,
+  getLocation?: GetPageFilterLocation,
   navigate?: Navigate,
   options?: Options
 ) {
-  applyFilterUpdate(datetime, location, navigate, options);
+  applyFilterUpdate(datetime, getLocation, navigate, options);
 }
 
 /**
@@ -522,12 +519,12 @@ function applyFilterUpdate(
     | {project: number[]; environment?: EnvironmentId[]}
     | {environment: EnvironmentId[] | null}
     | DateTimeUpdate,
-  location?: FilterLocation,
-  navigate?: Navigate & {getCurrentLocation?: LocationReader},
+  getLocation?: GetPageFilterLocation,
+  navigate?: Navigate,
   options?: Options
 ) {
-  const current = location && navigate?.getCurrentLocation?.();
-  if (current && current.pathname !== location?.pathname) {
+  const location = getLocation?.();
+  if (location === null) {
     return;
   }
 
@@ -555,7 +552,7 @@ function applyFilterUpdate(
     }
   }
 
-  updateParams(update, current ?? location, navigate, options);
+  updateParams(update, location, navigate, options);
 }
 
 /**

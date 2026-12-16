@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
@@ -10,8 +11,6 @@ import {act, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {
   exceedsDatetimeLimits,
@@ -24,6 +23,7 @@ import {
 import {PageFilterAdjustmentReason} from './adjustments';
 import * as PageFilterPersistence from './persistence';
 import {PageFiltersStore} from './store';
+import {useGetPageFilterLocation} from './useGetPageFilterLocation';
 
 jest.mock('sentry/utils/localStorage');
 
@@ -45,17 +45,20 @@ describe('PageFilters ActionCreators', () => {
   describe('initializeUrlState', () => {
     let router: ReturnType<typeof RouterFixture>;
     let navigate: jest.Mock;
+    let initializeSpy: jest.SpiedFunction<typeof PageFiltersStore.onInitializeUrlState>;
     const key = `global-selection:${organization.slug}`;
 
     beforeEach(() => {
-      jest.spyOn(PageFiltersStore, 'onInitializeUrlState').mockImplementation();
+      initializeSpy = jest
+        .spyOn(PageFiltersStore, 'onInitializeUrlState')
+        .mockImplementation();
       router = RouterFixture();
       navigate = jest.fn();
       localStorageWrapper.setItem(key, JSON.stringify({environments: [], projects: [1]}));
     });
 
     afterEach(() => {
-      jest.mocked(PageFiltersStore.onInitializeUrlState).mockRestore();
+      initializeSpy.mockRestore();
     });
 
     it('loads from local storage when no query params and filters are pinned', () => {
@@ -130,7 +133,7 @@ describe('PageFilters ActionCreators', () => {
       // updated. We need to call `updatePersistence` manually.
       updatePersistence(false);
 
-      updateProjects([1], router.location, navigate, {save: true});
+      updateProjects([1], () => router.location, navigate, {save: true});
 
       expect(localStorageWrapper.setItem).not.toHaveBeenCalled();
     });
@@ -712,9 +715,9 @@ describe('PageFilters ActionCreators', () => {
   it('keeps stacked filter changes when the date replaces the current entry', () => {
     const {result, router} = renderHookWithProviders(
       () => ({
-        projects: useLocation(),
-        environments: useLocation(),
-        date: useLocation(),
+        getProjectLocation: useGetPageFilterLocation(),
+        getEnvironmentLocation: useGetPageFilterLocation(),
+        getDateLocation: useGetPageFilterLocation(),
         navigate: useNavigate(),
       }),
       {
@@ -726,12 +729,13 @@ describe('PageFilters ActionCreators', () => {
         },
       }
     );
-    const {projects: projectLocation, environments, date, navigate} = result.current;
+    const {getProjectLocation, getEnvironmentLocation, getDateLocation, navigate} =
+      result.current;
 
     act(() => {
-      updateProjects([2], projectLocation, navigate, {environments: []});
-      updateEnvironments(['prod'], environments, navigate);
-      updateDateTime({period: '24h'}, date, navigate, {replace: true});
+      updateProjects([2], getProjectLocation, navigate, {environments: []});
+      updateEnvironments(['prod'], getEnvironmentLocation, navigate);
+      updateDateTime({period: '24h'}, getDateLocation, navigate, {replace: true});
     });
 
     expect(router.location.query).toEqual({
@@ -786,17 +790,17 @@ describe('PageFilters ActionCreators', () => {
 
   it('ignores a delayed environment change from a previous view', () => {
     const {result, router} = renderHookWithProviders(
-      () => ({location: useLocation(), navigate: useNavigate()}),
+      () => ({getLocation: useGetPageFilterLocation(), navigate: useNavigate()}),
       {initialRouterConfig: {location: {pathname: '/first/'}}}
     );
-    const {location, navigate} = result.current;
+    const {getLocation, navigate} = result.current;
     router.navigate('/second/?project=2&environment=prod');
     act(() => {
       updatePersistence(true);
       updateEnvironments(['prod'], undefined, undefined, {save: true});
     });
 
-    act(() => updateEnvironments(['stage'], location, navigate, {save: true}));
+    act(() => updateEnvironments(['stage'], getLocation, navigate, {save: true}));
 
     expect(router.location.pathname).toBe('/second/');
     expect(
@@ -818,7 +822,7 @@ describe('PageFilters ActionCreators', () => {
       }).location;
       // this can be passed w/ `project` as an array (e.g. multiple projects being selected)
       // however react-router will treat it as a string if there is only one param
-      updateProjects([1], location, nav);
+      updateProjects([1], () => location, nav);
 
       expect(nav).toHaveBeenCalledWith(
         {pathname: '/test/', search: '?project=1', hash: ''},
@@ -833,7 +837,7 @@ describe('PageFilters ActionCreators', () => {
       // this can be passed w/ `project` as an array (e.g. multiple projects
       // being selected) however react-router will treat it as a string if
       // there is only one param
-      updateProjects([1], location, nav);
+      updateProjects([1], () => location, nav);
 
       expect(nav).not.toHaveBeenCalled();
     });
@@ -843,7 +847,7 @@ describe('PageFilters ActionCreators', () => {
       const location = RouterFixture({
         location: LocationFixture({pathname: '/test/', query: {project: '2'}}),
       }).location;
-      updateProjects([1], location, nav, {replace: true});
+      updateProjects([1], () => location, nav, {replace: true});
 
       expect(nav).toHaveBeenCalledWith(
         {pathname: '/test/', search: '?project=1', hash: ''},
@@ -856,7 +860,7 @@ describe('PageFilters ActionCreators', () => {
       const location = RouterFixture({
         location: LocationFixture({pathname: '/test/', query: {project: '1'}}),
       }).location;
-      updateProjects([1], location, nav, {replace: true});
+      updateProjects([1], () => location, nav, {replace: true});
 
       expect(nav).not.toHaveBeenCalled();
     });
@@ -868,12 +872,12 @@ describe('PageFilters ActionCreators', () => {
         query: {project: '1', environment: 'prod', statsPeriod: '7d'},
       });
 
-      updateProjects([2], location, nav, {replace: true});
+      updateProjects([2], () => location, nav, {replace: true});
 
       expect(nav).toHaveBeenCalledWith(
         {
           pathname: '/test/',
-          search: '?project=2&environment=prod&statsPeriod=7d',
+          search: '?environment=prod&project=2&statsPeriod=7d',
           hash: '',
         },
         {replace: true}
@@ -887,7 +891,7 @@ describe('PageFilters ActionCreators', () => {
         query: {project: '1', environment: 'prod'},
       });
 
-      updateProjects([2], location, nav, {environments: []});
+      updateProjects([2], () => location, nav, {environments: []});
 
       expect(nav).toHaveBeenCalledWith(
         {pathname: '/test/', search: '?project=2', hash: ''},
@@ -903,7 +907,7 @@ describe('PageFilters ActionCreators', () => {
           query: {project: '1', start: '2020-03-22T00:53:38', end: '2020-04-21T00:53:38'},
         }),
       }).location;
-      updateProjects([2], location, nav, {replace: true});
+      updateProjects([2], () => location, nav, {replace: true});
 
       expect(nav).toHaveBeenCalledWith(
         {
@@ -922,7 +926,7 @@ describe('PageFilters ActionCreators', () => {
       const location = RouterFixture({
         location: LocationFixture({pathname: '/test/', query: {environment: 'test'}}),
       }).location;
-      updateEnvironments(['new-env'], location, nav);
+      updateEnvironments(['new-env'], () => location, nav);
 
       expect(nav).toHaveBeenCalledWith(
         {pathname: '/test/', search: '?environment=new-env', hash: ''},
@@ -935,7 +939,7 @@ describe('PageFilters ActionCreators', () => {
       const location = RouterFixture({
         location: LocationFixture({pathname: '/test/', query: {environment: 'test'}}),
       }).location;
-      updateEnvironments(['new-env', 'another-env'], location, nav);
+      updateEnvironments(['new-env', 'another-env'], () => location, nav);
 
       expect(nav).toHaveBeenCalledWith(
         {
@@ -952,7 +956,7 @@ describe('PageFilters ActionCreators', () => {
       const location = RouterFixture({
         location: LocationFixture({pathname: '/test/', query: {environment: 'test'}}),
       }).location;
-      updateEnvironments(null, location, nav);
+      updateEnvironments(null, () => location, nav);
       expect(nav).toHaveBeenCalledWith(
         {pathname: '/test/', search: '', hash: ''},
         {replace: undefined}
@@ -971,7 +975,7 @@ describe('PageFilters ActionCreators', () => {
           },
         }),
       }).location;
-      updateEnvironments(['new-env'], location, nav, {replace: true});
+      updateEnvironments(['new-env'], () => location, nav, {replace: true});
 
       expect(nav).toHaveBeenCalledWith(
         {
@@ -991,7 +995,7 @@ describe('PageFilters ActionCreators', () => {
       const location = RouterFixture({
         location: LocationFixture({pathname: '/test/', query: {}}),
       }).location;
-      updateDateTime({period: '24h'}, location, nav);
+      updateDateTime({period: '24h'}, () => location, nav);
 
       expect(nav).toHaveBeenCalledWith(
         {pathname: '/test/', search: '?statsPeriod=24h', hash: ''},
@@ -1004,7 +1008,7 @@ describe('PageFilters ActionCreators', () => {
       const location = RouterFixture({
         location: LocationFixture({pathname: '/test/', query: {statsPeriod: '14d'}}),
       }).location;
-      updateDateTime({period: '24h'}, location, nav);
+      updateDateTime({period: '24h'}, () => location, nav);
 
       expect(nav).toHaveBeenCalledWith(
         {pathname: '/test/', search: '?statsPeriod=24h', hash: ''},
@@ -1019,7 +1023,7 @@ describe('PageFilters ActionCreators', () => {
       }).location;
       updateDateTime(
         {start: '2020-03-22T00:53:38', end: '2020-04-21T00:53:38'},
-        location,
+        () => location,
         nav
       );
 

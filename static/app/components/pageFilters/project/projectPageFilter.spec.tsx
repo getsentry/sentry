@@ -1,4 +1,3 @@
-import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
@@ -186,8 +185,6 @@ describe('ProjectPageFilter', () => {
   });
 
   it('responds to page filter changes, async e.g. from back button nav', async () => {
-    const navigate = jest.fn();
-
     render(<ProjectPageFilter />, {
       organization,
       initialRouterConfig: {
@@ -199,13 +196,7 @@ describe('ProjectPageFilter', () => {
     expect(await screen.findByRole('button', {name: 'My Projects'})).toBeInTheDocument();
 
     // Edit store value
-    act(() =>
-      updateProjects(
-        [2],
-        LocationFixture({pathname: '/organizations/org-slug/issues/', query: {}}),
-        navigate
-      )
-    );
+    act(() => updateProjects([2]));
 
     // <ProjectPageFilter /> is updated
 

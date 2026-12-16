@@ -1,26 +1,24 @@
 import {createRoot} from 'react-dom/client';
-import {createBrowserRouter} from 'react-router';
+import {createBrowserRouter, useNavigate} from 'react-router';
 import {RouterProvider} from 'react-router/dom';
 
 import {act, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
-
 import {updateDateTime, updateEnvironments, updateProjects} from './actions';
+import {useGetPageFilterLocation} from './useGetPageFilterLocation';
 
 function Filters() {
-  const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const navigate = useNavigate();
 
   return (
     <button
       type="button"
       onClick={async () => {
-        updateProjects([2, 3], location, navigate, {environments: []});
-        updateDateTime({period: '24h'}, location, navigate, {replace: true});
+        updateProjects([2, 3], getLocation, navigate, {environments: []});
+        updateDateTime({period: '24h'}, getLocation, navigate, {replace: true});
         await tick();
-        updateEnvironments(['prod'], location, navigate, {replace: true});
+        updateEnvironments(['prod'], getLocation, navigate, {replace: true});
       }}
     >
       Apply filters

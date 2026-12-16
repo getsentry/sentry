@@ -1,11 +1,11 @@
 import {useNavigate} from 'react-router';
 
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TimeRangeSelectorProps} from 'sentry/components/timeRangeSelector';
 import {TimeRangeSelector} from 'sentry/components/timeRangeSelector';
 import {t} from 'sentry/locale';
-import {useLocation} from 'sentry/utils/useLocation';
 
 export interface DatePageFilterProps extends Partial<
   Partial<Omit<TimeRangeSelectorProps, 'start' | 'end' | 'utc' | 'relative' | 'menuBody'>>
@@ -25,7 +25,7 @@ export function DatePageFilter({
   resetParamsOnChange,
   ...selectProps
 }: DatePageFilterProps) {
-  const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const navigate = useNavigate();
   const {selection, isReady: pageFilterIsReady} = usePageFilters();
   const {start, end, period, utc} = selection.datetime;
@@ -44,7 +44,7 @@ export function DatePageFilter({
 
         onChange?.(timePeriodUpdate);
 
-        updateDateTime(newTimePeriod, location, navigate, {
+        updateDateTime(newTimePeriod, getLocation, navigate, {
           save: true,
           resetParams: resetParamsOnChange,
         });
