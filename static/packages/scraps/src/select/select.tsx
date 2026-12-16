@@ -51,9 +51,9 @@ import {isRenderable} from './utils';
 type SharedSelectProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-  TSelected extends SelectValue<TValue | string> = TOption,
+  TSelectedOption extends SelectValue<TValue | string> = TOption,
 > = {
-  // Include TValue here so options infer the value type without a selected value.
+  // When value is null, infer TValue from each option's value field.
   options: SelectOptions<TOption & {value: TValue}>;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
@@ -64,7 +64,7 @@ type SharedSelectProps<
   blurInputOnSelect?: boolean;
   className?: string;
   /** Customize content while Select retains input, option, and chip behavior. */
-  components?: SelectComponents<TOption, TSelected>;
+  components?: SelectComponents<TOption, TSelectedOption>;
   /** Allow values that are not in `options`. */
   creatable?: boolean;
   disabled?: boolean;
@@ -105,7 +105,7 @@ type SharedSelectProps<
   showCreateOptionIcon?: boolean;
   showDividers?: boolean;
   size?: FormSize;
-  styles?: StylesConfig<NoInfer<TValue | string>, NoInfer<TSelected>>;
+  styles?: StylesConfig<NoInfer<TValue | string>, NoInfer<TSelectedOption>>;
   tabIndex?: number;
   /** Content beside the clear button and dropdown indicator. Each item is centered in a slot at least 24px wide. */
   trailingItems?: React.ReactNode;
@@ -113,7 +113,7 @@ type SharedSelectProps<
   virtualizeThreshold?: number;
 };
 
-type MenuProps = (
+type MenuConstraints = (
   | {
       /** Inline mode keeps the options visible below the control whenever it is enabled. */
       mode: 'inline';
@@ -145,23 +145,23 @@ type MenuProps = (
 export type BaseSelectProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-  TSelected extends SelectValue<TValue | string> = TOption,
-> = SharedSelectProps<TValue, TOption, TSelected> & MenuProps;
+  TSelectedOption extends SelectValue<TValue | string> = TOption,
+> = SharedSelectProps<TValue, TOption, TSelectedOption> & MenuConstraints;
 
 type DisabledSelectionProps<Props extends {onChange: unknown}> = Props extends unknown
   ? Omit<Props, 'onChange'> & {disabled: true; onChange?: Props['onChange']}
   : never;
 
-type ResolvedOption<TValue, TOption> = TOption | SelectValue<TValue | string>;
+type SuppliedOrCreatedOption<TValue, TOption> = TOption | SelectValue<TValue | string>;
 
 type SelectionProps<
   TValue,
   TOption extends SelectValue<TValue>,
-  TSelected extends SelectValue<TValue | string> = TOption,
-> = SharedSelectProps<TValue, TOption, TSelected> &
+  TSelectedOption extends SelectValue<TValue | string> = TOption,
+> = SharedSelectProps<TValue, TOption, TSelectedOption> &
   (
-    | SelectSelectionProps<TValue, TSelected>
-    | DisabledSelectionProps<SelectSelectionProps<TValue, TSelected>>
+    | SelectSelectionProps<TValue, TSelectedOption>
+    | DisabledSelectionProps<SelectSelectionProps<TValue, TSelectedOption>>
   );
 
 type SelectVariantProps<
@@ -169,7 +169,7 @@ type SelectVariantProps<
   TOption extends SelectValue<TValue>,
   TCreatable extends boolean = boolean,
 > = TCreatable extends true
-  ? SelectionProps<TValue, TOption, ResolvedOption<TValue, TOption>> & {
+  ? SelectionProps<TValue, TOption, SuppliedOrCreatedOption<TValue, TOption>> & {
       creatable: boolean | undefined;
     }
   : SelectionProps<TValue, TOption> & {creatable?: false};
@@ -177,20 +177,23 @@ type SelectVariantProps<
 export type ControlProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-> = SelectVariantProps<TValue, TOption, false> & MenuProps;
+> = SelectVariantProps<TValue, TOption, false> & MenuConstraints;
 
 export type CreatableControlProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-> = SelectVariantProps<TValue, TOption, true> & MenuProps;
+> = SelectVariantProps<TValue, TOption, true> & MenuConstraints;
 
-// Even though MenuProps isn't generic, NoInfer keeps the checker from combining
-// every menu variant with every selection variant during option inference.
-export type SelectCallProps<
+/**
+ * Props for Select and wrappers that infer the option type from JSX.
+ * NoInfer lets TypeScript check the menu constraints without pairing every
+ * menu variant with every selection variant during option inference.
+ */
+export type SelectOverloadProps<
   TValue,
   TOption extends SelectValue<TValue>,
   TCreatable extends boolean = boolean,
-> = SelectVariantProps<TValue, TOption, TCreatable> & NoInfer<MenuProps>;
+> = SelectVariantProps<TValue, TOption, TCreatable> & NoInfer<MenuConstraints>;
 
 const defaultFilter = createFilter();
 
@@ -203,25 +206,28 @@ function optionText(option: SelectValue<unknown>) {
   );
 }
 
-// Separate overloads keep onChange typed when creatable is a runtime boolean.
+// The first two overloads accept creatable={false}. Match it here first so onChange
+// can rely on custom fields that a user-created option wouldn't have.
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: SelectCallProps<TValue, TOption, false>
+  props: SelectOverloadProps<TValue, TOption, false>
 ): React.JSX.Element;
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: SelectCallProps<TValue, TOption, true>
+  props: SelectOverloadProps<TValue, TOption, true>
 ): React.JSX.Element;
-// Wrappers can forward either variant without expanding the menu union.
+// Wrappers like AutomationBuilderSelect forward their props without checking
+// creatable, so one overload must accept both cases together.
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: SelectCallProps<TValue, TOption>
+  props: SelectOverloadProps<TValue, TOption>
 ): React.JSX.Element;
-// Parameters<typeof Select> needs the full union in the last overload.
-// The overloads above already infer the option object from the caller.
+// Parameters<typeof Select> reads the last overload. Expose the menu union
+// so DistributedPick preserves the rule that inline menus can't set isOpen.
+// The earlier overloads handle option inference, so skip that work here.
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: SelectVariantProps<TValue, NoInfer<TOption>> & MenuProps
+  props: SelectVariantProps<TValue, NoInfer<TOption>> & MenuConstraints
 ): React.JSX.Element;
 export function Select<TValue, TOption extends SelectValue<TValue>>(
-  props: NoInfer<MenuProps> &
-    SelectionProps<TValue, TOption, ResolvedOption<TValue, TOption>>
+  props: NoInfer<MenuConstraints> &
+    SelectionProps<TValue, TOption, SuppliedOrCreatedOption<TValue, TOption>>
 ) {
   const {
     options,

@@ -19,7 +19,7 @@ import type {SelectComponents, SelectValue, StylesConfig} from './types';
 
 it('allows controlling the menu only outside inline mode', () => {
   type MenuMode = DistributedPick<ControlProps<string>, 'mode' | 'isOpen'>;
-  type WrapperMenuMode = DistributedPick<
+  type MenuModeFromParameters = DistributedPick<
     Parameters<typeof Select<string>>[0],
     'mode' | 'isOpen'
   >;
@@ -28,7 +28,7 @@ it('allows controlling the menu only outside inline mode', () => {
   expectTypeOf<{isOpen: boolean}>().toExtend<MenuMode>();
   expectTypeOf<{mode: 'auto'}>().not.toExtend<MenuMode>();
   expectTypeOf<{isOpen: boolean; mode: 'inline'}>().not.toExtend<MenuMode>();
-  expectTypeOf<WrapperMenuMode>().toEqualTypeOf<MenuMode>();
+  expectTypeOf<MenuModeFromParameters>().toEqualTypeOf<MenuMode>();
 });
 
 it('allows a menu footer only when the menu renders inline', () => {
@@ -49,11 +49,11 @@ it('allows a menu footer only when the menu renders inline', () => {
 
 describe('selection types', () => {
   it.each([true, false])(
-    'infers both option types when creatable is a runtime boolean (%s)',
+    'preserves custom fields on menu options when creatable is a runtime boolean (%s)',
     creatable => {
       const choices = [{value: 1, label: 'One', details: 'Number'}];
-      type Choice = (typeof choices)[number];
-      type Selected = Choice | SelectValue<number | string>;
+      type MenuOption = (typeof choices)[number];
+      type SelectedOption = MenuOption | SelectValue<number | string>;
       const select = (
         <Select
           creatable={creatable}
@@ -61,16 +61,16 @@ describe('selection types', () => {
           value={null}
           components={{
             OptionLabel: ({option}) => {
-              expectTypeOf(option).toEqualTypeOf<Choice>();
+              expectTypeOf(option).toEqualTypeOf<MenuOption>();
               return option.details;
             },
             Value: ({option}) => {
-              expectTypeOf(option).toEqualTypeOf<Selected>();
+              expectTypeOf(option).toEqualTypeOf<SelectedOption>();
               return option.label;
             },
           }}
           onChange={option => {
-            expectTypeOf(option).toEqualTypeOf<Selected>();
+            expectTypeOf(option).toEqualTypeOf<SelectedOption>();
           }}
         />
       );
@@ -122,6 +122,7 @@ describe('selection types', () => {
   it('infers option objects for single, clearable, and multiple selections', () => {
     const single = (
       <Select
+        creatable={false}
         options={options}
         value="apple"
         onChange={option => {

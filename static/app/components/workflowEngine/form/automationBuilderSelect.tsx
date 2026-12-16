@@ -1,17 +1,17 @@
 import styled from '@emotion/styled';
 
-import {Select, type SelectCallProps, type SelectValue} from '@sentry/scraps/select';
+import {Select, type SelectOverloadProps, type SelectValue} from '@sentry/scraps/select';
 
 export function AutomationBuilderSelect<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
->(props: SelectCallProps<TValue, TOption, false>): React.JSX.Element;
+>(props: SelectOverloadProps<TValue, TOption, false>): React.JSX.Element;
 export function AutomationBuilderSelect<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
->(props: SelectCallProps<TValue, TOption, true>): React.JSX.Element;
+>(props: SelectOverloadProps<TValue, TOption, true>): React.JSX.Element;
 export function AutomationBuilderSelect<TValue, TOption extends SelectValue<TValue>>(
-  props: SelectCallProps<TValue, TOption>
+  props: SelectOverloadProps<TValue, TOption>
 ) {
   return <StyledSelect size="sm" {...props} />;
 }
