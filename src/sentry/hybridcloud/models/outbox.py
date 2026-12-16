@@ -241,16 +241,15 @@ class OutboxBase(Model):
                 f"Outbox.category {self.category} ({OutboxCategory(self.category).name}) not configured for scope {self.shard_scope} ({OutboxScope(self.shard_scope).name})"
             )
 
-        tags = {"category": OutboxCategory(self.category).name, **self._silo_and_type_tags()}
-        metrics.incr("outbox.saved", 1, tags=tags, sample_rate=1.0)
-        super().save(*args, **kwargs)
-
-        # After the save: outside a transaction, on_commit runs its callback immediately.
         using = router.db_for_write(type(self))
         if _outbox_context.flushing_enabled:
             transaction.on_commit(self._drain_shard_with_metrics, using=using)
         elif _outbox_context.drain_soon:
             transaction.on_commit(self._enqueue_shard_drain, using=using)
+
+        tags = {"category": OutboxCategory(self.category).name, **self._silo_and_type_tags()}
+        metrics.incr("outbox.saved", 1, tags=tags, sample_rate=1.0)
+        super().save(*args, **kwargs)
 
     def _enqueue_shard_drain(self) -> None:
         # Circular import: the task module imports these models.
@@ -784,6 +783,8 @@ def outbox_context(
     It has no effect on outboxes that flush, so pass ``flush=False`` unless the model
     already defaults to it.
     """
+    assert inner or not drain_soon, "drain_soon requires a transaction"
+
     original_depth = _outbox_context.depth
     original_override = _outbox_context.flush_override
     original_drain_soon = _outbox_context.drain_soon

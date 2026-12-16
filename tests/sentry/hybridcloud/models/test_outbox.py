@@ -81,7 +81,11 @@ class ControlOutboxTest(TestCase):
             cell_name="eu",
         )
         with self.captureOnCommitCallbacks(execute=True):
-            with outbox_context(flush=False, drain_soon=True):
+            with outbox_context(
+                transaction.atomic(router.db_for_write(ControlOutbox)),
+                flush=False,
+                drain_soon=True,
+            ):
                 outbox.save()
 
         mock_delay.assert_called_once_with(
@@ -697,12 +701,18 @@ class OutboxContextDepthTest(TestCase):
         side_effect=RuntimeError,
     )
     def test_drain_soon_leaves_outbox_pending_when_enqueue_fails(self, mock_delay: Mock) -> None:
+        using = router.db_for_write(CellOutbox)
         with self.captureOnCommitCallbacks(execute=True):
-            with outbox_context(flush=False, drain_soon=True):
+            with outbox_context(transaction.atomic(using), flush=False, drain_soon=True):
                 Organization(id=10).outbox_for_update().save()
 
         mock_delay.assert_called_once()
         assert CellOutbox.objects.filter(shard_identifier=10).exists()
+
+    def test_drain_soon_requires_a_transaction(self) -> None:
+        with raises(AssertionError, match="drain_soon requires a transaction"):
+            with outbox_context(flush=False, drain_soon=True):
+                pass
 
 
 class CellOutboxTest(TestCase):
