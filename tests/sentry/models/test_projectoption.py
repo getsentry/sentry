@@ -140,6 +140,30 @@ class ProjectOptionTransactionTest(TransactionTestCase):
         assert self.project.get_option("foo", "default") == "default"
         assert "foo" not in cache.get(self.cache_key)
 
+    def test_delete_existing_option_invalidates_once_after_commit(self) -> None:
+        self._assert_delete_invalidation("foo", "projectoption.post_delete")
+
+    def test_delete_missing_option_invalidates_once_after_commit(self) -> None:
+        self._assert_delete_invalidation("missing", "projectoption.unset_value")
+
+    def _assert_delete_invalidation(self, key: str, trigger: str) -> None:
+        with (
+            patch.object(cache, "delete", wraps=cache.delete) as evict,
+            patch("sentry.tasks.relay.schedule_invalidate_project_config") as invalidate,
+        ):
+            with transaction.atomic(using=self.using):
+                self.project.delete_option(key)
+                evict.assert_not_called()
+                invalidate.assert_not_called()
+
+        evict.assert_called_once_with(self.cache_key)
+        invalidate.assert_called_once_with(
+            project_id=self.project.id,
+            trigger=trigger,
+            trigger_details=key,
+            transaction_db=self.using,
+        )
+
     def test_epoch_default_uses_already_loaded_options(self) -> None:
         with transaction.atomic(using=self.using):
             self.project.update_option("sentry:option-epoch", 14)

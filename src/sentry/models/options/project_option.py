@@ -144,8 +144,10 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
         return default
 
     def unset_value(self, project: Project, key: str) -> None:
-        self.filter(project=project, key=key).delete()
-        self.invalidate_cache(project.id, "projectoption.unset_value", key)
+        deleted, _ = self.filter(project=project, key=key).delete()
+        if not deleted:
+            # A missing row sends no post_delete signal, but the cache may still hold a value.
+            self.invalidate_cache(project.id, "projectoption.unset_value", key)
 
     def set_value(self, project: int | Project, key: str, value: Any) -> bool:
         """
