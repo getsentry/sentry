@@ -67,10 +67,10 @@ interface PopoverBaseProps extends Pick<
 export type PopoverProps = PopoverBaseProps & PopoverName;
 
 /**
- * A click-to-open panel for content the user interacts with: links, buttons,
- * or more than a short sentence. Focus moves into the popover when it opens
- * and returns to the trigger when it closes. Use `Tooltip` for short plain
- * text that describes the trigger.
+ * A click-to-open, non-modal dialog for content the user opens on purpose and
+ * works in, such as actions or a small form. Focus moves into the popover when
+ * it opens and returns to the trigger when it closes. Use `Tooltip` for short
+ * help that opens on hover.
  */
 export function Popover({
   trigger,

@@ -50,10 +50,10 @@ A popover opens when the user clicks its trigger and closes on Escape, an outsid
 
 ## When to use
 
-Tooltips and popovers both show extra content next to an element, but users reach them differently.
+Tooltips and popovers both show extra content next to an element, but they open differently.
 
-- Use a **[Tooltip](/stories/scraps/tooltip/)** for short plain text that describes its trigger. Screen readers read the tooltip as the trigger's description, and the user can't move into it.
-- Use a **Popover** for anything with links or buttons, or for content longer than a line or two. The user opens it on purpose and moves into it.
+- Use a **[Tooltip](/stories/scraps/tooltip/)** for short help about its trigger. It opens on hover or focus and closes when the user moves away.
+- Use a **Popover** for content the user opens on purpose and works in, such as actions, several links, or a small form. It opens on click and stays open until the user closes it.
 
 <Storybook.SideBySide>
   <Stack gap="sm">
@@ -78,8 +78,8 @@ Tooltips and popovers both show extra content next to an element, but users reac
   </Stack>
 </Storybook.SideBySide>
 
-> [!WARNING]
-> Don't put links or buttons in a `Tooltip`. Keyboard and screen reader users can't reach them. Use a `Popover` instead.
+> [!NOTE]
+> A popover needs a button as its trigger. Don't swap a hover tooltip for a popover only because it contains a link: that changes how the trigger works for everyone.
 
 ## Naming the popover
 
