@@ -216,7 +216,7 @@ class FeedbackReactionsTest(TestCase):
         assert self.github.shown("review-comment", 2) == ["eyes"]
         assert self.github.shown("review", 3) == ["eyes"]
 
-    def test_only_feedback_the_pushed_turn_worked_on_gets_hooray(self) -> None:
+    def test_a_push_gives_hooray_to_its_own_feedback_only_and_only_once(self) -> None:
         self.track(comment(1), comment(2))
 
         with self.tasks():
@@ -225,30 +225,26 @@ class FeedbackReactionsTest(TestCase):
         assert self.github.shown("comment", 1) == ["hooray"]
         assert self.github.shown("comment", 2) == ["eyes"]
 
-    def test_a_comment_credits_stopped_gets_hooray_when_a_later_turn_pushes(self) -> None:
-        self.track(comment(1), comment(2))
-        stopped = failed_turns([comment(1)], failure_reason="out_of_credits")
+        calls = self.github.calls
+        self.sync()
+        self.sync()
+        assert self.github.calls == calls
+
+    def test_a_later_push_finishes_a_credit_stopped_turn_but_not_a_failed_one(self) -> None:
+        self.track(comment(1), comment(2), comment(3), comment(4))
+        turns = [[comment(1)], [comment(2)], [comment(3)], [comment(4)]]
+        crashed = failed_turns(*turns[:2], failure_reason="agent crashed")
+        record_finished_feedback(RUN_ID, self.organization.id, crashed)
+        stopped = failed_turns(*turns[:3], failure_reason="out_of_credits")
         record_finished_feedback(RUN_ID, self.organization.id, stopped)
 
         with self.tasks():
-            pushed = pushed_turns([comment(1)], [comment(2)])
-            record_finished_feedback(RUN_ID, self.organization.id, pushed)
-
-        assert self.github.shown("comment", 1) == ["hooray"]
-        assert self.github.shown("comment", 2) == ["hooray"]
-
-    def test_comments_of_a_failed_turn_keep_eyes_when_a_later_turn_pushes(self) -> None:
-        self.track(comment(1), comment(2), comment(3))
-        failed = failed_turns([comment(1)], [comment(2)], failure_reason="agent crashed")
-        record_finished_feedback(RUN_ID, self.organization.id, failed)
-
-        with self.tasks():
-            pushed = pushed_turns([comment(1)], [comment(2)], [comment(3)])
-            record_finished_feedback(RUN_ID, self.organization.id, pushed)
+            record_finished_feedback(RUN_ID, self.organization.id, pushed_turns(*turns))
 
         assert self.github.shown("comment", 1) == ["eyes"]
         assert self.github.shown("comment", 2) == ["eyes"]
         assert self.github.shown("comment", 3) == ["hooray"]
+        assert self.github.shown("comment", 4) == ["hooray"]
 
     def test_review_feedback_on_a_repo_the_turn_left_alone_loses_its_eyes(self) -> None:
         untouched = self.create_repo(project=self.project, name="owner/untouched")
@@ -293,25 +289,6 @@ class FeedbackReactionsTest(TestCase):
         self.sync()
         assert self.github.shown("comment", 1) == ["hooray"]
 
-    def test_syncing_again_calls_github_no_more(self) -> None:
-        self.track(comment(1), review_body(3))
-        calls = self.github.calls
-
-        self.sync()
-        self.sync()
-
-        assert self.github.calls == calls
-
-    def test_a_comment_that_is_gone_is_forgotten_instead_of_retried(self) -> None:
-        self.github.gone = {"1"}
-
-        self.track(comment(1), comment(2))
-
-        assert self.github.shown("comment", 2) == ["eyes"]
-        calls = self.github.calls
-        self.sync()
-        assert self.github.calls == calls
-
     def test_a_rate_limit_stops_the_sync_at_the_first_comment(self) -> None:
         self.github.rate_limited = True
 
@@ -320,13 +297,16 @@ class FeedbackReactionsTest(TestCase):
 
         assert self.github.calls == 1
 
-    def test_one_failing_comment_does_not_block_the_others_and_is_retried(self) -> None:
-        self.github.broken = {"1"}
+    def test_a_gone_comment_is_forgotten_and_a_failing_one_is_retried(self) -> None:
+        self.github.gone = {"1"}
+        self.github.broken = {"2"}
         with pytest.raises(RuntimeError):
-            self.track(comment(1), comment(2))
-        assert self.github.shown("comment", 2) == ["eyes"]
+            self.track(comment(1), comment(2), comment(3))
+        assert self.github.shown("comment", 3) == ["eyes"]
 
         self.github.broken = set()
+        calls = self.github.calls
         self.sync()
 
-        assert self.github.shown("comment", 1) == ["eyes"]
+        assert self.github.shown("comment", 2) == ["eyes"]
+        assert self.github.calls == calls + 1
