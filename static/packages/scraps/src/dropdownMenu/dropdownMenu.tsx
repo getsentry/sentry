@@ -23,7 +23,12 @@ interface BaseDropdownMenuProps
   extends
     Omit<
       DropdownMenuContentProps,
-      'menuLevel' | 'overlayPositionProps' | 'items' | 'children' | 'menuTitle'
+      | 'menuLevel'
+      | 'overlayPositionProps'
+      | 'items'
+      | 'children'
+      | 'menuTitle'
+      | 'maxHeight'
     >,
     Pick<
       UseOverlayProps,
@@ -53,7 +58,11 @@ interface BaseDropdownMenuProps
   /**
    * Whether the trigger is disabled.
    */
-  isDisabled?: boolean;
+  disabled?: boolean;
+  /**
+   * Maximum menu height. The menu never grows past the space available to it.
+   */
+  maxMenuHeight?: number | string;
   /**
    * Title for the current menu.
    */
@@ -61,7 +70,7 @@ interface BaseDropdownMenuProps
   /**
    * Minimum menu width
    */
-  minMenuWidth?: number;
+  minMenuWidth?: number | string;
   /**
    * Reference to the container element that the portal should be rendered into.
    */
@@ -121,7 +130,7 @@ export function DropdownMenu({
   disabledKeys,
   trigger,
   triggerLabel,
-  isDisabled: disabledProp,
+  disabled: disabledProp,
   isOpen: isOpenProp,
   renderWrapAs = 'div',
   size: explicitSize,
@@ -141,6 +150,7 @@ export function DropdownMenu({
   portalContainerRef,
   shouldApplyMinWidth,
   minMenuWidth,
+  maxMenuHeight,
   // This prop is from Floating UI and is an alternative to portals. Use this with components like modals where portalling to document body doesn't work well.
   strategy,
   ...props
@@ -197,6 +207,7 @@ export function DropdownMenu({
         {...resolvedMenuProps}
         size={size}
         disabledKeys={disabledKeys}
+        maxHeight={maxMenuHeight}
         overlayPositionProps={{
           ...overlayProps,
           style: {

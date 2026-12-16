@@ -112,16 +112,16 @@ export interface ControlProps
     | ((actions: {closeOverlay: () => void}) => React.ReactNode);
   menuHeight?: number | string;
   /**
-   * Minimum width for the menu overlay. When unset, the overlay's min-width matches
-   * the trigger's width (overlay default). When set, this value is used instead —
-   * useful when the trigger is intentionally narrow but the options need more room.
-   */
-  menuMinWidth?: number | string;
-  /**
    * Title to display in the menu's header. Keep the title as short as possible.
    */
   menuTitle?: React.ReactNode;
   menuWidth?: number | string;
+  /**
+   * Minimum width for the menu overlay. When unset, the overlay's min-width matches
+   * the trigger's width (overlay default). When set, this value is used instead —
+   * useful when the trigger is intentionally narrow but the options need more room.
+   */
+  minMenuWidth?: number | string;
   /**
    * Controls the selection widget type.
    *
@@ -191,7 +191,7 @@ export function Control<Value extends SelectKey>({
   menuTitle,
   maxMenuHeight = '32rem',
   menuWidth,
-  menuMinWidth,
+  minMenuWidth,
   menuHeight,
   menuHeaderTrailingItems,
   menuBody,
@@ -541,7 +541,7 @@ export function Control<Value extends SelectKey>({
               ref={menuRef}
               width={menuWidth ?? menuFullWidth}
               height={menuHeight}
-              minWidth={menuMinWidth ?? overlayProps.style?.minWidth}
+              minWidth={minMenuWidth ?? overlayProps.style?.minWidth}
               maxWidth={
                 overlayProps.style?.maxWidth
                   ? `calc(${withUnits(overlayProps.style.maxWidth)} * 0.9)`

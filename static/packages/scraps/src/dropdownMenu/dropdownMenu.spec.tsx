@@ -1120,7 +1120,7 @@ describe('DropdownMenu', () => {
 
     render(
       <DropdownMenu
-        isDisabled
+        disabled
         items={[
           {
             key: 'item1',

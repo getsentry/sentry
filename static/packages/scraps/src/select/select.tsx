@@ -80,11 +80,11 @@ export type BaseSelectProps<
   inputRef?: React.Ref<HTMLInputElement>;
   inputValue?: string;
   isInsideModal?: boolean;
-  isLoading?: boolean;
   /** Compare object values. Values are compared with === by default. */
   isValueEqual?: (a: TValue, b: TValue) => boolean;
   /** Centered content inside the control, before the selected value and input. */
   leadingItems?: React.ReactNode;
+  loading?: boolean;
   loadingMessage?: () => React.ReactNode;
   maxMenuHeight?: number;
   /** Maximum menu width in pixels, or '100%' to use the control width. */
@@ -195,7 +195,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     options,
     ref: selectHandleRef,
     inputRef: providedInputRef,
-    isLoading,
+    loading,
     dropdownIndicator,
     leadingItems,
     trailingItems,
@@ -287,7 +287,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
 
   const {entries, rows, selectedRows, canCreate} = useOptionIndex(options, {
     creatable,
-    isLoading,
+    isLoading: loading,
     isValueEqual,
     query,
     values: props.multiple ? props.value : [props.value],
@@ -824,7 +824,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
         </div>
         <SelectIndicators
           dropdownIndicator={dropdownIndicator}
-          isLoading={isLoading}
+          isLoading={loading}
           isOpen={isOpen}
           onClear={clear}
           selectStyles={selectStyles}
@@ -858,7 +858,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
         <SelectMenu
           controlRef={controlRef}
           isInsideModal={props.isInsideModal}
-          isLoading={isLoading}
+          isLoading={loading}
           listBoxProps={listBoxProps}
           listRef={setListElement}
           loadingMessage={props.loadingMessage}
