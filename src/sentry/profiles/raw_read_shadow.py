@@ -2,12 +2,14 @@
 Shadow reads for the raw profile and raw chunk endpoints.
 
 Vroom serves these endpoints today. To find out whether Sentry can serve them
-by itself, the endpoints also read the same blob through vroomrs and record
-whether the two payloads match. The vroom response is always the one returned.
+by itself, the endpoints also read the same blob through vroomrs while the
+vroom call is in flight, and record whether the two payloads match. The vroom
+response is always the one returned.
 """
 
 import logging
 from collections.abc import Callable
+from concurrent.futures import Future
 from typing import Literal
 
 import vroomrs
@@ -15,50 +17,75 @@ from django.http import HttpResponse
 
 from sentry.models.files.utils import get_profiles_storage
 from sentry.utils import json, metrics
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 
 logger = logging.getLogger(__name__)
 
 # Enough distinct paths to see the shape of a mismatch without logging a whole profile.
 MAX_REPORTED_PATHS = 20
 
+# The shadow read starts with the vroom call, so it is usually done when vroom
+# answers. This caps how long a slow read can delay the response after that.
+SHADOW_TIMEOUT_SECONDS = 1.0
+
 RawReadKind = Literal["profile", "chunk"]
 
 
-def shadow_compare_raw_profile(
-    vroom_response: HttpResponse, organization_id: int, project_id: int, profile_id: str
-) -> None:
+def proxy_raw_profile_with_shadow(
+    proxy: Callable[[], HttpResponse], organization_id: int, project_id: int, profile_id: str
+) -> HttpResponse:
     # Same path as vroom's profile.StoragePath, which drops the dashes from the ID.
     storage_path = f"{organization_id}/{project_id}/{profile_id.replace('-', '')}"
-    _shadow_compare(
-        vroom_response,
+    return _proxy_with_shadow(
+        proxy,
         "profile",
         storage_path,
         lambda blob: vroomrs.decompress_profile(blob).to_json_bytes(),
     )
 
 
-def shadow_compare_raw_chunk(
-    vroom_response: HttpResponse,
+def proxy_raw_chunk_with_shadow(
+    proxy: Callable[[], HttpResponse],
     organization_id: int,
     project_id: int,
     profiler_id: str,
     chunk_id: str,
-) -> None:
+) -> HttpResponse:
     # Same path as vroom's chunk.StoragePath, which uses the IDs as given.
     storage_path = f"{organization_id}/{project_id}/{profiler_id}/{chunk_id}"
-    _shadow_compare(
-        vroom_response,
+    return _proxy_with_shadow(
+        proxy,
         "chunk",
         storage_path,
         lambda blob: vroomrs.decompress_profile_chunk(blob).to_json_bytes(),
     )
 
 
-def _shadow_compare(
-    vroom_response: HttpResponse,
+def _proxy_with_shadow(
+    proxy: Callable[[], HttpResponse],
     kind: RawReadKind,
     storage_path: str,
     blob_to_json: Callable[[bytes], bytes],
+) -> HttpResponse:
+    """Call vroom and read the blob through vroomrs at the same time, then compare."""
+    pool = ContextPropagatingThreadPoolExecutor(max_workers=1, thread_name_prefix=__name__)
+    try:
+        shadow = pool.submit(_read_through_vroomrs, storage_path, blob_to_json)
+        response = proxy()
+        _compare(response, shadow, kind, storage_path)
+        return response
+    finally:
+        # Don't wait for a read that timed out: the response is ready.
+        pool.shutdown(wait=False)
+
+
+def _read_through_vroomrs(storage_path: str, blob_to_json: Callable[[bytes], bytes]) -> bytes:
+    with get_profiles_storage().open(storage_path) as f:
+        return blob_to_json(f.read())
+
+
+def _compare(
+    vroom_response: HttpResponse, shadow: Future[bytes], kind: RawReadKind, storage_path: str
 ) -> None:
     # Vroom's errors (bad IDs, missing blobs) have no payload to compare.
     if vroom_response.status_code != 200:
@@ -66,9 +93,11 @@ def _shadow_compare(
 
     # The shadow read must never change what the endpoint returns.
     try:
-        with get_profiles_storage().open(storage_path) as f:
-            blob = f.read()
-        paths = diff_paths(json.loads(vroom_response.content), json.loads(blob_to_json(blob)))
+        from_vroomrs = shadow.result(timeout=SHADOW_TIMEOUT_SECONDS)
+        paths = diff_paths(json.loads(vroom_response.content), json.loads(from_vroomrs))
+    except TimeoutError:
+        metrics.incr("profiling.raw_read_shadow", tags={"kind": kind, "result": "timeout"})
+        return
     except Exception:
         logger.exception(
             "profiling.raw_read_shadow.error",

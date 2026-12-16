@@ -1,5 +1,6 @@
 import posixpath
 from collections.abc import Generator
+from functools import partial
 from typing import Any
 
 import meteorjson as orjson
@@ -31,7 +32,10 @@ from sentry.models.profilechunkattachment import ProfileChunkAttachment
 from sentry.models.project import Project
 from sentry.models.release import Release
 from sentry.objectstore import UsecaseId, get_session, parse_accept_encoding
-from sentry.profiles.raw_read_shadow import shadow_compare_raw_chunk, shadow_compare_raw_profile
+from sentry.profiles.raw_read_shadow import (
+    proxy_raw_chunk_with_shadow,
+    proxy_raw_profile_with_shadow,
+)
 from sentry.profiles.utils import get_from_profiling_service, proxy_profiling_service
 
 PROFILE_ID_PATH_PARAM = OpenApiParameter(
@@ -140,10 +144,14 @@ class ProjectProfilingRawProfileEndpoint(ProjectProfilingBaseEndpoint):
             "method": "GET",
             "path": f"/organizations/{project.organization_id}/projects/{project.id}/raw_profiles/{profile_id}",
         }
-        response = proxy_profiling_service(**kwargs)
         if features.has("organizations:profiling-raw-reads-vroomrs-shadow", project.organization):
-            shadow_compare_raw_profile(response, project.organization_id, project.id, profile_id)
-        return response
+            return proxy_raw_profile_with_shadow(
+                partial(proxy_profiling_service, **kwargs),
+                project.organization_id,
+                project.id,
+                profile_id,
+            )
+        return proxy_profiling_service(**kwargs)
 
 
 @cell_silo_endpoint
@@ -159,12 +167,15 @@ class ProjectProfilingRawChunkEndpoint(ProjectProfilingBaseEndpoint):
             "method": "GET",
             "path": f"/organizations/{project.organization_id}/projects/{project.id}/raw_chunks/{profiler_id}/{chunk_id}",
         }
-        response = proxy_profiling_service(**kwargs)
         if features.has("organizations:profiling-raw-reads-vroomrs-shadow", project.organization):
-            shadow_compare_raw_chunk(
-                response, project.organization_id, project.id, profiler_id, chunk_id
+            return proxy_raw_chunk_with_shadow(
+                partial(proxy_profiling_service, **kwargs),
+                project.organization_id,
+                project.id,
+                profiler_id,
+                chunk_id,
             )
-        return response
+        return proxy_profiling_service(**kwargs)
 
 
 @cell_silo_endpoint

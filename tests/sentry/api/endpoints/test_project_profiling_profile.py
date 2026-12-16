@@ -178,7 +178,7 @@ class ProjectProfilingRawProfileShadowTest(APITestCase):
         self.login_as(user=self.user)
         self.profile_id = uuid4().hex
 
-    @patch("sentry.api.endpoints.project_profiling_profile.shadow_compare_raw_profile")
+    @patch("sentry.api.endpoints.project_profiling_profile.proxy_raw_profile_with_shadow")
     @patch("sentry.api.endpoints.project_profiling_profile.proxy_profiling_service")
     def test_shadow_disabled(self, mock_proxy: MagicMock, mock_shadow: MagicMock) -> None:
         mock_proxy.return_value = HttpResponse(b"{}", status=200)
@@ -189,20 +189,24 @@ class ProjectProfilingRawProfileShadowTest(APITestCase):
         assert response.status_code == 200
         mock_shadow.assert_not_called()
 
-    @patch("sentry.api.endpoints.project_profiling_profile.shadow_compare_raw_profile")
+    @patch("sentry.api.endpoints.project_profiling_profile.proxy_raw_profile_with_shadow")
     @patch("sentry.api.endpoints.project_profiling_profile.proxy_profiling_service")
     def test_shadow_enabled_returns_vroom_response(
         self, mock_proxy: MagicMock, mock_shadow: MagicMock
     ) -> None:
         mock_proxy.return_value = HttpResponse(b'{"from": "vroom"}', status=200)
+        mock_shadow.side_effect = lambda proxy, *args: proxy()
 
         with self.feature({**PROFILING_FEATURES, SHADOW_FEATURE: True}):
             response = self.get_response(self.organization.slug, self.project.slug, self.profile_id)
 
         assert response.status_code == 200
         assert response.content == b'{"from": "vroom"}'
-        mock_shadow.assert_called_once_with(
-            mock_proxy.return_value, self.organization.id, self.project.id, self.profile_id
+        mock_proxy.assert_called_once()
+        assert mock_shadow.call_args.args[1:] == (
+            self.organization.id,
+            self.project.id,
+            self.profile_id,
         )
 
 
@@ -215,7 +219,7 @@ class ProjectProfilingRawChunkShadowTest(APITestCase):
         self.profiler_id = uuid4().hex
         self.chunk_id = uuid4().hex
 
-    @patch("sentry.api.endpoints.project_profiling_profile.shadow_compare_raw_chunk")
+    @patch("sentry.api.endpoints.project_profiling_profile.proxy_raw_chunk_with_shadow")
     @patch("sentry.api.endpoints.project_profiling_profile.proxy_profiling_service")
     def test_shadow_disabled(self, mock_proxy: MagicMock, mock_shadow: MagicMock) -> None:
         mock_proxy.return_value = HttpResponse(b"{}", status=200)
@@ -228,12 +232,13 @@ class ProjectProfilingRawChunkShadowTest(APITestCase):
         assert response.status_code == 200
         mock_shadow.assert_not_called()
 
-    @patch("sentry.api.endpoints.project_profiling_profile.shadow_compare_raw_chunk")
+    @patch("sentry.api.endpoints.project_profiling_profile.proxy_raw_chunk_with_shadow")
     @patch("sentry.api.endpoints.project_profiling_profile.proxy_profiling_service")
     def test_shadow_enabled_returns_vroom_response(
         self, mock_proxy: MagicMock, mock_shadow: MagicMock
     ) -> None:
         mock_proxy.return_value = HttpResponse(b'{"from": "vroom"}', status=200)
+        mock_shadow.side_effect = lambda proxy, *args: proxy()
 
         with self.feature({**self.features, SHADOW_FEATURE: True}):
             response = self.get_response(
@@ -242,8 +247,8 @@ class ProjectProfilingRawChunkShadowTest(APITestCase):
 
         assert response.status_code == 200
         assert response.content == b'{"from": "vroom"}'
-        mock_shadow.assert_called_once_with(
-            mock_proxy.return_value,
+        mock_proxy.assert_called_once()
+        assert mock_shadow.call_args.args[1:] == (
             self.organization.id,
             self.project.id,
             self.profiler_id,
