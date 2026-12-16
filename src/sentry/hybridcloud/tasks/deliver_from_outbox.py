@@ -257,7 +257,7 @@ def drain_outbox_shards(
     silo_mode=SiloMode.CELL,
 )
 def drain_outbox_shard(outbox_name: str, shard_scope: int, shard_identifier: int) -> None:
-    """Drains one shard now. Anything it can't deliver is left to the scheduled drain."""
+    """On-demand drain of one shard; the scheduled drain picks up anything left behind."""
     try:
         outbox_model: type[CellOutboxBase] = CellOutboxBase.from_outbox_name(outbox_name)
         shard = {"shard_scope": shard_scope, "shard_identifier": shard_identifier}

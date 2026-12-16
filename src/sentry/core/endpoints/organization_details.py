@@ -818,7 +818,7 @@ class OrganizationSerializer(BaseOrganizationSerializer):
                         changed_data[f] = f"to {v}"
 
         # Control reads require_2fa to stop members removing their last authenticator.
-        # The org switcher reads the name from control, so renames skip the scheduled drain.
+        # The org switcher reads the name from control, so a rename gets its own drain task.
         with outbox_context(
             transaction.atomic(router.db_for_write(Organization)),
             flush=True if org.flags.require_2fa.is_set != require_2fa_before else None,

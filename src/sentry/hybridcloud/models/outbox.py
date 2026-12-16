@@ -773,9 +773,10 @@ def outbox_context(
     the whole transaction, not just those from writes in this block; pass
     ``check_constraints=False`` to leave them to the outer commit.
 
-    With ``drain_soon=True``, cell outboxes that don't flush on commit get a task that drains
-    their shard right after it, instead of waiting for the next scheduled drain. Each saved
-    outbox enqueues a task, so keep it to small writes whose delay a user would notice.
+    With ``drain_soon=True``, each cell outbox saved here or in a nested context enqueues a
+    task on commit that drains its shard, instead of waiting for the next scheduled drain.
+    It has no effect on outboxes that flush, so pass ``flush=False`` unless the model
+    already defaults to it.
     """
     original_depth = _outbox_context.depth
     original_override = _outbox_context.flush_override
