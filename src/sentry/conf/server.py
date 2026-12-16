@@ -3211,6 +3211,9 @@ SENTRY_VSTS_NEW_CLIENT_ID: str = ""
 SENTRY_AWS_LAMBDA_ACCESS_KEY_ID: str = ""
 SENTRY_AWS_LAMBDA_ACCOUNT_NUMBER: str = "943013980633"
 SENTRY_AWS_LAMBDA_CLOUDFORMATION_URL: str = ""
+# Public HTTPS (S3) URL of the published AWS for Seer role template
+# (src/sentry/integrations/aws/cloudformation/). Empty disables the Quick Create link.
+SENTRY_AWS_SEER_CLOUDFORMATION_URL: str = ""
 SENTRY_PAGERDUTY_APP_ID: str = ""
 SENTRY_CURSOR_ORIGIN_APP_ID: str = ""
 SENTRY_SYSTEM_INTERNAL_URL_PREFIX: str = ""

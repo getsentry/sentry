@@ -7,30 +7,10 @@ from django.utils.dateparse import parse_datetime
 from drf_spectacular.utils import PolymorphicProxySerializer, extend_schema_field
 from rest_framework import serializers
 
-from sentry.db.models.fields.bounded import I32_MAX, I64_MAX
 from sentry.notebooks.contracts import StrictContractSerializer
-from sentry.notebooks.endpoints.validators.base import StrictCamelSnakeValidator
 from sentry.utils import json
 
 MAX_AGENTIC_SOURCE_BYTES = 200_000
-ORCHESTRATION_EVENT_TYPES = (
-    "state_snapshot",
-    "workflow_updated",
-    "report_clear",
-    "report_block_started",
-    "report_text_delta",
-    "report_block_upserted",
-    "report_block_removed",
-    "report_block_moved",
-    "report_completed",
-    "report_failed",
-    "title_delta",
-    "metadata_completed",
-    "action_requested",
-    "action_withdrawn",
-    "rerun_updated",
-    "workflow_failed",
-)
 
 
 def _validate_time_range(value: Any) -> dict[str, str]:
@@ -140,19 +120,3 @@ def validate_agentic_source(source: Any) -> dict[str, Any]:
     if not validator.is_valid():
         raise serializers.ValidationError({"source": validator.errors})
     return source
-
-
-class InvestigationOrchestrationEventValidator(StrictCamelSnakeValidator):
-    schema_version = serializers.IntegerField(min_value=1, max_value=1)
-    event_id = serializers.UUIDField()
-    run_id = serializers.IntegerField(min_value=1, max_value=I64_MAX)
-    investigation_id = serializers.IntegerField(min_value=1, max_value=I64_MAX)
-    sequence = serializers.IntegerField(min_value=1, max_value=I32_MAX)
-    generation = serializers.IntegerField(min_value=1, max_value=I32_MAX)
-    type = serializers.ChoiceField(choices=ORCHESTRATION_EVENT_TYPES)
-    payload = serializers.JSONField()
-
-    def validate_payload(self, value: Any) -> dict[str, Any]:
-        if not isinstance(value, dict):
-            raise serializers.ValidationError("Must be an object.")
-        return value

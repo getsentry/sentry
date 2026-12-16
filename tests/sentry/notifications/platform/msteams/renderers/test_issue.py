@@ -49,7 +49,10 @@ from sentry.notifications.platform.templates.issue import (
     IssueNotificationData,
     SerializableRuleProxy,
 )
-from sentry.notifications.platform.tracking import NotificationLinkDecorator
+from sentry.notifications.platform.tracking import (
+    TRACKING_KILLSWITCH_OPTION_KEY,
+    NotificationLinkDecorator,
+)
 from sentry.notifications.platform.types import (
     NotificationData,
     NotificationProviderKey,
@@ -57,6 +60,7 @@ from sentry.notifications.platform.types import (
     NotificationSource,
 )
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.notifications.platform import MockNotification
 from sentry.types.actor import Actor
 
@@ -73,6 +77,7 @@ def render_issue(
     )
 
 
+@override_options({TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.ISSUE]})
 class IssueMSTeamsRendererTest(TestCase):
     def _create_data(
         self,
