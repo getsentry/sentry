@@ -329,6 +329,23 @@ class AutoResolutionBatchTest(TestCase):
         assert older.status == GroupStatus.RESOLVED
         assert newer.status == GroupStatus.UNRESOLVED
 
+    def test_redelivery_does_not_fork_the_chain(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        for _ in range(3):
+            self.create_group(last_seen=timezone.now() - timedelta(days=1))
+
+        with (
+            patch("sentry.tasks.auto_resolve_issues.current_task") as task,
+            patch.object(auto_resolve_project_issues, "apply_async") as enqueue,
+        ):
+            task.return_value.id = "auto-resolve-redelivery"
+            auto_resolve_project_issues(self.project.id, chunk_size=1)
+            with self.assertNumQueries(0):
+                auto_resolve_project_issues(self.project.id, chunk_size=1)
+
+        enqueue.assert_called_once()
+        assert Group.objects.filter(project=self.project, status=GroupStatus.RESOLVED).count() == 1
+
 
 class AutoResolutionTransactionTest(TestCase):
     def test_deadline_rolls_back_resolution_and_allows_retry(self) -> None:

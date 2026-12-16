@@ -9,6 +9,7 @@ from typing import Any
 from django.db import router, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone as django_timezone
+from taskbroker_client.state import current_task
 
 from sentry import analytics
 from sentry.analytics.events.issue_auto_resolved import IssueAutoResolvedEvent
@@ -27,12 +28,14 @@ from sentry.signals import issue_resolved, post_update
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import issues_tasks
+from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawned
 from sentry.types.activity import ActivityType
 from sentry.utils import metrics
 
 TEN_MINUTES = 10 * 60
 # Leave time to finish the current issue and queue the next batch before the 90s deadline.
 WORK_BUDGET_SECONDS = 60
+_TASK_KEY = "auto_resolve_project_issues"
 
 
 @instrumented_task(
@@ -81,6 +84,10 @@ def auto_resolve_project_issues(
     **kwargs: Any,
 ) -> None:
     deadline = monotonic() + WORK_BUDGET_SECONDS
+    task = current_task()
+    if task and already_spawned(_TASK_KEY, task.id):
+        return
+
     try:
         project = Project.objects.get_from_cache(id=project_id)
     except Project.DoesNotExist:
@@ -141,6 +148,8 @@ def auto_resolve_project_issues(
             expires=TEN_MINUTES,
             headers={"sentry-propagate-traces": False},
         )
+        if task:
+            mark_spawned(_TASK_KEY, task.id)
 
 
 def _resolve_group(group: Group, eligible: BaseQuerySet[Group], age: int) -> bool:
