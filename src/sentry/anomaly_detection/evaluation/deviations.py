@@ -78,6 +78,7 @@ WATCH_RULES = (
     WatchRule(Signal.OUTBOUND_HTTP, Metric.P95_DURATION, "up", ChangeType.SLOWDOWN, is_sliced=True),
     WatchRule(Signal.ENDPOINTS, Metric.FAILURE_RATE, "up", ChangeType.SPIKE, is_sliced=True),
     WatchRule(Signal.OUTBOUND_HTTP, Metric.FAILURE_RATE, "up", ChangeType.SPIKE, is_sliced=True),
+    WatchRule(Signal.AI_MODELS, Metric.FAILURE_RATE, "up", ChangeType.SPIKE, is_sliced=True),
 )
 
 

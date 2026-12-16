@@ -12,6 +12,7 @@ from sentry.anomaly_detection.contracts import (
     SeriesRow,
     Service,
     Signal,
+    as_minute,
 )
 from sentry.anomaly_detection.evaluation.series import build
 from sentry.anomaly_detection.inputs import new_failures
@@ -23,6 +24,7 @@ from sentry.models.group import Group, GroupStatus
 from sentry.snuba.referrer import Referrer
 from sentry.testutils.cases import SnubaTestCase, SpanTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.helpers.features import with_feature
 from sentry.types.group import GroupSubStatus
 
 
@@ -268,6 +270,42 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
         assert series[
             SeriesKey(project, "worker", Signal.OUTBOUND_HTTP, Metric.P95_DURATION, "Other")
         ] == {bucket: 250.0}
+
+    @with_feature("projects:anomaly-detector-ai-signals")
+    def test_collect_ai_spans(self) -> None:
+        start = before_now(minutes=20).replace(second=0, microsecond=0)
+        end = start + timedelta(minutes=1)
+        timestamp = start + timedelta(seconds=15)
+        self.store_spans(
+            [
+                self.create_span(
+                    {
+                        "sentry_tags": {"environment": "production", "status": status},
+                        "data": {"gen_ai.operation.type": operation, **attributes},
+                    },
+                    start_ts=timestamp,
+                )
+                for operation, attributes, status in (
+                    ("ai_client", {"gen_ai.response.model": "model-a"}, "ok"),
+                    ("ai_client", {"gen_ai.response.model": "model-a"}, "internal_error"),
+                    ("ai_client", {"gen_ai.response.model": "model-b"}, "ok"),
+                )
+            ]
+        )
+
+        with self.feature({"projects:anomaly-detector-ai-signals": False}):
+            assert collect(self.organization, [self.project], start, end, "1m") == []
+
+        series = build(collect(self.organization, [self.project], start, end, "1m"))
+
+        assert {
+            (key.signal, key.dim_value): values[as_minute(start)]
+            for key, values in series.items()
+            if key.metric == Metric.FAILURE_RATE
+        } == {
+            (Signal.AI_MODELS, "model-a"): 0.5,
+            (Signal.AI_MODELS, "model-b"): 0.0,
+        }
 
     def test_unnamed_database_spans_do_not_consume_slice_slots(self) -> None:
         start = before_now(minutes=20).replace(second=0, microsecond=0)
