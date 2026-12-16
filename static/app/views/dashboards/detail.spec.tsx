@@ -1215,12 +1215,13 @@ describe('Dashboards > Detail', () => {
       });
     });
 
-    it('redirects user to dashboard url if widget is not found', async () => {
+    it('redirects a missing widget to its dashboard with a single error', async () => {
+      const error = jest.spyOn(toast, 'error').mockClear();
       const {router} = render(<ViewEditDashboard />, {
         ...makeDashboardRouterConfig({
           pathname: '/organizations/org-slug/dashboard/1/widget/123/',
           routes: [DASHBOARD_WIDGET_ROUTE, DASHBOARD_ROUTE],
-          query: {},
+          query: {statsPeriod: '7d'},
         }),
         organization: initialData.organization,
       });
@@ -1240,6 +1241,9 @@ describe('Dashboards > Detail', () => {
       await waitFor(() => {
         expect(router.location.pathname).toBe('/organizations/org-slug/dashboard/1/');
       });
+      expect(router.location.query.statsPeriod).toBe('7d');
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(error).toHaveBeenCalledWith('Widget not found');
     });
 
     it('clears the dashboard from history state after showing it', async () => {
