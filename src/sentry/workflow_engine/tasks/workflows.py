@@ -5,9 +5,7 @@ from typing import Any
 
 from django.db import router, transaction
 from google.api_core.exceptions import RetryError
-from rediscluster.exceptions import RedisClusterException
-from taskbroker_client.retry import Retry, RetryTaskError, retry_task
-from taskbroker_client.state import current_task
+from taskbroker_client.retry import Retry, retry_task
 
 from sentry.eventstream.base import GroupState
 from sentry.locks import locks
@@ -34,8 +32,6 @@ from sentry.workflow_engine.types import DetectorId, WorkflowEventData
 from sentry.workflow_engine.utils import log_context, scopedstats
 
 logger = log_context.get_logger(__name__)
-
-PROCESS_WORKFLOWS_EVENT_RETRY_TIMES = 3
 
 
 @instrumented_task(
@@ -75,7 +71,7 @@ def process_workflow_activity(activity_id: int, group_id: int, detector_id: Dete
         group=group,
         organization=activity.project.organization,
     )
-    with quiet_redis_noise():
+    with quiet_redis_noise(defer_to_taskworker=True):
         batch_client = DelayedWorkflowClient()
         result = process_workflows(
             batch_client, event_data, event_start_time=activity.datetime, detector=detector
@@ -98,7 +94,7 @@ def process_workflow_activity(activity_id: int, group_id: int, detector_id: Dete
     namespace=namespaces.workflow_engine_tasks,
     processing_deadline_duration=60,
     retry=Retry(
-        times=PROCESS_WORKFLOWS_EVENT_RETRY_TIMES,
+        times=3,
         delay=5,
         on=(Exception,),
         ignore=(
@@ -169,23 +165,9 @@ def _process_workflows_event(
             if start_timestamp_seconds
             else datetime.now(tz=UTC)
         )
-        with quiet_redis_noise():
+        with quiet_redis_noise(defer_to_taskworker=True):
             batch_client = DelayedWorkflowClient()
-            try:
-                result = process_workflows(
-                    batch_client, event_data, event_start_time=event_start_time
-                )
-            except RedisClusterException as error:
-                task = current_task()
-                # The worker rewrites max_attempts to times + 1 on retry, but stops at
-                # zero-based attempt times - 1, so retries_remaining alone can overcount.
-                if (
-                    task is not None
-                    and task.retries_remaining
-                    and task.attempt < PROCESS_WORKFLOWS_EVENT_RETRY_TIMES - 1
-                ):
-                    raise RetryTaskError() from error
-                raise
+            result = process_workflows(batch_client, event_data, event_start_time=event_start_time)
             if isinstance(event_data.event, GroupEvent):
                 kick_off_service_hooks(
                     event_data.event,

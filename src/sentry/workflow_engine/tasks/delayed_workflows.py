@@ -39,5 +39,5 @@ def process_delayed_workflows(
     log_context.add_extras(project_id=project_id)
     batch_client = DelayedWorkflowClient()
 
-    with quiet_retriable_timeouts(), quiet_redis_noise():
+    with quiet_retriable_timeouts(), quiet_redis_noise(defer_to_taskworker=True):
         _process_delayed_workflows(batch_client, project_id, batch_key)

@@ -7,7 +7,6 @@ import pytest
 from django.utils import timezone
 from rediscluster.exceptions import RedisClusterException
 from sentry_protos.taskbroker.v1.taskbroker_pb2 import RetryState, TaskActivation
-from taskbroker_client.retry import RetryTaskError
 from taskbroker_client.state import clear_current_task, set_current_task
 
 from sentry import features
@@ -253,7 +252,7 @@ class TestProcessWorkflows(BaseWorkflowTest):
             ),
             patch("sentry.utils.exceptions.sentry_sdk.capture_exception") as capture_exception,
             patch("sentry.workflow_engine.processors.action.fire_actions") as fire_actions,
-            pytest.raises(RetryTaskError),
+            pytest.raises(RedisClusterException),
         ):
             self._process_workflows_event_on_attempt(RetryState(attempts=0, max_attempts=3))
 
@@ -278,7 +277,7 @@ class TestProcessWorkflows(BaseWorkflowTest):
                 side_effect=RedisClusterException,
             ),
             patch("sentry.utils.exceptions.sentry_sdk.capture_exception") as capture_exception,
-            pytest.raises(RetryTaskError),
+            pytest.raises(RedisClusterException),
         ):
             self._process_workflows_event_on_attempt(RetryState(attempts=1, max_attempts=4))
 
