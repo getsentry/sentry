@@ -7,6 +7,7 @@ from typing import Any, Protocol, cast, runtime_checkable
 
 from scm.errors import (
     ProviderNotFound,
+    RateLimitExceeded,
     RepositoryInactive,
     RepositoryNotFound,
     ResourceGone,
@@ -171,7 +172,12 @@ def _mark_finished_feedback(run_id: int, organization_id: int, state: SeerRunSta
     name="sentry.tasks.autofix.sync_feedback_reactions",
     namespace=seer_tasks,
     processing_deadline_duration=SYNC_SECONDS,
-    retry=Retry(times=3, delay=RETRY_SECONDS, on=(Exception, ProcessingDeadlineExceeded)),
+    retry=Retry(
+        times=3,
+        delay=RETRY_SECONDS,
+        on=(Exception, ProcessingDeadlineExceeded),
+        ignore=(RateLimitExceeded,),
+    ),
     silenced_exceptions=(UnableToAcquireLock,),
 )
 def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) -> None:
@@ -197,6 +203,8 @@ def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) ->
             except PERMANENT_ERRORS:
                 row.delete()
                 result = "gone"
+            except RateLimitExceeded:
+                raise
             except Exception as error:
                 failures.append(error)
                 result = "failed"

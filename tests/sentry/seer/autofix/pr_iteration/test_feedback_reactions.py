@@ -4,7 +4,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from scm.errors import ResourceNotFound
+from scm.errors import RateLimitExceeded, ResourceNotFound
 
 from sentry.seer.agent.client_models import (
     AgentFilePatch,
@@ -46,6 +46,7 @@ class FakeGithub:
         self.reactions: dict[tuple[str, str], dict[str, str]] = {}
         self.calls = 0
         self.broken: set[str] = set()
+        self.rate_limited = False
         self.gone: set[str] = set()
 
     def shown(self, kind: str, target: int) -> list[str]:
@@ -54,6 +55,8 @@ class FakeGithub:
     def _add(self, kind: str, pull_request: str, target: str, reaction: str) -> Any:
         assert pull_request == str(PR_NUMBER)
         self.calls += 1
+        if self.rate_limited:
+            raise RateLimitExceeded()
         if target in self.gone:
             raise ResourceNotFound()
         if target in self.broken:
@@ -308,6 +311,14 @@ class FeedbackReactionsTest(TestCase):
         calls = self.github.calls
         self.sync()
         assert self.github.calls == calls
+
+    def test_a_rate_limit_stops_the_sync_at_the_first_comment(self) -> None:
+        self.github.rate_limited = True
+
+        with pytest.raises(RateLimitExceeded):
+            self.track(comment(1), comment(2))
+
+        assert self.github.calls == 1
 
     def test_one_failing_comment_does_not_block_the_others_and_is_retried(self) -> None:
         self.github.broken = {"1"}
