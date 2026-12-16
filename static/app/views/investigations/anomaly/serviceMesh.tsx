@@ -1,5 +1,6 @@
 import {useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {useResizeObserver} from '@react-aria/utils';
+import {IconWarning} from '@sentry/icons/warning';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Disclosure} from '@sentry/scraps/disclosure';
@@ -13,14 +14,41 @@ import {t, tn} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
 
-import {useServiceMesh, type ServiceMeshData} from './serviceMeshData';
+import {useServiceMesh, type ServiceMeshData, type ServiceNode} from './serviceMeshData';
 import type {Anomaly} from './types';
+
+export type OutboundCall = {
+  chart: ReactNode;
+  dimension: string;
+  label: string;
+  origin: boolean;
+};
+type OutboundCalls = ReadonlyMap<string, OutboundCall>;
+
+function matchingCall(node: ServiceNode, calls: OutboundCalls) {
+  if (!node.inboundDomains) {
+    return;
+  }
+  let concurrent: OutboundCall | undefined;
+  for (const domain of node.inboundDomains) {
+    const call = calls.get(`outbound_http:${domain}`);
+    if (call?.origin) {
+      return call;
+    }
+    concurrent ??= call;
+  }
+  return concurrent;
+}
 
 export function ServiceMesh({
   anomaly,
+  calls,
   children,
+  rootChart,
 }: {
   anomaly: Anomaly;
+  calls: OutboundCalls;
+  rootChart: ReactNode;
   children?: ReactNode;
 }) {
   const {mesh, failed, loading} = useServiceMesh(anomaly);
@@ -47,7 +75,12 @@ export function ServiceMesh({
   }
   return (
     <Stack gap="md" minWidth={0}>
-      <MeshDiagram key={anomaly.investigationId} mesh={mesh} />
+      <MeshDiagram
+        key={anomaly.investigationId}
+        mesh={mesh}
+        calls={calls}
+        rootChart={rootChart}
+      />
       {children && (
         <Disclosure size="sm">
           <Disclosure.Title>{t('Outbound metrics')}</Disclosure.Title>
@@ -58,11 +91,20 @@ export function ServiceMesh({
   );
 }
 
-function MeshDiagram({mesh}: {mesh: ServiceMeshData}) {
+function MeshDiagram({
+  mesh,
+  calls,
+  rootChart,
+}: {
+  calls: OutboundCalls;
+  mesh: ServiceMeshData;
+  rootChart: ReactNode;
+}) {
   const organization = useOrganization();
   const {nodes, columns, root, traceCount} = mesh;
   const [selection, setSelection] = useState<string>();
   const selected = nodes.get(selection ?? root) ?? nodes.get(root)!;
+  const selectedCall = matchingCall(selected, calls);
   const theme = useResolvedTheme();
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -134,7 +176,7 @@ function MeshDiagram({mesh}: {mesh: ServiceMeshData}) {
         </Heading>
         <InfoTip
           title={t(
-            'Arrows connect parent and child spans in sampled traces for this anomaly. Missing spans or project access can hide connections.'
+            'Arrows show calls in sampled traces. Trigger and concurrent markers identify anomalous calls from the affected service, not confirmed faults in the destination.'
           )}
         />
         <Text variant="muted" size="sm">
@@ -146,6 +188,8 @@ function MeshDiagram({mesh}: {mesh: ServiceMeshData}) {
         <Container overflow="auto" maxHeight="540px">
           <Grid
             ref={container}
+            role="group"
+            aria-label={t('Services')}
             position="relative"
             columns={`repeat(${columns.length}, minmax(0, 1fr))`}
             minWidth={`${columns.length * 202}px`}
@@ -166,44 +210,94 @@ function MeshDiagram({mesh}: {mesh: ServiceMeshData}) {
                 key={column[0]!.id}
                 align="center"
                 justify="around"
-                gap="lg"
+                gap="md"
                 position="relative"
               >
-                {column.map(node => (
-                  <Stack
-                    key={node.id}
-                    data-service={node.id}
-                    width="144px"
-                    borderColor={
-                      node.trigger
-                        ? 'warning.vibrant'
-                        : selected.id === node.id && selection
+                {column.map(node => {
+                  const call = matchingCall(node, calls);
+                  const status =
+                    node.id === root
+                      ? t('Affected service')
+                      : call?.origin
+                        ? t('Trigger')
+                        : call
+                          ? t('Concurrent')
+                          : undefined;
+                  const service = node.environment
+                    ? `${node.name}/${node.environment}`
+                    : node.name;
+                  const detail = call ? `${call.dimension} · ${call.label}` : undefined;
+                  return (
+                    <Stack
+                      key={node.id}
+                      data-service={node.id}
+                      width="148px"
+                      borderColor={
+                        selection === node.id
                           ? 'accent.vibrant'
-                          : 'none'
-                    }
-                    radius="md"
-                  >
-                    <Button
-                      size="sm"
-                      variant={node.id === root ? 'primary' : 'secondary'}
-                      aria-pressed={selection === node.id}
-                      onClick={() =>
-                        setSelection(selection === node.id ? undefined : node.id)
+                          : call?.origin
+                            ? 'danger.moderate'
+                            : call
+                              ? 'warning.moderate'
+                              : 'none'
                       }
-                      tooltipProps={{
-                        title: node.environment
-                          ? `${node.name}/${node.environment}`
-                          : node.name,
-                      }}
+                      background={
+                        call?.origin
+                          ? 'transparent.danger.muted'
+                          : call
+                            ? 'transparent.warning.muted'
+                            : node.id === root
+                              ? 'transparent.accent.muted'
+                              : undefined
+                      }
+                      radius="md"
                     >
-                      <Container maxWidth="116px">
-                        <Text size="sm" variant="inherit" ellipsis>
-                          {node.name}
-                        </Text>
-                      </Container>
-                    </Button>
-                  </Stack>
-                ))}
+                      <Button
+                        size="sm"
+                        variant={node.id === root ? 'primary' : 'secondary'}
+                        aria-pressed={selection === node.id}
+                        aria-description={detail ? `${status} · ${detail}` : status}
+                        onClick={() =>
+                          setSelection(selection === node.id ? undefined : node.id)
+                        }
+                        tooltipProps={{
+                          title: detail ? `${service} · ${detail}` : service,
+                        }}
+                      >
+                        <Container maxWidth="116px">
+                          <Text size="sm" variant="inherit" ellipsis>
+                            {node.name}
+                          </Text>
+                        </Container>
+                      </Button>
+                      {status && (
+                        <Flex
+                          align="center"
+                          justify="center"
+                          gap="xs"
+                          padding="2xs xs"
+                          aria-hidden
+                        >
+                          {call && (
+                            <IconWarning
+                              size="xs"
+                              variant={call.origin ? 'danger' : 'warning'}
+                            />
+                          )}
+                          <Text
+                            size="xs"
+                            bold
+                            variant={
+                              call ? (call.origin ? 'danger' : 'warning') : 'accent'
+                            }
+                          >
+                            {status}
+                          </Text>
+                        </Flex>
+                      )}
+                    </Stack>
+                  );
+                })}
               </Stack>
             ))}
           </Grid>
@@ -214,7 +308,8 @@ function MeshDiagram({mesh}: {mesh: ServiceMeshData}) {
               {selected.name}
               {selected.environment && ` / ${selected.environment}`}
               {selected.id === root && ` · ${t('Affected service')}`}
-              {selected.trigger && ` · ${t('Trigger')}`}
+              {selectedCall &&
+                ` · ${selectedCall.origin ? t('Trigger') : t('Concurrent')}`}
             </Text>
             <LinkButton
               size="xs"
@@ -228,6 +323,11 @@ function MeshDiagram({mesh}: {mesh: ServiceMeshData}) {
               {t('View trace')}
             </LinkButton>
           </Flex>
+          {selectedCall && (
+            <Text size="sm" wordBreak="break-word">
+              {t('Calls to %s: %s', selectedCall.dimension, selectedCall.label)}
+            </Text>
+          )}
           {selected.callers.size > 0 && (
             <Text size="sm" wordBreak="break-word">
               {t('Called by: %s', names(selected.callers))}
@@ -239,6 +339,26 @@ function MeshDiagram({mesh}: {mesh: ServiceMeshData}) {
             </Text>
           )}
         </Stack>
+        {selection === selected.id && (
+          <Stack
+            key={selection}
+            gap="md"
+            minWidth={0}
+            padding="md"
+            borderTopColor="primary"
+            aria-live="polite"
+          >
+            {selected.id === root ? (
+              rootChart
+            ) : selectedCall ? (
+              selectedCall.chart
+            ) : (
+              <Text size="sm" variant="muted">
+                {t('No matching anomaly data for this service in the replay window.')}
+              </Text>
+            )}
+          </Stack>
+        )}
       </Stack>
       {mesh.truncated && (
         <Text size="sm" variant="muted">

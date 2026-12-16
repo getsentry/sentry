@@ -1,4 +1,5 @@
 import {Fragment, useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
@@ -13,9 +14,13 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {Placeholder} from 'sentry/components/placeholder';
 import {Timeline} from 'sentry/components/timeline';
 import {t} from 'sentry/locale';
+import {useOrganization} from 'sentry/utils/useOrganization';
 
+import {evaluationOptions, replayRetry} from './evaluation';
+import {seriesName} from './format';
+import {AffectedUsers} from './issues';
 import {ChartLegend, LiveChart, ReplayChart} from './replayChart';
-import {ServiceMesh} from './serviceMesh';
+import {ServiceMesh, type OutboundCall} from './serviceMesh';
 import type {Anomaly, EpisodeOpen, Evaluation, Series} from './types';
 
 export type Change = {
@@ -42,34 +47,53 @@ export function Spread({
   additionalOpens?: EpisodeOpen[];
 }) {
   // Only outbound spans establish a call. Multiple metrics can flag the same dependency.
-  const calls = new Map<string, {dimension: string; label: string; origin: boolean}>();
+  const calls = new Map<string, OutboundCall>();
   function addCall(
     signal: string | null,
     dimension: string | null,
     label: string,
-    origin: boolean
+    origin: boolean,
+    chart: React.ReactNode
   ) {
     if (!dimension || (signal !== 'outbound_http' && signal !== 'outbound_db')) {
       return;
     }
     const key = `${signal}:${dimension}`;
     if (!calls.has(key)) {
-      calls.set(key, {dimension, label, origin});
+      calls.set(key, {dimension, label, origin, chart});
     }
   }
   for (const change of changes) {
-    addCall(change.signal, change.dimension, change.label, change === changes[0]);
+    addCall(
+      change.signal,
+      change.dimension,
+      change.label,
+      change === changes[0],
+      <Chart change={change} standalone />
+    );
   }
-  for (const {series} of additionalOpens) {
+  for (const open of additionalOpens) {
+    const {series} = open;
     addCall(
       series.signal,
       series.dimensionValue,
       series.metric === 'p95' ? t('Latency increased') : t('Failure rate increased'),
-      false
+      false,
+      <SelectedReplay anomaly={anomaly} open={open} />
     );
   }
   return (
-    <ServiceMesh anomaly={anomaly}>
+    <ServiceMesh
+      anomaly={anomaly}
+      calls={calls}
+      rootChart={
+        anomaly.evidence.signal === 'new_issue' ? (
+          <AffectedUsers anomaly={anomaly} />
+        ) : (
+          changes[0] && <Chart change={changes[0]} standalone />
+        )
+      }
+    >
       {calls.size > 0 && (
         <Stack gap="lg">
           <Heading as="h3" size="md">
@@ -161,7 +185,35 @@ export function Spread({
   );
 }
 
-function Chart({change}: {change: Change}) {
+function SelectedReplay({anomaly, open}: {anomaly: Anomaly; open: EpisodeOpen}) {
+  const {slug} = useOrganization();
+  // Query the original project's outbound metric on the shared replay window.
+  // The marker belongs to this episode, not necessarily the first detection.
+  const replay = useQuery(evaluationOptions(slug, anomaly, open.series));
+  return (
+    <Chart
+      standalone
+      change={{
+        detectedAt: open.timestamp,
+        evaluation: replay.data,
+        loading: replay.isLoading,
+        refreshFailed: replay.isRefetchError,
+        retry: replayRetry(replay),
+      }}
+    />
+  );
+}
+
+function Chart({
+  change,
+  standalone,
+}: {
+  change: Pick<
+    Change,
+    'detectedAt' | 'evaluation' | 'loading' | 'refreshFailed' | 'retry'
+  >;
+  standalone?: boolean;
+}) {
   if (change.loading) {
     return <Placeholder height="150px" />;
   }
@@ -192,7 +244,24 @@ function Chart({change}: {change: Change}) {
           )}
         </Flex>
       )}
+      {standalone && (
+        <Flex align="center" gap="sm" wrap="wrap">
+          <Text size="sm" bold wordBreak="break-word">
+            {seriesName(change.evaluation.series)}
+            {change.evaluation.series.metric === 'p95' && t(' · p95 latency')}
+          </Text>
+          <Text size="sm" variant="muted">
+            <DateTime date={change.evaluation.displayStart} /> –{' '}
+            <DateTime date={change.evaluation.displayEnd} />
+          </Text>
+        </Flex>
+      )}
       <ReplayChart evaluation={change.evaluation} detectedAt={change.detectedAt} />
+      {standalone && (
+        <ChartLegend
+          hasEpisode={change.evaluation.minutes.some(point => point.episodeOpen)}
+        />
+      )}
     </Fragment>
   );
 }

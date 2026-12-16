@@ -1,11 +1,28 @@
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
-import {anomalyFixture} from './fixtures';
-import {ServiceMesh} from './serviceMesh';
+import {Spread, type Change} from './changes';
+import {anomalyFixture, evaluationFixture, rootSeries} from './fixtures';
 import {buildMesh} from './serviceMeshData';
 
 const trace = 'aa'.repeat(16);
 const url = '/organizations/org-slug/events/';
+const trigger: Change = {
+  dimension: rootSeries.dimensionValue,
+  signal: rootSeries.signal,
+  name: 'Calls to payments.example.com',
+  label: '4× slower',
+  detectedAt: anomalyFixture.detectedAt,
+  evaluation: evaluationFixture(),
+  loading: false,
+};
+const deliverySeries = {...rootSeries, dimensionValue: 'delivery.example.com'};
+const deliveryOpen = {...evaluationFixture().opens[1]!, series: deliverySeries};
+const props = {
+  anomaly: anomalyFixture,
+  service: 'checkout',
+  changes: [trigger],
+  additionalOpens: [deliveryOpen],
+};
 const root = {
   trace,
   project: 'checkout',
@@ -63,9 +80,19 @@ describe('Service mesh', () => {
       match: [MockApiClient.matchQuery({project: -1, query: `trace:[${trace}]`})],
       body: {data: [cache, payment, root]},
     });
-    render(<ServiceMesh anomaly={anomalyFixture}>Direct calls</ServiceMesh>);
+    render(<Spread {...props} />);
     expect(await screen.findByText('Calls: payments')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('img', {name: /Calls to payments/})
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'checkout'}));
+    expect(screen.getByRole('img', {name: /Calls to payments/})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'checkout'}));
+    expect(
+      screen.queryByRole('img', {name: /Calls to payments/})
+    ).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'payments'}));
+    expect(screen.getByRole('img', {name: /Calls to payments/})).toBeInTheDocument();
     expect(screen.getByText('Called by: checkout')).toBeInTheDocument();
     expect(screen.getByText('Calls: cache')).toBeInTheDocument();
     expect(screen.getByText(/payments \/ production · Trigger/)).toBeInTheDocument();
@@ -74,7 +101,79 @@ describe('Service mesh', () => {
       expect.stringContaining(`/trace/${trace}/`)
     );
     await userEvent.click(screen.getByRole('button', {name: 'Outbound metrics'}));
-    expect(screen.getByText('Direct calls')).toBeInTheDocument();
+    expect(screen.getByText('Outbound dependencies')).toBeInTheDocument();
+  });
+
+  it('keeps trigger and concurrent calls marked when selecting an unrelated service', async () => {
+    sampleDistributedTrace();
+    const delivery = {
+      ...payment,
+      project: 'courier',
+      'project.id': 10,
+      span_id: 'e',
+      parent_span: 'd',
+    };
+    MockApiClient.addMockResponse({
+      url,
+      match: [MockApiClient.matchQuery({query: `trace:[${trace}]`})],
+      body: {
+        data: [
+          root,
+          {...root, span_id: 'd', 'span.domain': 'delivery.example.com'},
+          {...payment, 'span.domain': 'delivery.example.com'},
+          cache,
+          delivery,
+          {...payment, span_id: 'f', parent_span: 'd'},
+        ],
+      },
+    });
+    const replay = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/anomaly-detection/series/evaluate/',
+      match: [
+        MockApiClient.matchQuery({
+          ...deliverySeries,
+          projectId: '7',
+          detectedAt: anomalyFixture.detectedAt,
+          startedAt: anomalyFixture.evidence.startedAt,
+        }),
+      ],
+      body: evaluationFixture(deliverySeries, 360, 2),
+    });
+    render(<Spread {...props} />);
+    const courier = await screen.findByRole('button', {name: 'courier'});
+    expect(replay).not.toHaveBeenCalled();
+    await userEvent.click(courier);
+    expect(
+      await screen.findByRole('img', {
+        name: /Calls to delivery.example.com.*At detection: 360/,
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Calls to delivery.example.com: Latency increased')
+    ).toBeInTheDocument();
+    const unrelated = screen.getByRole('button', {name: 'cache'});
+    await userEvent.click(unrelated);
+    expect(unrelated).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/No matching anomaly data/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('img', {name: /Calls to delivery/})
+    ).not.toBeInTheDocument();
+    expect(unrelated).not.toHaveAttribute('aria-description');
+    expect(courier).toHaveAttribute(
+      'aria-description',
+      'Concurrent · delivery.example.com · Latency increased'
+    );
+    expect(screen.getByRole('button', {name: 'payments'})).toHaveAttribute(
+      'aria-description',
+      'Trigger · payments.example.com · 4× slower'
+    );
+    const mesh = within(screen.getByRole('group', {name: 'Services'}));
+    expect(mesh.getByText('Trigger')).toBeInTheDocument();
+    expect(mesh.getByText('Concurrent')).toBeInTheDocument();
+    expect(screen.queryByText(/Calls to delivery.example.com:/)).not.toBeInTheDocument();
+    await userEvent.click(courier);
+    expect(screen.getByRole('img', {name: /Calls to delivery/})).toBeInTheDocument();
+    expect(replay).toHaveBeenCalledTimes(1);
   });
 
   it('keeps upstream edges, shared dependencies and cycles without duplicating services', () => {
@@ -122,11 +221,11 @@ describe('Service mesh', () => {
       match: [MockApiClient.matchQuery({query: `trace:[${trace}]`})],
       statusCode: 503,
     });
-    render(<ServiceMesh anomaly={anomalyFixture}>Direct calls</ServiceMesh>);
+    render(<Spread {...props} />);
     expect(
       await screen.findByText('Could not load the service mesh.')
     ).toBeInTheDocument();
-    expect(screen.getByText('Direct calls')).toBeInTheDocument();
+    expect(screen.getByText('Outbound dependencies')).toBeInTheDocument();
     MockApiClient.addMockResponse({
       url,
       match: [MockApiClient.matchQuery({query: `trace:[${trace}]`})],

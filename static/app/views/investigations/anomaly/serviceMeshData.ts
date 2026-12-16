@@ -31,7 +31,9 @@ export type ServiceNode = {
   name: string;
   timestamp: string;
   trace: string;
-  trigger: boolean;
+  // Only domains observed on direct calls from the affected service can be
+  // matched to its outbound detector series, never inferred from project names.
+  inboundDomains?: Set<string>;
 };
 
 function sampleQuery({evidence, detectedAt, environment}: Anomaly) {
@@ -224,7 +226,6 @@ export function buildMesh(spans: Span[], anomaly: Anomaly): ServiceMeshData | nu
         environment,
         trace: span.trace,
         timestamp: span.timestamp,
-        trigger: false,
         calls: new Set(),
         callers: new Set(),
       };
@@ -254,13 +255,9 @@ export function buildMesh(spans: Span[], anomaly: Anomaly): ServiceMeshData | nu
     if (from.id === root || to.id === root) {
       traces.add(span.trace);
     }
-    if (
-      from.id === root &&
-      anomaly.evidence.signal === 'outbound_http' &&
-      parent['span.domain'] &&
-      parent['span.domain'] === anomaly.evidence.dimensionValue
-    ) {
-      to.trigger = true;
+    const domain = parent['span.domain'];
+    if (from.id === root && domain) {
+      (to.inboundDomains ??= new Set()).add(domain);
     }
   }
   if (!nodes.has(root)) {

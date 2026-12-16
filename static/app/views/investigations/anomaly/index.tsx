@@ -1,4 +1,4 @@
-import {queryOptions, skipToken, useQueries, useQuery} from '@tanstack/react-query';
+import {useQueries, useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Stack} from '@sentry/scraps/layout';
@@ -17,51 +17,9 @@ import {getInvestigationsPath} from 'sentry/views/investigations/utils';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 import {AnomalyDetails} from './anomalyDetails';
+import {evaluationOptions, replayRetry} from './evaluation';
 import {AnomalyIssues} from './issues';
 import type {Anomaly, EpisodeOpen, Evaluation, Series} from './types';
-
-function evaluationOptions(
-  organizationIdOrSlug: string,
-  anomaly: Anomaly,
-  series: Series | null
-) {
-  return queryOptions({
-    ...apiOptions.as<Evaluation>()(
-      '/organizations/$organizationIdOrSlug/anomaly-detection/series/evaluate/',
-      {
-        path: series && anomaly.detectedAt ? {organizationIdOrSlug} : skipToken,
-        query: {
-          ...series,
-          projectId: anomaly.projectId,
-          detectedAt: anomaly.detectedAt ?? undefined,
-          startedAt: anomaly.evidence.startedAt ?? undefined,
-        },
-        staleTime: 150_000,
-      }
-    ),
-    // Each replay scans the project. Stop refreshing once the fixed window is full.
-    refetchInterval: ({state}) => {
-      const replay = state.data?.json;
-      return !state.error &&
-        replay &&
-        Date.parse(replay.replayedTo) < Date.parse(replay.displayEnd)
-        ? 150_000
-        : false;
-    },
-    retry: false,
-  });
-}
-
-function replayRetry(result: {error: Error | null; refetch: () => void}) {
-  if (
-    !result.error ||
-    (result.error instanceof RequestError &&
-      [400, 403, 404].includes(result.error.status ?? 0))
-  ) {
-    return;
-  }
-  return result.refetch;
-}
 
 // The replay includes every open in the project, not the correlator's members.
 // Compare only nearby onsets in this environment. Each replay rescans the project.
@@ -101,7 +59,7 @@ function AnomalyPage({anomaly}: {anomaly: Anomaly}) {
   const replay = useQuery(evaluationOptions(slug, anomaly, series));
   const nearby =
     replay.data && detectedAt ? nearbyChanges(replay.data, startedAt ?? detectedAt) : [];
-  // All opens inform the dependency tree. Only comparisons need another project scan.
+  // Preload two comparisons. Other services replay only while selected in the mesh.
   const comparisons = nearby.slice(0, 2);
   const results = useQueries({
     queries: comparisons.map(open => evaluationOptions(slug, anomaly, open.series)),
