@@ -98,32 +98,6 @@ def fetch_conversation_titles(
     return titles
 
 
-def fetch_conversation_title(
-    conversation_id: str,
-    project_ids: Collection[int],
-) -> AIConversationMetadata | None:
-    """Look up the titled metadata row for one conversation across the given projects.
-
-    A conversation id is only unique within a project, so the same id can be titled in
-    several projects. The earliest title wins: titles come from the first user message,
-    so the smallest ``title_source_timestamp`` is the one closest to the start of the
-    conversation. Ordering happens in the database; ``project_id`` only breaks ties.
-    """
-    if not project_ids:
-        return None
-
-    return (
-        AIConversationMetadata.objects.filter(
-            project_id__in=set(project_ids),
-            conversation_id_hash=conversation_id_hash(conversation_id),
-            title__isnull=False,
-        )
-        .exclude(title="")
-        .order_by(*TITLE_ORDER_BY)
-        .first()
-    )
-
-
 def _extract_first_user_message(messages: Any) -> str | None:
     if isinstance(messages, str) and messages == FILTERED:
         return None

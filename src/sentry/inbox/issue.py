@@ -23,7 +23,10 @@ from sentry.models.organizationmember import OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.pullrequest import parse_pull_request_url
 from sentry.models.team import TeamStatus
+from sentry.notifications.models.notificationthread import NotificationThreadObjectType
 from sentry.notifications.platform.templates.activity.base import build_activity_notification_data
+from sentry.notifications.platform.threading import INBOX_GROUP_THREAD_KEY, ThreadKey
+from sentry.notifications.platform.types import NotificationSource
 from sentry.notifications.types import NotificationSettingEnum
 
 if TYPE_CHECKING:
@@ -108,6 +111,15 @@ class IssueItemType(InboxItemType[Group]):
             for user_id, member in members_by_user_id.items()
             if roles.get(member.role).is_global or member.id in team_member_ids
         ]
+
+    @classmethod
+    def get_thread_key(cls, *, subject: Group) -> ThreadKey:
+        return ThreadKey(
+            key_type=NotificationSource.ISSUE,
+            key_data={INBOX_GROUP_THREAD_KEY: subject.id},
+            object_type=NotificationThreadObjectType.GROUP,
+            object_id=subject.id,
+        )
 
 
 # Why Sentry assigned the issue, for assignments made automatically.
@@ -230,7 +242,7 @@ ISSUE_TEAM_ASSIGNED = IssueAssignedEventType(
     event_type="issue.team_assigned",
     item_type=ISSUE,
     data_class=IssueAssignedData,
-    notification_setting=NotificationSettingEnum.INBOX_ASSIGNMENTS,
+    notification_setting=NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS,
     notifier=IssueActivityNotifier[IssueAssignedData](get_activity_id=_get_activity_id),
 )
 ISSUE_USER_MENTIONED = IssueMentionedEventType(
@@ -248,8 +260,24 @@ ISSUE_TEAM_MENTIONED = IssueMentionedEventType(
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
     notifier=IssueActivityNotifier[IssueMentionedData](get_activity_id=_get_comment_activity_id),
 )
+# Existing inbox rows use this type from before user and team deliveries were split.
 ISSUE_PR_READY_FOR_REVIEW = IssuePRReadyForReviewEventType(
     event_type="issue.pr_ready_for_review",
+    item_type=ISSUE,
+    data_class=IssuePRReadyForReviewData,
+    notification_setting=NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
+    notifier=IssueActivityNotifier[IssuePRReadyForReviewData](get_activity_id=_get_activity_id),
+)
+ISSUE_USER_PR_READY_FOR_REVIEW = IssuePRReadyForReviewEventType(
+    event_type="issue.user_pr_ready_for_review",
+    item_type=ISSUE,
+    data_class=IssuePRReadyForReviewData,
+    notification_setting=NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
+    notifier=IssueActivityNotifier[IssuePRReadyForReviewData](get_activity_id=_get_activity_id),
+)
+ISSUE_TEAM_PR_READY_FOR_REVIEW = IssuePRReadyForReviewEventType(
+    recipient="team",
+    event_type="issue.team_pr_ready_for_review",
     item_type=ISSUE,
     data_class=IssuePRReadyForReviewData,
     notification_setting=NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
@@ -262,4 +290,10 @@ inbox_item_event_type_registry.register(ISSUE_USER_MENTIONED.event_type)(ISSUE_U
 inbox_item_event_type_registry.register(ISSUE_TEAM_MENTIONED.event_type)(ISSUE_TEAM_MENTIONED)
 inbox_item_event_type_registry.register(ISSUE_PR_READY_FOR_REVIEW.event_type)(
     ISSUE_PR_READY_FOR_REVIEW
+)
+inbox_item_event_type_registry.register(ISSUE_USER_PR_READY_FOR_REVIEW.event_type)(
+    ISSUE_USER_PR_READY_FOR_REVIEW
+)
+inbox_item_event_type_registry.register(ISSUE_TEAM_PR_READY_FOR_REVIEW.event_type)(
+    ISSUE_TEAM_PR_READY_FOR_REVIEW
 )

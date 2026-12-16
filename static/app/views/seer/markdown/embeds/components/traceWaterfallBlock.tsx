@@ -104,7 +104,6 @@ function TraceWaterfallEmbed({
     <TraceWaterfall
       disableUrlSync
       focusTargetOnLoad={false}
-      hideIfNoData={false}
       meta={meta}
       organization={organization}
       replay={null}

@@ -4,7 +4,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -17,6 +17,8 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
+
+import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 
 const FEATURE_OPTIONS = [
   {value: 'test_paid', label: 'test_paid (billed as Seer credits)'},
@@ -35,7 +37,7 @@ const schema = z.object({
       'Enter a positive cost'
     ),
   timestamp: z.string(),
-  ticketUrl: z.string(),
+  ticketUrl: ticketUrlSchema,
   notes: z.string().trim().min(1, 'Explain why you are simulating usage').max(500),
 });
 
@@ -137,7 +139,7 @@ function SimulateLlmUsageModal({
     return (
       <Fragment>
         <Header closeButton>
-          <Heading as="h2">Simulate LLM Usage</Heading>
+          <Heading as="h4">Simulate LLM Usage</Heading>
         </Header>
         <Body>
           {isPending ? <LoadingIndicator /> : <LoadingError onRetry={refetch} />}
@@ -154,7 +156,7 @@ function SimulateLlmUsageModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <Heading as="h2">Simulate LLM Usage</Heading>
+        <Heading as="h4">Simulate LLM Usage</Heading>
       </Header>
       <Body>
         <Stack gap="lg">
@@ -240,10 +242,8 @@ function SimulateLlmUsageModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Record Usage</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Record Usage</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

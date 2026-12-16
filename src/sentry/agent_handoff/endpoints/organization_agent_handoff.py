@@ -64,12 +64,10 @@ HANDOFF_SCOPES = (
 class AgentHandoffRequest(TypedDict):
     flow: str
     context: HandoffContext
-    disable_ip_pinning: bool
 
 
 class AgentHandoffRequestSerializer(CamelSnakeSerializer[AgentHandoffRequest]):
     flow = serializers.ChoiceField(choices=list(HandoffFlow), default=HandoffFlow.GUIDED_NEXT_STEPS)
-    disable_ip_pinning = serializers.BooleanField(default=False)
 
     # DRF reserves Serializer.context for rendering metadata.
     def get_fields(self) -> dict[str, serializers.Field[Any, Any, Any, Any]]:
@@ -111,7 +109,7 @@ def format_handoff_prompt(*, guide_url: str, code: str, context: HandoffContext)
     # instructions whichever client produced the prompt.
     if isinstance(context, AddFeatureContext):
         return (
-            f"Read and follow {guide_url} verbatim to set up {context.product}. "
+            f"Read and follow {guide_url} verbatim to set up {context.product.label}. "
             f"Your handoff code is `{code}`."
         )
     return f"Read and follow {guide_url} verbatim. Your handoff code is `{code}`."
@@ -206,7 +204,6 @@ class OrganizationAgentHandoffEndpoint(ControlSiloOrganizationEndpoint):
                 user_id=user.id,
                 organization_id=organization.id,
                 flow=flow.value,
-                ip_pinning=True,
             )
         )
         return Response(data, status=201)

@@ -2,7 +2,6 @@ import {Fragment, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconGraph} from '@sentry/icons/graph';
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
@@ -17,6 +16,7 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {getAttributeValue} from 'sentry/utils/fields/getAttributeValue';
+import {omit} from 'sentry/utils/object/omit';
 import {SQLishFormatter} from 'sentry/utils/sqlish';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';

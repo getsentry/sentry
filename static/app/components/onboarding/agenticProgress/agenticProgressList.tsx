@@ -6,7 +6,7 @@ import {IconCircleDashed} from '@sentry/icons/circleDashed';
 import {IconFatal} from '@sentry/icons/fatal';
 import {IconNot} from '@sentry/icons/not';
 import {IconTerminal} from '@sentry/icons/terminal';
-import {AnimatePresence, motion, type MotionProps} from 'framer-motion';
+import {AnimatePresence, motion, type MotionProps} from 'motion/react';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';

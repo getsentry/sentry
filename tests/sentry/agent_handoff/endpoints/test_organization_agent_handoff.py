@@ -21,6 +21,7 @@ from sentry.models.apitoken import ApiToken
 from sentry.projects.services.project.model import RpcProject
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.impersonation import simulate_impersonation
 from sentry.testutils.silo import control_silo_test
 
@@ -111,7 +112,6 @@ class OrganizationAgentHandoffTest(APITestCase):
                 self.organization.slug,
                 flow="onboarding",
                 context={"runId": "a" * 32},
-                disableIpPinning=True,
                 status_code=201,
             )
         assert_last_analytics_event(
@@ -121,7 +121,6 @@ class OrganizationAgentHandoffTest(APITestCase):
                 user_id=self.user.id,
                 organization_id=self.organization.id,
                 flow=HandoffFlow.ONBOARDING.value,
-                ip_pinning=True,
             ),
         )
 
@@ -135,7 +134,6 @@ class OrganizationAgentHandoffTest(APITestCase):
                 user_id=self.user.id,
                 organization_id=self.organization.id,
                 flow=HandoffFlow.GUIDED_NEXT_STEPS.value,
-                ip_pinning=True,
             ),
         )
 
@@ -253,10 +251,13 @@ class OrganizationAgentHandoffTest(APITestCase):
 
     @override_settings(SENTRY_SELF_HOSTED=False)
     def test_rate_limited(self) -> None:
-        for _ in range(10):
-            self.get_success_response(self.organization.slug, status_code=201)
+        # The limiter counts in fixed one-minute windows. Freeze at the start of a
+        # minute so every request lands in one window whose Redis key outlives the test.
+        with freeze_time("2000-01-01"):
+            for _ in range(10):
+                self.get_success_response(self.organization.slug, status_code=201)
 
-        self.get_error_response(self.organization.slug, status_code=429)
+            self.get_error_response(self.organization.slug, status_code=429)
 
     def test_org_application_scopes(self) -> None:
         self.application.update(requires_org_level_access=True, scopes=["org:read"])
@@ -308,42 +309,34 @@ class OrganizationAgentHandoffTest(APITestCase):
         assert handoff is not None
         assert handoff.ip_address == "192.0.2.1"
 
-    def test_accepts_legacy_ip_pinning_option(self) -> None:
-        response = self.get_success_response(
-            self.organization.slug, disableIpPinning=True, status_code=201
-        )
-        handoff = consume_handoff(response.data["code"])
-        assert handoff is not None
-        assert handoff.ip_address == "127.0.0.1"
-        assert not handoff.disable_ip_pinning
-
-    def test_rejects_invalid_disable_ip_pinning(self) -> None:
-        response = self.get_error_response(
-            self.organization.slug, disableIpPinning="invalid", status_code=400
-        )
-        assert "disableIpPinning" in response.data
-
     def test_select_add_feature_flow(self) -> None:
-        with patch(
-            "sentry.agent_handoff.flows.add_feature.get_accessible_project",
-            return_value=RpcProject(id=42, slug="my-app", organization_id=self.organization.id),
+        for product, label in (
+            (AddFeatureProduct.TRACING, "tracing"),
+            (AddFeatureProduct.AGENT_TRACING, "AI agent tracing"),
         ):
-            response = self.get_success_response(
-                self.organization.slug,
-                flow="add_feature",
-                context={"product": "tracing", "projectId": str(42)},
-                status_code=201,
-            )
-        handoff = consume_handoff(response.data["code"])
-        assert handoff is not None
-        assert handoff.flow is HandoffFlow.ADD_FEATURE
-        assert handoff.context == AddFeatureContext(
-            product=AddFeatureProduct.TRACING, project_id=42
-        )
-        assert response.data["prompt"] == (
-            f"Read and follow {response.data['guideUrl']} verbatim to set up tracing. "
-            f"Your handoff code is `{response.data['code']}`."
-        )
+            with (
+                self.subTest(product=product),
+                patch(
+                    "sentry.agent_handoff.flows.add_feature.get_accessible_project",
+                    return_value=RpcProject(
+                        id=42, slug="my-app", organization_id=self.organization.id
+                    ),
+                ),
+            ):
+                response = self.get_success_response(
+                    self.organization.slug,
+                    flow="add_feature",
+                    context={"product": product.value, "projectId": str(42)},
+                    status_code=201,
+                )
+                handoff = consume_handoff(response.data["code"])
+                assert handoff is not None
+                assert handoff.flow is HandoffFlow.ADD_FEATURE
+                assert handoff.context == AddFeatureContext(product=product, project_id=42)
+                assert response.data["prompt"] == (
+                    f"Read and follow {response.data['guideUrl']} verbatim to set up {label}. "
+                    f"Your handoff code is `{response.data['code']}`."
+                )
 
     def test_add_feature_rejects_unavailable_project(self) -> None:
         with patch(

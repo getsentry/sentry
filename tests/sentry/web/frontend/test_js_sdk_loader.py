@@ -94,6 +94,35 @@ class JavaScriptSdkLoaderTest(TestCase):
         self.assertTemplateUsed(resp, "sentry/js-sdk-loader.js.tmpl")
         assert b"/6.19.7/bundle.min.js" in resp.content
 
+    @override_settings(
+        JS_SDK_LOADER_DEFAULT_SDK_URL="https://browser.sentry-cdn.com/%s/bundle%s.min.js"
+    )
+    def test_debug_bundle_only_from_v6(self) -> None:
+        self.projectkey.data = {
+            "dynamicSdkLoaderOptions": {DynamicSdkLoaderOption.HAS_DEBUG.value: True}
+        }
+        self.projectkey.save()
+
+        for selected, versions, expected_bundle, expects_debug in [
+            ("4.x", ["4.6.6"], b"/4.6.6/bundle.min.js", False),
+            ("5.x", ["5.30.0"], b"/5.30.0/bundle.min.js", False),
+            ("6.x", ["6.19.7"], b"/6.19.7/bundle.debug.min.js", True),
+        ]:
+            with (
+                patch(
+                    "sentry.loader.browsersdkversion.load_version_from_file",
+                    return_value=versions,
+                ),
+                patch(
+                    "sentry.loader.browsersdkversion.get_selected_browser_sdk_version",
+                    return_value=selected,
+                ),
+            ):
+                resp = self.client.get(self.path)
+            assert resp.status_code == 200
+            assert expected_bundle in resp.content
+            assert (b'"debug":true' in resp.content) is expects_debug
+
     @mock.patch(
         "sentry.loader.browsersdkversion.load_version_from_file", return_value=["6.19.7", "7.0.0"]
     )

@@ -2,7 +2,6 @@ import {Fragment, useState} from 'react';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
-import sortBy from 'lodash/sortBy';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -16,6 +15,7 @@ import {
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Client} from 'sentry/api';
@@ -173,18 +173,19 @@ export function DataScrubFormModal({
     return /(^|[^.])\*\*$/.test(source);
   };
 
-  const methodOptions = sortBy(Object.values(MethodType)).map(value => ({
-    ...getMethodLabel(value),
-    value,
-    details: getMethodLabel(value).description
-      ? `(${getMethodLabel(value).description})`
-      : undefined,
-  }));
+  const methodOptions = Object.values(MethodType)
+    .toSorted()
+    .map(value => ({
+      ...getMethodLabel(value),
+      value,
+      details: getMethodLabel(value).description
+        ? `(${getMethodLabel(value).description})`
+        : undefined,
+    }));
 
-  const typeOptions = sortBy(Object.values(RuleType)).map(value => ({
-    label: getRuleLabel(value),
-    value,
-  }));
+  const typeOptions = Object.values(RuleType)
+    .toSorted()
+    .map(value => ({label: getRuleLabel(value), value}));
 
   const eventIdFieldBlock = (
     <form.AppField name="eventId">
@@ -220,7 +221,7 @@ export function DataScrubFormModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <h5>{title}</h5>
+        <Heading as="h4">{title}</Heading>
       </Header>
       <Body>
         <Stack gap={{sm: 'md', xl: 'xl'}}>
@@ -242,7 +243,7 @@ export function DataScrubFormModal({
                       variant="compact"
                     >
                       <Stack gap="lg">
-                        {sortBy(enabledDatasets).map(value => (
+                        {enabledDatasets.toSorted().map(value => (
                           <Item key={value} value={value}>
                             {getDatasetLabelLong(value)}
                           </Item>
@@ -538,10 +539,8 @@ export function DataScrubFormModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="lg">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Save Rule')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Save Rule')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

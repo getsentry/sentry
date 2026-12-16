@@ -3,8 +3,8 @@ import isPropValid from '@emotion/is-prop-valid';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
-import {AnimatePresence, motion} from 'framer-motion';
 import type {LocationDescriptor} from 'history';
+import {AnimatePresence, motion} from 'motion/react';
 import {createSerializer, parseAsString, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';

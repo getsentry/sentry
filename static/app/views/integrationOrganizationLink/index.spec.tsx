@@ -1,5 +1,4 @@
 import * as Sentry from '@sentry/react';
-import pick from 'lodash/pick';
 import {ConfigFixture} from 'sentry-fixture/config';
 import {IntegrationProviderFixture} from 'sentry-fixture/integrationProvider';
 import {OrganizationFixture} from 'sentry-fixture/organization';
@@ -17,6 +16,7 @@ import {selectEvent} from 'sentry-test/selectEvent';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
 import {generateOrgSlugUrl} from 'sentry/utils';
+import {pick} from 'sentry/utils/object/pick';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import IntegrationOrganizationLink from 'sentry/views/integrationOrganizationLink';
 
