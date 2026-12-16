@@ -12,7 +12,7 @@ describe('NewAutomationPage', () => {
   const pathname = '/organizations/org-slug/seer/automations/new/';
   const metricSubtitle =
     'Connect metric monitors so Seer can investigate what caused a breach.';
-  const scheduledSubtitle = 'Configure Seer to periodically investigate your issues.';
+  const scheduledSubtitle = 'Give Seer a prompt to run on a schedule.';
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();

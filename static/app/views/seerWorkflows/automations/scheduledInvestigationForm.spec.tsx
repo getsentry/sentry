@@ -123,6 +123,31 @@ describe('ScheduledInvestigationForm', () => {
       );
     });
 
+    it('saves a custom prompt', async () => {
+      const create = MockApiClient.addMockResponse({
+        url: configsUrl,
+        method: 'POST',
+        body: config,
+      });
+      render(<ScheduledInvestigationForm mode="create" />, {organization});
+
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Prompt'}),
+        '  Summarize new checkout errors  '
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
+
+      await waitFor(() => expect(create).toHaveBeenCalled());
+      expect(create).toHaveBeenCalledWith(
+        configsUrl,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            actionSettings: {prompt: 'Summarize new checkout errors'},
+          }),
+        })
+      );
+    });
+
     it('creates an automation for specific projects and an environment', async () => {
       const create = MockApiClient.addMockResponse({
         url: configsUrl,
@@ -456,6 +481,68 @@ describe('ScheduledInvestigationForm', () => {
       route: '/organizations/:orgId/seer/automations/:automationId/',
       children: [{index: true, element: <AutomationConfiguration />}],
     };
+
+    it('shows the saved prompt and sends it only when edited', async () => {
+      const promptConfig = {...config, actionSettings: {prompt: 'Summarize new errors'}};
+      MockApiClient.addMockResponse({url: configsUrl, body: {configs: [promptConfig]}});
+      const update = MockApiClient.addMockResponse({
+        url: `${configsUrl}42/`,
+        method: 'PUT',
+        body: promptConfig,
+      });
+      render(<AutomationDetail />, {
+        organization,
+        initialRouterConfig: detailRouterConfig,
+      });
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+      const prompt = screen.getByRole('textbox', {name: 'Prompt'});
+      expect(prompt).toHaveValue('Summarize new errors');
+
+      const crontab = screen.getByRole('textbox', {name: 'Crontab Schedule'});
+      await userEvent.clear(crontab);
+      await userEvent.type(crontab, '30 9 * * 1-5');
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+      expect(update.mock.calls[0]![1].data).not.toHaveProperty('actionSettings');
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+      await userEvent.type(screen.getByRole('textbox', {name: 'Prompt'}), ' today');
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+      expect(update.mock.calls[1]![1].data).toEqual(
+        expect.objectContaining({actionSettings: {prompt: 'Summarize new errors today'}})
+      );
+    });
+
+    it('falls back to the default skill when the prompt is cleared', async () => {
+      const promptConfig = {...config, actionSettings: {prompt: 'Summarize new errors'}};
+      MockApiClient.addMockResponse({url: configsUrl, body: {configs: [promptConfig]}});
+      const update = MockApiClient.addMockResponse({
+        url: `${configsUrl}42/`,
+        method: 'PUT',
+        body: {...promptConfig, actionSettings: {skill: 'agentic_triage'}},
+      });
+      render(<AutomationDetail />, {
+        organization,
+        initialRouterConfig: detailRouterConfig,
+      });
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+      await userEvent.clear(screen.getByRole('textbox', {name: 'Prompt'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      await waitFor(() =>
+        expect(update).toHaveBeenCalledWith(
+          `${configsUrl}42/`,
+          expect.objectContaining({
+            data: expect.objectContaining({actionSettings: {skill: 'agentic_triage'}}),
+          })
+        )
+      );
+    });
 
     it('shows a rejected Slack recipient and displays the corrected DM after saving', async () => {
       MockApiClient.addMockResponse({

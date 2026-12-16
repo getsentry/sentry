@@ -138,7 +138,14 @@ type SeerWorkflowSlackChannelRequest = {integrationId: string} & (
   | {channelName: string; channelId?: string}
 );
 
+/**
+ * What an automation's investigation runs: the user's prompt or a prompt Seer maintains.
+ * Empty for automations whose investigation takes no settings
+ */
+export type SeerWorkflowActionSettings = {prompt?: string; skill?: 'agentic_triage'};
+
 export type SeerWorkflowConfigResponse = {
+  actionSettings: SeerWorkflowActionSettings;
   /**
    * When a scheduled automation runs. Null when it has no saved schedules
    */
@@ -216,6 +223,10 @@ export type WorkflowCronSchedule = {
 export type SeerWorkflowConfigCreateRequest = {
   serviceAccount: SeerServiceAccountRequest;
   strategy: WorkflowStrategy;
+  /**
+   * Scheduled investigations only
+   */
+  actionSettings?: SeerWorkflowActionSettings;
   cronSchedules?: WorkflowCronSchedule[];
   enabled?: boolean;
   /**
@@ -238,6 +249,10 @@ export type SeerWorkflowConfigCreateRequest = {
  * Body of a PUT to a workflow config. Send at most one of projectIds or monitorIds
  */
 export type SeerWorkflowConfigUpdateRequest = {
+  /**
+   * Scheduled investigations only. Replaces the prompt or skill
+   */
+  actionSettings?: SeerWorkflowActionSettings;
   cronSchedules?: WorkflowCronSchedule[];
   enabled?: boolean;
   /**

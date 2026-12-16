@@ -36,7 +36,7 @@ const strategyParser = parseAsStringLiteral(STRATEGIES)
  */
 function getSubtitle(strategy: WorkflowStrategy): string {
   if (strategy === 'scheduled_investigation') {
-    return t('Configure Seer to periodically investigate your issues.');
+    return t('Give Seer a prompt to run on a schedule.');
   }
   if (strategy === 'breached_metric_investigation') {
     return t('Connect metric monitors so Seer can investigate what caused a breach.');

@@ -7,7 +7,6 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {
   defaultFormOptions,
-  DisplayField,
   setFieldErrors,
   useScrapsForm,
   useStore,
@@ -15,7 +14,6 @@ import {
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Select} from '@sentry/scraps/select';
-import {Switch} from '@sentry/scraps/switch';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -68,6 +66,11 @@ import {SlackNotificationsField} from './slackNotificationsField';
  */
 const MAX_SCHEDULES = 1;
 
+/**
+ * Matches the backend's limit on a saved prompt
+ */
+const MAX_PROMPT_LENGTH = 4096;
+
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
   enabled: z.boolean(),
@@ -103,6 +106,16 @@ const schema = z.object({
   scopes: z
     .array(z.string())
     .min(1, t('Give the service account at least one permission.')),
+  /**
+   * Empty means Seer's default behavior instead of a custom prompt
+   */
+  prompt: z
+    .string()
+    .trim()
+    .max(
+      MAX_PROMPT_LENGTH,
+      t('A prompt can be at most %s characters.', MAX_PROMPT_LENGTH)
+    ),
   slackChannel: slackChannelSchema,
 });
 
@@ -112,6 +125,11 @@ const schema = z.object({
 const DEFAULT_CRONTAB = '0 0 * * *';
 
 const DEFAULT_TIMEZONE = 'UTC';
+
+/**
+ * What an automation without a prompt runs
+ */
+const DEFAULT_SKILL = 'agentic_triage';
 
 /**
  * The form's schedule fields for an automation's saved schedules. The form has one
@@ -208,6 +226,7 @@ export function ScheduledInvestigationForm(
     if (props.mode === 'create') {
       const config = await createConfig.mutateAsync({
         ...fields,
+        ...(value.prompt ? {actionSettings: {prompt: value.prompt}} : {}),
         environments,
         enabled: value.enabled,
         strategy: 'scheduled_investigation',
@@ -219,6 +238,10 @@ export function ScheduledInvestigationForm(
     }
     const config = await updateConfig.mutateAsync({
       ...fields,
+      // Changing what a run does needs access to every project, so only send an edit
+      ...(form.getFieldMeta('prompt')?.isDirty
+        ? {actionSettings: value.prompt ? {prompt: value.prompt} : {skill: DEFAULT_SKILL}}
+        : {}),
       environments,
       name: props.name,
     });
@@ -240,6 +263,7 @@ export function ScheduledInvestigationForm(
       timezone: savedSchedule?.timezone ?? DEFAULT_TIMEZONE,
       projects: defaultProjects,
       environment: currEnvironment,
+      prompt: props.mode === 'edit' ? (props.config.actionSettings.prompt ?? '') : '',
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
       scopes:
         serviceAccount?.scopes ??
@@ -265,6 +289,7 @@ export function ScheduledInvestigationForm(
             timezone: getSavedSchedule(config.cronSchedules)?.timezone ?? value.timezone,
             projects: getProjectSelection(config.projects),
             environment: config.environments[0] ?? '',
+            prompt: config.actionSettings.prompt ?? '',
             serviceAccountProjects: getServiceAccountProjectSelection(
               config.serviceAccount
             ),
@@ -482,13 +507,27 @@ export function ScheduledInvestigationForm(
 
           <FormSection title={t('Actions')}>
             <form.FieldGroup>
-              {/* Not configurable yet, so this shows the fixed behavior */}
-              <DisplayField.Row
-                label={t('Start investigations')}
-                hintText={t('(mock) Automatically investigate new issues')}
-              >
-                <Switch checked disabled aria-label={t('Start investigations')} />
-              </DisplayField.Row>
+              <form.AppField name="prompt">
+                {field => (
+                  <field.Layout.Stack
+                    label={t('Prompt')}
+                    hintText={t(
+                      'What Seer does on each run, as the service account below. Leave empty to have Seer run Autofix on the unresolved issue with the most recent events.'
+                    )}
+                  >
+                    <field.TextArea
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      placeholder={t(
+                        'e.g. Summarize the new errors in checkout since the last run and call out any that started after a release.'
+                      )}
+                      rows={5}
+                      maxLength={MAX_PROMPT_LENGTH}
+                      disabled={readOnly}
+                    />
+                  </field.Layout.Stack>
+                )}
+              </form.AppField>
               <SlackNotificationsField
                 form={form}
                 fields={{slackChannel: 'slackChannel'}}
