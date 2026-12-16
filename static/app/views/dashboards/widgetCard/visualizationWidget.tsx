@@ -10,10 +10,10 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import type {
+  AnnotationClickHandler,
   AnnotationCount,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
-import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {
   ChartLayersControl,
   type ChartLayersControlProps,
@@ -97,11 +97,12 @@ interface VisualizationWidgetProps {
   dashboardFilters?: DashboardFilters;
   droppedData?: DroppedDataProps;
   droppedDataFilterNote?: DroppedDataFilterNoteProps;
+  isAnnotationsLoading?: boolean;
   isDroppedDataLoading?: boolean;
   isFullScreen?: boolean;
   layerControl?: ChartLayersControlProps;
   legendSelection?: LegendSelection;
-  onAnnotationClick?: (range: BandBucket) => void;
+  onAnnotationClick?: AnnotationClickHandler;
   onDataFetchStart?: () => void;
   onDataFetched?: (results: {
     breakdownTotal?: number | null;
@@ -134,6 +135,7 @@ function VisualizationWidgetComponent({
   isFullScreen,
   droppedData,
   droppedDataFilterNote,
+  isAnnotationsLoading,
   isDroppedDataLoading,
   annotationCounts,
   pinnedAnnotations,
@@ -214,6 +216,7 @@ function VisualizationWidgetComponent({
             isFullScreen={isFullScreen}
             droppedData={droppedData}
             droppedDataFilterNote={droppedDataFilterNote}
+            isAnnotationsLoading={isAnnotationsLoading}
             isDroppedDataLoading={isDroppedDataLoading}
             annotationCounts={annotationCounts}
             pinnedAnnotations={pinnedAnnotations}
@@ -259,12 +262,13 @@ interface VisualizationWidgetContentProps {
   droppedDataFilterNote?: DroppedDataFilterNoteProps;
   errorMessage?: string;
   ingestion?: IngestionMeta;
+  isAnnotationsLoading?: boolean;
   isDroppedDataLoading?: boolean;
   isFullScreen?: boolean;
   isSampled?: boolean | null;
   layerControl?: ChartLayersControlProps;
   legendSelection?: LegendSelection;
-  onAnnotationClick?: (range: BandBucket) => void;
+  onAnnotationClick?: AnnotationClickHandler;
   onLegendSelectionChange?: (selection: LegendSelection) => void;
   onZoom?: EChartDataZoomHandler;
   pinnedAnnotations?: AnnotationItem[];
@@ -297,6 +301,7 @@ function VisualizationWidgetContent({
   isFullScreen,
   droppedData,
   droppedDataFilterNote,
+  isAnnotationsLoading,
   isDroppedDataLoading,
   annotationCounts,
   pinnedAnnotations,
@@ -565,6 +570,7 @@ function VisualizationWidgetContent({
             droppedData={droppedData}
             annotationCounts={annotationCounts}
             pinnedAnnotations={pinnedAnnotations}
+            isAnnotationsLoading={isAnnotationsLoading}
             onAnnotationClick={onAnnotationClick}
             showConfidence={showConfidence}
             legendActions={legendActions}
@@ -617,6 +623,7 @@ function VisualizationWidgetContent({
           droppedData={droppedData}
           annotationCounts={annotationCounts}
           pinnedAnnotations={pinnedAnnotations}
+          isAnnotationsLoading={isAnnotationsLoading}
           onAnnotationClick={onAnnotationClick}
           showConfidence={showConfidence}
           legendActions={legendActions}

@@ -8,10 +8,7 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
-import urllib.request
-import zipfile
 
 from devenv.lib import brew, config, fs, proc
 
@@ -163,59 +160,16 @@ failed command (code {p.returncode}):
     return all_good
 
 
-def sync_chromedriver(reporoot: str) -> int:
-    if not constants.DARWIN:
-        print(
-            "not on macOS; for acceptance testing you'll need to install Google Chrome and chromedriver of the same version"
-        )
-        return 0
-
-    CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-    install = f"{reporoot}/.devenv/bin/chromedriver"
-
+def sync_chrome_for_testing(reporoot: str) -> int:
+    # Legacy: an older sync installed an unpinned chromedriver and an
+    # in-checkout Chrome for Testing here. Remove this once every checkout
+    # has synced past it.
     try:
-        chrome_ver = subprocess.check_output([CHROME, "--version"], text=True).split()[-1]
+        os.remove(f"{reporoot}/.devenv/bin/chromedriver")
     except FileNotFoundError:
-        print(f"{CHROME} not found; install Google Chrome to enable acceptance testing")
-        return 1
-
-    major = chrome_ver.split(".")[0]
-    # ChromeDriver only has to match Chrome's major version, so skip the network when it does.
-    try:
-        installed = subprocess.check_output([install, "--version"], text=True).split()[1]
-        if installed.split(".")[0] == major:
-            return 0
-    except (OSError, subprocess.CalledProcessError, IndexError):
         pass
-
-    with urllib.request.urlopen(
-        "https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone-with-downloads.json"
-    ) as r:
-        entry = json.load(r)["milestones"].get(major)
-    if not entry or "chromedriver" not in entry["downloads"]:
-        print(f"no ChromeDriver release found for Chrome {major}.x")
-        return 1
-
-    url = next(
-        (d["url"] for d in entry["downloads"]["chromedriver"] if d["platform"] == "mac-arm64"), None
-    )
-    if not url:
-        print(f"no mac-arm64 ChromeDriver download available for {entry['version']}")
-        return 1
-
-    print(f"⏳ chromedriver {entry['version']}")
-    tmpdir = tempfile.mkdtemp()
-    try:
-        tmp = os.path.join(tmpdir, "chromedriver.zip")
-        urllib.request.urlretrieve(url, tmp)
-        with zipfile.ZipFile(tmp) as zf:
-            extracted = zf.extract("chromedriver-mac-arm64/chromedriver", tmpdir)
-        shutil.move(extracted, install)
-    finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
-    os.chmod(install, 0o755)
-    print(f"✅ chromedriver {entry['version']}")
-    return 0
+    shutil.rmtree(f"{reporoot}/.devenv/chrome-for-testing", ignore_errors=True)
+    return subprocess.call((sys.executable, f"{reporoot}/tools/chrome_for_testing.py", "install"))
 
 
 def installed_pnpm(version: str, binroot: str) -> bool:
@@ -344,8 +298,8 @@ def sync_sentry(context: dict[str, str]) -> int:
     # TODO: move pnpm install into devenv
     install_pnpm(pnpm_version, reporoot)
 
-    # chromedriver required for acceptance testing
-    if sync_chromedriver(reporoot) != 0:
+    # Chrome for Testing and its chromedriver, for acceptance testing
+    if sync_chrome_for_testing(reporoot) != 0:
         return 1
 
     # no more imports from devenv past this point! if the venv is recreated

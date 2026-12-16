@@ -421,7 +421,7 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
           }}
           items={examples}
           menuTitle={t('Example Profiles')}
-          maxHeight={300}
+          maxMenuHeight={300}
         />
       </AccordionItem>
       {isExpanded && (

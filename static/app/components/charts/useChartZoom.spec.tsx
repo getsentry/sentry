@@ -96,6 +96,41 @@ describe('useChartZoom', () => {
     );
   });
 
+  it('merges a delayed page date zoom into the latest project selection', () => {
+    const {result, router} = renderHookWithProviders(
+      () => useChartZoom({usePageDate: true}),
+      {
+        initialRouterConfig: {
+          location: {pathname: '/issues/1/', query: {project: '1', statsPeriod: '7d'}},
+        },
+      }
+    );
+    const {onDataZoom} = result.current;
+    router.navigate('/issues/1/?project=2&project=3&environment=prod&statsPeriod=24h');
+
+    act(() => onDataZoom(dataZoomPayload(), {} as any));
+
+    expect(router.location.query).toEqual({
+      project: ['2', '3'],
+      environment: 'prod',
+      start: '2026-07-03T11:01:00',
+      end: '2026-07-03T16:55:00',
+    });
+  });
+
+  it('ignores a delayed page date zoom after leaving the chart', () => {
+    const {result, router} = renderHookWithProviders(
+      () => useChartZoom({usePageDate: true}),
+      {initialRouterConfig: {location: {pathname: '/issues/1/'}}}
+    );
+    const {onDataZoom} = result.current;
+    router.navigate('/issues/2/?project=2');
+
+    act(() => onDataZoom(dataZoomPayload(), {} as any));
+
+    expect(router.location).toMatchObject({pathname: '/issues/2/', search: '?project=2'});
+  });
+
   it('ignores synced zooms relayed from another chart', () => {
     const {result, router} = renderHookWithProviders<
       ReturnType<typeof useChartZoom>,

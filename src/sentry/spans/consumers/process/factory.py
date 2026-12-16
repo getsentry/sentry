@@ -352,6 +352,9 @@ class StatusCodeAttributeValue(msgspec.Struct, gc=False):
 class OutageDetectorSpanAttributes(SpanAttributes, gc=False):
     op: StrAttributeValue | None = msgspec.field(name="sentry.op", default=None)
     url_full: StrAttributeValue | None = msgspec.field(name="url.full", default=None)
+    http_url: StrAttributeValue | None = msgspec.field(name="http.url", default=None)
+    url: StrAttributeValue | None = msgspec.field(name="url", default=None)
+    description: StrAttributeValue | None = msgspec.field(name="sentry.description", default=None)
     http_status_code: StatusCodeAttributeValue | None = msgspec.field(
         name="http.response.status_code", default=None
     )

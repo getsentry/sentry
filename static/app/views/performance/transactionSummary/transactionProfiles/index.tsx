@@ -1,4 +1,5 @@
 import {useCallback, useMemo} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {parseAsString, useQueryState, useQueryStates} from 'nuqs';
 
@@ -15,9 +16,7 @@ import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {TraceItemSearchQueryBuilder} from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
@@ -121,7 +120,9 @@ export default function ProfilesIndex() {
   const [transaction] = useQueryState('transaction', parseAsScalar);
 
   if (!transaction) {
-    redirectToPerformanceHomepage(organization, location, navigate);
+    redirectToPerformanceHomepage(organization, location.search, to =>
+      navigate(to, {replace: true})
+    );
     return null;
   }
 

@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
+import * as Sentry from '@sentry/react';
 import uniqBy from 'lodash/uniqBy';
 import {useStore} from 'zustand';
 
@@ -10,6 +11,7 @@ import type {Team} from 'sentry/types/organization';
 
 import {getApiUrl} from './api/getApiUrl';
 import type {RequestError} from './requestError/requestError';
+import {getErrorLogAttributes} from './getErrorLogAttributes';
 import {isActiveSuperuser} from './isActiveSuperuser';
 import {parseLinkHeader} from './parseLinkHeader';
 import {useApi} from './useApi';
@@ -202,7 +204,7 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
 
       setState(prev => ({...prev, fetching: false, initiallyLoaded: true}));
     } catch (err) {
-      console.error(err); // eslint-disable-line no-console
+      Sentry.logger.error('Failed to fetch user teams', getErrorLogAttributes(err));
 
       setState(prev => ({
         ...prev,
@@ -238,7 +240,7 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
         nextCursor,
       }));
     } catch (err) {
-      console.error(err); // eslint-disable-line no-console
+      Sentry.logger.error('Failed to fetch teams by slug', getErrorLogAttributes(err));
 
       setState(prev => ({
         ...prev,
@@ -256,8 +258,7 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
       const cursor = search ? state.nextCursor : store.cursor;
 
       if (orgId === undefined) {
-        // eslint-disable-next-line no-console
-        console.error(
+        Sentry.logger.error(
           'Cannot fetch teams without an organization in context and in the Store'
         );
         return;
@@ -294,7 +295,7 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
           nextCursor,
         }));
       } catch (err) {
-        console.error(err); // eslint-disable-line no-console
+        Sentry.logger.error('Failed to search teams', getErrorLogAttributes(err));
 
         setState(prev => ({...prev, fetching: false, fetchError: err as RequestError}));
       }

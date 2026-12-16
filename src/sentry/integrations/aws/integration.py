@@ -12,20 +12,24 @@ from rest_framework.exceptions import NotFound
 from sentry import features
 from sentry.hybridcloud.rpc.service import RpcException
 from sentry.integrations.aws.client import (
+    AWS_CUSTOMER_ROLE_PATH,
     AWS_MCP_REGIONS,
     AWS_NOT_CONFIGURED_MESSAGE,
     AWS_STATUS_CONNECTED,
     AWS_STATUS_UNVERIFIED,
     AwsVerifyConnectionResult,
     build_cloudformation_template,
+    build_quick_create_url,
     get_external_id,
     get_mcp_url,
+    get_role_arn,
     issue_seer_token,
     parse_role_arn,
 )
 from sentry.integrations.aws.serializers import (
-    AwsRoleInput,
     AwsRoleSerializer,
+    AwsSetupRoleInput,
+    AwsSetupRoleSerializer,
     AwsVerificationInput,
     AwsVerificationInputSerializer,
 )
@@ -119,23 +123,36 @@ class AwsRoleApiStep:
         organization = pipeline.organization
         principal_arn = get_cell_principal_arn(organization.id)
         external_id = get_external_id(organization.id)
+        # Quick Create links exist only where the template is published; regions without
+        # one fall back to downloading the template.
+        quick_create_urls = {
+            region: url
+            for region in AWS_MCP_REGIONS
+            if (url := build_quick_create_url(principal_arn, external_id, region)) is not None
+        }
         return {
             "externalId": external_id,
             "principalArn": principal_arn,
             "regions": list(AWS_MCP_REGIONS),
+            # The template names the role after the external ID, under this path.
+            "roleName": external_id,
+            "rolePath": AWS_CUSTOMER_ROLE_PATH,
             "cloudFormationTemplate": build_cloudformation_template(principal_arn, external_id),
+            "quickCreateUrls": quick_create_urls,
         }
 
     def get_serializer_cls(self) -> type:
-        return AwsRoleSerializer
+        return AwsSetupRoleSerializer
 
     def handle_post(
         self,
-        validated_data: AwsRoleInput,
+        validated_data: AwsSetupRoleInput,
         pipeline: IntegrationPipeline,
         request: HttpRequest,
     ) -> PipelineStepResult:
-        pipeline.bind_state("config", dict(validated_data))
+        assert pipeline.organization is not None
+        role_arn = get_role_arn(validated_data["account_id"], pipeline.organization.id)
+        pipeline.bind_state("config", {"role_arn": role_arn, "region": validated_data["region"]})
         return PipelineStepResult.advance()
 
 
