@@ -828,8 +828,9 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
           Editing it requires access to every project covered by the automation.
         - ``name`` renames the config. It is trimmed and must be non-empty.
         - ``actionSettings`` replaces the settings the strategy's action takes, such as a
-          scheduled investigation's ``prompt`` or ``skill``. Like enabling, it requires
-          access to every project the config covers.
+          scheduled investigation's ``prompt`` or ``skill``. Like enabling, changing them
+          requires access to every project the config covers; sending the current value
+          is a no-op.
         - ``cronSchedules`` replaces the schedules of a scheduled investigation and is
           rejected for other strategies. It can't be empty, and only the first schedule
           runs for now. Each has a ``crontab`` and the IANA ``timezone`` it is evaluated
@@ -922,11 +923,15 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                     and trigger_settings
                     != SeerWorkflowConfigExtras.parse_obj(update.config.extras).trigger_settings
                 )
+                # Nor is resending the stored prompt or skill.
+                action_settings_changed = (
+                    action_settings is not None and action_settings != workflow.action_settings
+                )
 
                 if (
                     enabled is not None
                     or environments_changed
-                    or action_settings is not None
+                    or action_settings_changed
                     or cron_schedules_changed
                     or edit_destination
                 ):

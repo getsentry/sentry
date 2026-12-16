@@ -667,7 +667,7 @@ class ClassDetector:
                 value,
                 tags={"class": name, "dependency": dependency},
             )
-        # Most windows below log_score aren't logged, so count every scored one to compare against.
+        # Most healthy windows aren't logged, so count every scored one to compare against.
         metrics.incr("outage_detector.detector.scored", amount=run.scored, tags={"class": name})
         for item in run.logged:
             old, new = item.old, item.new
@@ -723,7 +723,13 @@ class ClassDetector:
             self.log_lead_up(item.dependency, run.bucket)
 
     def logs_window(self, state: OutageState, score: WindowScore) -> bool:
-        return state.status is not Status.HEALTHY or score.score >= self.settings.log_score
+        if state.status is not Status.HEALTHY:
+            return True
+        # A window with fewer failing orgs than suspect needs can't open an outage.
+        return (
+            score.score >= self.settings.log_score
+            and score.failing >= self.settings.min_failing_orgs
+        )
 
     def log_window_orgs(
         self, window: WindowCounts, readiness: Readiness | None, lead_up: bool = False
