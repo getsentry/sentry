@@ -123,25 +123,27 @@ class GroupHashesPaginator(GenericOffsetPaginator):
         """Return visible rows in scan order, the next Snuba offset and whether more rows remain."""
         assert self.pending is not None
         visible: list[HashRow] = []
-        for query in range(1, self.MAX_SNUBA_QUERIES + 1):
+        for query_number in range(1, self.MAX_SNUBA_QUERIES + 1):
             # Usually one extra fingerprint is enough to tell if there's another page.
             # When Snuba still lists moved fingerprints, scan larger batches to fill the page.
-            size = limit + 1 if query == 1 else MAX_LIMIT
+            batch_size = limit + 1 if query_number == 1 else MAX_LIMIT
             if backwards:
-                size = min(offset, size)
-                if not size:
+                batch_size = min(offset, batch_size)
+                if not batch_size:
                     return visible, offset, False
-                batch = self.fetch_hashes(offset - size, size)
+                batch = self.fetch_hashes(offset - batch_size, batch_size)
                 batch.reverse()
-                has_more = len(batch) == size and offset > size
+                has_more = len(batch) == batch_size and offset > batch_size
             else:
                 # On the last query, look ahead one raw row so a short page can still
                 # link to the first unread fingerprint.
-                fetch_size = size + 1 if query == self.MAX_SNUBA_QUERIES else size
-                batch = self.fetch_hashes(offset, fetch_size)
-                has_more = len(batch) == fetch_size
+                snuba_limit = (
+                    batch_size + 1 if query_number == self.MAX_SNUBA_QUERIES else batch_size
+                )
+                batch = self.fetch_hashes(offset, snuba_limit)
+                has_more = len(batch) == snuba_limit
 
-            for row, group_hash in batch[:size]:
+            for row, group_hash in batch[:batch_size]:
                 if group_hash is not None or row["primary_hash"] in self.pending:
                     if len(visible) == limit:
                         return visible, offset, True
