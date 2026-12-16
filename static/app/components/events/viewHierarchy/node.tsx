@@ -34,11 +34,7 @@ export function Node({
         onClick={onExpandClick}
         collapsible={collapsible}
       >
-        {isExpanded ? (
-          <StyledIconSubtract legacySize="9px" />
-        ) : (
-          <StyledIconAdd legacySize="9px" />
-        )}
+        {isExpanded ? <StyledIconSubtract size="xs" /> : <StyledIconAdd size="xs" />}
       </IconWrapper>
       <NodeTitle id={`${id}-title`} focused={isFocused}>
         {label}

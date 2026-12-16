@@ -74,7 +74,7 @@ export function DeletableToken({
             }}
           >
             <InteractionStateLayer />
-            <IconClose legacySize="10px" />
+            <IconClose size="xs" />
           </FloatingCloseButton>
         </HoverFocusBorder>
       </InvalidTokenTooltip>

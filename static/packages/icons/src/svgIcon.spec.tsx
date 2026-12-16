@@ -51,12 +51,6 @@ describe('SvgIcon', () => {
     expect(screen.getByRole('img')).not.toHaveAttribute('size');
   });
 
-  it('uses legacySize before size', () => {
-    render(<SvgIcon legacySize="20px" size="xl" />);
-    expect(screen.getByRole('img')).toHaveAttribute('width', '20px');
-    expect(screen.getByRole('img')).not.toHaveAttribute('legacySize');
-  });
-
   it.each([
     ['accent', '#111111'],
     ['danger', '#222222'],

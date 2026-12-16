@@ -153,7 +153,7 @@ function FilterDelete({token, state, item}: SearchQueryTokenProps) {
       {...filterButtonProps}
     >
       <InteractionStateLayer />
-      <IconClose legacySize="8px" />
+      <IconClose size="xs" />
     </DeleteButton>
   );
 }

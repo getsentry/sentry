@@ -137,7 +137,7 @@ function NewTraceViewImpl({replay}: {replay: undefined | HydratedReplayRecord}) 
     return (
       <BorderedSection>
         <EmptyState withIcon={false}>
-          <IconSad legacySize="54px" />
+          <IconSad size="2xl" />
           <p>{t('Unable to retrieve traces')}</p>
         </EmptyState>
       </BorderedSection>

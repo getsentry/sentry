@@ -34,7 +34,7 @@ export function EmptyStateWarning({
     </EmptyMessage>
   ) : (
     <EmptyStreamWrapper data-test-id="empty-state" className={className}>
-      {withIcon && <IconSearch variant={variant} legacySize="54px" />}
+      {withIcon && <IconSearch variant={variant} size="2xl" />}
       {children}
     </EmptyStreamWrapper>
   );

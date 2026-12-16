@@ -63,7 +63,7 @@ function getErrorMessage(errorMessage: any) {
       </EmptyMessage>
     );
   }
-  return <IconWarning variant="muted" legacySize="48px" />;
+  return <IconWarning variant="muted" size="xl" />;
 }
 
 function UsageTableRow({

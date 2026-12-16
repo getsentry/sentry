@@ -25,7 +25,7 @@ export function EmailValue({
         <Grid display="inline-grid" align="center" gap="xs" flow="column">
           {children}
           {!status.sent && !status.error && <SendingIndicator size={14} />}
-          {status.error && <IconWarning legacySize="10px" />}
+          {status.error && <IconWarning size="xs" />}
         </Grid>
       </Tooltip>
     );
