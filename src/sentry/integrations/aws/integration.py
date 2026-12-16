@@ -12,12 +12,14 @@ from rest_framework.exceptions import NotFound
 from sentry import features
 from sentry.hybridcloud.rpc.service import RpcException
 from sentry.integrations.aws.client import (
+    AWS_CUSTOMER_ROLE_PATH,
     AWS_MCP_REGIONS,
     AWS_NOT_CONFIGURED_MESSAGE,
     AWS_STATUS_CONNECTED,
     AWS_STATUS_UNVERIFIED,
     AwsVerifyConnectionResult,
     build_cloudformation_template,
+    build_quick_create_url,
     get_external_id,
     get_mcp_url,
     get_role_arn,
@@ -121,11 +123,22 @@ class AwsRoleApiStep:
         organization = pipeline.organization
         principal_arn = get_cell_principal_arn(organization.id)
         external_id = get_external_id(organization.id)
+        # Quick Create links exist only where the template is published; regions without
+        # one fall back to downloading the template.
+        quick_create_urls = {
+            region: url
+            for region in AWS_MCP_REGIONS
+            if (url := build_quick_create_url(principal_arn, external_id, region)) is not None
+        }
         return {
             "externalId": external_id,
             "principalArn": principal_arn,
             "regions": list(AWS_MCP_REGIONS),
+            # The template names the role after the external ID, under this path.
+            "roleName": external_id,
+            "rolePath": AWS_CUSTOMER_ROLE_PATH,
             "cloudFormationTemplate": build_cloudformation_template(principal_arn, external_id),
+            "quickCreateUrls": quick_create_urls,
         }
 
     def get_serializer_cls(self) -> type:
