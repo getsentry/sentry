@@ -44,7 +44,7 @@ describe('NewAutomationPage', () => {
       initialRouterConfig: {location: {pathname}},
     });
 
-    await userEvent.click(screen.getByRole('button', {name: 'Create Custom automation'}));
+    await userEvent.click(screen.getByRole('button', {name: /Custom automation/}));
 
     expect(await screen.findByRole('textbox', {name: 'Name'})).toHaveValue(
       'Custom automation'
@@ -62,7 +62,7 @@ describe('NewAutomationPage', () => {
       initialRouterConfig: {location: {pathname}},
     });
 
-    await userEvent.click(screen.getByRole('button', {name: 'Create Breached Metrics'}));
+    await userEvent.click(screen.getByRole('button', {name: /Breached Metrics/}));
 
     expect(
       await screen.findByRole('button', {name: 'Connect monitors'})
@@ -76,7 +76,7 @@ describe('NewAutomationPage', () => {
       initialRouterConfig: {location: {pathname}},
     });
 
-    await userEvent.click(screen.getByRole('button', {name: 'Create Agentic Triage'}));
+    await userEvent.click(screen.getByRole('button', {name: /Agentic Triage/}));
 
     expect(await screen.findByRole('textbox', {name: 'Name'})).toHaveValue(
       'Agentic Triage'
@@ -90,8 +90,6 @@ describe('NewAutomationPage', () => {
       initialRouterConfig: {location: {pathname, query: {start: 'nonsense'}}},
     });
 
-    expect(
-      screen.getByRole('button', {name: 'Create Custom automation'})
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /Custom automation/})).toBeInTheDocument();
   });
 });

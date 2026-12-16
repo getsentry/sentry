@@ -3,9 +3,9 @@ import {IconFire} from '@sentry/icons/fire';
 import {parseAsStringLiteral, useQueryState} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
-import {Button} from '@sentry/scraps/button';
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
+import {ToggleCard} from '@sentry/scraps/toggleCard';
 
 import {NotFound} from 'sentry/components/errors/notFound';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
@@ -139,21 +139,14 @@ function TemplateCard({
   trigger: React.ReactNode;
 }) {
   return (
-    <Container borderColor="primary" radius="md" padding="xl">
-      <Stack justify="between" gap="lg" height="100%">
-        <Stack gap="sm" align="start">
-          <Text bold size="lg">
-            {title}
-          </Text>
-          <Text>{description}</Text>
-          {trigger}
-        </Stack>
-        <Flex>
-          <Button size="sm" onClick={onClick} aria-label={t('Create %s', title)}>
-            {t('Create')}
-          </Button>
-        </Flex>
+    <ToggleCard variant="button" onClick={onClick}>
+      <Stack gap="sm" align="start">
+        <Text bold size="lg">
+          {title}
+        </Text>
+        <Text>{description}</Text>
+        {trigger}
       </Stack>
-    </Container>
+    </ToggleCard>
   );
 }
