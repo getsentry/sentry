@@ -91,7 +91,7 @@ function UserWithSource({user, source}: {source: ActivitySource; user: User}) {
       title={
         <Stack gap="2xs">
           <Text size="sm" bold>
-            {userDisplayName(user)}
+            {userDisplayName(user, false)}
           </Text>
           <Text size="sm" variant="muted">
             {source.description}
