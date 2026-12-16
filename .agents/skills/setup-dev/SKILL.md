@@ -1,6 +1,6 @@
 ---
 name: setup-dev
-description: Set up and manage the Sentry development environment using devenv. Handles fresh setup, updating existing environments, starting dev services, resetting the database, per-worktree environment setup (each worktree needs its own devenv sync/.venv), and troubleshooting. Use when asked to "set up sentry", "setup dev environment", "get sentry running", "start dev server", "devenv setup", "devservices not working", "sentry won't start", "reset the database", "new worktree venv/devenv setup", or any development environment issue.
+description: Set up and manage the Sentry development environment with mise (`mise run setup`; devenv is optional). Handles fresh setup, updating existing environments, starting dev services, resetting the database, per-worktree environment setup (each worktree needs its own `mise run setup`/.venv), and troubleshooting. Use when asked to "set up sentry", "setup dev environment", "get sentry running", "start dev server", "devenv setup", "devservices not working", "sentry won't start", "reset the database", "new worktree venv/devenv setup", or any development environment issue.
 ---
 
 # Set Up Sentry Development Environment
@@ -20,11 +20,11 @@ uname -s && uname -m
 # Check shell
 echo $SHELL
 
-# Check if devenv exists
-which devenv 2>/dev/null || ls ~/.local/share/sentry-devenv/bin/devenv 2>/dev/null
+# Check mise
+mise --version 2>/dev/null
 
-# Check devenv version (outdated versions cause failures)
-devenv --version 2>/dev/null || ~/.local/share/sentry-devenv/bin/devenv --version 2>/dev/null
+# Check devenv (optional)
+which devenv 2>/dev/null || ls ~/.local/share/sentry-devenv/bin/devenv 2>/dev/null
 
 # Check Docker runtime
 docker context ls 2>/dev/null
@@ -35,9 +35,6 @@ which orbctl 2>/dev/null && orbctl status 2>/dev/null
 
 # Check Colima
 which colima 2>/dev/null && colima status 2>/dev/null
-
-# Check mise
-mise --version 2>/dev/null
 
 # Check if repo is already set up
 ls .venv/bin/sentry 2>/dev/null && ls node_modules/.bin 2>/dev/null
@@ -79,89 +76,43 @@ brew install --cask orbstack
 Then start OrbStack from Applications. Verify: `docker info`
 
 **If choosing Colima:**
-Colima gets installed by `devenv bootstrap` — no separate step needed.
+getsentry/setup installs colima as a global mise tool, and `mise run setup` starts it — no separate step needed.
 
 **Important**: Do NOT run Docker Desktop alongside either runtime — it causes conflicts.
 
-## Step 3: Install devenv
+## Step 3: Install mise
+
+`mise run setup` sets up the checkout. devenv is optional: `devenv sync` runs the same task.
 
 ```bash
-# For external (non-Sentry-employee) contributors:
-# export SENTRY_EXTERNAL_CONTRIBUTOR=1
-
-curl -fsSL https://raw.githubusercontent.com/getsentry/devenv/main/install-devenv.sh | bash
+mise --version 2>/dev/null
 ```
 
-This installs to `~/.local/share/sentry-devenv/bin/devenv`.
+If mise is missing on a Sentry laptop, run getsentry/setup. It installs mise at `~/.local/bin/mise`, puts `~/.local/bin` and mise's shims on `PATH` in `~/.zprofile`, and installs colima, lima, the docker CLI, and `gh` as global mise tools. External contributors install mise from https://mise.jdx.dev and put `~/.local/share/mise/shims` on `PATH`.
 
-### Shell Configuration
+An existing devenv install keeps working. Its shell config puts `~/.local/share/sentry-devenv/bin` on `PATH`, and `devenv sync` installs mise if it is missing, then runs `mise install` and `mise run setup`.
 
-The user's shell MUST have devenv and mise's shims on PATH. Check and fix:
+**Tell the user to restart their terminal** after a `PATH` change.
+
+## Step 4: Trust the Repository (First Time Only)
 
 ```bash
-# Check if already configured
-grep -q "sentry-devenv" ~/.zshrc 2>/dev/null || grep -q "sentry-devenv" ~/.bashrc 2>/dev/null
+mise trust
 ```
 
-If not configured, add to the appropriate shell config (`~/.zshrc` for zsh, `~/.bashrc` for bash):
+mise reads `mise.toml` only from trusted directories.
 
-```bash
-# devenv
-export PATH="$HOME/.local/share/sentry-devenv/bin:$PATH"
-
-# mise shims: node, pnpm, and uv from sentry's mise.toml
-export PATH="$HOME/.local/share/mise/shims:$PATH"
-```
-
-**Tell the user to restart their terminal** (or `source ~/.zshrc`) after this change.
-
-### Verify devenv Version
-
-Minimum version changes frequently. If devenv is already installed, check it's not outdated:
-
-```bash
-devenv --version
-```
-
-If the version is old (e.g., < 1.22), upgrade:
-
-```bash
-devenv update
-```
-
-If `devenv update` itself fails because the version is too old, reinstall:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/getsentry/devenv/main/install-devenv.sh | bash
-```
-
-## Step 4: Bootstrap (First Time Only)
-
-For a completely fresh setup, run bootstrap first:
-
-```bash
-devenv bootstrap
-```
-
-This is interactive (~5 min) — it prompts for SSH keys, coderoot directory, etc. It installs Homebrew, Colima, Docker CLI, and direnv.
-
-**After bootstrap completes, close and reopen the terminal.**
-
-## Step 5: Sync the Environment
+## Step 5: Set Up the Environment
 
 This is the longest step. Tell the user:
 
-> **This will take 10-20 minutes** on first run. It installs Python, Node, all pip/npm dependencies, and runs database migrations. Subsequent syncs are much faster (2-5 min).
-
-### Before the first sync
-
-`devenv sync` installs mise if it is missing, then runs `mise install` and `mise run setup`. Where mise is installed, `mise run setup` does the same without devenv. Run sync directly:
+> **This will take 10-20 minutes** on first run. It installs Python, Node, all pip/npm dependencies, and runs database migrations. Later runs are much faster (2-5 min).
 
 ```bash
-~/.local/share/sentry-devenv/bin/devenv sync
+mise run setup
 ```
 
-Or if devenv is on PATH:
+Or, with devenv installed:
 
 ```bash
 devenv sync
@@ -169,15 +120,15 @@ devenv sync
 
 No shell activation is needed afterward. `mise run serve` starts the dev server with the environment from `mise.toml`. Other commands that need that environment run through `mise exec --`; Node tools also run through mise's shims.
 
-### If devenv sync fails
+### If setup fails
 
 Common causes:
 
-1. **Outdated devenv** — `devenv update` or reinstall
-2. **Docker not running** — start OrbStack/Colima first
+1. **Docker not running** — start OrbStack or Colima first
+2. **colima or docker not on `PATH`** — run getsentry/setup
 3. **Network issues** — retry; some downloads are large
 
-Run `devenv doctor` for automated diagnosis.
+Run `mise doctor` for mise problems. With devenv, `devenv doctor` also checks its own install.
 
 ## Step 6: Start Services
 
@@ -276,7 +227,7 @@ mise run serve                               # start dev server
 After pulling new code:
 
 ```bash
-devenv sync              # update dependencies + migrations (2-5 min)
+mise run setup           # update dependencies + migrations (2-5 min)
 ```
 
 ### Reset the database
@@ -287,21 +238,21 @@ make reset-db
 
 ### Git worktrees
 
-Each worktree has its own `.venv`. When you create a worktree with `git worktree add`, a post-checkout hook runs `devenv sync` in it to set up the dev environment. Otherwise run `devenv sync` once in the new worktree.
+Each worktree has its own `.venv`. When you create a worktree with `git worktree add`, a post-checkout hook runs `mise run setup` (or `devenv sync`) in it to set up the dev environment. Otherwise run `mise run setup` once in the new worktree.
 
 ## Troubleshooting Decision Tree
 
-| Symptom                                         | Likely Cause                              | Fix                                                  |
-| ----------------------------------------------- | ----------------------------------------- | ---------------------------------------------------- |
-| `devenv sync` fails with version error          | Outdated devenv                           | `devenv update` or reinstall                         |
-| `devservices up` says "colima not running"      | Using OrbStack, script only checks Colima | Patch `devservices.py` — see Step 6                  |
-| Server 500s on every page                       | DB not seeded                             | `.venv/bin/sentry upgrade --noinput`                 |
-| `relation "sentry_organization" does not exist` | Migrations not run                        | `.venv/bin/sentry upgrade --noinput`                 |
-| White/blank screen in browser                   | Cookie Sync extension missing             | Install the Chrome extension                         |
-| Kafka topic warnings on startup                 | Normal first-boot behavior                | Wait 30-60 seconds                                   |
-| Port already in use                             | Stale containers                          | `docker rm -f $(docker ps -aq)` then retry           |
-| Everything is broken                            | Nuclear option                            | `devservices purge && devenv sync && devservices up` |
-| DNS failures in Docker                          | Colima DNS stale                          | `devenv doctor` or `devenv colima restart`           |
+| Symptom                                         | Likely Cause                              | Fix                                                     |
+| ----------------------------------------------- | ----------------------------------------- | ------------------------------------------------------- |
+| `devenv sync` fails with version error          | Outdated devenv                           | `mise run setup`, or `devenv update`                    |
+| `devservices up` says "colima not running"      | Using OrbStack, script only checks Colima | Patch `devservices.py` — see Step 6                     |
+| Server 500s on every page                       | DB not seeded                             | `.venv/bin/sentry upgrade --noinput`                    |
+| `relation "sentry_organization" does not exist` | Migrations not run                        | `.venv/bin/sentry upgrade --noinput`                    |
+| White/blank screen in browser                   | Cookie Sync extension missing             | Install the Chrome extension                            |
+| Kafka topic warnings on startup                 | Normal first-boot behavior                | Wait 30-60 seconds                                      |
+| Port already in use                             | Stale containers                          | `docker rm -f $(docker ps -aq)` then retry              |
+| Everything is broken                            | Nuclear option                            | `devservices purge && mise run setup && devservices up` |
+| DNS failures in Docker                          | Colima DNS stale                          | `colima restart`                                        |
 
 For deeper troubleshooting, use the AL MCP if available ([devinfra-mcp](https://github.com/getsentry/devinfra-mcp)):
 

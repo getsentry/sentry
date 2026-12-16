@@ -1,41 +1,44 @@
-#!/usr/bin/env bash
+#!/bin/sh
+# After a merge or pull, warn when dependencies or migrations changed. With
+# SENTRY_POST_MERGE_AUTO_UPDATE set, run mise run setup, or devenv sync where
+# mise isn't installed.
+set -eu
 
-red="$(tput setaf 1)"
-yellow="$(tput setaf 3)"
-bold="$(tput bold)"
-reset="$(tput sgr0)"
+red=$(tput setaf 1 2>/dev/null) || red=
+yellow=$(tput setaf 3 2>/dev/null) || yellow=
+bold=$(tput bold 2>/dev/null) || bold=
+reset=$(tput sgr0 2>/dev/null) || reset=
 
-files_changed_upstream="$(mktemp)"
-# shellcheck disable=SC2064
-trap "rm -f $files_changed_upstream" EXIT
-
-git diff-tree -r --name-only --no-commit-id ORIG_HEAD HEAD >"$files_changed_upstream"
-
-grep_pattern="uv.lock|migrations"
-if [[ "$SENTRY_DEVENV_SKIP_FRONTEND" != "1" ]]; then
-  grep_pattern+="|pnpm-lock.yaml"
+pattern='mise\.lock|uv\.lock|migrations'
+if [ "${SENTRY_DEVENV_SKIP_FRONTEND:-}" != 1 ]; then
+    pattern="$pattern|pnpm-lock\.yaml"
 fi
 
-if grep -E --quiet "$grep_pattern" "$files_changed_upstream"; then
-  cat <<EOF
-
-[${red}${bold}!!!${reset}] ${red} It looks like some dependencies have changed. Run devenv sync to resync your environment.${reset}
-
-EOF
-
-  if [[ "$SENTRY_POST_MERGE_AUTO_UPDATE" ]]; then
-    if [ -f .venv/bin/devenv ]; then
-        DEVENV=.venv/bin/devenv
-    else
-        DEVENV=devenv
-    fi
-    echo "${yellow}Automatically running devenv sync because SENTRY_POST_MERGE_AUTO_UPDATE is set.${reset}"
-    if ! command -v "$DEVENV" >/dev/null 2>&1; then
-        echo "devenv not found! install: https://github.com/getsentry/devenv#install"
-        exit 1
-    fi
-    "$DEVENV" sync
-  else
-    echo "${yellow}If you want devenv sync to be executed automatically after pulling code, you can export the SENTRY_POST_MERGE_AUTO_UPDATE variable.${reset}"
-  fi
+changed=$(git diff-tree -r --name-only --no-commit-id ORIG_HEAD HEAD)
+if ! printf '%s\n' "$changed" | grep -E -q "$pattern"; then
+    exit 0
 fi
+
+printf '\n[%s%s!!!%s] %s It looks like some dependencies have changed. Run mise run setup (or devenv sync) to resync your environment.%s\n\n' \
+    "$red" "$bold" "$reset" "$red" "$reset"
+
+if [ -z "${SENTRY_POST_MERGE_AUTO_UPDATE:-}" ]; then
+    echo "${yellow}If you want setup to run automatically after pulling code, you can export the SENTRY_POST_MERGE_AUTO_UPDATE variable.${reset}"
+    exit 0
+fi
+
+if command -v mise >/dev/null 2>&1; then
+    echo "${yellow}Automatically running mise run setup because SENTRY_POST_MERGE_AUTO_UPDATE is set.${reset}"
+    exec mise run setup
+fi
+
+if [ -x .venv/bin/devenv ]; then
+    devenv=.venv/bin/devenv
+elif command -v devenv >/dev/null 2>&1; then
+    devenv=devenv
+else
+    echo "Neither mise nor devenv found. Install mise with getsentry/setup, or from https://mise.jdx.dev, then run mise run setup." >&2
+    exit 1
+fi
+echo "${yellow}Automatically running devenv sync because SENTRY_POST_MERGE_AUTO_UPDATE is set.${reset}"
+exec "$devenv" sync

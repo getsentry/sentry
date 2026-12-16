@@ -1,6 +1,6 @@
 #!/bin/sh
-# When a new worktree is created (git worktree add), run devenv sync to create
-# a virtualenv in the new worktree. Git calls this hook with three arguments:
+# When a new worktree is created (git worktree add), run mise run setup (or
+# devenv sync) to create a virtualenv in the new worktree. Git calls this hook with three arguments:
 #   $1 = previous HEAD ref,  $2 = new HEAD ref,  $3 = 1 (branch) or 0 (file checkout).
 # For a new worktree there is no "previous" commit, so Git passes 40 zeros as $1.
 # We only run our logic when $1 is all zeros (new worktree or initial clone).
@@ -10,7 +10,7 @@ set -eu
 
 # Only act when $1 is all zeros (no previous HEAD): that happens for worktree add
 # and for clone. We only want to run for worktree add; after clone, CI or the
-# user runs devenv sync explicitly. In a clone .git is a dir; in a worktree .git
+# user runs mise run setup explicitly. In a clone .git is a dir; in a worktree .git
 # is a file. So skip unless we're in a worktree to avoid affecting clone/CI.
 if [ "$1" != "0000000000000000000000000000000000000000" ]; then
     exit 0
@@ -23,15 +23,15 @@ fi
 
 # Only run in worktrees that have our setup (devenv/sync.py); skip when .venv already exists
 if [ ! -d "$WORKTREE_ROOT/.venv" ] && [ -f "$WORKTREE_ROOT/devenv/sync.py" ]; then
-    if command -v devenv >/dev/null 2>&1; then
-        echo "New worktree detected. Running devenv sync to create virtualenv..."
-        if ! (cd "$WORKTREE_ROOT" && devenv sync); then
-            echo "Warning: devenv sync failed. Run 'cd $WORKTREE_ROOT && devenv sync' manually."
-        fi
-    elif command -v mise >/dev/null 2>&1; then
+    if command -v mise >/dev/null 2>&1; then
         echo "New worktree detected. Running mise run setup to create virtualenv..."
         if ! (cd "$WORKTREE_ROOT" && mise run setup); then
             echo "Warning: mise run setup failed. Run 'cd $WORKTREE_ROOT && mise run setup' manually."
+        fi
+    elif command -v devenv >/dev/null 2>&1; then
+        echo "New worktree detected. Running devenv sync to create virtualenv..."
+        if ! (cd "$WORKTREE_ROOT" && devenv sync); then
+            echo "Warning: devenv sync failed. Run 'cd $WORKTREE_ROOT && devenv sync' manually."
         fi
     else
         echo "New worktree detected. Install mise and run: cd $WORKTREE_ROOT && mise run setup"
