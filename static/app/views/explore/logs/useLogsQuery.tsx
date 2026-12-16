@@ -246,7 +246,7 @@ export function useInfiniteLogsQuery({
     // Skip the set when nothing is pruned: any set marks the query successful and clears a failed page's error.
     queryClient.setQueryData(queryKeyWithInfinite, oldData => {
       if (!oldData) {
-        return oldData;
+        return;
       }
 
       const keepPages = oldData.pages.map(
@@ -276,7 +276,7 @@ export function useInfiniteLogsQuery({
     // Skip the set when nothing is pruned: any set marks the query successful and clears a failed page's error.
     queryClient.setQueryData(queryKeyWithInfinite, oldData => {
       if (!oldData) {
-        return oldData;
+        return;
       }
 
       const pageIndexWithMostRecentTimestamp =
