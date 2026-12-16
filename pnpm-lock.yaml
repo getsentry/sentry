@@ -162,6 +162,18 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@oxlint/plugins':
+      specifier: 1.98.0
+      version: 1.98.0
+    oxlint:
+      specifier: 1.98.0
+      version: 1.98.0
+    oxlint-plugin-eslint:
+      specifier: 1.98.0
+      version: 1.98.0
+
 overrides:
   oxlint>oxlint-tsgolint: '-'
   '@testing-library/jest-dom>aria-query': 5.3.0
@@ -345,10 +357,10 @@ importers:
         specifier: ^0.81.0
         version: 0.81.0
       oxlint:
-        specifier: 1.98.0
+        specifier: 'catalog:'
         version: 1.98.0
       oxlint-plugin-eslint:
-        specifier: 1.98.0
+        specifier: 'catalog:'
         version: 1.98.0
       postcss-styled-syntax:
         specifier: 0.7.0
@@ -970,14 +982,14 @@ importers:
   static/oxlint/eslintPluginScraps:
     dependencies:
       '@oxlint/plugins':
-        specifier: 1.98.0
+        specifier: 'catalog:'
         version: 1.98.0
       postcss-selector-parser:
         specifier: 7.1.6
         version: 7.1.6
     devDependencies:
       oxlint:
-        specifier: 1.98.0
+        specifier: 'catalog:'
         version: 1.98.0
       typescript:
         specifier: npm:@typescript/typescript6@6.0.2
@@ -986,14 +998,14 @@ importers:
   static/oxlint/eslintPluginSentry:
     dependencies:
       '@oxlint/plugins':
-        specifier: 1.98.0
+        specifier: 'catalog:'
         version: 1.98.0
       tsrs:
         specifier: 7.1.0-rc.5
         version: 7.1.0-rc.5
     devDependencies:
       oxlint:
-        specifier: 1.98.0
+        specifier: 'catalog:'
         version: 1.98.0
 
   static/packages/api:
@@ -1015,7 +1027,7 @@ importers:
         specifier: 4.10.2
         version: 4.10.2
       oxlint:
-        specifier: 1.98.0
+        specifier: 'catalog:'
         version: 1.98.0
       tsrs:
         specifier: 7.1.0-rc.5
@@ -1097,7 +1109,7 @@ importers:
         specifier: 30.1.1
         version: 30.1.1(@noble/hashes@1.8.0)
       oxlint:
-        specifier: 1.98.0
+        specifier: 'catalog:'
         version: 1.98.0
       react-dom:
         specifier: 19.3.0
@@ -1320,7 +1332,7 @@ importers:
         specifier: 0.6.2
         version: 0.6.2
       oxlint:
-        specifier: 1.98.0
+        specifier: 'catalog:'
         version: 1.98.0
       stylelint:
         specifier: 16.26.1
@@ -1353,7 +1365,7 @@ importers:
         specifier: 30.5.1
         version: 30.5.1(@types/node@26.6.4)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.16.22(@swc/helpers@0.5.24))(@types/node@26.6.4)(@typescript/typescript6@6.0.2))
       oxlint:
-        specifier: 1.98.0
+        specifier: 'catalog:'
         version: 1.98.0
       typescript:
         specifier: npm:@typescript/typescript6@6.0.2
