@@ -4,7 +4,7 @@ set -eu
 
 conf=${SENTRY_CONF:-$HOME/.sentry}
 if [ ! -e "$conf/config.yml" ] || [ ! -e "$conf/sentry.conf.py" ]; then
-    uv run --no-sync sentry init --dev
+    uv run --no-sync sentry init --dev --no-clobber
 fi
 
 if [ -n "${SENTRY_DEVENV_CI+x}" ]; then

@@ -18,7 +18,7 @@ install=.devenv/bin/chromedriver
 
 if [ ! -x "$chrome" ]; then
     echo "$chrome not found; install Google Chrome to enable acceptance testing" >&2
-    exit 1
+    exit 0
 fi
 chrome_version=$("$chrome" --version)
 chrome_version=${chrome_version##* }
