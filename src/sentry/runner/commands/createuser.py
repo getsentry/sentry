@@ -121,6 +121,11 @@ def createuser(
         click.echo("Non-superuser asked to be given staff access, correcting to staff=False")
         staff = False
 
+    # Prevent a superuser from being created without staff
+    if superuser and staff is False:
+        click.echo("Superuser asked to be created without staff access, correcting to staff=True")
+        staff = True
+
     # Default staff to match the superuser setting
     if staff is None:
         staff = superuser

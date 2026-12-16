@@ -22,16 +22,21 @@ SUPERUSER_WRITE_PERMISSION = "superuser.write"
 
 
 def _resolve_privilege_attrs(team_slug: str, member_team_slugs: set[str]) -> dict[str, bool]:
-    """Map a privileged team slug to the user attrs implied by the user's current teams."""
-    if team_slug == settings.SENTRY_SCIM_STAFF_TEAM_SLUG:
-        return {"is_staff": team_slug in member_team_slugs}
+    """Map a privileged team slug to the user attrs implied by the user's current teams.
+
+    A superuser must also be staff, so a superuser team only counts alongside the staff team.
+    """
+    staff_slug = settings.SENTRY_SCIM_STAFF_TEAM_SLUG
     superuser_slugs = {
         settings.SENTRY_SCIM_SUPERUSER_READ_TEAM_SLUG,
         settings.SENTRY_SCIM_SUPERUSER_WRITE_TEAM_SLUG,
     }
-    if team_slug in superuser_slugs:
-        return {"is_superuser": bool(superuser_slugs & member_team_slugs)}
-    return {}
+    if team_slug != staff_slug and team_slug not in superuser_slugs:
+        return {}
+
+    is_staff = staff_slug in member_team_slugs
+    in_superuser_team = not superuser_slugs.isdisjoint(member_team_slugs)
+    return {"is_staff": is_staff, "is_superuser": is_staff and in_superuser_team}
 
 
 def _get_member_team_slugs(organization_id: int, user_ids: Sequence[int]) -> dict[int, set[str]]:

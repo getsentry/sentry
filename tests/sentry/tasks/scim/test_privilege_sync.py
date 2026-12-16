@@ -5,6 +5,7 @@ from django.db import IntegrityError
 from django.test import override_settings
 
 from sentry.conf.types.sentry_config import SentryMode
+from sentry.models.organizationmember import OrganizationMember
 from sentry.models.team import Team, TeamStatus
 from sentry.silo.base import SiloMode
 from sentry.tasks.scim.privilege_sync import (
@@ -187,7 +188,12 @@ class SyncScimTeamPrivilegesTaskTest(TestCase):
         team = Team.objects.filter(organization=self.organization, slug=team_slug).first()
         if team is None:
             team = self.create_team(organization=self.organization, slug=team_slug)
-        self.create_member(organization=self.organization, user=user, teams=[team])
+        member = OrganizationMember.objects.filter(
+            organization=self.organization, user_id=user.id
+        ).first()
+        if member is None:
+            member = self.create_member(organization=self.organization, user=user)
+        self.create_team_membership(team=team, member=member)
         return team
 
     @override_settings(SENTRY_MODE=SentryMode.SELF_HOSTED)
@@ -293,6 +299,7 @@ class SyncScimTeamPrivilegesTaskTest(TestCase):
         assert not user_one.is_staff
 
     def test_superuser_write_grant_sets_superuser_and_permission(self) -> None:
+        self.add_to_team(self.user_one, "snty-staff")
         self.add_to_team(self.user_one, "snty-superuser-write")
         with override_settings(SUPERUSER_ORG_ID=self.organization.id):
             sync_scim_team_privileges(
@@ -409,6 +416,7 @@ class SyncScimTeamPrivilegesTaskTest(TestCase):
         assert user.is_staff
 
     def test_removed_from_superuser_write_keeps_superuser_from_read(self) -> None:
+        self.add_to_team(self.user_one, "snty-staff")
         self.add_to_team(self.user_one, "snty-superuser-read")
         user_service.update_user(user_id=self.user_one.id, attrs={"is_superuser": True})
         with assume_test_silo_mode(SiloMode.CONTROL):
@@ -430,6 +438,50 @@ class SyncScimTeamPrivilegesTaskTest(TestCase):
             assert not UserPermission.objects.filter(
                 user_id=self.user_one.id, permission="superuser.write"
             ).exists()
+
+    def test_removed_from_staff_loses_superuser(self) -> None:
+        self.add_to_team(self.user_one, "snty-superuser-read")
+        user_service.update_user(
+            user_id=self.user_one.id, attrs={"is_staff": True, "is_superuser": True}
+        )
+
+        with override_settings(SUPERUSER_ORG_ID=self.organization.id):
+            sync_scim_team_privileges(
+                team_slug="snty-staff",
+                organization_id=self.organization.id,
+                user_ids_to_grant=[],
+                user_ids_to_revoke=[self.user_one.id],
+            )
+
+        user = user_service.get_user(user_id=self.user_one.id)
+        assert user is not None
+        assert not user.is_staff
+        assert not user.is_superuser
+
+    def test_superuser_team_counts_once_user_joins_staff(self) -> None:
+        self.add_to_team(self.user_one, "snty-superuser-read")
+        with override_settings(SUPERUSER_ORG_ID=self.organization.id):
+            sync_scim_team_privileges(
+                team_slug="snty-superuser-read",
+                organization_id=self.organization.id,
+                user_ids_to_grant=[self.user_one.id],
+                user_ids_to_revoke=[],
+            )
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                assert not User.objects.get(id=self.user_one.id).is_superuser
+
+            self.add_to_team(self.user_one, "snty-staff")
+            sync_scim_team_privileges(
+                team_slug="snty-staff",
+                organization_id=self.organization.id,
+                user_ids_to_grant=[self.user_one.id],
+                user_ids_to_revoke=[],
+            )
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            user = User.objects.get(id=self.user_one.id)
+        assert user.is_staff
+        assert user.is_superuser
 
     def test_team_pending_deletion_revokes(self) -> None:
         team = self.add_to_team(self.user_one, "snty-staff")

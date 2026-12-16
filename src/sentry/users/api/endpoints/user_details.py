@@ -503,6 +503,20 @@ class UserDetailsEndpoint(UserEndpoint):
                         status=status.HTTP_403_FORBIDDEN,
                     )
 
+        # Must run after the default organization check, which revokes both privileges.
+        privileges = serializer.validated_data
+        stays_superuser = privileges.get("is_superuser", user.is_superuser)
+        removes_staff = user.is_staff and privileges.get("is_staff") is False
+        if stays_superuser and removes_staff:
+            return Response(
+                {
+                    "detail": "A superuser must also be staff. Remove superuser access as well to remove staff access."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if privileges.get("is_superuser"):
+            privileges["is_staff"] = True
+
         options_result: DisplayPreferencesData = serializer_options.validated_data
         write_display_preferences(user, options_result)
 

@@ -31,6 +31,16 @@ class CreateUserTest(CliTestCase):
         assert user.is_staff
         assert user.is_active
 
+    def test_superuser_is_staff_even_with_no_staff(self) -> None:
+        rv = self.invoke(
+            "--email=you@somewhereawesome.com", "--no-password", "--superuser", "--no-staff"
+        )
+        assert rv.exit_code == 0, rv.output
+        assert "correcting to staff=True" in rv.output
+        user = User.objects.get(email="you@somewhereawesome.com")
+        assert user.is_superuser
+        assert user.is_staff
+
     def test_no_superuser(self) -> None:
         rv = self.invoke("--email=you@somewhereawesome.com", "--password=awesome")
         assert rv.exit_code == 0, rv.output
