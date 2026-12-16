@@ -1,7 +1,10 @@
 import moment from 'moment-timezone';
 import {createStore} from 'zustand/vanilla';
 
-import {configureFormatting, type FormattingSnapshot} from '@sentry/scraps/dateTime';
+import {
+  configureFormatting,
+  type FormattingSnapshot,
+} from '@sentry/scraps/dateTime/formatting';
 
 import {getLocaleSnapshot, subscribeLocale} from 'sentry/locale';
 import type {Config} from 'sentry/types/system';
