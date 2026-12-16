@@ -884,6 +884,7 @@ _SLICE_NOUNS = {
     Signal.ENDPOINTS: "endpoint",
     Signal.OUTBOUND_DB: "database",
     Signal.OUTBOUND_HTTP: "dependency",
+    Signal.AI_MODELS: "AI model",
 }
 _TOTAL_NOUNS = {
     (Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST): "error rate",

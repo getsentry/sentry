@@ -63,7 +63,7 @@ _FIRST_DURATION_CHECK_MINUTES = 60.0
 CONTEXT_HORIZON = timedelta(hours=6)
 # A low-urgency anomaly is published only once this many independent changes corroborate it.
 _MIN_INDEPENDENT_EVIDENCE = 2
-_HARM_PROMOTABLE_SIGNALS = frozenset({Signal.OUTBOUND_DB, Signal.OUTBOUND_HTTP})
+_HARM_PROMOTABLE_SIGNALS = frozenset({Signal.OUTBOUND_DB, Signal.OUTBOUND_HTTP, Signal.AI_MODELS})
 _VOUCHABLE_SIGNALS = frozenset({Signal.ERROR_RATE, Signal.FAILED_RATE, Signal.ERRORS})
 
 
@@ -722,6 +722,7 @@ _PUBLIC_TITLES = {
     Signal.OUTBOUND_DB: "Database latency increased",
     Signal.OUTBOUND_HTTP: "Outbound request latency increased",
     Signal.NEW_ISSUE: "New failure detected",
+    Signal.AI_MODELS: "More AI calls failed",
 }
 
 

@@ -194,6 +194,8 @@ def _anomaly_subject(signal: Signal, metric: Metric) -> str:
             return "queries"
         case Signal.OUTBOUND_HTTP:
             return "outbound requests"
+        case Signal.AI_MODELS:
+            return "AI calls"
         case _:
             assert_never(signal)
 

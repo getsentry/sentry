@@ -46,8 +46,9 @@ SIGNAL_LAYERS: Final[Mapping[Signal, ServiceLayer]] = {
     Signal.ENDPOINTS: ServiceLayer.ENDPOINT,
     Signal.OUTBOUND_DB: ServiceLayer.DEPENDENCY,
     Signal.OUTBOUND_HTTP: ServiceLayer.DEPENDENCY,
+    Signal.AI_MODELS: ServiceLayer.DEPENDENCY,
 }
-DEPENDENCY_SIGNALS = frozenset({Signal.OUTBOUND_DB, Signal.OUTBOUND_HTTP})
+DEPENDENCY_SIGNALS = frozenset({Signal.OUTBOUND_DB, Signal.OUTBOUND_HTTP, Signal.AI_MODELS})
 ERROR_SIGNALS = frozenset({Signal.ERRORS, Signal.ERROR_RATE, Signal.FAILED_RATE, Signal.NEW_ISSUE})
 
 
@@ -65,7 +66,8 @@ class ServiceSlice(NamedTuple):
     """
 
     service: Service
-    signal: Signal | None  # ENDPOINTS, OUTBOUND_DB or OUTBOUND_HTTP; None for the whole service.
+    # ENDPOINTS, OUTBOUND_DB, OUTBOUND_HTTP or AI_MODELS; None for the whole service.
+    signal: Signal | None
     dim_value: str  # The endpoint, database or domain name; "" for the whole service.
 
 
