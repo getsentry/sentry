@@ -1220,19 +1220,22 @@ class RenewArtifactBundleTest(TestCase):
         assert ArtifactBundle.objects.get(id=self.artifact_bundle.id).date_added == now
         assert self.linked_dates() == {self.old_date}
 
-    def test_migration_after_renewal_read_extends_new_object(self) -> None:
+    def test_storage_change_during_renewal_retries_on_next_lookup(self) -> None:
         self.create_old_bundle()
         stale = ArtifactBundle.objects.get(id=self.artifact_bundle.id)
         self.artifact_bundle.update(file_id=None, storage_path="migrated")
         session = MagicMock()
-        with (
-            patch.object(
-                type(ArtifactBundle.objects.all()),
-                "get_or_none",
-                side_effect=[stale, self.artifact_bundle],
-            ),
-            patch.object(ArtifactBundle, "get_objectstore_session", return_value=session),
-        ):
+        with patch.object(ArtifactBundle, "get_objectstore_session", return_value=session):
+            with patch.object(
+                type(ArtifactBundle.objects.all()), "get_or_none", return_value=stale
+            ):
+                self.renew()
+
+            session.extend_expiry.assert_not_called()
+            self.artifact_bundle.refresh_from_db()
+            assert self.artifact_bundle.date_added == self.old_date
+            assert self.linked_dates() == {self.old_date}
+
             now = self.renew()
 
         session.extend_expiry.assert_called_once_with(
