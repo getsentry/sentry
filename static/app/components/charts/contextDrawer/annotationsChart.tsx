@@ -236,7 +236,6 @@ export function AnnotationsChart({
             onAnnotationClick={focusBucket}
             showLegend="never"
             disableZoom
-            showTooltip={false}
             cursor="crosshair"
             yAxisMinInterval={1}
           />
