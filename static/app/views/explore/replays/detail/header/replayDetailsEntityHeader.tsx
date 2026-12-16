@@ -11,10 +11,9 @@ import {useLiveBadge} from 'sentry/components/replays/replayLiveIndicator';
 import {t} from 'sentry/locale';
 import type {ReplayRecord} from 'sentry/types/replay';
 import {escapeDoubleQuotes} from 'sentry/utils';
-import {EventView} from 'sentry/utils/discover/eventView';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 import {generatePlatformIconName} from 'sentry/utils/replays/generatePlatformIconName';
-import {TabKey} from 'sentry/utils/replays/hooks/useActiveReplayTab';
+import {getReplayTabQuery, TabKey} from 'sentry/utils/replays/hooks/useActiveReplayTab';
 import type {useLoadReplayReader} from 'sentry/utils/replays/hooks/useLoadReplayReader';
 import {useReplayViewers} from 'sentry/utils/replays/hooks/useReplayViewers';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
@@ -54,14 +53,16 @@ export function ReplayDetailsEntityHeader({readerResult}: Props) {
   const breadcrumbTab = {
     ...location,
     query: {
-      referrer: getRouteStringFromRoutes({matches}),
-      ...EventView.fromLocation(location).generateQueryStringObject(),
-      t_main: TabKey.BREADCRUMBS,
+      ...getReplayTabQuery(location.query, TabKey.BREADCRUMBS),
+      referrer: location.query.referrer ?? getRouteStringFromRoutes({matches}),
       f_b_type: 'rageOrDead',
     },
   };
 
-  const errorsTab = {...location, query: {...location.query, t_main: TabKey.ERRORS}};
+  const errorsTab = {
+    ...location,
+    query: getReplayTabQuery(location.query, TabKey.ERRORS),
+  };
 
   const userSearchQuery = replayRecord ? getUserSearchQuery(replayRecord.user) : null;
   const replaysIndexUrl =

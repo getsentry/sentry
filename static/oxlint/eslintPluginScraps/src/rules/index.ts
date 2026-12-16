@@ -1,4 +1,5 @@
 import {noCoreImport} from './noCoreImport.ts';
+import {noDirectTooltip} from './noDirectTooltip.ts';
 import {noDomCoupling} from './noDomCoupling.ts';
 import {noDoubleDollarInterpolation} from './noDoubleDollarInterpolation.ts';
 import {noLegacyColors} from './noLegacyColors.ts';
@@ -18,6 +19,7 @@ import {useSemanticToken} from './useSemanticToken.ts';
 
 export const rules = {
   'no-core-import': noCoreImport,
+  'no-direct-tooltip': noDirectTooltip,
   'no-dom-coupling': noDomCoupling,
   'no-double-dollar-interpolation': noDoubleDollarInterpolation,
   'no-legacy-colors': noLegacyColors,

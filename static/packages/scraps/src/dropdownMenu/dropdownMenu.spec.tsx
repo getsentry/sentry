@@ -411,6 +411,24 @@ describe('DropdownMenu', () => {
     expect(onAction).toHaveBeenCalled();
   });
 
+  it('caps a trigger-width menu even when it does not match the trigger width', async () => {
+    render(
+      <DropdownMenu
+        items={[{key: 'item1', label: 'Item One'}]}
+        triggerLabel="Menu"
+        shouldApplyMinWidth={false}
+        maxMenuWidth="trigger"
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Menu'}));
+
+    expect(screen.getByTestId('dropdown-menu-overlay')).toHaveStyle({
+      maxWidth: 'min(100%, 100%)',
+    });
+  });
+
   it('checks only the items marked as selected', async () => {
     render(
       <DropdownMenu
@@ -1120,7 +1138,7 @@ describe('DropdownMenu', () => {
 
     render(
       <DropdownMenu
-        isDisabled
+        disabled
         items={[
           {
             key: 'item1',

@@ -2,19 +2,45 @@ import {useRef} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 
 import {Button} from '@sentry/scraps/button';
-import {withForm} from '@sentry/scraps/form';
+import {useStore, withForm} from '@sentry/scraps/form';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
+import type {IssueAlertNotificationProps} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {ENRICHMENT_ATTRIBUTE_PREFIX} from 'sentry/views/classifiers/constants';
+import {getDefaultMonitorSettings} from 'sentry/views/classifiers/hooks/useCreateClassifierMonitor';
+import type {ClassifierDataset} from 'sentry/views/classifiers/types';
 
+import {ClassifierAlertSection} from './classifierAlertSection';
+import {ClassifierMonitorFields} from './classifierMonitorFields';
 import {WizardBody, WizardFooter, WizardStep} from './wizardLayout';
 
 export const ClassifierDetailsStep = withForm({
-  defaultValues: {name: '', resultAttribute: ''},
-  props: {} as {onBack: () => void},
-  render: function ClassifierDetailsStepRender({form, onBack}) {
+  defaultValues: {
+    name: '',
+    resultAttribute: '',
+    hasMonitor: false,
+    monitor: getDefaultMonitorSettings('conversation'),
+  },
+  props: {} as {
+    canCreateMonitor: boolean;
+    dataset: ClassifierDataset;
+    missingChannelMessage: string | undefined;
+    notificationProps: IssueAlertNotificationProps;
+    onBack: () => void;
+  },
+  render: function ClassifierDetailsStepRender({
+    canCreateMonitor,
+    dataset,
+    form,
+    missingChannelMessage,
+    notificationProps,
+    onBack,
+  }) {
     const attributeInputRef = useRef<HTMLInputElement>(null);
+    const hasMonitor = useStore(form.store, state => state.values.hasMonitor);
+    const disabledReason =
+      canCreateMonitor && hasMonitor ? missingChannelMessage : undefined;
 
     return (
       <WizardStep>
@@ -57,6 +83,19 @@ export const ClassifierDetailsStep = withForm({
                 </field.Layout.Stack>
               )}
             </form.AppField>
+            {canCreateMonitor && (
+              <ClassifierAlertSection
+                hasMonitor={hasMonitor}
+                onHasMonitorChange={value => form.setFieldValue('hasMonitor', value)}
+              >
+                <ClassifierMonitorFields
+                  form={form}
+                  fields="monitor"
+                  dataset={dataset}
+                  notificationProps={notificationProps}
+                />
+              </ClassifierAlertSection>
+            )}
           </WizardBody>
         </form.AppForm>
         <WizardFooter step={2}>
@@ -69,7 +108,8 @@ export const ClassifierDetailsStep = withForm({
                 variant="primary"
                 icon={<IconAdd />}
                 busy={isSubmitting}
-                disabled={isSubmitting}
+                disabled={isSubmitting || !!disabledReason}
+                tooltipProps={{title: disabledReason}}
               >
                 {t('Create classifier')}
               </Button>

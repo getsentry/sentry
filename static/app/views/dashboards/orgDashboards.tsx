@@ -116,7 +116,7 @@ export function OrgDashboards({children, initialDashboard}: OrgDashboardsProps) 
     // appear in the query params
 
     // current filters based on location
-    const locationFilters = getCurrentPageFilters(location);
+    const locationFilters = getCurrentPageFilters(location.query);
 
     if (!selectedDashboard) {
       // Still loading.

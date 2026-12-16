@@ -2426,7 +2426,7 @@ requires-dist = [
     { name = "sentry-kafka-schemas", specifier = ">=3.0.2" },
     { name = "sentry-ophio", specifier = ">=1.3.1" },
     { name = "sentry-options", specifier = ">=1.2.15" },
-    { name = "sentry-protos", specifier = ">=0.138.0" },
+    { name = "sentry-protos", specifier = ">=0.139.0" },
     { name = "sentry-redis-tools", specifier = ">=0.5.0" },
     { name = "sentry-relay", specifier = ">=0.10.4" },
     { name = "sentry-scm", specifier = ">=4.6.0" },
@@ -2595,7 +2595,7 @@ wheels = [
 
 [[package]]
 name = "sentry-protos"
-version = "0.138.0"
+version = "0.139.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "grpc-stubs" },
@@ -2603,7 +2603,7 @@ dependencies = [
     { name = "protobuf" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_protos-0.138.0-py3-none-any.whl", hash = "sha256:77b8f8f02ac1f1d4c1321707d997b39345e725d8d6d5d212234ce104b58eb6cd" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_protos-0.139.0-py3-none-any.whl", hash = "sha256:cef7c116000720dab235900e73b6e787e2c1322f7c6536c97fc9316f4d9f0b30" },
 ]
 
 [[package]]
