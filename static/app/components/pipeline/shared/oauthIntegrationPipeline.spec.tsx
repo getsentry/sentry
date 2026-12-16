@@ -54,7 +54,7 @@ describe.each([
     pipeline: planetScaleIntegrationPipeline,
     name: 'PlanetScale',
     oauthUrl: 'https://app.planetscale.com/oauth/authorize?client_id=sentry-app-id',
-    description: /Select one organization when PlanetScale asks/,
+    description: /select the organizations Seer should read/,
     canceledMessage:
       'PlanetScale authorization was canceled. Authorize your organization to try again.',
     acknowledge: acknowledgeServiceAccount,
