@@ -19,12 +19,15 @@ import {
   makeMonitorCreatePathname,
   makeMonitorDetailsPathname,
   makeMonitorEditPathname,
+  makeMonitorTypePathname,
 } from 'sentry/views/detectors/pathnames';
 
 import {
   AutomationDetailsRedirect,
   AutomationEditRedirect,
   AutomationsListRedirect,
+  CronMonitorDetailsRedirect,
+  CronMonitorEditRedirect,
   DetectorDetailsRedirect,
   DetectorEditRedirect,
   MonitorCreateRedirect,
@@ -171,6 +174,110 @@ describe('workflowEngineRedirects', () => {
           makeAutomationEditPathname(organization.slug, 'workflow-1')
         );
       });
+    });
+  });
+
+  describe.each([
+    {
+      name: 'CronMonitorDetailsRedirect',
+      Component: CronMonitorDetailsRedirect,
+      route: '/organizations/:orgId/alerts/rules/crons/:projectId/:monitorSlug/details/',
+      pathname:
+        '/organizations/org-slug/alerts/rules/crons/project-slug/my-monitor/details/',
+      makeExpectedPath: makeMonitorDetailsPathname,
+    },
+    {
+      name: 'CronMonitorEditRedirect',
+      Component: CronMonitorEditRedirect,
+      route: '/organizations/:orgId/alerts/crons-rules/:projectId/:monitorSlug/',
+      pathname: '/organizations/org-slug/alerts/crons-rules/project-slug/my-monitor/',
+      makeExpectedPath: makeMonitorEditPathname,
+    },
+  ])('$name', ({Component, route, pathname, makeExpectedPath}) => {
+    const organization = OrganizationFixture({slug: 'org-slug'});
+    const monitorDetectorUrl = '/organizations/org-slug/monitor-detector/';
+    const matchMonitor = MockApiClient.matchQuery({
+      project: 'project-slug',
+      monitor_slug: 'my-monitor',
+    });
+    const initialRouterConfig: RouterConfig = {route, location: {pathname}};
+    const cronMonitorsListPath = makeMonitorTypePathname(
+      organization.slug,
+      'monitor_check_in_failure'
+    );
+
+    it('redirects to the monitor when it has a detector', async () => {
+      MockApiClient.addMockResponse({
+        url: monitorDetectorUrl,
+        body: {
+          detectorId: 'det-1',
+          monitorSlug: 'my-monitor',
+          projectSlug: 'project-slug',
+        },
+        match: [matchMonitor],
+      });
+
+      const {router} = render(<Component />, {organization, initialRouterConfig});
+
+      await waitFor(() => {
+        expect(router.location.pathname).toBe(
+          makeExpectedPath(organization.slug, 'det-1')
+        );
+      });
+    });
+
+    it('redirects to the cron monitors list when it has no detector', async () => {
+      MockApiClient.addMockResponse({
+        url: monitorDetectorUrl,
+        statusCode: 404,
+        body: {detail: 'Not found'},
+        match: [matchMonitor],
+      });
+
+      const {router} = render(<Component />, {organization, initialRouterConfig});
+
+      await waitFor(() => {
+        expect(router.location.pathname).toBe(cronMonitorsListPath);
+      });
+    });
+
+    it('redirects to the cron monitors list when the lookup fails', async () => {
+      MockApiClient.addMockResponse({
+        url: monitorDetectorUrl,
+        statusCode: 500,
+        body: {},
+        match: [matchMonitor],
+      });
+
+      const {router} = render(<Component />, {organization, initialRouterConfig});
+
+      await waitFor(() => {
+        expect(router.location.pathname).toBe(cronMonitorsListPath);
+      });
+    });
+
+    it('redirects to the cron monitors list without fetching when redirects are disabled', async () => {
+      const monitorDetectorRequest = MockApiClient.addMockResponse({
+        url: monitorDetectorUrl,
+        body: {
+          detectorId: 'det-1',
+          monitorSlug: 'my-monitor',
+          projectSlug: 'project-slug',
+        },
+      });
+
+      const {router} = render(<Component />, {
+        organization: OrganizationFixture({
+          slug: 'org-slug',
+          features: ['workflow-engine-disable-legacy-alert-rule-redirects'],
+        }),
+        initialRouterConfig,
+      });
+
+      await waitFor(() => {
+        expect(router.location.pathname).toBe(cronMonitorsListPath);
+      });
+      expect(monitorDetectorRequest).not.toHaveBeenCalled();
     });
   });
 

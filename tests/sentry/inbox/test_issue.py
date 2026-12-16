@@ -148,7 +148,8 @@ class IssueItemTypeTest(TestCase):
         ("issue.team_assigned", IssueAssignedData),
         ("issue.user_mentioned", IssueMentionedData),
         ("issue.team_mentioned", IssueMentionedData),
-        ("issue.pr_ready_for_review", IssuePRReadyForReviewData),
+        ("issue.user_pr_ready_for_review", IssuePRReadyForReviewData),
+        ("issue.team_pr_ready_for_review", IssuePRReadyForReviewData),
     ],
 )
 def test_event_types(event_type: str, data_class: type[InboxEventData]) -> None:
@@ -413,7 +414,7 @@ class IssueProducerRecordingTest(TestCase):
 
         event = InboxItemEvent.objects.get()
         assert event.inbox_item.user_id == self.user.id
-        assert event.type == "issue.pr_ready_for_review"
+        assert event.type == "issue.user_pr_ready_for_review"
         assert event.data == {
             "activity_id": Activity.objects.get(
                 group=self.group, type=ActivityType.SEER_PR_READY_FOR_REVIEW.value
@@ -451,8 +452,33 @@ class IssueProducerRecordingTest(TestCase):
             "https://github.com/example/repo/pull/1",
             "https://github.com/example/repo/pull/2",
         ]
-        events = InboxItemEvent.objects.values_list("inbox_item__user_id", "data__pr_urls")
-        assert sorted(events) == sorted([(self.user.id, pr_urls), (teammate.id, pr_urls)])
+        events = InboxItemEvent.objects.values_list("inbox_item__user_id", "type", "data__pr_urls")
+        assert sorted(events) == sorted(
+            [
+                (self.user.id, "issue.user_pr_ready_for_review", pr_urls),
+                (teammate.id, "issue.team_pr_ready_for_review", pr_urls),
+            ]
+        )
+
+    def test_pr_ready_for_team_assignee(self) -> None:
+        GroupAssignee.objects.assign(self.group, self.team)
+        with self.options({"issues.record-seer-actions-as-activities": True}):
+            record_seer_activity(
+                group=self.group,
+                event_type=SentryAppEventType.SEER_PR_READY_FOR_REVIEW,
+                event_payload={
+                    "run_id": 123,
+                    "pull_requests": [
+                        {"pull_request": {"pr_url": "https://github.com/example/repo/pull/1"}}
+                    ],
+                },
+            )
+
+        assert set(
+            InboxItemEvent.objects.filter(inbox_item__user_id=self.user.id).values_list(
+                "type", flat=True
+            )
+        ) == {"issue.team_assigned", "issue.team_pr_ready_for_review"}
 
     def test_pr_ready_records_each_run(self) -> None:
         self.create_group_owner(

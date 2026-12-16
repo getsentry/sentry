@@ -8,6 +8,8 @@ import {
 } from 'react';
 import styled from '@emotion/styled';
 
+import {Container} from '@sentry/scraps/layout';
+
 import {HighlightQuery} from 'sentry/components/searchSyntax/renderer';
 
 import {
@@ -59,7 +61,7 @@ export function PlainTextQueryInput({label}: PlainTextQueryInputProps) {
   );
 
   return (
-    <InputWrapper>
+    <Container position="relative" width="100%" height="100%">
       {parsedQuery ? (
         <Highlight size={size}>
           <HighlightQuery parsedQuery={parsedQuery} cursorPosition={cursorPosition} />
@@ -82,15 +84,9 @@ export function PlainTextQueryInput({label}: PlainTextQueryInputProps) {
         placeholder={placeholder}
         disabled={disabled}
       />
-    </InputWrapper>
+    </Container>
   );
 }
-
-const InputWrapper = styled('div')`
-  position: relative;
-  width: 100%;
-  height: 100%;
-`;
 
 const Highlight = styled('div')<{size: 'small' | 'normal'}>`
   padding: ${p =>

@@ -4,7 +4,7 @@ This directory is the maintained source for verifying the Sentry web app. Each f
 
 ## Baseline preconditions
 
-- `sentry_dev.py launch` with the default flags (`agentic,scm-project-creation`) unless a recipe says otherwise, then `seed`, `login owner`, and `login member`. `doctor` reports `ok` on every line.
+- `sentry_dev.py launch` with the default flags (`agentic`) unless a recipe says otherwise, then `seed`, `login owner`, and `login member`. `doctor` reports `ok` on every line.
 - Base URL `http://dev.getsentry.net:8000`. Read org slugs from `/tmp/verify-sentry/seed.json`: `new_orgs[i]`, `existing_org`, `new_team` (`onboarding`), `existing_team` (`backend`).
 - Use a fresh org from `new_orgs` for every new-org journey. Onboarding has no reset: a second journey in the same org starts with that org's leftovers.
 - Never drive an instance that this run did not start.
@@ -64,4 +64,4 @@ These suites cover the same code with mocks. They are not claim proofs, but run 
 
 - `pnpm test-ci static/app/views/onboarding/ static/app/components/agentHandoff/ static/app/views/projectInstall/`
 - `.venv/bin/pytest tests/sentry/agent_handoff/ tests/sentry/api/endpoints/test_organization_agentic_onboarding.py`
-- `.venv/bin/pytest tests/acceptance/test_onboarding.py tests/acceptance/test_create_project.py` (needs Chrome and a matching chromedriver). Several of these assert today's delete-on-back behavior; see `navigation-state.md` Gotchas.
+- `.venv/bin/pytest tests/acceptance/test_onboarding.py tests/acceptance/test_create_project.py` (needs the pinned Chrome for Testing that `devenv sync` installs). Several of these assert today's delete-on-back behavior; see `navigation-state.md` Gotchas.

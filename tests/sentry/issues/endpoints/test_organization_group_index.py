@@ -274,7 +274,6 @@ class GroupListTest(APITestCase, SnubaTestCase, SearchIssueTestMixin):
         assert [item["id"] for item in response.data] == [str(group_1.id), str(group_2.id)]
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_has_no_teams_or_self_to_search_by(self) -> None:
         group = self.store_event(
             data={"timestamp": before_now(seconds=1).isoformat(), "fingerprint": ["group-1"]},
@@ -4543,7 +4542,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         assert not r4.exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(["organizations:service-accounts", "organizations:resumable-issue-merge"])
+    @with_feature("organizations:resumable-issue-operations")
     def test_merge_records_service_account(self) -> None:
         groups = [self.create_group(), self.create_group()]
         service_account = self.create_service_account(
@@ -5065,3 +5064,20 @@ class GroupDeleteTest(APITestCase, SnubaTestCase):
             assert response.status_code == 204
 
         self.assert_deleted_groups(groups)
+
+    def test_bulk_delete_error_and_performance_issues(self) -> None:
+        errors = self.create_n_groups_with_hashes(1, self.project)
+        slow_queries = self.create_n_groups_with_hashes(
+            1, self.project, PerformanceSlowDBQueryGroupType.type_id
+        )
+        metric = self.create_group(type=MetricIssue.type_id, status=GroupStatus.RESOLVED)
+
+        self.login_as(user=self.user)
+        with self.tasks():
+            self.get_success_response(
+                qs_params={"query": "is:resolved issue.category:[error,db_query]"},
+                status_code=204,
+            )
+
+        self.assert_deleted_groups(errors + slow_queries)
+        assert Group.objects.filter(id=metric.id, status=GroupStatus.RESOLVED).exists()

@@ -88,6 +88,12 @@ class UserOrgContext(TypedDict):
     all_org_projects: NotRequired[list[UserOrgContextProject]]
 
 
+class SlackThread(TypedDict):
+    integration_id: int
+    channel_id: str
+    thread_ts: str
+
+
 class AgentChatRequest(TypedDict):
     organization_id: int
     billing_feature: NotRequired[int]
@@ -100,6 +106,7 @@ class AgentChatRequest(TypedDict):
     external_idempotency_key: NotRequired[str]
     page_name: NotRequired[str | None]
     page_location: NotRequired[dict[str, Any] | None]
+    slack_thread: NotRequired[SlackThread | None]
     sent_at: NotRequired[list[str] | None]
     user_org_context: NotRequired[UserOrgContext | None]
     intelligence_level: NotRequired[str]
@@ -145,6 +152,7 @@ class AgentRunOptions(TypedDict):
     enable_inbox_tools: NotRequired[bool]
     enable_automation_tools: NotRequired[bool]
     enable_scm_connect_prompt: NotRequired[bool]
+    code_mode_read_only: NotRequired[bool]
     enable_tool_summary: NotRequired[bool]
     embed_widgets: NotRequired[list[dict[str, Any]] | None]
     enable_streaming: NotRequired[bool]
@@ -204,11 +212,13 @@ def make_agent_repos_request(
     body: AgentReposRequest,
     connection_pool: HTTPConnectionPool | None = None,
     viewer_context: SeerViewerContext | None = None,
+    timeout: int | float | None = None,
 ) -> BaseHTTPResponse:
     return make_signed_seer_api_request(
         connection_pool or agent_connection_pool,
         "/v1/automation/explorer/repos",
         body=orjson.dumps(body, option=orjson.OPT_NON_STR_KEYS),
+        timeout=timeout,
         viewer_context=viewer_context,
     )
 

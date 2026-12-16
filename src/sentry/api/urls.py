@@ -32,6 +32,9 @@ from sentry.api.endpoints.organization_fork import OrganizationForkEndpoint
 from sentry.api.endpoints.organization_insights_tree import OrganizationInsightsTreeEndpoint
 from sentry.api.endpoints.organization_intercom_jwt import OrganizationIntercomJwtEndpoint
 from sentry.api.endpoints.organization_missing_org_members import OrganizationMissingMembersEndpoint
+from sentry.api.endpoints.organization_monitoring_provider_aws_verify_connection import (
+    OrganizationMonitoringProviderAwsVerifyConnectionEndpoint,
+)
 from sentry.api.endpoints.organization_monitoring_provider_details import (
     OrganizationMonitoringProviderDetailsEndpoint,
 )
@@ -307,7 +310,6 @@ from sentry.investigations.endpoints.organization_investigation_candidates impor
     OrganizationInvestigationCandidatesEndpoint,
 )
 from sentry.investigations.endpoints.organization_investigation_orchestration import (
-    OrganizationInvestigationOrchestrationCommandsEndpoint,
     OrganizationInvestigationOrchestrationEndpoint,
 )
 from sentry.investigations.endpoints.organization_investigation_start import (
@@ -609,6 +611,7 @@ from sentry.seer.endpoints.organization_seer_agent_conversations import (
     OrganizationSeerAgentConversationDetailsEndpoint,
     OrganizationSeerAgentConversationMessagesEndpoint,
     OrganizationSeerAgentConversationsEndpoint,
+    OrganizationSeerAgentDetailsEndpoint,
 )
 from sentry.seer.endpoints.organization_seer_agent_update import (
     OrganizationSeerAgentUpdateEndpoint,
@@ -734,8 +737,6 @@ from sentry.service_accounts.endpoints.organization_service_accounts import (
     OrganizationServiceAccountDetailsEndpoint,
     OrganizationServiceAccountIndexEndpoint,
 )
-from sentry.synapse.endpoints.org_cell_mappings import OrgCellMappingsEndpoint
-from sentry.synapse.endpoints.project_key_cell_mappings import ProjectKeyCellMappingsEndpoint
 from sentry.telemetry_classifiers.endpoints.organization_prebuilt_telemetry_classifiers import (
     OrganizationPrebuiltTelemetryClassifiersEndpoint,
 )
@@ -2059,6 +2060,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-monitoring-providers",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/monitoring-providers/aws/verify-connection/$",
+        OrganizationMonitoringProviderAwsVerifyConnectionEndpoint.as_view(),
+        name="sentry-api-0-organization-monitoring-provider-aws-verify-connection",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/monitoring-providers/gcp/verify-connection/$",
         OrganizationMonitoringProviderVerifyConnectionEndpoint.as_view(),
         name="sentry-api-0-organization-monitoring-provider-gcp-verify-connection",
@@ -2484,11 +2490,6 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-investigation-orchestration",
     ),
     re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/investigations/(?P<notebook_id>[^/]+)/orchestration/commands/$",
-        OrganizationInvestigationOrchestrationCommandsEndpoint.as_view(),
-        name="sentry-api-0-organization-investigation-orchestration-commands",
-    ),
-    re_path(
         rf"^(?P<organization_id_or_slug>[^/]+)/investigation-workflows/storage/(?P<key>{UUIDConverter.regex})/$",
         WorkflowStorageEndpoint.as_view(),
         name="sentry-api-0-workflow-storage",
@@ -2644,6 +2645,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/seer/explorer-chat/(?P<run_id>[^/]+)/$",
         OrganizationSeerAgentChatEndpoint.as_view(),
         name="sentry-api-0-organization-seer-explorer-chat-run-id",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/$",
+        OrganizationSeerAgentDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-agent-details",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/conversations/$",
@@ -3918,17 +3924,6 @@ INTERNAL_URLS = [
         r"^demo/email-capture/$",
         EmailCaptureEndpoint.as_view(),
         name="sentry-demo-mode-email-capture",
-    ),
-    # Cell routing endpoints
-    re_path(
-        r"^org-cell-mappings/$",
-        OrgCellMappingsEndpoint.as_view(),
-        name="sentry-api-0-org-cell-mappings",
-    ),
-    re_path(
-        r"^projectkey-cell-mappings/$",
-        ProjectKeyCellMappingsEndpoint.as_view(),
-        name="sentry-api-0-projectkey-cell-mappings",
     ),
     *preprod_urls.preprod_internal_urlpatterns,
     *notification_platform_urls.internal_urlpatterns,

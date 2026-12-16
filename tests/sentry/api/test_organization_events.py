@@ -375,7 +375,10 @@ class OrganizationEventsEndpointTest(APITestCase):
     @mock.patch("sentry.api.helpers.deprecation.sentry_sdk.metrics.count")
     def test_legacy_dataset_brownout(self, mock_count: mock.MagicMock) -> None:
         query = {"field": ["user"], "project": [self.project.id], "dataset": "transactions"}
-        with self.settings(SENTRY_SELF_HOSTED=False), freeze_time(LEGACY_DATASETS_BROWNOUT):
+        with (
+            self.settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True),
+            freeze_time(LEGACY_DATASETS_BROWNOUT),
+        ):
             response = self._api_token_request(query, features=dict(BROWNOUT_FEATURES))
 
         assert response.status_code == 410
@@ -396,7 +399,10 @@ class OrganizationEventsEndpointTest(APITestCase):
         mock_query.return_value = {"data": [], "meta": {"fields": {}}}
 
         query = {"field": ["user"], "project": [self.project.id], "dataset": "errors"}
-        with self.settings(SENTRY_SELF_HOSTED=False), freeze_time(LEGACY_DATASETS_BROWNOUT):
+        with (
+            self.settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True),
+            freeze_time(LEGACY_DATASETS_BROWNOUT),
+        ):
             response = self._api_token_request(query, features=dict(BROWNOUT_FEATURES))
 
         assert response.status_code == 200
@@ -404,7 +410,10 @@ class OrganizationEventsEndpointTest(APITestCase):
 
     def test_legacy_dataset_brownout_includes_session_requests(self) -> None:
         query = {"field": ["user"], "project": [self.project.id]}
-        with self.settings(SENTRY_SELF_HOSTED=False), freeze_time(LEGACY_DATASETS_BROWNOUT):
+        with (
+            self.settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True),
+            freeze_time(LEGACY_DATASETS_BROWNOUT),
+        ):
             response = self.do_request(query, features=dict(BROWNOUT_FEATURES))
 
         assert response.status_code == 410
@@ -417,7 +426,10 @@ class OrganizationEventsEndpointTest(APITestCase):
         mock_query.return_value = {"data": [], "meta": {"fields": {}}}
 
         query = {"field": ["user"], "project": [self.project.id], "dataset": "transactions"}
-        with self.settings(SENTRY_SELF_HOSTED=False), freeze_time(LEGACY_DATASETS_BROWNOUT):
+        with (
+            self.settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True),
+            freeze_time(LEGACY_DATASETS_BROWNOUT),
+        ):
             response = self._api_token_request(
                 query,
                 features={

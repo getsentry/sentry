@@ -12,7 +12,7 @@ from rest_framework import status
 
 from sentry.hybridcloud.models.webhookpayload import WebhookPayload
 from sentry.hybridcloud.tasks.deliver_webhooks import perform_cell_request
-from sentry.integrations.jira.forge.invocation_token import (
+from sentry.integrations.atlassian_forge.invocation_token import (
     ForgeInvocation,
     ForgeInvocationTokenError,
 )
@@ -227,6 +227,31 @@ class JiraRequestParserTest(TestCase):
             mailbox_name=f"jira:{integration.id}", cell_names=[cell.name], request=request
         )
 
+    @override_settings(SILO_MODE=SiloMode.CONTROL)
+    @override_cells(cell_config)
+    def test_issue_events_rate_switches_rekeyed_integrations(self) -> None:
+        request = self.factory.post(path=f"{self.path_base}/issue-updated/")
+        integration = self.get_integration()
+        integration.update(metadata={**integration.metadata, "forge": {"cloud_id": "cloud-id"}})
+
+        def connect_webhooks_applied() -> int:
+            parser = JiraRequestParser(request, self.get_response)
+            with patch.object(parser, "get_integration_from_request", return_value=integration):
+                parser.get_response()
+            return WebhookPayload.objects.count()
+
+        with override_options({"jira.forge.issue-events-rollout-rate": 1.0}):
+            # Not rekeyed yet, so the Connect webhook still applies.
+            assert connect_webhooks_applied() == 1
+
+        integration.update(external_id="cloud-id")
+        with override_options({"jira.forge.outbound-rollout-rate": 1.0}):
+            # The outbound rate alone doesn't move inbound.
+            assert connect_webhooks_applied() == 2
+        with override_options({"jira.forge.issue-events-rollout-rate": 1.0}):
+            # Rekeyed and inside the issue-events rate: switched to Forge events.
+            assert connect_webhooks_applied() == 2
+
     @responses.activate
     @override_settings(SILO_MODE=SiloMode.CONTROL)
     @override_cells(cell_config)
@@ -332,7 +357,7 @@ STATUS_EVENT = {"issue": {"id": "10425"}, "changelog": {"items": [{"field": "sta
 
 @control_silo_test
 @override_settings(SENTRY_SUBNET_SECRET="secret")
-@patch("sentry.integrations.jira.forge.invocation_token.verify_forge_invocation_token")
+@patch("sentry.integrations.atlassian_forge.invocation_token.verify_forge_invocation_token")
 class JiraForgeIssueUpdatedParserTest(TestCase):
     factory = RequestFactory()
     path = f"{IntegrationClassification.integration_prefix}jira/forge/issue-updated/"

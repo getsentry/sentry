@@ -226,6 +226,19 @@ class EmailRendererTest(TestCase):
 
         assert email.subject == "[Project] Test subject"
 
+    def test_email_subject_replaces_subject_header(self) -> None:
+        rendered_template = NotificationRenderedTemplate(
+            subject="Event subject",
+            body=[],
+            email_subject_prefix="[Project] ",
+            email_subject="Stable\nsubject",
+        )
+
+        email = render_email(self.data, rendered_template)
+
+        assert email.subject == "[Project] Stable subject"
+        assert "[Project] Event subject" in email.body
+
     def test_subject_removes_line_breaks(self) -> None:
         rendered_template = NotificationRenderedTemplate(
             subject="Test subject",

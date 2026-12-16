@@ -537,3 +537,50 @@ class UncompressedAssetsDetectorTest(TestCase):
                         ),
                     },
                 )
+
+    def test_works_with_old_and_new_attribute_names(self) -> None:
+        old_names_event = {
+            "event_id": "a" * 16,
+            "project": PROJECT_ID,
+            "tags": [["browser.name", "chrome"]],
+            "spans": [
+                create_asset_span(
+                    duration=1000.0,
+                    data={
+                        "http.response_transfer_size": 1_000_000,
+                        "http.response_content_length": 1_000_000,
+                        "http.decoded_response_content_length": 1_000_000,
+                    },
+                ),
+                create_compressed_asset_span(),
+            ],
+        }
+        new_names_event = {
+            "event_id": "a" * 16,
+            "project": PROJECT_ID,
+            "tags": [["browser.name", "chrome"]],
+            "spans": [
+                create_asset_span(
+                    duration=1000.0,
+                    data={
+                        "http.response.size": 1_000_000,
+                        "http.response.body.size": 1_000_000,
+                        "http.response.body.decoded_size": 1_000_000,
+                    },
+                ),
+                create_asset_span(
+                    desc="https://dogs_are_great.com/adopt_dont_shop.js",
+                    duration=1.0,
+                    data={
+                        "http.response.size": 5,
+                        "http.response.body.size": 4,
+                        "http.response.body.decoded_size": 5,
+                    },
+                ),
+            ],
+        }
+
+        old_names_problems = self.find_problems(old_names_event)
+        new_names_problems = self.find_problems(new_names_event)
+        assert len(old_names_problems) == len(new_names_problems) == 1
+        assert old_names_problems == new_names_problems
