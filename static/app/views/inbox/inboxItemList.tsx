@@ -264,7 +264,7 @@ function InboxItemRow({
                 size="sm"
                 position="bottom-end"
                 strategy="fixed"
-                isDisabled={isUpdating || isRemoving}
+                disabled={isUpdating || isRemoving}
                 trigger={(triggerProps, isOpen) => (
                   <RevealOnHover.Action visible={isOpen}>
                     <OverlayTrigger.IconButton

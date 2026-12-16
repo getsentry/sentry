@@ -524,7 +524,7 @@ export function SelectRow({
             options={sortedAggregateOptions}
             value={aggregateValue}
             position="bottom-start"
-            menuMinWidth={300}
+            minMenuWidth={300}
             onOpenChange={setAggregateMenuOpen}
             onChange={dropdownSelection => {
               const isNone = dropdownSelection.value === NONE;
