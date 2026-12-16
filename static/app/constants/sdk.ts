@@ -6,6 +6,8 @@ export const IGNORED_BREADCRUMB_FETCH_HOSTS = [
   'reload.getsentry.net',
 ];
 
+export const IGNORED_LOG_MESSAGES = ['checking for changes'];
+
 export const SPA_DSN = process.env.SPA_DSN;
 
 // Ignore analytics in spans — used by the `ignoreSpans` SDK option

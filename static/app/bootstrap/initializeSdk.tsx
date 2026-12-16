@@ -11,6 +11,7 @@ import * as Sentry from '@sentry/react';
 import {NODE_ENV} from 'sentry/constants';
 import {
   IGNORED_BREADCRUMB_FETCH_HOSTS,
+  IGNORED_LOG_MESSAGES,
   IGNORED_SPAN_NAMES,
   SENTRY_RELEASE_VERSION,
   SPA_DSN,
@@ -333,6 +334,9 @@ export function addEndpointTagToRequestError(event: Event): void {
 }
 
 function isFilteredLog(log: Log): boolean {
-  const message = String(log.message);
-  return message === 'checking for changes' || isConsoleBannerMessage(message);
+  if (isConsoleBannerMessage(log.message)) {
+    return true;
+  }
+
+  return IGNORED_LOG_MESSAGES.includes(String(log.message));
 }
