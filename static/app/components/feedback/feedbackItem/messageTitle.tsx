@@ -38,11 +38,18 @@ export function MessageTitle({feedbackItem, eventData}: Props) {
   return (
     <Stack as="header" gap="sm">
       {areAiFeaturesAllowed && summary ? (
-        <Heading as="h2" size="xl" wordBreak="break-word">
-          <Flex as="span">
-            <AiPrivacyTooltip>{summary}</AiPrivacyTooltip>
-          </Flex>
-        </Heading>
+        <Container containerType="inline-size">
+          <Heading
+            as="h2"
+            size={{zero: 'lg', lg: 'xl'}}
+            wordBreak="break-word"
+            textWrap="balance"
+          >
+            <Flex as="span">
+              <AiPrivacyTooltip>{summary}</AiPrivacyTooltip>
+            </Flex>
+          </Heading>
+        </Container>
       ) : null}
       <Flex align="baseline" gap="md" minWidth={0}>
         <Flex align="center" flexShrink={0} gap="md">
