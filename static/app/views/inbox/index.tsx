@@ -1,5 +1,5 @@
 import {Fragment, useEffect, useRef} from 'react';
-import {Outlet, useMatches} from 'react-router';
+import {Navigate, Outlet, useMatches} from 'react-router';
 import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconChevron} from '@sentry/icons/chevron';
@@ -30,13 +30,13 @@ import {TopBar} from 'sentry/views/navigation/topBar';
 import {inboxItemsApiOptions, updateInboxItemsMutationOptions} from './inboxApiOptions';
 import {InboxItemList} from './inboxItemList';
 import {InboxListHeader} from './inboxListHeader';
+import {INBOX_SUBJECT_TYPES, type InboxItem, type InboxSubjectRef} from './types';
 import {
-  INBOX_SUBJECT_TYPES,
+  useInboxFilters,
+  useInboxFilterSearch,
   type InboxFilters,
-  type InboxItem,
-  type InboxSubjectRef,
-} from './types';
-import {useInboxFilters, type SetInboxFilters} from './useInboxFilters';
+  type SetInboxFilters,
+} from './useInboxFilters';
 import {hasInboxFilters} from './utils';
 
 const INBOX_LIST_SIZE_STORAGE_KEY = 'universal-inbox-list-size';
@@ -75,7 +75,7 @@ function useMarkInboxItemReadOnView({
     if (attemptedRef.current?.subjectKey !== subjectKey) {
       attemptedRef.current = null;
     }
-    if (!subject || !subjectKey || isPending) {
+    if (!subject || !subjectKey || isPending || (!item && attemptedRef.current)) {
       return;
     }
     const attemptedActivity = attemptedRef.current?.lastActivityAt;
@@ -89,7 +89,7 @@ function useMarkInboxItemReadOnView({
     if (!alreadyAttempted && isUnread !== false) {
       updateInboxItems({subject, update: {isRead: true}});
     }
-  }, [subject, isPending, isUnread, lastActivityAt, updateInboxItems]);
+  }, [subject, item, isPending, isUnread, lastActivityAt, updateInboxItems]);
 }
 
 interface InboxListProps {
@@ -103,7 +103,10 @@ function InboxList({filters, setFilters, selectedSubject}: InboxListProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const queryOptions = inboxItemsApiOptions(organization, filters);
   const query = useInfiniteQuery(queryOptions);
-  const items = query.data?.pages.flatMap(page => page.json) ?? [];
+  const items =
+    query.data?.pages.flatMap(page =>
+      filters.status === 'unread' ? page.json.filter(item => item.isUnread) : page.json
+    ) ?? [];
 
   const selectedItem = selectedSubject
     ? items.find(
@@ -115,7 +118,7 @@ function InboxList({filters, setFilters, selectedSubject}: InboxListProps) {
   useMarkInboxItemReadOnView({
     subject: selectedSubject,
     item: selectedItem,
-    isPending: query.isPending,
+    isPending: query.isEnabled && query.isPending,
   });
 
   return (
@@ -131,9 +134,7 @@ function InboxList({filters, setFilters, selectedSubject}: InboxListProps) {
           query={query}
           items={items}
           filters={filters}
-          onClearFilters={() =>
-            void setFilters({subjectType: null, eventType: null, recipient: null})
-          }
+          onClearFilters={() => void setFilters(null)}
           selectedItemId={selectedItem?.id ?? null}
         />
       </Container>
@@ -201,7 +202,7 @@ function InboxListBody({
   }
 
   // Loaded pages can be emptied by removals while later pages still have items
-  if (!isPending && items.length === 0 && !hasNextPage) {
+  if ((!isPending || !query.isEnabled) && items.length === 0 && !hasNextPage) {
     return hasInboxFilters(filters) ? (
       <EmptyState
         padding="2xl"
@@ -253,7 +254,8 @@ function InboxListBody({
 }
 
 function InboxContent() {
-  const [filters, setFilters] = useInboxFilters();
+  const {filters, setFilters, restoreLocation} = useInboxFilters();
+  const filterSearch = useInboxFilterSearch(filters);
   const previewMatch = useMatches().at(-1);
   const handle = previewMatch?.handle;
   const subjectType =
@@ -272,10 +274,15 @@ function InboxContent() {
     INBOX_LIST_DEFAULT_SIZE
   );
 
+  if (restoreLocation) {
+    return <Navigate replace to={restoreLocation} state={restoreLocation.state} />;
+  }
+
   const list = (
     <Stack
       as="section"
       aria-label={t('Inbox items')}
+      background="primary"
       flex={1}
       minWidth={0}
       minHeight={0}
@@ -311,7 +318,10 @@ function InboxContent() {
             size="xs"
             variant="link"
             icon={<IconArrow direction="left" />}
-            to={{pathname: `/organizations/${organization.slug}/inbox/`, query: filters}}
+            to={{
+              pathname: `/organizations/${organization.slug}/inbox/`,
+              search: filterSearch,
+            }}
           >
             {t('Back to inbox')}
           </LinkButton>
@@ -370,7 +380,7 @@ export default function Inbox() {
           trailingActions: {type: 'badge', element: <FeatureBadge type="alpha" />},
         }}
       />
-      <Stack flex={1} minHeight={0} background="primary" overflow="hidden" contain="size">
+      <Stack flex={1} minHeight={0} overflow="hidden" contain="size">
         <InboxContent />
       </Stack>
     </SentryDocumentTitle>

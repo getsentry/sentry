@@ -197,7 +197,7 @@ function AddWidgetDropdown({
   return (
     <DropdownMenu
       items={items}
-      isDisabled={widgetLimitReached || !hasEditAccess}
+      disabled={widgetLimitReached || !hasEditAccess}
       trigger={triggerProps => (
         <OverlayTrigger.Button
           {...triggerProps}

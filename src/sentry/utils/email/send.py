@@ -2,18 +2,61 @@ import logging
 from collections.abc import Sequence
 from typing import Any
 
+from django.conf import settings
 from django.core import mail
 from django.core.mail import EmailMultiAlternatives
 
 from sentry import options
-from sentry.utils import metrics
+from sentry.silo.base import SiloMode
+from sentry.utils import json, metrics
 
 from .backend import get_mail_backend
 
 logger = logging.getLogger("sentry.mail")
 
+SMTPAPI_HEADER = "X-SMTPAPI"
+UNKNOWN_SENDER_REGION = "unknown"
+
+
+def get_sender_region() -> str:
+    """Name of the region sending mail from this instance, or "unknown" if it has none."""
+    if SiloMode.get_current_mode() == SiloMode.CONTROL:
+        return "control"
+    return settings.SENTRY_LOCAL_CELL or UNKNOWN_SENDER_REGION
+
+
+def tag_sender_region(message: EmailMultiAlternatives, region: str) -> None:
+    """
+    Add the sending region to the message's X-SMTPAPI unique_args.
+
+    SendGrid echoes unique_args back on every event webhook call, so delivery
+    events can be attributed to the region that sent the mail. Merges into any
+    X-SMTPAPI header a caller already set (most set a category) and leaves an
+    existing sender_region alone. An unparsable header is left untouched.
+    """
+    raw = message.extra_headers.get(SMTPAPI_HEADER)
+    if raw:
+        try:
+            smtpapi = json.loads(raw)
+        except ValueError:
+            logger.warning("mail.smtpapi.invalid", extra={"header": raw[:200]})
+            return
+    else:
+        smtpapi = {}
+    if not isinstance(smtpapi, dict):
+        return
+    unique_args = smtpapi.setdefault("unique_args", {})
+    if not isinstance(unique_args, dict):
+        return
+    unique_args.setdefault("sender_region", region)
+    message.extra_headers[SMTPAPI_HEADER] = json.dumps(smtpapi)
+
 
 def send_messages(messages: Sequence[EmailMultiAlternatives], fail_silently: bool = False) -> int:
+    region = get_sender_region()
+    for message in messages:
+        tag_sender_region(message, region)
+
     try:
         connection = get_connection(fail_silently=fail_silently)
         sent = connection.send_messages(messages)

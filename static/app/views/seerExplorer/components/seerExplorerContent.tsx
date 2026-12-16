@@ -15,7 +15,7 @@ import {skipToken, useQuery} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import type {ComposerValue} from '@sentry/scraps/composer';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {usePictureInPicture} from '@sentry/scraps/pictureInPicture';
 import {toast} from '@sentry/scraps/toast';
 
@@ -50,6 +50,7 @@ import {useChatSuggestions} from 'sentry/views/seerExplorer/hooks/useChatSuggest
 import {useCopySessionDataToClipboard} from 'sentry/views/seerExplorer/hooks/useCopySessionDataToClipboard';
 import {usePendingUserInput} from 'sentry/views/seerExplorer/hooks/usePendingUserInput';
 import {useSeerExplorer} from 'sentry/views/seerExplorer/hooks/useSeerExplorer';
+import {useSeerHarnessV2Chat} from 'sentry/views/seerExplorer/hooks/useSeerHarnessV2Chat';
 import {useStartInvestigation} from 'sentry/views/seerExplorer/hooks/useStartInvestigation';
 import {
   useSeerExplorerChatDispatch,
@@ -65,6 +66,7 @@ import type {
 import {
   getExplorerFeedbackOptions,
   getExplorerUrl,
+  isHarnessConversationId,
   useSeerExplorerDeepLink,
   useSeerExplorerResumeDeepLink,
 } from 'sentry/views/seerExplorer/utils';
@@ -73,6 +75,7 @@ import {ChatPromptMessage} from './chat/chatPrompt';
 import {groupTranscript, ResponseGroup} from './chat/responseGroup';
 import {findLatestTodos} from './chat/toolUse';
 import {BlockComponent} from './chat';
+import {ChatModelPicker} from './chatModelPicker';
 import {ComposerAlertSlot, getComposerAlert} from './composerAlertSlot';
 import {EmptyState, getSuggestionsExitDelay} from './emptyState';
 import {useExplorerMenu} from './explorerMenu';
@@ -213,25 +216,45 @@ export function SeerExplorerContent({
   }, []);
 
   // - Session data and mutators ----------------------------------------------
+  const explorerChat = useSeerExplorer();
+  const harnessV2Chat = useSeerHarnessV2Chat();
+  // New chats start on harness v2; earlier Explorer chats stay on Explorer.
+  const isHarnessV2Enabled = !!organization?.features.includes(
+    'use-harness-v2-for-ask-seer'
+  );
+  const isHarnessV2Chat =
+    isHarnessV2Enabled &&
+    (explorerChat.runId === null || isHarnessConversationId(explorerChat.runId));
   const {
     runId,
     sessionData,
     featureId,
     billingFeature,
     ownerOnly,
-    isPolling,
+    isBusy,
     isError,
     hasSessionLoadError,
     errorStatusCode,
     isTimedOut,
-    sendMessage,
+    sendMessage: sendToOpenChat,
     requestError,
     startNewSession,
     switchToRun,
     respondToUserInput,
     interruptRun,
     hasSentInterrupt,
-  } = useSeerExplorer();
+    chatModelSelection,
+  } = isHarnessV2Chat ? harnessV2Chat : explorerChat;
+  const sendHarnessV2Message = harnessV2Chat.sendMessage;
+  // An explicit `null` run id starts a new chat. If `use-harness-v2-for-ask-seer` is
+  // enabled, that chat goes to harness v2 even from an Explorer chat.
+  const sendMessage = useCallback(
+    (...args: Parameters<typeof sendToOpenChat>) =>
+      args[2] === null && isHarnessV2Enabled
+        ? sendHarnessV2Message(...args)
+        : sendToOpenChat(...args),
+    [isHarnessV2Enabled, sendHarnessV2Message, sendToOpenChat]
+  );
 
   // Persist the input draft per-run so drawer closes / run switches
   // don't lose the user's in-progress text.
@@ -388,7 +411,7 @@ export function SeerExplorerContent({
     useAutofixOutOfCreditsEmbeds();
 
   const suggestions = useChatSuggestions({
-    enabled: isEmptyState && !chatPrompt && !showLoadError && !isPolling && !readOnly,
+    enabled: isEmptyState && !chatPrompt && !showLoadError && !isBusy && !readOnly,
     allowStructuredContext: true,
   });
   const handleSuggestionClick = useCallback(
@@ -626,7 +649,8 @@ export function SeerExplorerContent({
   const canSendMessage =
     !readOnly &&
     !showLoadError &&
-    !isPolling &&
+    // Harness v2 queues messages sent mid-run, once the conversation exists.
+    (!isBusy || (isHarnessV2Chat && runId !== null)) &&
     !isSendBlocked &&
     !!inputValue.text.trim();
   const restartInFlightRef = useRef(false);
@@ -830,9 +854,9 @@ export function SeerExplorerContent({
 
   // Interrupt button and placeholder state
   const interruptState =
-    isPolling && hasSentInterrupt
+    isBusy && hasSentInterrupt
       ? 'requested'
-      : isPolling
+      : isBusy
         ? 'can-interrupt'
         : hasSentInterrupt
           ? 'completed'
@@ -862,7 +886,7 @@ export function SeerExplorerContent({
     showSlackUpgrade: showSlackUpgradeAlert,
     showSlackReminder:
       showEmptyState &&
-      !isPolling &&
+      !isBusy &&
       !showLoadError &&
       hasSlackIntegration &&
       !needsSlackUpgrade,
@@ -884,7 +908,7 @@ export function SeerExplorerContent({
 
   return (
     <AutofixChatProvider
-      isBusy={isPolling}
+      isBusy={isBusy}
       reportOutOfCredits={isComposerShown ? reportOutOfCredits : undefined}
       sendMessage={readOnly || isSendBlocked ? undefined : postMessage}
     >
@@ -909,7 +933,7 @@ export function SeerExplorerContent({
             <EmptyState
               composerRef={composerRef}
               hasDraft={inputValue.text.length > 0}
-              isLoading={isPolling}
+              isLoading={isBusy}
               isError={showLoadError}
               errorStatusCode={errorStatusCode}
               onStartNewChat={showLoadError ? handleStartNewChat : undefined}
@@ -970,6 +994,20 @@ export function SeerExplorerContent({
           }
           inputValue={inputValue}
           canSendMessage={canSendMessage}
+          toolbarItems={
+            chatModelSelection?.selection ? (
+              <Container paddingRight="xs">
+                <ChatModelPicker
+                  selection={chatModelSelection.selection}
+                  defaultSelection={chatModelSelection.defaultSelection}
+                  followsDefault={chatModelSelection.followsDefault}
+                  models={chatModelSelection.models}
+                  onChange={chatModelSelection.setSelection}
+                  readOnly={chatModelSelection.readOnly}
+                />
+              </Container>
+            ) : null
+          }
           leadingToolbarItems={
             <Flex align="center">
               {toolbarMenu}

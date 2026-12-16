@@ -4,6 +4,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
+import {SeerModelsFixture} from 'sentry-fixture/seerModels';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
@@ -83,7 +84,7 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   featureId: null,
   billingFeature: null,
   ownerOnly: true,
-  isPolling: false,
+  isBusy: false,
   isError: false,
   hasSessionLoadError: false,
   errorStatusCode: undefined,
@@ -96,6 +97,7 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
+  chatModelSelection: null,
 };
 
 describe('SeerExplorerContent', () => {
@@ -428,7 +430,7 @@ describe('SeerExplorerContent', () => {
           runId: 123,
           isError: true,
           errorStatusCode: 500,
-          isPolling: true,
+          isBusy: true,
         });
 
       render(
@@ -1113,7 +1115,7 @@ describe('SeerExplorerContent', () => {
       const sendMessage = jest.fn();
       jest
         .spyOn(useSeerExplorerModule, 'useSeerExplorer')
-        .mockReturnValue({...defaultHookReturn, sendMessage, isPolling: true});
+        .mockReturnValue({...defaultHookReturn, sendMessage, isBusy: true});
 
       render(
         <PictureInPictureProvider>
@@ -1132,6 +1134,57 @@ describe('SeerExplorerContent', () => {
       await userEvent.keyboard('{Enter}');
 
       expect(sendMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Model picker', () => {
+    const chatModelSelection = {
+      selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
+      defaultSelection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
+      followsDefault: true,
+      models: SeerModelsFixture().models,
+      readOnly: false,
+      sentSelection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
+      setSelection: jest.fn(),
+    };
+
+    it('shows the picked model when the organization can pick one', async () => {
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, chatModelSelection});
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      expect(
+        await screen.findByRole('button', {name: 'Model: Sonnet 5.5, effort: Medium'})
+      ).toBeInTheDocument();
+    });
+
+    it('hides the picker for organizations that cannot pick a model', async () => {
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await getSeerExplorerInput();
+      expect(screen.queryByRole('button', {name: /^Model:/})).not.toBeInTheDocument();
     });
   });
 
@@ -1991,7 +2044,7 @@ describe('SeerExplorerContent', () => {
       {
         state: 'loading',
         integrations: [OrganizationIntegrationsFixture()],
-        hook: {isPolling: true},
+        hook: {isBusy: true},
       },
       {
         state: 'failed to load',
@@ -2244,6 +2297,7 @@ describe('SeerExplorerContent', () => {
             },
             projectIds: [1],
           },
+          query: {version: 2},
         })
       );
       expect(sendMessage).not.toHaveBeenCalled();
@@ -2279,6 +2333,7 @@ describe('SeerExplorerContent', () => {
               }),
               projectIds: [2],
             }),
+            query: {version: 2},
           })
         )
       );
@@ -2452,7 +2507,7 @@ describe('SeerExplorerContent', () => {
       const sendMessage = jest.fn();
       jest
         .spyOn(useSeerExplorerModule, 'useSeerExplorer')
-        .mockReturnValue({...defaultHookReturn, isPolling: true, sendMessage});
+        .mockReturnValue({...defaultHookReturn, isBusy: true, sendMessage});
       const createMock = MockApiClient.addMockResponse({
         url: `/organizations/${investigationsOrganization.slug}/investigations/`,
         method: 'POST',

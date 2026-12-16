@@ -126,7 +126,7 @@ def evict_stale_series(
     # evicted series lose their measurements.
     evaluator.forget_series(evicted)
     if over_cap:
-        metrics.incr("anomaly_detection.active_episode_evicted", amount=over_cap)
+        metrics.incr("anomaly_detection.active_episode_evicted", amount=over_cap, sample_rate=1.0)
     # Retain novelty and existing correlation context on their own horizons.
     # Unlike a recovery, expiration does not imply an observed return to normal.
     return evaluator.expire(at, expirations) if expirations else []

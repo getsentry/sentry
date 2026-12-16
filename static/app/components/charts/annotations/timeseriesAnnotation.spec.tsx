@@ -12,12 +12,12 @@ function annotation(overrides: Partial<TimeseriesAnnotation>): TimeseriesAnnotat
     startTimestamp: '2026-11-03T13:00:00Z',
     endTimestamp: null,
     intervalType: 'point',
-    annotationType: 'inbound_filter_change',
+    annotationType: 'custom',
     scope: 'global',
     severity: 'low',
     pinned: false,
-    title: 'localhost updated',
-    description: "Built-in filter 'localhost' for errors updated",
+    title: 'Load test',
+    description: 'Synthetic traffic against checkout',
     tags: null,
     createdBy: null,
     createdByLabel: null,
@@ -32,8 +32,8 @@ describe('timeseriesAnnotationToItem', () => {
     expect(timeseriesAnnotationToItem(annotation({}))).toEqual(
       expect.objectContaining({
         kind: 'timeseriesAnnotation',
-        title: 'localhost updated',
-        description: "Built-in filter 'localhost' for errors updated",
+        title: 'Load test',
+        description: 'Synthetic traffic against checkout',
       })
     );
   });
@@ -41,8 +41,49 @@ describe('timeseriesAnnotationToItem', () => {
   it('uses the description as the title of an annotation without one', () => {
     const item = timeseriesAnnotationToItem(annotation({title: ''}));
 
-    expect(item.title).toBe("Built-in filter 'localhost' for errors updated");
+    expect(item.title).toBe('Synthetic traffic against checkout');
     expect(item.description).toBeUndefined();
+  });
+
+  it('names a built-in filter and drops the key from its description', () => {
+    const item = timeseriesAnnotationToItem(
+      annotation({
+        annotationType: 'inbound_filter_change',
+        title: 'web-crawlers updated',
+        description: "Built-in filter 'web-crawlers' for errors updated",
+        tags: {filter: 'web-crawlers'},
+      })
+    );
+
+    expect(item.title).toBe('Web crawler filter updated');
+    expect(item.description).toBe('Built-in filter for errors updated');
+  });
+
+  it('calls the filtered-transaction filter the health check filter', () => {
+    const item = timeseriesAnnotationToItem(
+      annotation({
+        annotationType: 'inbound_filter_change',
+        title: 'filtered-transaction updated',
+        description: "Built-in filter 'filtered-transaction' for spans updated",
+        tags: {filter: 'filtered-transaction'},
+      })
+    );
+
+    expect(item.title).toBe('Health check filter updated');
+  });
+
+  it('keeps the title of a custom filter and drops its name from the description', () => {
+    const item = timeseriesAnnotationToItem(
+      annotation({
+        annotationType: 'inbound_filter_change',
+        title: 'block-bots_v2 deleted',
+        description: "Custom filter 'block-bots_v2' for spans with 2 conditions deleted",
+        tags: {filter_id: '7', data_type: 'span'},
+      })
+    );
+
+    expect(item.title).toBe('block-bots_v2 deleted');
+    expect(item.description).toBe('Custom filter for spans with 2 conditions deleted');
   });
 
   it('maps releases from the list', () => {

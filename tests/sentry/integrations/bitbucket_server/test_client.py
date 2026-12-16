@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.test import override_settings

@@ -3,7 +3,7 @@ import {useEffect, useId, useState, useTransition} from 'react';
 import isPropValid from '@emotion/is-prop-valid';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {BoundaryContextProvider} from '@sentry/scraps/boundaryContext';
 import {useOverlayContext} from '@sentry/scraps/overlayContext';
@@ -39,6 +39,7 @@ export type SlideOverPanelProps = {
   'data-test-id'?: string;
   height?: string;
   mode?: 'blocking' | 'passive';
+  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
   panelWidth?: string;
   position?: 'right' | 'bottom' | 'left';
   ref?: React.Ref<HTMLDivElement>;
@@ -54,6 +55,7 @@ export function SlideOverPanel({
   children,
   className,
   height,
+  onKeyDown,
   position,
   panelWidth,
   ref,
@@ -104,6 +106,7 @@ export function SlideOverPanel({
       <_SlideOverPanel
         ref={ref}
         tabIndex={tabIndex}
+        onKeyDown={onKeyDown}
         id={id}
         mode={mode}
         top={contentTop}

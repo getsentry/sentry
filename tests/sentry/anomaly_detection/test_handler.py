@@ -60,9 +60,7 @@ EVIDENCE: AnomalyEvidence = {
 class TestAnomalyDetectionDetectorHandler(TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.enterContext(
-            self.feature(["organizations:investigations", "organizations:service-accounts"])
-        )
+        self.enterContext(self.feature("organizations:investigations"))
         self.organization.flags.allow_joinleave = True
         self.organization.save()
         self.service_account_id = self.service_account("anomalies", [self.project.id])
@@ -182,6 +180,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "evidence": EVIDENCE,
                 },
                 "monitoringProviders": [gcp.dict()],
+                "userOrgContext": {"org_slug": self.organization.slug},
             },
         )
 
@@ -224,6 +223,21 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         assert self.process(self.decision(MINUTE + timedelta(minutes=1), resolved=True)) == []
         assert self.process(self.decision(MINUTE + timedelta(minutes=2))) == []
         assert self.seer.call_count == 2
+
+    def test_counts_each_open_once_by_urgency(self) -> None:
+        with patch.object(metrics, "incr") as incr:
+            self.open(self.decision(MINUTE))
+            self.process(self.decision(MINUTE + timedelta(minutes=1), urgency=Urgency.HIGH))
+            self.resolve(self.decision(MINUTE + timedelta(minutes=2), resolved=True))
+            self.open(self.decision(MINUTE + timedelta(minutes=3), urgency=Urgency.HIGH))
+            # A retry before the checkpoint commit republishes the same minutes.
+            self.process(self.decision(MINUTE + timedelta(minutes=3), urgency=Urgency.HIGH))
+
+        assert [
+            call.kwargs["tags"]
+            for call in incr.call_args_list
+            if call.args == ("anomaly_detection.anomalies_detected",)
+        ] == [{"urgency": "medium"}, {"urgency": "high"}]
 
     def test_replayed_minute_is_skipped(self) -> None:
         self.open(self.decision(MINUTE))
@@ -278,7 +292,9 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             )
         ) == {"held": True, "lost": False}
         assert self.seer.call_count == 2
-        incr.assert_any_call("anomaly_detection.stranded_groups_resolved", amount=1)
+        incr.assert_any_call(
+            "anomaly_detection.stranded_groups_resolved", amount=1, sample_rate=1.0
+        )
 
     def test_seer_failure_retries_with_the_same_request(self) -> None:
         with patch.object(create_detector_investigation, "delay") as enqueue:

@@ -1,6 +1,6 @@
 import {useCallback, useState} from 'react';
 import {IconProject} from '@sentry/icons/project';
-import {LayoutGroup, motion} from 'framer-motion';
+import {LayoutGroup, motion} from 'motion/react';
 import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -33,12 +33,12 @@ import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import {useReplayForCriticalFlow} from 'sentry/utils/replays/useReplayForCriticalFlow';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSessionStorage, writeStorageValue} from 'sentry/utils/useSessionStorage';
 import {TopBar} from 'sentry/views/navigation/topBar';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {AgenticCreateProject} from './agenticCreateProject';
 import {FROM_PROJECT_CREATION_STATE} from './gettingStartedLocationState';

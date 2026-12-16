@@ -1,10 +1,13 @@
-import type {Location, LocationDescriptorObject} from 'history';
+import type {Path} from 'react-router';
+import type {Location} from 'history';
 
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
+import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 
 export const DEFAULT_QUERY = 'is:unresolved issue.priority:[high, medium]';
 
@@ -112,7 +115,7 @@ export function createIssueLink({
   eventId?: string;
   query?: string;
   referrer?: string;
-}): LocationDescriptorObject {
+}): Pick<Path, 'pathname' | 'search'> {
   const {id, project} = data as Group;
   const {eventID: latestEventId, groupID} = data as Event;
 
@@ -120,10 +123,12 @@ export function createIssueLink({
   const finalEventId = eventId ?? latestEventId;
 
   return {
-    pathname: `/organizations/${organization.slug}/issues/${
-      latestEventId ? groupID : id
-    }/${finalEventId ? `events/${finalEventId}/` : ''}`,
-    query: {
+    pathname: normalizeUrl(
+      `/organizations/${organization.slug}/issues/${latestEventId ? groupID : id}/${
+        finalEventId ? `events/${finalEventId}/` : ''
+      }`
+    ),
+    search: `?${qs.stringify({
       referrer: referrer || 'event-or-group-header',
       query,
       // Add environment to the query if it was selected
@@ -141,6 +146,6 @@ export function createIssueLink({
       // selected)
       ...(location.query.project === undefined ? {_allp: 1} : {}),
       ...(project ? {project: project.id} : {}),
-    },
+    })}`,
   };
 }

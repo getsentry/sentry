@@ -34,8 +34,10 @@ export const incubator = defineConfig({
     '@sentry/prefer-nuqs': 'error',
     '@sentry/scraps/no-dom-coupling': 'error',
     '@sentry/scraps/no-manual-table': 'error',
+    '@sentry/scraps/no-raw-values': 'error',
     '@sentry/scraps/prefer-primitives': 'error',
     '@sentry/scraps/prefer-container-responsive-props': 'error',
+    '@sentry/scraps/no-legacy-colors': 'error',
   },
   overrides: [
     {
@@ -246,6 +248,8 @@ const config = defineConfig({
     'fixtures/artifact_bundle_duplicated_debug_ids/**/*',
     'fixtures/profiles/embedded.js',
     'api-docs/**/*',
+    // Atlassian Forge apps, built and deployed by the Forge CLI rather than with Sentry.
+    'src/sentry/integrations/*/forge/**/*',
     'src/sentry/static/sentry/js/**/*',
     'src/sentry/templates/sentry/**/*',
     'stylelint.config.js',
@@ -275,6 +279,7 @@ const config = defineConfig({
       },
     ],
     '@sentry/no-relative-api-url': 'error',
+    '@sentry/scraps/prefer-tokens': 'error',
     'no-restricted-imports': [
       'error',
       {patterns: restrictedImportPatterns, paths: restrictedImportPaths},
@@ -443,6 +448,7 @@ const config = defineConfig({
         'tests/js/*-transform.*',
         'tests/js/test-*/*',
         'tests/js/sentry-test/testCountReporter.ts',
+        'tests/js/sentry-test/snapshots/buildAppStylesheet.ts',
       ],
       rules: {'@sentry/no-default-exports-outside-routes': 'off'},
     },

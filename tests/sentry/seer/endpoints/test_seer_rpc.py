@@ -4,7 +4,7 @@ from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import pytest
 import requests.exceptions
 import responses
@@ -26,7 +26,6 @@ from sentry.investigations.models import (
     InvestigationOrchestrationEvent,
     InvestigationOrchestrationEventStatus,
 )
-from sentry.investigations.services.orchestration import create_agentic_manual_investigation
 from sentry.models.project import Project
 from sentry.models.projectrepository import ProjectRepository, ProjectRepositorySource
 from sentry.models.repository import Repository
@@ -52,7 +51,7 @@ from sentry.testutils.helpers import with_feature
 from sentry.testutils.silo import assume_test_silo_mode_of, cell_silo_test
 from sentry.users.models.identity import Identity
 from sentry.utils.snuba_rpc import SnubaRPCRateLimitExceeded
-from sentry.viewer_context import Actor, ActorId, ActorType, ViewerContext, encode_viewer_context
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 TEST_FERNET_KEY = Fernet.generate_key().decode("utf-8")
 
@@ -1027,14 +1026,7 @@ class TestSeerRpcViewerContextAuth(APITestCase):
     @with_feature("organizations:investigations")
     def test_investigation_event_is_scoped_applied_and_idempotent(self) -> None:
         organization = self.create_organization(owner=self.user)
-        investigation, run = create_agentic_manual_investigation(
-            organization=organization,
-            creator=ActorId(ActorType.USER, self.user.id),
-            title=None,
-            source={"type": "manual", "prompt": "Investigate latency"},
-            project_ids=[],
-            filters={},
-        )
+        investigation, run = self.create_legacy_investigation(organization, self.user)
         event_id = uuid4()
         projection = {
             **run.projection,

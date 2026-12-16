@@ -73,6 +73,7 @@ export interface SearchQueryBuilderProps {
    * Indicates the usage of the search bar for analytics
    */
   searchSource: string;
+  allowCrossAttribute?: boolean;
   /**
    * When true, the regex operators ("matches regex", "does not match regex") are
    * offered for string filters, and key://pattern// values are parsed as regexes.

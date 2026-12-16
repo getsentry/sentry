@@ -4,7 +4,7 @@ from io import BytesIO
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 
 from sentry.analytics.events.relocation_created import RelocationCreatedEvent
 from sentry.backup.crypto import LocalFileEncryptor, create_encrypted_export_tarball

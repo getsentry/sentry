@@ -1,28 +1,30 @@
 import re
 from datetime import datetime, timedelta
 from enum import Enum
-from math import floor
 from typing import Annotated, Any, TypedDict, cast
 
 import sentry_sdk
 from django.db.models import Max
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from sentry_sdk import traces
 
 from sentry import features
 from sentry.api.helpers.creator import get_creator_reference
+from sentry.api.helpers.projects import filter_projects_by_permissions
 from sentry.api.helpers.timeseries_transformations import parse_transformations
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
 from sentry.api.serializers.rest_framework.base import convert_dict_key_case, snake_to_camel_case
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.omissions import sentry_schema_serializer
-from sentry.constants import ALL_ACCESS_PROJECTS
+from sentry.constants import ALL_ACCESS_PROJECTS, ObjectStatus
 from sentry.discover.arithmetic import ArithmeticError, categorize_columns
 from sentry.exceptions import InvalidSearchQuery
 from sentry.issues.issue_search import parse_search_query
 from sentry.models.dashboard import Dashboard
 from sentry.models.dashboard_permissions import DashboardPermissions
 from sentry.models.dashboard_widget import (
+    DISPLAY_TYPE_CONFIG,
     DashboardFieldLink,
     DashboardWidget,
     DashboardWidgetDisplayTypes,
@@ -30,8 +32,6 @@ from sentry.models.dashboard_widget import (
     DashboardWidgetQuery,
     DashboardWidgetTypes,
     DatasetSourcesTypes,
-    get_max_widget_limit,
-    get_min_widget_height,
 )
 from sentry.models.project import Project
 from sentry.models.team import Team
@@ -123,6 +123,8 @@ def is_table_display_type(display_type: object) -> bool:
 
 
 MAX_WIDGET_COLS = 6
+MAX_WIDGET_DESCRIPTION_LENGTH = 350
+MAX_TEXT_WIDGET_DESCRIPTION_LENGTH = 15_000
 
 
 _DEFAULT_CHART_AND_TABLE_TYPES: frozenset[int] = frozenset(
@@ -135,6 +137,20 @@ _DEFAULT_CHART_AND_TABLE_TYPES: frozenset[int] = frozenset(
         DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART,
     }
 )
+
+
+@extend_schema_field(
+    {
+        "type": "string",
+        "enum": [
+            name
+            for type_id, name in DashboardWidgetDisplayTypes.TYPES
+            if not DISPLAY_TYPE_CONFIG[type_id].is_hidden
+        ],
+    }
+)
+class DisplayTypeField(serializers.ChoiceField):
+    pass
 
 
 class DatasetConfig(TypedDict):
@@ -245,7 +261,12 @@ def get_widget_layout_height_error(display_type: int, layout: dict[str, Any] | N
     if layout is None:
         return None
 
-    min_height = get_min_widget_height(display_type)
+    config = DISPLAY_TYPE_CONFIG.get(display_type)
+    # Saved widgets can still have a removed display type, such as world_map.
+    if config is None:
+        return None
+
+    min_height = config.min_height
     height = layout.get("h")
     if isinstance(height, int) and height >= min_height:
         return None
@@ -302,22 +323,88 @@ def validate_transformation_indices(
 
 class DashboardWidgetQuerySerializer(CamelSnakeSerializer[Dashboard]):
     # Is a string because output serializers also make it a string.
-    id = serializers.CharField(required=False)
-    fields = serializers.ListField(child=serializers.CharField(), required=False)  # type: ignore[assignment]  # XXX: clobbering Serializer.fields
+    id = serializers.CharField(
+        required=False, help_text="ID of an existing query. Omit it to create a new query."
+    )
+    fields = serializers.ListField(  # type: ignore[assignment]  # XXX: clobbering Serializer.fields
+        child=serializers.CharField(),
+        required=False,
+        help_text=(
+            "Every field the query selects: its `columns` and `aggregates`. Tables list all of "
+            "them in display order. Charts list the aggregates and any group-by columns."
+        ),
+    )
     aggregates = serializers.ListField(
-        child=serializers.CharField(), required=False, allow_null=True
+        child=serializers.CharField(),
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Aggregate functions or `equation|<expr>` expressions to compute, such as "
+            "`count()` or `p95(span.duration)`. Charts plot them on the Y axis, and tables "
+            "show them as columns. Which functions are valid depends on the widget's dataset.\n\n"
+            "- In `spans` and `logs`, refer to a numeric custom attribute as "
+            "`tags[<name>,number]`, such as `p95(tags[queue_wait_ms,number])`. A bare custom "
+            "attribute is a string, so numeric aggregates over it fail.\n"
+            "- `issue` charts take only `count(new_issues)` or `count(resolved_issues)`. Issue "
+            "tables take none.\n"
+            "- `tracemetrics` aggregates take four arguments: "
+            "`func(value, metric_name, metric_type, metric_unit)`, such as "
+            "`p95(value, my.app.latency, distribution, millisecond)`. `metric_type` is "
+            "`counter`, `gauge`, or `distribution`. Use `none` as the unit when the metric has "
+            "none. Each type supports only these functions:\n"
+            "  - `counter`: `sum`, `per_second`, `per_minute`\n"
+            "  - `gauge`: `avg`, `min`, `max`, `per_second`, `per_minute`\n"
+            "  - `distribution`: `p50`, `p75`, `p90`, `p95`, `p99`, `avg`, `min`, `max`, `sum`, "
+            "`count`, `per_second`, `per_minute`"
+        ),
     )
     transformations = serializers.DictField(
         child=TransformationListField(),
         required=False,
     )
-    columns = serializers.ListField(child=serializers.CharField(), required=False, allow_null=True)
-    field_aliases = serializers.ListField(
-        child=serializers.CharField(allow_blank=True), required=False, allow_null=True
+    columns = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Non-aggregate fields to group by. They identify the rows of a table and split a "
+            "chart into one series per group."
+        ),
     )
-    name = serializers.CharField(required=False, allow_blank=True)
-    conditions = serializers.CharField(required=False, allow_blank=True)
-    orderby = serializers.CharField(required=False, allow_blank=True)
+    field_aliases = serializers.ListField(
+        child=serializers.CharField(allow_blank=True),
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Display names for `fields`, in the same order. An empty string keeps the field's name."
+        ),
+    )
+    name = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text=(
+            "Legend name for this query's series. Queries on one widget differ only by `name` "
+            "and `conditions`."
+        ),
+    )
+    conditions = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text=(
+            "Filter in [Sentry search syntax](https://docs.sentry.io/concepts/search/), such as "
+            "`level:error transaction:/checkout*`. Terms are ANDed; use parentheses with `OR` "
+            "for other logic. An empty string matches everything."
+        ),
+    )
+    orderby = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text=(
+            "Field, aggregate, or `equation|<expr>` to sort by, with a leading `-` for "
+            "descending. An empty string means no explicit sort. `issue` widgets sort only by "
+            "`date`, `new`, `trends`, `freq`, or `user`, with no `-`."
+        ),
+    )
 
     is_hidden = serializers.BooleanField(required=False)
 
@@ -497,12 +584,19 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         required=False, allow_blank=True, max_length=255, help_text="Title of the widget."
     )
     description = serializers.CharField(
-        required=False, allow_null=True, allow_blank=True, help_text="Description of the widget."
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        help_text=(
+            f"Description of the widget, shown as a tooltip, up to "
+            f"{MAX_WIDGET_DESCRIPTION_LENGTH:,} characters. For a text widget, its markdown "
+            f"content, up to {MAX_TEXT_WIDGET_DESCRIPTION_LENGTH:,} characters."
+        ),
     )
     thresholds = serializers.JSONField(
         required=False, allow_null=True, help_text="Thresholds that color the widget's values."
     )
-    display_type = serializers.ChoiceField(
+    display_type = DisplayTypeField(
         choices=DashboardWidgetDisplayTypes.as_text_choices(),
         required=False,
         help_text="How the widget is displayed, such as line, area, bar, table or big_number.",
@@ -513,19 +607,36 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         help_text="Time interval for the widget's series, such as 5m.",
     )
     queries = DashboardWidgetQuerySerializer(
-        many=True, required=False, help_text="Queries that provide the widget's data."
+        many=True,
+        required=False,
+        help_text=(
+            "Queries that provide the widget's data, one per series. All queries on a widget "
+            "share the same `aggregates`, `columns`, and `orderby`. To plot several aggregates, "
+            "put them in one query's `aggregates`."
+        ),
     )
     widget_type = serializers.ChoiceField(
         choices=DashboardWidgetTypes.as_text_choices(),
         required=False,
         allow_null=True,
-        help_text="Dataset the widget queries, such as error-events, spans, logs or issue.",
+        help_text=(
+            "Dataset the widget queries: `spans` for most widgets, `error-events` for errors, "
+            "`logs`, `tracemetrics` for application metrics, or `issue` for issues. `discover` "
+            "and `transaction-like` are deprecated. Text widgets have none."
+        ),
     )
     limit = serializers.IntegerField(
         min_value=1,
         required=False,
         allow_null=True,
-        help_text="Maximum number of series or rows the widget shows.",
+        help_text=(
+            "Maximum number of series or rows the widget shows. Defaults to 5 on charts with "
+            f"group-by columns. At most {DISPLAY_TYPE_CONFIG[DashboardWidgetDisplayTypes.TABLE].max_limit} for "
+            "tables, "
+            f"{DISPLAY_TYPE_CONFIG[DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART].max_limit} for "
+            "categorical bar charts, and "
+            f"{DISPLAY_TYPE_CONFIG[DashboardWidgetDisplayTypes.LINE_CHART].max_limit} for other charts."
+        ),
     )
     layout: BaseWidgetLayoutSerializer = WidgetLayoutSerializer(
         required=False,
@@ -656,9 +767,11 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
             )
 
         description = data.get("description")
-        if description is not None and len(description) > 15000:
+        if description is not None and len(description) > MAX_TEXT_WIDGET_DESCRIPTION_LENGTH:
             raise serializers.ValidationError(
-                {"description": "Description must not exceed 15,000 characters"}
+                {
+                    "description": f"Description must not exceed {MAX_TEXT_WIDGET_DESCRIPTION_LENGTH:,} characters"
+                }
             )
 
         queries = data.get("queries")
@@ -693,12 +806,8 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         # supports a single equation per query. The unified list mixes metrics
         # and equations, so the limit does not apply behind its feature.
         if (
-            data.get("display_type")
-            in {
-                DashboardWidgetDisplayTypes.LINE_CHART,
-                DashboardWidgetDisplayTypes.AREA_CHART,
-                DashboardWidgetDisplayTypes.BAR_CHART,
-            }
+            data.get("display_type") is not None
+            and DISPLAY_TYPE_CONFIG[data["display_type"]].needs_interval
             and not self._has_unified_tracemetrics_visualize_feature()
         ):
             for query in data.get("queries") or []:
@@ -756,9 +865,11 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
 
         description = data.get("description")
         description_length = len(description) if description else 0
-        if description_length > 350:
+        if description_length > MAX_WIDGET_DESCRIPTION_LENGTH:
             raise serializers.ValidationError(
-                {"description": "Ensure description has no more than 350 characters."}
+                {
+                    "description": f"Ensure description has no more than {MAX_WIDGET_DESCRIPTION_LENGTH} characters."
+                }
             )
 
         if data.get("queries"):
@@ -864,38 +975,24 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         # Validate limit on chart widgets with group-by columns:
         # if there are too many groups the server cannot serve the
         # request to get widget data and hence the chart fails to load.
-        # WHEEL and DETAILS widgets render a single row and don't use `limit`,
-        # so they're exempted from this check.
+        # Existing widgets keep their saved limit when the request leaves it out.
         if (
-            data.get("display_type") != DashboardWidgetDisplayTypes.TABLE
-            and data.get("display_type") != DashboardWidgetDisplayTypes.BIG_NUMBER
-            and data.get("display_type") != DashboardWidgetDisplayTypes.WHEEL
-            and data.get("display_type") != DashboardWidgetDisplayTypes.DETAILS
+            not data.get("id")
+            and DISPLAY_TYPE_CONFIG[data["display_type"]].needs_limit
             and data.get("limit") is None
             and has_columns
         ):
-            defaultLimit = 5
-            maxLimit = 10
-            numQueries = len(data.get("queries", []))
-            numYAxes = len(data.get("queries", [])[0].get("aggregates", []))
-            limit = defaultLimit
-
-            if numQueries == 0 or numYAxes == 0:
-                limit = defaultLimit
-            else:
-                limit = floor(maxLimit / (numQueries * numYAxes))
-
-            sentry_sdk.capture_message(
-                f"Dashboard Widget limit was not set. Suggested maximum limit is {limit}."
-            )
-            raise serializers.ValidationError(
-                {"limit": f"limit is required. The maximum limit is {limit}."}
-            )
+            data["limit"] = 5
         # Validate limit based on display type: categorical bar charts allow up to 25,
         # tables up to 20, all other chart types up to 10.
         widget_limit = data.get("limit")
         if widget_limit is not None:
-            max_allowed = get_max_widget_limit(cast("int", data.get("display_type")))
+            # An edit can leave out the display type. Check the limit against the
+            # chart maximum then, as before.
+            display_type = data.get("display_type")
+            if display_type is None:
+                display_type = DashboardWidgetDisplayTypes.LINE_CHART
+            max_allowed = DISPLAY_TYPE_CONFIG[display_type].max_limit
             if widget_limit > max_allowed:
                 raise serializers.ValidationError(
                     {"limit": f"The maximum limit for this display type is {max_allowed}."}
@@ -1064,7 +1161,24 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
     def validate_projects(self, projects: list[int]) -> set[int]:
         from sentry.api.validators import validate_project_ids
 
-        return validate_project_ids(projects, {project.id for project in self.context["projects"]})
+        allowed_project_ids = {project.id for project in self.context["projects"]}
+        # Without a `project` query param, `projects` holds only the member's team
+        # projects. Open membership also grants access to the rest of the org's projects.
+        unchecked_project_ids = set(projects) - allowed_project_ids - ALL_ACCESS_PROJECTS
+        if unchecked_project_ids:
+            requested_projects = Project.objects.filter(
+                organization_id=self.context["organization"].id,
+                id__in=unchecked_project_ids,
+                status=ObjectStatus.ACTIVE,
+            )
+            allowed_project_ids.update(
+                project.id
+                for project in filter_projects_by_permissions(
+                    list(requested_projects), self.context["request"], include_all_accessible=True
+                )
+            )
+
+        return validate_project_ids(projects, allowed_project_ids)
 
     def validate_query_transformation_updates(self, widgets: list[dict[str, Any]]) -> None:
         # We only want to count queries that have an id, those without one are duplicates
@@ -1415,16 +1529,12 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
             span.set_attribute("query_id", query.id)
             span.set_attribute("widget_id", widget.id)
 
-            is_breakdown_chart = (
-                widget_display_type
-                in (
-                    DashboardWidgetDisplayTypes.LINE_CHART,
-                    DashboardWidgetDisplayTypes.BAR_CHART,
-                )
+            # Saved widgets can still have a removed display type, such as world_map.
+            config = DISPLAY_TYPE_CONFIG.get(widget_display_type)
+            field_links = config.field_links if config is not None else None
+            supports_field_links = field_links == "always" or (
+                field_links == "breakdown_legend"
                 and legend_type == DashboardWidgetLegendType.BREAKDOWN
-            )
-            supports_field_links = (
-                widget_display_type == DashboardWidgetDisplayTypes.TABLE or is_breakdown_chart
             )
 
             if not supports_field_links and len(linked_dashboards) > 0:
@@ -1665,7 +1775,7 @@ class DashboardCreateWidgetSerializer(DashboardWidgetSerializer):
         if height_error is not None:
             raise serializers.ValidationError({"layout": {"h": height_error}})
 
-        layout["minH"] = get_min_widget_height(display_type)
+        layout["minH"] = DISPLAY_TYPE_CONFIG[display_type].min_height
         return data
 
 

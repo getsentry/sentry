@@ -1,7 +1,8 @@
 import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import {useQuery} from '@tanstack/react-query';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
+import {useStore} from 'zustand';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -10,15 +11,18 @@ import {Link} from '@sentry/scraps/link';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
+import {getOverride} from 'sentry/overrideRegistry';
+import {ConfigStore} from 'sentry/stores/configStore';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {getDjangoMessageAlertVariant} from 'sentry/utils/getDjangoMessageAlertVariant';
 import {MarkedText} from 'sentry/utils/marked/markedText';
 import {isNotFoundError} from 'sentry/utils/requestError/requestError';
+import {shouldPreloadData} from 'sentry/utils/shouldPreloadData';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 import {AuthCritter} from 'sentry/views/authV2/authCritter';
-import {getSignupPreviewCaptcha} from 'sentry/views/authV2/authRegister/getSignupPreviewCaptcha';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
 
 import {AccountAuthentication} from './components/accountAuthentication';
@@ -38,6 +42,10 @@ export default function AuthLogin() {
   const requestedNextUri =
     typeof location.query.next === 'string' ? location.query.next : undefined;
   const hasStartedAnalyticsSession = useRef(false);
+  const config = useStore(ConfigStore);
+  // Django messages, such as SSO failures that redirect back here, are only shown by
+  // the app's global alerts when data is preloaded, which login pages never do.
+  const djangoMessages = shouldPreloadData(config) ? [] : config.messages;
 
   const {
     data: authConfig,
@@ -57,8 +65,7 @@ export default function AuthLogin() {
   const nextUri = authConfig && 'nextUri' in authConfig ? authConfig.nextUri : undefined;
   const loginConfig = authConfig && !('nextUri' in authConfig) ? authConfig : undefined;
   const canRegister =
-    loginConfig?.canRegister ||
-    getSignupPreviewCaptcha(loginConfig?.signupCaptcha) !== null;
+    loginConfig?.canRegister || getOverride('auth:has-signup-form')?.(loginConfig);
   const singleOrganizationSlug = loginConfig?.singleOrganizationSlug;
   const isSingleOrganization = useSingleOrganizationLogin({
     organizationSlug: orgSlug,
@@ -67,9 +74,13 @@ export default function AuthLogin() {
 
   // An authenticated user may still need to authenticate with an organization's SSO
   // provider before its APIs will grant access. Keep that organization in focus instead
-  // of following the generic authenticated-user redirect.
+  // of following the generic authenticated-user redirect. Without a provider there is
+  // nothing to finish, so the user can sign in with a different account instead.
   const focusedOrgAuth = Boolean(
-    orgSlug && nextUri && authOrganization && !authOrganization.memberAuthenticated
+    orgSlug &&
+    nextUri &&
+    authOrganization?.provider &&
+    !authOrganization.memberAuthenticated
   );
   const showEmailAuth =
     !focusedOrgAuth || (isSingleOrganization && !authOrganization?.ssoRequired);
@@ -79,19 +90,17 @@ export default function AuthLogin() {
   );
   const hasInitialAuthConfigError = Boolean(authConfigError && !authConfig);
 
+  // The page stays hidden while this redirect is pending, so both must agree.
+  const isRedirectingToNextUri = Boolean(
+    nextUri &&
+    (!orgSlug || authOrganization?.memberAuthenticated || isAuthOrganizationNotFound)
+  );
+
   useEffect(() => {
-    if (
-      nextUri &&
-      (!orgSlug || authOrganization?.memberAuthenticated || isAuthOrganizationNotFound)
-    ) {
+    if (nextUri && isRedirectingToNextUri) {
       testableWindowLocation.assign(nextUri);
     }
-  }, [
-    authOrganization?.memberAuthenticated,
-    isAuthOrganizationNotFound,
-    nextUri,
-    orgSlug,
-  ]);
+  }, [isRedirectingToNextUri, nextUri]);
 
   const navigate = useNavigate();
   const [mfaMethods, setMfaMethods] = useState<MfaMethod[]>();
@@ -183,7 +192,7 @@ export default function AuthLogin() {
     isAuthConfigPending ||
     (orgSlug && isAuthOrganizationPending) ||
     demoLogin.isLoading ||
-    (nextUri && !focusedOrgAuth && !hasAuthOrganizationError)
+    isRedirectingToNextUri
   );
   useAuthPageLoading(!isLoginRenderable);
 
@@ -215,6 +224,16 @@ export default function AuthLogin() {
         <Heading as="h1" size="3xl" align="center">
           {t('Sign in to Sentry')}
         </Heading>
+
+        {djangoMessages.length > 0 && (
+          <Stack gap="md">
+            {djangoMessages.map((message, index) => (
+              <Alert key={index} variant={getDjangoMessageAlertVariant(message.level)}>
+                {message.message}
+              </Alert>
+            ))}
+          </Stack>
+        )}
 
         <AnimatePresence initial={false} mode="wait">
           <MotionStack

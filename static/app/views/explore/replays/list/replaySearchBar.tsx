@@ -1,6 +1,5 @@
 import {useCallback, useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import orderBy from 'lodash/orderBy';
 
 import {fetchTagValues, organizationTagsApiOptions} from 'sentry/actionCreators/tags';
 import {EMAIL_REGEX} from 'sentry/components/events/contexts/knownContext/user';
@@ -23,6 +22,7 @@ import {
   REPLAY_TAG_ALIASES,
   REPLAY_TAP_FIELDS,
 } from 'sentry/utils/fields';
+import {compareTagsByTotalValuesDescThenKey} from 'sentry/utils/tag';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useApi} from 'sentry/utils/useApi';
 import {Dataset} from 'sentry/views/alerts/rules/metric/types';
@@ -78,9 +78,9 @@ const getFilterKeySections = (tags: TagCollection): FilterKeySection[] => {
       !REPLAY_TAP_FIELDS.map(String).includes(tag.key)
   );
 
-  const orderedTagKeys = orderBy(customTags, ['totalValues', 'key'], ['desc', 'asc']).map(
-    tag => tag.key
-  );
+  const orderedTagKeys = customTags
+    .toSorted(compareTagsByTotalValuesDescThenKey)
+    .map(tag => tag.key);
 
   return [
     {

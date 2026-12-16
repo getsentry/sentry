@@ -200,7 +200,6 @@ TEST_PAGES: dict[str, tuple[str, ...]] = {
     ),
     "tests/acceptance/test_organization_monitors.py": (
         "static/app/views/insights/crons/",
-        "static/app/views/alerts/rules/crons/",
         "static/app/views/detectors/",
     ),
     "tests/acceptance/test_organization_releases.py": ("static/app/views/explore/releases/",),

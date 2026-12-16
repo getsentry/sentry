@@ -4,11 +4,12 @@ import {Container} from '@sentry/scraps/layout';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {InvestigationAccess} from 'sentry/views/investigations/detail/investigationAccess';
 import {InvestigationPageContent} from 'sentry/views/investigations/detail/investigationPageContent';
 import {useInvestigationDetail} from 'sentry/views/investigations/detail/useInvestigationDetail';
-import {useInvestigationTitle} from 'sentry/views/investigations/detail/useInvestigationTitle';
 import type {InvestigationDetail} from 'sentry/views/investigations/types';
+import {getInvestigationPath} from 'sentry/views/investigations/utils';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
 interface InboxNotebookPreviewProps {
@@ -29,11 +30,13 @@ export function InboxNotebookPreview({investigationId}: InboxNotebookPreviewProp
 }
 
 function InboxNotebookInner({investigation}: {investigation: InvestigationDetail}) {
-  const title = useInvestigationTitle(investigation);
-
+  const organization = useOrganization();
   return (
     <Container containerType="inline-size">
-      <InvestigationPageContent investigation={investigation} title={title} />
+      <InvestigationPageContent
+        investigation={investigation}
+        titleTo={getInvestigationPath(organization.slug, investigation.id)}
+      />
     </Container>
   );
 }

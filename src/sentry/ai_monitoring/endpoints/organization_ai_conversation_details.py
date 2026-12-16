@@ -3,7 +3,7 @@ from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, NotRequired, TypedDict
 
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -11,15 +11,18 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_sdk import traces
 
+from sentry import features
 from sentry.ai_monitoring.conversation_aggregates import (
     CONVERSATION_AGGREGATE_COLUMNS,
     AIConversationAggregates,
     parse_conversation_aggregates,
 )
-from sentry.ai_monitoring.conversation_titles import fetch_conversation_title
+from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
 from sentry.ai_monitoring.utils import (
     MAX_RETENTION_DAYS,
+    ConversationClassifier,
     ConversationProject,
+    fetch_conversation_classifiers,
     get_conversation_url,
     get_time_range_error,
     serialize_conversation_project,
@@ -28,6 +31,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import (
@@ -39,6 +43,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.ai_conversation_examples import AIConversationExamples
 from sentry.apidocs.formats import Url, absolute_url
+from sentry.apidocs.omissions import sentry_schema_serializer
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, OrganizationParams
 from sentry.apidocs.response_types import DetailResponse
 from sentry.apidocs.utils import inline_sentry_response_serializer
@@ -256,6 +261,9 @@ class AIConversationQueryResult(TypedDict):
     stats: AIConversationStats | None
 
 
+@sentry_schema_serializer(
+    omit_from_public_schema={"classifiers": "Only returned with the classifiers-ui feature."}
+)
 class AIConversationDetailsResponse(TypedDict):
     """Span page plus conversation-level metadata."""
 
@@ -275,6 +283,7 @@ class AIConversationDetailsResponse(TypedDict):
         AIConversationStats | None,
         ApiDescription("Aggregate stats for the conversation. Only returned on the first page"),
     ]
+    classifiers: NotRequired[list[ConversationClassifier]]
 
 
 def _parse_grouped_stats(rows: Sequence[Mapping[str, Any]]) -> AIConversationStats:
@@ -368,6 +377,7 @@ def _parse_grouped_stats(rows: Sequence[Mapping[str, Any]]) -> AIConversationSta
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {"GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL}
     owner = ApiOwner.AGENT_TRACING
 
@@ -449,7 +459,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 )
                 projects_by_id = {project.id: project for project in resolved_params.projects}
                 project = projects_by_id.get(project_id) if project_id is not None else None
-                return {
+                response: AIConversationDetailsResponse = {
                     "conversationId": conversation_id,
                     "title": self._resolve_title(conversation_id, spans, organization),
                     "projects": [serialize_conversation_project(project)] if project else [],
@@ -459,6 +469,11 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                     "spans": spans,
                     "stats": query_result["stats"],
                 }
+                if features.has("organizations:classifiers-ui", organization, actor=request.user):
+                    response["classifiers"] = fetch_conversation_classifiers(
+                        resolved_params, [conversation_id]
+                    ).get(conversation_id, [])
+                return response
 
             return self.paginate(
                 request=request,
@@ -524,7 +539,9 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             return None
 
         try:
-            stored_title = fetch_conversation_title(conversation_id, project_ids)
+            titles = fetch_conversation_titles(
+                [(conversation_id, project_id) for project_id in project_ids]
+            )
         except Exception:
             logger.exception(
                 "Failed to resolve title for AI conversation",
@@ -532,7 +549,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             )
             return None
 
-        return stored_title.title if stored_title else None
+        return titles.get(conversation_id)
 
     @traces.trace
     def _annotate_issues(

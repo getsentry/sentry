@@ -1,3 +1,5 @@
+import type {ReactNode} from 'react';
+
 import type {Field} from 'sentry/components/forms/types';
 
 import type {ControlSiloOrganization} from './controlSiloOrganization';
@@ -134,6 +136,16 @@ export type UserEnrolledAuthenticator = {
 };
 
 /**
+ * A login button beyond the built-in providers, supplied by getsentry.
+ */
+type SocialLoginProvider = {
+  iconUrl: string;
+  key: string;
+  label: string;
+  loginLink: string;
+};
+
+/**
  * XXX(ts): This actually all comes from getsentry. We should definitely
  * refactor this into a more proper 'hook' mechanism in the future
  * @public
@@ -149,20 +161,25 @@ export type AuthConfig = {
   githubLoginLink?: string;
   googleLoginLink?: string;
   loginBannerMarkdown?: string;
-  signupCaptcha?: SignupCaptcha | null;
   signupUrl?: string;
   singleOrganizationSlug?: string;
+  socialLoginProviders?: SocialLoginProvider[];
   vstsLoginLink?: string;
   warning?: string;
 };
 
 export type AuthConfigResponse = AuthConfig | {nextUri: string};
 
-export type SignupCaptcha = {v2SiteKey: string; v3SiteKey: string};
+export type SignupSecondaryAction = (state: {isSubmitting: boolean}) => ReactNode;
 
 export type SignupResult =
   | {nextUrl: string}
   | {pendingVerification: true; verifyUrl: string};
+
+/**
+ * Where a signup started, recorded with the new account for attribution.
+ */
+export type SignupAttribution = {referrer: string; href?: string; referrerUrl?: string};
 
 // Users can have SSO providers of their own (social login with github)
 // and organizations can have SSO configuration for SAML/google domain/okta.
