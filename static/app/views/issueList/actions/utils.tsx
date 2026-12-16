@@ -8,7 +8,6 @@ import {toast} from '@sentry/scraps/toast';
 
 import {bulkUpdate} from 'sentry/actionCreators/group';
 import type {Client} from 'sentry/api';
-import {parseSearch, Token} from 'sentry/components/searchSyntax/parser';
 import {getWorkflowEngineResponseErrorMessage} from 'sentry/components/workflowEngine/getWorkflowEngineResponseErrorMessage';
 import {t, tct, tn} from 'sentry/locale';
 import {GroupStore} from 'sentry/stores/groupStore';
@@ -17,10 +16,7 @@ import type {BaseGroup} from 'sentry/types/group';
 import {GroupStatus} from 'sentry/types/group';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
-import {
-  getConfigForIssueType,
-  UNRESOLVABLE_ISSUE_TYPES,
-} from 'sentry/utils/issueTypeConfig';
+import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import type {IssueTypeConfig} from 'sentry/utils/issueTypeConfig/types';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {capitalize} from 'sentry/utils/string/capitalize';
@@ -137,9 +133,12 @@ export function getConfirm({
         );
         break;
       case ConfirmAction.RESOLVE:
+      case ConfirmAction.ARCHIVE:
+      case ConfirmAction.UNRESOLVE:
+      case ConfirmAction.SET_PRIORITY:
         message = (
           <BulkActionAlert allInQuerySelected={allInQuerySelected}>
-            {getBulkResolveSkipMessage()}
+            {getBulkSkipMessage(action)}
           </BulkActionAlert>
         );
         break;
@@ -246,25 +245,26 @@ function getBulkUpdateErrorMessage(error: unknown): string {
   return message ? t('Unable to update issues: %s', message) : fallback;
 }
 
-export function getBulkResolveSkipMessage() {
-  return t(
-    'Issues that resolve on their own, like cron and uptime issues, will be skipped.'
-  );
-}
-
-export function hasIssueTypeFilter(query: string) {
-  return parseSearch(query)?.some(
-    token =>
-      token.type === Token.FILTER &&
-      (token.key.text === 'issue.category' || token.key.text === 'issue.type')
-  );
-}
-
-function getBulkResolveQuery(query: string) {
-  // Adding a type filter would otherwise include feedback hidden by default.
-  const feedbackFilter = hasIssueTypeFilter(query) ? '' : ' !issue.category:feedback';
-
-  return `${query} !issue.type:[${UNRESOLVABLE_ISSUE_TYPES.join(',')}]${feedbackFilter}`.trim();
+export function getBulkSkipMessage(
+  action:
+    | ConfirmAction.RESOLVE
+    | ConfirmAction.ARCHIVE
+    | ConfirmAction.UNRESOLVE
+    | ConfirmAction.SET_PRIORITY
+) {
+  switch (action) {
+    case ConfirmAction.RESOLVE:
+      return t(
+        'Issues that resolve on their own, like cron and uptime issues, will be skipped.'
+      );
+    case ConfirmAction.ARCHIVE:
+    case ConfirmAction.UNRESOLVE:
+      return t(
+        'Resolved issues that reopen on their own, like cron and uptime issues, will be skipped.'
+      );
+    case ConfirmAction.SET_PRIORITY:
+      return t('Issues whose priority is set by their monitor will be skipped.');
+  }
 }
 
 export async function performBulkUpdate({
@@ -290,9 +290,6 @@ export async function performBulkUpdate({
     project: getSelectedProjectIds({selectedGroupIds: itemIds, selection}),
   };
 
-  const isBulkResolve =
-    itemIds === undefined && 'status' in data && data.status === GroupStatus.RESOLVED;
-
   toast.loading(t('Saving changes…'));
 
   try {
@@ -300,7 +297,7 @@ export async function performBulkUpdate({
       orgId: organizationSlug,
       itemIds,
       data,
-      query: isBulkResolve ? getBulkResolveQuery(query) : query,
+      query,
       sort,
       environment: selection.environments,
       failSilently: true,
@@ -330,14 +327,17 @@ export function isActionSupported(
   return {enabled: true};
 }
 
-export function isStatusLocked(issues: BaseGroup[]) {
-  const resolvedIssues = issues.filter(issue => issue.status === GroupStatus.RESOLVED);
-  return !isActionSupported(resolvedIssues, 'resolve').enabled;
-}
-
 export function isResolveSupported(issues: BaseGroup[], allInQuery: boolean) {
   if (allInQuery && issues.length > 0) {
     return issues.some(issue => isActionSupported([issue], 'resolve').enabled);
   }
   return isActionSupported(issues, 'resolve').enabled;
+}
+
+export function isStatusLocked(issues: BaseGroup[], allInQuery: boolean) {
+  const isLocked = (issue: BaseGroup) =>
+    issue.status === GroupStatus.RESOLVED &&
+    !isActionSupported([issue], 'resolve').enabled;
+
+  return allInQuery ? issues.length > 0 && issues.every(isLocked) : issues.some(isLocked);
 }

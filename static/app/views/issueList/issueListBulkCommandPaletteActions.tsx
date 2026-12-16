@@ -24,7 +24,8 @@ import {useUser} from 'sentry/utils/useUser';
 
 import {BULK_LIMIT, BULK_LIMIT_STR} from './actions/constants';
 import {
-  getBulkResolveSkipMessage,
+  ConfirmAction,
+  getBulkSkipMessage,
   invalidateIssueQueries,
   isResolveSupported,
   isStatusLocked,
@@ -241,7 +242,7 @@ function useIssueListBulkCommandPaletteActions({
     (allInQuerySelected ||
       selectedIssues.some(issue => issue.status !== GroupStatus.RESOLVED));
   const canArchive =
-    !isStatusLocked(selectedIssues) &&
+    !isStatusLocked(selectedIssues, allInQuerySelected) &&
     (allInQuerySelected ||
       selectedIssues.some(issue => issue.status !== GroupStatus.IGNORED));
 
@@ -367,7 +368,7 @@ export function IssueListMarkAllCommandPaletteAction(
     .map(id => GroupStore.get(id))
     .filter(issue => issue !== undefined);
   const canResolveAll = isResolveSupported(visibleIssues, true);
-  const canArchiveAll = !isStatusLocked(visibleIssues);
+  const canArchiveAll = !isStatusLocked(visibleIssues, true);
 
   const handleUpdateAll = (data: IssueUpdateData) => handleUpdate(data, true);
   const handleBulkUpdateAll = (data: Record<string, unknown>) =>
@@ -404,7 +405,7 @@ export function IssueListMarkAllCommandPaletteAction(
                   substatus: null,
                 }),
               'allInQuery',
-              getBulkResolveSkipMessage()
+              getBulkSkipMessage(ConfirmAction.RESOLVE)
             )
           }
         />
@@ -422,7 +423,8 @@ export function IssueListMarkAllCommandPaletteAction(
                   statusDetails: {},
                   substatus: GroupSubstatus.ARCHIVED_UNTIL_ESCALATING,
                 }),
-              'allInQuery'
+              'allInQuery',
+              getBulkSkipMessage(ConfirmAction.ARCHIVE)
             )
           }
         />
@@ -465,7 +467,7 @@ export function IssueListBulkCommandPaletteActions(
                     substatus: null,
                   }),
                 'selection',
-                getBulkResolveSkipMessage()
+                getBulkSkipMessage(ConfirmAction.RESOLVE)
               )
             }
           />
@@ -475,19 +477,28 @@ export function IssueListBulkCommandPaletteActions(
             display={{label: t('Archive'), icon: <IconClock />}}
             keywords={['archive', 'ignore', 'snooze', 'mute']}
             onAction={() =>
-              confirmBulkAction(t('archive'), () =>
-                handleUpdate({
-                  status: GroupStatus.IGNORED,
-                  statusDetails: {},
-                  substatus: GroupSubstatus.ARCHIVED_UNTIL_ESCALATING,
-                })
+              confirmBulkAction(
+                t('archive'),
+                () =>
+                  handleUpdate({
+                    status: GroupStatus.IGNORED,
+                    statusDetails: {},
+                    substatus: GroupSubstatus.ARCHIVED_UNTIL_ESCALATING,
+                  }),
+                'selection',
+                getBulkSkipMessage(ConfirmAction.ARCHIVE)
               )
             }
           />
         )}
         <PriorityActions
           onConfirmUpdate={(actionLabel, data) =>
-            confirmBulkAction(actionLabel, () => handleUpdate(data))
+            confirmBulkAction(
+              actionLabel,
+              () => handleUpdate(data),
+              'selection',
+              getBulkSkipMessage(ConfirmAction.SET_PRIORITY)
+            )
           }
         />
         <AssignActions

@@ -25,7 +25,6 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {GroupStore} from 'sentry/stores/groupStore';
 import type {Group} from 'sentry/types/group';
 import {GroupStatus, IssueCategory, IssueType} from 'sentry/types/group';
-import {UNRESOLVABLE_ISSUE_TYPES} from 'sentry/utils/issueTypeConfig';
 
 import {IssueListBulkCommandPaletteActions} from './issueListBulkCommandPaletteActions';
 import {IssueListCommandPaletteActions} from './issueListCommandPaletteActions';
@@ -220,7 +219,7 @@ describe('IssueListBulkCommandPaletteActions', () => {
       `/organizations/${organization.slug}/issues/`,
       expect.objectContaining({
         query: {
-          query: `!issue.type:[${UNRESOLVABLE_ISSUE_TYPES.join(',')}] !issue.category:feedback`,
+          query: '',
           project: [1],
           environment: ['production'],
           statsPeriod: '24h',
@@ -281,7 +280,7 @@ describe('IssueListBulkCommandPaletteActions', () => {
 
   it.each([
     [GroupStatus.UNRESOLVED, ['Assigned to', 'Resolved', 'Archived']],
-    [GroupStatus.RESOLVED, ['Assigned to', 'Resolved']],
+    [GroupStatus.RESOLVED, ['Assigned to', 'Resolved', 'Archived']],
   ])(
     'limits mark all options when the page includes an %s cron issue',
     async (status, expectedLabels) => {
@@ -410,7 +409,7 @@ describe('IssueListBulkCommandPaletteActions', () => {
       `/organizations/${organization.slug}/issues/`,
       expect.objectContaining({
         query: {
-          query: `!issue.type:[${UNRESOLVABLE_ISSUE_TYPES.join(',')}] !issue.category:feedback`,
+          query: '',
           project: [1],
           environment: ['production'],
           statsPeriod: '24h',

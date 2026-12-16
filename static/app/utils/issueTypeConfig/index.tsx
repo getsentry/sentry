@@ -117,17 +117,6 @@ export const BULK_DELETE_CATEGORIES = [
   )
 );
 
-export const UNRESOLVABLE_ISSUE_TYPES = Object.values(issueTypeConfig).flatMap(
-  ({_categoryDefaults, ...typeConfigs}) =>
-    Object.entries(typeConfigs)
-      .filter(([, config]) => {
-        const actions =
-          config?.actions ?? _categoryDefaults?.actions ?? BASE_CONFIG.actions;
-        return !actions.resolve.enabled;
-      })
-      .map(([issueType]) => issueType)
-);
-
 /**
  * For some errors, we've written custom resources to help users understand
  * errors that may otherwise be difficult to debug. For example, common framework

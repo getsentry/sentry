@@ -140,7 +140,7 @@ export function ActionSet({
     allInQuerySelected || selectedIssues.some(issue => !issue.isBookmarked);
   const canRemoveBookmark =
     allInQuerySelected || selectedIssues.some(issue => issue.isBookmarked);
-  const statusLocked = isStatusLocked(selectedIssues);
+  const statusLocked = isStatusLocked(selectedIssues, allInQuerySelected);
   const canSetUnresolved =
     !statusLocked &&
     (allInQuerySelected ||

@@ -23,7 +23,6 @@ import {GroupStore} from 'sentry/stores/groupStore';
 import type {Group} from 'sentry/types/group';
 import {GroupStatus, IssueCategory, IssueType} from 'sentry/types/group';
 import * as analytics from 'sentry/utils/analytics';
-import {UNRESOLVABLE_ISSUE_TYPES} from 'sentry/utils/issueTypeConfig';
 import {IssueListActions} from 'sentry/views/issueList/actions';
 import {ISSUE_LIST_COLUMNS} from 'sentry/views/issueList/groupListBody';
 import {
@@ -217,7 +216,7 @@ describe('IssueListActions', () => {
           expect.objectContaining({
             query: {
               project: [1],
-              query: `!issue.type:[${UNRESOLVABLE_ISSUE_TYPES.join(',')}] !issue.category:feedback`,
+              query: '',
               environment: ['production'],
               statsPeriod: '24h',
               utc: true,
@@ -311,7 +310,7 @@ describe('IssueListActions', () => {
           expect.objectContaining({
             query: {
               project: [1],
-              query: `!issue.type:[${UNRESOLVABLE_ISSUE_TYPES.join(',')}] !issue.category:feedback`,
+              query: '',
               environment: [],
               utc: true,
               sort: IssueSortOptions.DATE,
@@ -565,17 +564,24 @@ describe('IssueListActions', () => {
   });
 
   it.each([
-    ['is:unresolved', ' !issue.category:feedback'],
-    ['issue.category:feedback', ''],
+    ['Resolve', 'Bulk resolve issues', 'resolved', /Issues that resolve on their own/],
+    [
+      'Archive',
+      'Bulk archive issues',
+      'ignored',
+      /Resolved issues that reopen on their own/,
+    ],
   ])(
-    'skips issues that resolve on their own in a bulk resolve of %s',
-    async (query, feedbackFilter) => {
+    'enables %s for all matching issues when some are not eligible',
+    async (action, confirmLabel, status, skipMessage) => {
       GroupStore.add([
         GroupFixture({id: '1'}),
         GroupFixture({
           id: '2',
           issueCategory: IssueCategory.OUTAGE,
           issueType: IssueType.MONITOR_CHECK_IN_FAILURE,
+          status: GroupStatus.RESOLVED,
+          statusDetails: {},
         }),
       ]);
       const updateMock = MockApiClient.addMockResponse({
@@ -583,30 +589,22 @@ describe('IssueListActions', () => {
         method: 'PUT',
       });
 
-      render(<WrappedComponent groupIds={['1', '2']} query={query} queryCount={100} />);
+      render(<WrappedComponent groupIds={['1', '2']} queryCount={100} />);
       await userEvent.click(screen.getByRole('checkbox', {name: 'Select all'}));
-      expect(await screen.findByRole('button', {name: 'Resolve'})).toHaveAttribute(
+      expect(await screen.findByRole('button', {name: action})).toHaveAttribute(
         'aria-disabled',
         'true'
       );
 
       await userEvent.click(screen.getByText(/Select all 100 issues/));
-      await userEvent.click(screen.getByRole('button', {name: 'Resolve'}));
+      await userEvent.click(screen.getByRole('button', {name: action}));
       const modal = await screen.findByRole('dialog');
-      expect(
-        within(modal).getByText(/like cron and uptime issues, will be skipped/)
-      ).toBeInTheDocument();
-      await userEvent.click(
-        within(modal).getByRole('button', {name: 'Bulk resolve issues'})
-      );
+      expect(within(modal).getByText(skipMessage)).toBeInTheDocument();
+      await userEvent.click(within(modal).getByRole('button', {name: confirmLabel}));
 
       expect(updateMock).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({
-          query: expect.objectContaining({
-            query: `${query} !issue.type:[${UNRESOLVABLE_ISSUE_TYPES.join(',')}]${feedbackFilter}`,
-          }),
-        })
+        expect.objectContaining({data: expect.objectContaining({status})})
       );
     }
   );
