@@ -2,6 +2,7 @@ import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 
 import {CodeBlock} from '@sentry/scraps/codeBlock';
+import {Heading} from '@sentry/scraps/text';
 
 import * as Storybook from 'sentry/stories';
 import type {HeatMapSeries} from 'sentry/views/dashboards/widgets/common/types';
@@ -191,12 +192,13 @@ export default Storybook.story('HeatMapWidgetVisualization', story => {
         <p>
           Items with <code>confidence: 'low'</code> are estimated from too few samples to
           be reliable. With <code>showConfidence</code>,{' '}
-          <Storybook.JSXNode name="HeatMapWidgetVisualization" /> marks their buckets as{' '}
-          <Storybook.JSXNode name="TimeSeriesWidgetVisualization" /> marks a bar
-          chart&apos;s: a light hatched column behind each low confidence bucket, its
-          colored cells striped in a contrasting shade of their color, and a label in the
-          tooltip.
+          <code>HeatMapWidgetVisualization</code> hatches over any bucket with low
+          confidence data, stripes its colored cells, and the tooltip labels them.
         </p>
+
+        <Heading as="h3" size="md">
+          Two low-confidence intervals
+        </Heading>
         <LargeWidget>
           <HeatMapWidgetVisualization
             showConfidence
