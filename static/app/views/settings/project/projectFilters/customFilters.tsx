@@ -533,8 +533,8 @@ export function sortCustomFilters(
     }
   };
   const sign = sort.direction === 'asc' ? 1 : -1;
-  // Array.prototype.sort is stable, so ties keep creation order.
-  return [...filters].sort((a, b) => sign * compare(a, b));
+  // toSorted is stable, so ties keep creation order.
+  return filters.toSorted((a, b) => sign * compare(a, b));
 }
 
 // Says why the filters are not applied. On SaaS the getsentry override names the
@@ -571,6 +571,28 @@ function PlanAlert({project}: {project: Project}) {
           : null
       }
     </Feature>
+  );
+}
+
+function SortableHeader({
+  field,
+  label,
+  sort,
+  onSort,
+}: {
+  field: CustomFilterSortField;
+  label: string;
+  onSort: (field: CustomFilterSortField) => void;
+  sort: CustomFilterSort | null;
+}) {
+  return (
+    <Table.HeaderCell
+      divider={false}
+      sort={sort?.field === field ? sort.direction : undefined}
+      handleSortClick={() => onSort(field)}
+    >
+      {label}
+    </Table.HeaderCell>
   );
 }
 
@@ -671,18 +693,6 @@ export function CustomFilters({project}: {project: Project}) {
     filteredTotal
   );
 
-  const sortableHeader = (field: CustomFilterSortField, label: string) => (
-    <Table.HeaderCell
-      divider={false}
-      sort={sort?.field === field ? sort.direction : undefined}
-      handleSortClick={() =>
-        setSort(current => getNextCustomFilterSort(field, current))
-      }
-    >
-      {label}
-    </Table.HeaderCell>
-  );
-
   return (
     <Stack gap="lg">
       <Heading as="h2" size="md">
@@ -729,14 +739,14 @@ export function CustomFilters({project}: {project: Project}) {
           >
             <Table.Head sticky>
               <Table.HeaderRow>
-                {sortableHeader('active', t('Active'))}
-                {sortableHeader('name', t('Name'))}
-                {sortableHeader('dataType', t('Data Type'))}
+                <SortableHeader field="active" label={t('Active')} sort={sort} onSort={field => setSort(current => getNextCustomFilterSort(field, current))} />
+                <SortableHeader field="name" label={t('Name')} sort={sort} onSort={field => setSort(current => getNextCustomFilterSort(field, current))} />
+                <SortableHeader field="dataType" label={t('Data Type')} sort={sort} onSort={field => setSort(current => getNextCustomFilterSort(field, current))} />
                 <Table.HeaderCell divider={false}>{t('Conditions')}</Table.HeaderCell>
                 <Table.HeaderCell divider={false}>{t('Trend')}</Table.HeaderCell>
-                {sortableHeader('filtered', t('Filtered'))}
-                {sortableHeader('created', t('Created'))}
-                {sortableHeader('edited', t('Edited'))}
+                <SortableHeader field="filtered" label={t('Filtered')} sort={sort} onSort={field => setSort(current => getNextCustomFilterSort(field, current))} />
+                <SortableHeader field="created" label={t('Created')} sort={sort} onSort={field => setSort(current => getNextCustomFilterSort(field, current))} />
+                <SortableHeader field="edited" label={t('Edited')} sort={sort} onSort={field => setSort(current => getNextCustomFilterSort(field, current))} />
                 <Table.HeaderCell divider={false}>{t('Action')}</Table.HeaderCell>
               </Table.HeaderRow>
             </Table.Head>
