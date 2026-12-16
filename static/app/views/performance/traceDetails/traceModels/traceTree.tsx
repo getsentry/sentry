@@ -49,6 +49,7 @@ import {traceChronologicalSort} from './traceTreeNode/utils';
 import {
   applyClockDriftCorrection,
   getRecordedSubtreeSpace,
+  hasClockDriftCorrectionFeature,
   removeClockDriftCorrection,
 } from './clockDriftCorrection';
 import {makeExampleTraceData} from './makeExampleTraceData';
@@ -450,10 +451,12 @@ export class TraceTree extends TraceTreeEventDispatcher {
       let node: BaseNode;
 
       if (isEAPSpan(value)) {
-        node = new EapSpanNode(parent, value, {
-          organization: options.organization,
-          replayTraceSlug: options.replayTraceSlug,
-        });
+        node = new EapSpanNode(
+          parent,
+          value,
+          {organization: options.organization, replayTraceSlug: options.replayTraceSlug},
+          'append'
+        );
 
         tree.eap_spans_count++;
 
@@ -481,6 +484,10 @@ export class TraceTree extends TraceTreeEventDispatcher {
         for (const child of node.value.children) {
           visit(node, child);
         }
+        // Sort once per parent. Re-sorting after each insertion is quadratic on wide traces.
+        if (node.children.length > 1) {
+          node.children.sort(traceChronologicalSort);
+        }
       }
     }
 
@@ -502,16 +509,16 @@ export class TraceTree extends TraceTreeEventDispatcher {
         // which means we need to invalidate the tree and re-render the UI.
         const parent = c.parent.parent;
         TraceTree.Swap({parent: c.parent, child: c, reason: 'pageload server handler'});
-        parent!.invalidate();
-        parent!.forEachChild(child => {
-          child.invalidate();
-        });
+        parent!.invalidateSubtreeVisibleState();
       }
     });
 
     // Runs before we compute the trace space, so it does not stretch to where the misaligned
     // spans were recorded, and after the pageload swap, so it sees the same tree as a later toggle.
-    if (options.preferences?.clock_drift_correction) {
+    if (
+      options.preferences?.clock_drift_correction &&
+      hasClockDriftCorrectionFeature(options.organization)
+    ) {
       tree.clock_drift_correction_count = applyClockDriftCorrection(tree.root);
     }
 
@@ -570,6 +577,9 @@ export class TraceTree extends TraceTreeEventDispatcher {
     TraceTree.AddServerRenderPlaceholders(tree.root);
 
     TraceTree.ApplyPreferences(tree.root, options);
+
+    // Construction-time reads can cache summaries before clock correction and tree mutations.
+    tree.root.invalidateSubtreeVisibleState();
 
     return tree;
   }
@@ -710,13 +720,9 @@ export class TraceTree extends TraceTreeEventDispatcher {
       }
     }
 
-    // We need to invalidate the data in the last node of the tree
-    // so that the connectors are updated and pointing to the sibling nodes
+    // Appending siblings changes connector paths throughout the last trace subtree.
     const last = this.root.children[this.root.children.length - 1]!;
-    last.invalidate();
-    last.forEachChild(c => {
-      c.invalidate();
-    });
+    last.invalidateSubtreeVisibleState();
 
     const previousStart = this.root.space[0];
     const previousDuration = this.root.space[1];
@@ -1294,8 +1300,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
   }
 
   rebuild() {
-    this.root.invalidate();
-    this.root.forEachChild(node => node.invalidate());
+    this.root.invalidateSubtreeVisibleState();
     this.list = this.toList();
     return this;
   }
@@ -1423,7 +1428,6 @@ export class TraceTree extends TraceTreeEventDispatcher {
 
   fetchAdditionalTraces(options: {
     api: Client;
-    filters: any;
     organization: Organization;
     replayTraces: ReplayTrace[];
     rerender: () => void;
@@ -1431,7 +1435,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
     preferences?: TraceTreePreferences;
   }): () => void {
     let cancelled = false;
-    const {organization, api, urlParams, filters, rerender, replayTraces} = options;
+    const {organization, api, urlParams, rerender, replayTraces} = options;
     const clonedTraceIds = [...replayTraces];
 
     const root = this.root.children[0];
@@ -1449,9 +1453,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
             return fetchTrace(api, {
               orgSlug: organization.slug,
               query: qs.stringify(
-                getTraceQueryParams(urlParams, filters.selection, {
-                  timestamp: batchTraceData.timestamp,
-                })
+                getTraceQueryParams(urlParams, {timestamp: batchTraceData.timestamp})
               ),
               traceId: batchTraceData.traceSlug,
             });

@@ -95,6 +95,28 @@ describe('TracingEmptyState', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows that the trace is processing once the first transaction arrives', async () => {
+    const project = ProjectFixture({platform: 'javascript-react'});
+
+    MockApiClient.addMockResponse({
+      url: '/projects/org-slug/project-slug/',
+      method: 'GET',
+      body: {...project, firstTransactionEvent: true},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/traces/',
+      method: 'GET',
+      body: {data: [], meta: {}},
+    });
+
+    render(<TracingEmptyState organization={organization} project={project} />);
+
+    expect(
+      await screen.findByText(/We've received this project's first trace!/)
+    ).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Processing your trace');
+  });
+
   it.each([
     {platform: 'javascript-react', supportsPerformance: true},
     {platform: 'elixir', supportsPerformance: false},

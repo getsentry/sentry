@@ -14,7 +14,12 @@ import {InvestigationBootstrapPage} from 'sentry/views/investigations/detail';
 The run time adds completed active intervals to the current interval using API server
 time. Waiting for input and terminal outcomes retain the accumulated duration.
 
-export function DetailExample({organizationSlug, orchestration}) {
+export function DetailExample(
+  /** @type {{organizationSlug: string, orchestration?: Parameters<typeof InvestigationOrchestrationFixture>[0]}} */ {
+    organizationSlug,
+    orchestration,
+  }
+) {
   return (
     <InvestigationFixtureApi
       organizationSlug={organizationSlug}

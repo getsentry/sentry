@@ -1,4 +1,5 @@
 import {Fragment, useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconRefresh} from '@sentry/icons/refresh';
 import * as Sentry from '@sentry/react';
@@ -31,7 +32,6 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {isMemberDisabledFromLimit} from 'sentry/utils/isMemberDisabledFromLimit';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useTeamsById} from 'sentry/utils/useTeamsById';

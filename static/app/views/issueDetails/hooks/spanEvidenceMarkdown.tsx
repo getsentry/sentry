@@ -197,6 +197,7 @@ function formatIssueTypeMetrics(
   switch (issueType) {
     case IssueType.PERFORMANCE_LARGE_HTTP_PAYLOAD: {
       const size =
+        getSpanFieldBytes(offender, 'http.response.body.size') ??
         getSpanFieldBytes(offender, 'http.response_content_length') ??
         getSpanFieldBytes(offender, 'Encoded Body Size');
       if (size) {
@@ -206,6 +207,7 @@ function formatIssueTypeMetrics(
     }
     case IssueType.PERFORMANCE_UNCOMPRESSED_ASSET: {
       const size =
+        getSpanFieldBytes(offender, 'http.response.body.size') ??
         getSpanFieldBytes(offender, 'http.response_content_length') ??
         getSpanFieldBytes(offender, 'Encoded Body Size');
       if (size) {

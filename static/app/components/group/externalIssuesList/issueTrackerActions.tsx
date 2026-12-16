@@ -151,7 +151,7 @@ export function InlineIssueTrackerActions({
         return (
           <ErrorBoundary key={integration.key} mini>
             <DropdownMenu
-              maxHeight={ISSUE_TRACKER_MENU_MAX_HEIGHT}
+              maxMenuHeight={ISSUE_TRACKER_MENU_MAX_HEIGHT}
               trigger={triggerProps => (
                 <IssueActionDropdownMenu
                   {...sharedButtonProps}
@@ -275,7 +275,7 @@ export function IssueTrackerActionDropdown({
 
   return (
     <DropdownMenu
-      maxHeight={ISSUE_TRACKER_MENU_MAX_HEIGHT}
+      maxMenuHeight={ISSUE_TRACKER_MENU_MAX_HEIGHT}
       trigger={(triggerProps, isOpen) => {
         const DropdownButtonComponent = fullWidth
           ? IssueSidebarDropdownButton

@@ -261,16 +261,16 @@ def test_registered_event_notification_settings() -> None:
         for event_type, registered in inbox_item_event_type_registry.registrations.items()
     } == {
         "issue.user_assigned": NotificationSettingEnum.INBOX_ASSIGNMENTS,
-        "issue.team_assigned": NotificationSettingEnum.INBOX_ASSIGNMENTS,
+        "issue.team_assigned": NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS,
         "issue.user_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
         "issue.team_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
         "issue.pr_ready_for_review": NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
         "issue.user_pr_ready_for_review": NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
         "issue.team_pr_ready_for_review": NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
-        "notebook.completed": NotificationSettingEnum.INBOX_COMPLETION_STATUS,
+        "notebook.completed": NotificationSettingEnum.INBOX_INVESTIGATIONS,
         "notebook.user_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
         "notebook.team_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
-        "notebook.participant_added": NotificationSettingEnum.INBOX_ASSIGNMENTS,
+        "notebook.participant_added": NotificationSettingEnum.INBOX_INVESTIGATIONS,
     }
 
 

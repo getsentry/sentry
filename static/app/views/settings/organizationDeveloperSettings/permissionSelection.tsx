@@ -13,6 +13,7 @@ import {FormContext} from 'sentry/components/forms/formContext';
 import {FormField} from 'sentry/components/forms/formField';
 import {
   CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION,
+  SAVED_QUERY_SENTRY_APP_PERMISSION,
   SENTRY_APP_PERMISSIONS,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
@@ -179,13 +180,12 @@ function SpecialPermissionField({
   );
 }
 
-function findResource(r: PermissionResource) {
-  return [
-    ...SENTRY_APP_PERMISSIONS,
-    SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
-    USER_PREFERENCE_SENTRY_APP_PERMISSION,
-  ].find(permissions => permissions.resource === r);
-}
+const DEFAULT_PERMISSION_OPTIONS = [
+  ...SENTRY_APP_PERMISSIONS,
+  SAVED_QUERY_SENTRY_APP_PERMISSION,
+  SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
+  USER_PREFERENCE_SENTRY_APP_PERMISSION,
+];
 
 /**
  * Converts the "Permission" values held in `state` to a list of raw
@@ -196,10 +196,12 @@ function findResource(r: PermissionResource) {
  */
 export function permissionStateToList(
   permissions: Permissions,
-  hasContinuousIntegration: boolean
+  hasContinuousIntegration: boolean,
+  options: readonly PermissionObj[] = DEFAULT_PERMISSION_OPTIONS
 ) {
   const scopes = Object.entries(permissions).flatMap(
-    ([r, p]) => findResource(r as PermissionResource)?.choices?.[p]?.scopes ?? []
+    ([resource, value]) =>
+      options.find(option => option.resource === resource)?.choices[value]?.scopes ?? []
   );
 
   if (hasContinuousIntegration) {

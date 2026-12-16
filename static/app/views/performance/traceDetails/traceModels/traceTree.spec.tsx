@@ -75,6 +75,58 @@ describe('TraceTree', () => {
       expect(tree.build().serialize()).toMatchSnapshot();
     });
 
+    it('orders siblings by start time and preserves the order of ties', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPError({event_id: 'error', start_timestamp: 4}),
+          makeEAPSpan({
+            event_id: 'parent',
+            children: [
+              makeEAPSpan({event_id: 'later', start_timestamp: 3}),
+              makeEAPSpan({event_id: 'same-1', start_timestamp: 1}),
+              makeEAPSpan({event_id: 'same-2', start_timestamp: 1}),
+            ],
+          }),
+        ]),
+        traceOptions
+      ).build();
+
+      expect(tree.list.map(node => node.id)).toEqual([
+        'root',
+        'parent',
+        'same-1',
+        'same-2',
+        'later',
+        'error',
+      ]);
+    });
+
+    it('reuses a collapsed transaction summary while building the list', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'parent',
+            is_transaction: true,
+            children: [
+              makeEAPSpan({event_id: 'first', is_transaction: true}),
+              makeEAPSpan({event_id: 'second', is_transaction: true}),
+            ],
+          }),
+        ]),
+        traceOptions
+      );
+      const parent = tree.root.findChild(node => node.id === 'parent')!;
+      const summary = parent.directVisibleChildren;
+
+      expect(tree.build().list.map(node => node.id)).toEqual([
+        'root',
+        'parent',
+        'first',
+        'second',
+      ]);
+      expect(parent.directVisibleChildren).toBe(summary);
+    });
+
     it('assembles tree from eap trace with only errors', () => {
       const tree = TraceTree.FromTrace(eapTraceWithOrphanErrors, traceOptions);
       expect(tree.build().serialize()).toMatchSnapshot();
@@ -353,6 +405,40 @@ describe('TraceTree', () => {
         spanB,
         childTransactionB,
       ]);
+    });
+
+    it('shares a collapsed summary across row connectors until the tree is rebuilt', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'parent',
+            is_transaction: true,
+            children: [
+              makeEAPSpan({event_id: 'a', is_transaction: true, start_timestamp: 1}),
+              makeEAPSpan({event_id: 'b', is_transaction: true, start_timestamp: 2}),
+            ],
+          }),
+        ]),
+        traceOptions
+      ).build();
+      const parent = tree.root.findChild(node => node.id === 'parent');
+      const first = tree.root.findChild(node => node.id === 'a');
+      const last = tree.root.findChild(node => node.id === 'b');
+      assertEAPSpanNode(parent);
+      assertEAPSpanNode(first);
+      assertEAPSpanNode(last);
+      const summary = parent.directVisibleChildren;
+
+      expect(TraceTree.IsLastVisibleChild(first)).toBe(false);
+      expect(TraceTree.IsLastVisibleChild(last)).toBe(true);
+      expect(parent.directVisibleChildren).toBe(summary);
+
+      // A clock drift correction can change the order of the summarized transactions.
+      last.space[0] = first.space[0] - 1;
+      tree.rebuild();
+      expect(parent.directVisibleChildren).not.toBe(summary);
+      expect(TraceTree.IsLastVisibleChild(first)).toBe(true);
+      expect(TraceTree.IsLastVisibleChild(last)).toBe(false);
     });
 
     it('reveals a deeply nested span after explicitly collapsing an ancestor', () => {
