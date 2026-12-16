@@ -2,6 +2,11 @@
 #MISE description="Install the ChromeDriver that matches Google Chrome on macOS, for acceptance tests"
 set -eu
 
+if [ -n "${SENTRY_DEVENV_CI+x}" ]; then
+    echo "Skipping chromedriver since SENTRY_DEVENV_CI is set."
+    exit 0
+fi
+
 os=$(uname -s)
 if [ "$os" != Darwin ]; then
     echo "not on macOS; for acceptance testing you'll need to install Google Chrome and chromedriver of the same version"
