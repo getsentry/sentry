@@ -2,10 +2,10 @@ import {Fragment} from 'react';
 import {useMutation} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -58,7 +58,9 @@ function SpendAllocationModal({
 
   return (
     <Fragment>
-      <Header>Toggle Spend Allocations</Header>
+      <Header>
+        <Heading as="h4">Toggle Spend Allocations</Heading>
+      </Header>
       <Body>
         <Stack gap="md">
           <Text as="p">
@@ -75,16 +77,14 @@ function SpendAllocationModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <Button
-            variant="primary"
-            onClick={() => mutation.mutate()}
-            busy={mutation.isPending}
-          >
-            {isCurrentlyEnabled ? 'Disable' : 'Enable'}
-          </Button>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <Button
+          variant="primary"
+          onClick={() => mutation.mutate()}
+          busy={mutation.isPending}
+        >
+          {isCurrentlyEnabled ? 'Disable' : 'Enable'}
+        </Button>
       </Footer>
     </Fragment>
   );

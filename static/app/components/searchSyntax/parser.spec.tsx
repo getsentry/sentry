@@ -614,6 +614,18 @@ describe('searchSyntax/parser', () => {
     const parseRegexFilter = (query: string, config: Partial<SearchConfig> = {}) =>
       parseFilter(query, {allowRegex: true, ...config});
 
+    const parseRegexFiltersInParens = (
+      count: number,
+      config: Partial<SearchConfig> = {}
+    ) => {
+      const filters = Array.from({length: count}, (_, i) => `message://a${i}//`);
+      return parseSearch(`(${filters.join(' ')})`, {
+        allowRegex: true,
+        flattenParenGroups: true,
+        ...config,
+      })?.filter(token => token.type === Token.FILTER);
+    };
+
     it('parses a pattern with spaces and parens as a regex filter when allowRegex is set', () => {
       const result = parseSearch('message://GET (api) v2// level:error', {
         allowRegex: true,
@@ -733,7 +745,7 @@ describe('searchSyntax/parser', () => {
 
     it('does not run validateRegexPattern on a pattern that is too long', () => {
       const validateRegexPattern = jest.fn(() => 'missing closing )');
-      const filter = parseRegexFilter(`message://${'a'.repeat(65)}//`, {
+      const filter = parseRegexFilter(`message://${'a'.repeat(257)}//`, {
         validateRegexPattern,
       });
 
@@ -742,6 +754,41 @@ describe('searchSyntax/parser', () => {
       );
       expect(validateRegexPattern).not.toHaveBeenCalled();
     });
+
+    it('runs validateRegexPattern once per regex filter inside parens', () => {
+      const validateRegexPattern = jest.fn(() => null);
+
+      const filters = parseRegexFiltersInParens(9, {validateRegexPattern});
+
+      expect(filters?.map(filter => filter.invalid)).toEqual(
+        Array.from({length: 9}, () => null)
+      );
+      expect(validateRegexPattern).toHaveBeenCalledTimes(9);
+    });
+
+    it('flags a regex filter after the 16th with the filter limit', () => {
+      const filters = parseRegexFiltersInParens(17);
+
+      expect(filters?.map(filter => filter.invalid)).toEqual([
+        ...Array.from({length: 16}, () => null),
+        {
+          type: InvalidReason.TOO_MANY_REGEX_FILTERS,
+          reason: 'Queries are limited to 16 regex filters.',
+        },
+      ]);
+    });
+  });
+
+  it('validates keys when only aliases are configured', () => {
+    const config = {
+      validateKeys: true,
+      supportedTagAliases: {alias: {key: 'original', name: 'original'}},
+    };
+
+    expect(parseFilter('alias:foo', config).invalid).toBeNull();
+    expect(parseFilter('unknown:foo', config).invalid?.type).toBe(
+      InvalidReason.INVALID_KEY
+    );
   });
 
   describe('cross-attribute filters', () => {

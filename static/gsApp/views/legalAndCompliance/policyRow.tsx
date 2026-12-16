@@ -104,7 +104,7 @@ export function PolicyRow({
           <Header>
             {curPolicy.slug === policy.slug ? (
               <Flex justify="between" align="center">
-                <h5>{curPolicy.name}</h5>
+                <Heading as="h4">{curPolicy.name}</Heading>
                 <Button size="sm" onClick={showPolicy}>
                   {t('Download')}
                 </Button>

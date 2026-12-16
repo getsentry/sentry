@@ -20,7 +20,7 @@ export function ClientSecretModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h3">Client Secret Details (ONE-TIME ONLY)</Heading>
+        <Heading as="h4">Client Secret Details (ONE-TIME ONLY)</Heading>
       </Header>
       <Body>
         <Stack gap="lg">

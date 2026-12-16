@@ -1,9 +1,9 @@
+import {useNavigate} from 'react-router';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -17,7 +17,6 @@ import {
 } from 'sentry/utils/cells';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 const schema = z.object({regionUrl: z.string().min(1, 'Region is required')});
 
@@ -91,12 +90,10 @@ export function ForkCustomerAction({
         </form.AppField>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton variant="danger">
-            Fork Customer into Another Region
-          </form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton variant="danger">
+          Fork Customer into Another Region
+        </form.SubmitButton>
       </Footer>
     </form.AppForm>
   );
