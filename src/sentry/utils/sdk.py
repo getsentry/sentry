@@ -286,11 +286,11 @@ def before_send_log(log: Log, _: Hint) -> Log | None:
 # across every process. Metrics emitted with sentry_sdk.metrics directly keep the old 5/s.
 _METRICS_DEFAULT_TARGET_PER_SECOND = 0.05
 _METRICS_TARGET_PER_SECOND = {
-    "viewer_context.observation": 0.4,
+    "viewer_context.observation": 0.02,
     "sentry.billing.service.method.called": 0.1,
-    "processing_errors.sourcemap_configuration.event_with_errors": 5.0,
+    "processing_errors.sourcemap_configuration.event_with_errors": 0.02,
     "processing_errors.low_value_span_configuration.event_with_errors": 5.0,
-    "auth.deprecated_scope_translation.applied": 5.0,
+    "auth.deprecated_scope_translation.applied": 0.02,
     "events.table.result_bytes": 5.0,
     "api.deprecated.request": 5.0,
     "slack.alert_nudge": 5.0,
