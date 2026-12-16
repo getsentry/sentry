@@ -232,15 +232,16 @@ export function useInfiniteLogsQuery({
   } = queryResult;
 
   useEffect(() => {
-    if (!highFidelity || !data) {
+    if (!data) {
       return;
     }
 
-    // Every fetch can add an empty page, so this runs each time `data` changes.
+    // Every fetch can add an empty page, so this runs each time `data` changes. Left in the cache, empty
+    // pages count towards `maxPages` and push out the pages that do have logs. Auto refresh adds one to the
+    // start each time there are no new logs.
     //
-    // In high fidelity mode, each page contains the cursor to the next page so we can't just remove
-    // every empty page. Instead, we remove the empty pages between the first and last page. Left in the
-    // cache, they count towards `maxPages` and push out the pages that do have logs.
+    // The last page always stays, because its link header says if there are more logs to load. In high
+    // fidelity mode the first page stays too, because the cursor to the previous page is in its link header.
     //
     // Skip the set when nothing is pruned: any set marks the query successful and clears a failed page's error.
     queryClient.setQueryData(queryKeyWithInfinite, oldData => {
@@ -250,7 +251,7 @@ export function useInfiniteLogsQuery({
 
       const keepPages = oldData.pages.map(
         (page, index) =>
-          index === 0 ||
+          (highFidelity && index === 0) ||
           index === oldData.pages.length - 1 ||
           (page.json?.data?.length ?? 0) > 0
       );

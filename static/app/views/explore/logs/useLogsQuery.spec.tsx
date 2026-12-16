@@ -1642,6 +1642,48 @@ describe('Virtual Streaming Integration (Auto Refresh Behaviour)', () => {
     });
   });
 
+  it('drops the empty page when a poll finds no newer logs', async () => {
+    const eventsEndpoint = `/organizations/${organization.slug}/events/`;
+    MockApiClient.addMockResponse({
+      url: eventsEndpoint,
+      body: createMockLogsData([
+        {id: '1', timestamp_precise: '1000000000', timestamp: '1000'},
+      ]),
+      headers: linkHeaders,
+    });
+    const pollMock = MockApiClient.addMockResponse({
+      url: eventsEndpoint,
+      body: createMockLogsData([]),
+      headers: linkHeaders,
+      match: [MockApiClient.matchQuery({sort: 'timestamp'})],
+    });
+
+    const {result} = renderHookWithProviders(() => useInfiniteLogsQuery(), {
+      additionalWrapper: createWrapper(),
+      initialRouterConfig: {
+        location: {
+          pathname: '/mock-pathname/',
+          query: {[LOGS_AUTO_REFRESH_KEY]: 'enabled'},
+        },
+      },
+      organization,
+    });
+    const getCachedPages = () =>
+      queryClient
+        .getQueryData(result.current.queryKey)
+        ?.pages.map(page => page.json.data);
+
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    await act(async () => {
+      await result.current.fetchPreviousPage();
+    });
+
+    expect(pollMock).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(getCachedPages()).toEqual([[expect.objectContaining({id: '1'})]])
+    );
+  });
+
   it('should not apply virtual streaming when auto refresh is disabled', async () => {
     const initialResponse = createMockLogsData([
       {id: '4', timestamp_precise: '2000000000000000000', timestamp: '2000000000000'}, // far future
