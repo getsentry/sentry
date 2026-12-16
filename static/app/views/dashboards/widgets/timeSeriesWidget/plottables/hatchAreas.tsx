@@ -47,7 +47,9 @@ type HatchAreasPlottingOptions = {
  * Hatched columns that span the full height of the plot over stretches of
  * time, drawn under the data and the grid lines. They mark the stretches even
  * where the data draws nothing, such as zero-value buckets, hairline bars, or
- * the space around a line, with thin diagonal lines over a light fill.
+ * the space around a line, with thin diagonal lines over a light fill. The
+ * lines line up with the ones that bars and areas draw on their own low
+ * confidence marks, so the hatch runs unbroken across marks and empty space.
  *
  * Unlike time series plottables, it has no data of its own, so it never takes
  * up a Y axis, a legend item, or a tooltip row.

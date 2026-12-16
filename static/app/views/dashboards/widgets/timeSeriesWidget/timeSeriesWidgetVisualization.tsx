@@ -75,6 +75,7 @@ import {formatTooltipValue} from './formatters/formatTooltipValue';
 import {formatXAxisTimestamp} from './formatters/formatXAxisTimestamp';
 import {formatYAxisValue} from './formatters/formatYAxisValue';
 import type {Anomalies} from './plottables/anomalies';
+import {Area, type YAxisOffsets} from './plottables/area';
 import {
   ContinuousTimeSeries,
   isLowConfidenceDataPoint,
@@ -781,6 +782,8 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const showLegendProp = props.showLegend ?? 'auto';
   const showLegend =
     (showLegendProp !== 'never' && visibleSeriesCount > 1) || showLegendProp === 'always';
+  const isShownInLegend = (plottable: Plottable) =>
+    !showLegend || legendSelection[plottable.name] !== false;
 
   const thresholdMaxOffset = 10;
 
@@ -789,7 +792,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         mergeTimeRanges(
           props.plottables
             // Series hidden from the legend don't mark their low confidence data
-            .filter(plottable => !showLegend || legendSelection[plottable.name] !== false)
+            .filter(isShownInLegend)
             .flatMap(plottable =>
               plottable instanceof ContinuousTimeSeries
                 ? plottable.lowConfidenceRanges
@@ -836,6 +839,13 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       ? {start: earliestTimeStamp, end: latestTimeStamp}
       : undefined;
 
+  // Where the next area up each Y axis's stack starts. Areas draw their own low
+  // confidence stripes, and the stripes need to know where the area starts
+  const yAxisOffsets: Record<'left' | 'right', YAxisOffsets> = {
+    left: new Map(),
+    right: new Map(),
+  };
+
   // Keep track of what color in the chosen palette we're assigning
   let seriesColorIndex = 0;
   const seriesFromPlottables: SeriesOption[] = [];
@@ -848,15 +858,34 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       seriesColorIndex += 1;
     }
 
+    const yAxisPosition = getYAxisPosition(plottable);
+    const unit = unitForType[plottable.dataType ?? FALLBACK_TYPE];
+    const areaYAxisOffsets =
+      props.showConfidence && plottable instanceof Area
+        ? yAxisOffsets[yAxisPosition]
+        : undefined;
+
     // TODO: Type checking would be welcome here, but `plottingOptions` is unknown, since it depends on the implementation of the `Plottable` interface
     const seriesOfPlottable = plottable.toSeries({
       color,
-      yAxisPosition: getYAxisPosition(plottable),
-      unit: unitForType[plottable.dataType ?? FALLBACK_TYPE],
+      yAxisPosition,
+      unit,
       theme,
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
+      lowConfidenceStripes: props.showConfidence,
+      yAxisOffsets: areaYAxisOffsets,
     });
+
+    // Raise the next area on this Y axis to the top of this one. An area hidden
+    // from the legend isn't drawn, so ECharts doesn't stack it, and it doesn't
+    // raise the areas after it
+    if (plottable instanceof Area && areaYAxisOffsets && isShownInLegend(plottable)) {
+      yAxisOffsets[yAxisPosition] = plottable.addToYAxisOffsets(
+        areaYAxisOffsets,
+        unit ?? null
+      );
+    }
 
     seriesIndexToPlottableMapRanges.push({
       min: seriesIndex,

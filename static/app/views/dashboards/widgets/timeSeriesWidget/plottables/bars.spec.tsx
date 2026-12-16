@@ -22,8 +22,8 @@ describe('Bars', () => {
   it.each([
     {segmentBy: [], opacities: [1, 1, 1]},
     {segmentBy: ['completeness'], opacities: [1, 1, 0.5]},
-    {segmentBy: ['confidence'], opacities: [1, 0.45, 1]},
-    {segmentBy: ['completeness', 'confidence'], opacities: [1, 0.45, 0.5]},
+    {segmentBy: ['confidence'], opacities: [1, 0.3, 1]},
+    {segmentBy: ['completeness', 'confidence'], opacities: [1, 0.3, 0.5]},
   ] as const)('segments by $segmentBy', ({segmentBy, opacities}) => {
     const [series] = new Bars(timeSeries).toSeries({...plottingOptions, segmentBy});
     const getColor = series!.itemStyle!.color as (params: {dataIndex: number}) => string;
@@ -31,5 +31,19 @@ describe('Bars', () => {
     expect(
       timeSeries.values.map((_, dataIndex) => color(getColor({dataIndex})).alpha())
     ).toEqual(opacities);
+  });
+
+  it('stripes low confidence bars, but not incomplete ones', () => {
+    const [series] = new Bars(timeSeries).toSeries({
+      ...plottingOptions,
+      lowConfidenceStripes: true,
+    });
+    const data = series!.data as Array<{itemStyle?: {decal?: unknown}}>;
+
+    expect(data.map(datum => datum.itemStyle?.decal)).toEqual([
+      undefined,
+      expect.objectContaining({color: '#320086', dashArrayY: [1, 5]}),
+      undefined,
+    ]);
   });
 });

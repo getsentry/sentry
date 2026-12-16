@@ -3,7 +3,8 @@ const LINE_GAP = 5;
 const LINE_ROTATION = Math.PI / 4;
 
 /**
- * Hatch lines for low confidence data, as an ECharts decal
+ * Hatch lines for a low confidence mark, drawn over its fill, or for empty
+ * space, drawn under the data
  */
 export function hatchLinesDecal(lineColor: string) {
   return {
