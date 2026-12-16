@@ -102,7 +102,7 @@ function VstsAccountSelectionStep({
           key: account.accountId,
           label: account.accountName,
         }))}
-        isDisabled={isAdvancing}
+        disabled={isAdvancing}
         onAction={key => {
           advance({account: key as string});
         }}

@@ -1,4 +1,6 @@
+import logging
 import re
+from collections import defaultdict
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Annotated, Any, TypedDict
@@ -16,8 +18,21 @@ from sentry.apidocs.descriptions import ApiDescription
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.relay.config.ai_model_costs import AIModelCost, AIModelMetadataConfig
+from sentry.search.eap.occurrences.query_utils import build_escaped_term_filter
+from sentry.search.eap.types import FieldsACL, SearchResolverConfig
 from sentry.search.events.types import SnubaParams
+from sentry.snuba.enrichment_attributes_rpc import EnrichmentAttributes
+from sentry.snuba.referrer import Referrer
+from sentry.telemetry_classifiers.constants import RESULT_ATTRIBUTE_PREFIX
+from sentry.telemetry_classifiers.definitions import (
+    has_valid_definition,
+    resolve_classifier_definition,
+)
+from sentry.telemetry_classifiers.models import TelemetryClassifier
+from sentry.telemetry_classifiers.types import Dataset, TelemetryClassifierOutputType
 from sentry.utils.dates import parse_stats_period
+
+logger = logging.getLogger(__name__)
 
 MAX_RETENTION_DAYS = 30
 
@@ -43,6 +58,90 @@ def get_conversation_url(
         f"{quote(conversation_id, safe='')}/",
         query=query,
     )
+
+
+class ConversationClassifier(TypedDict):
+    classifierId: str
+    name: str
+    resultAttribute: str
+    outputType: TelemetryClassifierOutputType
+    label: str
+
+
+def fetch_conversation_classifiers(
+    snuba_params: SnubaParams, conversation_ids: list[str]
+) -> dict[str, list[ConversationClassifier]]:
+    """Return the classifiers that have a result for each conversation, with the latest label."""
+    classifiers = [
+        classifier
+        for classifier in TelemetryClassifier.objects.filter(
+            project__in=snuba_params.projects, dataset=Dataset.CONVERSATION
+        ).order_by("id")
+        if has_valid_definition(classifier)
+    ]
+    if not classifiers or not conversation_ids:
+        return {}
+
+    try:
+        rows = _fetch_latest_results(snuba_params, conversation_ids, classifiers)
+    except Exception:
+        # Conversations are still useful without their classifiers.
+        logger.exception("Failed to fetch classifiers for AI conversations")
+        return {}
+
+    classifiers_by_conversation = defaultdict(list)
+    for row in rows:
+        for classifier in classifiers:
+            result = row[_latest_result_column(classifier)]
+            if classifier.project_id == row["project.id"] and result is not None:
+                classifiers_by_conversation[row["gen_ai.conversation.id"]].append(
+                    _serialize_conversation_classifier(classifier, result)
+                )
+    return classifiers_by_conversation
+
+
+def _latest_result_column(classifier: TelemetryClassifier) -> str:
+    return f"last(tags[{RESULT_ATTRIBUTE_PREFIX}{classifier.result_attribute},number],timestamp)"
+
+
+def _fetch_latest_results(
+    snuba_params: SnubaParams,
+    conversation_ids: list[str],
+    classifiers: list[TelemetryClassifier],
+) -> list[dict[str, Any]]:
+    """Return one row per conversation and project, with a column for each classifier."""
+    # Classifiers in different projects can share an attribute, and so a column.
+    columns = sorted({_latest_result_column(classifier) for classifier in classifiers})
+    response = EnrichmentAttributes.run_table_query(
+        params=snuba_params,
+        query_string=build_escaped_term_filter("gen_ai.conversation.id", conversation_ids),
+        selected_columns=["gen_ai.conversation.id", "project.id", *columns],
+        orderby=None,
+        offset=0,
+        limit=len(conversation_ids) * len(snuba_params.projects),
+        referrer=Referrer.API_AI_CONVERSATIONS_CLASSIFIERS.value,
+        config=SearchResolverConfig(
+            disable_aggregate_extrapolation=True, fields_acl=FieldsACL(functions={"last"})
+        ),
+        sampling_mode="HIGHEST_ACCURACY",
+    )
+    return response["data"]
+
+
+def _serialize_conversation_classifier(
+    classifier: TelemetryClassifier, probability: float
+) -> ConversationClassifier:
+    definition = resolve_classifier_definition(classifier)
+    # Only binary classifiers store a probability.
+    assert definition.binary_threshold is not None
+    return {
+        "classifierId": str(classifier.id),
+        "name": classifier.name,
+        "resultAttribute": classifier.result_attribute,
+        "outputType": definition.output_type,
+        # The same values the search filter accepts.
+        "label": "true" if probability >= definition.binary_threshold else "false",
+    }
 
 
 # Relative periods whose length decides how far back a range reaches. `timeframe*`

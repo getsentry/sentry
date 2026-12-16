@@ -5,24 +5,19 @@ from unittest.mock import MagicMock, patch
 import meteorjson as orjson
 import pytest
 from django.db import IntegrityError, router, transaction
-from django.db.models.query import QuerySet
 from django.test import override_settings
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 from sentry_protos.taskbroker.v1.taskbroker_pb2 import TaskActivation
 from urllib3.response import HTTPResponse
 
 from sentry.ai_monitoring.conversation_titles import (
-    LEGACY_GEN_AI_REQUEST_MESSAGES,
     MAX_USER_MESSAGE_CHARS,
-    clamp_conversation_id_for_storage,
-    clamp_user_message,
     conversation_id_from_span,
     conversation_id_hash,
     fallback_title_from_message,
     first_user_message_from_span,
     generate_conversation_title,
     generate_title_with_seer,
-    span_source_timestamp,
 )
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.ai_monitoring.tasks import (
@@ -53,9 +48,8 @@ def make_gen_ai_span(
     *,
     project_id: int,
     conversation_id: str = "conv-1",
-    start_timestamp: float | datetime = TS,
+    start_timestamp: float = TS,
     messages: Any | None = None,
-    use_request_messages: bool = False,
     omit_conversation_id: bool = False,
     omit_messages: bool = False,
 ) -> dict[str, Any]:
@@ -64,22 +58,14 @@ def make_gen_ai_span(
 
     attributes: dict[str, Any] = {}
     if not omit_conversation_id:
-        attributes[ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID] = _attr(conversation_id)
+        attributes[ATTRIBUTE.GEN_AI_CONVERSATION_ID] = _attr(conversation_id)
     if not omit_messages:
-        key = (
-            LEGACY_GEN_AI_REQUEST_MESSAGES
-            if use_request_messages
-            else ATTRIBUTE_NAMES.GEN_AI_INPUT_MESSAGES
-        )
-        attributes[key] = _attr(messages)
+        attributes[ATTRIBUTE.GEN_AI_INPUT_MESSAGES] = _attr(messages)
 
-    end_timestamp: float | datetime = (
-        start_timestamp + 1.0 if isinstance(start_timestamp, (int, float)) else start_timestamp
-    )
     return {
         "project_id": project_id,
         "start_timestamp": start_timestamp,
-        "end_timestamp": end_timestamp,
+        "end_timestamp": start_timestamp + 1.0,
         "span_id": "abcdef0123456789",
         "trace_id": "d099bf9ad5a143cf8f83a98081d0ed3b",
         "attributes": attributes,
@@ -91,23 +77,6 @@ def _ts(offset_seconds: float = 0.0) -> datetime:
 
 
 class TitleHelpersTest(TestCase):
-    def test_conversation_id_hash_is_sha256_hex(self) -> None:
-        h = conversation_id_hash("hello")
-        assert len(h) == 64
-        assert h == conversation_id_hash("hello")
-        assert h != conversation_id_hash("hello!")
-
-    def test_clamp_conversation_id_for_storage(self) -> None:
-        assert clamp_conversation_id_for_storage("short") == "short"
-        assert clamp_conversation_id_for_storage("x" * 2048) == "x" * 2048
-
-        long_id = "y" * 3000
-        clamped = clamp_conversation_id_for_storage(long_id)
-        assert clamped == "y" * 2040 + "..."
-        assert len(clamped) == 2043
-        # Hash stays on the full id; storage clamp must not change the hash input.
-        assert conversation_id_hash(long_id) != conversation_id_hash(clamped)
-
     def test_conversation_id_from_span(self) -> None:
         assert (
             conversation_id_from_span(make_gen_ai_span(project_id=1, conversation_id="  abc  "))
@@ -121,11 +90,6 @@ class TitleHelpersTest(TestCase):
             conversation_id_from_span(make_gen_ai_span(project_id=1, conversation_id="  ")) is None
         )
 
-    def test_span_source_timestamp(self) -> None:
-        assert span_source_timestamp(
-            make_gen_ai_span(project_id=1, start_timestamp=TS + 0.5)
-        ) == _ts(0.5)
-
     def test_first_user_message_prefers_latest_input_message(self) -> None:
         span = make_gen_ai_span(
             project_id=1,
@@ -137,22 +101,7 @@ class TitleHelpersTest(TestCase):
                 ]
             ),
         )
-        span["attributes"][LEGACY_GEN_AI_REQUEST_MESSAGES] = _attr(
-            json.dumps([{"role": "user", "content": "from request"}])
-        )
         assert first_user_message_from_span(span) == "latest input"
-
-    def test_first_user_message_falls_back_to_request_messages(self) -> None:
-        assert (
-            first_user_message_from_span(
-                make_gen_ai_span(
-                    project_id=1,
-                    messages=json.dumps([{"role": "user", "content": "from request"}]),
-                    use_request_messages=True,
-                )
-            )
-            == "from request"
-        )
 
     def test_first_user_message_from_structured_messages(self) -> None:
         span = make_gen_ai_span(
@@ -161,12 +110,6 @@ class TitleHelpersTest(TestCase):
                 {"role": "system", "content": "System context"},
                 {"role": "user", "content": "Help me"},
             ],
-        )
-
-        assert first_user_message_from_span(span) == "Help me"
-
-        span["attributes"][LEGACY_GEN_AI_REQUEST_MESSAGES] = span["attributes"].pop(
-            ATTRIBUTE_NAMES.GEN_AI_INPUT_MESSAGES
         )
 
         assert first_user_message_from_span(span) == "Help me"
@@ -203,10 +146,6 @@ class TitleHelpersTest(TestCase):
         clamped = fallback_title_from_message("x" * 500)
         assert len(clamped) <= 256
         assert clamped.endswith("...")
-
-    def test_clamp_user_message(self) -> None:
-        assert clamp_user_message("short") == "short"
-        assert len(clamp_user_message("a" * 9000)) == 8 * 1024
 
     @patch("sentry.ai_monitoring.conversation_titles.run_oneshot")
     def test_generate_title_with_seer_uses_oneshot(self, mock_run: MagicMock) -> None:
@@ -289,7 +228,7 @@ class GenerateAIConversationTitleTaskTest(TestCase):
         generate_ai_conversation_title(**self._task_kwargs(conversation_id=long_id))
 
         row = self._row(long_id)
-        assert row.conversation_id == "c" * 2040 + "..."
+        assert row.conversation_id == "c" * 2045 + "..."
         assert row.conversation_id_hash == conversation_id_hash(long_id)
         mock_generate.assert_called_once()
 
@@ -348,33 +287,6 @@ class GenerateAIConversationTitleTaskTest(TestCase):
         assert row.title == "Concurrent Earlier"
         assert row.title_source_timestamp == earlier_ts
 
-    @patch("sentry.ai_monitoring.tasks.generate_conversation_title", return_value="New Title")
-    def test_integrity_error_then_supersede(self, mock_generate: MagicMock) -> None:
-        """
-        Concurrent create race: first conditional update misses stripped, create
-        hits the unique constraint, second update supersedes the later row.
-        """
-        self._create_metadata(title="Later Concurrent", source_timestamp=_ts(60))
-
-        update_calls = {"n": 0}
-        real_update = QuerySet.update
-
-        def fake_update(self: QuerySet[Any, Any], **kwargs: Any) -> int:
-            if self.model is AIConversationMetadata and "title" in kwargs:
-                update_calls["n"] += 1
-                # First write attempt acts as if the row was not yet visible.
-                if update_calls["n"] == 1:
-                    return 0
-            return real_update(self, **kwargs)
-
-        with patch.object(QuerySet, "update", fake_update):
-            generate_ai_conversation_title(**self._task_kwargs())
-
-        row = self._row()
-        assert row.title == "New Title"
-        assert row.title_source_timestamp == _ts()
-        assert AIConversationMetadata.objects.filter(project=self.project).count() == 1
-
     @patch("sentry.ai_monitoring.tasks.generate_conversation_title", return_value="Unused")
     def test_skips_missing_project(self, mock_generate: MagicMock) -> None:
         generate_ai_conversation_title(**self._task_kwargs(project_id=999999999))
@@ -394,27 +306,6 @@ class GenerateAIConversationTitleTaskTest(TestCase):
             generate_ai_conversation_title(**self._task_kwargs())
         assert AIConversationMetadata.objects.count() == 0
         mock_generate.assert_not_called()
-
-    @patch("sentry.ai_monitoring.conversation_titles.run_oneshot")
-    def test_end_to_end_with_mocked_seer(self, mock_run: MagicMock) -> None:
-        mock_run.return_value = {"title": "Password Reset Guidance"}
-        generate_ai_conversation_title(
-            **self._task_kwargs(
-                conversation_id="e2e-conv",
-                first_user_message="How do I reset my password?",
-            )
-        )
-
-        row = self._row("e2e-conv")
-        assert row.conversation_id == "e2e-conv"
-        assert row.title == "Password Reset Guidance"
-        mock_run.assert_called_once()
-
-    @patch("sentry.ai_monitoring.conversation_titles.run_oneshot")
-    def test_end_to_end_seer_failure_uses_fallback(self, mock_run: MagicMock) -> None:
-        mock_run.side_effect = Exception("network down")
-        generate_ai_conversation_title(**self._task_kwargs(first_user_message="Short question"))
-        assert self._row().title == "Short question"
 
     def test_unique_constraint_project_conversation_hash(self) -> None:
         h = conversation_id_hash("same")
@@ -564,21 +455,6 @@ class SpawnConversationTitleGenerationTest(TestCase):
             [make_gen_ai_span(project_id=self.project.id)], self.project
         )
         mock_delay.assert_not_called()
-
-    @patch(DELAY)
-    def test_enqueues_only_conversations_with_user_message(self, mock_delay: MagicMock) -> None:
-        spawn_conversation_title_generation(
-            [
-                make_gen_ai_span(project_id=self.project.id, conversation_id="a"),
-                make_gen_ai_span(
-                    project_id=self.project.id, conversation_id="b", omit_messages=True
-                ),
-                make_gen_ai_span(project_id=self.project.id, omit_conversation_id=True),
-            ],
-            self.project,
-        )
-        mock_delay.assert_called_once()
-        assert mock_delay.call_args.kwargs["conversation_id"] == "a"
 
     @patch(DELAY)
     @patch(

@@ -144,7 +144,7 @@ export function ConnectRepositoryForm({
         saveMutation.reset();
       }}
       placeholder={t('Search repositories')}
-      isLoading={isReposPending}
+      loading={isReposPending}
       searchable
     />
   );

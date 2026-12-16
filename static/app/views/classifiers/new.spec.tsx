@@ -1,4 +1,6 @@
+import {MetricDetectorFixture} from 'sentry-fixture/detectors';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 import {PrebuiltClassifierFixture} from 'sentry-fixture/prebuiltClassifier';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {TelemetryClassifierFixture} from 'sentry-fixture/telemetryClassifier';
@@ -20,7 +22,10 @@ const PREBUILT_CLASSIFIERS = [
 ];
 
 describe('NewClassifier', () => {
-  const organization = OrganizationFixture({features: ['classifiers-ui']});
+  const organization = OrganizationFixture({
+    access: ['alerts:write', 'org:read', 'project:read'],
+    features: ['classifiers-ui'],
+  });
   const path = `/organizations/${organization.slug}/seer/classifiers/new/`;
   const frontend = ProjectFixture({id: '1', slug: 'frontend', isMember: true});
   const backend = ProjectFixture({
@@ -51,6 +56,10 @@ describe('NewClassifier', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/classifiers/prebuilt/`,
       body: PREBUILT_CLASSIFIERS,
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/`,
+      body: [OrganizationIntegrationsFixture()],
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/`,
@@ -215,6 +224,48 @@ describe('NewClassifier', () => {
         `/organizations/${organization.slug}/seer/classifiers/42/`
       );
     });
+  });
+
+  it('creates a monitor and an email alert with the classifier', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/classifiers/`,
+      method: 'POST',
+      body: TelemetryClassifierFixture({
+        id: '42',
+        binaryThreshold: 0.8,
+        outputType: 'binary',
+        name: 'Tool failure',
+        projectId: '1',
+        resultAttribute: 'tool_failure',
+      }),
+    });
+    const monitorMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/projects/1/detectors/`,
+      method: 'POST',
+      body: MetricDetectorFixture({id: '7'}),
+    });
+    const alertMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/workflows/`,
+      method: 'POST',
+      body: {},
+    });
+
+    renderPage({project: '1', prebuilt: 'tool_failure'});
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
+    await userEvent.click(await screen.findByRole('radio', {name: 'Custom threshold'}));
+    const threshold = screen.getByRole('spinbutton', {name: 'Alert threshold'});
+    await userEvent.clear(threshold);
+    await userEvent.type(threshold, '25');
+    await userEvent.click(screen.getByRole('button', {name: 'Create classifier'}));
+
+    await waitFor(() => expect(alertMock).toHaveBeenCalled());
+    expect(monitorMock.mock.calls[0][1].data).toMatchObject({
+      name: 'Tool failure: too many matches',
+      conditionGroup: {conditions: [{comparison: 25}, {comparison: 25}]},
+      config: {classifierId: 42},
+    });
+    expect(alertMock.mock.calls[0][1].data).toMatchObject({detectorIds: ['7']});
   });
 
   it('shows the enrichment prefix next to the attribute name', async () => {

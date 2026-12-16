@@ -20,6 +20,7 @@ import {useListState} from '@react-stately/list';
 import type {Key} from '@react-types/shared';
 
 import {Flex} from '@sentry/scraps/layout';
+import type {MaxMenuWidth} from '@sentry/scraps/menu';
 import type {FormSize} from '@sentry/scraps/theme';
 import {useTranslation} from '@sentry/scraps/translation';
 import {useOverlay} from '@sentry/scraps/useOverlay';
@@ -80,15 +81,14 @@ export type BaseSelectProps<
   inputRef?: React.Ref<HTMLInputElement>;
   inputValue?: string;
   isInsideModal?: boolean;
-  isLoading?: boolean;
   /** Compare object values. Values are compared with === by default. */
   isValueEqual?: (a: TValue, b: TValue) => boolean;
   /** Centered content inside the control, before the selected value and input. */
   leadingItems?: React.ReactNode;
+  loading?: boolean;
   loadingMessage?: () => React.ReactNode;
   maxMenuHeight?: number;
-  /** Maximum menu width in pixels, or '100%' to use the control width. */
-  maxMenuWidth?: number | '100%';
+  maxMenuWidth?: MaxMenuWidth;
   /** Align the menu with the start or end edge of the control. Defaults to start. */
   menuAlign?: 'start' | 'end';
   minMenuHeight?: number;
@@ -195,7 +195,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     options,
     ref: selectHandleRef,
     inputRef: providedInputRef,
-    isLoading,
+    loading,
     dropdownIndicator,
     leadingItems,
     trailingItems,
@@ -287,7 +287,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
 
   const {entries, rows, selectedRows, canCreate} = useOptionIndex(options, {
     creatable,
-    isLoading,
+    loading,
     isValueEqual,
     query,
     values: props.multiple ? props.value : [props.value],
@@ -426,7 +426,8 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   const baseMenuStyle: CSSObject = {
     ...selectStyles.menu,
     ...(isInline && {position: 'initial'}),
-    maxWidth: maxMenuWidth === '100%' ? (overlayStyle?.minWidth ?? '100%') : maxMenuWidth,
+    maxWidth:
+      maxMenuWidth === 'trigger' ? (overlayStyle?.minWidth ?? '100%') : maxMenuWidth,
   };
   const menuStyle = applyStyleSlot(styles, 'menu', baseMenuStyle, {});
   const shouldLockMenuWidth = isOpen && virtualized && menuStyle.width === 'max-content';
@@ -824,7 +825,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
         </div>
         <SelectIndicators
           dropdownIndicator={dropdownIndicator}
-          isLoading={isLoading}
+          loading={loading}
           isOpen={isOpen}
           onClear={clear}
           selectStyles={selectStyles}
@@ -858,7 +859,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
         <SelectMenu
           controlRef={controlRef}
           isInsideModal={props.isInsideModal}
-          isLoading={isLoading}
+          loading={loading}
           listBoxProps={listBoxProps}
           listRef={setListElement}
           loadingMessage={props.loadingMessage}

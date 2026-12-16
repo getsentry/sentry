@@ -1,5 +1,6 @@
 import {t} from 'sentry/locale';
 import {FieldValueType} from 'sentry/utils/fields';
+import * as qs from 'sentry/utils/url/qs';
 import type {
   TraceItemAttribute,
   TraceItemAttributeType,
@@ -94,6 +95,6 @@ export function getAttributeDetailsTarget({
 }: AttributeDetailsTargetOptions) {
   return {
     pathname: `/settings/${organizationSlug}/projects/${projectSlug}/attributes/${attributeType}/${encodeURIComponent(attributeName)}/`,
-    query: attributeSource ? {source: attributeSource} : {},
+    search: qs.stringifySearch({source: attributeSource}),
   };
 }

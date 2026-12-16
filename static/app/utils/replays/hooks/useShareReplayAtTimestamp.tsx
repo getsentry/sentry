@@ -22,7 +22,9 @@ function ShareModal({currentTimeSec, Header, Body}: any) {
 
   const url = new URL(window.location.href);
   const {searchParams} = url;
-  searchParams.set('referrer', getRouteStringFromRoutes({matches}));
+  if (!searchParams.get('referrer')) {
+    searchParams.set('referrer', getRouteStringFromRoutes({matches}));
+  }
   searchParams.set(
     't',
     shareMode === 'user' ? String(customSeconds) : String(currentTimeSec)
