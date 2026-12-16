@@ -651,6 +651,17 @@ class OrganizationReleaseDetailsPermissionTest(TestCase):
     def test_release_read_does_not_read_release_files(self) -> None:
         assert not self.has_perm(["release:read"], permission_cls=OrganizationReleasePermission)
 
+    def test_release_write_creates_and_updates(self) -> None:
+        assert self.has_perm(["release:write"], "POST")
+        assert self.has_perm(["release:write"], "PUT")
+        assert not self.has_perm(["release:write"], "GET")
+        assert not self.has_perm(["release:write"], "DELETE")
+
+    def test_release_write_does_not_upload_files(self) -> None:
+        assert not self.has_perm(
+            ["release:write"], "POST", permission_cls=OrganizationReleasePermission
+        )
+
 
 TRACE_ITEM_SCOPES = set(TRACE_ITEM_TYPE_READ_SCOPES.values())
 

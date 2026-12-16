@@ -139,13 +139,16 @@ class ProjectReleasePermission(ProjectPermission):
 
 
 class ProjectReleaseDetailsPermission(ProjectReleasePermission):
-    """For release endpoints that return release, commit and deploy details. release:read
-    reads them. Release files, debug files, source maps and artifact bundles keep
-    ProjectReleasePermission, since they return source code and build artifacts."""
+    """For release endpoints that read and write release, commit and deploy details. release:read
+    reads them and release:write creates and updates them. Deleting a release still needs
+    project:admin or project:releases. Release files, debug files, source maps and artifact
+    bundles keep ProjectReleasePermission, since they return source code and build artifacts."""
 
     scope_map = {
         **ProjectReleasePermission.scope_map,
         "GET": [*ProjectReleasePermission.scope_map["GET"], "release:read"],
+        "POST": [*ProjectReleasePermission.scope_map["POST"], "release:write"],
+        "PUT": [*ProjectReleasePermission.scope_map["PUT"], "release:write"],
     }
 
 

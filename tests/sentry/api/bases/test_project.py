@@ -163,6 +163,16 @@ class ProjectReleaseDetailsPermissionTest(ProjectPermissionBase):
         assert not self.has_token_perm(["release:read"])
         assert self.has_token_perm(["project:read"])
 
+    def test_release_write_creates_and_updates(self) -> None:
+        assert self.has_token_perm(["release:write"], "POST")
+        assert self.has_token_perm(["release:write"], "PUT")
+        assert not self.has_token_perm(["release:write"], "GET")
+        assert not self.has_token_perm(["release:write"], "DELETE")
+
+    def test_release_write_does_not_upload_files(self) -> None:
+        self.permission_cls = ProjectReleasePermission
+        assert not self.has_token_perm(["release:write"], "POST")
+
 
 class ProjectEndpointViewerContextTest(TestCase):
     def test_convert_args_enriches_viewer_context_with_organization(self) -> None:

@@ -2448,6 +2448,33 @@ class OrganizationReleaseCreateTest(APITestCase):
         release = Release.objects.get(version="2.0.0", organization_id=org.id)
         assert ReleaseProject.objects.filter(release=release, project=project2).exists()
 
+    def test_user_auth_token_with_release_write_scope(self) -> None:
+        user = self.create_user(is_staff=False, is_superuser=False)
+        org = self.create_organization()
+        team = self.create_team(organization=org)
+        project = self.create_project(organization=org, teams=[team])
+        self.create_member(teams=[team], user=user, organization=org)
+        url = reverse(
+            "sentry-api-0-organization-releases",
+            kwargs={"organization_id_or_slug": org.slug},
+        )
+
+        for scope, version, status_code in (
+            ("release:write", "1.0.0", 201),
+            ("release:read", "2.0.0", 403),
+        ):
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                token = ApiToken.objects.create(user=user, scope_list=[scope])
+            response = self.client.post(
+                url,
+                data={"version": version, "projects": [project.slug]},
+                HTTP_AUTHORIZATION=f"Bearer {token.token}",
+            )
+            assert response.status_code == status_code, (scope, response.content)
+            assert Release.objects.filter(version=version, organization_id=org.id).exists() == (
+                status_code == 201
+            )
+
 
 class OrganizationReleaseCommitRangesTest(SetRefsTestCase):
     def setUp(self) -> None:
