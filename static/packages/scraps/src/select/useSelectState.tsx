@@ -109,10 +109,7 @@ export function useSelectState<TValue, TOption extends SelectValue<TValue>>(
   const selected = selectedRows.map(({option}) => option);
   const disabledKeys = rows.flatMap(({key, option}) => (option.disabled ? [key] : []));
 
-  function choose(
-    key: Key,
-    {deselect = false, fromKeyboard = false}: {deselect?: boolean; fromKeyboard?: boolean}
-  ) {
+  function choose(key: Key, {fromKeyboard = false} = {}) {
     const option = rowsByKey.get(key);
     if (key !== CREATE_KEY && (!option || option.disabled)) {
       return;
@@ -129,7 +126,7 @@ export function useSelectState<TValue, TOption extends SelectValue<TValue>>(
       props.onCreateOption(query);
     } else if (props.multiple) {
       props.onChange?.(
-        deselect
+        selectedKeys.includes(String(key))
           ? selectedRows.filter(row => row.key !== key).map(row => row.option)
           : [...selected, choice]
       );
@@ -207,7 +204,7 @@ export function useSelectState<TValue, TOption extends SelectValue<TValue>>(
       const removed = selectedKeys.find(key => !keys.has(key));
       const key = added ?? removed ?? keys.values().next().value;
       if (key !== undefined) {
-        choose(key, {deselect: added === undefined && removed !== undefined});
+        choose(key);
       }
     },
   });

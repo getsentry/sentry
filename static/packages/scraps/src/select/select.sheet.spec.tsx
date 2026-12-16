@@ -84,10 +84,15 @@ it('moves focus from search to an option and keeps the sheet open for multiple c
   await userEvent.keyboard('{Enter}');
 
   expect(cherry).toHaveAttribute('aria-selected', 'true');
-  expect(
-    within(dialog).getByRole('option', {name: 'Apple', selected: true})
-  ).toBeInTheDocument();
   expect(search).toHaveValue('');
+
+  await userEvent.type(search, 'ch{Enter}');
+  expect(cherry).toHaveAttribute('aria-selected', 'false');
+  const apple = within(dialog).getByRole('option', {name: 'Apple', selected: true});
+
+  await userEvent.pointer({keys: '[TouchA]', target: apple});
+  expect(apple).toHaveAttribute('aria-selected', 'false');
+
   await userEvent.keyboard('{Escape}');
   await waitFor(() => expect(trigger).toHaveFocus());
 });

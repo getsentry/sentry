@@ -146,7 +146,7 @@ function SheetContent<TValue, TOption extends SelectValue<TValue>>({
   const {t} = useTranslation();
   const contentRef = useRef<HTMLDivElement>(null);
   const [contentHeight, setContentHeight] = useState<number>();
-  const {delegate, multiple, state} = select;
+  const {delegate, state} = select;
   const {selectionManager} = state;
   const searchLabel = t('Search options');
 
@@ -168,7 +168,7 @@ function SheetContent<TValue, TOption extends SelectValue<TValue>>({
       selectionManager.setFocusedKey(key);
       select.listRef.current?.focus();
     } else {
-      select.choose(key, {deselect: multiple && selectionManager.isSelected(key)});
+      select.choose(key);
     }
   }
 

@@ -172,10 +172,7 @@ export function PopoverSelect<TValue, TOption extends SelectValue<TValue>>(
       event.preventDefault();
       const key = focusedKey ?? delegate.getFirstKey();
       if (key != null) {
-        choose(key, {
-          deselect: multiple && selectionManager.isSelected(key),
-          fromKeyboard: true,
-        });
+        choose(key, {fromKeyboard: true});
       }
       return true;
     }
