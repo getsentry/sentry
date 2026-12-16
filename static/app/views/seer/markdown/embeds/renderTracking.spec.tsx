@@ -4,6 +4,7 @@ import * as Sentry from '@sentry/react';
 import {render} from 'sentry-test/reactTestingLibrary';
 
 import {SeerMarkdown} from 'sentry/views/seer/markdown';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 
 import type {SeerEmbedScope} from './renderTracking';
 
@@ -24,6 +25,8 @@ function scope(overrides: Partial<SeerEmbedScope> = {}): SeerEmbedScope {
     ...overrides,
   };
 }
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('seer embed render tracking', () => {
   let info!: jest.SpyInstance;

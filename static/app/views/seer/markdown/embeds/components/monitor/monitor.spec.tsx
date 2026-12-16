@@ -11,6 +11,7 @@ import {
 import {screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 import {
   getEmbedLinkHref,
   renderEmbed,
@@ -27,6 +28,8 @@ function renderMonitor(detector: Detector, data: Record<string, unknown> = {}) {
     data: {id: detector.id, name: detector.name, ...data},
   });
 }
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('Seer monitor embed', () => {
   it('links to the detector detail page inline', () => {

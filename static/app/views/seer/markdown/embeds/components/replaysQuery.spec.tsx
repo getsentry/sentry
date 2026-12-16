@@ -3,6 +3,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {screen, userEvent, waitFor, within} from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 
 import {getEmbedLinkHref, renderEmbed} from './resourceEmbedTestUtils';
 
@@ -33,6 +34,8 @@ function rawReplay(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('replays query embed', () => {
   beforeEach(() => {
