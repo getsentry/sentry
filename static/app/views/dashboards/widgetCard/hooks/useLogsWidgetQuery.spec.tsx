@@ -58,6 +58,47 @@ describe('useLogsSeriesQuery', () => {
     });
   });
 
+  it('adds skipCache only when the skipCache URL param is set', async () => {
+    const widget = WidgetFixture({
+      displayType: DisplayType.LINE,
+      queries: [
+        {
+          name: 'test',
+          fields: ['count()'],
+          aggregates: ['count()'],
+          columns: [],
+          conditions: '',
+          orderby: '',
+        },
+      ],
+    });
+    const mockRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: [TimeSeriesFixture({yAxis: 'count()'})]},
+    });
+
+    const {unmount} = renderHookWithProviders(() =>
+      useLogsSeriesQuery({widget, organization, pageFilters, enabled: true})
+    );
+
+    await waitFor(() => expect(mockRequest).toHaveBeenCalled());
+    expect(mockRequest.mock.calls[0][1].query).not.toHaveProperty('skipCache');
+    unmount();
+
+    mockRequest.mockClear();
+    renderHookWithProviders(
+      () => useLogsSeriesQuery({widget, organization, pageFilters, enabled: true}),
+      {initialRouterConfig: {location: {pathname: '/', query: {skipCache: '1'}}}}
+    );
+
+    await waitFor(() =>
+      expect(mockRequest).toHaveBeenCalledWith(
+        '/organizations/org-slug/events-timeseries/',
+        expect.objectContaining({query: expect.objectContaining({skipCache: '1'})})
+      )
+    );
+  });
+
   it('excludes the Other series for grouped widgets with multiple aggregates', async () => {
     const widget = WidgetFixture({
       displayType: DisplayType.LINE,

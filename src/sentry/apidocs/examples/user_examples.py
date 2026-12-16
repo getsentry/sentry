@@ -48,6 +48,7 @@ class UserExamples:
                 "avatarUrl": "https://gravatar.com/avatar/0123456789abcdef0123456789abcdef?s=32&d=mm",
                 "isActive": True,
                 "isSuspended": False,
+                "kind": "user",
                 "hasPasswordAuth": True,
                 "isManaged": False,
                 "dateJoined": "2023-03-01T17:42:12.547383Z",
@@ -60,6 +61,7 @@ class UserExamples:
                 "emails": [{"id": "1", "email": "jane@example.com", "is_verified": True}],
                 "options": {
                     "theme": "system",
+                    "themeVariantDark": "default",
                     "language": "en",
                     "stacktraceOrder": -1,
                     "defaultIssueEvent": "recommended",
@@ -100,6 +102,7 @@ class UserExamples:
                     "avatarUrl": "https://gravatar.com/avatar/1d4e7f2c9b3a?s=32&d=mm",
                     "isActive": True,
                     "isSuspended": False,
+                    "kind": "user",
                     "hasPasswordAuth": True,
                     "isManaged": False,
                     "dateJoined": "2023-03-01T18:12:42.000000Z",
@@ -112,6 +115,7 @@ class UserExamples:
                     "experiments": {},
                     "options": {
                         "theme": "system",
+                        "themeVariantDark": "default",
                         "language": "en",
                         "stacktraceOrder": -1,
                         "defaultIssueEvent": "recommended",

@@ -1,9 +1,18 @@
-import type {CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams} from 'echarts';
+import type {
+  CustomSeriesOption,
+  CustomSeriesRenderItemAPI,
+  CustomSeriesRenderItemParams,
+} from 'echarts';
 
 import {HatchAreas} from './hatchAreas';
 
 describe('HatchAreas', () => {
-  const config = {name: 'areas', color: '#f0f0f2', dataType: 'number' as const};
+  const config = {
+    name: 'areas',
+    color: '#dad9de',
+    fillColor: '#f6f5fa',
+    dataType: 'number' as const,
+  };
 
   it('clips areas to the bounds it is plotted with', () => {
     const areas = new HatchAreas(
@@ -27,21 +36,8 @@ describe('HatchAreas', () => {
     expect(new HatchAreas([], config).isEmpty).toBe(true);
   });
 
-  it('draws a hatched area across the full plot height behind the data', () => {
-    const [series] = new HatchAreas([{start: 1_000, end: 3_000}], config).toSeries();
-
-    expect(series).toEqual(
-      expect.objectContaining({
-        data: [[1_000, 3_000]],
-        encode: {x: [0, 1]},
-        silent: true,
-        tooltip: {show: false},
-        z: 1,
-      })
-    );
-
-    const values = [1_000, 3_000];
-    const element = series!.renderItem!(
+  function renderItem(series: CustomSeriesOption | undefined, values = [1_000, 3_000]) {
+    return series!.renderItem!(
       {
         dataIndex: 0,
         coordSys: {type: 'cartesian2d', x: 0, y: 10, width: 500, height: 200},
@@ -51,15 +47,46 @@ describe('HatchAreas', () => {
         coord: ([time]: number[]) => [(time ?? 0) / 10, 0],
       } as unknown as CustomSeriesRenderItemAPI
     );
+  }
 
-    expect(element).toEqual(
+  it('draws hatched columns under the data and the grid lines', () => {
+    const [series] = new HatchAreas([{start: 1_000, end: 3_000}], config).toSeries();
+
+    expect(series).toEqual(
       expect.objectContaining({
-        type: 'rect',
-        shape: {x: 100, y: 10, width: 200, height: 200},
-        style: expect.objectContaining({
-          decal: expect.objectContaining({color: '#f0f0f2'}),
-        }),
+        id: 'areas',
+        data: [[1_000, 3_000]],
+        encode: {x: [0, 1]},
+        silent: true,
+        tooltip: {show: false},
+        z: -1,
+        clip: false,
       })
     );
+
+    expect(renderItem(series)).toEqual(
+      expect.objectContaining({
+        type: 'rect',
+        shape: {x: 100, y: 2, width: 200, height: 208},
+        style: {
+          fill: '#f6f5fa',
+          decal: expect.objectContaining({color: '#dad9de', dashArrayY: [1, 5]}),
+        },
+      })
+    );
+  });
+
+  it('rises above the plot but stays within its sides', () => {
+    const [series] = new HatchAreas([{start: -1_000, end: 7_000}], config).toSeries();
+
+    expect(renderItem(series, [-1_000, 7_000])).toEqual(
+      expect.objectContaining({shape: {x: 0, y: 2, width: 500, height: 208}})
+    );
+  });
+
+  it('skips columns outside the plot', () => {
+    const [series] = new HatchAreas([{start: 6_000, end: 7_000}], config).toSeries();
+
+    expect(renderItem(series, [6_000, 7_000])).toBeNull();
   });
 });

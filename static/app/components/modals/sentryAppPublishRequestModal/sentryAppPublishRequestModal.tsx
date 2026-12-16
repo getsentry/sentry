@@ -4,10 +4,10 @@ import {z} from 'zod';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t, tct} from 'sentry/locale';
@@ -132,7 +132,7 @@ export function SentryAppPublishRequestModal({
   return (
     <form.AppForm form={form}>
       <Header>
-        <h1>{t('Publish Request Questionnaire')}</h1>
+        <Heading as="h4">{t('Publish Request Questionnaire')}</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -268,10 +268,8 @@ export function SentryAppPublishRequestModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Request Publication')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Request Publication')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

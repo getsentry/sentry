@@ -1,13 +1,15 @@
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import AttributeKey, Function
 
 from sentry.search.eap import constants
-from sentry.search.eap.aggregate_utils import count_processor
+from sentry.search.eap.aggregate_utils import apply_combinators, count_processor, if_combinator
 from sentry.search.eap.columns import (
     AggregateDefinition,
     AttributeArgumentDefinition,
     NumericArgumentDefinition,
+    OrderedAggregationDefinition,
     ValueArgumentDefinition,
     count_argument_resolver_optimized,
 )
@@ -56,4 +58,22 @@ ENRICHMENT_AGGREGATE_DEFINITIONS = {
     "p99": NumericDefinition(internal_function=Function.FUNCTION_P99),
     "max": NumericDefinition(internal_function=Function.FUNCTION_MAX),
     "min": NumericDefinition(internal_function=Function.FUNCTION_MIN),
+    "last": OrderedAggregationDefinition(
+        internal_function=Function.FUNCTION_LAST,
+        default_search_type="string",
+        private=True,
+        arguments=[
+            AttributeArgumentDefinition(),
+            AttributeArgumentDefinition(),
+        ],
+    ),
 }
+
+
+ENRICHMENT_AGGREGATE_COMBINATORS: dict[
+    str, Callable[[AggregateDefinition], AggregateDefinition]
+] = {
+    "if": if_combinator,
+}
+
+apply_combinators(ENRICHMENT_AGGREGATE_COMBINATORS, ENRICHMENT_AGGREGATE_DEFINITIONS)

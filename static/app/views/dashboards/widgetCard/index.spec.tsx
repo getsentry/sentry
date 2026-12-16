@@ -12,6 +12,7 @@ import {
   screen,
   userEvent,
   waitFor,
+  within,
 } from 'sentry-test/reactTestingLibrary';
 
 import * as modal from 'sentry/actionCreators/modal';
@@ -149,7 +150,6 @@ describe('Dashboards > WidgetCard', () => {
   });
 
   it('renders with Open in Explore button and opens the Query Selector Modal when clicked', async () => {
-    const spy = jest.spyOn(modal, 'openDashboardWidgetQuerySelectorModal');
     renderWithProviders(
       <WidgetCard
         widget={multipleQueryWidget}
@@ -165,7 +165,12 @@ describe('Dashboards > WidgetCard', () => {
 
     await userEvent.click(await screen.findByLabelText('Widget actions'));
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Open in Explore'}));
-    expect(spy).toHaveBeenCalledWith({organization, widget: multipleQueryWidget});
+    renderGlobalModal();
+
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getAllByRole('button', {name: 'Open in Explore'})).toHaveLength(
+      multipleQueryWidget.queries.length
+    );
   });
 
   it('renders with Open in Explore button', async () => {
@@ -1121,8 +1126,8 @@ describe('Dashboards > WidgetCard', () => {
       ]);
     });
 
-    it('adds Dropped data to the Layers menu with the flag', async () => {
-      MockApiClient.addMockResponse({
+    it('offers only Releases in the Layers menu with the dropped data flag', async () => {
+      const droppedDataRequest = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/events-dropped/',
         body: {
           droppedEvents: [OutcomeRowFixture({count: 10})],
@@ -1142,12 +1147,35 @@ describe('Dashboards > WidgetCard', () => {
         ['explore-data-fidelity-annotations', 'dashboards-data-fidelity-annotations']
       );
 
+      await waitFor(() => expect(droppedDataRequest).toHaveBeenCalled());
       await userEvent.click(await screen.findByRole('button', {name: 'Chart layers'}));
 
+      expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+        'Releases',
+      ]);
+    });
+
+    it('fetches annotations instead of offering the Releases layer', async () => {
+      const annotationStatsRequest = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/timeseries-annotations/stats/',
+        body: [],
+      });
+
+      renderWithProviders(
+        <WidgetCard
+          widget={spansWidget}
+          selection={selection}
+          widgetLimitReached={false}
+          widgetLegendState={widgetLegendState}
+          widgetInterval="5m"
+        />,
+        ['timeseries-annotations']
+      );
+
+      await waitFor(() => expect(annotationStatsRequest).toHaveBeenCalled());
       expect(
-        await screen.findByRole('option', {name: 'Dropped Spans'})
-      ).toBeInTheDocument();
-      expect(screen.getByRole('option', {name: 'Releases'})).toBeInTheDocument();
+        screen.queryByRole('button', {name: 'Chart layers'})
+      ).not.toBeInTheDocument();
     });
   });
 });

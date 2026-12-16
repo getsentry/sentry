@@ -14,7 +14,7 @@ import sentry_sdk
 from django.conf import settings
 from django.core.files.storage import Storage
 from django.utils import timezone
-from orjson import JSONDecodeError
+from meteorjson import JSONDecodeError
 
 from sentry.backup.crypto import (
     DecryptionError,

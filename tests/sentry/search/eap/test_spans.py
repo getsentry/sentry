@@ -3,8 +3,8 @@ from unittest import mock
 
 import pytest
 from sentry_conventions.attributes import (
+    ATTRIBUTE,
     ATTRIBUTE_METADATA,
-    ATTRIBUTE_NAMES,
     ApplyScrubbing,
     ApplyScrubbingInfo,
     AttributeMetadata,
@@ -46,8 +46,10 @@ from sentry_protos.snuba.v1.trace_item_filter_pb2 import (
 
 from sentry.exceptions import InvalidFunctionArgumentQuery, InvalidSearchQuery
 from sentry.search.eap import utils as eap_utils
-from sentry.search.eap.columns import ResolvedAttribute
+from sentry.search.eap.columns import ColumnDefinitions, ResolvedAttribute
 from sentry.search.eap.occurrences.definitions import OCCURRENCE_DEFINITIONS
+from sentry.search.eap.ourlogs.definitions import OURLOG_DEFINITIONS
+from sentry.search.eap.profile_functions.definitions import PROFILE_FUNCTIONS_DEFINITIONS
 from sentry.search.eap.resolver import SearchResolver
 from sentry.search.eap.spans.attributes import (
     SPAN_ATTRIBUTE_DEFINITIONS,
@@ -69,22 +71,22 @@ from sentry.utils.snuba import SPAN_EAP_COLUMN_MAP
 class TestAttributeVisibility:
     def test_public_convention_attribute_visible_to_everyone(self) -> None:
         assert can_expose_attribute_to_api(
-            ATTRIBUTE_NAMES.SENTRY_ENVIRONMENT, SupportedTraceItemType.SPANS
+            ATTRIBUTE.SENTRY_ENVIRONMENT, SupportedTraceItemType.SPANS
         )
 
     def test_internal_convention_attribute_hidden_unless_included(self) -> None:
         assert not can_expose_attribute_to_api(
-            ATTRIBUTE_NAMES.SENTRY_DSC_ENVIRONMENT, SupportedTraceItemType.SPANS
+            ATTRIBUTE.SENTRY_DSC_ENVIRONMENT, SupportedTraceItemType.SPANS
         )
         assert can_expose_attribute_to_api(
-            ATTRIBUTE_NAMES.SENTRY_DSC_ENVIRONMENT,
+            ATTRIBUTE.SENTRY_DSC_ENVIRONMENT,
             SupportedTraceItemType.SPANS,
             include_internal=True,
         )
 
     def test_internal_convention_attribute_visible_with_convention_access(self) -> None:
         assert can_expose_attribute_to_api(
-            ATTRIBUTE_NAMES.SENTRY_DSC_ENVIRONMENT,
+            ATTRIBUTE.SENTRY_DSC_ENVIRONMENT,
             SupportedTraceItemType.SPANS,
             include_internal_convention_attributes=True,
         )
@@ -119,7 +121,7 @@ class TestAttributeVisibility:
             {
                 "public.alias": ResolvedAttribute(
                     public_alias="public.alias",
-                    internal_name=ATTRIBUTE_NAMES.SENTRY_DSC_ENVIRONMENT,
+                    internal_name=ATTRIBUTE.SENTRY_DSC_ENVIRONMENT,
                     search_type="string",
                 )
             },
@@ -129,21 +131,21 @@ class TestAttributeVisibility:
     def test_internal_convention_translated_public_alias_is_hidden(self) -> None:
         with mock.patch.dict(
             eap_utils.INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS[SupportedTraceItemType.SPANS]["string"],
-            {ATTRIBUTE_NAMES.SENTRY_DSC_ENVIRONMENT: "public.alias"},
+            {ATTRIBUTE.SENTRY_DSC_ENVIRONMENT: "public.alias"},
         ):
             assert not can_expose_attribute_to_api(
-                ATTRIBUTE_NAMES.SENTRY_DSC_ENVIRONMENT, SupportedTraceItemType.SPANS
+                ATTRIBUTE.SENTRY_DSC_ENVIRONMENT, SupportedTraceItemType.SPANS
             )
 
     def test_internal_convention_replacement_is_hidden(self) -> None:
         with mock.patch.dict(
             eap_utils.SENTRY_CONVENTIONS_REPLACEMENT_MAPPINGS[SupportedTraceItemType.SPANS],
-            {"deprecated.attr": ATTRIBUTE_NAMES.SENTRY_DSC_ENVIRONMENT},
+            {"deprecated.attr": ATTRIBUTE.SENTRY_DSC_ENVIRONMENT},
         ):
             assert not can_expose_attribute_to_api("deprecated.attr", SupportedTraceItemType.SPANS)
 
     def test_public_convention_deprecated_alias_visible_to_everyone(self) -> None:
-        aliases = ATTRIBUTE_METADATA[ATTRIBUTE_NAMES.SENTRY_ENVIRONMENT].aliases
+        aliases = ATTRIBUTE_METADATA[ATTRIBUTE.SENTRY_ENVIRONMENT].aliases
 
         assert aliases is not None
         assert can_expose_attribute_to_api(aliases[0], SupportedTraceItemType.SPANS)
@@ -160,11 +162,11 @@ class TestAttributeVisibility:
 
     def test_stripped_dsc_convention_alias_is_hidden(self) -> None:
         assert not can_expose_attribute_to_api(
-            ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix("sentry."),
+            ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix("sentry."),
             SupportedTraceItemType.SPANS,
         )
         assert can_expose_attribute_to_api(
-            ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix("sentry."),
+            ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix("sentry."),
             SupportedTraceItemType.SPANS,
             include_internal=True,
         )
@@ -517,6 +519,39 @@ class SearchResolverQueryTest(TestCase):
                 )
             )
 
+    def test_max_timestamp_relative_aggregate_query(self) -> None:
+        with freeze_time("2018-12-11 10:20:00"):
+            where, having, _ = self.resolver.resolve_query("max(timestamp):-24h")
+        assert where is None
+        assert having == AggregationFilter(
+            comparison_filter=AggregationComparisonFilter(
+                aggregation=AttributeAggregation(
+                    aggregate=Function.FUNCTION_MAX,
+                    key=AttributeKey(name="sentry.timestamp", type=AttributeKey.Type.TYPE_DOUBLE),
+                    label="max(timestamp)",
+                    extrapolation_mode=ExtrapolationMode.EXTRAPOLATION_MODE_SAMPLE_WEIGHTED,
+                ),
+                op=AggregationComparisonFilter.OP_GREATER_THAN_OR_EQUALS,
+                val=datetime.fromisoformat("2018-12-10 10:20:00+00:00").timestamp(),
+            )
+        )
+
+    def test_max_timestamp_absolute_aggregate_query(self) -> None:
+        where, having, _ = self.resolver.resolve_query("max(timestamp):>2018-12-10T10:20:00+00:00")
+        assert where is None
+        assert having == AggregationFilter(
+            comparison_filter=AggregationComparisonFilter(
+                aggregation=AttributeAggregation(
+                    aggregate=Function.FUNCTION_MAX,
+                    key=AttributeKey(name="sentry.timestamp", type=AttributeKey.Type.TYPE_DOUBLE),
+                    label="max(timestamp)",
+                    extrapolation_mode=ExtrapolationMode.EXTRAPOLATION_MODE_SAMPLE_WEIGHTED,
+                ),
+                op=AggregationComparisonFilter.OP_GREATER_THAN,
+                val=datetime.fromisoformat("2018-12-10 10:20:00+00:00").timestamp(),
+            )
+        )
+
     def test_simple_negation_aggregate_query(self) -> None:
         operators = [
             ("", AggregationComparisonFilter.OP_NOT_EQUALS),
@@ -565,7 +600,7 @@ class SearchResolverQueryTest(TestCase):
             ),
             definitions=SPAN_DEFINITIONS,
         )
-        hidden_attribute = f"tags[{ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
+        hidden_attribute = f"tags[{ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
 
         with pytest.raises(InvalidSearchQuery, match="Could not parse"):
             resolver.resolve_query(f"{hidden_attribute}:foo")
@@ -578,7 +613,7 @@ class SearchResolverQueryTest(TestCase):
             ),
             definitions=SPAN_DEFINITIONS,
         )
-        hidden_attribute = f"tags[{ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
+        hidden_attribute = f"tags[{ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
 
         with pytest.raises(InvalidSearchQuery, match="Could not parse"):
             resolver.resolve_query(f"count_unique({hidden_attribute}):>0")
@@ -622,7 +657,7 @@ class SearchResolverQueryTest(TestCase):
             ),
             definitions=TRACE_METRICS_DEFINITIONS,
         )
-        hidden_attribute = f"tags[{ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
+        hidden_attribute = f"tags[{ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
 
         with pytest.raises(InvalidSearchQuery, match="Could not parse"):
             resolver.resolve_query(f"count_if(`{hidden_attribute}:foo`, value):>0")
@@ -889,6 +924,60 @@ class SearchResolverQueryTest(TestCase):
         )
         assert having is None
 
+    def test_starred_transaction_is_externally_scoped(self) -> None:
+        definition = SPAN_DEFINITIONS.contexts["is_starred_transaction"]
+        with mock.patch.object(
+            definition,
+            "constructor",
+            return_value=VirtualColumnContext(
+                from_column_name="span.description",
+                to_column_name="is_starred_transaction",
+                value_map={"checkout": "true"},
+                default_value="false",
+            ),
+        ):
+            _, _, contexts = self.resolver.resolve_query("is_starred_transaction:true")
+        assert any(context is not None and context.externally_scoped for context in contexts)
+
+    def test_timeseries_keeps_externally_scoped_starred_transaction(self) -> None:
+        resolver = SearchResolver(
+            params=SnubaParams(granularity_secs=3600),
+            config=SearchResolverConfig(),
+            definitions=SPAN_DEFINITIONS,
+        )
+        definition = SPAN_DEFINITIONS.contexts["is_starred_transaction"]
+        with mock.patch.object(
+            definition,
+            "constructor",
+            return_value=VirtualColumnContext(
+                from_column_name="span.description",
+                to_column_name="is_starred_transaction",
+                value_map={"checkout": "true"},
+                default_value="false",
+            ),
+        ):
+            _, _, contexts = resolver.resolve_query("is_starred_transaction:true")
+        assert any(context is not None and context.externally_scoped for context in contexts)
+
+    def test_saved_formula_is_externally_scoped(self) -> None:
+        formula = mock.Mock()
+        formula.name = "formula.custom_apdex"
+        resolver = SearchResolver(
+            params=SnubaParams(),
+            config=SearchResolverConfig(saved_formulas={"formula.custom_apdex": formula}),
+            definitions=SPAN_DEFINITIONS,
+        )
+        with mock.patch(
+            "sentry.search.eap.utils.resolve_and_parse_formula",
+            return_value="count(span.duration)",
+        ):
+            resolved, _ = resolver.resolve_function("formula.custom_apdex()")
+        assert resolved.externally_scoped
+
+    def test_count_is_not_externally_scoped(self) -> None:
+        resolved, _ = self.resolver.resolve_function("count(span.duration)")
+        assert not resolved.externally_scoped
+
 
 class SearchResolverColumnTest(TestCase):
     def setUp(self) -> None:
@@ -984,7 +1073,7 @@ class SearchResolverColumnTest(TestCase):
         resolved_columns, resolved_contexts = resolver.resolve_columns(
             [
                 "span.op",
-                f"tags[{ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]",
+                f"tags[{ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]",
             ]
         )
 
@@ -999,7 +1088,7 @@ class SearchResolverColumnTest(TestCase):
             ),
             definitions=SPAN_DEFINITIONS,
         )
-        hidden_attribute = f"tags[{ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
+        hidden_attribute = f"tags[{ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
 
         resolved_columns, resolved_contexts = resolver.resolve_columns(
             ["span.op", f"count_unique({hidden_attribute})"]
@@ -1016,7 +1105,7 @@ class SearchResolverColumnTest(TestCase):
             ),
             definitions=SPAN_DEFINITIONS,
         )
-        hidden_attribute = f"tags[{ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
+        hidden_attribute = f"tags[{ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
 
         resolved_equations, resolved_contexts = resolver.resolve_equations(
             [f"count_unique({hidden_attribute}) / count()", "count() / 1"]
@@ -1038,13 +1127,13 @@ class SearchResolverColumnTest(TestCase):
         resolved_columns, resolved_contexts = resolver.resolve_columns(
             [
                 "span.op",
-                f"tags[{ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]",
+                f"tags[{ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]",
             ]
         )
 
         assert [column.public_alias for column in resolved_columns] == [
             "span.op",
-            f"tags[{ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]",
+            f"tags[{ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]",
         ]
         assert resolved_contexts == [None, None]
 
@@ -1676,3 +1765,37 @@ def test_loaded_replacement_with_different_type_than_deprecated_attribute(
     # Number attributes returned by the attribute names RPC map to the public alias
     # instead of `tags[<name>,number]`.
     assert SPANS_INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS["number"][replacement] == replacement
+
+
+@pytest.mark.parametrize(
+    ("definitions", "column"),
+    [
+        (SPAN_DEFINITIONS, "id"),
+        (SPAN_DEFINITIONS, "span_id"),
+        (SPAN_DEFINITIONS, "parent_span"),
+        (SPAN_DEFINITIONS, "trace"),
+        (SPAN_DEFINITIONS, "sentry.item_id"),
+        (SPAN_DEFINITIONS, "sentry.parent_span_id"),
+        (SPAN_DEFINITIONS, "sentry.trace_id"),
+        (OCCURRENCE_DEFINITIONS, "id"),
+        (OCCURRENCE_DEFINITIONS, "trace"),
+        (OURLOG_DEFINITIONS, "id"),
+        (OURLOG_DEFINITIONS, "trace"),
+        (PROFILE_FUNCTIONS_DEFINITIONS, "id"),
+        (PROFILE_FUNCTIONS_DEFINITIONS, "trace"),
+        (TRACE_METRICS_DEFINITIONS, "id"),
+        (TRACE_METRICS_DEFINITIONS, "trace"),
+    ],
+)
+@pytest.mark.parametrize("query", ["{}:*", "{}:abc*", "!{}:*", "{}:[abc*,def]"])
+def test_wildcard_on_id_column_rejected(
+    definitions: ColumnDefinitions, column: str, query: str
+) -> None:
+    resolver = SearchResolver(
+        params=SnubaParams(), config=SearchResolverConfig(), definitions=definitions
+    )
+
+    with pytest.raises(
+        InvalidSearchQuery, match=f"^Wildcard conditions are not permitted on `{column}` field$"
+    ):
+        resolver.resolve_query(query.format(column))

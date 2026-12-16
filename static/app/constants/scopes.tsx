@@ -37,9 +37,13 @@ export const API_ACCESS_SCOPE_DETAILS = {
 export const ALLOWED_SCOPES = [
   'alerts:read',
   'alerts:write',
+  'attachment:read',
+  'attachment:write',
   'event:admin',
   'event:read',
   'event:write',
+  'inbox:read',
+  'inbox:write',
   'member:admin',
   'member:invite',
   'member:read',
@@ -56,11 +60,19 @@ export const ALLOWED_SCOPES = [
   'project:read',
   'project:releases',
   'project:write',
+  'replay:read',
+  'replay:write',
+  'saved_query:read',
+  'saved_query:write',
+  'seer:read',
+  'seer:write',
   'service_account:read',
   'service_account:write',
   'team:admin',
   'team:read',
   'team:write',
+  'user_preference:read',
+  'user_preference:write',
 ] as const;
 
 export type Scope = (typeof ALLOWED_SCOPES)[number];

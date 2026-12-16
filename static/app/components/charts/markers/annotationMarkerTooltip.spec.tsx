@@ -13,7 +13,7 @@ function change(overrides: Partial<AnnotationItem> = {}): AnnotationItem {
     kind: 'timeseriesAnnotation',
     start: START,
     title: 'Delayed event ingestion',
-    annotationType: 'sentry_outage',
+    category: 'infrastructure_change',
     severity: 'high',
     ...overrides,
   };
@@ -28,7 +28,7 @@ describe('AnnotationMarkerTooltip', () => {
       />
     );
 
-    expect(screen.getByText('Sentry outage')).toBeInTheDocument();
+    expect(screen.getByText('Infrastructure change')).toBeInTheDocument();
     expect(screen.getByText('Delayed event ingestion')).toBeInTheDocument();
     expect(screen.getByText('High')).toBeInTheDocument();
     expect(

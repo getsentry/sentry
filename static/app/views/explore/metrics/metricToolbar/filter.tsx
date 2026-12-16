@@ -6,7 +6,10 @@ import {
   SearchQueryBuilderProvider,
   useSearchQueryBuilderAI,
 } from 'sentry/components/searchQueryBuilder/context';
+import {FilterType, parseSearch, Token} from 'sentry/components/searchSyntax/parser';
+import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {prettifyAttributeName} from 'sentry/views/explore/components/traceItemAttributes/utils';
@@ -21,6 +24,7 @@ import {
   SENTRY_TRACEMETRIC_STRING_TAGS,
 } from 'sentry/views/explore/constants';
 import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
+import {useHiddenTraceMetricFields} from 'sentry/views/explore/metrics/hooks/useHiddenTraceMetricFields';
 import {useValidateMetricsTab} from 'sentry/views/explore/metrics/hooks/useValidateMetricsTab';
 import {type TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
 import {MetricsTabSeerComboBox} from 'sentry/views/explore/metrics/metricsTabSeerComboBox';
@@ -29,7 +33,6 @@ import {
   useQueryParamsQuery,
   useSetQueryParamsQuery,
 } from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   selectTraceItemTagCollection,
   traceItemAttributeKeysOptions,
@@ -37,6 +40,68 @@ import {
 import type {EventValidationData} from 'sentry/views/explore/utils/validateEventParamsOptions';
 
 const EMPTY_ALIASES: TagCollection = {};
+
+function collectAttributeKeys(collections: Record<string, TagCollection>): Set<string> {
+  const keys = new Set<string>();
+  for (const collection of Object.values(collections)) {
+    for (const tag of Object.values(collection)) {
+      keys.add(tag.key);
+      for (const alias of tag.secondaryAliases ?? []) {
+        keys.add(alias);
+      }
+    }
+  }
+  return keys;
+}
+
+function getFilterKeysOnlyOnOtherMetrics(
+  query: string,
+  metricAttributes: Record<string, TagCollection>,
+  datasetAttributes: Record<string, TagCollection>
+): string[] {
+  const parsed = parseSearch(query, {flattenParenGroups: true});
+  if (!parsed) {
+    return [];
+  }
+
+  const metricKeys = collectAttributeKeys(metricAttributes);
+  const datasetKeys = collectAttributeKeys(datasetAttributes);
+
+  const keysOnlyOnOtherMetrics = new Set<string>();
+  for (const token of parsed) {
+    if (
+      token.type !== Token.FILTER ||
+      token.filter === FilterType.HAS ||
+      token.filter === FilterType.IS
+    ) {
+      continue;
+    }
+
+    const {key} = token;
+    if (
+      key.type === Token.KEY_AGGREGATE ||
+      key.type === Token.KEY_EXPLICIT_FLAG ||
+      key.type === Token.KEY_EXPLICIT_STRING_FLAG
+    ) {
+      continue;
+    }
+
+    const keyName = getKeyName(key);
+    const innerKey = key.type === Token.KEY_ARRAY_INCLUDES ? key.key : key;
+    const names = [
+      keyName,
+      innerKey.type === Token.KEY_SIMPLE ? innerKey.value : innerKey.key.value,
+    ];
+    if (
+      names.some(name => datasetKeys.has(name)) &&
+      !names.some(name => metricKeys.has(name))
+    ) {
+      keysOnlyOnOtherMetrics.add(keyName);
+    }
+  }
+
+  return Array.from(keysOnlyOnOtherMetrics);
+}
 
 interface MetricFilterBarProps {
   onSearch: (query: string) => void;
@@ -84,12 +149,13 @@ export function Filter({disableValidation, ...props}: FilterProps) {
   const {traceMetric, skipTraceMetricFilter, projectIds, environments, disabled} = props;
   const query = useQueryParamsQuery();
   const setQuery = useSetQueryParamsQuery();
+  const traceMetricFilter = createTraceMetricFilter(traceMetric);
 
   const {data: validatedSearchQueryData} = useValidateMetricsTab({
     enabled:
       !disableValidation &&
       Boolean(query) &&
-      (skipTraceMetricFilter || Boolean(createTraceMetricFilter(traceMetric))) &&
+      (skipTraceMetricFilter || Boolean(traceMetricFilter)) &&
       !disabled,
     projectIds,
     environments,
@@ -127,6 +193,10 @@ export function MetricFilterBar({
   const {selection} = usePageFilters();
 
   const supportsArrays = organization.features.includes('trace-item-array-query-support');
+  const hiddenFields = useHiddenTraceMetricFields(
+    [traceMetric],
+    HiddenTraceMetricSearchFields
+  );
 
   const traceMetricFilter = createTraceMetricFilter(traceMetric);
   const attributeQuery = skipTraceMetricFilter ? undefined : traceMetricFilter;
@@ -141,6 +211,17 @@ export function MetricFilterBar({
       environments,
     }),
     enabled: skipTraceMetricFilter || Boolean(traceMetricFilter),
+    select: selectTraceItemTagCollection(),
+  });
+  const {data: datasetData} = useQuery({
+    ...traceItemAttributeKeysOptions({
+      organization,
+      selection,
+      traceItemType: TraceItemDataset.TRACEMETRICS,
+      projectIds,
+      environments,
+    }),
+    enabled: Boolean(attributeQuery),
     select: selectTraceItemTagCollection(),
   });
   const isSearchBarDisabled =
@@ -161,11 +242,11 @@ export function MetricFilterBar({
       ...staticNumberTags,
       ...Object.fromEntries(
         Object.entries(data?.numberAttributes ?? {}).filter(
-          ([key]) => !HiddenTraceMetricSearchFields.includes(key)
+          ([key]) => !hiddenFields.includes(key)
         )
       ),
     };
-  }, [data?.numberAttributes]);
+  }, [data?.numberAttributes, hiddenFields]);
 
   const visibleStringTags = useMemo(() => {
     const staticStringTags = SENTRY_TRACEMETRIC_STRING_TAGS.reduce<TagCollection>(
@@ -277,6 +358,15 @@ export function MetricFilterBar({
       localInvalidFilterKeys.push(item.name);
     }
 
+    // Column-backed keys like `trace` are in neither list, so only flag keys another metric reports.
+    if (attributeQuery && data && datasetData) {
+      for (const key of getFilterKeysOnlyOnOtherMetrics(query, data, datasetData)) {
+        if (!localInvalidFilterKeys.includes(key)) {
+          localInvalidFilterKeys.push(key);
+        }
+      }
+    }
+
     return {
       validatedArrayTags: localArrayTags,
       validatedNumberTags: localNumberTags,
@@ -285,6 +375,10 @@ export function MetricFilterBar({
       invalidFilterKeys: localInvalidFilterKeys,
     };
   }, [
+    attributeQuery,
+    data,
+    datasetData,
+    query,
     supportsArrays,
     validatedFields,
     visibleArrayTags,
@@ -311,7 +405,7 @@ export function MetricFilterBar({
         namespace: traceMetric.name,
         defaultToAskSeerOnFreeTextSearch: enableAISearch,
         attributeQuery,
-        hiddenAttributeKeys: HiddenTraceMetricSearchFields,
+        hiddenAttributeKeys: hiddenFields,
         projects: projectIds,
         environments,
         disabled: isSearchBarDisabled,
@@ -326,6 +420,7 @@ export function MetricFilterBar({
       attributeQuery,
       enableAISearch,
       environments,
+      hiddenFields,
       invalidFilterKeys,
       isSearchBarDisabled,
       onSearch,

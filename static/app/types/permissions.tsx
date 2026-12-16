@@ -8,8 +8,13 @@ export type Permissions = {
   Release: PermissionValue;
   Team: PermissionValue;
   Alerts?: PermissionValue;
+  Attachment?: PermissionValue;
   Distribution?: PermissionValue;
+  Inbox?: PermissionValue;
+  SavedQuery?: PermissionValue;
+  Seer?: PermissionValue;
   ServiceAccount?: PermissionValue;
+  UserPreference?: PermissionValue;
 };
 
 export type PermissionResource = keyof Permissions;

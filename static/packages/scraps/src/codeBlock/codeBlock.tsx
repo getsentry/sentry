@@ -10,6 +10,8 @@ import {Container} from '@sentry/scraps/layout';
 import {darkTheme} from '@sentry/scraps/theme';
 import {useTranslation} from '@sentry/scraps/translation';
 
+import {useDiagnostics} from '../diagnostics/context';
+
 import {getPrismLanguage, loadPrismLanguage} from './prism';
 import {codeBlockStyles} from './styles';
 
@@ -102,6 +104,7 @@ export function CodeBlock({
   const {t} = useTranslation();
   const ref = useRef<HTMLModElement | null>(null);
   const theme = useTheme();
+  const {logger} = useDiagnostics();
 
   const [lineHighlightLoaded, setLineHighlightLoaded] = useState(false);
 
@@ -135,11 +138,12 @@ export function CodeBlock({
     }
 
     loadPrismLanguage(language, {
+      logger,
       onLoad: () =>
         Prism.highlightElement(element, false, () => onAfterHighlight?.(element)),
     });
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [children, language, onAfterHighlight, lineHighlightLoaded]);
+  }, [children, language, logger, onAfterHighlight, lineHighlightLoaded]);
 
   const [tooltipState, setTooltipState] = useState<'copy' | 'copied' | 'error'>('copy');
 
@@ -246,6 +250,7 @@ const Wrapper = styled('div')<{
   ${p => codeBlockStyles(p.theme)};
 
   position: relative;
+  isolation: isolate;
   height: 100%;
   min-width: 0;
   background: var(--prism-block-background);

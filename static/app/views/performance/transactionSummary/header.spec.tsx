@@ -54,7 +54,7 @@ function renderHeader(
   return render(
     <TopBar.Slot.Provider>
       <TopBar />
-      <Tabs value={currentTab} onChange={jest.fn()}>
+      <Tabs aria-label="Transaction views" value={currentTab} onChange={jest.fn()}>
         {({TabList}) => (
           <TransactionHeader
             TabList={TabList}

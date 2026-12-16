@@ -43,6 +43,12 @@ import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useApi} from 'sentry/utils/useApi';
 import {ExploreBodySearch} from 'sentry/views/explore/components/styles';
+import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
+import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
+import {
+  toLLMContextProjectFields,
+  useSelectedProjectsForLLMContext,
+} from 'sentry/views/seerExplorer/utils/selectedProjectsForLLMContext';
 
 import {FilterBarContainer, StyledPageFilterBar} from './styles';
 
@@ -374,11 +380,23 @@ type MetricsTabOnboardingProps = {
   project: Project;
 };
 
-export function MetricsTabOnboarding({
+function MetricsTabOnboardingInner({
   datePageFilterProps,
   organization,
   project,
 }: MetricsTabOnboardingProps) {
+  const selectedProjects = useSelectedProjectsForLLMContext();
+
+  useLLMContext({
+    contextHint:
+      'Sentry application metrics explorer page. Shows setup instructions because the selected projects have not sent any metrics yet. ' +
+      'onboardingProject is the project the setup instructions are for. ' +
+      'projectSelectionInstruction describes the page-filter project scope (explicit pins vs My/All Projects). ' +
+      'When projectIds/projectSlugs are empty, that is expected for My/All Projects — follow projectSelectionInstruction.',
+    onboardingProject: {slug: project.slug, platform: project.platform},
+    ...toLLMContextProjectFields(selectedProjects),
+  });
+
   return (
     <ExploreBodySearch>
       <Layout.Main width="full">
@@ -394,3 +412,8 @@ export function MetricsTabOnboarding({
     </ExploreBodySearch>
   );
 }
+
+export const MetricsTabOnboarding = registerLLMContext(
+  'metrics-explorer',
+  MetricsTabOnboardingInner
+);

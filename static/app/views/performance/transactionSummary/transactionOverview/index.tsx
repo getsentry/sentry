@@ -16,7 +16,7 @@ import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useGlobalAlerts} from 'sentry/views/app/globalAlerts';
-import {decodeFilterFromLocation} from 'sentry/views/performance/transactionSummary/filter';
+import {decodeBreakdownFilter} from 'sentry/views/performance/transactionSummary/filter';
 import {useTransactionSummaryContext} from 'sentry/views/performance/transactionSummary/transactionSummaryContext';
 import {addRoutePerformanceContext} from 'sentry/views/performance/utils';
 
@@ -27,7 +27,7 @@ import {generateTransactionOverviewEventView} from './utils';
 // as string | number
 type TotalValues = Record<string, number>;
 
-function TransactionOverview() {
+export default function TransactionOverview() {
   const api = useApi();
   const organization = useOrganization();
   const {selection} = usePageFilters();
@@ -47,13 +47,7 @@ function TransactionOverview() {
 }
 
 function EAPOverviewContentWrapper() {
-  const {
-    organization,
-    projectId,
-    transactionName,
-    transactionThreshold,
-    transactionThresholdMetric,
-  } = useTransactionSummaryContext();
+  const {organization, projectId, transactionName} = useTransactionSummaryContext();
 
   const location = useLocation();
   const eventView = useMemo(
@@ -66,8 +60,6 @@ function EAPOverviewContentWrapper() {
     eventView: getEAPTotalsEventView(organization, eventView),
     orgSlug: organization.slug,
     location,
-    transactionThreshold,
-    transactionThresholdMetric,
     referrer: 'api.insights.transaction-summary',
     options: {refetchOnWindowFocus: false},
   });
@@ -78,8 +70,6 @@ function EAPOverviewContentWrapper() {
     eventView: getTotalCountEventView(organization, eventView),
     orgSlug: organization.slug,
     location,
-    transactionThreshold,
-    transactionThresholdMetric,
     referrer: 'api.insights.transaction-summary',
   });
 
@@ -91,7 +81,7 @@ function EAPOverviewContentWrapper() {
   const {data: tableData} = queryData;
   const {data: totalCountTableData} = totalCountQueryData;
 
-  const spanOperationBreakdownFilter = decodeFilterFromLocation(location);
+  const spanOperationBreakdownFilter = decodeBreakdownFilter(location.query.breakdown);
 
   let totals: TotalValues | null =
     (tableData?.data?.[0] as Record<string, number>) ?? null;
@@ -137,5 +127,3 @@ function getEAPTotalsEventView(
 
   return eventView.withColumns(totalsColumns);
 }
-
-export default TransactionOverview;

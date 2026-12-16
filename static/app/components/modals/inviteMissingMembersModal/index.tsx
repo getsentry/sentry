@@ -1,34 +1,35 @@
-import {Fragment, useMemo, useState} from 'react';
-import {css, type Theme} from '@emotion/react';
-import styled from '@emotion/styled';
+import {Fragment, useMemo} from 'react';
+import {css} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconCommit} from '@sentry/icons/commit';
 import {IconGithub} from '@sentry/icons/github';
-import {IconInfo} from '@sentry/icons/info';
 import {useMutation} from '@tanstack/react-query';
+import {z} from 'zod';
 
+import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
-import {Flex, Grid} from '@sentry/scraps/layout';
+import {defaultFormOptions, useScrapsForm, useStore} from '@sentry/scraps/form';
+import {InfoText, InfoTip} from '@sentry/scraps/info';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import type {TableColumnConfig} from '@sentry/scraps/table';
-import {Tooltip} from '@sentry/scraps/tooltip';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {InviteStatus} from 'sentry/components/modals/inviteMembersModal/types';
 import type {InviteModalRenderFunc} from 'sentry/components/modals/memberInviteModalCustomization';
 import {InviteModalHook} from 'sentry/components/modals/memberInviteModalCustomization';
+import {NotAvailable} from 'sentry/components/notAvailable';
 import {RoleSelectControl} from 'sentry/components/roleSelectControl';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TeamSelector} from 'sentry/components/teamSelector';
 import {t, tct, tn} from 'sentry/locale';
 import type {MissingMember, Organization, OrgRole} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {StyledExternalLink} from 'sentry/views/settings/organizationMembers/inviteBanner';
-
-import type {MissingMemberInvite} from './types';
 
 const INVITE_COLUMNS: TableColumnConfig[] = [
   {key: 'select', width: 'max-content'},
@@ -36,7 +37,68 @@ const INVITE_COLUMNS: TableColumnConfig[] = [
   {key: 'recentCommits', width: 'max-content'},
   {key: 'role', width: '1fr'},
   {key: 'team', width: '1fr'},
+  {key: 'status', width: 'max-content'},
 ];
+
+const inviteSchema = z.object({
+  commitCount: z.number(),
+  email: z.string(),
+  externalId: z.string(),
+  role: z.string(),
+  teamSlugs: z.array(z.string()),
+});
+
+const schema = z.object({
+  invites: z.array(inviteSchema),
+  selectedEmails: z.array(z.string()).min(1, t('Select at least one member to invite')),
+});
+
+type MissingMemberInvite = z.infer<typeof inviteSchema>;
+
+function getInviteErrorMessage(error: unknown): string {
+  if (!(error instanceof RequestError) || !error.responseJSON) {
+    return t('Could not invite user');
+  }
+
+  // Prefer the email error, then the request-level detail, then any other
+  // field error. Field errors come back as either a list or a single string.
+  const {email, detail, ...otherFields} = error.responseJSON;
+  for (const value of [email, detail, ...Object.values(otherFields)]) {
+    const message = Array.isArray(value) ? value[0] : value;
+    if (typeof message === 'string' && message) {
+      return message;
+    }
+  }
+
+  return t('Could not invite user');
+}
+
+interface InviteRowStatusProps {
+  pending: boolean;
+  status: InviteStatus[string] | undefined;
+}
+
+function InviteRowStatus({pending, status}: InviteRowStatusProps) {
+  if (status?.sent) {
+    return <Tag variant="success">{t('Sent')}</Tag>;
+  }
+
+  if (status?.error) {
+    return (
+      <Tag variant="danger">
+        <InfoText variant="danger" title={status.error}>
+          {t('Not sent')}
+        </InfoText>
+      </Tag>
+    );
+  }
+
+  if (pending) {
+    return <Tag variant="muted">{t('Sending')}</Tag>;
+  }
+
+  return <NotAvailable />;
+}
 
 interface InviteStatusMessageProps {
   complete: boolean;
@@ -71,7 +133,7 @@ function InviteStatusMessage({
         <IconCheckmark size="sm" />
         <span>
           {errorCount > 0
-            ? tct('Sent [invites], [failed] failed to send.', tctComponents)
+            ? tct('Sent [invites], [failed] not sent.', tctComponents)
             : tct('Sent [invites]', tctComponents)}
         </span>
       </Flex>
@@ -96,31 +158,48 @@ export function InviteMissingMembersModal({
   allowedRoles,
   closeModal,
   modalContainerRef,
+  Header,
+  Body,
+  Footer,
 }: InviteMissingMembersModalProps) {
-  const initialMemberInvites = (missingMembers || []).map(member => ({
-    email: member.email,
-    commitCount: member.commitCount,
-    role: organization.defaultRole,
-    teamSlugs: new Set<string>(),
-    externalId: member.externalId,
-    selected: true,
-  }));
-  const [memberInvites, setMemberInvites] = useState(initialMemberInvites);
   const referrer = 'github_nudge_invite';
-  const [inviteStatus, setInviteStatus] = useState<InviteStatus>({});
-  const [sendingInvites, setSendingInvites] = useState(false);
-  const [complete, setComplete] = useState(false);
 
-  const {mutateAsync: createMember} = useMutation({
-    mutationFn: (data: {email: string; role: string; teams: string[]}) =>
-      fetchMutation({
-        url: getApiUrl('/organizations/$organizationIdOrSlug/members/', {
-          path: {organizationIdOrSlug: String(organization?.slug)},
-        }),
-        method: 'POST',
-        data,
-        options: {query: {referrer}},
-      }),
+  const {
+    mutateAsync: sendInvites,
+    data: inviteStatus = {},
+    variables: sendingBatch,
+    isPending: sendingInvites,
+    isSuccess: complete,
+  } = useMutation({
+    mutationFn: async (invites: MissingMemberInvite[]): Promise<InviteStatus> => {
+      const statuses = await Promise.all(
+        invites.map(
+          async ({email, role, teamSlugs}): Promise<[string, InviteStatus[string]]> => {
+            try {
+              await fetchMutation({
+                url: getApiUrl('/organizations/$organizationIdOrSlug/members/', {
+                  path: {organizationIdOrSlug: organization.slug},
+                }),
+                method: 'POST',
+                data: {email, teams: teamSlugs, role},
+                options: {query: {referrer}},
+              });
+              return [email, {sent: true}];
+            } catch (error) {
+              return [email, {sent: false, error: getInviteErrorMessage(error)}];
+            }
+          }
+        )
+      );
+      return Object.fromEntries(statuses);
+    },
+    onSuccess: () => {
+      trackAnalytics(
+        'missing_members_invite_modal.requests_sent',
+        {organization},
+        {startSession: true}
+      );
+    },
   });
 
   const allowedRolesMap = useMemo<Record<string, OrgRole>>(
@@ -128,268 +207,245 @@ export function InviteMissingMembersModal({
     [allowedRoles]
   );
 
-  const setRole = (role: string, index: number) => {
-    setMemberInvites(prevInvites => {
-      const invites = prevInvites.map(i => ({...i}));
-      invites[index]!.role = role;
-      if (!allowedRolesMap[role]!.isTeamRolesAllowed) {
-        invites[index]!.teamSlugs = new Set();
-      }
-      return invites;
-    });
+  const defaultValues: z.infer<typeof schema> = {
+    invites: missingMembers.map(member => ({
+      email: member.email,
+      commitCount: member.commitCount,
+      role: organization.defaultRole,
+      teamSlugs: [],
+      externalId: member.externalId,
+    })),
+    selectedEmails: missingMembers.map(member => member.email),
   };
 
-  const setTeams = (teamSlugs: string[], index: number) => {
-    setMemberInvites(prevInvites => {
-      const invites = prevInvites.map(i => ({...i}));
-      invites[index]!.teamSlugs = new Set(teamSlugs);
-      return invites;
-    });
-  };
+  const form = useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues,
+    validators: {onDynamic: schema},
+    onSubmit: ({value}) =>
+      sendInvites(
+        value.invites.filter(invite => value.selectedEmails.includes(invite.email))
+      ).catch(() => {}),
+  });
 
-  const selectAll = (checked: boolean) => {
-    const selectedMembers = memberInvites.map(m => ({...m, selected: checked}));
-    setMemberInvites(selectedMembers);
-  };
-
-  const toggleCheckbox = (checked: boolean, index: number) => {
-    const selectedMembers = [...memberInvites];
-    selectedMembers[index]!.selected = checked;
-    setMemberInvites(selectedMembers);
-  };
+  const memberInvites = useStore(form.store, state => state.values.invites);
+  const selectedEmails = useStore(form.store, state => state.values.selectedEmails);
 
   if (memberInvites.length === 0 || !organization.access.includes('org:write')) {
     return null;
   }
 
-  const sendMemberInvite = async (invite: MissingMemberInvite) => {
-    const data = {email: invite.email, teams: [...invite.teamSlugs], role: invite.role};
-
-    try {
-      await createMember(data);
-    } catch (err: any) {
-      const errorResponse = err.responseJSON;
-
-      // Use the email error message if available. This inconsistently is
-      // returned as either a list of errors for the field, or a single error.
-      const emailError = errorResponse?.email
-        ? Array.isArray(errorResponse.email)
-          ? errorResponse.email[0]
-          : errorResponse.email
-        : false;
-
-      const error = emailError || t('Could not invite user');
-
-      setInviteStatus(prevInviteStatus => {
-        return {...prevInviteStatus, [invite.email]: {sent: false, error}};
-      });
-    }
-
-    setInviteStatus(prevInviteStatus => {
-      return {...prevInviteStatus, [invite.email]: {sent: true}};
-    });
-  };
-
-  const sendMemberInvites = async () => {
-    setSendingInvites(true);
-    await Promise.all(memberInvites.filter(i => i.selected).map(sendMemberInvite));
-    setSendingInvites(false);
-    setComplete(true);
-
-    if (organization) {
-      trackAnalytics(
-        'missing_members_invite_modal.requests_sent',
-        {organization},
-        {startSession: true}
-      );
-    }
-  };
-
-  const selectedCount = memberInvites.filter(i => i.selected).length;
+  const selectedCount = selectedEmails.length;
   const selectedAll = memberInvites.length === selectedCount;
 
   const inviteButtonLabel = () => {
     return tct('Invite [prefix][memberCount] missing member[isPlural]', {
-      prefix: memberInvites.length === selectedCount ? 'all ' : '',
+      prefix: selectedAll ? 'all ' : '',
       memberCount: selectedCount === 0 ? '' : selectedCount,
       isPlural: selectedCount === 1 ? '' : 's',
     });
   };
 
-  const overrideRenderer: InviteModalRenderFunc = ({
-    sendInvites,
-    canSend,
-    headerInfo,
-  }) => (
+  const overrideRenderer: InviteModalRenderFunc = ({headerInfo}) => (
     <Fragment>
-      <h4>{t('Invite Your Dev Team')}</h4>
-      {headerInfo}
-      <StyledSimpleTable columns={INVITE_COLUMNS} customSections>
-        <SimpleTable.Head sticky>
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>
-              <Checkbox
-                aria-label={selectedAll ? t('Deselect All') : t('Select All')}
-                onChange={() => selectAll(!selectedAll)}
-                checked={selectedAll}
-              />
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('User Information')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
-              <Flex gap="xs">
-                {t('Recent Commits')}
-                <Tooltip title={t('Based on the last 30 days of commit data')}>
-                  <IconInfo size="xs" />
-                </Tooltip>
-              </Flex>
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Role')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Team')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
-        </SimpleTable.Head>
-        <SimpleTable.Body>
-          {memberInvites?.map((member, i) => {
-            const checked = memberInvites[i]!.selected;
-            const username = member.externalId.split(':').pop();
-            const isTeamRolesAllowed =
-              allowedRolesMap[member.role]?.isTeamRolesAllowed ?? true;
-            return (
-              <SimpleTable.Row key={i}>
-                <SimpleTable.RowCell>
-                  <Checkbox
-                    aria-label={t('Select %s', member.email)}
-                    checked={checked}
-                    onChange={() => toggleCheckbox(!checked, i)}
-                  />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell align="start" direction="column" justify="center">
-                  <InlineContentRow>
-                    <IconGithub size="sm" />
-                    <StyledExternalLink href={`https://github.com/${username}`}>
-                      @{username}
-                    </StyledExternalLink>
-                  </InlineContentRow>
-                  <MemberEmail>{member.email}</MemberEmail>
-                </SimpleTable.RowCell>
-                <ContentRow>
-                  <IconCommit size="sm" />
-                  {member.commitCount}
-                </ContentRow>
-                <SimpleTable.RowCell>
-                  <RoleSelectControl
-                    aria-label={t('Role')}
-                    data-test-id="select-role"
-                    disabled={false}
-                    value={member.role}
-                    roles={allowedRoles}
-                    disableUnallowed
-                    onChange={value => setRole(value?.value, i)}
-                    menuPortalTarget={modalContainerRef?.current}
-                    isInsideModal
-                  />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
-                  <TeamSelector
-                    value={Array.from(member.teamSlugs)}
-                    aria-label={t('Add to Team')}
-                    data-test-id="select-teams"
-                    disabled={!isTeamRolesAllowed}
-                    placeholder={
-                      isTeamRolesAllowed ? t('None') : t('Role cannot join teams')
-                    }
-                    onChange={(opts: any) =>
-                      setTeams(opts ? opts.map((v: any) => v.value) : [], i)
-                    }
-                    multiple
-                    clearable
-                    menuPortalTarget={modalContainerRef?.current}
-                    isInsideModal
-                  />
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
-            );
-          })}
-        </SimpleTable.Body>
-      </StyledSimpleTable>
-      <Flex justify="between">
-        <div>
-          <InviteStatusMessage
-            complete={complete}
-            inviteStatus={inviteStatus}
-            sendingInvites={sendingInvites}
-          />
-        </div>
-        <Grid flow="column" align="center" gap="md">
-          <Button
-            size="sm"
-            onClick={() => {
-              closeModal();
-            }}
-          >
-            {t('Cancel')}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            aria-label={t('Send Invites')}
-            onClick={sendInvites}
-            disabled={!canSend || selectedCount === 0}
-            analyticsEventName="Github Invite Modal: Invite"
-            analyticsEventKey="github_invite_modal.invite"
-            analyticsParams={{
-              invited_all: memberInvites.length === selectedCount,
-              invited_count: selectedCount,
-            }}
-          >
-            {inviteButtonLabel()}
-          </Button>
-        </Grid>
-      </Flex>
+      <Header closeButton>
+        <Heading as="h4">{t('Invite Your Dev Team')}</Heading>
+      </Header>
+      <Body>
+        {headerInfo}
+        <Stack gap="md">
+          <Table columns={INVITE_COLUMNS} customSections maxHeight="475px" scrollable>
+            <Table.Head sticky>
+              <Table.HeaderRow>
+                <Table.HeaderCell>
+                  <form.AppField name="selectedEmails">
+                    {field => (
+                      <field.Base<HTMLInputElement>>
+                        {baseProps => (
+                          <Checkbox
+                            {...baseProps}
+                            aria-label={selectedAll ? t('Deselect All') : t('Select All')}
+                            checked={selectedAll}
+                            onChange={() =>
+                              field.handleChange(
+                                selectedAll
+                                  ? []
+                                  : memberInvites.map(invite => invite.email)
+                              )
+                            }
+                          />
+                        )}
+                      </field.Base>
+                    )}
+                  </form.AppField>
+                </Table.HeaderCell>
+                <Table.HeaderCell>{t('User Information')}</Table.HeaderCell>
+                <Table.HeaderCell>
+                  <Flex gap="xs" align="center">
+                    {t('Recent Commits')}
+                    <InfoTip
+                      title={t('Based on the last 30 days of commit data')}
+                      size="xs"
+                    />
+                  </Flex>
+                </Table.HeaderCell>
+                <Table.HeaderCell>{t('Role')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Team')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+              </Table.HeaderRow>
+            </Table.Head>
+            <Table.Body>
+              {memberInvites.map((member, i) => {
+                const username = member.externalId.split(':').pop();
+                const isTeamRolesAllowed =
+                  allowedRolesMap[member.role]?.isTeamRolesAllowed ?? true;
+                return (
+                  <Table.Row key={member.email}>
+                    <Table.RowCell>
+                      <Checkbox
+                        aria-label={t('Select %s', member.email)}
+                        checked={selectedEmails.includes(member.email)}
+                        onChange={e =>
+                          form.setFieldValue('selectedEmails', emails =>
+                            e.target.checked
+                              ? [...emails, member.email]
+                              : emails.filter(email => email !== member.email)
+                          )
+                        }
+                      />
+                    </Table.RowCell>
+                    <Table.RowCell align="start" direction="column" justify="center">
+                      <Flex align="center" gap="sm">
+                        <IconGithub size="sm" />
+                        <StyledExternalLink href={`https://github.com/${username}`}>
+                          @{username}
+                        </StyledExternalLink>
+                      </Flex>
+                      <Container maxWidth="150px">
+                        <Text as="div" size="sm" variant="muted" ellipsis>
+                          {member.email}
+                        </Text>
+                      </Container>
+                    </Table.RowCell>
+                    <Table.RowCell gap="sm">
+                      <IconCommit size="sm" />
+                      {member.commitCount}
+                    </Table.RowCell>
+                    <Table.RowCell>
+                      <form.AppField
+                        name={`invites[${i}].role`}
+                        listeners={{
+                          onChange: ({value}) => {
+                            if (!allowedRolesMap[value]?.isTeamRolesAllowed) {
+                              form.setFieldValue(`invites[${i}].teamSlugs`, []);
+                            }
+                          },
+                        }}
+                      >
+                        {field => (
+                          <field.Base>
+                            {() => (
+                              <RoleSelectControl
+                                aria-label={t('Role')}
+                                disabled={false}
+                                value={field.state.value}
+                                roles={allowedRoles}
+                                disableUnallowed
+                                onChange={value => field.handleChange(value?.value)}
+                                menuPortalTarget={modalContainerRef?.current}
+                                isInsideModal
+                              />
+                            )}
+                          </field.Base>
+                        )}
+                      </form.AppField>
+                    </Table.RowCell>
+                    <Table.RowCell>
+                      <form.AppField name={`invites[${i}].teamSlugs`}>
+                        {field => (
+                          <field.Base>
+                            {() => (
+                              <TeamSelector
+                                value={field.state.value}
+                                aria-label={t('Add to Team')}
+                                disabled={!isTeamRolesAllowed}
+                                placeholder={
+                                  isTeamRolesAllowed
+                                    ? t('None')
+                                    : t('Role cannot join teams')
+                                }
+                                onChange={(opts: any) =>
+                                  field.handleChange(
+                                    opts ? opts.map((v: any) => v.value) : []
+                                  )
+                                }
+                                multiple
+                                clearable
+                                menuPortalTarget={modalContainerRef?.current}
+                                isInsideModal
+                              />
+                            )}
+                          </field.Base>
+                        )}
+                      </form.AppField>
+                    </Table.RowCell>
+                    <Table.RowCell>
+                      <InviteRowStatus
+                        pending={
+                          sendingInvites &&
+                          !!sendingBatch?.some(invite => invite.email === member.email)
+                        }
+                        status={inviteStatus[member.email]}
+                      />
+                    </Table.RowCell>
+                  </Table.Row>
+                );
+              })}
+            </Table.Body>
+          </Table>
+          <Container role="status">
+            <InviteStatusMessage
+              complete={complete}
+              inviteStatus={inviteStatus}
+              sendingInvites={sendingInvites}
+            />
+          </Container>
+        </Stack>
+      </Body>
+      <Footer>
+        <Button
+          onClick={() => {
+            closeModal();
+          }}
+        >
+          {t('Cancel')}
+        </Button>
+        <form.SubmitButton
+          aria-label={t('Send Invites')}
+          analyticsEventName="Github Invite Modal: Invite"
+          analyticsEventKey="github_invite_modal.invite"
+          analyticsParams={{invited_all: selectedAll, invited_count: selectedCount}}
+        >
+          {inviteButtonLabel()}
+        </form.SubmitButton>
+      </Footer>
     </Fragment>
   );
 
   return (
-    <InviteModalHook
-      organization={organization}
-      willInvite
-      onSendInvites={sendMemberInvites}
-    >
-      {overrideRenderer}
-    </InviteModalHook>
+    <form.AppForm form={form}>
+      <InviteModalHook
+        organization={organization}
+        willInvite
+        onSendInvites={form.handleSubmit}
+      >
+        {overrideRenderer}
+      </InviteModalHook>
+    </form.AppForm>
   );
 }
 
-const StyledSimpleTable = styled(SimpleTable)`
-  overflow: scroll;
-  max-height: 475px;
-`;
-
-const contentRowStyle = (p: {theme: Theme}) => css`
-  display: flex;
-  align-items: center;
-  font-size: ${p.theme.font.size.md};
-  gap: ${p.theme.space.sm};
-`;
-
-const ContentRow = styled(SimpleTable.RowCell)`
-  ${contentRowStyle}
-`;
-
-const InlineContentRow = styled('div')`
-  ${contentRowStyle}
-`;
-
-const MemberEmail = styled('div')`
-  display: block;
-  max-width: 150px;
-  font-size: ${p => p.theme.font.size.sm};
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  color: ${p => p.theme.tokens.content.secondary};
-  text-overflow: ellipsis;
-  overflow: hidden;
-`;
-
 export const modalCss = css`
   width: 80%;
-  max-width: 870px;
+  max-width: 960px;
 `;

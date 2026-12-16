@@ -1,23 +1,10 @@
 from collections.abc import Generator, Sequence
 from typing import Any
 
-from sentry.integrations.discord.client import DiscordClient
-from sentry.integrations.discord.message_builder.issues import DiscordIssuesMessageBuilder
-from sentry.integrations.discord.spec import DiscordMessagingSpec
-from sentry.integrations.discord.utils.metrics import record_lifecycle_termination_level
-from sentry.integrations.messaging.metrics import (
-    MessagingInteractionEvent,
-    MessagingInteractionType,
-)
 from sentry.integrations.types import IntegrationProviderSlug
-from sentry.notifications.platform.shadow.capture import record_legacy_render
-from sentry.notifications.platform.types import NotificationProviderKey
-from sentry.notifications.types import RuleFuture
 from sentry.rules.actions import IntegrationEventAction
 from sentry.rules.base import CallbackFuture
 from sentry.services.eventstore.models import GroupEvent
-from sentry.shared_integrations.exceptions import ApiError
-from sentry.utils import metrics
 
 
 class DiscordNotifyServiceAction(IntegrationEventAction):
@@ -41,59 +28,9 @@ class DiscordNotifyServiceAction(IntegrationEventAction):
     def after(
         self, event: GroupEvent, notification_uuid: str | None = None
     ) -> Generator[CallbackFuture]:
-        channel_id = self.get_option("channel_id")
-        tags = set(self.get_tags_list())
-
-        integration = self.get_integration()
-        if not integration:
-            # Integration removed, but rule still active
-            return
-
-        def send_notification(event: GroupEvent, futures: Sequence[RuleFuture]) -> None:
-            contexts = [future.context for future in futures]
-            rules = [context.origin for context in contexts]
-            message = DiscordIssuesMessageBuilder(
-                event.group, event=event, tags=tags, rules=rules
-            ).build(notification_uuid=notification_uuid)
-            record_legacy_render(NotificationProviderKey.DISCORD, message)
-
-            client = DiscordClient()
-            with MessagingInteractionEvent(
-                interaction_type=MessagingInteractionType.SEND_ISSUE_ALERT_NOTIFICATION,
-                spec=DiscordMessagingSpec(),
-            ).capture() as lifecycle:
-                try:
-                    lifecycle.add_extras({"integration_id": integration.id, "channel": channel_id})
-                    client.send_message(channel_id, message)
-                except ApiError as error:
-                    # Errors that we recieve from the Discord API
-                    record_lifecycle_termination_level(lifecycle, error)
-                except Exception as e:
-                    lifecycle.add_extras(
-                        {
-                            "project_id": event.project_id,
-                            "event_id": event.event_id,
-                            "guild_id": integration.external_id,
-                            "channel_id": channel_id,
-                        }
-                    )
-
-                    lifecycle.record_failure(e)
-
-            context = contexts[0] if contexts else None
-            self.record_notification_sent(event, channel_id, context, notification_uuid)
-
-        key = f"discord:{integration.id}:{channel_id}"
-
-        metrics.incr(
-            "notifications.sent",
-            instance="discord.notifications",
-            tags={
-                "issue_type": event.group.issue_type.slug,
-            },
-            skip_internal=False,
-        )
-        yield self.future(send_notification, key=key)
+        # Discord alerts are sent by
+        # sentry.notifications.notification_action.platform_dispatch, not by this rule action.
+        raise NotImplementedError
 
     def render_label(self) -> str:
         tags = self.get_tags_list()

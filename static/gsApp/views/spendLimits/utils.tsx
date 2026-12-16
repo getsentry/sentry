@@ -1,5 +1,6 @@
 import isEqual from 'lodash/isEqual';
 
+import {tct} from 'sentry/locale';
 import {DataCategory, DataCategoryExact} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
@@ -12,7 +13,7 @@ import type {
   Subscription,
   SubscriptionOnDemandBudgets,
 } from 'getsentry/types';
-import {BillingType, OnDemandBudgetMode} from 'getsentry/types';
+import {AddOnCategory, BillingType, OnDemandBudgetMode} from 'getsentry/types';
 import {displayBudgetName, getOnDemandCategories} from 'getsentry/utils/billing';
 import {
   getCategoryInfoFromPlural,
@@ -20,6 +21,21 @@ import {
 } from 'getsentry/utils/dataCategory';
 import {formatCurrency} from 'getsentry/utils/formatCurrency';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
+
+export function getProductCheckoutDescription({
+  product,
+  withPunctuation,
+}: {
+  product: AddOnCategory;
+  withPunctuation: boolean;
+}) {
+  if (product === AddOnCategory.LEGACY_SEER) {
+    return tct('Detect and fix issues faster with our AI agent[punctuation]', {
+      punctuation: withPunctuation ? '.' : '',
+    });
+  }
+  return '';
+}
 
 export function parseOnDemandBudgetsFromSubscription(
   subscription: Subscription

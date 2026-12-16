@@ -1,5 +1,10 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {skipToken, useInfiniteQuery} from '@tanstack/react-query';
+import {
+  skipToken,
+  useInfiniteQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 
 import {
   ALL_ACCESS_PROJECTS,
@@ -9,15 +14,20 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
+import {apiFetchInfinite} from 'sentry/utils/api/apiFetch';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import type {ParsedHeader} from 'sentry/utils/parseLinkHeader';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {MAX_PICKABLE_DAYS} from 'sentry/views/explore/conversations/settings';
+import {
+  getConversationUserIdentity,
+  type ConversationUserIdentity,
+} from 'sentry/views/explore/conversations/utils/conversationUser';
 import type {TraceItemDetailsMeta} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {markScrubbedValue} from 'sentry/views/insights/pages/agents/components/scrubbedText';
 import {buildAiSpanTree} from 'sentry/views/insights/pages/agents/utils/aiSpanTree';
 import {isEvaluationOperation} from 'sentry/views/insights/pages/agents/utils/evaluation';
 import {isExtractionOperation} from 'sentry/views/insights/pages/agents/utils/extraction';
-import {getGenAiOperationTypeFromSpanName} from 'sentry/views/insights/pages/agents/utils/query';
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
 import {SpanFields} from 'sentry/views/insights/types';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
@@ -134,16 +144,6 @@ export interface ConversationApiResponse {
   title: string | null;
 }
 
-function isGenAiSpan(span: ConversationApiSpan): boolean {
-  if (span['gen_ai.operation.type']) {
-    return true;
-  }
-  return (
-    (span['span.op']?.startsWith('gen_ai.') ?? false) ||
-    (span['span.name']?.startsWith('gen_ai.') ?? false)
-  );
-}
-
 interface UseConversationResult {
   canAutoFetchNextPage: boolean;
   error: boolean;
@@ -153,10 +153,14 @@ interface UseConversationResult {
   isLoading: boolean;
   isNextPageError: boolean;
   loadNextPage: () => void;
+  loadRemainingPages: (signal: AbortSignal) => Promise<number>;
+  loadedPageCount: number;
   nodeTraceMap: Map<string, string>;
   nodes: AITraceSpanNode[];
   stats: ConversationStats | null;
   title: string | null;
+  /** Who the conversation was with, from the first span that says. */
+  user: ConversationUserIdentity | null;
 }
 
 /** Marks where PII scrubbing changed the span's values, see `markScrubbedValue`. */
@@ -189,10 +193,6 @@ function createNodeFromApiSpan(
   apiSpan: ConversationApiSpan,
   organization: Organization
 ): AITraceSpanNode {
-  const operationType =
-    apiSpan['gen_ai.operation.type'] ||
-    getGenAiOperationTypeFromSpanName(apiSpan['span.name']);
-
   const duration = apiSpan['precise.finish_ts'] - apiSpan['precise.start_ts'];
   const value: TraceTree.EAPSpan = {
     children: [],
@@ -222,7 +222,7 @@ function createNodeFromApiSpan(
       // Recognizes evaluation, extraction and embeddings spans, which report the
       // ai_client operation type.
       [SpanFields.GEN_AI_OPERATION_NAME]: apiSpan['gen_ai.operation.name'] ?? '',
-      [SpanFields.GEN_AI_OPERATION_TYPE]: operationType ?? '',
+      [SpanFields.GEN_AI_OPERATION_TYPE]: apiSpan['gen_ai.operation.type'] ?? '',
       [SpanFields.GEN_AI_MEMORY_STORE_ID]: apiSpan['gen_ai.memory.store.id'] ?? '',
       [SpanFields.GEN_AI_MEMORY_QUERY_TEXT]: apiSpan['gen_ai.memory.query.text'] ?? '',
       [SpanFields.GEN_AI_MEMORY_RECORD_ID]: apiSpan['gen_ai.memory.record.id'] ?? '',
@@ -272,29 +272,6 @@ function createNodeFromApiSpan(
   };
 
   return new EapSpanNode(null, value, {organization});
-}
-
-/**
- * The node's closest ancestor among the conversation's nodes. Walks through the
- * conversation's other spans, like spans that aren't gen_ai spans, so they don't
- * cut a node off from its ancestors.
- */
-function findClosestNodeAncestor(
-  spanId: string,
-  parentIdBySpanId: Map<string, string>,
-  nodeMap: Map<string, AITraceSpanNode>
-): AITraceSpanNode | null {
-  const visited = new Set([spanId]);
-  let parentId = parentIdBySpanId.get(spanId);
-  while (parentId && !visited.has(parentId)) {
-    const parent = nodeMap.get(parentId);
-    if (parent) {
-      return parent;
-    }
-    visited.add(parentId);
-    parentId = parentIdBySpanId.get(parentId);
-  }
-  return null;
 }
 
 /**
@@ -384,14 +361,8 @@ export function buildConversationNodes(
   }
 
   const traceMap = new Map<string, string>();
-  const genAiSpans = allSpans.filter(isGenAiSpan);
+  const genAiSpans = allSpans.filter(span => span['gen_ai.operation.type']);
   const nodeMap = new Map<string, AITraceSpanNode>();
-  const parentIdBySpanId = new Map<string, string>();
-  for (const apiSpan of allSpans) {
-    if (apiSpan.parent_span) {
-      parentIdBySpanId.set(apiSpan.span_id, apiSpan.parent_span);
-    }
-  }
 
   const transformedNodes = genAiSpans.map(apiSpan => {
     const node = createNodeFromApiSpan(
@@ -402,8 +373,10 @@ export function buildConversationNodes(
     traceMap.set(node.id, apiSpan.trace);
     return node;
   });
+  // The API links each span to its closest gen_ai ancestor in the conversation.
   for (const node of transformedNodes) {
-    node.parent = findClosestNodeAncestor(node.id, parentIdBySpanId, nodeMap);
+    const parentId = node.value.parent_span_id;
+    node.parent = (parentId && nodeMap.get(parentId)) || null;
   }
 
   return {nodes: orderDepthFirst(transformedNodes), nodeTraceMap: traceMap};
@@ -432,14 +405,65 @@ export function getConversationQueryOptions(
   );
 }
 
+// Writes all pages at once because each cache update re-renders every span.
+async function fetchRemainingPages(
+  queryClient: QueryClient,
+  {queryKey, getNextPageParam}: ReturnType<typeof getConversationQueryOptions>,
+  signal: AbortSignal
+) {
+  const getLoadedPageCount = () => queryClient.getQueryData(queryKey)?.pages.length ?? 0;
+  const loadedData = queryClient.getQueryData(queryKey);
+  const lastPage = loadedData?.pages.at(-1);
+  if (!loadedData || !lastPage) {
+    return {hasFailedPage: false, pageCount: 0};
+  }
+
+  const pages = [...loadedData.pages];
+  const pageParams = [...(loadedData.pageParams as Array<ParsedHeader | undefined>)];
+  let pageParam = getNextPageParam(lastPage, pages, pageParams.at(-1), pageParams);
+  let hasFailedPage = false;
+  while (pageParam && !signal.aborted && pages.length < MAX_PAGES) {
+    const page = await apiFetchInfinite<ConversationApiResponse>({
+      queryKey,
+      pageParam,
+    }).catch(() => null);
+    if (!page) {
+      hasFailedPage = true;
+      break;
+    }
+    pages.push(page);
+    pageParams.push(pageParam);
+    pageParam = getNextPageParam(page, pages, pageParam, pageParams);
+  }
+
+  if (signal.aborted) {
+    return {hasFailedPage: false, pageCount: getLoadedPageCount()};
+  }
+
+  // An infinite scroll fetch that is still running would overwrite this update.
+  await queryClient.cancelQueries({queryKey, exact: true});
+  const latestPageCount = getLoadedPageCount();
+  if (pages.length > latestPageCount) {
+    queryClient.setQueryData(queryKey, {pages, pageParams});
+  }
+  return {hasFailedPage, pageCount: Math.max(pages.length, latestPageCount)};
+}
+
 export function useConversation(
   conversation: UseConversationsOptions
 ): UseConversationResult {
   const organization = useOrganization();
+  const queryClient = useQueryClient();
   const {selection} = usePageFilters();
   // Fixed for the hook's lifetime so the retention clamp can't change the
   // query key between renders.
   const [now] = useState(Date.now);
+  const queryOptions = getConversationQueryOptions(
+    organization,
+    conversation,
+    selection,
+    now
+  );
 
   const {
     data,
@@ -450,16 +474,27 @@ export function useConversation(
     isFetchNextPageError,
     isLoading,
     isLoadingError,
-  } = useInfiniteQuery(
-    getConversationQueryOptions(organization, conversation, selection, now)
-  );
+  } = useInfiniteQuery(queryOptions);
 
   const pageCount = data?.pages.length ?? 0;
   const loadNextPage = useCallback(() => {
-    if (hasNextPage && !isFetching) {
+    if (hasNextPage && !isFetching && pageCount < MAX_PAGES) {
       void fetchNextPage({cancelRefetch: false});
     }
-  }, [fetchNextPage, hasNextPage, isFetching]);
+  }, [fetchNextPage, hasNextPage, isFetching, pageCount]);
+
+  const loadRemainingPages = async (signal: AbortSignal) => {
+    let result = await fetchRemainingPages(queryClient, queryOptions, signal);
+    while (result.hasFailedPage && !signal.aborted) {
+      // The Retry button reads the live query's error, so retry the failed page there.
+      const retry = await fetchNextPage({cancelRefetch: false});
+      if (retry.isFetchNextPageError || !retry.hasNextPage) {
+        return retry.data?.pages.length ?? result.pageCount;
+      }
+      result = await fetchRemainingPages(queryClient, queryOptions, signal);
+    }
+    return result.pageCount;
+  };
 
   const autoFetchAll = conversation.autoFetchAll ?? true;
   const canAutoFetchNextPage = Boolean(
@@ -487,6 +522,7 @@ export function useConversation(
     () => buildConversationNodes(allSpans, {organization, markScrubbed: true}),
     [allSpans, organization]
   );
+  const user = useMemo(() => getConversationUserIdentity(allSpans), [allSpans]);
 
   if (!conversation.conversationId) {
     return {
@@ -498,10 +534,13 @@ export function useConversation(
       hasReachedPageLimit: false,
       isFetchingNextPage: false,
       isLoading: false,
+      loadedPageCount: 0,
       loadNextPage,
+      loadRemainingPages,
       isNextPageError: false,
       error: false,
       title: null,
+      user: null,
     };
   }
 
@@ -514,9 +553,12 @@ export function useConversation(
     hasReachedPageLimit: Boolean(hasNextPage && pageCount >= MAX_PAGES),
     isFetchingNextPage,
     isLoading: isLoading || nextAutoFetchPage !== null,
+    loadedPageCount: pageCount,
     loadNextPage,
+    loadRemainingPages,
     isNextPageError: isFetchNextPageError,
     error: isLoadingError || (autoFetchAll && isFetchNextPageError),
     title,
+    user,
   };
 }

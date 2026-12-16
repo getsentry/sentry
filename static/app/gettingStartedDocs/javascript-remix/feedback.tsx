@@ -20,7 +20,7 @@ export const feedback: OnboardingConfig = {
         {
           type: 'text',
           text: tct(
-            'For the User Feedback integration to work, you must have the Sentry browser SDK package, or an equivalent framework SDK (e.g. [code:@sentry/remix]) installed, minimum version 7.85.0.',
+            'For the User Feedback Widget to work, you must have the Sentry browser SDK package, or an equivalent framework SDK (e.g. [code:@sentry/remix]) installed, minimum version 7.85.0.',
             {code: <code />}
           ),
         },
@@ -59,7 +59,7 @@ export const feedback: OnboardingConfig = {
         {
           type: 'text',
           text: tct(
-            'Note: The Feedback integration only needs to be added to your [code:entry.client.tsx] file.',
+            'Note: The User Feedback Widget only needs to be added to your [code:entry.client.tsx] file.',
             {code: <code />}
           ),
         },

@@ -22,6 +22,12 @@ from sentry.models.organization import OrganizationStatus
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.organizations.services.organization import RpcOrganizationSummary
+from sentry.users.api.parsers.display_preference import (
+    DefaultIssueEvent,
+    Theme,
+    ThemeVariantDark,
+    coerce_theme_variant_dark,
+)
 from sentry.users.models.authenticator import Authenticator
 from sentry.users.models.user import User
 from sentry.users.models.user_avatar import UserAvatar
@@ -86,8 +92,12 @@ class _SerializedStacktraceOrder(int, Enum):
 
 
 class _UserOptions(TypedDict):
-    theme: Annotated[  # TODO: enum/literal for theme options
-        str, ApiDescription('UI theme: "light", "dark" or "system". Defaults to "system"')
+    theme: Annotated[
+        Theme, ApiDescription('UI theme: "light", "dark" or "system". Defaults to "system"')
+    ]
+    themeVariantDark: Annotated[
+        ThemeVariantDark,
+        ApiDescription("Palette used in dark mode. Defaults to `default`"),
     ]
     language: Annotated[str, ApiDescription("UI language code, such as `en`")]
     stacktraceOrder: Annotated[
@@ -97,7 +107,7 @@ class _UserOptions(TypedDict):
         ),
     ]
     defaultIssueEvent: Annotated[
-        str,
+        DefaultIssueEvent,
         ApiDescription(
             'Event shown by default on issue details: "recommended", "latest" or "oldest"'
         ),
@@ -154,8 +164,12 @@ class UserSerializerResponseOptional(TypedDict, total=False):
     ]
 
 
+UserKind = Literal["user", "service_account"]
+
+
 class UserSerializerResponse(UserSerializerResponseOptional):
     id: Annotated[NumericId, ApiDescription("User ID")]
+    kind: Annotated[UserKind, ApiDescription("`user`, or `service_account` for a service account")]
     name: Annotated[
         str,
         ApiDescription(
@@ -196,6 +210,27 @@ class UserSerializerResponse(UserSerializerResponseOptional):
 class UserSerializerResponseSelf(UserSerializerResponse):
     options: Annotated[_UserOptions, ApiDescription("Preferences of the user")]
     flags: Annotated[_UserFlags, ApiDescription("Account flags of the user")]
+
+
+def serialize_user_options(options: Mapping[str, Any]) -> _UserOptions:
+    """A user's preferences, with defaults for the ones they haven't set."""
+    stacktrace_order = _SerializedStacktraceOrder(
+        int(
+            options.get("stacktrace_order", StacktraceOrder.DEFAULT)
+            # TODO: This second `or` won't be necessary once we remove empty strings from the DB
+            or StacktraceOrder.DEFAULT
+        )
+    )
+    return {
+        "theme": options.get("theme") or "system",
+        "themeVariantDark": coerce_theme_variant_dark(options.get("theme_variant_dark")),
+        "language": options.get("language") or settings.SENTRY_DEFAULT_LANGUAGE,
+        "stacktraceOrder": stacktrace_order,
+        "defaultIssueEvent": options.get("default_issue_event") or "recommended",
+        "timezone": options.get("timezone") or settings.SENTRY_DEFAULT_TIME_ZONE,
+        "clock24Hours": options.get("clock_24_hours") or False,
+        "prefersIssueDetailsStreamlinedUI": options.get("prefers_issue_details_streamlined_ui"),
+    }
 
 
 @register(User)
@@ -252,6 +287,7 @@ class UserSerializer(Serializer):
     ) -> UserSerializerResponse | UserSerializerResponseSelf:
         d: UserSerializerResponse = {
             "id": numeric_id(obj.id),
+            "kind": "user",
             "name": obj.get_display_name(),
             "username": obj.username,
             "email": obj.email,
@@ -286,25 +322,7 @@ class UserSerializer(Serializer):
                 if o.value is not None
             }
 
-            stacktrace_order = _SerializedStacktraceOrder(
-                int(
-                    options.get("stacktrace_order", StacktraceOrder.DEFAULT)
-                    # TODO: This second `or` won't be necessary once we remove empty strings from the DB
-                    or StacktraceOrder.DEFAULT
-                )
-            )
-
-            d["options"] = {
-                "theme": options.get("theme") or "system",
-                "language": options.get("language") or settings.SENTRY_DEFAULT_LANGUAGE,
-                "stacktraceOrder": stacktrace_order,
-                "defaultIssueEvent": options.get("default_issue_event") or "recommended",
-                "timezone": options.get("timezone") or settings.SENTRY_DEFAULT_TIME_ZONE,
-                "clock24Hours": options.get("clock_24_hours") or False,
-                "prefersIssueDetailsStreamlinedUI": options.get(
-                    "prefers_issue_details_streamlined_ui"
-                ),
-            }
+            d["options"] = serialize_user_options(options)
 
             d["flags"] = {"newsletter_consent_prompt": bool(obj.flags.newsletter_consent_prompt)}
 

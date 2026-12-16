@@ -167,7 +167,8 @@ class InstallationEventHandlerTest(TestCase):
             self._handle("installation.unsuspended")
 
         assert mock_sync.call_args.kwargs["kwargs"] == {
-            "organization_integration_id": self._org_integration_id()
+            "organization_integration_id": self._org_integration_id(),
+            "track_status": True,
         }
 
     def test_an_update_syncs_repositories(self) -> None:
@@ -176,7 +177,8 @@ class InstallationEventHandlerTest(TestCase):
             self._handle("installation.updated", _installation(repoSelectionMode="all"))
 
         assert mock_sync.call_args.kwargs["kwargs"] == {
-            "organization_integration_id": self._org_integration_id()
+            "organization_integration_id": self._org_integration_id(),
+            "track_status": True,
         }
 
     def test_an_uninstall_does_not_sync_repositories(self) -> None:

@@ -27,18 +27,14 @@ import {
   isAnchoredPageParam,
   type LogPageParam,
 } from './logsInfinitePageParams';
-import {
-  OurLogKnownFieldKey,
-  type EventsLogsResult,
-  type OurLogsResponseItem,
-} from './types';
+import {OurLogKnownFieldKey, type EventsLogsResult} from './types';
 import {useAutoFetchWindow} from './useAutoFetchWindow';
 import {useLogAnchor} from './useLogAnchor';
 import {
   useLogsApiOptionsWithInfinite,
   type LogsInfiniteQueryKey,
 } from './useLogsApiOptions';
-import {isRowVisibleInVirtualStream, useVirtualStreaming} from './useVirtualStreaming';
+import {prepareLogRows, useVirtualStreaming} from './useVirtualStreaming';
 import {getTimeBasedSortBy} from './utils';
 
 /**
@@ -205,6 +201,7 @@ export function useInfiniteLogsQuery({
 
   useEffect(() => {
     // Remove empty pages from the query data. In the case of auto refresh it's possible that the most recent page in time is empty.
+    // Skip the set when nothing is pruned: any set marks the query successful and clears a failed page's error.
     queryClient.setQueryData(queryKeyWithInfinite, oldData => {
       if (!oldData) {
         return oldData;
@@ -224,6 +221,10 @@ export function useInfiniteLogsQuery({
           return pageLength !== 0;
         });
 
+        if (keepPages.every(Boolean)) {
+          return;
+        }
+
         const pages = oldData.pages.filter((_, index) => keepPages[index]);
         const pageParams = oldData.pageParams.filter((_, index) => keepPages[index]);
 
@@ -236,7 +237,7 @@ export function useInfiniteLogsQuery({
       if (
         (oldData.pages?.[pageIndexWithMostRecentTimestamp]?.json?.data?.length ?? 0) > 0
       ) {
-        return oldData;
+        return;
       }
 
       return {
@@ -261,6 +262,7 @@ export function useInfiniteLogsQuery({
   const lastPage = data?.pages?.[data?.pages?.length - 1];
   useEffect(() => {
     if (!lastPage) {
+      // oxlint-disable-next-line react/set-state-in-effect
       setTotalBytesScanned(0);
       return;
     }
@@ -273,31 +275,20 @@ export function useInfiniteLogsQuery({
     setTotalBytesScanned(previousBytesScanned => previousBytesScanned + bytesScanned);
   }, [lastPage]);
 
-  const {rows: _data, routingHintsByRow} = useMemo(() => {
-    const usedRowIds = new Set();
-    const hints = new Map<OurLogsResponseItem, string | undefined>();
-    const rows =
-      data?.pages.flatMap(page =>
-        page.json.data.filter(row => {
-          if (usedRowIds.has(row[OurLogKnownFieldKey.ID])) {
-            return false;
-          }
-
-          if (!isRowVisibleInVirtualStream(row, virtualStreamedTimestamp)) {
-            return false;
-          }
-
-          usedRowIds.add(row[OurLogKnownFieldKey.ID]);
-          hints.set(row, page.json.meta?.routingHint);
-          return true;
-        })
-      ) ?? [];
-    return {rows, routingHintsByRow: hints};
-  }, [data, virtualStreamedTimestamp]);
+  const streaming = Boolean(virtualStreamedTimestamp);
+  const {rowsAt, routingHintsByRow} = useMemo(
+    () => prepareLogRows(data?.pages ?? [], streaming),
+    [data, streaming]
+  );
+  const _data = useMemo(
+    () => rowsAt(virtualStreamedTimestamp),
+    [rowsAt, virtualStreamedTimestamp]
+  );
 
   const pageCount = data?.pages?.length;
   const _meta = useMemo<EventsMetaType>(() => {
     return (
+      // oxlint-disable-next-line react/memo-dependencies
       data?.pages.reduce(
         (acc, page) => {
           return {
@@ -348,7 +339,8 @@ export function useInfiniteLogsQuery({
   const {shouldAutoFetchNextPage, resumeAutoFetch} = useAutoFetchWindow({
     queryKey: queryKeyWithInfinite,
     canAutoFetchNextPage,
-    isFetchingNextPage,
+    isError,
+    isFetching,
     nextPageCursor,
     fetchNextPage: _fetchNextPage,
   });

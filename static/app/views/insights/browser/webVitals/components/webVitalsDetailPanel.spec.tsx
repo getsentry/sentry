@@ -1,11 +1,30 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 
-import {render, screen, waitForElementToBeRemoved} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitForElementToBeRemoved,
+} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {
+  webVitalCountField,
+  webVitalP75Field,
+  webVitalScoreCountField,
+  webVitalScoreField,
+} from 'sentry/views/dashboards/utils/webVitalTraceMetricFields';
+import {MOBILE_BROWSER_TYPES} from 'sentry/views/insights/browser/webVitals/utils/deviceType';
 
 import {WebVitalsDetailPanel} from './webVitalsDetailPanel';
+
+const DESKTOP_FILTER = new MutableSearch('')
+  .addFilterValueList('!browser.name', MOBILE_BROWSER_TYPES)
+  .formatString();
+const LCP_OPPORTUNITY =
+  'equation|count(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond) * (1 - avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond))';
 
 describe('WebVitalsDetailPanel', () => {
   const organization = OrganizationFixture();
@@ -47,8 +66,7 @@ describe('WebVitalsDetailPanel', () => {
             'p75(browser.web_vital.inp.value)',
             'count()',
           ],
-          query:
-            'span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""]',
+          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] ${DESKTOP_FILTER}`,
         }),
       })
     );
@@ -80,8 +98,7 @@ describe('WebVitalsDetailPanel', () => {
             'count_scores(measurements.score.inp)',
             'sum(measurements.score.weight.lcp)',
           ],
-          query:
-            'span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""]',
+          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] ${DESKTOP_FILTER}`,
         }),
       })
     );
@@ -113,8 +130,7 @@ describe('WebVitalsDetailPanel', () => {
             'count_scores(measurements.score.total)',
             'opportunity_score(measurements.score.total)',
           ],
-          query:
-            'span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] avg(measurements.score.total):>=0 count_scores(measurements.score.lcp):>0',
+          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] avg(measurements.score.total):>=0 count_scores(measurements.score.lcp):>0 ${DESKTOP_FILTER}`,
         }),
       })
     );
@@ -126,7 +142,7 @@ describe('WebVitalsDetailPanel', () => {
     ).toBeInTheDocument();
   });
 
-  it('sends browser and subregion filters as lists', async () => {
+  it('narrows mixed browser filters to the selected device type', async () => {
     render(<WebVitalsDetailPanel webVital="lcp" />, {
       organization,
       initialRouterConfig: {
@@ -142,8 +158,7 @@ describe('WebVitalsDetailPanel', () => {
     });
     await waitForElementToBeRemoved(() => screen.queryAllByTestId('loading-indicator'));
 
-    const listFilters =
-      'user.geo.subregion:[21,154] browser.name:[Chrome,"Chrome Mobile"]';
+    const listFilters = 'user.geo.subregion:[21,154] browser.name:[Chrome]';
     expect(eventsMock).toHaveBeenNthCalledWith(
       1,
       expect.anything(),
@@ -158,7 +173,7 @@ describe('WebVitalsDetailPanel', () => {
       expect.anything(),
       expect.objectContaining({
         query: expect.objectContaining({
-          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] browser.name:[Chrome,"Chrome Mobile"] user.geo.subregion:[21,154]`,
+          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] browser.name:[Chrome] user.geo.subregion:[21,154]`,
         }),
       })
     );
@@ -167,9 +182,134 @@ describe('WebVitalsDetailPanel', () => {
       expect.anything(),
       expect.objectContaining({
         query: expect.objectContaining({
-          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] avg(measurements.score.total):>=0 count_scores(measurements.score.lcp):>0 browser.name:[Chrome,"Chrome Mobile"] user.geo.subregion:[21,154]`,
+          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] avg(measurements.score.total):>=0 count_scores(measurements.score.lcp):>0 browser.name:[Chrome] user.geo.subregion:[21,154]`,
         }),
       })
     );
+
+    eventsMock.mockClear();
+    await userEvent.click(screen.getByRole('tab', {name: 'Mobile Web'}));
+    expect(eventsMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({
+          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] user.geo.subregion:[21,154] browser.name:["Chrome Mobile"]`,
+        }),
+      })
+    );
+  });
+
+  it('hides the device type tabs when the browser filter has one device type', async () => {
+    render(<WebVitalsDetailPanel webVital="lcp" />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/insights/browser/pageloads/`,
+          query: {'browser.name': ['Chrome Mobile']},
+        },
+        route: '/organizations/:orgId/insights/browser/pageloads/',
+      },
+    });
+    await waitForElementToBeRemoved(() => screen.queryAllByTestId('loading-indicator'));
+
+    expect(screen.queryByRole('tab', {name: 'Mobile Web'})).not.toBeInTheDocument();
+    expect(eventsMock).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({
+          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] browser.name:["Chrome Mobile"]`,
+        }),
+      })
+    );
+  });
+
+  it('queries trace metrics with the given search', async () => {
+    eventsMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {
+        data: [
+          {
+            transaction: '/home',
+            project: 'frontend',
+            'project.id': 1,
+            [webVitalP75Field('lcp')]: 2000,
+            [webVitalScoreField('lcp')]: 0.5,
+            [webVitalScoreCountField('lcp')]: 10,
+            [webVitalCountField('ttfb')]: 20,
+          },
+        ],
+      },
+    });
+
+    render(
+      <WebVitalsDetailPanel webVital="lcp" metricsQuery="user.geo.subregion:[21]" />,
+      {organization}
+    );
+
+    // Half of the page's 10 scores are missing, out of 10 scores overall
+    expect(await screen.findByRole('link', {name: '/home'})).toBeInTheDocument();
+    expect(screen.getByRole('cell', {name: '50'})).toBeInTheDocument();
+    expect(screen.getByRole('cell', {name: '20'})).toBeInTheDocument();
+
+    const query = `user.geo.subregion:[21] ${DESKTOP_FILTER}`;
+    expect(eventsMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({
+          dataset: 'tracemetrics',
+          field: [
+            'project.id',
+            'project',
+            'transaction',
+            'p75(value,browser.web_vital.lcp,distribution,millisecond)',
+            'avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)',
+            'count(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)',
+            'count(value,browser.web_vital.ttfb,distribution,millisecond)',
+            LCP_OPPORTUNITY,
+          ],
+          sort: `-${LCP_OPPORTUNITY}`,
+          query,
+        }),
+      })
+    );
+    expect(eventsMock).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({query: expect.objectContaining({dataset: 'spans'})})
+    );
+    expect(eventsStatsMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({
+          dataset: 'tracemetrics',
+          yAxis: ['p75(value,browser.web_vital.lcp,distribution,millisecond)'],
+          query,
+        }),
+      })
+    );
+  });
+
+  it('shows no value when the trace metrics row lacks the vital', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {
+        data: [
+          {
+            transaction: '/home',
+            project: 'frontend',
+            'project.id': 1,
+            [webVitalP75Field('lcp')]: 2000,
+            [webVitalP75Field('cls')]: null,
+            [webVitalScoreField('cls')]: 0.5,
+            [webVitalScoreCountField('cls')]: 10,
+          },
+        ],
+      },
+    });
+
+    render(<WebVitalsDetailPanel webVital="cls" metricsQuery="" />, {organization});
+
+    expect(await screen.findByRole('link', {name: '/home'})).toBeInTheDocument();
+    expect(screen.getByText('—')).toBeInTheDocument();
   });
 });

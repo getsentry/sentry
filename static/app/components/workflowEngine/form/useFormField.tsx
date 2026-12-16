@@ -1,5 +1,4 @@
 import {useCallback, useContext, useSyncExternalStore} from 'react';
-import noop from 'lodash/noop';
 import {observe} from 'mobx';
 
 import {FormContext} from 'sentry/components/forms/formContext';
@@ -17,7 +16,7 @@ export function useFormField<Value extends FieldValue = FieldValue>(
     (callback: () => void) => {
       const form = context.form;
       if (!form) {
-        return noop;
+        return () => {};
       }
 
       return observe(form.fields, change => {

@@ -11,6 +11,8 @@ import {
   type Column,
   type QueryFieldValue,
 } from 'sentry/utils/discover/fields';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {DisplayType} from 'sentry/views/dashboards/types';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
 import {
@@ -29,6 +31,8 @@ import {
 import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
 import {MetricSelector} from 'sentry/views/explore/metrics/metricToolbar/metricSelector/metricSelector';
 import type {MetricSelectorOption} from 'sentry/views/explore/metrics/metricToolbar/metricSelector/types';
+import {WEB_VITAL_SCORE_METRICS} from 'sentry/views/explore/metrics/virtualMetrics';
+import {useWebVitalsDataset} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
 
 import {AggregateSelector} from './aggregateSelector';
 
@@ -105,7 +109,17 @@ export function MetricSelectRow({
   onFieldChange?: (field: QueryFieldValue) => void;
 }) {
   const {state, dispatch} = useWidgetBuilderContext();
+  const organization = useOrganization();
+  const isMetrics = useWebVitalsDataset() === DiscoverDatasets.TRACEMETRICS;
   const [shouldAutoSelectFirstColumn, setShouldAutoSelectFirstColumn] = useState(false);
+
+  // Web vital scores live on the vital metrics as attributes. Offer them as
+  // metrics of their own where the trace metrics web vitals dashboards are on.
+  // Heat maps cannot display virtual metrics.
+  const virtualMetrics =
+    isMetrics && state.displayType !== DisplayType.HEATMAP
+      ? WEB_VITAL_SCORE_METRICS
+      : undefined;
 
   const displayFields = getTraceMetricDisplayFields(
     state.displayType,
@@ -228,14 +242,22 @@ export function MetricSelectRow({
       <MetricSelectorWrapper isFieldSelected={field.kind === FieldValueKind.FIELD}>
         <MetricSelector
           traceMetric={traceMetric}
+          virtualMetrics={virtualMetrics}
           usePortal
           skipDefaultOption={excludeDefaultAggregates ? skipDefaultOption : undefined}
+          allowFreeformMetric={organization.features.includes(
+            'dashboards-freeform-metrics-attributes'
+          )}
           getDisabledOptionReason={
             state.displayType === DisplayType.HEATMAP
               ? getDisabledOptionReason
               : undefined
           }
-          fieldOption={state.displayType === DisplayType.TABLE ? fieldOption : undefined}
+          fieldOption={
+            state.displayType === DisplayType.TABLE && index >= 0
+              ? fieldOption
+              : undefined
+          }
           onChange={onMetricChange}
         />
       </MetricSelectorWrapper>

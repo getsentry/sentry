@@ -14,7 +14,7 @@ import {DataCategory} from 'sentry/types/core';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import type {Subscription} from 'getsentry/types';
-import {displayBudgetName, displayPrice} from 'getsentry/utils/billing';
+import {displayBudgetName} from 'getsentry/utils/billing';
 import {getCategoryInfoFromPlural} from 'getsentry/utils/dataCategory';
 
 import {Card, HalvedGrid} from './components/styles';
@@ -109,28 +109,14 @@ export function RootAllocationCard({
               <colgroup>
                 <col style={{width: '50%'}} />
                 <col />
-                <col />
               </colgroup>
               <tbody>
                 <tr>
                   <THead />
-                  <THead>{t('$ Spend')}</THead>
                   <THead>{t('Event Volume')}</THead>
                 </tr>
                 <tr>
                   <Cell>{t('Available')}</Cell>
-                  <Cell>
-                    {rootAllocation.costPerItem === 0 ? (
-                      <InfoText
-                        variant="inherit"
-                        title={t('Cost per event is unavailable for base plans')}
-                      >
-                        N/A
-                      </InfoText>
-                    ) : (
-                      displayPrice({cents: rootAllocation.costPerItem * availableEvents})
-                    )}
-                  </Cell>
                   <Cell>
                     <InfoText variant="inherit" title={availableEvents.toLocaleString()}>
                       {bigNumFormatter(availableEvents, 2, metricUnit)}
@@ -139,26 +125,6 @@ export function RootAllocationCard({
                 </tr>
                 <tr>
                   <Cell>{t('Consumed')}</Cell>
-                  <Cell>
-                    {/* TODO: include OD costs if enabled */}
-                    {rootAllocation.costPerItem === 0 ? (
-                      <InfoText
-                        variant="inherit"
-                        title={t('Cost per event is unavailable for base plans')}
-                      >
-                        N/A
-                      </InfoText>
-                    ) : (
-                      displayPrice({
-                        cents:
-                          rootAllocation.costPerItem *
-                          Math.min(
-                            rootAllocation.reservedQuantity,
-                            rootAllocation.consumedQuantity
-                          ),
-                      })
-                    )}
-                  </Cell>
                   <Cell>
                     <Flex gap="md">
                       <InfoText

@@ -9,8 +9,10 @@ import {IconGraph} from '@sentry/icons/graph';
 import {Button} from '@sentry/scraps/button';
 import {CompactSelect, type SelectOption} from '@sentry/scraps/compactSelect';
 import {getDuration} from '@sentry/scraps/duration';
+import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, type ContainerProps} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Spinner} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -21,7 +23,10 @@ import {DroppedDataLLMContext} from 'sentry/components/droppedData/droppedDataLL
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
+import {getAnomalyWindow} from 'sentry/utils/timeSeries/anomalyDetection/getAnomalyWindow';
+import {useAnomalies} from 'sentry/utils/timeSeries/anomalyDetection/useAnomalies';
 import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/determineSeriesSampleCount';
 import {getTimeSeriesForQuery} from 'sentry/utils/timeSeries/getTimeSeriesForQuery';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
@@ -49,7 +54,10 @@ import {
 } from 'sentry/views/explore/components/toolbar/toolbarVisualize/visualizeTransformations';
 import type {BaseVisualize} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
 import {DEFAULT_VISUALIZATION} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
-import {type SamplingMode} from 'sentry/views/explore/hooks/useProgressiveQuery';
+import {
+  type RPCQueryExtras,
+  type SamplingMode,
+} from 'sentry/views/explore/hooks/useProgressiveQuery';
 import {Tab, useTab} from 'sentry/views/explore/hooks/useTab';
 import {useTopEvents} from 'sentry/views/explore/hooks/useTopEvents';
 import {useQueryParamsGroupBys} from 'sentry/views/explore/queryParams/context';
@@ -60,7 +68,6 @@ import {
 } from 'sentry/views/explore/queryParams/visualize';
 import {CHART_HEIGHT, DEV_CHART_HEIGHT} from 'sentry/views/explore/settings';
 import {useSpansDataset} from 'sentry/views/explore/spans/spansQueryParams';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import type {RawCounts} from 'sentry/views/explore/useRawCounts';
 import {
   combineConfidenceForSeries,
@@ -94,6 +101,7 @@ interface ExploreChartsProps {
   setVisualizes: (visualizes: BaseVisualize[]) => void;
   timeseriesResult: SortedTimeSeries;
   visualizes: readonly Visualize[];
+  queryExtras?: RPCQueryExtras;
   samplingMode?: SamplingMode;
 }
 
@@ -124,6 +132,7 @@ export function ExploreCharts({
   visualizes,
   setVisualizes,
   samplingMode,
+  queryExtras,
 }: ExploreChartsProps) {
   const topEvents = useTopEvents();
 
@@ -175,6 +184,7 @@ export function ExploreCharts({
               timeseriesResult={timeseriesResult}
               visualizes={group.visualizes}
               samplingMode={samplingMode}
+              queryExtras={queryExtras}
               topEvents={topEvents}
               rawSpanCounts={rawSpanCounts}
             />
@@ -282,6 +292,7 @@ interface ChartProps {
    * The visualizes plotted on this chart.
    */
   visualizes: readonly Visualize[];
+  queryExtras?: RPCQueryExtras;
   samplingMode?: SamplingMode;
   topEvents?: number;
 }
@@ -297,6 +308,7 @@ function Chart({
   visualizes,
   timeseriesResult,
   samplingMode,
+  queryExtras,
   topEvents,
 }: ChartProps) {
   // Every visualize in a chart shares the chart type and visibility, so the
@@ -304,7 +316,6 @@ function Chart({
   const visualize = visualizes[0]!;
 
   const organization = useOrganization();
-
   const {chartSelection, setChartSelection} = useChartSelection();
   const [tab] = useTab();
   const isAttributeBreakdown = tab === Tab.ATTRIBUTE_BREAKDOWNS;
@@ -324,13 +335,6 @@ function Chart({
   const isCombinedChart = visualizes.length > 1;
   const heatMapYAxis = getSpansHeatMapYAxis(visualize);
   const isHeatMap = !isCombinedChart && isSpansHeatMap(visualize, organization);
-  const {droppedData, annotations, layerControl, onAnnotationClick, showConfidence} =
-    useChartLayers({
-      dataset,
-      interval: chartInterval,
-      source: 'explore',
-      enabled: !isHeatMap,
-    });
   const showTransformationControls =
     visualize.visible &&
     organization.features.includes('explore-interpolation-and-smoothing');
@@ -367,6 +371,62 @@ function Chart({
   );
 
   const plottables = useChartInfosPlottables(chartInfos);
+
+  const hasAnomalyDetection =
+    organization.features.includes('explore-anomaly-detection') &&
+    organization.features.includes('anomaly-detection-alerts');
+  const anomalyWindow = getAnomalyWindow({
+    datetime: selection.datetime,
+    groupBys,
+    interval: chartInterval,
+    yAxisCount: visualizes.length,
+  });
+
+  const {
+    droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    isAnnotationsLoading,
+    layerControl,
+    onAnnotationClick,
+    showAnomalies,
+    showConfidence,
+  } = useChartLayers({
+    anomalies: hasAnomalyDetection
+      ? {disabledReason: anomalyWindow.disabledReason}
+      : undefined,
+    dataset,
+    interval: chartInterval,
+    plottables,
+    source: 'explore',
+    enabled: !isHeatMap,
+  });
+
+  const anomaliesResult = useAnomalies({
+    // Wait for the final result, so a faster, less accurate one isn't sent to Seer
+    chartTimeSeries: chartInfo.timeseriesResult.isFetching
+      ? undefined
+      : chartInfo.series[0],
+    dataset,
+    referrer: `api.explore.${dataset}-timeseries`,
+    request: {
+      yAxis: visualize.yAxis,
+      query,
+      extrapolate,
+      sampling: samplingMode,
+      // History has to be filtered like the chart, or Seer compares different data
+      caseInsensitive: Boolean(queryExtras?.caseInsensitive),
+      logQuery: queryExtras?.logQuery,
+      metricQuery: queryExtras?.metricQuery,
+      spanQuery: queryExtras?.spanQuery,
+      transformations: organization.features.includes(
+        'explore-interpolation-and-smoothing'
+      )
+        ? [visualize.transformations]
+        : undefined,
+    },
+    window: showAnomalies ? anomalyWindow.window : null,
+  });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
 
   const Title = (
@@ -449,6 +509,26 @@ function Chart({
 
   const Actions = visualize.visible ? (
     <Fragment>
+      {showAnomalies && anomaliesResult.isLoading ? (
+        <Flex align="center" gap="xs">
+          <Spinner size={12} relative style={{margin: 0}} />
+          <Text size="xs" variant="muted" wrap="nowrap">
+            {t('Detecting anomalies')}
+          </Text>
+        </Flex>
+      ) : null}
+      {showAnomalies && anomaliesResult.historyOutsideRetention ? (
+        <InfoText
+          size="xs"
+          variant="muted"
+          wrap="nowrap"
+          title={t(
+            'Select a more recent time range, required history range falls outside of retention'
+          )}
+        >
+          {t('Not enough history')}
+        </InfoText>
+      ) : null}
       {layerControl ? <ChartLayersControl {...layerControl} /> : null}
       <Tooltip
         title={
@@ -527,7 +607,12 @@ function Chart({
   const chartRemountKey = `${isAttributeBreakdown ? 'attribute-breakdown' : 'zoom'}|${period}|${start}|${end}|${query}|${chartType}|${chartInterval}|${topEvents}|${groupBys.join(',')}`;
 
   return (
-    <ChartWrapper ref={chartWrapperRef} border="primary" radius="md" background="primary">
+    <ChartWrapper
+      ref={chartWrapperRef}
+      borderColor="primary"
+      radius="md"
+      background="primary"
+    >
       <Widget
         Title={Title}
         TitleBadges={TitleBadges}
@@ -551,10 +636,13 @@ function Chart({
               chartInfo={chartInfo}
               chartRef={chartRef}
               plottables={plottables}
+              anomalies={anomaliesResult.anomalies}
               tooltipLimit={MAX_TOOLTIP_SERIES}
               droppedData={droppedData.band}
               isDroppedDataLoading={droppedData.isLoading}
-              annotations={annotations}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
+              isAnnotationsLoading={isAnnotationsLoading}
               onAnnotationClick={onAnnotationClick}
               showConfidence={showConfidence}
               chartXRangeSelection={

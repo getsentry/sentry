@@ -746,7 +746,9 @@ class GitlabFinishPipelineTest(IntegrationTestCase):
         org_integration = OrganizationIntegration.objects.get(
             organization_id=self.organization.id, integration=integration
         )
-        sync.assert_called_once_with(organization_integration_id=org_integration.id)
+        sync.assert_called_once_with(
+            organization_integration_id=org_integration.id, track_status=True
+        )
 
     def test_failed_install_does_not_schedule_repo_sync_or_webhook_update(self, *args: Any) -> None:
         with (

@@ -5,8 +5,10 @@ from unittest.mock import ANY, MagicMock, Mock, patch
 
 import pytest
 from django.db.models import QuerySet
+from django.test import override_settings
 from slack_sdk.models.blocks import ActionsBlock, ButtonElement, LinkButtonElement, SectionBlock
 from slack_sdk.web import SlackResponse
+from urllib3 import HTTPResponse
 
 from fixtures.seer.webhooks import MOCK_RUN_ID, MOCK_SEER_WEBHOOKS
 from sentry.constants import ObjectStatus
@@ -44,6 +46,7 @@ from sentry.notifications.platform.templates.seer import (
     SeerAgentWriteApproval,
     SeerAutofixUpdate,
 )
+from sentry.notifications.platform.threading import ThreadingService
 from sentry.notifications.platform.tracking import NotificationLink, NotificationTrackingContext
 from sentry.notifications.platform.types import (
     NotificationCategory,
@@ -58,6 +61,7 @@ from sentry.seer.agent.client_models import (
     RepoPRState,
     SeerRunState,
 )
+from sentry.seer.autofix.autofix_agent import SeerRepoAccess
 from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
 from sentry.seer.autofix.utils import AutofixStoppingPoint, CodingAgentProviderType
 from sentry.seer.entrypoints.cache import (
@@ -92,6 +96,7 @@ from sentry.seer.entrypoints.slack.investigation_status import (
 )
 from sentry.seer.entrypoints.slack.messaging import (
     edit_thread_message,
+    get_latest_thread_per_channel,
     process_thread_update,
     replace_investigation_buttons,
     schedule_all_thread_updates,
@@ -111,15 +116,20 @@ from sentry.shared_integrations.exceptions import (
 from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_halt_metric
 from sentry.testutils.cases import TestCase
+from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode
+from sentry.utils import json
 from sentry.utils.locking import UnableToAcquireLock
 
 SEER_OUT_OF_CREDITS_TEXT = (
     "Your organization doesn't have enough Seer credits for this, so I stopped here. "
     "Add credits to continue."
 )
+
+
+def seer_repos_response(repos: list[SeerRepoAccess]) -> HTTPResponse:
+    return HTTPResponse(body=json.dumps({"repos": repos}).encode(), status=200)
 
 
 class SlackAutofixEntrypointTest(TestCase):
@@ -189,17 +199,43 @@ class SlackAutofixEntrypointTest(TestCase):
         )
 
     @patch("sentry.integrations.slack.integration.SlackIntegration.send_threaded_ephemeral_message")
-    def test_on_trigger_autofix_out_of_credits(
-        self, mock_send_threaded_ephemeral_message: MagicMock
+    @patch(
+        "sentry.integrations.slack.integration.SlackIntegration.send_threaded_message",
+        return_value={"ok": True, "ts": "1234567890.000100"},
+    )
+    def test_on_trigger_autofix_out_of_credits_replies_in_thread_for_new_run(
+        self,
+        mock_send_threaded_message: MagicMock,
+        mock_send_threaded_ephemeral_message: MagicMock,
     ) -> None:
         ep = self._get_entrypoint()
         ep.on_trigger_autofix_out_of_credits(started=False, denial_reason=None)
+        mock_send_threaded_message.assert_called_once_with(
+            channel_id=self.channel_id,
+            thread_ts=self.thread_ts,
+            renderable=ANY,
+        )
+        mock_send_threaded_ephemeral_message.assert_not_called()
+        blocks = str(mock_send_threaded_message.call_args.kwargs["renderable"]["blocks"])
+        assert AUTOFIX_OUT_OF_CREDITS_MESSAGE in blocks
+        assert "Configure auto-reload" in blocks
+
+    @patch("sentry.integrations.slack.integration.SlackIntegration.send_threaded_message")
+    @patch("sentry.integrations.slack.integration.SlackIntegration.send_threaded_ephemeral_message")
+    def test_on_trigger_autofix_out_of_credits_is_ephemeral_for_started_run(
+        self,
+        mock_send_threaded_ephemeral_message: MagicMock,
+        mock_send_threaded_message: MagicMock,
+    ) -> None:
+        ep = self._get_entrypoint()
+        ep.on_trigger_autofix_out_of_credits(started=True, denial_reason=None)
         mock_send_threaded_ephemeral_message.assert_called_once_with(
             channel_id=self.channel_id,
             thread_ts=self.thread_ts,
             renderable=ANY,
             slack_user_id=self.slack_request.user_id,
         )
+        mock_send_threaded_message.assert_not_called()
         blocks = str(mock_send_threaded_ephemeral_message.call_args.kwargs["renderable"]["blocks"])
         assert AUTOFIX_OUT_OF_CREDITS_MESSAGE in blocks
         assert "Configure auto-reload" in blocks
@@ -279,8 +315,14 @@ class SlackAutofixEntrypointTest(TestCase):
         cache_payload = ep.create_autofix_cache_payload()
         assert cache_payload["handoff_target"] == CodingAgentProviderType.CURSOR_BACKGROUND_AGENT
 
+    @patch(
+        "sentry.seer.agent.client.make_agent_repos_request",
+        return_value=HTTPResponse(body=b"", status=500),
+    )
     @patch("sentry.seer.entrypoints.slack.entrypoint.schedule_all_thread_updates")
-    def test_on_autofix_update(self, mock_schedule_all_thread_updates: MagicMock) -> None:
+    def test_on_autofix_update(
+        self, mock_schedule_all_thread_updates: MagicMock, _mock_repos: MagicMock
+    ) -> None:
         ep = self._get_entrypoint()
         for event_type, event_payload in MOCK_SEER_WEBHOOKS.items():
             cache_payload = ep.create_autofix_cache_payload()
@@ -331,8 +373,71 @@ class SlackAutofixEntrypointTest(TestCase):
         update = self._update_for(SentryAppEventType.SEER_CODING_COMPLETED)
         assert update.has_next_trigger is False
 
-    def test_single_run_stopping_at_code_changes_keeps_draft_a_pr(self) -> None:
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    def test_single_run_stopping_at_code_changes_keeps_draft_a_pr(
+        self, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [{"repo_name": "owner/repo", "has_write_access": True}]
+        )
         self._create_single_run(AutofixStoppingPoint.CODE_CHANGES)
+        update = self._update_for(SentryAppEventType.SEER_CODING_COMPLETED)
+        assert update.has_next_trigger is True
+
+    def test_on_autofix_update_combines_earlier_stages(self) -> None:
+        ep = self._get_entrypoint()
+        event_payload = {
+            **MOCK_SEER_WEBHOOKS[SentryAppEventType.SEER_PR_CREATED],
+            "earlier_stages": [
+                {"event_type": event_type.value, "event_payload": MOCK_SEER_WEBHOOKS[event_type]}
+                for event_type in (
+                    SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED,
+                    SentryAppEventType.SEER_CODING_COMPLETED,
+                )
+            ],
+        }
+        with patch(
+            "sentry.seer.entrypoints.slack.entrypoint.schedule_all_thread_updates"
+        ) as mock_schedule:
+            ep.on_autofix_update(
+                event_type=SentryAppEventType.SEER_PR_CREATED,
+                event_payload=event_payload,
+                cache_payload=ep.create_autofix_cache_payload(),
+            )
+
+        data = mock_schedule.call_args.kwargs["data"]
+        assert data.current_point == AutofixStoppingPoint.OPEN_PR
+        root_cause, coding = data.earlier_stages
+        assert root_cause.current_point == AutofixStoppingPoint.ROOT_CAUSE
+        assert root_cause.summary == "Test description"
+        assert coding.current_point == AutofixStoppingPoint.CODE_CHANGES
+        assert (
+            coding.changes
+            == MOCK_SEER_WEBHOOKS[SentryAppEventType.SEER_CODING_COMPLETED]["changes"]
+        )
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    def test_coding_completed_hides_draft_a_pr_without_write_access(
+        self, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [{"repo_name": "owner/repo", "has_write_access": False}]
+        )
+        update = self._update_for(SentryAppEventType.SEER_CODING_COMPLETED)
+        assert update.has_next_trigger is False
+        assert mock_repos.call_args.args[0] == {
+            "run_id": MOCK_RUN_ID,
+            "organization_id": self.organization.id,
+        }
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    def test_coding_completed_keeps_draft_a_pr_when_seer_cannot_report_access(
+        self, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = HTTPResponse(body=b"", status=500)
         update = self._update_for(SentryAppEventType.SEER_CODING_COMPLETED)
         assert update.has_next_trigger is True
 
@@ -438,6 +543,44 @@ class SlackAutofixEntrypointTest(TestCase):
         assert renderable["text"] == "Seer stopped early"
         assert "The API key expired." in str(renderable["blocks"])
         assert "Rotate the key." in str(renderable["blocks"])
+
+    @patch.object(SeerAutofixOperator, "has_access", return_value=True)
+    @patch(
+        "sentry.integrations.slack.integration.SlackIntegration.send_threaded_message",
+        return_value={"ok": True, "ts": "1234567890.000100"},
+    )
+    def test_stopped_run_posts_earlier_stages_and_stop_as_one_message(
+        self, mock_send_threaded_message: MagicMock, _mock_has_access: MagicMock
+    ) -> None:
+        SeerOperatorAutofixCache.populate_post_autofix_cache(
+            entrypoint_key=SeerEntrypointKey.SLACK,
+            run_id=MOCK_RUN_ID,
+            cache_payload=self._get_entrypoint().create_autofix_cache_payload(),
+        )
+        root_cause = SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED
+        stop = {"reason": "The API key expired.", "suggestion": "Rotate the key."}
+
+        with self.tasks():
+            process_autofix_updates(
+                event_type=SentryAppEventType.SEER_STOPPED,
+                event_payload={
+                    "run_id": MOCK_RUN_ID,
+                    "group_id": self.group.id,
+                    "stop": stop,
+                    "earlier_stages": [
+                        {
+                            "event_type": root_cause.value,
+                            "event_payload": MOCK_SEER_WEBHOOKS[root_cause],
+                        }
+                    ],
+                },
+                organization_id=self.organization.id,
+            )
+
+        mock_send_threaded_message.assert_called_once()
+        blocks = str(mock_send_threaded_message.call_args.kwargs["renderable"]["blocks"])
+        assert blocks.index("Root Cause Analysis") < blocks.index("The API key expired.")
+        assert "Rotate the key." in blocks
 
     @patch("sentry.integrations.slack.integration.SlackIntegration.send_threaded_ephemeral_message")
     def test_on_trigger_autofix_out_of_credits_for_daily_limit(
@@ -549,7 +692,6 @@ class SlackAutofixEntrypointTest(TestCase):
             slack_user_id=self.slack_user_id,
         )
 
-    @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AUTOFIX_UPDATE]})
     @patch(
         "sentry.notifications.platform.templates.seer.organization_service.get_option",
         return_value=True,
@@ -734,6 +876,39 @@ class SlackAutofixEntrypointTest(TestCase):
 
         assert mock_process_thread_update.apply_async.call_count == len(threads)
 
+    @patch("sentry.seer.entrypoints.slack.messaging.process_thread_update")
+    def test_schedule_all_thread_updates_one_thread_per_channel(
+        self, mock_process_thread_update: MagicMock
+    ) -> None:
+        busy_channel = [
+            SlackThreadDetails(thread_ts=f"1234567890.{i:06d}", channel_id="CBUSY000000")
+            for i in range(100)
+        ]
+        quiet_channel = SlackThreadDetails(thread_ts="1234567890.999999", channel_id="CQUIET00000")
+
+        schedule_all_thread_updates(
+            threads=[quiet_channel, *busy_channel],
+            integration_id=self.integration.id,
+            organization_id=self.organization.id,
+            data=self._create_update(AutofixStoppingPoint.SOLUTION),
+        )
+
+        scheduled = [
+            call.kwargs["kwargs"]["thread"]
+            for call in mock_process_thread_update.apply_async.call_args_list
+        ]
+        assert scheduled == [quiet_channel, busy_channel[-1]]
+
+    def test_get_latest_thread_per_channel(self) -> None:
+        older = SlackThreadDetails(thread_ts="1.000001", channel_id="C1")
+        same_ts_other_channel = SlackThreadDetails(thread_ts="1.000001", channel_id="C2")
+        latest = SlackThreadDetails(thread_ts="1.000002", channel_id="C1")
+
+        assert get_latest_thread_per_channel([older, same_ts_other_channel, latest]) == [
+            latest,
+            same_ts_other_channel,
+        ]
+
     @patch(
         "sentry.integrations.slack.integration.SlackIntegration.send_threaded_message",
         return_value={"ok": True, "ts": "1234567890.000100"},
@@ -843,6 +1018,38 @@ class SlackAutofixEntrypointTest(TestCase):
         cache_payload = call_kwargs["cache_payload"]
         assert len(cache_payload["threads"]) == 1
 
+    @patch(
+        "sentry.seer.entrypoints.slack.entrypoint.SeerOperatorAutofixCache.populate_pre_autofix_cache",
+        return_value={"key": "just_returning_for_logging", "source": "group_id"},
+    )
+    @patch("sentry.seer.entrypoints.slack.entrypoint.SeerOperatorAutofixCache.get")
+    def test_prepare_slack_thread_for_autofix_updates_keeps_latest_thread_per_channel(
+        self, mock_cache_get: MagicMock, mock_populate_cache: MagicMock
+    ) -> None:
+        other_channel_thread = SlackThreadDetails(
+            thread_ts="9876543210.000001", channel_id="CEXISTING00"
+        )
+        older_same_channel_thread = SlackThreadDetails(
+            thread_ts="9876543210.000002", channel_id=self.channel_id
+        )
+        mock_cache_get.return_value = {
+            "payload": {"threads": [other_channel_thread, older_same_channel_thread]},
+            "source": "group_id",
+            "key": "test_key",
+        }
+
+        prepare_slack_thread_for_autofix_updates(
+            thread_ts=self.thread_ts,
+            channel_id=self.channel_id,
+            organization_id=self.organization.id,
+            integration_id=self.integration.id,
+            group=self.group,
+        )
+
+        cache_payload = mock_populate_cache.call_args.kwargs["cache_payload"]
+        new_thread = SlackThreadDetails(thread_ts=self.thread_ts, channel_id=self.channel_id)
+        assert cache_payload["threads"] == [other_channel_thread, new_thread]
+
     @patch("sentry.integrations.slack.integration.SlackIntegration.update_message")
     def test_update_existing_message_removes_all_buttons_for_non_root_cause(
         self, mock_update_message: MagicMock
@@ -912,7 +1119,6 @@ class SlackAutofixEntrypointTest(TestCase):
 
         mock_update_message.assert_called_once()
 
-    @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AUTOFIX_UPDATE]})
     @patch("sentry.seer.entrypoints.slack.messaging.record_sent")
     @patch("sentry.integrations.slack.integration.SlackIntegration.update_message")
     def test_update_existing_message_records_sent(
@@ -1134,7 +1340,6 @@ class SlackAgentEntrypointTest(TestCase):
         assert payload["thread"]["channel_id"] == self.channel_id
         assert payload["slack_user_id"] == self.slack_user_id
 
-    @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AGENT_RESPONSE]})
     @patch("sentry.seer.entrypoints.slack.messaging.record_sent")
     @patch("sentry.integrations.slack.integration.SlackIntegration.update_message")
     def test_edit_thread_message_records_sent(
@@ -2079,7 +2284,7 @@ class SlackInvestigationEntrypointTest(TestCase):
         cache_payload = self._get_cache()
         assert cache_payload is not None
         SlackInvestigationEntrypoint.on_investigation_update(
-            cache_payload=cache_payload, run=self.orchestration_run
+            cache_payload=cache_payload, investigation=self.investigation
         )
 
     def _updated_blocks(self) -> list[Any]:
@@ -2243,9 +2448,6 @@ class SlackInvestigationEntrypointTest(TestCase):
         assert state["status_message_ts"] == self.status_ts
         assert state["last_sent_state"] is not None
 
-    @override_options(
-        {"notifications.tracking.sources": [NotificationSource.SEER_INVESTIGATION_STATUS]}
-    )
     @patch("sentry.seer.entrypoints.slack.investigation.record_sent")
     def test_status_message_links_are_tracked(self, mock_record_sent: Mock) -> None:
         self._set_cache(status_message_ts=None)
@@ -2432,7 +2634,7 @@ class SlackInvestigationEntrypointTest(TestCase):
         self.mock_update.reset_mock()
 
         SlackInvestigationEntrypoint.on_investigation_update(
-            cache_payload=cache_payload, run=self.orchestration_run
+            cache_payload=cache_payload, investigation=self.investigation
         )
 
         self.mock_update.assert_not_called()
@@ -2447,7 +2649,7 @@ class SlackInvestigationEntrypointTest(TestCase):
         assert cache_payload is not None
 
         SlackInvestigationEntrypoint.on_investigation_update(
-            cache_payload=cache_payload, run=stale_run
+            cache_payload=cache_payload, investigation=stale_run.investigation
         )
 
         (quote,) = self._quotes(self._updated_blocks())
@@ -2652,7 +2854,7 @@ class SlackInvestigationEntrypointTest(TestCase):
         self, cache_payload: SlackInvestigationCachePayload | None = None
     ) -> None:
         SlackInvestigationEntrypoint.on_investigation_update(
-            cache_payload=cache_payload, run=self.orchestration_run
+            cache_payload=cache_payload, investigation=self.investigation
         )
 
     def _posts(self) -> list[tuple[str, str, str]]:
@@ -2668,6 +2870,36 @@ class SlackInvestigationEntrypointTest(TestCase):
             )
             for call in self.mock_post_message.call_args_list
         ]
+
+    def test_alert_and_linked_runs_receive_start_and_conclusion_once(self) -> None:
+        self._use_open_period()
+        self._alert_thread(self.channel_id)
+        for ts in ("10.1", "20.1"):
+            run = Factories.create_seer_workflow_run(self.organization)
+            execution = Factories.create_seer_workflow_run_execution(run)
+            Factories.create_seer_workflow_output_link(execution, notebook=self.investigation)
+            ThreadingService.get_or_create_thread(
+                threading_config={
+                    "key_type": NotificationSource.SEER_AUTOMATION_RUN_STARTED,
+                    "provider_key": NotificationProviderKey.SLACK,
+                    "key_data": {"run_id": run.id, "integration_id": self.integration.id},
+                    "object_type": NotificationThreadObjectType.SEER_WORKFLOW_RUN,
+                    "object_id": run.id,
+                    "integration_id": self.integration.id,
+                    "target_id": self.channel_id,
+                    "thread_identifier": ts,
+                    "provider_data": None,
+                }
+            )
+        self._update_alert_threads()
+        self._complete_with_conclusion()
+        self._update_alert_threads()
+        self._update_alert_threads()
+        assert sorted(self._posts()) == sorted(
+            (self.channel_id, ts, message)
+            for ts in (self.message_ts, "10.1", "20.1")
+            for message in ("started", "conclusion")
+        )
 
     def test_alert_threads_get_conclusion(self) -> None:
         self._use_open_period()

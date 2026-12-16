@@ -29,7 +29,9 @@ The header names the attribute and offers an unpin action. A failed attribute
 request exposes retry without replacing the trace or changing selection or zoom.
 
 export function HeaderExample() {
-  const [attribute, setAttribute] = useState('custom.region');
+  const [attribute, setAttribute] = useState(
+    /** @type {string | null} */ ('custom.region')
+  );
   const [isError, setIsError] = useState(false);
   return (
     <TracePinnedAttributeContext
@@ -44,7 +46,7 @@ export function HeaderExample() {
       }}
     >
       <Flex direction="column" gap="md">
-        <Flex width="240px" minHeight="38px" border="primary">
+        <Flex width="240px" minHeight="38px" borderColor="primary">
           <TracePinnedAttributeHeader />
         </Flex>
         <Flex gap="md">

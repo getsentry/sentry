@@ -15,7 +15,7 @@ import {extraQueryParameter, urlAttachQueryParams} from 'sentry/utils/demoMode';
 
 type Props = ModalRenderProps;
 
-function DemoSignUpModal({closeModal}: Props) {
+export function DemoSignUpModal({closeModal}: Props) {
   const signupUrl = urlAttachQueryParams(
     'https://sentry.io/signup/',
     extraQueryParameter()
@@ -132,5 +132,3 @@ const CloseButton = styled(Button)`
   background: ${p => p.theme.tokens.background.primary};
   color: ${p => p.theme.tokens.content.primary};
 `;
-
-export default DemoSignUpModal;

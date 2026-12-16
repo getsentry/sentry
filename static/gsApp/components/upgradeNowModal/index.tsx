@@ -30,7 +30,7 @@ type Props = ModalRenderProps & {
   onComplete?: () => void;
 };
 
-function UpgradeNowModal({
+export function UpgradeNowModal({
   onComplete,
   organization,
   plan,
@@ -141,5 +141,3 @@ export const modalCss = css`
     overflow: hidden;
   }
 `;
-
-export default UpgradeNowModal;

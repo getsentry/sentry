@@ -20,8 +20,8 @@ import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {downloadFromHref} from 'sentry/utils/downloadFromHref';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
 import {usePreprodBuildsAnalytics} from 'sentry/views/preprod/hooks/usePreprodBuildsAnalytics';
 import type {BuildDetailsApiResponse} from 'sentry/views/preprod/types/buildDetailsTypes';
 import {buildDetailsApiOptions} from 'sentry/views/preprod/utils/buildDetailsApiOptions';
@@ -56,7 +56,7 @@ export function MobileBuilds({
     cursor,
     display: urlDisplay,
     query: searchQuery,
-  } = loadQueryParamsFromLocation(mobileBuildsQueryParsers, location);
+  } = loadQueryParams(mobileBuildsQueryParsers, location.query);
   const activeDisplay = defaultDisplay ?? urlDisplay;
 
   const buildsQueryParams = useMemo(() => {

@@ -1,5 +1,4 @@
 import {css, useTheme, type Theme} from '@emotion/react';
-// @ts-expect-error TS(7016): Could not find a declaration file for module 'zxcv... Remove this comment to see the full error message
 import zxcvbn from 'zxcvbn';
 
 import {t} from 'sentry/locale';
@@ -53,11 +52,8 @@ function getPasswordStrength(value: string, theme: Theme) {
   }
 
   const result = zxcvbn(value);
-  if (!result) {
-    return null;
-  }
 
-  const score = result.score as 0 | 1 | 2 | 3 | 4;
+  const score = result.score;
   const colors = [
     theme.colors.red400,
     theme.colors.red400,

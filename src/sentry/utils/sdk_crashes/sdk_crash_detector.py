@@ -158,6 +158,21 @@ class SDKCrashDetector:
         # Passed all ignore checks: this is an SDK crash.
         return True
 
+    def get_sdk_crash_tag(self, frames: Sequence[Mapping[str, Any]]) -> str | None:
+        """
+        Returns the sdk_crash_tag_matchers tag value that matches the SDK frame closest to the
+        crash, or None if no tag matches.
+
+        :param frames: The stacktrace frames ordered from oldest to newest.
+        """
+        for frame in reversed(frames):
+            if frame is not None and self.is_sdk_frame(frame):
+                for tag_value, matchers in self.config.sdk_crash_tag_matchers.items():
+                    if self._matches_frame_pattern(frame, matchers):
+                        return tag_value
+                return None
+        return None
+
     def _matches_ignore_when_only_sdk_frame(self, frame: Mapping[str, Any]) -> bool:
         return self._matches_frame_pattern(
             frame, self.config.sdk_crash_ignore_when_only_sdk_frame_matchers

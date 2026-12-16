@@ -1,4 +1,4 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useEffectEvent, useState, type ReactNode} from 'react';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
@@ -11,9 +11,13 @@ import {Benefit} from 'sentry/components/onboarding/benefit';
 import {t, tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import type {ProductEmptyStateEventParameters} from 'sentry/utils/analytics/productEmptyStateAnalyticsEvents';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 type SetupMode = 'agent' | 'manual';
+
+type AgentSetupViewedParameters =
+  ProductEmptyStateEventParameters['product_empty_state.agent_setup_viewed'];
 
 interface ProductEmptyStateProps {
   /**
@@ -56,14 +60,15 @@ export function ProductEmptyState({
   const context = {product, projectId: project.id};
   const platform = project.platform ?? 'unknown';
 
+  // The organization object is replaced on every store update, so it is read
+  // when the event is sent instead of triggering the effect.
+  const trackViewed = useEffectEvent((view: AgentSetupViewedParameters) =>
+    trackAnalytics('product_empty_state.agent_setup_viewed', {organization, ...view})
+  );
+
   useEffect(() => {
-    trackAnalytics('product_empty_state.agent_setup_viewed', {
-      organization,
-      platform,
-      product,
-      project_id: project.id,
-    });
-  }, [organization, platform, product, project.id]);
+    trackViewed({platform, product, project_id: project.id});
+  }, [platform, product, project.id]);
 
   function handleModeChange(newMode: SetupMode) {
     setMode(newMode);
@@ -106,14 +111,14 @@ export function ProductEmptyState({
       </Flex>
 
       <Stack gap="xl">
-        <Container border="primary" radius="xl" overflow="hidden">
+        <Container borderColor="primary" radius="xl" overflow="hidden">
           <Flex
             align="center"
             justify="between"
             gap="md"
             padding="lg xl"
             background="secondary"
-            borderBottom="primary"
+            borderBottomColor="primary"
             wrap="wrap"
           >
             <Flex align="center" gap="sm">

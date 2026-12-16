@@ -8,21 +8,14 @@ import {lightTheme} from '@sentry/scraps/theme';
 
 describe('InfoText', () => {
   function mockOverflow(width: number, containerWidth: number) {
-    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
-      configurable: true,
-      value: width,
-    });
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-      configurable: true,
-      value: containerWidth,
-    });
+    jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(width);
+    jest
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(containerWidth);
   }
 
   afterEach(() => {
-    // @ts-expect-error cleanup previously mocked properties
-    delete HTMLElement.prototype.scrollWidth;
-    // @ts-expect-error cleanup previously mocked properties
-    delete HTMLElement.prototype.clientWidth;
+    jest.restoreAllMocks();
   });
 
   it('shows the tooltip only when text overflows', async () => {
@@ -37,10 +30,9 @@ describe('InfoText', () => {
 
     const text = screen.getByText('Text content');
     expect(text).toHaveAttribute('tabindex', '0');
-    expect(text).toHaveAttribute('aria-describedby');
 
     await userEvent.hover(text);
-    expect(screen.getByText('Tooltip content')).toBeInTheDocument();
+    expect(text).toHaveAccessibleDescription('Tooltip content');
   });
 
   it('does not show the tooltip when text does not overflow', async () => {

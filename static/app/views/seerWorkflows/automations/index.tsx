@@ -48,12 +48,6 @@ import {useMonitorsById} from './hooks/useMonitorsById';
 const MIN_CARD_WIDTH = '280px';
 
 /**
- * "daily" configs are picked up by the seer-night-shift cron, which fires at 10:00
- * and 22:00 UTC (see TASKWORKER_SCHEDULES in src/sentry/conf/server.py).
- */
-const DAILY_SCHEDULE_HOURS = [10, 22];
-
-/**
  * How many project avatars/slugs a card shows before collapsing the rest.
  */
 const MAX_VISIBLE_PROJECTS = 3;
@@ -146,7 +140,6 @@ function AutomationCard({
     : config.projects
         .map(id => projects.find(p => p.id === String(id))?.slug)
         .filter((slug): slug is string => slug !== undefined);
-  const nextUpdate = getNextUpdate(config.schedule);
 
   return (
     <Container as="li" display="grid">
@@ -156,7 +149,7 @@ function AutomationCard({
           height="100%"
           minWidth="0"
           padding="xl"
-          border="primary"
+          borderColor="primary"
           radius="md"
           background="primary"
         >
@@ -173,11 +166,14 @@ function AutomationCard({
                     {trigger}
                   </Tag>
                 ) : (
-                  nextUpdate && (
+                  config.nextFireAt && (
                     <Tag variant="muted" icon={<IconClock />}>
                       {tct('Next run [time]', {
                         time: (
-                          <TimeSince date={nextUpdate} tooltipPrefix={t('Next run')} />
+                          <TimeSince
+                            date={config.nextFireAt}
+                            tooltipPrefix={t('Next run')}
+                          />
                         ),
                       })}
                     </Tag>
@@ -318,25 +314,3 @@ const CardStack = styled(Stack)`
     background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
   }
 `;
-
-/**
- * When an automation with this schedule next runs. "daily" is the only supported
- * schedule for now.
- */
-export function getNextUpdate(schedule: string): Date | undefined {
-  if (schedule !== 'daily') {
-    return undefined;
-  }
-  const now = new Date();
-  for (const hour of DAILY_SCHEDULE_HOURS) {
-    const next = new Date(now);
-    next.setUTCHours(hour, 0, 0, 0);
-    if (next > now) {
-      return next;
-    }
-  }
-  const tomorrow = new Date(now);
-  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-  tomorrow.setUTCHours(10, 0, 0, 0);
-  return tomorrow;
-}

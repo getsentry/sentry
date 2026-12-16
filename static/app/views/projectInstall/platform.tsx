@@ -1,5 +1,5 @@
 import {Fragment} from 'react';
-import type {LocationDescriptorObject} from 'history';
+import {useNavigate} from 'react-router';
 import {parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
@@ -15,6 +15,7 @@ import {platformProductAvailability} from 'sentry/components/onboarding/productS
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {setPageFiltersStorage} from 'sentry/components/pageFilters/persistence';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {PeekingBug} from 'sentry/components/peekingBug/peekingBug';
 import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {PlatformIntegration, Project} from 'sentry/types/project';
@@ -23,7 +24,7 @@ import type {ProjectCreationVariant} from 'sentry/utils/analytics/projectCreatio
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {OtherPlatformsInfo} from './otherPlatformsInfo';
@@ -86,7 +87,7 @@ export function ProjectInstallPlatform({project, platform}: Props) {
 
   const products = product as ProductSolution[];
 
-  const redirectWithProjectSelection = (to: LocationDescriptorObject) => {
+  const goToIssues = () => {
     if (!project?.id) {
       return;
     }
@@ -96,14 +97,16 @@ export function ProjectInstallPlatform({project, platform}: Props) {
     PageFiltersStore.pin('projects', true);
     setPageFiltersStorage(organization.slug, new Set(['projects']));
 
-    navigate({...to, query: {...to.query, project: project?.id}});
+    navigate({
+      pathname: `/organizations/${organization.slug}/issues/`,
+      search: qs.stringifySearch({project: project.id}),
+    });
   };
 
   if (!platform) {
     return <NotFound />;
   }
 
-  const issueStreamLink = `/organizations/${organization.slug}/issues/`;
   const showDocsWithProductSelection =
     (platformProductAvailability[platform.id] ?? []).length > 0;
 
@@ -148,28 +151,30 @@ export function ProjectInstallPlatform({project, platform}: Props) {
           marginTop="2xl"
           width={{zero: 'auto', xl: 'max-content'}}
         >
-          <Button
-            variant="primary"
-            onClick={() => {
-              const analyticsParams = {
-                organization,
-                platform: platform.name ?? 'unknown',
-                project_id: project.id,
-                products,
-              };
-              if (projectCreationVariant) {
-                trackAnalytics('project_creation.take_me_to_issues_clicked', {
-                  ...analyticsParams,
-                  variant: projectCreationVariant,
-                });
-              } else {
-                trackAnalytics('onboarding.take_me_to_issues_clicked', analyticsParams);
-              }
-              redirectWithProjectSelection({pathname: issueStreamLink});
-            }}
-          >
-            {t('Take me to Issues')}
-          </Button>
+          <PeekingBug>
+            <Button
+              variant="primary"
+              onClick={() => {
+                const analyticsParams = {
+                  organization,
+                  platform: platform.name ?? 'unknown',
+                  project_id: project.id,
+                  products,
+                };
+                if (projectCreationVariant) {
+                  trackAnalytics('project_creation.take_me_to_issues_clicked', {
+                    ...analyticsParams,
+                    variant: projectCreationVariant,
+                  });
+                } else {
+                  trackAnalytics('onboarding.take_me_to_issues_clicked', analyticsParams);
+                }
+                goToIssues();
+              }}
+            >
+              {t('Take me to Issues')}
+            </Button>
+          </PeekingBug>
         </Grid>
       </div>
     </Fragment>

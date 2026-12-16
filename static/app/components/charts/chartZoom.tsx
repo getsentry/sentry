@@ -1,14 +1,17 @@
 import {Component} from 'react';
+import {useNavigate, type NavigateFunction} from 'react-router';
 import type {
   DataZoomComponentOption,
   ECharts,
   ToolboxComponentOption,
   XAXisComponentOption,
 } from 'echarts';
-import type {Location} from 'history';
+import isEqual from 'lodash/isEqual';
 import moment, {type MomentInput} from 'moment-timezone';
+import {parseAsString, useQueryStates, type SetValues, type Values} from 'nuqs';
 
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import type {DateString} from 'sentry/types/core';
 import type {
   EChartChartReadyHandler,
@@ -17,10 +20,6 @@ import type {
   EChartRestoreHandler,
 } from 'sentry/types/echarts';
 import {getUtcDateString, getUtcToLocalDateObject} from 'sentry/utils/dates';
-import {navigateIfQueryChanged} from 'sentry/utils/navigateIfQueryChanged';
-import {useLocation} from 'sentry/utils/useLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {dataZoomInside} from './components/dataZoomInside';
 import {getToolBox} from './components/toolBox';
@@ -29,6 +28,14 @@ import {activateZoomAreaSelect} from './utils';
 
 const getDate = (date: MomentInput) =>
   date ? moment.utc(date).format(moment.HTML5_FMT.DATETIME_LOCAL_SECONDS) : null;
+
+const pageDateParsers = {
+  pageEnd: parseAsString,
+  pageStart: parseAsString,
+  pageStatsPeriod: parseAsString,
+};
+
+type PageDate = Values<typeof pageDateParsers>;
 
 type Period = {end: DateString; period: string | null; start: DateString};
 
@@ -54,8 +61,10 @@ export interface ZoomRenderProps extends Pick<Props, ZoomPropKeys> {
 
 type Props = {
   children: (props: ZoomRenderProps) => React.ReactNode;
-  location: Location;
-  navigate: ReactRouter3Navigate;
+  getLocation: ReturnType<typeof useGetPageFilterLocation>;
+  navigate: NavigateFunction;
+  pageDate: PageDate;
+  setPageDate: SetValues<typeof pageDateParsers>;
   disabled?: boolean;
   end?: DateString;
   onChartReady?: EChartChartReadyHandler;
@@ -82,7 +91,7 @@ type Props = {
  *
  * @deprecated use useChartZoom instead
  */
-class ChartZoom extends Component<Props> {
+class ChartZoomInner extends Component<Props> {
   constructor(props: Props) {
     super(props);
 
@@ -138,7 +147,15 @@ class ChartZoom extends Component<Props> {
    * Saves a callback function to be called after chart animation is completed
    */
   setPeriod = ({period, start, end}: any, saveHistory = false) => {
-    const {location, navigate, onZoom, usePageDate, saveOnZoom} = this.props;
+    const {
+      getLocation,
+      navigate,
+      onZoom,
+      pageDate,
+      setPageDate,
+      usePageDate,
+      saveOnZoom,
+    } = this.props;
     const startFormatted = getDate(start);
     const endFormatted = getDate(end);
 
@@ -156,14 +173,16 @@ class ChartZoom extends Component<Props> {
     onZoom?.({period, start: startFormatted, end: endFormatted});
 
     if (usePageDate) {
-      const newQuery = {
-        ...location.query,
-        pageStart: start ? getUtcDateString(start) : undefined,
-        pageEnd: end ? getUtcDateString(end) : undefined,
-        pageStatsPeriod: period ?? undefined,
+      const newPageDate: PageDate = {
+        pageEnd: end ? getUtcDateString(end) : null,
+        pageStart: start ? getUtcDateString(start) : null,
+        pageStatsPeriod: period ?? null,
       };
 
-      navigateIfQueryChanged(navigate, location, {query: newQuery});
+      // nuqs pushes a history entry even when the values are unchanged.
+      if (!isEqual(newPageDate, pageDate)) {
+        setPageDate(newPageDate);
+      }
     } else {
       updateDateTime(
         {
@@ -173,7 +192,7 @@ class ChartZoom extends Component<Props> {
             : startFormatted,
           end: endFormatted ? getUtcToLocalDateObject(endFormatted) : endFormatted,
         },
-        location,
+        getLocation,
         navigate,
         {save: saveOnZoom}
       );
@@ -305,6 +324,8 @@ class ChartZoom extends Component<Props> {
       onChartReady: _onChartReady,
       onDataZoom: _onDataZoom,
       onFinished: _onFinished,
+      pageDate: _pageDate,
+      setPageDate: _setPageDate,
       ...props
     } = this.props;
 
@@ -343,14 +364,21 @@ class ChartZoom extends Component<Props> {
 }
 
 /**
- * Wrapper that injects `navigate` and `location` hooks into ChartZoom.
  * @deprecated use useChartZoom instead
  */
-function ChartZoomWithHooks(props: Omit<Props, 'navigate' | 'location'>) {
+export function ChartZoom(
+  props: Omit<Props, 'navigate' | 'getLocation' | 'pageDate' | 'setPageDate'>
+) {
   const navigate = useNavigate();
-  const location = useLocation();
-  return <ChartZoom {...props} navigate={navigate} location={location} />;
+  const getLocation = useGetPageFilterLocation();
+  const [pageDate, setPageDate] = useQueryStates(pageDateParsers, {history: 'push'});
+  return (
+    <ChartZoomInner
+      {...props}
+      navigate={navigate}
+      getLocation={getLocation}
+      pageDate={pageDate}
+      setPageDate={setPageDate}
+    />
+  );
 }
-
-// eslint-disable-next-line @sentry/no-default-exports
-export default ChartZoomWithHooks;

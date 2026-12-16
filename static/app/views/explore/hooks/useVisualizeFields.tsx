@@ -4,6 +4,7 @@ import type {SelectOption} from '@sentry/scraps/compactSelect';
 
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
 import type {ParsedFunction} from 'sentry/utils/discover/fields';
 import {
@@ -11,12 +12,12 @@ import {
   FieldKind,
   FieldValueType,
   getFieldDefinition,
+  NO_ARGUMENT_LOG_AGGREGATES,
   NO_ARGUMENT_SPAN_AGGREGATES,
   prettifyTagKey,
 } from 'sentry/utils/fields';
 import {optionFromTag} from 'sentry/views/explore/components/attributeOption';
 import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {sortKnownAttributes} from 'sentry/views/explore/utils/sortSearchedAttributes';
 import {SpanFields} from 'sentry/views/insights/types';
 
@@ -53,7 +54,7 @@ export function useVisualizeFields({
       .filter(defined)
       .filter(option => !Object.hasOwn(tags, option));
 
-    return [
+    const options = [
       ...unknownOptions.map(option => {
         const label = prettifyTagKey(option);
         return optionFromTag({key: option, name: label}, traceItemType);
@@ -61,17 +62,16 @@ export function useVisualizeFields({
       ...Object.values(tags).map(tag => {
         return optionFromTag(tag, traceItemType);
       }),
-    ]
-      .filter(option => {
-        // Filtering by value here, so it's based off of explicit tags i.e. `key`
-        // or `tags[<key>, <boolean | number | string>]
-        if (seen.has(option.value)) {
-          return false;
-        }
-        seen.add(option.value);
-        return true;
-      })
-      .toSorted((a, b) => sortKnownAttributes(a, b, traceItemType));
+    ].filter(option => {
+      // Filtering by value here, so it's based off of explicit tags i.e. `key`
+      // or `tags[<key>, <boolean | number | string>]
+      if (seen.has(option.value)) {
+        return false;
+      }
+      seen.add(option.value);
+      return true;
+    });
+    return sortKnownAttributes(options, traceItemType);
   }, [tags, unknownField, traceItemType]);
 
   return fieldOptions;
@@ -142,6 +142,10 @@ function getSupportedAttributes({
 
     if (functionName === AggregationKey.COUNT_UNIQUE) {
       return {...numberTags, ...stringTags, ...booleanTags};
+    }
+
+    if (NO_ARGUMENT_LOG_AGGREGATES.includes(functionName ?? '')) {
+      return {'': {name: t('logs'), key: ''}};
     }
 
     return numberTags;

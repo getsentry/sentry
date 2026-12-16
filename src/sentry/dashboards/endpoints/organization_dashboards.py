@@ -108,6 +108,9 @@ class PrebuiltDashboardId(IntEnum):
     BACKEND_QUEUE_SUMMARY = 27
     BACKEND_CACHES = 28
     NODE_RUNTIME_METRICS = 29
+    ELIXIR_RUNTIME_METRICS = 30
+    PROJECT_HEALTH = 31
+    PROJECTS_OVERVIEW = 32
 
 
 class PrebuiltDashboard(TypedDict, total=False):
@@ -253,6 +256,20 @@ PREBUILT_DASHBOARDS: list[PrebuiltDashboard] = [
         "prebuilt_id": PrebuiltDashboardId.NODE_RUNTIME_METRICS,
         "title": "Node.js Runtime Metrics",
         "required_feature_flags": ["organizations:tracemetrics-enabled"],
+    },
+    {
+        "prebuilt_id": PrebuiltDashboardId.ELIXIR_RUNTIME_METRICS,
+        "title": "Elixir Runtime Metrics",
+        "required_feature_flags": ["organizations:tracemetrics-enabled"],
+    },
+    {
+        "prebuilt_id": PrebuiltDashboardId.PROJECT_HEALTH,
+        "title": "Project Health",
+        "hidden": True,
+    },
+    {
+        "prebuilt_id": PrebuiltDashboardId.PROJECTS_OVERVIEW,
+        "title": "Projects Overview",
     },
 ]
 
@@ -437,6 +454,7 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
     owner = ApiOwner.DASHBOARDS
     permission_classes = (OrganizationDashboardsPermission,)
@@ -474,10 +492,6 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
         if not request.user.is_authenticated:
             return Response(status=status.HTTP_401_UNAUTHORIZED)
 
-        has_dashboards_starred = features.has(
-            "organizations:dashboards-starred", organization, actor=request.user
-        )
-
         if features.has(
             "organizations:dashboards-prebuilt-insights-dashboards",
             organization,
@@ -498,7 +512,7 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
                 sentry_sdk.capture_exception(err)
 
             user_id = acting_user_id(request.user)
-            if has_dashboards_starred and user_id is not None:
+            if user_id is not None:
                 try:
                     favorite_lock = locks.get(
                         f"dashboards:sync_prebuilt_dashboards_favorited:{organization.id}:{user_id}",
@@ -588,21 +602,13 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
         if should_filter_by_prebuilt_ids:
             dashboards = dashboards.filter(prebuilt_id__in=prebuilt_ids)
 
-        # TODO: Only keep the last_visited per user logic once `dashboards-user-last-visited` is fully rolled out
-        use_user_last_visited = features.has(
-            "organizations:dashboards-user-last-visited", organization, actor=request.user
-        )
-
         sort_by = request.query_params.get("sort")
         if sort_by and sort_by.startswith("-"):
             sort_by, desc = sort_by[1:], True
         else:
             desc = False
 
-        if use_user_last_visited and sort_by in (
-            "recentlyViewed",
-            "myDashboardsAndRecentlyViewed",
-        ):
+        if sort_by in ("recentlyViewed", "myDashboardsAndRecentlyViewed"):
             dashboards = dashboards.annotate(
                 user_last_visited=Subquery(
                     DashboardLastVisited.objects.filter(
@@ -629,15 +635,11 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
             ]
 
         elif sort_by == "recentlyViewed":
-            # TODO: Only keep the last_visited per user logic once `dashboards-user-last-visited` is fully rolled out
-            if use_user_last_visited:
-                order_by = [
-                    F("user_last_visited").asc(nulls_last=True)
-                    if desc
-                    else F("user_last_visited").desc(nulls_last=True)
-                ]
-            else:
-                order_by = ["last_visited" if desc else "-last_visited"]
+            order_by = [
+                F("user_last_visited").asc(nulls_last=True)
+                if desc
+                else F("user_last_visited").desc(nulls_last=True)
+            ]
 
         elif sort_by == "mydashboards":
             user_name_dict = {
@@ -673,16 +675,13 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
             ]
 
         elif sort_by == "myDashboardsAndRecentlyViewed":
-            # TODO: Only keep the last_visited per user logic once `dashboards-user-last-visited` is fully rolled out
             order_by = [
                 Case(
                     When(is_owned_by_acting_user(request.user, "created_by_id"), then=-1), default=1
                 ),
-                F("user_last_visited").desc(nulls_last=True)
-                if use_user_last_visited
-                else "-last_visited",
+                F("user_last_visited").desc(nulls_last=True),
             ]
-        elif "onlyFavorites" in filters and has_dashboards_starred:
+        elif "onlyFavorites" in filters:
             favorite_dashboards = DashboardFavoriteUser.objects.get_favorite_dashboards(
                 organization, require_user(request).id
             ).filter(dashboard_id=OuterRef("id"))
@@ -695,8 +694,7 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
 
         # Entries with null last visited need a deterministic tiebreaker,
         # hence adding id to serve this purpose.
-        if use_user_last_visited:
-            order_by.append("-id")
+        order_by.append("-id")
 
         pin_by = request.query_params.get("pin")
         if pin_by == "favorites":
@@ -718,12 +716,7 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
         list_serializer = DashboardListSerializer()
 
         def handle_results(results: list[Dashboard]) -> list[DashboardListResponse]:
-            return serialize(
-                results,
-                request.user,
-                serializer=list_serializer,
-                context={"organization": organization},
-            )
+            return serialize(results, request.user, serializer=list_serializer)
 
         return self.paginate(
             request=request,

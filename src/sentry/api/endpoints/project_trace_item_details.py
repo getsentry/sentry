@@ -18,7 +18,7 @@ from sentry import features, options
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint
+from sentry.api.bases.project import ProjectEndpoint, ProjectTraceItemPermission
 from sentry.api.conditional_get import CacheTier, ConditionalGetResponseMixin
 from sentry.api.exceptions import BadRequest
 from sentry.api.utils import get_date_range_from_params
@@ -54,7 +54,7 @@ from sentry.search.eap.utils import (
     translate_search_type_for_internal_column,
 )
 from sentry.search.utils import InvalidQuery, parse_datetime_string
-from sentry.snuba.referrer import Referrer
+from sentry.snuba.referrer import Referrer, resolve_client_referrer
 from sentry.utils import json
 from sentry.utils.attributes import get_attribute
 from sentry.utils.dates import to_datetime
@@ -522,6 +522,7 @@ class ProjectTraceItemDetailsEndpointSerializer(serializers.Serializer):
 @cell_silo_endpoint
 class ProjectTraceItemDetailsEndpoint(ConditionalGetResponseMixin, ProjectEndpoint):
     owner = ApiOwner.DATA_BROWSING
+    permission_classes = (ProjectTraceItemPermission,)
     publish_status = {
         # The response shape is still changing.
         "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
@@ -636,7 +637,9 @@ class ProjectTraceItemDetailsEndpoint(ConditionalGetResponseMixin, ProjectEndpoi
         item_type = serialized.get("item_type")
         sentry_sdk.set_tag("trace_item_details.item_type", item_type)
         sentry_sdk.set_attribute("trace_item_details.item_type", item_type)
-        referrer = serialized.get("referrer", Referrer.API_ORGANIZATION_TRACE_ITEM_DETAILS.value)
+        referrer = resolve_client_referrer(
+            serialized.get("referrer"), Referrer.API_ORGANIZATION_TRACE_ITEM_DETAILS.value
+        )
 
         trace_item_type = None
         if item_type is not None:

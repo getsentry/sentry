@@ -64,7 +64,11 @@ from sentry.seer.autofix.coding_agent import (
 from sentry.seer.autofix.commit_author import commit_author_for_user
 from sentry.seer.autofix.constants import PUBLISH_SCOPES, AutofixReferrer
 from sentry.seer.autofix.exceptions import NoSeerQuotaException, SeerOutOfCreditsException
-from sentry.seer.autofix.feature.dispatch import get_run_billing_feature
+from sentry.seer.autofix.feature.dispatch import (
+    get_run_billing_feature,
+    should_use_single_run,
+    single_run_stopping_point,
+)
 from sentry.seer.autofix.feature.models import FEATURE_ID as AUTOFIX_FEATURE_ID
 from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
 from sentry.seer.autofix.on_completion_hook import get_run_stopping_point
@@ -98,6 +102,7 @@ from sentry.seer.endpoints.utils import (
     SEER_PERMISSION_DENIED,
     SeerPaymentRequiredCode,
     get_seer_run,
+    record_manual_continuation,
     refuse_service_account_token,
     resolve_seer_run,
     seer_out_of_credits_response,
@@ -106,6 +111,7 @@ from sentry.seer.models import UNKNOWN_RUN_ID_FOR_GROUP, SeerPermissionError
 from sentry.types.activity import ActivityType
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils import metrics
+from sentry.utils.cache import cache
 from sentry.utils.http import is_mcp_request
 
 logger = logging.getLogger(__name__)
@@ -118,6 +124,7 @@ USER_CONTEXT_MAX_LENGTH = 10000
 # the run named in the body is alive, so polling it is the whole remedy.
 RunInFlightCode = Literal["run_in_flight"]
 RUN_IN_FLIGHT_CODE: Final[RunInFlightCode] = "run_in_flight"
+NEW_RUN_IN_FLIGHT_DETAIL = "An autofix run is already running for this issue"
 
 # The API schema documents these codes as an enum, so a new code has to be added here.
 AutofixSetupCode = Literal["scm_integration_required", "repos_not_linked"]
@@ -133,6 +140,11 @@ AUTOFIX_SETUP_REQUIRED_DETAIL: dict[AutofixSetupCode, str] = {
     ),
 }
 
+SINGLE_RUN_STEP_DETAIL = (
+    "This Autofix run goes from root cause to code changes in one pass, so it can't run "
+    "a separate step. Fetch the run for its result, or leave out the run ID to start a new one."
+)
+
 
 class AutofixConflictResponse(TypedDict):
     detail: Annotated[str, ApiDescription("Why the step can't run")]
@@ -143,12 +155,19 @@ class AutofixConflictResponse(TypedDict):
                 "Set when a client can act on the conflict. `scm_integration_required` and "
                 "`repos_not_linked` mean the organization or project must finish Seer setup "
                 "before a new run can start. `run_in_flight` means a step is already running "
-                "for the run in `run_id`, so poll it instead of retrying"
+                "for the run in `run_id`, or a new run was refused because one is already "
+                "running on this issue, so poll it instead of retrying"
             ),
         ]
     ]
     run_id: NotRequired[
-        Annotated[int, ApiDescription("ID of the run in Seer. Set with `run_in_flight`")]
+        Annotated[
+            int | None,
+            ApiDescription(
+                "ID of the run in Seer. Set with `run_in_flight`, null when the running run "
+                "isn't known yet"
+            ),
+        ]
     ]
     sentry_run_id: NotRequired[
         Annotated[
@@ -260,6 +279,18 @@ def _record_user_context_length(request_data: Any) -> None:
         "seer.autofix.user_context.length",
         len(user_context) if isinstance(user_context, str) else 0,
         sample_rate=1.0,  # data should be sparse enough
+    )
+
+
+def _run_in_flight_response(detail: str, run_id: int | None, sentry_run_id: str | None) -> Response:
+    return Response(
+        {
+            "detail": detail,
+            "code": RUN_IN_FLIGHT_CODE,
+            "run_id": run_id,
+            "sentry_run_id": sentry_run_id,
+        },
+        status=status.HTTP_409_CONFLICT,
     )
 
 
@@ -435,7 +466,16 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
         data = serializer.validated_data
         step = data.get("step", "root_cause")
         stopping_point = data.get("stopping_point")
-        _require_publish_scope(request, group, step, {stopping_point})
+        stopping_points = {stopping_point}
+        is_new_run = data.get("sentry_run_id") is None and data.get("run_id") is None
+        if (
+            stopping_point is None
+            and is_new_run
+            and should_use_single_run(group, step)
+            and single_run_stopping_point(group.project, None) == AutofixStoppingPoint.OPEN_PR
+        ):
+            stopping_points.add(AutofixStoppingPoint.OPEN_PR.value)
+        _require_publish_scope(request, group, step, stopping_points)
 
         # Prefer sentry_run_id (a uuid.UUID) over numeric run_id; None = new run.
         sentry_run_id_param: uuid.UUID | None = data.get("sentry_run_id")
@@ -576,6 +616,21 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                             status=status.HTTP_409_CONFLICT,
                         )
 
+                    if not cache.add(f"autofix:new-run:{group.id}", True, timeout=90):
+                        return _run_in_flight_response(NEW_RUN_IN_FLIGHT_DETAIL, None, None)
+                    try:
+                        latest_state = get_autofix_agent_state(group.organization, group.id)
+                    except Exception:
+                        logger.exception(
+                            "autofix.new_run.in_flight_check_failed", extra={"group_id": group.id}
+                        )
+                        latest_state = None
+                    if latest_state is not None and latest_state.status == "processing":
+                        cache.delete(f"autofix:new-run:{group.id}")
+                        return _run_in_flight_response(
+                            NEW_RUN_IN_FLIGHT_DETAIL, latest_state.run_id, None
+                        )
+
                 billing_feature: int | None = None
                 if resolved_run_id is not None:
                     try:
@@ -604,14 +659,15 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                     # The code, not the detail text, is what callers branch on: this
                     # 409 is recoverable, the re-run 409 below is not.
                     if run_state.status == "processing":
+                        return _run_in_flight_response(
+                            "A step is already running for this autofix run",
+                            resolved_run_id,
+                            resolved_sentry_run_id,
+                        )
+
+                    if is_single_run(run_state):
                         return Response(
-                            {
-                                "detail": "A step is already running for this autofix run",
-                                "code": RUN_IN_FLIGHT_CODE,
-                                "run_id": resolved_run_id,
-                                "sentry_run_id": resolved_sentry_run_id,
-                            },
-                            status=status.HTTP_409_CONFLICT,
+                            {"detail": SINGLE_RUN_STEP_DETAIL}, status=status.HTTP_409_CONFLICT
                         )
 
                     # A truncating re-run would strand a PR/coding agent (they live
@@ -688,6 +744,9 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                     if _is_unknown_run_id_error(e):
                         return Response(status=status.HTTP_404_NOT_FOUND)
                     raise PermissionDenied(SEER_PERMISSION_DENIED)
+                finally:
+                    if is_autofix_kickoff:
+                        cache.delete(f"autofix:new-run:{group.id}")
 
                 run_id = run.seer_run_state_id
                 if is_single_run_record(run):
@@ -697,6 +756,9 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                     sentry_run_id = str(run.uuid)
                 else:
                     sentry_run_id = resolved_sentry_run_id
+
+        if resolved_run_id is not None:
+            record_manual_continuation(request, run_id=resolved_run_id)
 
         kickoff_body = {
             "run_id": run_id,
@@ -785,6 +847,7 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                     "feature_id": SINGLE_RUN_FEATURE_ID if single_run else AUTOFIX_FEATURE_ID,
                     "status": state.status,
                     "failure_reason": state.failure_reason,
+                    "credit_denial_reason": state.credit_denial_reason,
                     "billing_feature": state.billing_feature,
                     "blocks": blocks,
                     "updated_at": state.updated_at,

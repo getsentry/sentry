@@ -7,8 +7,11 @@ from typing import Any, Iterable
 
 from django.utils import timezone
 
+from sentry.api.serializers import serialize
 from sentry.constants import ObjectStatus
 from sentry.db.models.fields.bounded import I64_MAX
+from sentry.incidents.charts import incident_date_range
+from sentry.incidents.endpoints.serializers.query_subscription import SnubaQuerySerializer
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType, AlertRuleThresholdType
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
@@ -248,6 +251,16 @@ def resolve_breached_metric_sources(
             "project": {"id": str(group.project_id), "slug": group.project.slug},
             "analysisWindow": _analysis_window(open_period, current_time),
         }
+        # Keep the native monitor query, including event types and extrapolation mode.
+        query = serialize(snuba_query, serializer=SnubaQuerySerializer())
+        if dataset == Dataset.SpansIndexed:
+            query["dataset"] = Dataset.EventsAnalyticsPlatform.value
+            query["eventTypes"] = ["trace_item_span"]
+        elif resolved_dataset == "errors":
+            query["dataset"] = Dataset.Events.value
+        chart_window = incident_date_range(
+            snuba_query.time_window, open_period.date_started, open_period.date_ended
+        )
         source = {
             "type": "metric_open_period",
             "ref": {
@@ -255,6 +268,14 @@ def resolve_breached_metric_sources(
                 "openPeriodId": str(open_period.id),
             },
             "snapshot": snapshot,
+            "highlightQuery": {
+                "title": detector.name,
+                "projectId": str(group.project_id),
+                "monitorId": str(detector.id),
+                "start": chart_window["start"] + "Z",
+                "end": chart_window["end"] + "Z",
+                "snubaQuery": query,
+            },
         }
         resolved[source_ref] = BreachedMetricSource(
             project_id=group.project_id,

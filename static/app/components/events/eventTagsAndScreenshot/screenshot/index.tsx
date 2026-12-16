@@ -11,7 +11,7 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
 import {Text} from '@sentry/scraps/text';
 
-import {useRole} from 'sentry/components/acl/useRole';
+import {hasEveryAccess} from 'sentry/components/acl/access';
 import {ImageViewer} from 'sentry/components/events/attachmentViewers/imageViewer';
 import {
   imageMimeTypes,
@@ -26,6 +26,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
+import {useProjectFromSlug} from 'sentry/utils/useProjectFromSlug';
 
 type Props = {
   eventId: Event['id'];
@@ -57,7 +58,11 @@ export function Screenshot({
       webmMimeTypes.includes(screenshot.mimetype)
   );
 
-  const {hasRole} = useRole({role: 'attachmentsRole'});
+  const project = useProjectFromSlug({organization, projectSlug});
+  const hasRole = hasEveryAccess(['attachment:read'], {organization});
+  // Team admins hold attachment:write through their team role, so check the project too.
+  const canDelete =
+    hasRole && hasEveryAccess(['attachment:write'], {organization, project});
   if (!hasRole) {
     return null;
   }
@@ -85,8 +90,8 @@ export function Screenshot({
                 justify="between"
                 padding="md"
                 width="100%"
-                border="primary"
-                borderBottom="none"
+                borderColor="primary"
+                borderBottomColor="none"
                 radius="md md 0 0"
                 background="primary"
               >
@@ -120,7 +125,7 @@ export function Screenshot({
               minHeight="48px"
               overflow="hidden"
               position="relative"
-              border="primary"
+              borderColor="primary"
               radius={totalScreenshots > 1 ? undefined : 'md md 0 0'}
             >
               {loadingImage && (
@@ -134,7 +139,7 @@ export function Screenshot({
                   openVisualizationModal(screenshot, `${downloadUrl}?download=1`)
                 }
               >
-                <Container width="100%" border="none" padding="0">
+                <Container width="100%" borderColor="none" padding="0">
                   {containerProps => (
                     <AttachmentComponent
                       {...containerProps}
@@ -154,8 +159,8 @@ export function Screenshot({
             <Container
               padding="md"
               width="100%"
-              border="primary"
-              borderTop="none"
+              borderColor="primary"
+              borderTopColor="none"
               radius="0 0 md md"
             >
               <Grid flow="column" align="center" gap="md">
@@ -193,6 +198,7 @@ export function Screenshot({
                     {
                       key: 'delete',
                       label: t('Delete'),
+                      hidden: !canDelete,
                       onAction: () =>
                         openConfirmModal({
                           header: t('Delete this image?'),

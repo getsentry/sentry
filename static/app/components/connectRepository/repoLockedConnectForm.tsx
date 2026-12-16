@@ -23,7 +23,6 @@ import {DEFAULT_BRANCH} from './normalization';
 import {PathMappingList} from './pathMappingList';
 import {
   orgProjectsOptions,
-  projectCodeMappingsOptions,
   saveProjectRepoConnection,
   useEditRepoInfo,
   useInvalidateRepoQueries,
@@ -42,7 +41,7 @@ export type RepoLockedConnectFormProps = ModalRenderProps & {
 function PathsPlaceholder() {
   return (
     <Container
-      border="secondary"
+      borderColor="secondary"
       radius="md"
       padding="2xl"
       style={{borderStyle: 'dashed'}}
@@ -118,24 +117,6 @@ export function RepoLockedConnectForm({
     ]);
   }, [selectedProject, isBranchPending, defaultBranch, form]);
 
-  // Fetch existing code mappings for the selected project so the save gate can
-  // block on across-repo exact duplicates, consistent with the project-locked flow.
-  const {
-    data: projectCodeMappings,
-    isPending: codeMappingsPending,
-    isError: codeMappingsError,
-  } = useQuery({
-    ...projectCodeMappingsOptions({
-      orgSlug: organization.slug,
-      projectId: selectedProject?.id ?? '',
-    }),
-    enabled: Boolean(selectedProject),
-  });
-
-  const existingMappings = (projectCodeMappings ?? []).filter(
-    m => m.repoId !== repositoryId
-  );
-
   const saveMutation = useMutation({
     mutationFn: saveProjectRepoConnection,
     onSuccess: async () => {
@@ -176,9 +157,8 @@ export function RepoLockedConnectForm({
         saveMutation.reset();
       }}
       placeholder={t('Search projects')}
-      isLoading={isProjectsPending}
+      loading={isProjectsPending}
       searchable
-      virtualized
     />
   );
 
@@ -190,9 +170,7 @@ export function RepoLockedConnectForm({
             selectedProject !== null &&
             pathMappings.length > 0 &&
             !isProjectsError &&
-            !codeMappingsPending &&
-            !codeMappingsError &&
-            !hasExactDuplicate(pathMappings, existingMappings) &&
+            !hasExactDuplicate(pathMappings) &&
             Boolean(integrationId) &&
             !isBranchPending;
 
@@ -202,13 +180,6 @@ export function RepoLockedConnectForm({
                 <Alert.Container>
                   <Alert variant="danger">
                     {t('Failed to load projects. Try again before connecting.')}
-                  </Alert>
-                </Alert.Container>
-              )}
-              {codeMappingsError && (
-                <Alert.Container>
-                  <Alert variant="danger">
-                    {t('Failed to load existing path mappings. Try again before saving.')}
                   </Alert>
                 </Alert.Container>
               )}
@@ -236,7 +207,6 @@ export function RepoLockedConnectForm({
                   repositoryId={repositoryId}
                   providerKey={providerKey ?? undefined}
                   defaultBranch={defaultBranch ?? undefined}
-                  existingMappings={existingMappings}
                 />
               </Container>
             ) : (

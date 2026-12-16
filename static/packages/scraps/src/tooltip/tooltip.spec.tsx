@@ -19,14 +19,10 @@ describe('Tooltip', () => {
   let originalResizeObserver: typeof window.ResizeObserver;
 
   function mockOverflow(width: number, containerWidth: number) {
-    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
-      configurable: true,
-      value: width,
-    });
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-      configurable: true,
-      value: containerWidth,
-    });
+    jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(width);
+    jest
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(containerWidth);
   }
 
   beforeEach(() => {
@@ -36,10 +32,7 @@ describe('Tooltip', () => {
 
   afterEach(() => {
     window.ResizeObserver = originalResizeObserver;
-    // @ts-expect-error cleanup previously mocked properties
-    delete HTMLElement.prototype.scrollWidth;
-    // @ts-expect-error cleanup previously mocked properties
-    delete HTMLElement.prototype.clientWidth;
+    jest.restoreAllMocks();
   });
 
   it('renders', async () => {
@@ -62,6 +55,64 @@ describe('Tooltip', () => {
     await waitFor(() => {
       expect(screen.queryByText('test')).not.toBeInTheDocument();
     });
+  });
+
+  it('describes the trigger with the title when focused with the keyboard', async () => {
+    render(
+      <Tooltip title="test">
+        <button>My Button</button>
+      </Tooltip>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+
+    expect(
+      screen.getByRole('button', {name: 'My Button', description: 'test'})
+    ).toHaveFocus();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('test');
+  });
+
+  it('closes on Escape', async () => {
+    render(
+      <Tooltip title="test">
+        <button>My Button</button>
+      </Tooltip>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'My Button'}));
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('button', {name: 'My Button'})
+    ).not.toHaveAccessibleDescription();
+  });
+
+  it('keeps Escape from the surrounding page while it is open', async () => {
+    const onKeyDown = jest.fn();
+    render(
+      <div onKeyDown={onKeyDown}>
+        <Tooltip title="test">
+          <button>My Button</button>
+        </Tooltip>
+      </div>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+    expect(onKeyDown).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('{Escape}');
+    expect(onKeyDown).toHaveBeenCalledWith(expect.objectContaining({key: 'Escape'}));
   });
 
   it('updates title', async () => {

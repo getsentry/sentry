@@ -63,9 +63,7 @@ describe('AgentHandoffProductPrompt', () => {
     await waitFor(() => expect(onCopySuccess).toHaveBeenCalledWith(handoffId));
     expect(mint).toHaveBeenCalledWith(
       url,
-      expect.objectContaining({
-        data: {context, disableIpPinning: false, flow: 'add_feature'},
-      })
+      expect.objectContaining({data: {context, flow: 'add_feature'}})
     );
     const item = write.mock.calls[0]![0][0] as {data: Record<string, Promise<Blob>>};
     await expect(item.data['text/plain']!.then(blob => blob.text())).resolves.toBe(
@@ -73,57 +71,38 @@ describe('AgentHandoffProductPrompt', () => {
     );
   });
 
-  it('shows the IP pinning warning and posts disableIpPinning:true after turning it off', async () => {
+  it('retries a failed prompt creation', async () => {
+    MockApiClient.addMockResponse({url, method: 'POST', statusCode: 503});
+    const onCopySuccess = jest.fn();
+    render(
+      <AgentHandoffProductPrompt
+        agentSteps={agentSteps}
+        context={context}
+        feedbackSource={feedbackSource}
+        onCopySuccess={onCopySuccess}
+      />,
+      {organization}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Copy prompt'}));
+
+    expect(
+      await screen.findByText('Unable to create your agent prompt.')
+    ).toBeInTheDocument();
+
+    MockApiClient.clearMockResponses();
     const mint = MockApiClient.addMockResponse({
       url,
       method: 'POST',
       body: {code, handoffId, expiresAt: new Date(Date.now() + 300_000).toISOString()},
     });
-    render(
-      <AgentHandoffProductPrompt
-        agentSteps={agentSteps}
-        context={context}
-        feedbackSource={feedbackSource}
-      />,
-      {organization}
-    );
 
-    const ipPinning = screen.getByRole('checkbox', {name: 'Only allow this network'});
-    expect(ipPinning).toBeChecked();
-    await userEvent.click(ipPinning);
-    expect(ipPinning).not.toBeChecked();
+    await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
 
+    await waitFor(() => expect(onCopySuccess).toHaveBeenCalledWith(handoffId));
+    expect(mint).toHaveBeenCalledTimes(1);
     expect(
-      screen.getByText(/anyone with this prompt can use its handoff code/)
-    ).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', {name: 'Copy prompt'}));
-
-    await waitFor(() =>
-      expect(mint).toHaveBeenCalledWith(
-        url,
-        expect.objectContaining({
-          data: {context, disableIpPinning: true, flow: 'add_feature'},
-        })
-      )
-    );
-  });
-
-  it('shows prompt creation errors', async () => {
-    MockApiClient.addMockResponse({url, method: 'POST', statusCode: 503});
-    render(
-      <AgentHandoffProductPrompt
-        agentSteps={agentSteps}
-        context={context}
-        feedbackSource={feedbackSource}
-      />,
-      {organization}
-    );
-
-    await userEvent.click(screen.getByRole('button', {name: 'Copy prompt'}));
-
-    expect(
-      await screen.findByText('Unable to create your agent prompt. Try again.')
-    ).toBeInTheDocument();
+      screen.queryByText('Unable to create your agent prompt.')
+    ).not.toBeInTheDocument();
   });
 });

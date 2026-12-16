@@ -43,8 +43,8 @@ function MobileNavigationHeader(props: FlexProps<'header'>) {
       paddingLeft="lg"
       paddingRight="lg"
       width="100vw"
-      borderBottom="primary"
-      background="secondary"
+      borderBottomColor="primary"
+      background="primary"
       justify="between"
       position="sticky"
       overscrollBehavior="none"
@@ -90,7 +90,7 @@ function MobilePrimaryNavigation() {
       </PrimaryNavigation.Sidebar>
       {view === 'expanded' && hasSecondaryNavigation(activeGroup) && (
         <SecondaryNavigation.Sidebar>
-          <SecondaryNavigationContent />
+          <SecondaryNavigationContent group={activeGroup} />
         </SecondaryNavigation.Sidebar>
       )}
     </SizeProvider>

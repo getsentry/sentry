@@ -7,7 +7,7 @@ import {act, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 import {toast} from '@sentry/scraps/toast';
 
 import * as pipelineModal from 'sentry/components/pipeline/modal';
-import * as integrationUtil from 'sentry/utils/integrationUtil';
+import * as analytics from 'sentry/utils/analytics';
 
 import {useAddIntegration} from './useAddIntegration';
 
@@ -43,6 +43,45 @@ describe('useAddIntegration', () => {
       onClose: expect.any(Function),
     });
     expect(result.current.state).toEqual({status: 'installing', providerKey: 'github'});
+  });
+
+  it('hands the flow to modalParams.openPipeline instead of opening its own modal', () => {
+    const openPipelineModalSpy = jest
+      .spyOn(pipelineModal, 'openPipelineModal')
+      .mockImplementation(() => {});
+    const openPipeline = jest.fn();
+    const onInstall = jest.fn();
+
+    const {result} = renderHookWithProviders(() => useAddIntegration());
+
+    act(() =>
+      result.current.startFlow({
+        provider,
+        organization: OrganizationFixture(),
+        onInstall,
+        modalParams: {title: 'Connect source control', openPipeline},
+      })
+    );
+
+    expect(openPipelineModalSpy).not.toHaveBeenCalled();
+    expect(openPipeline).toHaveBeenCalledWith({
+      type: 'integration',
+      provider: 'github',
+      initialData: undefined,
+      title: 'Connect source control',
+      onComplete: expect.any(Function),
+      onError: expect.any(Function),
+      onClose: expect.any(Function),
+    });
+
+    // The host reports back through the same callbacks as the hook's own modal.
+    act(() => openPipeline.mock.calls[0][0].onComplete(integration));
+    expect(onInstall).toHaveBeenCalledWith(integration);
+    expect(result.current.state).toEqual({
+      status: 'complete',
+      providerKey: 'github',
+      integration,
+    });
   });
 
   it('passes urlParams as initialData to the pipeline modal', () => {
@@ -256,7 +295,7 @@ describe('useAddIntegration', () => {
 
   it('tracks installation_failed once and not installation_cancelled when closing after a failure', () => {
     const onCancel = jest.fn();
-    const trackSpy = jest.spyOn(integrationUtil, 'trackIntegrationAnalytics');
+    const trackSpy = jest.spyOn(analytics, 'trackAnalytics');
     let onClose: (() => void) | undefined;
     let handleError: ((error: string) => void) | undefined;
     jest.spyOn(pipelineModal, 'openPipelineModal').mockImplementation(options => {
@@ -293,7 +332,7 @@ describe('useAddIntegration', () => {
 
   it('tracks installation_failed once even when the pipeline fails twice, and calls onError both times', () => {
     const onError = jest.fn();
-    const trackSpy = jest.spyOn(integrationUtil, 'trackIntegrationAnalytics');
+    const trackSpy = jest.spyOn(analytics, 'trackAnalytics');
     let handleError: ((error: string) => void) | undefined;
     jest.spyOn(pipelineModal, 'openPipelineModal').mockImplementation(options => {
       handleError = options.onError;
@@ -322,7 +361,7 @@ describe('useAddIntegration', () => {
   });
 
   it('tracks installation_cancelled when closing with no failure', () => {
-    const trackSpy = jest.spyOn(integrationUtil, 'trackIntegrationAnalytics');
+    const trackSpy = jest.spyOn(analytics, 'trackAnalytics');
     let onClose: (() => void) | undefined;
     jest.spyOn(pipelineModal, 'openPipelineModal').mockImplementation(options => {
       onClose = options.onClose;

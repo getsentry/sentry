@@ -3,6 +3,7 @@ import styled from '@emotion/styled';
 import type {AriaPopoverProps} from '@react-aria/overlays';
 import type {OverlayTriggerState} from '@react-stately/overlays';
 
+import {Container} from '@sentry/scraps/layout';
 import {Overlay} from '@sentry/scraps/overlay';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 
@@ -43,7 +44,7 @@ export function AskSeerSearchPopover(props: PopoverProps) {
           };
         }}
       >
-        <BackgroundColorWrapper>{children}</BackgroundColorWrapper>
+        <Container background="primary">{children}</Container>
       </ListBoxOverlay>
     </StyledPositionWrapper>
   );
@@ -56,10 +57,6 @@ const ListBoxOverlay = styled(Overlay)`
   border-top-left-radius: 0;
   border-top-right-radius: 0;
   will-change: auto;
-`;
-
-const BackgroundColorWrapper = styled('div')`
-  background-color: ${p => p.theme.tokens.background.primary};
 `;
 
 const StyledPositionWrapper = styled('div')<{visible?: boolean}>`

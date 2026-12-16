@@ -18,7 +18,7 @@ from sentry.api.base import Endpoint
 from sentry.api.serializers.base import Serializer as ResponseSerializer
 from sentry.apidocs.hooks import CustomGenerator
 from sentry.apidocs.omission_guard import omissions_disabled
-from sentry.apidocs.omissions import sentry_schema_serializer
+from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
 from sentry.apidocs.spectacular_ports import resolve_type_hint
 from sentry.apidocs.utils import SentryApiBuildError
 from sentry.conf.server import custom_parameter_sort
@@ -32,7 +32,11 @@ Hook = Callable[..., Any]
         "kind.internal": "Internal.",
         "mode.legacy": "Send mode explicitly.",
     },
-    deprecate={"old_name": "Use name."},
+    deprecate={
+        "old_name": DeprecatedField(
+            "Going away.", replacement=None, no_replacement_reason="Nothing replaces it."
+        )
+    },
 )
 class GuardedParams(serializers.Serializer):
     kind = serializers.ChoiceField(choices=("public", "internal"), help_text="Kind.")
@@ -244,7 +248,15 @@ class NestedShape(serializers.Serializer):
     token = serializers.CharField(help_text="Token.")
 
 
-@sentry_schema_serializer(deprecate={"shape": "Use token directly."})
+@sentry_schema_serializer(
+    deprecate={
+        "shape": DeprecatedField(
+            "Going away.",
+            replacement=None,
+            no_replacement_reason="Nothing replaces it.",
+        )
+    }
+)
 class DeprecatedNestedBody(serializers.Serializer):
     # No help_text: a bare $ref, which only the deprecated build wraps in allOf.
     shape = NestedShape()
@@ -284,46 +296,213 @@ class GuardedTypedEndpoint(Endpoint):
         pass
 
 
-def _build_typed(hooks: Sequence[Hook] = ()) -> dict[str, Any]:
-    patterns = [url_path("typed/", GuardedTypedEndpoint.as_view())]
+def _build_typed(endpoint: type[Endpoint], hooks: Sequence[Hook] = ()) -> dict[str, Any]:
+    patterns = [url_path("typed/", endpoint.as_view())]
     with mock.patch.object(spectacular_settings, "POSTPROCESSING_HOOKS", list(hooks)):
         return CustomGenerator(patterns=patterns).get_schema(request=None, public=True)
 
 
-def _typed_item(result: dict[str, Any], where: str) -> dict[str, Any]:
-    """The GuardedItem object inside the response, as the owner or a list item."""
-    response = result["components"]["schemas"]["GuardedTypedResponse"]["properties"]
+def _typed_item(result: dict[str, Any], component: str, where: str) -> dict[str, Any]:
+    """The item object inside the `component` response, as the owner or a list item."""
+    response = result["components"]["schemas"][component]["properties"]
     value = response["owner"] if where == "owner" else response["items"]["items"]
     return value
 
 
 def test_a_typed_dict_omission_passes_the_guard_wherever_it_is_nested() -> None:
-    result = _build_typed()
-    assert "secret" not in _typed_item(result, "owner")["properties"]
-    assert "secret" not in _typed_item(result, "items")["properties"]
+    result = _build_typed(GuardedTypedEndpoint)
+    assert "secret" not in _typed_item(result, "GuardedTypedResponse", "owner")["properties"]
+    assert "secret" not in _typed_item(result, "GuardedTypedResponse", "items")["properties"]
+
+
+class GuardedItemSubclass(GuardedItem):
+    extra: int
+
+
+class InheritedOmissionResponse(TypedDict):
+    owner: GuardedItemSubclass
+    items: list[GuardedItemSubclass]
+
+
+class InheritedOmissionResponseSerializer(ResponseSerializer):
+    def serialize(
+        self, obj: Any, attrs: Any, user: Any, **kwargs: Any
+    ) -> InheritedOmissionResponse:
+        raise NotImplementedError
+
+
+class InheritedOmissionEndpoint(Endpoint):
+    permission_classes = ()
+
+    @extend_schema(
+        operation_id="inheritedOmission", responses={200: InheritedOmissionResponseSerializer}
+    )
+    def get(self, request: HttpRequest) -> None:
+        pass
+
+
+def test_a_typed_dict_omission_inherited_by_a_subclass_passes_the_guard() -> None:
+    result = _build_typed(InheritedOmissionEndpoint)
+
+    for where in ("owner", "items"):
+        properties = _typed_item(result, "InheritedOmissionResponse", where)["properties"]
+        assert sorted(properties) == ["extra", "name"]
 
 
 @pytest.mark.parametrize("where", ("owner", "items"))
 def test_a_typed_dict_omission_restored_by_a_later_step_fails_the_build(where: str) -> None:
     def restore(result: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
-        _typed_item(result, where)["properties"].setdefault("secret", {"type": "string"})
+        _typed_item(result, "GuardedTypedResponse", where)["properties"].setdefault(
+            "secret", {"type": "string"}
+        )
         return result
 
     with pytest.raises(SentryApiBuildError) as exc:
-        _build_typed([restore])
+        _build_typed(GuardedTypedEndpoint, [restore])
     assert "secret" in str(exc.value)
 
 
 def test_a_typed_dict_omission_that_changes_a_sibling_field_fails_the_build() -> None:
     def spill(result: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
-        owner = _typed_item(result, "owner")["properties"]
+        owner = _typed_item(result, "GuardedTypedResponse", "owner")["properties"]
         if "secret" not in owner:
             owner["name"]["maxLength"] = 1
         return result
 
     with pytest.raises(SentryApiBuildError) as exc:
-        _build_typed([spill])
+        _build_typed(GuardedTypedEndpoint, [spill])
     assert "name" in str(exc.value)
+
+
+@sentry_schema_serializer(deprecate={"legacy": DeprecatedField("Use name.", replacement="name")})
+class DeprecatingItemBase(TypedDict):
+    name: str
+    legacy: str
+
+
+# the decorator is on the base, which a subclass doesn't inherit
+class DeprecatingItem(DeprecatingItemBase):
+    extra: int
+
+
+class DeprecatingTypedResponse(TypedDict):
+    title: str
+    owner: DeprecatingItem
+    items: list[DeprecatingItem]
+
+
+class DeprecatingTypedResponseSerializer(ResponseSerializer):
+    def serialize(self, obj: Any, attrs: Any, user: Any, **kwargs: Any) -> DeprecatingTypedResponse:
+        raise NotImplementedError
+
+
+class DeprecatingTypedEndpoint(Endpoint):
+    permission_classes = ()
+
+    @extend_schema(
+        operation_id="deprecatingTyped", responses={200: DeprecatingTypedResponseSerializer}
+    )
+    def get(self, request: HttpRequest) -> None:
+        pass
+
+
+def test_a_typed_dict_deprecation_passes_the_guard_wherever_it_is_nested() -> None:
+    result = _build_typed(DeprecatingTypedEndpoint)
+
+    for where in ("owner", "items"):
+        properties = _typed_item(result, "DeprecatingTypedResponse", where)["properties"]
+        assert properties["legacy"] == {"type": "string", "deprecated": True}
+        assert properties["name"] == {"type": "string"}
+
+
+@pytest.mark.parametrize("where", ("owner", "items"))
+def test_a_typed_dict_deprecation_dropped_by_a_later_step_fails_the_build(where: str) -> None:
+    def drop(result: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        _typed_item(result, "DeprecatingTypedResponse", where)["properties"]["legacy"].pop(
+            "deprecated", None
+        )
+        return result
+
+    with pytest.raises(SentryApiBuildError) as exc:
+        _build_typed(DeprecatingTypedEndpoint, [drop])
+    assert "legacy is not marked deprecated" in str(exc.value)
+
+
+def test_a_typed_dict_deprecation_that_changes_a_sibling_field_fails_the_build() -> None:
+    def spill(result: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        owner = _typed_item(result, "DeprecatingTypedResponse", "owner")["properties"]
+        # only in the build with the deprecation applied
+        if owner["legacy"].get("deprecated"):
+            owner["name"]["maxLength"] = 1
+        return result
+
+    with pytest.raises(SentryApiBuildError) as exc:
+        _build_typed(DeprecatingTypedEndpoint, [spill])
+    assert "name" in str(exc.value)
+
+
+@sentry_schema_serializer(deprecate={"child": DeprecatedField("Use name.", replacement="name")})
+class DeprecatesAnOmittingChild(TypedDict):
+    name: str
+    child: GuardedItem
+
+
+@sentry_schema_serializer(deprecate={"child": DeprecatedField("Use name.", replacement="name")})
+class DeprecatesADeprecatingChild(TypedDict):
+    name: str
+    child: DeprecatingItem
+
+
+class DeprecatesAnOmittingChildSerializer(ResponseSerializer):
+    def serialize(
+        self, obj: Any, attrs: Any, user: Any, **kwargs: Any
+    ) -> DeprecatesAnOmittingChild:
+        raise NotImplementedError
+
+
+class DeprecatesADeprecatingChildSerializer(ResponseSerializer):
+    def serialize(
+        self, obj: Any, attrs: Any, user: Any, **kwargs: Any
+    ) -> DeprecatesADeprecatingChild:
+        raise NotImplementedError
+
+
+class DeprecatesAnOmittingChildEndpoint(Endpoint):
+    permission_classes = ()
+
+    @extend_schema(
+        operation_id="deprecatesAnOmittingChild",
+        responses={200: DeprecatesAnOmittingChildSerializer},
+    )
+    def get(self, request: HttpRequest) -> None:
+        pass
+
+
+class DeprecatesADeprecatingChildEndpoint(Endpoint):
+    permission_classes = ()
+
+    @extend_schema(
+        operation_id="deprecatesADeprecatingChild",
+        responses={200: DeprecatesADeprecatingChildSerializer},
+    )
+    def get(self, request: HttpRequest) -> None:
+        pass
+
+
+def test_a_deprecated_field_whose_type_omits_a_field_passes_the_guard() -> None:
+    result = _build_typed(DeprecatesAnOmittingChildEndpoint)
+
+    child = result["components"]["schemas"]["DeprecatesAnOmittingChild"]["properties"]["child"]
+    assert child["deprecated"] is True
+    assert "secret" not in child["properties"]
+
+
+def test_a_deprecated_field_whose_type_deprecates_a_field_passes_the_guard() -> None:
+    result = _build_typed(DeprecatesADeprecatingChildEndpoint)
+
+    child = result["components"]["schemas"]["DeprecatesADeprecatingChild"]["properties"]["child"]
+    assert child["deprecated"] is True
+    assert child["properties"]["legacy"]["deprecated"] is True
 
 
 def test_deprecating_a_nested_serializer_field_passes_the_guard() -> None:

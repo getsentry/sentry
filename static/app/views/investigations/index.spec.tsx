@@ -4,13 +4,12 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {
-  act,
-  cleanup,
   render,
   renderGlobalModal,
   screen,
   userEvent,
   waitFor,
+  within,
 } from 'sentry-test/reactTestingLibrary';
 
 import {toast} from '@sentry/scraps/toast';
@@ -23,7 +22,6 @@ import {getPaginationPageLink} from 'sentry/views/organizationStats/utils';
 import {
   investigationCandidatesQueryOptions,
   getInvestigationDetailQueryOptions,
-  investigationListQueryOptions,
 } from './api';
 import {InvestigationListItemFixture as InvestigationFixture} from './fixtures';
 import type {InvestigationDetail} from './types';
@@ -188,6 +186,11 @@ describe('Explore Investigations', () => {
       url: listUrl,
       body: [
         InvestigationFixture({id: 'manual', title: 'manual'}),
+        InvestigationFixture({
+          id: 'workflow',
+          title: 'Workflow checkout',
+          workflowStatus: 'running',
+        }),
         ...statuses.map(([status]) =>
           InvestigationFixture({
             id: status,
@@ -209,8 +212,8 @@ describe('Explore Investigations', () => {
     const rows = screen.getAllByRole('row').map(row => row.textContent);
     expect(rows).toEqual(
       expect.arrayContaining(
-        [['manual', 'Active'], ...statuses].map(([title, label]) =>
-          expect.stringMatching(new RegExp(`${title}.*${label}`))
+        [['manual', 'Active'], ['Workflow checkout', 'Running'], ...statuses].map(
+          ([title, label]) => expect.stringMatching(new RegExp(`${title}.*${label}`))
         )
       )
     );
@@ -283,7 +286,6 @@ describe('Explore Investigations', () => {
         parameters: [],
         projectIds: [],
         source: {type: 'manual', ref: {}, revision: null},
-        titleGeneration: {status: null},
       },
     });
 
@@ -293,61 +295,6 @@ describe('Explore Investigations', () => {
     );
 
     await waitFor(() => expect(detailRequest).toHaveBeenCalledTimes(1));
-  });
-
-  describe('refreshes running title and summary generation in the list with fake timers', () => {
-    beforeEach(() => {
-      jest.useFakeTimers();
-    });
-
-    afterEach(async () => {
-      try {
-        cleanup();
-        await act(() => jest.runOnlyPendingTimersAsync());
-      } finally {
-        jest.useRealTimers();
-      }
-    });
-
-    it('refreshes running title and summary generation in the list', async () => {
-      MockApiClient.addMockResponse({
-        url: listUrl,
-        body: [
-          InvestigationFixture({
-            title: 'Untitled investigation',
-            titleGeneration: {status: 'running'},
-          }),
-        ],
-      });
-
-      const {queryClient} = renderView();
-      await screen.findByText('Untitled investigation');
-      const completedRequest = MockApiClient.addMockResponse({
-        url: listUrl,
-        body: [
-          InvestigationFixture({
-            title: 'Checkout errors across releases',
-            summary: 'Errors rose across releases',
-            summaryDescription: 'All active releases increased together.',
-            titleGeneration: {status: 'completed'},
-          }),
-        ],
-      });
-
-      await act(() => jest.advanceTimersByTimeAsync(2000));
-      expect(screen.getByText('Checkout errors across releases')).toBeInTheDocument();
-      expect(completedRequest).toHaveBeenCalled();
-      expect(
-        queryClient.getQueryData(
-          investigationListQueryOptions({organizationSlug: 'org-slug'}).queryKey
-        )?.json[0]
-      ).toEqual(
-        expect.objectContaining({
-          summary: 'Errors rose across releases',
-          summaryDescription: 'All active releases increased together.',
-        })
-      );
-    });
   });
 
   it('toggles an investigation favorite and refreshes the list', async () => {
@@ -456,6 +403,83 @@ describe('Explore Investigations', () => {
     expect(queryClient.getQueryData(unrelatedOptions.queryKey)?.json).toBe(
       unrelatedDetail
     );
+  });
+
+  it('renames from the overflow menu without refetching the list', async () => {
+    const listRequest = MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [
+        InvestigationFixture(),
+        InvestigationFixture({id: '2', title: 'Checkout errors'}),
+      ],
+    });
+    const renameRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/notebooks/1/',
+      method: 'PUT',
+      body: {
+        ...InvestigationFixture({title: 'Slow queries', version: 4}),
+        blocks: [],
+      } satisfies InvestigationDetail,
+    });
+
+    renderView();
+    renderGlobalModal();
+    await userEvent.click(
+      await screen.findByLabelText('More options for Database latency investigation')
+    );
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Rename'}));
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByRole('textbox', {name: 'Title'});
+    expect(input).toHaveValue('Database latency investigation');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Slow queries');
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+    expect(await screen.findByRole('link', {name: 'Slow queries'})).toBeInTheDocument();
+    expect(renameRequest).toHaveBeenCalledWith(
+      '/organizations/org-slug/notebooks/1/',
+      expect.objectContaining({data: {title: 'Slow queries', notebookVersion: 3}})
+    );
+    expect(screen.getByRole('link', {name: 'Checkout errors'})).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', {name: 'Database latency investigation'})
+    ).not.toBeInTheDocument();
+    expect(listRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('enables rename while a workflow runs', async () => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [InvestigationFixture({workflowStatus: 'running'})],
+    });
+
+    renderView();
+    await userEvent.click(
+      await screen.findByLabelText('More options for Database latency investigation')
+    );
+
+    expect(
+      await screen.findByRole('menuitemradio', {name: 'Rename'})
+    ).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('disables rename for an archived investigation', async () => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [InvestigationFixture({status: 'archived'})],
+    });
+
+    renderView();
+    await userEvent.click(
+      await screen.findByLabelText('More options for Database latency investigation')
+    );
+    const rename = await screen.findByRole('menuitemradio', {name: 'Rename'});
+    expect(rename).toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.hover(within(rename).getByText('Rename'));
+    expect(
+      await screen.findByText("Archived investigations can't be renamed")
+    ).toBeInTheDocument();
   });
 
   it('copies the investigation link from the overflow menu', async () => {

@@ -1,6 +1,14 @@
+from sentry import audit_log
+from sentry.constants import ObjectStatus
+from sentry.incidents.grouptype import MetricIssue
+from sentry.models.auditlogentry import AuditLogEntry
+from sentry.models.project import Project
+from sentry.silo.base import SiloMode
 from sentry.telemetry_classifiers.models import TelemetryClassifier
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.silo import cell_silo_test
+from sentry.testutils.outbox import outbox_runner
+from sentry.testutils.silo import assume_test_silo_mode, cell_silo_test
+from sentry.workflow_engine.models import Detector
 
 
 @cell_silo_test
@@ -41,6 +49,17 @@ class OrganizationTelemetryClassifierDetailsGetTest(APITestCase):
             "dateAdded": self.classifier.date_added,
             "dateUpdated": self.classifier.date_updated,
         }
+
+    def test_hides_and_reports_classifier_with_invalid_definition(self) -> None:
+        invalid = self.create_telemetry_classifier(prebuilt_classifier_key="removed_classifier")
+
+        with (
+            self.feature(self.features),
+            self.assertLogs("sentry.telemetry_classifiers.definitions", "ERROR") as logs,
+        ):
+            self.get_error_response(self.organization.slug, invalid.id, status_code=404)
+
+        assert logs.records[0].__dict__["classifier_id"] == invalid.id
 
     def test_unknown_or_invalid_id(self) -> None:
         with self.feature(self.features):
@@ -136,13 +155,30 @@ class OrganizationTelemetryClassifierDetailsPutTest(APITestCase):
         self.classifier.refresh_from_db()
         assert self.classifier.status == "enabled"
 
+    def test_hides_classifier_with_invalid_definition(self) -> None:
+        invalid = self.create_telemetry_classifier(prebuilt_classifier_key="removed_classifier")
+
+        with self.feature(self.features):
+            self.get_error_response(
+                self.organization.slug, invalid.id, status="disabled", status_code=404
+            )
+
+        invalid.refresh_from_db()
+        assert invalid.status == "enabled"
+
+    def test_renames(self) -> None:
+        with self.feature(self.features):
+            response = self.get_success_response(
+                self.organization.slug, self.classifier.id, name="Renamed"
+            )
+
+        assert response.data["name"] == "Renamed"
+        self.classifier.refresh_from_db()
+        assert self.classifier.name == "Renamed"
+        assert self.classifier.status == "enabled"
+
     def test_requires_valid_status(self) -> None:
         with self.feature(self.features):
-            response = self.get_error_response(
-                self.organization.slug, self.classifier.id, status_code=400
-            )
-            assert "status" in response.data
-
             response = self.get_error_response(
                 self.organization.slug, self.classifier.id, status="paused", status_code=400
             )
@@ -154,13 +190,13 @@ class OrganizationTelemetryClassifierDetailsPutTest(APITestCase):
                 self.organization.slug,
                 self.classifier.id,
                 status="disabled",
-                name="Renamed",
+                resultAttribute="renamed",
                 status_code=400,
             )
 
-        assert response.data["nonFieldErrors"] == ["Only status can be updated."]
+        assert response.data["nonFieldErrors"] == ["Only name and status can be updated."]
         self.classifier.refresh_from_db()
-        assert self.classifier.name == "Refusals"
+        assert self.classifier.result_attribute == "refusal"
         assert self.classifier.status == "enabled"
 
     def test_member_can_update(self) -> None:
@@ -277,6 +313,49 @@ class OrganizationTelemetryClassifierDetailsDeleteTest(APITestCase):
             self.get_success_response(self.organization.slug, self.classifier.id, status_code=204)
 
         assert not TelemetryClassifier.objects.filter(id=self.classifier.id).exists()
+
+    def _create_monitor(self, classifier_id: int, project: Project | None = None) -> Detector:
+        return self.create_detector(
+            project=project or self.project,
+            type=MetricIssue.slug,
+            config={"detection_type": "static", "classifier_id": classifier_id},
+        )
+
+    def test_deletes_monitors(self) -> None:
+        monitor = self._create_monitor(self.classifier.id)
+        others = [
+            self._create_monitor(self.create_telemetry_classifier(project=self.project).id),
+            self._create_monitor(self.classifier.id, project=self.create_project()),
+        ]
+
+        with self.feature(self.features), outbox_runner():
+            self.get_success_response(self.organization.slug, self.classifier.id, status_code=204)
+
+        monitor.refresh_from_db()
+        assert monitor.status == ObjectStatus.PENDING_DELETION
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            assert AuditLogEntry.objects.filter(
+                event=audit_log.get_event_id("DETECTOR_REMOVE"), target_object=monitor.id
+            ).exists()
+        for other in others:
+            other.refresh_from_db()
+            assert other.status == ObjectStatus.ACTIVE
+
+    def test_requires_access_to_monitors(self) -> None:
+        monitor = self._create_monitor(self.classifier.id)
+        self.organization.update_option("sentry:alerts_member_write", False)
+        member = self.create_user()
+        self.create_member(
+            organization=self.organization, user=member, role="member", teams=[self.team]
+        )
+        self.login_as(member)
+
+        with self.feature(self.features):
+            self.get_error_response(self.organization.slug, self.classifier.id, status_code=403)
+
+        assert TelemetryClassifier.objects.filter(id=self.classifier.id).exists()
+        monitor.refresh_from_db()
+        assert monitor.status == ObjectStatus.ACTIVE
 
     def test_classifier_on_inaccessible_project(self) -> None:
         self.organization.flags.allow_joinleave = False

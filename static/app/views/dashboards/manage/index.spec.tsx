@@ -2,7 +2,15 @@ import {DashboardListItemFixture} from 'sentry-fixture/dashboard';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
-import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  render,
+  renderGlobalModal,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -93,6 +101,23 @@ describe('Dashboards > Detail', () => {
     expect(router.location.pathname).toBe('/organizations/org-slug/dashboards/new/');
   });
 
+  it('opens the dashboard JSON import dialog', async () => {
+    const organization = OrganizationFixture({
+      features: [...FEATURES, 'dashboards-import'],
+    });
+    render(<ManageDashboards />, {organization});
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Import Dashboard from JSON'})
+    );
+    renderGlobalModal();
+
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByRole('heading', {name: 'Import Dashboard from JSON File'})
+    ).toBeInTheDocument();
+  });
+
   it('can sort', async () => {
     const org = OrganizationFixture({features: FEATURES});
     const dashboardsRequest = MockApiClient.addMockResponse({
@@ -116,10 +141,8 @@ describe('Dashboards > Detail', () => {
     expect(router.location.query).toEqual({sort: 'title'});
   });
 
-  it('defaults to recently viewed sort with dashboards-user-last-visited', async () => {
-    const org = OrganizationFixture({
-      features: [...FEATURES, 'dashboards-user-last-visited'],
-    });
+  it('defaults to recently viewed sort', async () => {
+    const org = OrganizationFixture({features: FEATURES});
 
     const request = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/dashboards/',
@@ -253,11 +276,13 @@ describe('Dashboards > Detail', () => {
       },
     });
 
-    await waitFor(() => expect(router.location.query).toEqual({sort: 'mydashboards'}));
+    await waitFor(() => expect(router.location.query).toEqual({sort: 'recentlyViewed'}));
     await waitFor(() =>
       expect(dashboardsRequest).toHaveBeenLastCalledWith(
         expect.anything(),
-        expect.objectContaining({query: expect.objectContaining({sort: 'mydashboards'})})
+        expect.objectContaining({
+          query: expect.objectContaining({sort: 'recentlyViewed'}),
+        })
       )
     );
   });

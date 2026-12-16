@@ -1,5 +1,7 @@
 import {Fragment} from 'react';
-import {useTheme} from '@emotion/react';
+import {useNavigate} from 'react-router';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {t} from 'sentry/locale';
@@ -7,7 +9,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project, ProjectStats} from 'sentry/types/project';
 import {axisLabelFormatter} from 'sentry/utils/discover/charts';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {NoEvents} from './noEvents';
@@ -27,7 +29,7 @@ export function ProjectChart({firstEvent, stats, transactionStats, project}: Pro
   const navigate = useNavigate();
   const organization = useOrganization();
 
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   if (transactionStats) {
     const transactionSeries = transactionStats.map(([timestamp, value]) => ({
@@ -132,7 +134,8 @@ const constructErrorsLink = (
   const start = new Date(timestamp);
   const end = new Date(start);
   end.setHours(end.getHours() + 1);
-  return normalizeUrl(
-    `/organizations/${organization.slug}/issues/?project=${project.id}&start=${start.toISOString()}&end=${end.toISOString()}`
-  );
+  return {
+    pathname: normalizeUrl(`/organizations/${organization.slug}/issues/`),
+    search: qs.stringifySearch({project: project.id, start, end}),
+  };
 };

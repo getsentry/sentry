@@ -6,6 +6,7 @@ import {t} from 'sentry/locale';
 import {parseFunction} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {RequestError} from 'sentry/utils/requestError/requestError';
+import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {formatSort} from 'sentry/views/explore/contexts/pageParamsContext/sortBys';
@@ -190,9 +191,11 @@ function useMetricTimeseriesImpl({
     [queries, transformationsEnabled]
   );
 
+  const skipCache = useShouldSkipTimeseriesCache(DiscoverDatasets.TRACEMETRICS);
   const timeseriesResult = useSortedTimeSeries(
     {
       search,
+      skipCache,
       yAxis,
       transformations,
       interval,

@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import * as Sentry from '@sentry/react';
@@ -15,7 +16,7 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import type {Plan, Subscription} from 'getsentry/types';
@@ -34,7 +35,7 @@ type Props = ModalRenderProps & {
   onComplete?: () => void;
 };
 
-function UpgradeNowModal({
+export function UpgradeNowModal({
   onComplete,
   organization,
   plan,
@@ -81,10 +82,12 @@ function UpgradeNowModal({
     } catch (err) {
       Sentry.captureException(err);
       navigate(
-        normalizeUrl({
-          pathname: `/checkout/${organization.slug}/`,
-          query: {referrer: 'replay_same_price_modal-update_plan-error'},
-        }),
+        {
+          pathname: normalizeUrl(`/checkout/${organization.slug}/`),
+          search: qs.stringifySearch({
+            referrer: 'replay_same_price_modal-update_plan-error',
+          }),
+        },
         {replace: true}
       );
       toast.error(
@@ -186,5 +189,3 @@ export const modalCss = css`
     overflow: hidden;
   }
 `;
-
-export default UpgradeNowModal;

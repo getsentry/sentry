@@ -16,6 +16,7 @@ import {DrawerBody, useDrawer} from '@sentry/scraps/drawer';
 import {GlobalModal, openModal} from '@sentry/scraps/modal';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {ROOT_ELEMENT} from 'sentry/constants';
 
 function ThrowingModal({error}: {error: Error}): React.ReactNode {
   throw error;
@@ -72,43 +73,74 @@ describe('GlobalModal', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('hides the app root but not a browser extension prompt', () => {
+    const app = document.createElement('div');
+    app.id = ROOT_ELEMENT;
+    const appAction = document.createElement('button');
+    appAction.textContent = 'App action';
+    app.append(appAction);
+    // Password managers render their prompts in nodes they append to the body.
+    const extension = document.createElement('password-manager-prompt');
+    const extensionAction = document.createElement('button');
+    extensionAction.textContent = 'Use passkey';
+    extension.append(extensionAction);
+    document.body.append(app, extension);
+    render(<GlobalModal />);
+    try {
+      act(() => openModal(({Body}) => <Body>Confirm password</Body>));
+
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'App action'})).not.toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Use passkey'})).toBeInTheDocument();
+    } finally {
+      app.remove();
+      extension.remove();
+    }
+  });
+
   it('keeps the drawer and its scroll lock when the modal is used and closed', async () => {
+    const app = document.body.appendChild(document.createElement('div'));
+    app.id = ROOT_ELEMENT;
     render(
       <Fragment>
         <GlobalModal />
         <DrawerWithModal />
-      </Fragment>
+      </Fragment>,
+      {container: app}
     );
     await userEvent.click(screen.getByRole('button', {name: 'Open drawer'}));
-    await userEvent.click(await screen.findByRole('button', {name: 'Open modal'}));
+    const drawer = await screen.findByRole('complementary', {name: 'Underlying drawer'});
+    await userEvent.click(within(drawer).getByRole('button', {name: 'Open modal'}));
     await userEvent.click(screen.getByRole('button', {name: 'Modal action'}));
+    expect(drawer).toBeInTheDocument();
     expect(
-      screen.getByRole('complementary', {name: 'Underlying drawer'})
-    ).toBeInTheDocument();
+      screen.queryByRole('complementary', {name: 'Underlying drawer'})
+    ).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(
       screen.getByRole('complementary', {name: 'Underlying drawer'})
     ).toBeInTheDocument();
-    expect(document.body).toHaveStyle({position: 'fixed'});
+    expect(document.documentElement).toHaveStyle({overflow: 'hidden'});
   });
 
-  it('preserves Escape behavior when a modal is above a drawer', async () => {
+  it('closes the top modal with Escape and keeps the drawer open', async () => {
+    const app = document.body.appendChild(document.createElement('div'));
+    app.id = ROOT_ELEMENT;
     render(
       <Fragment>
         <GlobalModal />
         <DrawerWithModal />
-      </Fragment>
+      </Fragment>,
+      {container: app}
     );
     await userEvent.click(screen.getByRole('button', {name: 'Open drawer'}));
     await userEvent.click(await screen.findByRole('button', {name: 'Open modal'}));
     await userEvent.keyboard('{Escape}');
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('complementary', {name: 'Underlying drawer'})
-      ).not.toBeInTheDocument()
-    );
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(
+      screen.getByRole('complementary', {name: 'Underlying drawer'})
+    ).toBeInTheDocument();
   });
 
   describe('error recovery', () => {
@@ -240,7 +272,11 @@ describe('GlobalModal', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Option One'}));
-    expect(screen.getByRole('option', {name: 'Option One'})).toBeInTheDocument();
+    // CompactSelect moves focus into the list on the next animation frame. An
+    // Escape pressed before that lands on the trigger and closes the modal.
+    await waitFor(() =>
+      expect(screen.getByRole('option', {name: 'Option One'})).toHaveFocus()
+    );
 
     // Press ESC — should close the dropdown, NOT the modal
     await userEvent.keyboard('{Escape}');

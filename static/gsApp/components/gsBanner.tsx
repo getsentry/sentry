@@ -1,5 +1,6 @@
 import {Fragment, useEffect, useState} from 'react';
-import {ThemeProvider, useTheme} from '@emotion/react';
+import {useLocation, useNavigate, type To} from 'react-router';
+import {ThemeProvider} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import Cookies from 'js-cookie';
 import snakeCase from 'lodash/snakeCase';
@@ -11,6 +12,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {useInvertedTheme} from '@sentry/scraps/theme';
 
 import {batchedPromptsCheck, promptsUpdate} from 'sentry/actionCreators/prompts';
@@ -24,16 +26,16 @@ import {showIntercom} from 'sentry/utils/intercom';
 import {promptIsDismissed} from 'sentry/utils/promptIsDismissed';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {openTrialEndingModal} from 'getsentry/actionCreators/modal';
 import type {EventType} from 'getsentry/components/addEventsCTA';
 import {ProductTrialAlert} from 'getsentry/components/productTrial/productTrialAlert';
 import {getProductForPath} from 'getsentry/components/productTrial/productTrialPaths';
 import {makeLinkToOwnersAndBillingMembers} from 'getsentry/components/profiling/alerts';
-import {withSubscription} from 'getsentry/components/withSubscription';
 import {BILLED_DATA_CATEGORY_INFO} from 'getsentry/constants';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {type BilledDataCategoryInfo, type Subscription} from 'getsentry/types';
 import {
   getProductTrial,
@@ -101,7 +103,9 @@ function SuspensionModal({
 
   return (
     <Fragment>
-      <Header>{'Action Required'}</Header>
+      <Header>
+        <Heading as="h4">{'Action Required'}</Heading>
+      </Header>
       <Body>
         <Alert.Container>
           <Alert variant="warning">{t('Your account has been suspended')}</Alert>
@@ -125,6 +129,13 @@ function SuspensionModal({
   );
 }
 
+function getBillingDetailsTarget(organization: Organization) {
+  return {
+    pathname: normalizeUrl(`/settings/${organization.slug}/billing/details/`),
+    search: qs.stringifySearch({referrer: 'banner-billing-failure'}),
+  };
+}
+
 type NoticeModalProps = ModalRenderProps & {
   billingPermissions: boolean;
   organization: Organization;
@@ -140,9 +151,8 @@ function NoticeModal({
   whichModal,
   billingPermissions,
 }: NoticeModalProps) {
-  const theme = useTheme();
   const navigate = useNavigate();
-  const closeModalAndContinue = (link: string) => {
+  const closeModalAndContinue = (link: To) => {
     closeModal();
     if (whichModal === ModalType.PAST_DUE) {
       trackGetsentryAnalytics('billing_failure.button_clicked', {
@@ -151,9 +161,6 @@ function NoticeModal({
         has_permissions: billingPermissions,
         referrer: 'modal-billing-failure',
       });
-    }
-    if (link === window.location.pathname) {
-      return;
     }
     navigate(link);
   };
@@ -175,7 +182,7 @@ function NoticeModal({
   let subText: React.ReactNode;
   let body: React.ReactNode;
   let title: React.ReactNode;
-  let link: string;
+  let link: To;
   let primaryButtonMessage: React.ReactNode;
 
   switch (whichModal) {
@@ -189,9 +196,7 @@ function NoticeModal({
             'There was an issue with your payment. Please have the Org Owner or Billing Member update your payment information to ensure continued access to Sentry.'
           );
       link = billingPermissions
-        ? normalizeUrl(
-            `/settings/${organization.slug}/billing/details/?referrer=banner-billing-failure`
-          )
+        ? getBillingDetailsTarget(organization)
         : makeLinkToOwnersAndBillingMembers(organization, 'past_due_modal-alert');
       primaryButtonMessage = billingPermissions
         ? t('Update Billing Details')
@@ -203,7 +208,7 @@ function NoticeModal({
   return (
     <Fragment>
       <Header data-test-id={`modal-${whichModal}`}>
-        <h4>{t('Action Required')}</h4>
+        <Heading as="h4">{t('Action Required')}</Heading>
       </Header>
       <Body>
         <Alert.Container>
@@ -217,7 +222,6 @@ function NoticeModal({
         <Button
           variant="primary"
           onClick={() => closeModalAndContinue(link)}
-          style={{marginLeft: theme.space.xl}}
           data-test-id="modal-continue-button"
         >
           {primaryButtonMessage}
@@ -227,10 +231,24 @@ function NoticeModal({
   );
 }
 
-type Props = {organization: Organization; subscription: Subscription};
+type Props = {organization: Organization};
 
-function GSBanner({organization, subscription}: Props) {
+export function GSBanner({organization}: Props) {
+  const subscription = useSubscription({organization});
+
+  if (!subscription) {
+    return null;
+  }
+
+  return <GSBannerContent organization={organization} subscription={subscription} />;
+}
+
+function GSBannerContent({
+  organization,
+  subscription,
+}: Props & {subscription: Subscription}) {
   const api = useApi();
+  const location = useLocation();
   // assume dismissed until we've checked the backend
   const [deactivatedMemberDismissed, setDeactivatedMemberDismissed] = useState(true);
   const [productTrialDismissed, setProductTrialDismissed] = useState<
@@ -251,7 +269,7 @@ function GSBanner({organization, subscription}: Props) {
       await checkPrompts();
     }
     run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   async function initializePendo() {
@@ -452,7 +470,7 @@ function GSBanner({organization, subscription}: Props) {
   }
 
   function renderProductTrialAlerts() {
-    const productPath = getProductForPath(subscription, window.location.pathname);
+    const productPath = getProductForPath(subscription, location.pathname);
     if (!productPath) {
       return null;
     }
@@ -488,10 +506,6 @@ function GSBanner({organization, subscription}: Props) {
       .filter(Boolean);
   }
 
-  if (!subscription) {
-    return null;
-  }
-
   /**
    * Alert priority:
    * 1. Past due alert
@@ -502,9 +516,6 @@ function GSBanner({organization, subscription}: Props) {
   // TODO: Clean up render function
   if (subscription.isPastDue && subscription.canSelfServe) {
     const billingPermissions = hasBillingPerms;
-    const billingUrl = normalizeUrl(
-      `/settings/${organization.slug}/billing/details/?referrer=banner-billing-failure`
-    );
     const membersPageUrl = makeLinkToOwnersAndBillingMembers(
       organization,
       'past_due_banner-alert'
@@ -535,7 +546,7 @@ function GSBanner({organization, subscription}: Props) {
                 {
                   updateUrl: (
                     <LinkButton
-                      to={billingUrl}
+                      to={getBillingDetailsTarget(organization)}
                       size="zero"
                       variant="secondary"
                       aria-label={t('Update payment information')}
@@ -571,7 +582,6 @@ function GSBanner({organization, subscription}: Props) {
   // if there are deactivated members, than anyone who doesn't have org:billing will be
   // prevented from accessing this view anyways cause they will be deactivated
   if (isOverMemberLimit && !deactivatedMemberDismissed && hasBillingPerms) {
-    const checkoutUrl = `/checkout/${organization.slug}/?referrer=deactivated_member_header`;
     const wrappedNumber = <strong>{membersDeactivatedFromLimit}</strong>;
     // only disabling members if the plan allows exactly one member
     return (
@@ -582,7 +592,10 @@ function GSBanner({organization, subscription}: Props) {
             trailingItems={
               <Grid flow="column" align="center" gap="md">
                 <LinkButton
-                  to={checkoutUrl}
+                  to={{
+                    pathname: `/checkout/${organization.slug}/`,
+                    search: qs.stringifySearch({referrer: 'deactivated_member_header'}),
+                  }}
                   onClick={handleUpgradeLinkClick}
                   size="xs"
                   variant="primary"
@@ -629,8 +642,6 @@ function GSBanner({organization, subscription}: Props) {
 
   return productTrialAlerts ?? null;
 }
-
-export default withSubscription(GSBanner, {noLoader: true});
 
 function InvertedAlert(props: Omit<AlertProps, 'system' | 'variant'>) {
   const invertedTheme = useInvertedTheme();

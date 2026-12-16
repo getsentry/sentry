@@ -7,12 +7,13 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {InputGroup} from '@sentry/scraps/input';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import {Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {RepoAccessHint} from 'sentry/components/repositories/repoAccessHint';
 import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
-import {t, tct, tn} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import {useFetchAllPages} from 'sentry/utils/api/apiFetch';
 import {
   organizationRepositoriesInfiniteOptions,
@@ -108,7 +109,7 @@ export function AddAutofixRepoModal({
   return (
     <Fragment>
       <Header closeButton>
-        <h4>{t('Add Repositories')}</h4>
+        <Heading as="h4">{t('Add Repositories')}</Heading>
       </Header>
       <Body>
         {showMaxLimitAlert && (
@@ -174,16 +175,7 @@ export function AddAutofixRepoModal({
       </Body>
       <Footer>
         <Flex justify="between" align="center" width="100%">
-          <div>
-            {tct(
-              "Don't see the repo you want? [manageRepositoriesLink:Manage repositories here.]",
-              {
-                manageRepositoriesLink: (
-                  <Link to={`/settings/${organization.slug}/repos/`} />
-                ),
-              }
-            )}
-          </div>
+          <RepoAccessHint />
           <Button
             variant="primary"
             onClick={() => {
