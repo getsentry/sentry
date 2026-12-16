@@ -11,7 +11,7 @@ import {useClassifierOutput} from './useClassifierOutput';
 import {useClassifierPageFilters} from './useClassifierPageFilters';
 
 export const CONVERSATION_COUNT_FIELD = 'count_unique(gen_ai.conversation.id)';
-const USER_COUNT_FIELD = 'count_unique(user)';
+export const USER_COUNT_FIELD = 'count_unique(user)';
 
 export function useClassifiedCounts(classifier: TelemetryClassifier) {
   const organization = useOrganization();
