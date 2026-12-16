@@ -3907,6 +3907,13 @@ register(
     default=["5xx", "no_resp"],
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Turns on the detector. It scores windows and logs outage state changes, but doesn't notify anyone.
+register(
+    "outage_detector.detect",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Overrides for each client class's detector thresholds, by name. See ClassSettings.
 register(
     "outage_detector.thresholds.backend",

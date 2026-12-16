@@ -13,7 +13,7 @@ import {isRenderable} from './utils';
 
 export function SelectIndicators({
   dropdownIndicator,
-  isLoading,
+  loading,
   isOpen,
   onClear,
   selectStyles,
@@ -25,14 +25,14 @@ export function SelectIndicators({
   selectStyles: Pick<ReturnType<typeof getSelectStyles>, 'clearIcon' | 'indicators'>;
   showClearButton: boolean;
   dropdownIndicator?: React.ReactNode;
-  isLoading?: boolean;
+  loading?: boolean;
   trailingItems?: React.ReactNode;
 }) {
   const {t} = useTranslation();
   if (
     dropdownIndicator === null &&
     !showClearButton &&
-    !isLoading &&
+    !loading &&
     !isRenderable(trailingItems)
   ) {
     return null;
@@ -63,7 +63,7 @@ export function SelectIndicators({
             onClick={onClear}
           />
         )}
-        {isLoading && (
+        {loading && (
           <Spinner
             size={14}
             css={css`
