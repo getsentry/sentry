@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 from unittest.mock import MagicMock
+from urllib.parse import parse_qs, urlparse
 
 import pytest
+from django.urls import reverse
 
 from sentry.integrations.bitbucket.forge.configure_link_endpoint import (
     FORGE_CONFIGURE_LINK_SALT,
@@ -13,8 +15,10 @@ from sentry.integrations.bitbucket.forge.pipeline import (
     BitbucketForgeConfirmInstallStep,
     BitbucketInitialDataSerializer,
 )
+from sentry.integrations.models.organization_integration import OrganizationIntegration
+from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.pipeline.types import PipelineStepAction
-from sentry.testutils.cases import TestCase
+from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.silo import control_silo_test
 from sentry.utils.signing import sign
 
@@ -90,3 +94,63 @@ class BitbucketForgeConfirmInstallStepTest(TestCase):
     def test_rejects_bad_state_and_missing_integrations(self) -> None:
         assert not self.confirm(state="other")
         assert not self.confirm(external_id="{11111111-2222-3333-4444-555555555555}")
+
+
+@control_silo_test
+class BitbucketForgeLinkPipelineTest(APITestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.login_as(self.user)
+        self.metadata = {
+            "domain_name": "bitbucket.org/acme",
+            "forge": {"installation_id": "abc", "system_token": "token"},
+        }
+        self.integration = self.create_provider_integration(
+            provider="bitbucket", external_id=WORKSPACE_UUID, name="acme", metadata=self.metadata
+        )
+
+    def post(self, data: dict[str, Any]) -> Any:
+        url = reverse(
+            "sentry-api-0-organization-pipeline",
+            args=[self.organization.slug, IntegrationPipeline.pipeline_name],
+        )
+        return self.client.post(url, data=data, format="json")
+
+    def initialize(self) -> Any:
+        query = parse_qs(urlparse(build_forge_configure_link(WORKSPACE_UUID)).query)
+        return self.post(
+            {
+                "action": "initialize",
+                "provider": "bitbucket",
+                "initialData": {"signedParams": query["signed_params"][0]},
+            }
+        )
+
+    def test_links_the_organization_to_the_forge_integration(self) -> None:
+        resp = self.initialize()
+        assert resp.status_code == 200, resp.data
+        assert resp.data["step"] == "bitbucket_forge_confirm_install"
+        assert resp.data["totalSteps"] == 1
+        assert resp.data["data"]["workspace"] == "bitbucket.org/acme"
+        assert resp.data["data"]["organization"] == self.organization.name
+
+        resp = self.post({"state": resp.data["data"]["state"]})
+        assert resp.status_code == 200, resp.data
+        assert resp.data["status"] == "complete"
+
+        org_integration = OrganizationIntegration.objects.get(integration=self.integration)
+        assert org_integration.organization_id == self.organization.id
+        # Linking must not overwrite what the Forge installation stored.
+        self.integration.refresh_from_db()
+        assert self.integration.metadata == self.metadata
+        assert self.integration.name == "acme"
+
+    def test_does_not_link_a_workspace_connected_to_another_organization(self) -> None:
+        resp = self.initialize()
+        other = self.create_organization()
+        self.create_organization_integration(organization_id=other.id, integration=self.integration)
+
+        resp = self.post({"state": resp.data["data"]["state"]})
+        assert resp.status_code == 400
+        org_integration = OrganizationIntegration.objects.get(integration=self.integration)
+        assert org_integration.organization_id == other.id
