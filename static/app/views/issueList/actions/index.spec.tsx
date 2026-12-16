@@ -20,7 +20,8 @@ import {
   useStreamGroupColumns,
 } from 'sentry/components/stream/groupColumns';
 import {GroupStore} from 'sentry/stores/groupStore';
-import {IssueCategory, IssueType} from 'sentry/types/group';
+import type {Group} from 'sentry/types/group';
+import {GroupStatus, IssueCategory, IssueType} from 'sentry/types/group';
 import * as analytics from 'sentry/utils/analytics';
 import {IssueListActions} from 'sentry/views/issueList/actions';
 import {ISSUE_LIST_COLUMNS} from 'sentry/views/issueList/groupListBody';
@@ -508,6 +509,35 @@ describe('IssueListActions', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(updateMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['hides', 'resolved', GroupStatus.RESOLVED, false],
+    ['shows', 'archived', GroupStatus.IGNORED, true],
+  ])(
+    '%s the unresolve option when the selection includes a %s cron issue',
+    async (_, _label, status, isShown) => {
+      GroupStore.add([
+        GroupFixture({
+          id: '1',
+          issueCategory: IssueCategory.OUTAGE,
+          issueType: IssueType.MONITOR_CHECK_IN_FAILURE,
+          status,
+        } as Partial<Group>),
+      ]);
+
+      render(<WrappedComponent selectedIds={['1']} />);
+
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'More issue actions'})
+      );
+      expect(
+        await screen.findByRole('menuitemradio', {name: 'Delete'})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryAllByRole('menuitemradio', {name: 'Set status to: Unresolved'})
+      ).toHaveLength(isShown ? 1 : 0);
+    }
+  );
 
   it('sets the project ID when My Projects is selected', async () => {
     jest

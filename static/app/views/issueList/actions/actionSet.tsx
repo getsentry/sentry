@@ -133,11 +133,16 @@ export function ActionSet({
     allInQuerySelected || selectedIssues.some(issue => !issue.isBookmarked);
   const canRemoveBookmark =
     allInQuerySelected || selectedIssues.some(issue => issue.isBookmarked);
+  const {enabled: unresolveSupported} = isActionSupported(
+    selectedIssues.filter(issue => issue.status === 'resolved'),
+    'resolve'
+  );
   const canSetUnresolved =
-    allInQuerySelected ||
-    selectedIssues.some(
-      issue => issue.status === 'resolved' || issue.status === 'ignored'
-    );
+    unresolveSupported &&
+    (allInQuerySelected ||
+      selectedIssues.some(
+        issue => issue.status === 'resolved' || issue.status === 'ignored'
+      ));
 
   const makeMergeTooltip = () => {
     if (mergeDisabledReason) {
