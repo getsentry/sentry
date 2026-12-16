@@ -15,10 +15,7 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import type {NavigationPeekDismissReason} from 'sentry/utils/analytics/navigationAnalyticsEvents';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {
-  NAVIGATION_PRIMARY_LINK_DATA_ATTRIBUTE,
-  PRIMARY_NAVIGATION_OVERLAY_OFFSET,
-} from 'sentry/views/navigation/constants';
+import {PRIMARY_NAVIGATION_OVERLAY_OFFSET} from 'sentry/views/navigation/constants';
 import {NavigationPeekAnalyticsContext} from 'sentry/views/navigation/navigationTrayAnalytics';
 import {
   hasSecondaryNavigation,
@@ -123,7 +120,6 @@ export function usePrimaryNavigationPreview({
     },
     [endTrackedPeek]
   );
-  const interactOutsideReason = useRef<NavigationPeekDismissReason>('interact_outside');
   const closeAfterNavigate = useCallback(() => closePreview(null), [closePreview]);
   const scheduleClose = () => {
     window.clearTimeout(previewTimer.current);
@@ -152,8 +148,7 @@ export function usePrimaryNavigationPreview({
     isOpen: openPreview !== null,
     onOpenChange: isOpen => {
       if (!isOpen) {
-        closePreview(interactOutsideReason.current);
-        interactOutsideReason.current = 'interact_outside';
+        closePreview('interact_outside');
       }
     },
     position: 'right-start',
@@ -164,14 +159,10 @@ export function usePrimaryNavigationPreview({
       if (ignoreInteractOutsideRef?.current?.contains(target)) {
         return false;
       }
-      // Pressing a primary item outside its icon closes the preview here,
-      // before the item's click handler runs.
-      interactOutsideReason.current = target.closest(
-        `[${NAVIGATION_PRIMARY_LINK_DATA_ATTRIBUTE}]`
-      )
-        ? 'primary_clicked'
-        : 'interact_outside';
-      return true;
+      // React Aria stops the click that dismisses an overlay before React
+      // sees it, so a link would skip client-side routing and reload the
+      // page. Let link clicks through; navigating closes the preview.
+      return !target.closest('a[href]');
     },
   });
 

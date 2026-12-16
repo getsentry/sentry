@@ -1,7 +1,7 @@
 import type {Location, LocationDescriptorObject} from 'history';
 
 import {PAGE_URL_PARAM} from 'sentry/components/pageFilters/constants';
-import type {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
+import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import type {DateString} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {getTimeStampFromTableDateField} from 'sentry/utils/dates';
@@ -46,20 +46,22 @@ function getBaseTraceUrl(
 export function getTraceDetailsUrl({
   organization,
   traceSlug,
-  dateSelection,
+  location,
+  dateSelection = normalizeDateTimeParams(location.query, {
+    allowAbsolutePageDatetime: true,
+  }),
   timestamp,
   spanId,
   eventId,
   targetId,
-  location,
   source,
   view,
   tab,
 }: {
-  dateSelection: ReturnType<typeof normalizeDateTimeParams>;
   location: Pick<Location, 'pathname' | 'query'>;
   organization: Organization;
   traceSlug: string;
+  dateSelection?: ReturnType<typeof normalizeDateTimeParams>;
   eventId?: string;
   source?: TraceViewSources;
   spanId?: string;

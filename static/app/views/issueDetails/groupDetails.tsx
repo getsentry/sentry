@@ -15,7 +15,6 @@ import {
 import {useDrawer} from '@sentry/scraps/drawer';
 import {Container} from '@sentry/scraps/layout';
 
-import {FloatingFeedbackButton} from 'sentry/components/feedbackButton/floatingFeedbackButton';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
@@ -39,7 +38,6 @@ import {
   getMessage,
   getTitle,
 } from 'sentry/utils/events';
-import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {getAnalyicsDataForProject} from 'sentry/utils/projects';
 import {RequestError} from 'sentry/utils/requestError/requestError';
@@ -858,8 +856,6 @@ function GroupDetails() {
     return `${title || message || defaultTitle} — ${eventDetails}`;
   };
 
-  const config = group && getConfigForIssueType(group, group.project);
-
   return (
     <SentryDocumentTitle noSuffix title={getGroupDetailsTitle()}>
       <PageFiltersContainer
@@ -867,7 +863,6 @@ function GroupDetails() {
         forceProject={group?.project}
         shouldForceProject
       >
-        {config?.showFeedbackWidget && <FloatingFeedbackButton />}
         <GroupDetailsPageContent {...fetchGroupDetailsProps} group={group}>
           <Outlet />
         </GroupDetailsPageContent>

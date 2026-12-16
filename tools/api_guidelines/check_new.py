@@ -9,10 +9,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
+from tools.api_guidelines.api_enforcement_tool import ApiEnforcementTool
 from tools.api_guidelines.findings import (
-    ApiEnforcementFindingRow,
+    ApiEnforcementFinding,
     ApiEnforcementToolName,
-    write_rows,
+    write_findings,
 )
 from tools.api_guidelines.rules import BASELINED_RULES, RULES, ApiRule
 from tools.api_guidelines.scan import collect_findings
@@ -205,48 +206,8 @@ def _escape_property(value: str) -> str:
     return _escape_data(value).replace(":", "%3A").replace(",", "%2C")
 
 
-def format_finding(row: ApiEnforcementFindingRow) -> str:
-    """One new finding as a github warning annotation that shows on that line of the PR
-    `row` the finding
-    Returns a line like "::warning file=src/sentry/x.py,line=12,title=New API finding S026::S026 xyz"
-    """
-    rule = row["rule"]
-    message = (
-        f"{rule} {RULES[rule].summary}. If it's intentional, mark it with "
-        f"`# api-exception: {rule} <status> - <reason>` (this doesn't silence the warning yet)"
-    )
-    properties = (
-        f"file={_escape_property(row['path'])},line={row['line']},title=New API finding {rule}"
-    )
-    return f"::warning {properties}::{_escape_data(message)}"
-
-
-def _row(path: str, violation: ApiInputViolation) -> ApiEnforcementFindingRow:
-    """One new flake8 finding as a row for the comment step
-    `path` the finding's repo path
-    `violation` the finding
-    """
-    rule = RULES[violation.rule]
-    signature = BaselineSignature(
-        rule=violation.rule, path=path, scope=violation.scope, key=violation.key
-    )
-    return {
-        "signature": signature.encoded(),
-        "path": path,
-        "line": violation.line,
-        # from the signature, so the text the comment shows matches what it compares
-        "scope": signature.scope,
-        "key": signature.key,
-        "rule": violation.rule,
-        "title": rule.title,
-        "fix": rule.fix,
-        "docs_url": rule.docs_url,
-        "publish_status": violation.publish_status,
-    }
-
-
 @dataclass(frozen=True)
-class Flake8ApiEnforcementTool:
+class Flake8ApiEnforcementTool(ApiEnforcementTool):
     """The baselined flake8 findings a PR adds to the files it changes
     `root` the checkout to scan, which is the PR's head in CI
     `merge_base` the commit the PR branched from
@@ -261,7 +222,7 @@ class Flake8ApiEnforcementTool:
     merge_base: str
     paths: tuple[str, ...]
 
-    def pr_findings(self) -> list[ApiEnforcementFindingRow]:
+    def pr_findings(self) -> list[ApiEnforcementFinding]:
         """Prints a notice on each changed file that doesn't parse, since it isn't checked
         Returns the findings the changed files' versions at the merge base don't have. Raises
         CalledProcessError when those versions can't be read
@@ -287,10 +248,32 @@ class Flake8ApiEnforcementTool:
         for path in unparsed:
             print(f"::notice file={_escape_property(path)}::doesn't parse, so it wasn't checked")
 
-        rows: list[ApiEnforcementFindingRow] = []
+        findings: list[ApiEnforcementFinding] = []
         for path, violation in new:
-            rows.append(_row(path, violation))
-        return rows
+            findings.append(
+                ApiEnforcementFinding(
+                    rule=violation.rule,
+                    path=path,
+                    line=violation.line,
+                    scope=violation.scope,
+                    key=violation.key,
+                    publish_status=violation.publish_status,
+                )
+            )
+        return findings
+
+    def _format_finding(self, finding: ApiEnforcementFinding) -> str:
+        """One new finding as a github warning annotation that shows on that line of the PR
+        `finding` the finding
+        Returns a line like "::warning file=src/sentry/x.py,line=12,title=New API finding S026::S026 xyz"
+        """
+        rule = finding.rule
+        message = (
+            f"{rule} {RULES[rule].summary}. If it's intentional, mark it with "
+            f"`# api-exception: {rule} <status> - <reason>` (this doesn't silence the warning yet)"
+        )
+        properties = f"file={_escape_property(finding.path)},line={finding.line},title=New API finding {rule}"
+        return f"::warning {properties}::{_escape_data(message)}"
 
 
 def main(root: Path = _REPO_ROOT) -> int:
@@ -310,15 +293,14 @@ def main(root: Path = _REPO_ROOT) -> int:
 
     tool = Flake8ApiEnforcementTool(root=root, merge_base=merge_base, paths=tuple(paths))
     try:
-        rows = tool.pr_findings()
+        findings = tool.pr_findings()
     except subprocess.CalledProcessError:
         print(f"Couldn't read the changed files at {merge_base}, so no files were checked")
         return 1
 
-    for row in rows:
-        print(format_finding(row))
-    print(f"{len(rows)} new API findings in {len(paths)} checked files")
-    write_rows(root / FINDINGS_PATH, rows)
+    tool.print_findings(findings)
+    print(f"{len(findings)} new API findings in {len(paths)} checked files")
+    write_findings(root / FINDINGS_PATH, findings)
     return 0
 
 

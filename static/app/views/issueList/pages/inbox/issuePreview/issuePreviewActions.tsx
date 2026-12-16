@@ -141,7 +141,7 @@ function CopyAsMarkdownDropdown({
       <DropdownMenu
         size="sm"
         position="bottom-end"
-        isDisabled={isDisabled}
+        disabled={isDisabled}
         trigger={(triggerProps, isOpen) => (
           <OverlayTrigger.IconButton
             {...triggerProps}

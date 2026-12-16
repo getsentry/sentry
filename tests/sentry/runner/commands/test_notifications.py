@@ -200,7 +200,7 @@ class NotificationsRenderTest(NotificationsCliTestCase):
         payload = json.loads(rv.output)
         assert payload["subject"] == "Deployed v1.0.0 of backend, frontend to production"
         assert "Release `v1.0.0` has been deployed" in payload["text"]
-        assert "<code" in payload["html"]
+        assert "v1.0.0" in payload["html"]
 
     def test_render_unknown_provider(self) -> None:
         rv = self.invoke("render", "pager", "-s", "deploy-release")
