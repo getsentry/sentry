@@ -30,7 +30,7 @@ class NotebookProducerRun(abc.ABC):
     ) -> None: ...
 
     @abc.abstractmethod
-    def queue_follow_up(self, command: FollowUpCommand, actor_id: int | None) -> UUID:
+    def queue_follow_up(self, command: FollowUpCommand, actor_id: int | None) -> UUID | None:
         """Send the producer a command for an action request, and return its request ID."""
 
     @abc.abstractmethod

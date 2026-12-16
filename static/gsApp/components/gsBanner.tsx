@@ -1,5 +1,5 @@
 import {Fragment, useEffect, useState} from 'react';
-import {ThemeProvider, useTheme} from '@emotion/react';
+import {ThemeProvider} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import Cookies from 'js-cookie';
 import snakeCase from 'lodash/snakeCase';
@@ -11,6 +11,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {useInvertedTheme} from '@sentry/scraps/theme';
 
 import {batchedPromptsCheck, promptsUpdate} from 'sentry/actionCreators/prompts';
@@ -102,7 +103,9 @@ function SuspensionModal({
 
   return (
     <Fragment>
-      <Header>{'Action Required'}</Header>
+      <Header>
+        <Heading as="h4">{'Action Required'}</Heading>
+      </Header>
       <Body>
         <Alert.Container>
           <Alert variant="warning">{t('Your account has been suspended')}</Alert>
@@ -141,7 +144,6 @@ function NoticeModal({
   whichModal,
   billingPermissions,
 }: NoticeModalProps) {
-  const theme = useTheme();
   const navigate = useNavigate();
   const closeModalAndContinue = (link: string) => {
     closeModal();
@@ -204,7 +206,7 @@ function NoticeModal({
   return (
     <Fragment>
       <Header data-test-id={`modal-${whichModal}`}>
-        <h4>{t('Action Required')}</h4>
+        <Heading as="h4">{t('Action Required')}</Heading>
       </Header>
       <Body>
         <Alert.Container>
@@ -218,7 +220,6 @@ function NoticeModal({
         <Button
           variant="primary"
           onClick={() => closeModalAndContinue(link)}
-          style={{marginLeft: theme.space.xl}}
           data-test-id="modal-continue-button"
         >
           {primaryButtonMessage}

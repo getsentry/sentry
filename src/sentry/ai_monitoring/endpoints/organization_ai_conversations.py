@@ -10,6 +10,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_sdk import traces
 
+from sentry import features
 from sentry.ai_monitoring.constants import AI_CONVERSATIONS_FIELDS, AI_CONVERSATIONS_SORT_FIELDS
 from sentry.ai_monitoring.conversation_aggregates import (
     CONVERSATION_AGGREGATE_COLUMNS,
@@ -20,6 +21,7 @@ from sentry.ai_monitoring.conversation_query import (
     CONVERSATION_RESOLVER_CONFIG,
     compile_conversation_query,
     is_conversation_id_lookup,
+    split_classifier_filters,
 )
 from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
 from sentry.ai_monitoring.serializers import OrganizationAIConversationsSerializer
@@ -37,6 +39,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import (
@@ -57,7 +60,7 @@ from sentry.apidocs.response_types import (
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.organization import Organization
 from sentry.search.eap.occurrences.query_utils import build_escaped_term_filter
-from sentry.search.eap.types import EAPResponse, FieldsACL, SearchResolverConfig
+from sentry.search.eap.types import AdditionalQueries, EAPResponse, FieldsACL, SearchResolverConfig
 from sentry.search.events.types import SAMPLING_MODES, SnubaParams
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.spans_rpc import Spans
@@ -160,6 +163,7 @@ def _build_user_response(
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
@@ -254,6 +258,10 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
 
         with handle_query_errors():
             resolver = Spans.get_resolver(snuba_params, CONVERSATION_RESOLVER_CONFIG)
+            additional_queries: AdditionalQueries | None = None
+            if features.has("organizations:classifiers-ui", organization, actor=request.user):
+                user_query, classifier_filters = split_classifier_filters(user_query, resolver)
+                additional_queries = AdditionalQueries(enrichment=classifier_filters)
             query_string = compile_conversation_query(user_query, resolver)
 
             def data_fn(offset: int, limit: int) -> list[AIConversationResponse]:
@@ -264,6 +272,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                     query_string=query_string,
                     sampling_mode=validated_data["samplingMode"],
                     sorts=validated_data["sort"],
+                    additional_queries=additional_queries,
                 )
 
             response = self.paginate(
@@ -290,9 +299,10 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         query_string: str,
         sorts: Sequence[str],
         sampling_mode: SAMPLING_MODES = "NORMAL",
+        additional_queries: AdditionalQueries | None = None,
     ) -> list[AIConversationResponse]:
         conversation_ids_results = self._fetch_conversation_ids(
-            snuba_params, query_string, offset, limit, sampling_mode, sorts
+            snuba_params, query_string, offset, limit, sampling_mode, sorts, additional_queries
         )
         conversation_ids = _extract_conversation_ids(conversation_ids_results)
 
@@ -335,6 +345,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         limit: int,
         sampling_mode: SAMPLING_MODES,
         sorts: Sequence[str],
+        additional_queries: AdditionalQueries | None,
     ) -> EAPResponse:
         # Keep groups with missing sort attributes: EAP filters for the presence
         # of at least one selected aggregate attribute. Timestamp is always present.
@@ -362,6 +373,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
             referrer=Referrer.API_AI_CONVERSATIONS.value,
             config=CONVERSATION_RESOLVER_CONFIG,
             sampling_mode=sampling_mode,
+            additional_queries=additional_queries,
         )
 
     @traces.trace
@@ -374,6 +386,11 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         # Some SDKs put messages on the agent span instead of its generation spans.
         agent_filter = "gen_ai.operation.type:agent"
         conversation_filter = build_escaped_term_filter("gen_ai.conversation.id", conversation_ids)
+        # The first_if/last_if/min_if/max_if columns order by `timestamp`, which has
+        # whole-second precision but is in the table's sort key, so it is cheap to read.
+        # Ordering by `precise.start_ts` would read the attributes map instead. Agent calls
+        # are usually more than a second apart. Spans in the same second tie, and come back
+        # in any order.
         results = Spans.run_table_query(
             params=snuba_params,
             query_string=f"{conversation_filter} {operation_filter}",

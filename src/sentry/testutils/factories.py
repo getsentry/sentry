@@ -568,6 +568,46 @@ class Factories:
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)
+    def create_legacy_investigation(
+        organization: Organization, created_by: User, prompt: str = "Investigate latency"
+    ) -> tuple[Notebook, InvestigationOrchestrationRun]:
+        source = {"type": "manual", "prompt": prompt}
+        notebook = Factories.create_notebook(
+            organization=organization, created_by=created_by, title=prompt, source=source
+        )
+        run = Factories.create_investigation_orchestration_run(
+            notebook,
+            phase="broad_scan",
+            source={**source, "projectScope": {"type": "investigation"}, "seed": {}},
+            projection={
+                "runId": None,
+                "investigationId": str(notebook.id),
+                "sourceType": "manual",
+                "workflowVersion": 1,
+                "generation": 1,
+                "phase": "broad_scan",
+                "status": "pending",
+                "broadScan": {"status": "queued", "summary": None, "error": None},
+                "hypotheses": [],
+                "report": {
+                    "revision": 0,
+                    "status": "not_started",
+                    "includedHypothesisIds": [],
+                    "primaryHypothesisId": None,
+                    "currentBlockKey": None,
+                    "notebookRevision": 0,
+                    "metadata": {"status": "not_started"},
+                    "error": None,
+                },
+                "pendingInput": None,
+                "errors": [],
+                "heartbeatAt": None,
+            },
+        )
+        return notebook, run
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
     def create_workflow_run(
         organization: Organization, user: User, status: str = "running", **kwargs: Any
     ) -> WorkflowRun:
