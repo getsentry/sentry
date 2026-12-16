@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any, cast
 from uuid import uuid4
 
-from django.db import connection
+from django.db import connection, connections, router
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -33,6 +33,7 @@ from sentry.seer.models.workflow import SeerWorkflowStrategy
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import with_feature
+from sentry.users.models.user import User
 from tests.sentry.investigations.test_contracts import RecordingKind, fake_action, fake_action_kind
 
 
@@ -87,7 +88,9 @@ class NotebookSerializerTest(TestCase):
         account = self.create_service_account(organization=self.organization)
         self.notebook.update(created_by_id=None, created_by_service_account_id=account.id)
         config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
+            self.organization,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            service_account_id=account.id,
         )
         assert config.backing_workflow is not None
         config.backing_workflow.update(name="Checkout latency")
@@ -118,11 +121,32 @@ class NotebookSerializerTest(TestCase):
         assert result["trigger"] is not None
         assert result["trigger"]["type"] == "user"
 
+    def test_does_not_credit_an_automation_that_reuses_another_accounts_notebook(self) -> None:
+        # For example, a run that a service account started through the workflow runs API.
+        api_account = self.create_service_account(organization=self.organization, name="api")
+        self.notebook.update(created_by_id=None, created_by_service_account_id=api_account.id)
+        config = Factories.create_seer_workflow_config(
+            self.organization,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            service_account_id=self.create_service_account(organization=self.organization).id,
+        )
+        run = Factories.create_seer_workflow_run(self.organization, workflow_config=config)
+        Factories.create_seer_workflow_output_link(
+            Factories.create_seer_workflow_run_execution(run), notebook=self.notebook
+        )
+
+        result = serialize(self.notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] is None
+
     def test_ignores_runs_from_other_organizations_and_without_a_config(self) -> None:
-        self.notebook.update(created_by_id=None)
+        account = self.create_service_account(organization=self.organization)
+        self.notebook.update(created_by_id=None, created_by_service_account_id=account.id)
         other_organization = self.create_organization()
         other_config = Factories.create_seer_workflow_config(
-            other_organization, strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
+            other_organization,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            service_account_id=account.id,
         )
         for run in (
             Factories.create_seer_workflow_run(other_organization, workflow_config=other_config),
@@ -190,12 +214,9 @@ class NotebookSerializerTest(TestCase):
         )
 
     def test_query_count_does_not_grow_with_the_number_of_notebooks(self) -> None:
+        account = self.create_service_account(organization=self.organization)
         for index in range(3):
-            notebook = self.create_notebook(organization=self.organization, title=f"First {index}")
-            self.create_notebook_block(notebook=notebook, position=0)
-            self.create_notebook_favorite(notebook=notebook, user=self.user)
-            self.create_investigation_orchestration_run(investigation=notebook)
-            self.link_to_automation_run(notebook)
+            self.create_listed_notebook(f"First {index}", created_by_service_account_id=account.id)
 
         first_batch = list(Notebook.objects.filter(organization=self.organization))
         serialize(
@@ -203,22 +224,28 @@ class NotebookSerializerTest(TestCase):
             self.user,
             NotebookSerializer(),
         )
-        with CaptureQueriesContext(connection) as first_queries:
+        with (
+            CaptureQueriesContext(connections[router.db_for_read(Notebook)]) as first_queries,
+            CaptureQueriesContext(connections[router.db_for_read(User)]) as first_user_queries,
+        ):
             serialize(
                 first_batch,
                 self.user,
                 NotebookSerializer(),
             )
 
-        for index in range(3, 12):
-            notebook = self.create_notebook(organization=self.organization, title=f"Second {index}")
-            self.create_notebook_block(notebook=notebook, position=0)
-            self.create_notebook_favorite(notebook=notebook, user=self.user)
-            self.create_investigation_orchestration_run(investigation=notebook)
-            self.link_to_automation_run(notebook)
+        for index in range(3, 9):
+            self.create_listed_notebook(f"Second {index}", created_by_service_account_id=account.id)
+        # Each creator is a different user, so the creator lookup is batched too.
+        for index in range(9, 12):
+            self.create_listed_notebook(f"Second {index}", created_by=self.create_user())
 
         second_batch = list(Notebook.objects.filter(organization=self.organization))
-        with CaptureQueriesContext(connection) as second_queries:
+        # Users are read from the control database, so count its queries too.
+        with (
+            CaptureQueriesContext(connections[router.db_for_read(Notebook)]) as second_queries,
+            CaptureQueriesContext(connections[router.db_for_read(User)]) as second_user_queries,
+        ):
             results = serialize(
                 second_batch,
                 self.user,
@@ -227,19 +254,31 @@ class NotebookSerializerTest(TestCase):
 
         assert len(second_batch) > len(first_batch)
         assert len(second_queries.captured_queries) == len(first_queries.captured_queries)
+        assert len(second_user_queries.captured_queries) == len(first_user_queries.captured_queries)
         counts = sorted(result["blockCount"] for result in results)
         # Only the setUp investigation has no blocks; every created one has exactly one.
         assert counts == [0] + [1] * (len(second_batch) - 1)
         assert (
             sum(result["orchestration"] is not None for result in results) == len(second_batch) - 1
         )
-        assert sorted(result["trigger"]["type"] for result in results) == ["automation"] * (
-            len(second_batch) - 1
-        ) + ["user"]
+        assert (
+            sorted(result["trigger"]["type"] for result in results)
+            == ["automation"] * 9 + ["user"] * 4
+        )
+
+    def create_listed_notebook(self, title: str, **kwargs: Any) -> None:
+        notebook = self.create_notebook(organization=self.organization, title=title, **kwargs)
+        self.create_notebook_block(notebook=notebook, position=0)
+        self.create_notebook_favorite(notebook=notebook, user=self.user)
+        self.create_investigation_orchestration_run(investigation=notebook)
+        self.link_to_automation_run(notebook)
 
     def link_to_automation_run(self, notebook: Notebook) -> None:
+        # Automations create their notebooks as their config's service account.
         config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
+            self.organization,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            service_account_id=notebook.created_by_service_account_id,
         )
         run = Factories.create_seer_workflow_run(self.organization, workflow_config=config)
         Factories.create_seer_workflow_output_link(

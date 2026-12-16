@@ -123,12 +123,17 @@ def automation_triggers(
     notebooks: Sequence[Notebook],
 ) -> dict[int, NotebookAutomationTriggerResponse]:
     triggers: dict[int, NotebookAutomationTriggerResponse] = {}
-    # The earliest link is the run that started the notebook; later runs only reuse it.
+    # An automation creates its notebook as its config's service account and later runs only
+    # reuse it, so the earliest link from that account's config is the run that started it.
+    # A link from any other config is a reuse of a notebook something else started.
     for notebook_id, run_id, config_id, strategy, name in (
         SeerWorkflowOutputLink.objects.filter(
             notebook_id__in=[notebook.id for notebook in notebooks],
             execution__run__workflow_config__isnull=False,
             execution__run__organization_id=F("notebook__organization_id"),
+            notebook__created_by_service_account_id=F(
+                "execution__run__workflow_config__service_account_id"
+            ),
         )
         .order_by("id")
         .values_list(

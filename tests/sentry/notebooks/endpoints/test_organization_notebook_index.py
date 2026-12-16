@@ -411,10 +411,21 @@ class OrganizationNotebookIndexTest(APITestCase):
         notebook: Notebook,
         strategy: SeerWorkflowStrategy = SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
     ) -> None:
-        config = Factories.create_seer_workflow_config(self.organization, strategy=strategy)
+        # Automations create their notebooks as their config's service account.
+        config = Factories.create_seer_workflow_config(
+            self.organization,
+            strategy=strategy,
+            service_account_id=notebook.created_by_service_account_id,
+        )
         run = Factories.create_seer_workflow_run(self.organization, workflow_config=config)
         Factories.create_seer_workflow_output_link(
             Factories.create_seer_workflow_run_execution(run), notebook=notebook
+        )
+
+    def create_automation_notebook(self, title: str) -> Notebook:
+        account = self.create_service_account(organization=self.organization, name=title)
+        return self.create_notebook(
+            organization=self.organization, title=title, created_by_service_account_id=account.id
         )
 
     def list_titles(self, **params: str | list[str]) -> list[str]:
@@ -427,16 +438,37 @@ class OrganizationNotebookIndexTest(APITestCase):
         self.create_member(organization=self.organization, user=other_user)
         self.create_notebook(organization=self.organization, created_by=self.user, title="Mine")
         self.create_notebook(organization=self.organization, created_by=other_user, title="Theirs")
-        breached = self.create_notebook(organization=self.organization, title="Breached")
+        breached = self.create_automation_notebook("Breached")
         self.link_to_automation_run(breached)
-        triage = self.create_notebook(organization=self.organization, title="Triage")
+        triage = self.create_automation_notebook("Triage")
         self.link_to_automation_run(triage, SeerWorkflowStrategy.SCHEDULED_INVESTIGATION)
         # An automation reusing an investigation a user started doesn't make it automation-triggered.
         reused = self.create_notebook(
             organization=self.organization, created_by=self.user, title="Reused"
         )
         self.link_to_automation_run(reused)
-        self.create_notebook(organization=self.organization, title="Unattributed")
+        # Nor does reusing one that another service account started.
+        account = self.create_service_account(organization=self.organization, name="api")
+        api_started = self.create_notebook(
+            organization=self.organization,
+            title="Unattributed",
+            created_by_service_account_id=account.id,
+        )
+        Factories.create_seer_workflow_output_link(
+            Factories.create_seer_workflow_run_execution(
+                Factories.create_seer_workflow_run(
+                    self.organization,
+                    workflow_config=Factories.create_seer_workflow_config(
+                        self.organization,
+                        strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+                        service_account_id=self.create_service_account(
+                            organization=self.organization, name="automation"
+                        ).id,
+                    ),
+                )
+            ),
+            notebook=api_started,
+        )
 
         assert self.list_titles(trigger="me") == ["Mine", "Reused"]
         assert self.list_titles(trigger="user") == ["Mine", "Reused", "Theirs"]
@@ -448,10 +480,12 @@ class OrganizationNotebookIndexTest(APITestCase):
         assert len(self.list_titles()) == 6
 
     def test_automation_trigger_uses_the_first_run_in_this_organization(self) -> None:
-        notebook = self.create_notebook(organization=self.organization, title="Breached")
+        notebook = self.create_automation_notebook("Breached")
         other_organization = self.create_organization()
         other_config = Factories.create_seer_workflow_config(
-            other_organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+            other_organization,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            service_account_id=notebook.created_by_service_account_id,
         )
         Factories.create_seer_workflow_output_link(
             Factories.create_seer_workflow_run_execution(

@@ -71,14 +71,16 @@ def filter_by_trigger(
         return notebooks.filter(created_by_id__isnull=False)
     if trigger != "automation" and strategy is None:
         return notebooks
-    # Matches the list's trigger attribution: an investigation a user created belongs to that
-    # user even when an automation later reuses it, and the earliest run link is the one that
-    # started it.
+    # Matches the list's trigger attribution: only an automation whose service account created
+    # the investigation started it, and its earliest run link is the one that did.
     first_run_strategy = (
         SeerWorkflowOutputLink.objects.filter(
             notebook_id=OuterRef("id"),
             execution__run__organization_id=organization.id,
             execution__run__workflow_config__isnull=False,
+            execution__run__workflow_config__service_account_id=OuterRef(
+                "created_by_service_account_id"
+            ),
         )
         .order_by("id")
         .values("execution__run__workflow_config__strategy")[:1]
