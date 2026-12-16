@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 import uuid
 import zlib
 from collections import deque
@@ -278,6 +279,44 @@ def download_segments(segments: list[RecordingSegmentStorageMeta]) -> Iterator[b
 def iter_segment_data(
     segments: list[RecordingSegmentStorageMeta],
 ) -> Generator[tuple[int, memoryview]]:
+    bounded = options.get("replay.reader.bounded-segment-reads")
+    rrweb_segments = (
+        _iter_segment_data_windowed(segments) if bounded else _iter_segment_data_all(segments)
+    )
+
+    # Only time spent waiting on the reader counts, not time the consumer spends between
+    # segments, so the two readers can be compared across endpoints with different consumers.
+    waited = 0.0
+    try:
+        while True:
+            start = time.monotonic()
+            item = next(rrweb_segments, None)
+            waited += time.monotonic() - start
+            if item is None:
+                return
+            yield item
+    finally:
+        rrweb_segments.close()
+        metrics.timing(
+            "replays.reader.iter_segment_data.wait",
+            waited,
+            tags={"bounded": str(bounded).lower()},
+        )
+
+
+def _iter_segment_data_all(
+    segments: list[RecordingSegmentStorageMeta],
+) -> Generator[tuple[int, memoryview]]:
+    with ContextPropagatingThreadPoolExecutor(max_workers=10) as pool:
+        segment_data = pool.map(_download_segment, segments)
+
+    for i, result in enumerate(segment_data):
+        yield i, _segment_rrweb(result)
+
+
+def _iter_segment_data_windowed(
+    segments: list[RecordingSegmentStorageMeta],
+) -> Generator[tuple[int, memoryview]]:
     # Keep a sliding window of downloads in flight so a slow segment only delays its own
     # position, not the start of the next batch.
     remaining = iter(segments)
@@ -339,6 +378,9 @@ def decompress(buffer: bytes) -> bytes | None:
     # state.  This condition will be redundant in the near-future.
     if buffer.startswith(b"["):
         return buffer
+
+    if not options.get("replay.reader.bounded-segment-reads"):
+        return zlib.decompress(buffer, zlib.MAX_WBITS | 32)
 
     max_size = options.get("replay.reader.max-segment-decompressed-size")
     decompressor = zlib.decompressobj(zlib.MAX_WBITS | 32)

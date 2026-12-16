@@ -12,8 +12,13 @@ from sentry.testutils.helpers.options import override_options
 
 
 @pytest.fixture(autouse=True)
-def max_size() -> Generator[None]:
-    with override_options({"replay.reader.max-segment-decompressed-size": 1024}):
+def bounded_reads() -> Generator[None]:
+    with override_options(
+        {
+            "replay.reader.bounded-segment-reads": True,
+            "replay.reader.max-segment-decompressed-size": 1024,
+        }
+    ):
         yield
 
 
@@ -83,3 +88,36 @@ def test_iter_segment_data_is_ordered_and_windowed() -> None:
 
     assert results == [(i, b"[]" if i == 3 else str(i).encode()) for i in range(len(segments))]
     assert max_ahead <= reader.SEGMENT_DOWNLOAD_WINDOW
+
+
+def _fake_download(
+    segment: RecordingSegmentStorageMeta,
+) -> tuple[memoryview | None, memoryview] | None:
+    if segment.segment_id == 1:
+        return None
+    return None, memoryview(str(segment.segment_id).encode())
+
+
+@override_options({"replay.reader.bounded-segment-reads": False})
+def test_decompress_unbounded_reader_has_no_cap() -> None:
+    assert reader.decompress(zlib.compress(b"x" * 2048)) == b"x" * 2048
+    with pytest.raises(zlib.error):
+        reader.decompress(b"\x78\x9cnot-zlib")
+
+
+@pytest.mark.parametrize("bounded", [True, False])
+def test_iter_segment_data_reports_wait_by_reader(bounded: bool) -> None:
+    segments = [_meta(i) for i in range(3)]
+    with (
+        override_options({"replay.reader.bounded-segment-reads": bounded}),
+        mock.patch.object(reader, "_download_segment", side_effect=_fake_download),
+        mock.patch("sentry.replays.usecases.reader.metrics.timing") as timing,
+    ):
+        results = [(i, bytes(data)) for i, data in reader.iter_segment_data(segments)]
+
+    assert results == [(0, b"0"), (1, b"[]"), (2, b"2")]
+    timing.assert_any_call(
+        "replays.reader.iter_segment_data.wait",
+        mock.ANY,
+        tags={"bounded": str(bounded).lower()},
+    )
