@@ -14,16 +14,12 @@ This directory contains the tokenizer model for the Jina AI embeddings v2 base E
 
 ### Updating the Model
 
-To update or re-download the tokenizer model, you can run:
+To update or re-download the tokenizer model, run from the repository root:
 
-```python
-from tokenizers import Tokenizer
-import os
-from sentry.constants import DATA_ROOT
-
-# Download and save the model
-tokenizer = Tokenizer.from_pretrained("jinaai/jina-embeddings-v2-base-en")
-model_path = os.path.join(DATA_ROOT, "models", "jina-embeddings-v2-base-en", "tokenizer.json")
-os.makedirs(os.path.dirname(model_path), exist_ok=True)
-tokenizer.save(model_path)
+```bash
+curl -fsSL -o src/sentry/data/models/jina-embeddings-v2-base-en/tokenizer.json \
+  https://huggingface.co/jinaai/jina-embeddings-v2-base-en/resolve/main/tokenizer.json
 ```
+
+`Tokenizer.from_pretrained` does not work in the Sentry environment, because
+`huggingface-hub` is excluded from the dependencies in `pyproject.toml`.

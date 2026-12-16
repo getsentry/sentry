@@ -150,6 +150,10 @@ dependencies = [
 environments = [
   "(sys_platform == 'darwin' or sys_platform == 'linux') and python_version < '3.14'",
 ]
+# tokenizers requires huggingface-hub only for Tokenizer.from_pretrained, which
+# we never call (we load a bundled file). Installed, it costs ~11MB and makes
+# sentry_sdk import it at init for an integration that then disables itself.
+override-dependencies = ["huggingface-hub ; sys_platform == 'never'"]
 
 [[tool.uv.index]]
 # We don't allow using public pypi - submit a PR to
