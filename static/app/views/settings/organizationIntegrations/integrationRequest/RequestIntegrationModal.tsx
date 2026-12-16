@@ -76,9 +76,7 @@ export function RequestIntegrationModal({
   return (
     <ScrapsForm form={form}>
       <Header>
-        <Heading as="h4" size="xl">
-          {t('Request %s Installation', name)}
-        </Heading>
+        <Heading as="h4">{t('Request %s Installation', name)}</Heading>
         <CloseButton />
       </Header>
       <Body>

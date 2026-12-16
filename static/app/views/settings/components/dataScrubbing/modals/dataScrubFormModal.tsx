@@ -15,6 +15,7 @@ import {
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Client} from 'sentry/api';
@@ -228,7 +229,7 @@ export function DataScrubFormModal({
   return (
     <ScrapsForm form={form}>
       <Header closeButton>
-        <h5>{title}</h5>
+        <Heading as="h4">{title}</Heading>
       </Header>
       <Body>
         <Stack gap={{sm: 'md', xl: 'xl'}}>
@@ -561,10 +562,8 @@ export function DataScrubFormModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="lg">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Save Rule')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Save Rule')}</form.SubmitButton>
       </Footer>
     </ScrapsForm>
   );

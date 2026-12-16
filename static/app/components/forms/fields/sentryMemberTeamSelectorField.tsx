@@ -56,7 +56,7 @@ export function SentryMemberTeamSelectorField({
         onMemberSearch(value);
         onTeamSearch(value);
       }}
-      isLoading={fetching}
+      loading={fetching}
       options={options}
       {...props}
     />

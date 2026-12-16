@@ -7,7 +7,7 @@ import {
   defaultFormValidators,
   ScrapsForm,
 } from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -133,7 +133,7 @@ export function ExploreExportModal({
   return (
     <ScrapsForm form={form}>
       <Header closeButton>
-        <Heading as="h2">{title}</Heading>
+        <Heading as="h4">{title}</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -194,18 +194,16 @@ export function ExploreExportModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="xl" justify="end">
-          <Button
-            variant="secondary"
-            onClick={() => {
-              onCancel?.();
-              closeModal();
-            }}
-          >
-            {t('Cancel')}
-          </Button>
-          <form.SubmitButton variant="primary">{t('Export')}</form.SubmitButton>
-        </Flex>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            onCancel?.();
+            closeModal();
+          }}
+        >
+          {t('Cancel')}
+        </Button>
+        <form.SubmitButton variant="primary">{t('Export')}</form.SubmitButton>
       </Footer>
     </ScrapsForm>
   );

@@ -4,7 +4,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -77,7 +77,7 @@ function ChangeGoogleDomainModal({
   return (
     <ScrapsForm form={form}>
       <Header>
-        <Heading as="h2">Change Google Domain</Heading>
+        <Heading as="h4">Change Google Domain</Heading>
       </Header>
       <Body>
         <Stack gap="lg">
@@ -119,12 +119,10 @@ function ChangeGoogleDomainModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>
-            {dryRun ? 'Do Dry Run' : 'Update Google Domain(s)'}
-          </form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>
+          {dryRun ? 'Do Dry Run' : 'Update Google Domain(s)'}
+        </form.SubmitButton>
       </Footer>
     </ScrapsForm>
   );

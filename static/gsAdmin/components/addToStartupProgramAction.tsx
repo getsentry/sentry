@@ -3,7 +3,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -110,7 +110,7 @@ function AddToStartupProgramModal({
   return (
     <ScrapsForm form={form}>
       <Header>
-        <Heading as="h2">Add to Startup Program</Heading>
+        <Heading as="h4">Add to Startup Program</Heading>
       </Header>
       <Body>
         <Stack gap="lg">
@@ -178,10 +178,8 @@ function AddToStartupProgramModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Submit</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Submit</form.SubmitButton>
       </Footer>
     </ScrapsForm>
   );

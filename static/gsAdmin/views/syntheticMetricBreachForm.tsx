@@ -199,7 +199,7 @@ export function SyntheticMetricBreachForm() {
                   filterOption={null}
                   placeholder="Search organizations"
                   disabled={!cell && 'Select an available locality'}
-                  isLoading={
+                  loading={
                     organizations.isFetching ||
                     organizationSearch !== debouncedOrganizationSearch
                   }
@@ -250,7 +250,7 @@ export function SyntheticMetricBreachForm() {
                   isValueEqual={(a, b) => a.id === b.id}
                   placeholder="Select a metric monitor"
                   disabled={!values.organization && 'Select an organization first'}
-                  isLoading={
+                  loading={
                     monitors.isFetching || monitorSearch !== debouncedMonitorSearch
                   }
                   filterOption={null}

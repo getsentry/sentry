@@ -9,8 +9,9 @@ import {
   ScrapsForm,
   useScrapsForm,
 } from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t, tct} from 'sentry/locale';
@@ -294,7 +295,9 @@ function ModalMappingForm({
   return (
     <ScrapsForm form={form}>
       <Header closeButton>
-        {tct('Configure External [type] Mapping', {type: capitalize(type)})}
+        <Heading as="h4">
+          {tct('Configure External [type] Mapping', {type: capitalize(type)})}
+        </Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -348,10 +351,8 @@ function ModalMappingForm({
         </Stack>
       </Body>
       <Footer>
-        <Flex justify="end" gap="md">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
       </Footer>
     </ScrapsForm>
   );

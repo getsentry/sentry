@@ -68,9 +68,7 @@ export function CreateTeamModal({
   return (
     <ScrapsForm form={form}>
       <Header closeButton>
-        <Heading as="h5" size="xl">
-          {t('Create Team')}
-        </Heading>
+        <Heading as="h4">{t('Create Team')}</Heading>
       </Header>
       <Body>
         <Stack gap="xl">

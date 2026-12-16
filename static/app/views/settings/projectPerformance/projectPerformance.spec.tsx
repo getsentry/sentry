@@ -49,7 +49,6 @@ const manageDetectorData = [
   {label: 'N+1 API Calls Detection', key: 'n_plus_one_api_calls_detection_enabled'},
   {label: 'Consecutive HTTP Detection', key: 'consecutive_http_spans_detection_enabled'},
   {label: 'HTTP/1.1 Overhead Detection', key: 'http_overhead_detection_enabled'},
-  {label: 'Web Vitals Detection', key: 'web_vitals_detection_enabled'},
 ];
 
 async function expandAllDetectorSettings() {
@@ -75,9 +74,7 @@ function getDetectorSlider({label, index}: {index: number; label: string}) {
 }
 
 describe('projectPerformance', () => {
-  const org = OrganizationFixture({
-    features: ['performance-web-vitals-seer-suggestions'],
-  });
+  const org = OrganizationFixture();
   const project = ProjectFixture();
   const configUrl = '/projects/org-slug/project-slug/transaction-threshold/configure/';
   let getMock: jest.Mock;
@@ -593,13 +590,6 @@ describe('projectPerformance', () => {
         configuredValue: 4000,
         sliderIdentifier: {label: 'Minimum Time Saved', index: 1},
       },
-      {
-        title: IssueTitle.WEB_VITALS,
-        threshold: DetectorConfigCustomer.WEB_VITALS_COUNT,
-        allowedValues: allowedCountValues,
-        configuredValue: 20,
-        sliderIdentifier: {label: 'Minimum Sample Count', index: 0},
-      },
     ];
     const configuredThresholds = Object.fromEntries(
       detectorThresholdData.map(({threshold, configuredValue}) => [
@@ -622,7 +612,6 @@ describe('projectPerformance', () => {
         large_http_payload_detection_enabled: true,
         n_plus_one_api_calls_detection_enabled: true,
         consecutive_http_spans_detection_enabled: true,
-        web_vitals_detection_enabled: true,
       },
       statusCode: 200,
     });
@@ -739,9 +728,7 @@ describe('projectPerformance', () => {
     });
 
     render(<ProjectPerformance />, {
-      organization: OrganizationFixture({
-        features: ['performance-web-vitals-seer-suggestions', 'ai-issue-detection'],
-      }),
+      organization: OrganizationFixture({features: ['ai-issue-detection']}),
       initialRouterConfig,
     });
 

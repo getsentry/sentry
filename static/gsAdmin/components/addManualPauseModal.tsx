@@ -4,7 +4,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -82,7 +82,7 @@ function AddManualPauseModal({
   return (
     <ScrapsForm form={form}>
       <Header>
-        <Heading as="h2">Add Pause</Heading>
+        <Heading as="h4">Add Pause</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -117,10 +117,8 @@ function AddManualPauseModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton variant="danger">Pause</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton variant="danger">Pause</form.SubmitButton>
       </Footer>
     </ScrapsForm>
   );

@@ -9,7 +9,7 @@ import {
   FieldGroup,
   useScrapsForm,
 } from '@sentry/scraps/form';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -178,7 +178,7 @@ function UpdateRetentionSettingsModal({
   return (
     <ScrapsForm form={form}>
       <Header closeButton>
-        <Heading as="h2">Update Retention Settings</Heading>
+        <Heading as="h4">Update Retention Settings</Heading>
       </Header>
       <Body>
         <Container paddingBottom="xl">
@@ -226,10 +226,8 @@ function UpdateRetentionSettingsModal({
         </FieldGroup>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Update Settings</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Update Settings</form.SubmitButton>
       </Footer>
     </ScrapsForm>
   );

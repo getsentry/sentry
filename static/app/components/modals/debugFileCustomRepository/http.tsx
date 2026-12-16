@@ -5,6 +5,7 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 import {
   DEBUG_SOURCE_CASINGS,
@@ -91,9 +92,11 @@ export function Http({Header, Body, Footer, onSubmit, initialData}: Props) {
   return (
     <ScrapsForm form={form}>
       <Header closeButton>
-        {isEditing
-          ? tct('Update [name] Repository', {name: DEBUG_SOURCE_TYPES.http})
-          : tct('Add [name] Repository', {name: DEBUG_SOURCE_TYPES.http})}
+        <Heading as="h4">
+          {isEditing
+            ? tct('Update [name] Repository', {name: DEBUG_SOURCE_TYPES.http})
+            : tct('Add [name] Repository', {name: DEBUG_SOURCE_TYPES.http})}
+        </Heading>
       </Header>
       <Body>
         <Stack gap="xl">

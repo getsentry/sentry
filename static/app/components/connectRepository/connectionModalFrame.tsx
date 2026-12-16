@@ -4,7 +4,7 @@ import {IconLock} from '@sentry/icons/lock';
 
 import {ProjectAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -160,19 +160,17 @@ export function ConnectionModalFrame({
         </Stack>
       </Body>
       <Footer>
-        <Flex justify="end" gap="md">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          {saveButton ?? (
-            <Button
-              variant="primary"
-              disabled={!canSave || isSaving}
-              busy={isSaving}
-              onClick={onSave}
-            >
-              {t('Save')}
-            </Button>
-          )}
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        {saveButton ?? (
+          <Button
+            variant="primary"
+            disabled={!canSave || isSaving}
+            busy={isSaving}
+            onClick={onSave}
+          >
+            {t('Save')}
+          </Button>
+        )}
       </Footer>
     </Fragment>
   );

@@ -32,17 +32,15 @@ from sentry.issues.grouptype import NoiseConfig
 from sentry.issues.occurrence_consumer import process_event_and_issue_occurrence
 from sentry.issues.producer import PayloadType, produce_occurrence_to_kafka
 from sentry.mail.notifications import RecipientT, get_builder_args
-from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.project import Project
 from sentry.models.team import Team
-from sentry.notifications.notifications.activity import EMAIL_CLASSES_BY_TYPE
 from sentry.notifications.notifications.base import BaseNotification
 from sentry.notifications.notifications.digest import DigestNotification
 from sentry.notifications.notifications.rules import get_group_substatus_text
-from sentry.notifications.types import GroupSubscriptionReason, NotificationOrigin
+from sentry.notifications.types import NotificationOrigin
 from sentry.notifications.utils import get_interface_list
 from sentry.notifications.utils.links import (
     get_group_settings_link,
@@ -393,72 +391,6 @@ class MailPreviewAdapter(MailPreview):
             del kwargs["from_email"]
         del kwargs["type"]
         super().__init__(**kwargs)
-
-
-class ActivityMailPreview:
-    def __init__(self, request: HttpRequest, activity: Activity) -> None:
-        self.request = request
-        self.email = EMAIL_CLASSES_BY_TYPE[activity.type](activity)
-
-    def get_context(self) -> MutableMapping[str, Any]:
-        context = self.email.get_base_context()
-        context["reason"] = get_random(self.request).choice(
-            list(GroupSubscriptionReason.descriptions.values())
-        )
-        context.update(self.email.get_context())
-        add_unsubscribe_link(context)
-        return context
-
-    def text_body(self) -> str:
-        txt_template = f"{self.email.template_path}.txt"
-        return render_to_string(txt_template, context=self.get_context())
-
-    def html_body(self) -> str:
-        html_template = f"{self.email.template_path}.html"
-        try:
-            return inline_css(render_to_string(html_template, context=self.get_context()))
-        except Exception:
-            import traceback
-
-            traceback.print_exc()
-            raise
-
-
-@internal_cell_silo_view
-class ActivityMailDebugView(View):
-    def get_activity(self, request: AuthenticatedHttpRequest, event: Event) -> dict[str, Any]:
-        raise NotImplementedError
-
-    def get(self, request: AuthenticatedHttpRequest) -> HttpResponse:
-        org = Organization(id=1, slug="organization", name="My Company")
-        project = Project(id=1, organization=org, slug="project", name="My Project")
-
-        group = next(make_group_generator(get_random(request), project))
-
-        data_dct = dict(load_data("python"))
-        data_dct["message"] = group.message
-        data_dct.pop("logentry", None)
-
-        event_manager = EventManager(data_dct)
-        event_manager.normalize()
-        data = event_manager.get_data()
-        event_type = get_event_type(data)
-
-        event = Event(event_id="a" * 32, project_id=project.id, data=data)
-        event.group = group
-
-        group.message = event.search_message
-        group.data = {"type": event_type.key, "metadata": event_type.get_metadata(data)}
-
-        activity = Activity(group=group, project=event.project, **self.get_activity(request, event))
-
-        return render_to_response(
-            "sentry/debug/mail/preview.html",
-            context={
-                "preview": ActivityMailPreview(request, activity),
-                "format": request.GET.get("format"),
-            },
-        )
 
 
 @internal_cell_silo_view

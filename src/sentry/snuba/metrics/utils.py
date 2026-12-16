@@ -389,9 +389,9 @@ def to_intervals(
         return None, None, 0
 
     if start.tzinfo is None:
-        start.replace(tzinfo=timezone.utc)
+        start = start.replace(tzinfo=timezone.utc)
     if end.tzinfo is None:
-        end.replace(tzinfo=timezone.utc)
+        end = end.replace(tzinfo=timezone.utc)
 
     interval_start = int(start.timestamp() / interval_seconds) * interval_seconds
     interval_end = end.timestamp()

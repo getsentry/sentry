@@ -4,10 +4,10 @@ import {z} from 'zod';
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
 import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 export type AdminConfirmParams = {
   /**
@@ -67,10 +67,10 @@ type AdminConfirmOptions = {
   header?: React.ReactNode;
   modalSpecificContent?: React.ReactNode;
   onConfirm?: (params: AdminConfirmParams) => void;
-  priority?: ButtonProps['variant'];
   renderModalSpecificContent?: (props: AdminConfirmRenderProps) => React.ReactNode;
   showAuditFields?: boolean;
   showTicketURL?: boolean;
+  variant?: ButtonProps['variant'];
 };
 
 function AdminConfirmModal({
@@ -82,10 +82,10 @@ function AdminConfirmModal({
   header,
   modalSpecificContent,
   onConfirm,
-  priority = 'primary',
   renderModalSpecificContent,
   showAuditFields = true,
   showTicketURL = true,
+  variant = 'primary',
 }: ModalRenderProps & AdminConfirmOptions) {
   // Registered by content that decides whether to call onConfirm.
   const [actionConfirm, setActionConfirm] = useState<AdminConfirmCallback | null>(null);
@@ -110,7 +110,11 @@ function AdminConfirmModal({
 
   return (
     <ScrapsForm form={form}>
-      {header && <Header closeButton>{header}</Header>}
+      {header && (
+        <Header closeButton>
+          {typeof header === 'string' ? <Heading as="h4">{header}</Heading> : header}
+        </Header>
+      )}
       <Body>
         <Stack gap="xl">
           <Container>
@@ -158,10 +162,8 @@ function AdminConfirmModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex align="center" gap="xl">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton variant={priority}>{confirmText}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton variant={variant}>{confirmText}</form.SubmitButton>
       </Footer>
     </ScrapsForm>
   );

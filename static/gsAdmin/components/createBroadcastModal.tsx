@@ -5,7 +5,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {useScrapsForm, ScrapsForm, defaultFormValidators} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -127,7 +127,7 @@ export function CreateBroadcastModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h3">Add Broadcast</Heading>
+        <Heading as="h4">Add Broadcast</Heading>
       </Header>
       <ScrapsForm form={form}>
         <Body>
@@ -315,10 +315,8 @@ export function CreateBroadcastModal({
           </Stack>
         </Body>
         <Footer>
-          <Flex gap="md" justify="end">
-            <Button onClick={closeModal}>Cancel</Button>
-            <form.SubmitButton>Save</form.SubmitButton>
-          </Flex>
+          <Button onClick={closeModal}>Cancel</Button>
+          <form.SubmitButton>Save</form.SubmitButton>
         </Footer>
       </ScrapsForm>
     </Fragment>

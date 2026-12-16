@@ -5,8 +5,9 @@ import {z} from 'zod';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -134,7 +135,7 @@ export function CreateIssueViewModal({
   return (
     <ScrapsForm form={form}>
       <Header>
-        <h4>{t('New Issue View')}</h4>
+        <Heading as="h4">{t('New Issue View')}</Heading>
       </Header>
 
       <Body>
@@ -176,10 +177,8 @@ export function CreateIssueViewModal({
       </Body>
 
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Create View')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Create View')}</form.SubmitButton>
       </Footer>
     </ScrapsForm>
   );

@@ -221,6 +221,7 @@ def process_findings(finding_ids: Sequence[int]) -> None:
                 "partner": finding.partner,
                 "outcome": result.outcome,
                 "token_type": result.token_type,
+                "token_kind": result.token_kind,
                 "organization_id": result.organization_id,
                 "dry_run": dry_run,
                 "source": finding.source,
@@ -232,6 +233,7 @@ def process_findings(finding_ids: Sequence[int]) -> None:
                 "partner": finding.partner,
                 "outcome": result.outcome,
                 "token_type": result.token_type,
+                "token_kind": result.token_kind or "none",
                 "dry_run": dry_run,
             },
             sample_rate=1.0,
@@ -253,6 +255,7 @@ class _ProcessedFinding:
     outcome: PartnerFindingOutcome
     token_type: str
     organization_id: int | None = None
+    token_kind: str | None = None
 
 
 def _process(finding: ExposedTokenPartnerFinding, *, dry_run: bool) -> _ProcessedFinding:
@@ -274,7 +277,7 @@ def _process(finding: ExposedTokenPartnerFinding, *, dry_run: bool) -> _Processe
         # Revoking a personal token deletes it, so a later report of the same
         # token finds nothing.
         outcome = PartnerFindingOutcome.ALREADY_INACTIVE
-    return _ProcessedFinding(outcome, result.token_type, result.organization_id)
+    return _ProcessedFinding(outcome, result.token_type, result.organization_id, result.token_kind)
 
 
 def _finish(finding: ExposedTokenPartnerFinding, outcome: PartnerFindingOutcome) -> None:

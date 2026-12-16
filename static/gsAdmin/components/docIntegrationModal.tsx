@@ -6,7 +6,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Spinner} from '@sentry/scraps/spinner';
 import {Heading} from '@sentry/scraps/text';
@@ -140,7 +140,7 @@ export function DocIntegrationModal(props: Props) {
   return (
     <ScrapsForm form={form}>
       <Header closeButton>
-        <Heading as="h2">
+        <Heading as="h4">
           {docIntegration ? `Edit ${docIntegration.name}` : 'Add New Doc Integration'}
         </Heading>
       </Header>
@@ -322,10 +322,8 @@ export function DocIntegrationModal(props: Props) {
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>{docIntegration ? 'Update' : 'Create'}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>{docIntegration ? 'Update' : 'Create'}</form.SubmitButton>
       </Footer>
     </ScrapsForm>
   );

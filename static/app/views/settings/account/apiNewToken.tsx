@@ -19,10 +19,12 @@ import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {
+  ATTACHMENT_SENTRY_APP_PERMISSION,
   DISTRIBUTION_SENTRY_APP_PERMISSION,
   SENTRY_APP_PERMISSIONS,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
+  type PermissionObj,
 } from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import type {Permissions} from 'sentry/types/integrations';
@@ -60,7 +62,9 @@ const INITIAL_PERMISSIONS: Permissions = {
   Release: 'no-access',
   Organization: 'no-access',
   Alerts: 'no-access',
+  Attachment: 'no-access',
   Distribution: 'no-access',
+  Inbox: 'no-access',
   ServiceAccount: 'no-access',
   UserPreference: 'no-access',
 };
@@ -68,10 +72,21 @@ const INITIAL_PERMISSIONS: Permissions = {
 // Personal tokens can't be used for Distribution. The point of
 // Distribution is to embed the token into an app. We don't want people
 // using personal tokens for that.
-const DISPLAYED_PERMISSIONS = [
+const DISPLAYED_PERMISSIONS: PermissionObj[] = [
   ...SENTRY_APP_PERMISSIONS.filter(o => o !== DISTRIBUTION_SENTRY_APP_PERMISSION),
+  ATTACHMENT_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
+  {
+    resource: 'Inbox',
+    label: t('Personal Inbox'),
+    help: t('Your inbox items and activity'),
+    choices: {
+      'no-access': {label: 'No Access', scopes: []},
+      read: {label: 'Read', scopes: ['inbox:read']},
+      write: {label: 'Read & Write', scopes: ['inbox:read', 'inbox:write']},
+    },
+  },
 ];
 
 function getPermissionsPreview(scopes: string[]): string {
@@ -99,9 +114,7 @@ export default function ApiNewToken() {
     new Set<string>(
       hasGranularPermissions
         ? granularPermissionsToScopes(granularPermissions)
-        : permissionStateToList(permissions, false).filter(
-            (value): value is NonNullable<typeof value> => value !== undefined
-          )
+        : permissionStateToList(permissions, false, DISPLAYED_PERMISSIONS)
     )
   ).sort();
 

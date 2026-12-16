@@ -17,8 +17,8 @@ import {
   useAnalyticsXRayEnabled,
   useCanUseAnalyticsXRay,
 } from 'sentry/utils/analytics/analyticsXRay';
-import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
+import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
@@ -74,7 +74,15 @@ export function UIDebuggingCommandPaletteActions() {
     useNotificationPermission();
   const xrayModeEnabled = useXRayModeEnabled();
   const canUseAnalyticsXRay = useCanUseAnalyticsXRay();
-  const analyticsXRayEnabled = useAnalyticsXRayEnabled();
+  const analyticsXRayEnabled = useAnalyticsXRayEnabled('areas');
+  const analyticsXRayButtonsEnabled = useAnalyticsXRayEnabled('buttons');
+  // A number serializes to the bare '1' that analytics code reads from storage;
+  // a string or boolean would be stored as '"1"' or 'true'.
+  const [analyticsDebug, setAnalyticsDebug] = useLocalStorageState<0 | 1>(
+    'DEBUG_ANALYTICS',
+    0
+  );
+  const analyticsDebugEnabled = analyticsDebug === 1;
 
   if (!user.isStaff) {
     return null;
@@ -82,23 +90,16 @@ export function UIDebuggingCommandPaletteActions() {
 
   return (
     <CMDKAction display={{label: t('UI Debugging')}}>
-      {localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1' ? (
-        <CMDKAction
-          display={{label: 'Disable Analytics Debug Mode', icon: <IconOpen />}}
-          keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
-          onAction={() => {
-            localStorageWrapper.setItem('DEBUG_ANALYTICS', '0');
-          }}
-        />
-      ) : (
-        <CMDKAction
-          display={{label: 'Enable Analytics Debug Mode', icon: <IconOpen />}}
-          keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
-          onAction={() => {
-            localStorageWrapper.setItem('DEBUG_ANALYTICS', '1');
-          }}
-        />
-      )}
+      <CMDKAction
+        display={{
+          label: analyticsDebugEnabled
+            ? 'Disable Analytics Debug Mode'
+            : 'Enable Analytics Debug Mode',
+          icon: <IconOpen />,
+        }}
+        keywords={['analytics', 'debug', 'toggle', 'amplitude', 'reload']}
+        onAction={() => setAnalyticsDebug(analyticsDebugEnabled ? 0 : 1)}
+      />
       <CMDKAction
         display={{
           label: xrayModeEnabled
@@ -126,7 +127,29 @@ export function UIDebuggingCommandPaletteActions() {
             'debug',
             'overlay',
           ]}
-          onAction={() => setAnalyticsXRayEnabled(!analyticsXRayEnabled)}
+          onAction={() => setAnalyticsXRayEnabled('areas', !analyticsXRayEnabled)}
+        />
+      )}
+      {canUseAnalyticsXRay && (
+        <CMDKAction
+          display={{
+            label: analyticsXRayButtonsEnabled
+              ? t('Hide Tracked Buttons')
+              : t('Show Tracked Buttons'),
+            icon: <IconGraph type="area" />,
+          }}
+          keywords={[
+            'xray',
+            'x-ray',
+            'analytics',
+            'analytics button',
+            'tracking',
+            'debug',
+            'overlay',
+          ]}
+          onAction={() =>
+            setAnalyticsXRayEnabled('buttons', !analyticsXRayButtonsEnabled)
+          }
         />
       )}
       <CMDKAction

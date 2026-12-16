@@ -2,7 +2,7 @@ import {queryOptions, useMutation, useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {useScrapsForm, ScrapsForm, defaultFormValidators} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -112,9 +112,7 @@ export function MergeAccountsModal(props: Props) {
         </Stack>
       </Body>
       <Footer>
-        <Flex justify="end">
-          <form.SubmitButton>Merge Account(s)</form.SubmitButton>
-        </Flex>
+        <form.SubmitButton>Merge Account(s)</form.SubmitButton>
       </Footer>
     </ScrapsForm>
   );

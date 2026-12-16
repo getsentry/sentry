@@ -4,7 +4,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -139,7 +139,7 @@ function SimulateLlmUsageModal({
     return (
       <Fragment>
         <Header closeButton>
-          <Heading as="h2">Simulate LLM Usage</Heading>
+          <Heading as="h4">Simulate LLM Usage</Heading>
         </Header>
         <Body>
           {isPending ? <LoadingIndicator /> : <LoadingError onRetry={refetch} />}
@@ -156,7 +156,7 @@ function SimulateLlmUsageModal({
   return (
     <ScrapsForm form={form}>
       <Header closeButton>
-        <Heading as="h2">Simulate LLM Usage</Heading>
+        <Heading as="h4">Simulate LLM Usage</Heading>
       </Header>
       <Body>
         <Stack gap="lg">
@@ -242,10 +242,8 @@ function SimulateLlmUsageModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Record Usage</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Record Usage</form.SubmitButton>
       </Footer>
     </ScrapsForm>
   );

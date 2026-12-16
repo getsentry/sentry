@@ -3,7 +3,6 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
-import {Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -90,12 +89,10 @@ export function ForkCustomerAction({
         </form.Field>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton variant="danger">
-            Fork Customer into Another Region
-          </form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton variant="danger">
+          Fork Customer into Another Region
+        </form.SubmitButton>
       </Footer>
     </ScrapsForm>
   );
