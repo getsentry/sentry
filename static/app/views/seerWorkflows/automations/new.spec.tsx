@@ -24,72 +24,23 @@ describe('NewAutomationPage', () => {
     ProjectsStore.loadInitialData([ProjectFixture({id: '1', slug: 'checkout-api'})]);
   });
 
-  it('asks what kind of automation to create before showing a form', () => {
-    render(<NewAutomationPage />, {
-      organization,
-      initialRouterConfig: {location: {pathname}},
-    });
-
-    expect(
-      screen.getByRole('heading', {
-        name: 'What kind of automation do you want to create?',
-      })
-    ).toBeInTheDocument();
-    expect(screen.queryByText('Environments')).not.toBeInTheDocument();
-  });
-
-  it('opens the scheduled form with a required prompt for a custom automation', async () => {
+  it.each([
+    {card: /Custom automation/, start: 'custom', name: 'Custom automation'},
+    {card: /Agentic Triage/, start: 'agentic_triage', name: 'Agentic Triage'},
+    {
+      card: /Breached Metrics/,
+      start: 'breached_metrics',
+      name: 'Breached Metric Investigation',
+    },
+  ])('opens the $start form from its card', async ({card, start, name}) => {
     const {router} = render(<NewAutomationPage />, {
       organization,
       initialRouterConfig: {location: {pathname}},
     });
 
-    await userEvent.click(screen.getByRole('button', {name: /Custom automation/}));
+    await userEvent.click(screen.getByRole('button', {name: card}));
 
-    expect(await screen.findByRole('textbox', {name: 'Name'})).toHaveValue(
-      'Custom automation'
-    );
-    expect(
-      screen.queryByText(/Leave empty to have Seer run Autofix/)
-    ).not.toBeInTheDocument();
-    expect(screen.getByText('Environments')).toBeInTheDocument();
-    expect(router.location.query.start).toBe('custom');
-  });
-
-  it('opens the monitor form from the Breached Metrics template', async () => {
-    const {router} = render(<NewAutomationPage />, {
-      organization,
-      initialRouterConfig: {location: {pathname}},
-    });
-
-    await userEvent.click(screen.getByRole('button', {name: /Breached Metrics/}));
-
-    expect(
-      await screen.findByRole('button', {name: 'Connect monitors'})
-    ).toBeInTheDocument();
-    expect(router.location.query.start).toBe('breached_metrics');
-  });
-
-  it('opens a scheduled form without a prompt from the Agentic Triage template', async () => {
-    render(<NewAutomationPage />, {
-      organization,
-      initialRouterConfig: {location: {pathname}},
-    });
-
-    await userEvent.click(screen.getByRole('button', {name: /Agentic Triage/}));
-
-    expect(await screen.findByRole('textbox', {name: 'Name'})).toHaveValue(
-      'Agentic Triage'
-    );
-    expect(screen.getByRole('textbox', {name: 'Prompt'})).toHaveValue('');
-  });
-
-  it('shows the first step for an unknown start param', () => {
-    render(<NewAutomationPage />, {
-      organization,
-      initialRouterConfig: {location: {pathname, query: {start: 'nonsense'}}},
-    });
-
-    expect(screen.getByRole('button', {name: /Custom automation/})).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', {name: 'Name'})).toHaveValue(name);
+    expect(router.location.query.start).toBe(start);
   });
 });

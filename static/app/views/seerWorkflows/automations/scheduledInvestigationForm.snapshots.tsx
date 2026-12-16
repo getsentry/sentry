@@ -128,6 +128,16 @@ describe('ScheduledInvestigationForm', () => {
     wide
   );
 
+  it.snapshot(
+    'create-custom',
+    () => (
+      <AutomationSnapshotFrame width={1024} organization={ownerOrganization}>
+        <ScheduledInvestigationForm mode="create" kind="custom" />
+      </AutomationSnapshotFrame>
+    ),
+    wide
+  );
+
   const configWithSlack = makeConfig({
     slackChannel: {
       integrationId: slackWorkspace.id,
