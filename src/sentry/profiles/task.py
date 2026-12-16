@@ -84,6 +84,7 @@ from sentry.utils.kafka_config import get_topic_definition
 from sentry.utils.locking import UnableToAcquireLock
 from sentry.utils.outcomes import Outcome, track_outcome
 from sentry.utils.projectflags import set_project_flag_and_signal
+from sentry.utils.safe import get_path
 
 REVERSE_DEVICE_CLASS = {next(iter(tags)): label for label, tags in DEVICE_CLASS.items()}
 
@@ -529,7 +530,15 @@ SHOULD_DEOBFUSCATE = frozenset(["android"])
 
 def _should_symbolicate(profile: Profile) -> bool:
     platform: str = profile["platform"]
-    return platform in SHOULD_SYMBOLICATE and not profile.get("processed_by_symbolicator", False)
+    if profile.get("processed_by_symbolicator", False):
+        return False
+    if platform == "android":
+        return (
+            profile.get("version") == "2"
+            and not is_android_trace_format(profile)
+            and get_path(profile, "client_sdk", "name") == "sentry.java.android.flutter"
+        )
+    return platform in SHOULD_SYMBOLICATE
 
 
 def _should_deobfuscate(profile: Profile) -> bool:
@@ -538,6 +547,8 @@ def _should_deobfuscate(profile: Profile) -> bool:
 
 
 def get_profile_platforms(profile: Profile) -> list[str]:
+    if profile["platform"] == "android":
+        return ["native"]
     platforms = [profile["platform"]]
 
     if "version" in profile and profile["platform"] in SHOULD_SYMBOLICATE_JS:
@@ -571,56 +582,88 @@ def _symbolicate_profile(profile: Profile, project: Project) -> bool:
                 )
                 return True
 
-            platforms = get_profile_platforms(profile)
-            original_images = profile["debug_meta"]["images"]
-            images = dict()
-            for platform in platforms:
-                images[platform] = get_debug_images_for_platform(profile, platform)
-
-            for platform in platforms:
-                profile["debug_meta"]["images"] = images[platform]
-                # WARNING(loewenheim): This function call may mutate `profile`'s frame list!
-                # See comments in the function for why this happens.
-                raw_modules, raw_stacktraces, frames_sent = _prepare_frames_from_profile(
-                    profile, platform
-                )
-                span.set_attribute(
-                    f"profile.frames.sent.{platform}",
-                    len(frames_sent),
-                )
-
-                modules, stacktraces, success = run_symbolicate(
-                    project=project,
-                    profile=profile,
-                    modules=raw_modules,
-                    stacktraces=raw_stacktraces,
-                    # Frames in a profile aren't inherently ordered,
-                    # but returned inlinees should be ordered callee first.
-                    frame_order=FrameOrder.callee_first,
-                    platform=platform,
-                )
-
-                assert len(images[platform]) == len(modules)
-                for raw_image, complete_image in zip(images[platform], modules):
-                    _merge_image(raw_image, complete_image, None, profile)
-
-                if success:
-                    _process_symbolicator_results(
-                        profile=profile,
-                        modules=modules,
-                        stacktraces=stacktraces,
-                        frames_sent=frames_sent,
-                        platform=platform,
-                    )
+            if profile["platform"] == "android":
+                if not features.has(
+                    "projects:profiling-flutter-android-native-symbolication", project
+                ):
+                    return True
+                # Publish native results together so a failed merge leaves JVM inputs intact.
+                native_profile = _copy_for_native_symbolication(profile)
+                _symbolicate_profile_platforms(native_profile, project, span)
+                profile.update(native_profile)
+            else:
+                _symbolicate_profile_platforms(profile, project, span)
 
         except Exception as e:
             sentry_sdk.capture_exception(e)
             metrics.incr("process_profile.symbolicate.error", sample_rate=1.0)
+            if profile["platform"] == "android":
+                profile["symbolicator_error"] = {"type": EventErrorType.NATIVE_INTERNAL_FAILURE}
+                return True
             _track_failed_outcome(profile, project, "profiling_failed_symbolication")
             return False
-        profile["debug_meta"]["images"] = original_images
         profile["processed_by_symbolicator"] = True
         return True
+
+
+def _copy_for_native_symbolication(profile: Profile) -> Profile:
+    # Native processing replaces frame entries and builds new stacks. Samples and the
+    # original frame and stack entries can be shared, even for large chunks.
+    working = {
+        **profile,
+        "profile": {**profile["profile"], "frames": profile["profile"]["frames"].copy()},
+        "debug_meta": deepcopy(profile["debug_meta"]),
+    }
+    # Image merging can append diagnostics to existing containers.
+    for key in ("errors", "_metrics"):
+        if key in profile:
+            working[key] = profile[key].copy()
+    return working
+
+
+def _symbolicate_profile_platforms(profile: Profile, project: Project, span: traces.Span) -> None:
+    platforms = get_profile_platforms(profile)
+    original_images = profile["debug_meta"]["images"]
+    images = dict()
+    for platform in platforms:
+        images[platform] = get_debug_images_for_platform(profile, platform)
+
+    for platform in platforms:
+        profile["debug_meta"]["images"] = images[platform]
+        # WARNING(loewenheim): This function call may mutate `profile`'s frame list!
+        # See comments in the function for why this happens.
+        raw_modules, raw_stacktraces, frames_sent = _prepare_frames_from_profile(profile, platform)
+        if platform == "native" and (not frames_sent or not raw_modules):
+            continue
+        span.set_attribute(
+            f"profile.frames.sent.{platform}",
+            len(frames_sent),
+        )
+
+        modules, stacktraces, success = run_symbolicate(
+            project=project,
+            profile=profile,
+            modules=raw_modules,
+            stacktraces=raw_stacktraces,
+            # Frames in a profile aren't inherently ordered,
+            # but returned inlinees should be ordered callee first.
+            frame_order=FrameOrder.callee_first,
+            platform=platform,
+        )
+
+        assert len(images[platform]) == len(modules)
+        for raw_image, complete_image in zip(images[platform], modules):
+            _merge_image(raw_image, complete_image, None, profile)
+
+        if success:
+            _process_symbolicator_results(
+                profile=profile,
+                modules=modules,
+                stacktraces=stacktraces,
+                frames_sent=frames_sent,
+                platform=platform,
+            )
+    profile["debug_meta"]["images"] = original_images
 
 
 def _deobfuscate_profile(profile: Profile, project: Project) -> bool:
@@ -709,6 +752,15 @@ def _prepare_frames_from_profile(
 
         if platform is None:
             platform = profile["platform"]
+
+        if platform == "native":
+            # Relay has converted Perfetto's relative PCs to absolute instruction addresses.
+            # Perfetto's unwinder already adjusted caller PCs to the call site.
+            for index, frame in enumerate(profile["profile"]["frames"]):
+                if frame.get("platform") == "native" and frame.get("instruction_addr") is not None:
+                    frames_sent.add(index)
+                    frames.append({**frame, "adjust_instruction_addr": False})
+            return modules, [{"frames": frames}], frames_sent
 
         # NOTE: the usage of `adjust_instruction_addr` assumes that all
         # the profilers on all the platforms are walking stacks right from a
@@ -960,6 +1012,35 @@ def _process_symbolicator_results_for_sample(
 
     symbolicated_frames = stacktraces[0]["frames"]
     symbolicated_frames_dict = get_frame_index_map(symbolicated_frames)
+
+    if platform == "native":
+        # original_index identifies a position in the filtered request, while
+        # stacks reference the complete frame table (including Java frames).
+        # Keep the original slot for the first result. Append any inlinees and
+        # expand every occurrence of their shared frame in the stacks.
+        frames = profile["profile"]["frames"]
+        expansions: dict[int, list[int]] = {}
+        for sent_index, frame_index in enumerate(sorted(frames_sent)):
+            raw = frames[frame_index]
+            resolved = [
+                {**raw, **symbolicated_frames[i], "platform": "native"}
+                for i in symbolicated_frames_dict.get(sent_index, ())
+                if symbolicated_frames[i].get("status") == "symbolicated"
+            ]
+            if resolved:
+                frames[frame_index] = resolved[0]
+                if len(resolved) > 1:
+                    expansions[frame_index] = [
+                        frame_index,
+                        *range(len(frames), len(frames) + len(resolved) - 1),
+                    ]
+                    frames.extend(resolved[1:])
+        if expansions:
+            profile["profile"]["stacks"] = [
+                [i for frame_index in stack for i in expansions.get(frame_index, [frame_index])]
+                for stack in profile["profile"]["stacks"]
+            ]
+        return
 
     if len(frames_sent) > 0:
         raw_frames = profile["profile"]["frames"]
