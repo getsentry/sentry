@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, TypedDict
 from slack_sdk.models.metadata import EventAndEntityMetadata
 
 from sentry import features
+from sentry.integrations.constants import SlackScope
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.metrics import EventLifecycle
@@ -741,6 +742,10 @@ def _update_direct_message_work_objects(*, investigation: Notebook) -> None:
             )
             if install is None:
                 lifecycle.record_halt(halt_reason="integration_not_found")
+                continue
+            # Installs from before im:history was required can't read their direct messages.
+            if not install.has_scope(SlackScope.IM_HISTORY):
+                lifecycle.record_halt(halt_reason="missing_im_history_scope")
                 continue
             channel_id = thread.provider_data[SLACK_THREAD_CHANNEL_ID]
             # chat.update replaces the whole message, so the edit resends the message's own text

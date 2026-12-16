@@ -95,7 +95,7 @@ class NotebookSlackRendererTest(TestCase):
             renderable = self.render(NotebookParticipantAdded(**self.fields()))
 
         assert self.text(renderable) == (
-            f"*You've been added as a participant to an investigation.*\n{PERMALINK}"
+            f"*You've been added as a participant to an investigation.*\n<{PERMALINK}|\u200b>"
         )
         assert renderable["unfurl_links"] is True
         assert "metadata" not in renderable
