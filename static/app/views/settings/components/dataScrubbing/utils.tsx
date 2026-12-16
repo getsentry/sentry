@@ -1,9 +1,4 @@
-import * as Sentry from '@sentry/react';
-
 import {t} from 'sentry/locale';
-import type {TagCollection} from 'sentry/types/group';
-import type {Organization} from 'sentry/types/organization';
-import {canUseMetricsPiiScrubbingUI} from 'sentry/views/explore/metrics/metricsFlags';
 
 import {
   AllowedDataScrubbingDatasets,
@@ -185,12 +180,9 @@ export const valueSuggestions: SourceSuggestion[] = [
 
 export function getRuleDescription(rule: Rule) {
   const {method, type} = rule;
-  const traceItemFieldSelector = TraceItemFieldSelector.fromRule(rule);
-  const dataset =
-    traceItemFieldSelector?.getDataset() ?? AllowedDataScrubbingDatasets.DEFAULT;
+  const {dataset, source: sourceLabel} = parseRuleSource(rule.source);
   const methodLabel = getMethodLabel(method);
   const typeLabel = getRuleLabel(type);
-  const sourceLabel = getSourceLabel(rule);
   const datasetLabel = getDatasetLabel(dataset);
 
   const descriptionDetails: string[] = [];
@@ -212,265 +204,39 @@ export function getRuleDescription(rule: Rule) {
   return `${descriptionDetails.join(' ')} ${t('from')} [${sourceLabel}]`;
 }
 
-/**
- * This indicates whether the data scrubbing modal shows "dataset" selector, which can be used to select new datasets that only allow for TraceItem attribute scrubbing.
- */
-export function areScrubbingDatasetsEnabled(organization: Organization) {
-  return (
-    organization.features.includes('ourlogs-enabled') ||
-    canUseMetricsPiiScrubbingUI(organization)
-  );
-}
-
-function getSourceLabel(rule: Rule) {
-  const traceItemFieldSelector = TraceItemFieldSelector.fromRule(rule);
-  if (traceItemFieldSelector) {
-    const field = traceItemFieldSelector.toField();
-    return field ?? rule.source;
-  }
-  return rule.source;
-}
-
-interface SelectorToFieldMapping {
-  fieldName: string;
-  regex: RegExp;
-}
-
-interface SelectorToAttributeMapping {
-  regex: RegExp;
-}
-
-export class TraceItemFieldSelector {
-  private selector: string;
-  private dataset: AllowedDataScrubbingDatasets;
-
-  private static readonly selectorToFieldMap: Record<
-    AllowedDataScrubbingDatasets,
-    Array<SelectorToFieldMapping | SelectorToAttributeMapping>
-  > = {
-    [AllowedDataScrubbingDatasets.LOGS]: [
-      {regex: /^\$log\.attributes\.'([^']+)'\.value$/},
-      {regex: /^\$log\.body$/, fieldName: 'message'},
-    ],
-    [AllowedDataScrubbingDatasets.METRICS]: [
-      {regex: /^\$trace_metric\.attributes\.'([^']+)'\.value$/},
-    ],
-    [AllowedDataScrubbingDatasets.DEFAULT]: [],
-  };
-
-  private static readonly datasetSelectorMap: Record<
-    AllowedDataScrubbingDatasets,
-    string | null
-  > = {
-    [AllowedDataScrubbingDatasets.LOGS]: '$log.',
-    [AllowedDataScrubbingDatasets.METRICS]: '$trace_metric.',
-    [AllowedDataScrubbingDatasets.DEFAULT]: null,
-  };
-
-  private static readonly fieldToSelectorMap: Record<
-    AllowedDataScrubbingDatasets,
-    (alias: string) => string | null
-  > = {
-    [AllowedDataScrubbingDatasets.LOGS]: (alias: string) => {
-      if (alias === 'message') {
-        return '$log.body';
-      }
-      return `$log.attributes.'${alias}'.value`;
-    },
-    [AllowedDataScrubbingDatasets.METRICS]: (alias: string) => {
-      return `$trace_metric.attributes.'${alias}'.value`;
-    },
-    [AllowedDataScrubbingDatasets.DEFAULT]: () => null,
-  };
-
-  constructor(selector: string, dataset: AllowedDataScrubbingDatasets) {
-    this.selector = selector;
-    this.dataset = dataset;
+// Only a single attribute can be edited in the picker. Keep compound selectors intact.
+export function parseRuleSource(source: string): {
+  dataset: AllowedDataScrubbingDatasets;
+  source: string;
+} {
+  if (source === '$log.body') {
+    return {dataset: AllowedDataScrubbingDatasets.LOGS, source: 'message'};
   }
 
-  static isTraceItemField(
-    dataset: AllowedDataScrubbingDatasets,
-    selector: string
-  ): boolean {
-    const prefix = TraceItemFieldSelector.datasetSelectorMap[dataset];
-    return prefix ? selector.startsWith(prefix) : false;
-  }
-
-  static fromRule(rule: Rule): TraceItemFieldSelector | null {
-    const dataset = TraceItemFieldSelector.determineDataset(rule.source);
-    if (dataset === AllowedDataScrubbingDatasets.DEFAULT) {
-      return null;
-    }
-    return TraceItemFieldSelector.fromSourceString(rule.source);
-  }
-
-  static fromSourceString(source: string): TraceItemFieldSelector | null {
-    // TODO: This is a hack to get the attribute selector from the rule source, which aren't strictly 1:1.
-    // Rule source may actually contain negation, disjunction or conjunctions (! && || etc.), but aside from
-    // AllowedDataScrubbingDatasets.DEFAULT all rules are currently one rule per dataset.
-    const dataset = TraceItemFieldSelector.determineDataset(source);
-    if (dataset === AllowedDataScrubbingDatasets.DEFAULT) {
-      return null;
-    }
-    const selector = new TraceItemFieldSelector(source, dataset);
-    return selector.toField() ? selector : null;
-  }
-
-  private static determineDataset(selector: string): AllowedDataScrubbingDatasets {
-    const dataset = Object.entries(TraceItemFieldSelector.datasetSelectorMap).find(
-      ([_, prefix]) => prefix !== null && selector.startsWith(prefix)
-    );
-    if (dataset) {
-      return dataset[0] as AllowedDataScrubbingDatasets;
-    }
-    return AllowedDataScrubbingDatasets.DEFAULT;
-  }
-
-  static getAllStaticFields(
-    dataset: AllowedDataScrubbingDatasets
-  ): SelectorToFieldMapping[] {
-    const mappings = TraceItemFieldSelector.selectorToFieldMap[dataset];
-    return mappings.filter(mapping => 'fieldName' in mapping);
-  }
-
-  private static getAttributeMapping(
-    dataset: AllowedDataScrubbingDatasets
-  ): SelectorToAttributeMapping | null {
-    const mappings = TraceItemFieldSelector.selectorToFieldMap[dataset];
-    const attributeMappings = mappings.filter(mapping => !('fieldName' in mapping));
-    if (attributeMappings.length > 1) {
-      Sentry.captureException(
-        new Error(
-          `Multiple attribute mappings found for dataset: ${dataset}, selectors: ${mappings.map(mapping => mapping.regex).join(', ')}`
-        )
-      );
-    }
-    return attributeMappings[0] ?? null;
-  }
-
-  getDataset(): AllowedDataScrubbingDatasets {
-    return this.dataset;
-  }
-
-  getSelector() {
-    return this.selector;
-  }
-
-  toField(): string | null {
-    const staticFields = TraceItemFieldSelector.getAllStaticFields(this.dataset);
-    const staticFieldMatch = staticFields.find(mapping =>
-      this.selector.match(mapping.regex)
-    );
-    if (staticFieldMatch) {
-      return staticFieldMatch.fieldName;
-    }
-    const attributeMapping = TraceItemFieldSelector.getAttributeMapping(this.dataset);
-    if (attributeMapping) {
-      const match = this.selector.match(attributeMapping.regex);
-      if (match?.[1]) {
-        return match[1];
-      }
-    }
-
-    // Compound sources can't be represented by the single-attribute picker.
-    return null;
-  }
-
-  /**
-   * Unlike toField, this returns a label, so it may do additional work like stripping 'sentry.' prefixes if it encounters thems.
-   *
-   * This should only be used for display purposes and never fed back into the form.
-   */
-  toLabel(): string {
-    const field = this.toField();
-    if (!field) {
-      return '';
-    }
-    return field.replace(/^sentry\./, '');
-  }
-
-  static fromField(
-    dataset: AllowedDataScrubbingDatasets,
-    field: string
-  ): TraceItemFieldSelector | null {
-    if (!field) {
-      return null;
-    }
-    const selector = TraceItemFieldSelector.fieldToSelectorMap[dataset](field);
-    if (!selector) {
-      return null;
-    }
-    return new TraceItemFieldSelector(selector, dataset);
-  }
-
-  static selectorToSourceLabel(
-    dataset: AllowedDataScrubbingDatasets,
-    selector: string
-  ): string {
-    const nonAttributeFields = TraceItemFieldSelector.fromNonAttributeFields(dataset);
-    if (nonAttributeFields) {
-      const field = nonAttributeFields.find(f => f.selector === selector);
-      if (field) {
-        return field.key;
-      }
-    }
-
-    const prefix = TraceItemFieldSelector.datasetSelectorMap[dataset];
-    if (prefix && selector.startsWith(prefix)) {
-      // Extract attribute key from selector like "$log.attributes.'key'.value"
-      const attributeMapping = TraceItemFieldSelector.getAttributeMapping(dataset);
-      if (attributeMapping) {
-        const match = selector.match(attributeMapping.regex);
-        if (match?.[1]) {
-          return match[1];
-        }
-      }
-    }
-
-    return selector;
-  }
-
-  static fromTraceItemResults(
-    dataset: AllowedDataScrubbingDatasets,
-    attributes: TagCollection | undefined
-  ): Array<{key: string; label: string; selector: string}> | null {
-    if (!attributes) {
-      Sentry.captureException(
-        new Error('Attribute results should always contain attributes')
-      );
-      return null;
-    }
-    return Object.entries(attributes).map(([_, attribute]) => {
-      const selector = TraceItemFieldSelector.fromField(dataset, attribute.key);
-      return {
-        key: attribute.key,
-        label: selector?.toLabel() ?? attribute.name,
-        selector: selector?.getSelector() ?? attribute.key,
-      };
-    });
-  }
-
-  static fromNonAttributeFields(
-    dataset: AllowedDataScrubbingDatasets
-  ): Array<{key: string; label: string; selector: string}> | null {
-    const nonAttributeFields: Record<
-      AllowedDataScrubbingDatasets,
-      Array<{key: string; label: string; selector: string}> | null
-    > = {
-      [AllowedDataScrubbingDatasets.LOGS]: [
-        {selector: '$log.body', key: 'body', label: t('body')},
-      ],
-      [AllowedDataScrubbingDatasets.METRICS]: null,
-      [AllowedDataScrubbingDatasets.DEFAULT]: null,
+  const match = /^\$(log|trace_metric)\.attributes\.'([^']+)'\.value$/.exec(source);
+  if (match?.[2]) {
+    return {
+      dataset:
+        match[1] === 'log'
+          ? AllowedDataScrubbingDatasets.LOGS
+          : AllowedDataScrubbingDatasets.METRICS,
+      source: match[2],
     };
-    if (!nonAttributeFields[dataset]) {
-      if (dataset === AllowedDataScrubbingDatasets.DEFAULT) {
-        Sentry.captureException(
-          new Error('Non-attribute fields should not be used for event selectors')
-        );
-      }
-      return null;
-    }
-    return nonAttributeFields[dataset];
+  }
+
+  return {dataset: AllowedDataScrubbingDatasets.DEFAULT, source};
+}
+
+export function serializeRuleSource(
+  dataset: AllowedDataScrubbingDatasets,
+  source: string
+): string {
+  switch (dataset) {
+    case AllowedDataScrubbingDatasets.DEFAULT:
+      return source;
+    case AllowedDataScrubbingDatasets.LOGS:
+      return source === 'message' ? '$log.body' : `$log.attributes.'${source}'.value`;
+    case AllowedDataScrubbingDatasets.METRICS:
+      return `$trace_metric.attributes.'${source}'.value`;
   }
 }

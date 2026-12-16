@@ -333,6 +333,50 @@ describe('Edit Modal with ourlogs-enabled', () => {
   };
 
   it.each([
+    ['$log.body', 'message'],
+    ["$log.attributes.'message'.value", 'message'],
+    [
+      "$log.attributes.'sentry.message.parameters.0'.value",
+      'sentry.message.parameters.0',
+    ],
+  ])(
+    'preserves %s and adjacent rules when only the method changes',
+    async (source, field) => {
+      const config = {
+        ...relayPiiConfig,
+        applications: {
+          '$logentry.formatted': ['0'],
+          "$log.attributes.'user.email'.value": ['1'],
+          [source]: ['2'],
+        },
+      };
+      const savedRules = convertRelayPiiConfig(JSON.stringify(config));
+      const put = MockApiClient.addMockResponse({
+        url: endpoint,
+        method: 'PUT',
+        body: {relayPiiConfig: '{}'},
+      });
+
+      render(<Edit {...editProps} savedRules={savedRules} rule={savedRules[2]!} />, {
+        organization,
+      });
+
+      expect(screen.getByRole('radio', {name: 'Logs'})).toBeChecked();
+      expect(await screen.findByRole('textbox', {name: 'Attribute'})).toHaveValue(field);
+      await selectEvent.select(screen.getByText('Replace'), 'Mask');
+      await userEvent.click(screen.getByRole('button', {name: 'Save Rule'}));
+      await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(put.mock.calls[0][1].data.relayPiiConfig)).toEqual({
+        applications: config.applications,
+        rules: {
+          ...config.rules,
+          2: {...config.rules[2], redaction: {method: MethodType.MASK}},
+        },
+      });
+    }
+  );
+
+  it.each([
     [
       "$trace_metric.attributes.'old.key'.value",
       'old.key',
