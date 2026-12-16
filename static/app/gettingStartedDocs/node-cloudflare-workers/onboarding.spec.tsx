@@ -77,11 +77,10 @@ describe('cloudflare onboarding docs', () => {
     });
 
     expect(
-      screen.getByText(textWithMarkupMatcher(/Sentry\.withSentry\(/))
-    ).toBeInTheDocument();
-    expect(
       screen.getByText(
-        textWithMarkupMatcher(/import \* as Sentry from "@sentry\/cloudflare"/)
+        textWithMarkupMatcher(
+          /import \* as Sentry from "@sentry\/cloudflare";\s+export default Sentry\.withSentry\(\s+\(env: Env\) => \(\{\s+dsn:/
+        )
       )
     ).toBeInTheDocument();
     expect(
@@ -104,6 +103,66 @@ describe('cloudflare onboarding docs', () => {
       screen.queryByText(textWithMarkupMatcher(/Sentry\.withSentry\(/))
     ).not.toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'migrate to Workers'})).toBeInTheDocument();
+  });
+
+  it('throws the verify error inside the fetch handler for the Vite setup', () => {
+    renderWithOnboardingLayout(docs);
+
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher(
+          /async fetch\(request\) \{\s+const url = new URL\(request\.url\);\s+if \(url\.pathname === "\/debug-sentry"\) \{\s+throw new Error\("Sentry Test Error"\);/
+        )
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(textWithMarkupMatcher(/setTimeout/))
+    ).not.toBeInTheDocument();
+  });
+
+  it('throws the verify error inside the wrapped fetch handler for the manual setup', () => {
+    renderWithOnboardingLayout(docs, {
+      selectedOptions: {setupType: CloudflareSetupType.MANUAL},
+    });
+
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher(
+          /async fetch\(request, env, ctx\) \{\s+const url = new URL\(request\.url\);\s+if \(url\.pathname === "\/debug-sentry"\) \{\s+throw new Error\("Sentry Test Error"\);/
+        )
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('imports Sentry in the verify snippet when logs are selected', () => {
+    renderWithOnboardingLayout(docs, {
+      selectedProducts: [ProductSolution.ERROR_MONITORING, ProductSolution.LOGS],
+    });
+
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher(
+          /import \* as Sentry from "@sentry\/cloudflare";\s+export default \{\s+async fetch\(request\)/
+        )
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('throws the verify error directly in the Pages function', () => {
+    renderWithOnboardingLayout(docs, {
+      selectedOptions: {setupType: CloudflareSetupType.PAGES},
+    });
+
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher(
+          /export function onRequest\(context\) \{\s+throw new Error\("Sentry Test Error"\);/
+        )
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(textWithMarkupMatcher(/setTimeout/))
+    ).not.toBeInTheDocument();
   });
 
   it('tells Pages users where to put and how to trigger the verify snippet', () => {

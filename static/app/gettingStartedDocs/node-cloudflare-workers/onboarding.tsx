@@ -72,16 +72,19 @@ export default defineCloudflareOptions((env) => ({
 ${getSdkOptionsSnippet(params, '  ')}
 }));`;
 
-const getSdkSetupSnippet = (params: Params) => `
+const getSdkSetupSnippet = (
+  options: string,
+  fetchBody = `      return new Response('Hello World!');`
+) => `
 import * as Sentry from "@sentry/cloudflare";
 
 export default Sentry.withSentry(
   (env: Env) => ({
-${getSdkOptionsSnippet(params, '    ')}
+${options}
   }),
   {
     async fetch(request, env, ctx) {
-      return new Response('Hello World!');
+${fetchBody}
     },
   } satisfies ExportedHandler<Env>,
 );`;
@@ -97,27 +100,53 @@ ${getSdkOptionsSnippet(params, '    ')}
   // Add more middlewares here
 ];`;
 
-const getVerifySnippet = (params: Params) => `${
-  params.isLogsSelected
-    ? `
-// Send a log before throwing the error
-Sentry.logger.info('User triggered test error', {
-  action: 'test_error_worker',
-});`
-    : ''
-}${
-  params.isMetricsSelected
-    ? `
-// Send a test metric before throwing the error
-Sentry.metrics.count('test_counter', 1);
-`
-    : ''
-}
-setTimeout(() => {
-  throw new Error();
-});`;
+const getDebugRouteSnippet = (params: Params, indent: string) =>
+  `const url = new URL(request.url);
 
-const getPagesVerifySnippet = (params: Params) => `
+if (url.pathname === "/debug-sentry") {${
+    params.isLogsSelected
+      ? `
+  // Send a log before throwing the error
+  Sentry.logger.info('User triggered test error', {
+    action: 'test_error_worker',
+  });`
+      : ''
+  }${
+    params.isMetricsSelected
+      ? `
+  // Send a test metric before throwing the error
+  Sentry.metrics.count('test_counter', 1);`
+      : ''
+  }
+  throw new Error("Sentry Test Error");
+}
+
+return new Response("...");`
+    .split('\n')
+    .map(line => (line ? `${indent}${line}` : line))
+    .join('\n');
+
+const getSentryImportForVerify = (params: Params) =>
+  params.isLogsSelected || params.isMetricsSelected
+    ? `
+import * as Sentry from "@sentry/cloudflare";
+`
+    : '';
+
+const getVerifySnippet = (params: Params) => {
+  if (!isViteSetup(params)) {
+    return getSdkSetupSnippet('    // ...', getDebugRouteSnippet(params, '      '));
+  }
+
+  return `${getSentryImportForVerify(params)}
+export default {
+  async fetch(request) {
+${getDebugRouteSnippet(params, '    ')}
+  },
+};`;
+};
+
+const getPagesVerifySnippet = (params: Params) => `${getSentryImportForVerify(params)}
 export function onRequest(context) {${
   params.isLogsSelected
     ? `
@@ -133,9 +162,7 @@ export function onRequest(context) {${
   Sentry.metrics.count('test_counter', 1);`
     : ''
 }
-  setTimeout(() => {
-    throw new Error();
-  });
+  throw new Error("Sentry Test Error");
 }`;
 
 const getWranglerConfigTabs = () => [
@@ -290,7 +317,7 @@ const getSetupContent = (params: Params) => {
       type: 'code',
       language: 'typescript',
       filename: 'src/index.ts',
-      code: getSdkSetupSnippet(params),
+      code: getSdkSetupSnippet(getSdkOptionsSnippet(params, '    ')),
     },
   ] as const;
 };
@@ -355,11 +382,17 @@ export const onboarding: OnboardingConfig<PlatformOptions> = {
         : [
             {
               type: 'text',
-              text: t(
-                "This snippet contains an intentional error and can be used as a test to make sure that everything's working as expected."
+              text: tct(
+                "This snippet contains an intentional error and can be used as a test to make sure that everything's working as expected. Add the [code:/debug-sentry] route to your worker entry, then access the [code:/debug-sentry] path to trigger it.",
+                {code: <code />}
               ),
             },
-            {type: 'code', language: 'javascript', code: getVerifySnippet(params)},
+            {
+              type: 'code',
+              language: 'typescript',
+              filename: 'src/index.ts',
+              code: getVerifySnippet(params),
+            },
           ],
     },
   ],
