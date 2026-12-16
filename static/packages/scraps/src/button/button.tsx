@@ -11,7 +11,7 @@ import {BUTTON_ICON_SIZES, getButtonStyles} from './styles';
 import type {ButtonProps, ButtonSize} from './types';
 import {useButtonFunctionality} from './useButtonFunctionality';
 
-export type {ButtonProps};
+export type {ButtonProps} from './types';
 
 export function Button({
   disabled,
@@ -27,7 +27,7 @@ export function Button({
   const size = useResponsivePropValue(explicitSize ?? contextSize ?? 'md');
   const buttonProps = {...props, type, disabled, busy} satisfies ButtonProps;
   const {hasChildren, accessibleLabel} = useButtonFunctionality(buttonProps);
-  const {handleClick} = useClickTracking(buttonProps, 'button');
+  const {handleClick, trackingAttributes} = useClickTracking(buttonProps, 'button');
 
   const {disabledProps} = useDisabledTooltip({
     disabled,
@@ -47,6 +47,7 @@ export function Button({
         busy={busy}
         {...props}
         {...disabledProps}
+        {...trackingAttributes}
         shapeVariant={hasChildren ? 'rectangular' : 'square'}
         onClick={handleClick}
         role="button"

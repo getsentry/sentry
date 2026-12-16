@@ -12,9 +12,7 @@ from sentry.scm.private.helpers import (
 )
 
 # Each provider moves Sentry's own features to scm-platform behind its own flag.
-_PROVIDER_FLAGS = {
-    "bitbucket": "organizations:scm-platform-bitbucket",
-}
+_PROVIDER_FLAGS: dict[str, str] = {}
 
 
 def new(organization_id: int, repository_id: RepositoryId, referrer: Referrer) -> SourceCodeManager:

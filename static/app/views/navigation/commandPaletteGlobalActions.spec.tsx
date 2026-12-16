@@ -17,6 +17,7 @@ jest.mock('@tanstack/react-virtual', () => ({
   },
 }));
 
+import {act, useState} from 'react';
 import * as Sentry from '@sentry/react';
 import {DashboardListItemFixture} from 'sentry-fixture/dashboard';
 import {OrganizationFixture} from 'sentry-fixture/organization';
@@ -37,6 +38,7 @@ import {CommandPalette} from 'sentry/components/commandPalette/ui/commandPalette
 import {CommandPaletteSlot} from 'sentry/components/commandPalette/ui/commandPaletteSlot';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {setAnalyticsXRayEnabled} from 'sentry/utils/analytics/analyticsXRay';
 
 import {GlobalCommandPaletteActions} from './commandPaletteGlobalActions';
 
@@ -627,6 +629,10 @@ describe('GlobalCommandPaletteActions - UI Debugging', () => {
     mockOrgApis(organization);
   });
 
+  afterEach(() => {
+    localStorage.removeItem('DEBUG_ANALYTICS');
+  });
+
   it('lists the debug tools in the UI Debugging section for staff', async () => {
     ConfigStore.set('user', UserFixture({isStaff: true}));
     render(
@@ -661,6 +667,79 @@ describe('GlobalCommandPaletteActions - UI Debugging', () => {
     }
   });
 
+  // Running an action closes the palette, so the new label shows on the next
+  // open. The open state lives beside the actions, as in the app, so opening
+  // the palette doesn't re-render them.
+  function ReopenablePalette() {
+    const [isOpen, setIsOpen] = useState(true);
+    return isOpen ? (
+      <CommandPalette {...makeRenderProps(jest.fn(() => setIsOpen(false)))} />
+    ) : (
+      <button onClick={() => setIsOpen(true)}>Open command palette</button>
+    );
+  }
+
+  it('turns Analytics Debug Mode on and updates the label', async () => {
+    ConfigStore.set('user', UserFixture({isStaff: true}));
+    render(
+      <CommandPaletteProvider>
+        <GlobalCommandPaletteActions />
+        <SlotOutlets />
+        <ReopenablePalette />
+      </CommandPaletteProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/organizations/${organization.slug}/issues/`},
+        },
+      }
+    );
+
+    await userEvent.click(
+      await screen.findByRole('option', {name: 'Enable Analytics Debug Mode'})
+    );
+    await waitFor(() => expect(localStorage.getItem('DEBUG_ANALYTICS')).toBe('1'));
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open command palette'}));
+    expect(
+      await screen.findByRole('option', {name: 'Disable Analytics Debug Mode'})
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {name: 'Enable Analytics Debug Mode'})
+    ).not.toBeInTheDocument();
+  });
+
+  it('turns Analytics Debug Mode off and updates the label', async () => {
+    localStorage.setItem('DEBUG_ANALYTICS', '1');
+    ConfigStore.set('user', UserFixture({isStaff: true}));
+    render(
+      <CommandPaletteProvider>
+        <GlobalCommandPaletteActions />
+        <SlotOutlets />
+        <ReopenablePalette />
+      </CommandPaletteProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/organizations/${organization.slug}/issues/`},
+        },
+      }
+    );
+
+    await userEvent.click(
+      await screen.findByRole('option', {name: 'Disable Analytics Debug Mode'})
+    );
+    await waitFor(() => expect(localStorage.getItem('DEBUG_ANALYTICS')).toBe('0'));
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open command palette'}));
+    expect(
+      await screen.findByRole('option', {name: 'Enable Analytics Debug Mode'})
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {name: 'Disable Analytics Debug Mode'})
+    ).not.toBeInTheDocument();
+  });
+
   it('hides the UI Debugging section from non-staff', async () => {
     ConfigStore.set(
       'user',
@@ -687,6 +766,92 @@ describe('GlobalCommandPaletteActions - UI Debugging', () => {
     expect(screen.queryByRole('option', {name: 'UI Debugging'})).not.toBeInTheDocument();
     expect(
       screen.queryByRole('option', {name: /Seer XRay Mode/})
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {name: /Analytics X-ray Mode/})
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {name: /Tracked Buttons/})
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('GlobalCommandPaletteActions - Analytics XRay gating', () => {
+  function renderPalette(organization: ReturnType<typeof OrganizationFixture>) {
+    render(
+      <CommandPaletteProvider>
+        <GlobalCommandPaletteActions />
+        <SlotOutlets />
+        <CommandPalette {...makeRenderProps(jest.fn())} />
+      </CommandPaletteProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/organizations/${organization.slug}/issues/`},
+        },
+      }
+    );
+  }
+
+  // The toggle lives in the staff-only UI Debugging section.
+  function setStaffUserEmail(email: string) {
+    ConfigStore.set(
+      'user',
+      UserFixture({isStaff: true, emails: [{id: '1', email, is_verified: true}]})
+    );
+  }
+
+  afterEach(() => {
+    act(() => {
+      setAnalyticsXRayEnabled('areas', false);
+      setAnalyticsXRayEnabled('buttons', false);
+    });
+  });
+
+  it('lets a Sentry employee turn the areas on', async () => {
+    const organization = OrganizationFixture();
+    mockOrgApis(organization);
+    setStaffUserEmail('employee@sentry.io');
+    renderPalette(organization);
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'analytics area');
+    await userEvent.click(
+      await screen.findByRole('option', {name: /Enable Analytics X-ray Mode/})
+    );
+
+    expect(localStorage.getItem('analytics-xray-mode-enabled')).toBe('1');
+  });
+
+  it('lets a Sentry employee turn the tracked buttons on', async () => {
+    const organization = OrganizationFixture();
+    mockOrgApis(organization);
+    setStaffUserEmail('employee@sentry.io');
+    renderPalette(organization);
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'analytics button');
+    await userEvent.click(
+      await screen.findByRole('option', {name: /Show Tracked Buttons/})
+    );
+
+    expect(localStorage.getItem('analytics-xray-buttons-enabled')).toBe('1');
+  });
+
+  it('hides the toggle from staff who are not Sentry employees', async () => {
+    const organization = OrganizationFixture();
+    mockOrgApis(organization);
+    setStaffUserEmail('someone@example.com');
+    renderPalette(organization);
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'analytics');
+
+    expect(
+      screen.queryByRole('option', {name: /Analytics X-ray Mode/})
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {name: /Tracked Buttons/})
     ).not.toBeInTheDocument();
   });
 });

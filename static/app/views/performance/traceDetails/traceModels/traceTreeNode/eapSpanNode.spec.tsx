@@ -465,6 +465,49 @@ describe('EapSpanNode', () => {
       expect(transaction.directVisibleChildren).toEqual([childTransaction]);
     });
 
+    it.each([false, true])(
+      'caches a collapsed summary until invalidation (initially has children: %s)',
+      hasChildren => {
+        const extra = createMockExtra();
+        const transaction = new EapSpanNode(
+          null,
+          makeEAPSpan({event_id: 'transaction', is_transaction: true}),
+          extra
+        );
+        const span = new EapSpanNode(
+          transaction,
+          makeEAPSpan({event_id: 'span', is_transaction: false}),
+          extra
+        );
+        const first = hasChildren
+          ? new EapSpanNode(
+              span,
+              makeEAPSpan({event_id: 'first', is_transaction: true}),
+              extra
+            )
+          : undefined;
+        const traversal = jest.spyOn(span, 'getNextTraversalNodes');
+
+        const summary = transaction.directVisibleChildren;
+        expect(summary).toEqual(first ? [first] : []);
+        expect(transaction.directVisibleChildren).toBe(summary);
+        expect(traversal).toHaveBeenCalledTimes(1);
+
+        const second = new EapSpanNode(
+          span,
+          makeEAPSpan({event_id: 'second', is_transaction: true}),
+          extra
+        );
+        transaction.invalidateVisibleState();
+
+        expect(transaction.directVisibleChildren).toEqual(
+          first ? [first, second] : [second]
+        );
+        expect(transaction.directVisibleChildren).not.toBe(summary);
+        expect(traversal).toHaveBeenCalledTimes(2);
+      }
+    );
+
     it('should surface nested transactions for collapsed EAP transactions', () => {
       const extra = createMockExtra();
       const transactionValue = makeEAPSpan({
