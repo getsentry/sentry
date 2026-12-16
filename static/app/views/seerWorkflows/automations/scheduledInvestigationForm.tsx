@@ -237,10 +237,7 @@ export function ScheduledInvestigationForm(
     }
     const config = await updateConfig.mutateAsync({
       ...fields,
-      // The API denies actionSettings without access to every project, even unchanged
-      ...(isCustom && value.prompt !== savedPrompt
-        ? {actionSettings: {prompt: value.prompt}}
-        : {}),
+      ...(isCustom ? {actionSettings: {prompt: value.prompt}} : {}),
       environments,
       name: props.name,
     });
