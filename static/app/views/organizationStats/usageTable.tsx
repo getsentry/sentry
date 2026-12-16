@@ -1,3 +1,4 @@
+import {useLocation, useNavigate} from 'react-router';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconGraph} from '@sentry/icons/graph';
@@ -18,8 +19,6 @@ import {t, tct} from 'sentry/locale';
 import type {DataCategoryInfo} from 'sentry/types/core';
 import type {Project} from 'sentry/types/project';
 import type {SettingsEntryPoint} from 'sentry/utils/analytics/settingsAnalyticsEvents';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {formatUsageWithUnits, getFormatUsageOptions} from './utils';
 
