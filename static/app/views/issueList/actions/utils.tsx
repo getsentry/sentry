@@ -12,8 +12,11 @@ import {getWorkflowEngineResponseErrorMessage} from 'sentry/components/workflowE
 import {t, tct, tn} from 'sentry/locale';
 import {GroupStore} from 'sentry/stores/groupStore';
 import type {PageFilters} from 'sentry/types/core';
+import type {BaseGroup} from 'sentry/types/group';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
+import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
+import type {IssueTypeConfig} from 'sentry/utils/issueTypeConfig/types';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {capitalize} from 'sentry/utils/string/capitalize';
 import type {IssueUpdateData} from 'sentry/views/issueList/types';
@@ -274,4 +277,19 @@ export async function performBulkUpdate({
     toast.dismiss();
     toast.error(getBulkUpdateErrorMessage(error));
   }
+}
+
+export function isActionSupported(
+  selectedIssues: BaseGroup[],
+  actionType: keyof IssueTypeConfig['actions']
+) {
+  for (const issue of selectedIssues) {
+    const info = getConfigForIssueType(issue, issue.project).actions[actionType];
+
+    if (!info.enabled) {
+      return info;
+    }
+  }
+
+  return {enabled: true};
 }

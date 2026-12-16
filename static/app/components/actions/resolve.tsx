@@ -324,19 +324,20 @@ export function ResolveActions({
   });
 
   return (
-    <Tooltip
-      disabled={!projectFetchError && !disabledReason}
-      title={disabledReason ?? t('Error fetching project')}
-    >
+    <Tooltip disabled={!projectFetchError} title={t('Error fetching project')}>
       <ButtonBar>
         <Button
           variant={variant}
           size={size}
-          tooltipProps={{
-            delay: 1000,
-            disabled,
-            title: t("We'll nag you with a notification if another event is seen."),
-          }}
+          tooltipProps={
+            disabledReason
+              ? {title: disabledReason}
+              : {
+                  delay: 1000,
+                  disabled,
+                  title: t("We'll nag you with a notification if another event is seen."),
+                }
+          }
           onClick={() =>
             openConfirmModal({
               bypass: !shouldConfirm,

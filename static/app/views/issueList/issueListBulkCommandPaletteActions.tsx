@@ -22,10 +22,10 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useTeams} from 'sentry/utils/useTeams';
 import {useUser} from 'sentry/utils/useUser';
 
-import {isActionSupported} from './actions/actionSet';
 import {BULK_LIMIT, BULK_LIMIT_STR} from './actions/constants';
 import {
   invalidateIssueQueries,
+  isActionSupported,
   performBulkUpdate as performSharedBulkUpdate,
 } from './actions/utils';
 import {
@@ -355,6 +355,11 @@ export function IssueListMarkAllCommandPaletteAction(
     return null;
   }
 
+  const visibleIssues = props.groupIds
+    .map(id => GroupStore.get(id))
+    .filter(issue => issue !== undefined);
+  const canResolveAll = isActionSupported(visibleIssues, 'resolve').enabled;
+
   const handleUpdateAll = (data: IssueUpdateData) => handleUpdate(data, true);
   const handleBulkUpdateAll = (data: Record<string, unknown>) =>
     handleBulkUpdate(data, true);
@@ -376,22 +381,24 @@ export function IssueListMarkAllCommandPaletteAction(
           }
         />
       </CMDKAction>
-      <CMDKAction
-        display={{label: t('Resolved'), icon: <IconCheckmark />}}
-        keywords={['resolve', 'fix', 'done', 'close']}
-        onAction={() =>
-          confirmBulkAction(
-            t('resolve'),
-            () =>
-              handleUpdateAll({
-                status: GroupStatus.RESOLVED,
-                statusDetails: {},
-                substatus: null,
-              }),
-            'allInQuery'
-          )
-        }
-      />
+      {canResolveAll && (
+        <CMDKAction
+          display={{label: t('Resolved'), icon: <IconCheckmark />}}
+          keywords={['resolve', 'fix', 'done', 'close']}
+          onAction={() =>
+            confirmBulkAction(
+              t('resolve'),
+              () =>
+                handleUpdateAll({
+                  status: GroupStatus.RESOLVED,
+                  statusDetails: {},
+                  substatus: null,
+                }),
+              'allInQuery'
+            )
+          }
+        />
+      )}
       <CMDKAction
         display={{label: t('Archived'), icon: <IconClock />}}
         keywords={['archive', 'ignore', 'snooze', 'mute']}

@@ -4,6 +4,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {
+  act,
   render,
   screen,
   userEvent,
@@ -485,18 +486,27 @@ describe('IssueListActions', () => {
       GroupFixture({id: '1'}),
       GroupFixture({id: '2', issueCategory: IssueCategory.OUTAGE, issueType}),
     ]);
+    const updateMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/',
+      method: 'PUT',
+    });
 
     render(<WrappedComponent selectedIds={['1', '2']} />);
 
     const resolveButton = await screen.findByRole('button', {name: 'Resolve'});
-    expect(resolveButton).toBeDisabled();
+    expect(resolveButton).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', {name: 'More resolve options'})).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Archive'})).toBeEnabled();
 
-    await userEvent.hover(resolveButton);
+    act(() => resolveButton.focus());
+    expect(resolveButton).toHaveFocus();
     expect(
       await screen.findByText(/Your selection includes issues that resolve on their own/)
     ).toBeInTheDocument();
+
+    await userEvent.click(resolveButton);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(updateMock).not.toHaveBeenCalled();
   });
 
   it('sets the project ID when My Projects is selected', async () => {

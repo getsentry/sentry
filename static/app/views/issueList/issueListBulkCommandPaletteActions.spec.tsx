@@ -278,6 +278,57 @@ describe('IssueListBulkCommandPaletteActions', () => {
     expect(labels).not.toContain('Resolve');
   });
 
+  it('hides mark all as resolved when the page includes a cron issue', async () => {
+    GroupStore.add([
+      GroupFixture({id: '1'}),
+      GroupFixture({
+        id: '2',
+        issueCategory: IssueCategory.OUTAGE,
+        issueType: IssueType.MONITOR_CHECK_IN_FAILURE,
+      }),
+    ]);
+    const treeRef: {current: Array<CollectionTreeNode<CMDKActionData>>} = {current: []};
+
+    render(
+      <CommandPaletteProvider>
+        <IssueSelectionProvider visibleGroupIds={['1', '2']}>
+          <IssueListCommandPaletteActions
+            groupIds={['1', '2']}
+            onActionTaken={jest.fn()}
+            onQueryChange={jest.fn()}
+            onSortChange={jest.fn()}
+            query=""
+            queryCount={2}
+            selection={{
+              projects: [1],
+              environments: [],
+              datetime: {start: null, end: null, period: '24h', utc: true},
+            }}
+            sort={IssueSortOptions.DATE}
+          />
+        </IssueSelectionProvider>
+        <SlotOutlets />
+        <CommandPaletteTree
+          onTree={tree => {
+            treeRef.current = tree;
+          }}
+        />
+      </CommandPaletteProvider>,
+      {organization}
+    );
+
+    await waitFor(() => {
+      expect(treeRef.current.length).toBeGreaterThan(0);
+    });
+
+    const markAllLabels = treeRef.current
+      .find(node => node.display.label === 'Issues Feed')
+      ?.children.find(child => child.display.label === 'Mark all issues as')
+      ?.children.map(child => child.display.label);
+    expect(markAllLabels).toContain('Archived');
+    expect(markAllLabels).not.toContain('Resolved');
+  });
+
   it('shows a loader when marking all issues as resolved', async () => {
     const treeRef: {current: Array<CollectionTreeNode<CMDKActionData>>} = {current: []};
 

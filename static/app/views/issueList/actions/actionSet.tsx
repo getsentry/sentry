@@ -12,20 +12,15 @@ import {useAnalyticsArea} from 'sentry/components/analyticsArea';
 import {makeGroupPriorityDropdownOptions} from 'sentry/components/badge/groupPriority';
 import {t} from 'sentry/locale';
 import {GroupStore} from 'sentry/stores/groupStore';
-import type {BaseGroup} from 'sentry/types/group';
 import {GroupStatus} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {
-  BULK_DELETE_CATEGORIES,
-  getConfigForIssueType,
-} from 'sentry/utils/issueTypeConfig';
-import type {IssueTypeConfig} from 'sentry/utils/issueTypeConfig/types';
+import {BULK_DELETE_CATEGORIES} from 'sentry/utils/issueTypeConfig';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {IssueUpdateData} from 'sentry/views/issueList/types';
 
 import {CopyActions} from './copyActions';
 import {ResolveActionsContainer as ResolveActions} from './resolveActions';
-import {ConfirmAction, getConfirm, getLabel} from './utils';
+import {ConfirmAction, getConfirm, getLabel, isActionSupported} from './utils';
 
 type Props = {
   allInQuerySelected: boolean;
@@ -311,19 +306,4 @@ export function ActionSet({
       />
     </Fragment>
   );
-}
-
-export function isActionSupported(
-  selectedIssues: BaseGroup[],
-  actionType: keyof IssueTypeConfig['actions']
-) {
-  for (const issue of selectedIssues) {
-    const info = getConfigForIssueType(issue, issue.project).actions[actionType];
-
-    if (!info.enabled) {
-      return info;
-    }
-  }
-
-  return {enabled: true};
 }
