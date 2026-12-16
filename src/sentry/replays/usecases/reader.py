@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import time
 import uuid
 import zlib
@@ -26,9 +27,10 @@ from snuba_sdk import (
     Request,
 )
 
-from sentry import options
+from sentry import features, options
 from sentry.models.files.file import File
 from sentry.models.files.fileblobindex import FileBlobIndex
+from sentry.models.organization import Organization
 from sentry.replays.lib.storage import RecordingSegmentStorageMeta, filestore, storage
 from sentry.replays.models import ReplayRecordingSegment
 from sentry.replays.usecases.pack import unpack
@@ -263,12 +265,18 @@ def segment_row_to_storage_meta(
 # BLOB DOWNLOAD BEHAVIOR.
 
 
+def has_bounded_segment_reads(organization: Organization) -> bool:
+    return features.has("organizations:replay-bounded-segment-reads", organization)
+
+
 @traces.trace
-def download_segments(segments: list[RecordingSegmentStorageMeta]) -> Iterator[bytes]:
+def download_segments(
+    segments: list[RecordingSegmentStorageMeta], *, bounded: bool
+) -> Iterator[bytes]:
     """Download segment data from remote storage."""
     yield b"["
 
-    for i, segment in iter_segment_data(segments):
+    for i, segment in iter_segment_data(segments, bounded=bounded):
         yield segment.tobytes()
         if i < len(segments) - 1:
             yield b","
@@ -277,9 +285,8 @@ def download_segments(segments: list[RecordingSegmentStorageMeta]) -> Iterator[b
 
 
 def iter_segment_data(
-    segments: list[RecordingSegmentStorageMeta],
+    segments: list[RecordingSegmentStorageMeta], *, bounded: bool
 ) -> Generator[tuple[int, memoryview]]:
-    bounded = options.get("replay.reader.bounded-segment-reads")
     rrweb_segments = (
         _iter_segment_data_windowed(segments) if bounded else _iter_segment_data_all(segments)
     )
@@ -308,7 +315,7 @@ def _iter_segment_data_all(
     segments: list[RecordingSegmentStorageMeta],
 ) -> Generator[tuple[int, memoryview]]:
     with ContextPropagatingThreadPoolExecutor(max_workers=10) as pool:
-        segment_data = pool.map(_download_segment, segments)
+        segment_data = pool.map(functools.partial(_download_segment, bounded=False), segments)
 
     for i, result in enumerate(segment_data):
         yield i, _segment_rrweb(result)
@@ -322,7 +329,7 @@ def _iter_segment_data_windowed(
     remaining = iter(segments)
     with ContextPropagatingThreadPoolExecutor(max_workers=SEGMENT_DOWNLOAD_WINDOW) as pool:
         pending = deque(
-            pool.submit(_download_segment, segment)
+            pool.submit(_download_segment, segment, bounded=True)
             for segment in islice(remaining, SEGMENT_DOWNLOAD_WINDOW)
         )
         index = 0
@@ -334,20 +341,20 @@ def _iter_segment_data_windowed(
             # SEGMENT_DOWNLOAD_WINDOW segments are held at once.
             next_segment = next(remaining, None)
             if next_segment is not None:
-                pending.append(pool.submit(_download_segment, next_segment))
+                pending.append(pool.submit(_download_segment, next_segment, bounded=True))
 
 
 def _segment_rrweb(result: tuple[memoryview | None, memoryview] | None) -> memoryview:
     return memoryview(b"[]") if result is None else result[1]
 
 
-def download_segment(segment: RecordingSegmentStorageMeta, span: Any) -> bytes:
-    results = _download_segment(segment)
+def download_segment(segment: RecordingSegmentStorageMeta, span: Any, *, bounded: bool) -> bytes:
+    results = _download_segment(segment, bounded=bounded)
     return results[1].tobytes() if results is not None else b"[]"
 
 
-def download_video(segment: RecordingSegmentStorageMeta) -> bytes | None:
-    result = _download_segment(segment)
+def download_video(segment: RecordingSegmentStorageMeta, *, bounded: bool) -> bytes | None:
+    result = _download_segment(segment, bounded=bounded)
     if result is not None:
         video, _ = result
         return video.tobytes() if video is not None else None
@@ -355,7 +362,7 @@ def download_video(segment: RecordingSegmentStorageMeta) -> bytes | None:
 
 
 def _download_segment(
-    segment: RecordingSegmentStorageMeta,
+    segment: RecordingSegmentStorageMeta, *, bounded: bool
 ) -> tuple[memoryview | None, memoryview] | None:
     driver = filestore if segment.file_id else storage
 
@@ -363,14 +370,14 @@ def _download_segment(
     if result is None:
         return None
 
-    decompressed = decompress(result)
+    decompressed = decompress(result, bounded=bounded)
     if decompressed is None:
         return None
     return unpack(decompressed)
 
 
 @traces.trace
-def decompress(buffer: bytes) -> bytes | None:
+def decompress(buffer: bytes, *, bounded: bool) -> bytes | None:
     """Return decompressed output, or None if it is malformed or exceeds the read size limit."""
     # If the file starts with a valid JSON character we assume its uncompressed.
     #
@@ -379,7 +386,7 @@ def decompress(buffer: bytes) -> bytes | None:
     if buffer.startswith(b"["):
         return buffer
 
-    if not options.get("replay.reader.bounded-segment-reads"):
+    if not bounded:
         return zlib.decompress(buffer, zlib.MAX_WBITS | 32)
 
     max_size = options.get("replay.reader.max-segment-decompressed-size")
