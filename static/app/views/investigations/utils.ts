@@ -23,9 +23,9 @@ export function getInvestigationAgentTraceUrl(investigation: InvestigationDetail
   if (!traceId) {
     return null;
   }
-  // Without a timestamp, the trace view only searches a recent default period.
-  const timestamp = Math.floor(Date.parse(investigation.dateCreated) / 1000);
-  return `https://sentry.io/organizations/sentry/explore/traces/trace/${encodeURIComponent(traceId)}/?timestamp=${timestamp}`;
+  // We send no timestamp, because the investigation can be days older than its latest
+  // run, and the trace view only widens an empty search when the link has none.
+  return `https://sentry.io/organizations/sentry/explore/traces/trace/${encodeURIComponent(traceId)}/`;
 }
 
 /** The saved title, or the one a Seer workflow is still writing. */

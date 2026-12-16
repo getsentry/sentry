@@ -3851,7 +3851,7 @@ describe('Investigation detail', () => {
         await screen.findByRole('menuitemradio', {name: 'Open agent trace'})
       ).toHaveAttribute(
         'href',
-        `https://sentry.io/organizations/sentry/explore/traces/trace/${traceId}/?timestamp=1786651200`
+        `https://sentry.io/organizations/sentry/explore/traces/trace/${traceId}/`
       );
     });
 
