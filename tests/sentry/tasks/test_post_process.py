@@ -51,6 +51,7 @@ from sentry.models.groupowner import (
 )
 from sentry.models.groupsnooze import GroupSnooze
 from sentry.models.organization import Organization
+from sentry.models.project import Project
 from sentry.models.projectownership import ProjectOwnership
 from sentry.models.projectteam import ProjectTeam
 from sentry.models.userreport import UserReport
@@ -3005,11 +3006,16 @@ class ProcessSimilarityTestMixin(BasePostProcessGroupMixin):
 
 class MissingOrganizationTestMixin(BasePostProcessGroupMixin):
     @patch("sentry.tasks.post_process.run_post_process_job")
-    def test_organization_missing_on_primary_skips_job(self, mock_run_job: MagicMock) -> None:
-        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
-        organization_id = self.project.organization_id
+    def test_organization_missing_for_deleted_project_skips_job(
+        self, mock_run_job: MagicMock
+    ) -> None:
+        cached_project = self.project
+        event = self.create_event(data={"message": "testing"}, project_id=cached_project.id)
+        organization_id = cached_project.organization_id
+        Project.objects.get(id=cached_project.id).delete()
 
         with (
+            patch.object(Project.objects, "get_from_cache", return_value=cached_project),
             patch.object(
                 Organization.objects, "get_from_cache", side_effect=Organization.DoesNotExist
             ) as mock_get_organization,
@@ -3027,8 +3033,30 @@ class MissingOrganizationTestMixin(BasePostProcessGroupMixin):
         )
         mock_warning.assert_called_once_with(
             "post_process.organization_missing",
-            extra={"project_id": self.project.id, "organization_id": organization_id},
+            extra={"project_id": cached_project.id, "organization_id": organization_id},
         )
+        mock_run_job.assert_not_called()
+
+    @patch("sentry.tasks.post_process.run_post_process_job")
+    def test_organization_missing_for_existing_project_raises(
+        self, mock_run_job: MagicMock
+    ) -> None:
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+        primary_miss = Organization.DoesNotExist()
+
+        with (
+            patch.object(
+                Organization.objects,
+                "get_from_cache",
+                side_effect=[Organization.DoesNotExist, primary_miss],
+            ),
+            patch.object(Project.objects, "using", wraps=Project.objects.using) as using,
+            pytest.raises(Organization.DoesNotExist) as exc_info,
+        ):
+            self.call_post_process_group(True, False, True, event)
+
+        assert exc_info.value is primary_miss
+        using.assert_called_once_with(router.db_for_write(Project))
         mock_run_job.assert_not_called()
 
     @patch("sentry.tasks.post_process.run_post_process_job")

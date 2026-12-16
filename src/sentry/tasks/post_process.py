@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Callable, TypedDict
 
 import sentry_sdk
 from django.conf import settings
+from django.db import router
 from django.db.models.signals import post_save
 from django.utils import timezone
 from google.api_core.exceptions import ServiceUnavailable
@@ -660,7 +661,6 @@ def post_process_group(
                         id=organization_id, use_replica=False
                     )
                 except Organization.DoesNotExist:
-                    # A cached project can still point to a deleted organization.
                     metrics.incr(
                         "post_process.organization_lookup_miss", tags={"outcome": "missing"}
                     )
@@ -671,6 +671,10 @@ def post_process_group(
                             "organization_id": organization_id,
                         },
                     )
+                    # The project cache can outlive the row. Only skip a confirmed deletion.
+                    projects = Project.objects.using(router.db_for_write(Project))
+                    if projects.filter(id=event.project_id).exists():
+                        raise
                     return
                 metrics.incr("post_process.organization_lookup_miss", tags={"outcome": "recovered"})
             event.project.set_cached_field_value("organization", organization)
