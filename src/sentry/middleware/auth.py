@@ -121,6 +121,17 @@ class AuthenticationMiddleware(MiddlewareMixin):
             set_request_principal(request, AnonymousUser(), None)
             return
 
+        if request.path.startswith("/api/0/secret-scanning/revoke/"):
+            # Anyone can report a leaked token here, so the endpoint is
+            # unauthenticated by design. Authenticating a submitted credential
+            # would make the response a token-validity oracle: a valid token would
+            # pick the user rate-limit bucket (with different response headers than
+            # the anonymous IP bucket) and have its last-used record touched, both
+            # observable without the token's owner. Treat the request as anonymous
+            # so it is always rate-limited by IP.
+            set_request_principal(request, AnonymousUser(), None)
+            return
+
         auth = get_authorization_header(request).split()
 
         if auth:
