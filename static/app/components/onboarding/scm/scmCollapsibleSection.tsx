@@ -16,6 +16,12 @@ interface ScmCollapsibleSectionProps {
    */
   defaultExpanded?: boolean;
   /**
+   * Expands the section each time this changes to a new non-zero value, e.g.
+   * on each submit that leaves a field inside it with an error. The user can
+   * still collapse it afterwards.
+   */
+  expandRequest?: number;
+  /**
    * Rendered at the far right of the title row (e.g. a helper label). Stays in
    * the header whether or not the section is expanded.
    */
@@ -39,9 +45,17 @@ export function ScmCollapsibleSection({
   title,
   trailing,
   defaultExpanded = true,
+  expandRequest = 0,
   children,
 }: ScmCollapsibleSectionProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const [handledRequest, setHandledRequest] = useState(expandRequest);
+  if (expandRequest !== handledRequest) {
+    setHandledRequest(expandRequest);
+    if (expandRequest) {
+      setExpanded(true);
+    }
+  }
   const contentId = useId();
 
   return (

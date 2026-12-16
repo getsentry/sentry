@@ -2671,9 +2671,6 @@
     "@sentry/scraps/no-raw-values": {"count": 1}
   },
   "views/projectDetail/styles.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
-  "views/projectInstall/messagingIntegrationAlertRule.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/projectInstall/otherPlatformsInfo.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
