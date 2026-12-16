@@ -1,9 +1,14 @@
 from typing import Any
 from unittest import mock
 
+import pytest
 from google.api_core.exceptions import RetryError
+from rediscluster.exceptions import RedisClusterException
+from sentry_protos.taskbroker.v1.taskbroker_pb2 import RetryState, TaskActivation
 from sentry_sdk import traces
+from taskbroker_client.state import clear_current_task, set_current_task
 
+from sentry.eventstream.base import GroupState
 from sentry.incidents.grouptype import MetricIssue
 from sentry.issues.status_change_consumer import process_status_change_message, update_status
 from sentry.issues.status_change_message import StatusChangeMessageData
@@ -21,7 +26,10 @@ from sentry.workflow_engine.processors.evaluations import (
 )
 from sentry.workflow_engine.processors.workflow import EvaluationStats
 from sentry.workflow_engine.tasks.utils import fetch_event
-from sentry.workflow_engine.tasks.workflows import process_workflow_activity
+from sentry.workflow_engine.tasks.workflows import (
+    process_workflow_activity,
+    process_workflows_event,
+)
 from sentry.workflow_engine.types import WorkflowEventData
 
 
@@ -43,6 +51,49 @@ class FetchEventTests(TestCase):
             # Should have been called 3 times (2 failures + 1 success)
             assert mock_get.call_count == 3
             assert result is not None
+
+
+@pytest.mark.parametrize(
+    ("retry_state", "error_type", "expected_captures"),
+    [
+        pytest.param(
+            RetryState(attempts=2, max_attempts=4), RedisClusterException, 1, id="final-attempt"
+        ),
+        pytest.param(None, RedisClusterException, 1, id="no-task"),
+        pytest.param(RetryState(attempts=0, max_attempts=3), RuntimeError, 0, id="non-redis"),
+    ],
+)
+def test_process_workflows_event_propagates_original_error(
+    request: pytest.FixtureRequest,
+    retry_state: RetryState | None,
+    error_type: type[Exception],
+    expected_captures: int,
+) -> None:
+    if retry_state is not None:
+        set_current_task(TaskActivation(retry_state=retry_state))
+        request.addfinalizer(clear_current_task)
+
+    error = error_type("workflow failed")
+    with (
+        mock.patch("sentry.workflow_engine.tasks.workflows.build_workflow_event_data_from_event"),
+        mock.patch(
+            "sentry.workflow_engine.processors.workflow.process_workflows", side_effect=error
+        ),
+        mock.patch("sentry.utils.exceptions.sentry_sdk.capture_exception") as capture_exception,
+        pytest.raises(error_type) as exc_info,
+    ):
+        process_workflows_event(
+            event_id="event-id",
+            group_id=1,
+            occurrence_id=None,
+            group_state=GroupState(
+                id=1, is_new=True, is_regression=False, is_new_group_environment=False
+            ),
+            has_escalated=False,
+        )
+
+    assert exc_info.value is error
+    assert capture_exception.call_count == expected_captures
 
 
 class TestProcessWorkflowActivity(TestCase):
