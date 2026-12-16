@@ -4,6 +4,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from scm.errors import ResourceNotFound
 
 from sentry.seer.agent.client_models import (
     AgentFilePatch,
@@ -43,6 +44,7 @@ class FakeGithub:
         self.reactions: dict[tuple[str, str], dict[str, str]] = {}
         self.calls = 0
         self.broken: set[str] = set()
+        self.gone: set[str] = set()
 
     def shown(self, kind: str, target: int) -> list[str]:
         return sorted(self.reactions.get((kind, str(target)), {}).values())
@@ -50,6 +52,8 @@ class FakeGithub:
     def _add(self, kind: str, pull_request: str, target: str, reaction: str) -> Any:
         assert pull_request == str(PR_NUMBER)
         self.calls += 1
+        if target in self.gone:
+            raise ResourceNotFound()
         if target in self.broken:
             raise RuntimeError("github is down")
         reaction_id = f"reaction-{self.calls}"
@@ -221,6 +225,16 @@ class FeedbackReactionsTest(TestCase):
         self.sync()
         self.sync()
 
+        assert self.github.calls == calls
+
+    def test_a_comment_that_is_gone_is_forgotten_instead_of_retried(self) -> None:
+        self.github.gone = {"1"}
+
+        self.track(comment(1), comment(2))
+
+        assert self.github.shown("comment", 2) == ["eyes"]
+        calls = self.github.calls
+        self.sync()
         assert self.github.calls == calls
 
     def test_one_failing_comment_does_not_block_the_others_and_is_retried(self) -> None:

@@ -4,7 +4,14 @@ from collections.abc import Iterable
 from contextlib import suppress
 from typing import Any, Protocol, cast, runtime_checkable
 
-from scm.errors import ResourceNotFound
+from scm.errors import (
+    ProviderNotFound,
+    RepositoryInactive,
+    RepositoryNotFound,
+    ResourceGone,
+    ResourceNotFound,
+    ResourceUnprocessableContent,
+)
 from scm.manager import SourceCodeManager
 from scm.types import (
     CreatePullRequestCommentReactionProtocol,
@@ -33,6 +40,14 @@ SYNC_SECONDS = 60
 RETRY_SECONDS = 10
 PUSHED = "pushed"
 UNCHANGED = "unchanged"
+PERMANENT_ERRORS = (
+    ProviderNotFound,
+    RepositoryInactive,
+    RepositoryNotFound,
+    ResourceGone,
+    ResourceNotFound,
+    ResourceUnprocessableContent,
+)
 
 
 @runtime_checkable
@@ -128,7 +143,7 @@ def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) ->
             try:
                 scm = make_scm(organization_id, row.repository_id, referrer="seer")
                 _replace_reaction(scm, row, wanted, remove_replaced)
-            except ResourceNotFound:
+            except PERMANENT_ERRORS:
                 row.delete()
             except Exception as error:
                 failures.append(error)
