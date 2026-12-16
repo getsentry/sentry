@@ -33,7 +33,6 @@ const KIND_OPTIONS: Array<{label: string; value: ScheduleKind}> = [
   {value: 'custom', label: t('Custom (crontab)')},
 ];
 
-// Monday first, numbered as in a crontab
 const WEEKDAYS = [
   {value: 1, label: t('Mon')},
   {value: 2, label: t('Tue')},
@@ -82,11 +81,8 @@ export function ScheduleField({
           options={KIND_OPTIONS}
           disabled={disabled}
           onChange={option => {
-            const next = changeScheduleKind(parsed, option.value);
-            // A typed crontab that already is this kind keeps its days and time
-            const kept = next.kind !== 'custom' && parsed.kind === next.kind;
-            setEditingCrontab(next.kind === 'custom');
-            update(kept ? parsed : next);
+            setEditingCrontab(option.value === 'custom');
+            update(changeScheduleKind(parsed, option.value));
           }}
         />
         {schedule.kind === 'hourly' && (

@@ -20,7 +20,7 @@ function parseNumber(field: string | undefined, min: number, max: number) {
   return value >= min && value <= max ? value : null;
 }
 
-// Reads lists and ranges, e.g. 1-5 or 1,3,5, with Sunday as 0 or 7
+// Sunday is 0 or 7
 function parseWeekdays(field: string | undefined) {
   const weekdays = new Set<number>();
   for (const part of field?.split(',') ?? []) {
@@ -37,9 +37,6 @@ function parseWeekdays(field: string | undefined) {
   return weekdays.size > 0 ? [...weekdays].sort((a, b) => a - b) : null;
 }
 
-/**
- * Reads a crontab as one of the schedules the picker offers. Anything else is custom.
- */
 export function parseCrontab(crontab: string): Schedule {
   const custom: Schedule = {kind: 'custom', crontab};
   const fields = crontab.trim().split(/\s+/);
@@ -89,10 +86,10 @@ export function toCrontab(schedule: Schedule): string {
   }
 }
 
-/**
- * Switches a schedule to another kind, keeping its time of day
- */
 export function changeScheduleKind(schedule: Schedule, kind: ScheduleKind): Schedule {
+  if (schedule.kind === kind) {
+    return schedule;
+  }
   const hour = 'hour' in schedule ? schedule.hour : 9;
   const minute = 'minute' in schedule ? schedule.minute : 0;
   switch (kind) {
