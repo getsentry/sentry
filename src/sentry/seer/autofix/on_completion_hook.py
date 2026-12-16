@@ -269,6 +269,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
             return
         if state.status == "completed":
             if feedback_turn:
+                record_finished_feedback(run_id, organization.id, state)
                 _, referrer = get_current_step(state)
                 continue_pr_iteration(
                     organization,
@@ -277,7 +278,6 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                     state,
                     referrer or run_referrer or AutofixReferrer.ON_COMPLETION_HOOK,
                 )
-                record_finished_feedback(run_id, organization.id, state)
             else:
                 drain_single_run_feedback_queue(organization, group, run_id, state)
         paused = state.status == "awaiting_user_input"
@@ -483,6 +483,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
 
         cls._record_triggered(organization, run_id, group)
         log_completion_received(organization, group, state)
+        record_finished_feedback(run_id, organization.id, state)
 
         # Push first: only the push knows whether another turn of the iteration runs, and that
         # turn's completion emits the webhook instead.
@@ -510,8 +511,6 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
             )
 
         record_failed_tool_calls(organization, group, state)
-
-        record_finished_feedback(run_id, organization.id, state)
 
     @classmethod
     def _run_completed(cls, organization: Organization, run_id: int, state: SeerRunState) -> bool:
