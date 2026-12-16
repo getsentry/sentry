@@ -3,7 +3,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -14,6 +14,7 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 
+import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 import type {Subscription} from 'getsentry/types';
 import {formatBalance} from 'getsentry/utils/billing';
 
@@ -25,7 +26,7 @@ const schema = z.object({
       (value): value is number => value !== null && value !== 0,
       'Enter a non-zero credit amount'
     ),
-  ticketUrl: z.string(),
+  ticketUrl: ticketUrlSchema,
   notes: z.string().max(500),
 });
 
@@ -84,7 +85,7 @@ function ChangeBalanceModal({
   return (
     <form.AppForm form={form}>
       <Header>
-        <Heading as="h2">Add or Remove Credit</Heading>
+        <Heading as="h4">Add or Remove Credit</Heading>
       </Header>
       <Body>
         <Stack gap="lg">
@@ -134,10 +135,8 @@ function ChangeBalanceModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Submit</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Submit</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

@@ -25,7 +25,7 @@ describe('ScheduledInvestigationForm', () => {
     'event:write',
     'member:read',
   ] as const;
-  const features = ['seer-automations', 'service-accounts'];
+  const features = ['seer-automations'];
   // Owners reach every project, members only their own
   const organization = OrganizationFixture({
     features,

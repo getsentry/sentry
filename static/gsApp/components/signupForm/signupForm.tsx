@@ -1,4 +1,4 @@
-import {Fragment, useId, useState, type ReactNode} from 'react';
+import {Fragment, useId, useState} from 'react';
 import {IconHide} from '@sentry/icons/hide';
 import {IconShow} from '@sentry/icons/show';
 
@@ -12,7 +12,11 @@ import {Text} from '@sentry/scraps/text';
 
 import {PasswordStrengthIndicator} from 'sentry/components/passwordStrengthIndicator';
 import {t, tct} from 'sentry/locale';
-import type {SignupResult} from 'sentry/types/auth';
+import type {
+  SignupAttribution,
+  SignupResult,
+  SignupSecondaryAction,
+} from 'sentry/types/auth';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
@@ -33,11 +37,17 @@ export type SignupCaptcha = {v2SiteKey: string; v3SiteKey: string};
 type Props = {
   onComplete: (result: SignupResult) => void;
   signupCaptcha: SignupCaptcha;
+  attribution?: SignupAttribution;
   initialCaptchaChallenge?: boolean;
-  secondaryAction?: ReactNode;
+  returnTo?: string;
+  secondaryAction?: SignupSecondaryAction;
 };
 
-async function submitSignup(value: SignupValues) {
+async function submitSignup(
+  value: SignupValues,
+  returnTo?: string,
+  attribution: SignupAttribution = {referrer: 'in-app-signup'}
+) {
   const {captchaProof} = value;
   if (!captchaProof?.token) {
     return;
@@ -52,17 +62,20 @@ async function submitSignup(value: SignupValues) {
   return fetchMutation<SignupResult>({
     method: 'POST',
     url: getApiUrl('/signup/'),
+    options: returnTo ? {query: {next: returnTo}} : undefined,
     data: {
       ...signupData,
       ...captchaData,
-      referrer: 'in-app-signup',
+      ...attribution,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     },
   });
 }
 
 export function SignupForm({
+  attribution,
   onComplete,
+  returnTo,
   signupCaptcha,
   initialCaptchaChallenge,
   secondaryAction,
@@ -87,7 +100,7 @@ export function SignupForm({
     onSubmit: async ({value, formApi}) => {
       setErrorMessage(null);
       try {
-        const result = await submitSignup(value);
+        const result = await submitSignup(value, returnTo, attribution);
 
         if (result) {
           // The server consumed the v2 answer, so signing up with a different email needs a new challenge.
@@ -282,22 +295,24 @@ export function SignupForm({
         </Stack>
       </form.AppForm>
       <Flex align="center" justify={secondaryAction ? 'between' : 'end'} gap="md">
-        {secondaryAction}
         <form.Subscribe
           selector={state =>
             [state.isSubmitting, state.fieldMeta.captchaProof?.isValid === false] as const
           }
         >
           {([isSubmitting, isCaptchaInvalid]) => (
-            <Button
-              variant="primary"
-              type="submit"
-              form={form.formId}
-              busy={isSubmitting}
-              disabled={isSubmitting || isCaptchaInvalid}
-            >
-              {t('Create account')}
-            </Button>
+            <Fragment>
+              {secondaryAction?.({isSubmitting})}
+              <Button
+                variant="primary"
+                type="submit"
+                form={form.formId}
+                busy={isSubmitting}
+                disabled={isSubmitting || isCaptchaInvalid}
+              >
+                {t('Create account')}
+              </Button>
+            </Fragment>
           )}
         </form.Subscribe>
       </Flex>

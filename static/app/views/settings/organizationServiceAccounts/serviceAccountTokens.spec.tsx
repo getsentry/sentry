@@ -17,7 +17,6 @@ import type {ServiceAccount, ServiceAccountToken} from './types';
 
 describe('ServiceAccountTokens', () => {
   const organization = OrganizationFixture({
-    features: ['service-accounts'],
     access: [...OrganizationFixture().access, 'service_account:write'],
   });
   const tokensUrl = `/organizations/${organization.slug}/service-accounts/10/tokens/`;

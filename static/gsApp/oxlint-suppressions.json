@@ -29,7 +29,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/features/disabledSelectorItems.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
+    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/features/illustrations/alertsBackground.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
@@ -37,7 +37,6 @@
   "components/features/illustrations/discoverBackground.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2}
   },
-  "components/gsBanner.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "components/labelWithPowerIcon.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
   "components/memberInviteModalCustomization.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 2}
@@ -158,7 +157,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "views/legalAndCompliance/policyRow.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 3}
+    "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/seerAutomation/onboarding/onboardingLegacy.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},

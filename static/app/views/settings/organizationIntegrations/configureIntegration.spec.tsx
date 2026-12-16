@@ -61,6 +61,23 @@ describe('ConfigureIntegration settings tab', () => {
     features: ['integrations-codeowners'],
   });
 
+  it('renders the AWS connection settings for the AWS integration', async () => {
+    mockRequests(
+      OrganizationIntegrationsFixture({
+        provider: {...githubProvider, key: 'aws'},
+        configData: {connection_status: 'connected'},
+        configOrganization: [],
+      }),
+      GitHubIntegrationProviderFixture({key: 'aws'})
+    );
+
+    renderConfigure('aws');
+
+    expect(
+      await screen.findByRole('button', {name: 'Verify connection'})
+    ).toBeInTheDocument();
+  });
+
   it('shows the external domain as a settings row without a tab list for a stacktrace-link-only provider', async () => {
     const integration = OrganizationIntegrationsFixture({
       name: 'sentry-demos',

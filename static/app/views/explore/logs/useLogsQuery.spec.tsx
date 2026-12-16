@@ -670,7 +670,7 @@ describe('useInfiniteLogsQuery', () => {
       await waitFor(() => expect(result.current.logs.anchor?.id).toBe('5'));
 
       act(() => result.current.setQuery('a'));
-      await waitFor(() => expect(result.current.logs.anchor).toBeUndefined());
+      expect(result.current.logs.anchor).toBeUndefined();
       act(() => result.current.setQuery(''));
       await waitFor(() => expect(result.current.logs.data).toHaveLength(2));
 
@@ -953,6 +953,31 @@ describe('useInfiniteLogsQuery', () => {
         expect.objectContaining({
           query: expect.objectContaining({
             query: `trace:${traceId} ( span_id:${spanId} OR trace.parent_span_id:${spanId} )`,
+          }),
+        })
+      );
+    });
+
+    it('includes descendant span ids when frozen to a span with children', async () => {
+      const mockRequest = mockTraceLogsRequest();
+      const spanId = 'b'.repeat(16);
+      const childSpanId = 'c'.repeat(16);
+      const grandchildSpanId = 'd'.repeat(16);
+      const spanIds = `[${spanId},${childSpanId},${grandchildSpanId}]`;
+
+      renderHookWithProviders(() => useInfiniteLogsQuery(), {
+        additionalWrapper: createTraceWrapper({
+          span: {traceId, spanId, descendantSpanIds: [childSpanId, grandchildSpanId]},
+        }),
+        organization,
+      });
+
+      await waitFor(() => expect(mockRequest).toHaveBeenCalled());
+      expect(mockRequest).toHaveBeenCalledWith(
+        traceLogsEndpoint,
+        expect.objectContaining({
+          query: expect.objectContaining({
+            query: `trace:${traceId} ( span_id:${spanIds} OR trace.parent_span_id:${spanIds} )`,
           }),
         })
       );

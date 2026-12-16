@@ -7,12 +7,12 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import type {LineChartProps} from 'sentry/components/charts/lineChart';
 import {LineChart} from 'sentry/components/charts/lineChart';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {NotAvailable} from 'sentry/components/notAvailable';
 import * as SidebarSection from 'sentry/components/sidebarSection';
@@ -20,12 +20,14 @@ import {t, tct} from 'sentry/locale';
 import type {SessionApiResponse} from 'sentry/types/organization';
 import {SessionFieldWithOperation} from 'sentry/types/organization';
 import type {ReleaseProject, ReleaseWithHealth} from 'sentry/types/release';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {getAdoptionSeries, getCount, getCountAtIndex} from 'sentry/utils/sessions';
 import {useLocation} from 'sentry/utils/useLocation';
 import {
   generateReleaseMarkLines,
   releaseMarkLinesLabels,
+  useReleasePageDateZoom,
 } from 'sentry/views/explore/releases/detail/utils';
 import {
   ADOPTION_STAGE_LABELS,
@@ -36,6 +38,7 @@ import {
 
 const sessionsAxisIndex = 0;
 const usersAxisIndex = 1;
+const zoomXAxisIndex = [sessionsAxisIndex, usersAxisIndex];
 const axisIndexToSessionsField = {
   [sessionsAxisIndex]: SessionFieldWithOperation.SESSIONS,
   [usersAxisIndex]: SessionFieldWithOperation.USERS,
@@ -64,6 +67,11 @@ export function ReleaseAdoption({
 }: Props) {
   const location = useLocation();
   const theme = useResolvedTheme();
+  const handlePageDateZoom = useReleasePageDateZoom();
+  const zoomRenderProps = useChartZoom({
+    onZoom: handlePageDateZoom,
+    xAxisIndex: zoomXAxisIndex,
+  });
 
   const hasUsers = !!getCount(releaseSessions?.groups, SessionFieldWithOperation.USERS);
 
@@ -287,23 +295,17 @@ export function ReleaseAdoption({
             ) : (
               <TransitionChart loading={loading} reloading={reloading} height="280px">
                 <TransparentLoadingMask visible={reloading} />
-                <ChartZoom
+                <LineChart
+                  {...chartOptions}
+                  {...zoomRenderProps}
                   period={period ?? undefined}
                   utc={utc === 'true'}
-                  start={start}
-                  end={end}
-                  usePageDate
-                  xAxisIndex={[sessionsAxisIndex, usersAxisIndex]}
-                >
-                  {zoomRenderProps => (
-                    <LineChart
-                      {...chartOptions}
-                      {...zoomRenderProps}
-                      series={getSeries()}
-                      transformSinglePointToLine
-                    />
-                  )}
-                </ChartZoom>
+                  start={start ? getUtcToLocalDateObject(start) : undefined}
+                  end={end ? getUtcToLocalDateObject(end) : undefined}
+                  showTimeInTooltip
+                  series={getSeries()}
+                  transformSinglePointToLine
+                />
               </TransitionChart>
             )}
           </ErrorBoundary>
