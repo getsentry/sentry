@@ -11,12 +11,9 @@ import {DetectorPriorityLevel} from 'sentry/types/workflowEngine/dataConditions'
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
 import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {CONVERSATION_COUNT_FIELD} from 'sentry/views/classifiers/hooks/useClassifiedCounts';
+import {getMonitorFormData} from 'sentry/views/classifiers/getMonitorFormData';
 import type {TelemetryClassifier} from 'sentry/views/classifiers/types';
-import {getResultField} from 'sentry/views/classifiers/utils';
 import {getConditionDescription} from 'sentry/views/detectors/components/details/metric/detect';
-import type {MetricDetectorFormData} from 'sentry/views/detectors/components/forms/metric/metricFormFields';
-import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
 import {detectorListApiOptions} from 'sentry/views/detectors/hooks';
 import {
   makeMonitorCreateSettingsPathname,
@@ -38,19 +35,6 @@ function getThresholdLabel({conditionGroup, config, dataSources}: MetricDetector
       interval: getExactDuration(timeWindow),
     })
   );
-}
-
-function getMonitorDraft(classifier: TelemetryClassifier) {
-  return {
-    classifierId: Number(classifier.id),
-    projectId: classifier.projectId,
-    // Monitor names can't be longer than 200 characters.
-    name: t('%s: too many matches', classifier.name).slice(0, 200),
-    dataset: DetectorDataset.CLASSIFIERS,
-    aggregateFunction:
-      classifier.dataset === 'conversation' ? CONVERSATION_COUNT_FIELD : 'count()',
-    query: `${getResultField(classifier.resultAttribute)}:>=${classifier.binaryThreshold}`,
-  } satisfies Partial<MetricDetectorFormData>;
 }
 
 export function ClassifierMonitors({classifier}: {classifier: TelemetryClassifier}) {
@@ -88,7 +72,7 @@ export function ClassifierMonitors({classifier}: {classifier: TelemetryClassifie
             pathname: makeMonitorCreateSettingsPathname(organization.slug),
             query: {
               detectorType: 'metric_issue',
-              draft: JSON.stringify(getMonitorDraft(classifier)),
+              draft: JSON.stringify(getMonitorFormData(classifier)),
             },
           }}
         >
