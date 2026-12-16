@@ -18,9 +18,11 @@ import {
   offset as offsetMiddleware,
   useFloating,
 } from '@floating-ui/react-dom';
+import {isFocusVisible} from '@react-aria/interactions';
 import {mergeProps} from '@react-aria/utils';
 
 import type {CSS} from '@sentry/scraps/cssTypes';
+import {useHotkeys} from '@sentry/scraps/hotkey';
 import type {OverlayAnchor, OverlayPlacement} from '@sentry/scraps/overlayPositioning';
 import {
   anchoredStyles,
@@ -145,7 +147,7 @@ function startGroupCoolDown(group: DelayGroup) {
 type OverlayStatus = 'idle' | 'warming' | 'open' | 'cooling';
 type UnderlineColor = 'warning' | 'danger' | 'success' | 'muted' | 'primary';
 
-interface UseHoverOverlayProps {
+export interface UseHoverOverlayProps {
   /**
    * className for when a wrapper is used. Does nothing using skipWrapper.
    */
@@ -264,7 +266,7 @@ const tooltipUnderline = (theme: Theme, underlineColor: UnderlineColor = 'muted'
 /**
  * A hook used to trigger a positioned overlay on hover.
  */
-function useHoverOverlay({
+export function useHoverOverlay({
   className,
   style,
   delay,
@@ -463,38 +465,41 @@ function useHoverOverlay({
     };
   }, []);
 
-  const handleMouseEnter = useCallback(() => {
-    if (showOnlyOnOverflow && triggerElement && !isOverflown(triggerElement)) {
-      return;
-    }
+  const handleMouseEnter = useCallback(
+    (immediate?: boolean) => {
+      if (showOnlyOnOverflow && triggerElement && !isOverflown(triggerElement)) {
+        return;
+      }
 
-    maybeClearRefTimeout(openTimerRef);
-    maybeClearRefTimeout(hideTimerRef);
+      maybeClearRefTimeout(openTimerRef);
+      maybeClearRefTimeout(hideTimerRef);
 
-    // Re-entering an already-visible trigger (e.g. during the cooling grace
-    // window, or a nested hover target): keep it open.
-    if (statusRef.current === 'open' || statusRef.current === 'cooling') {
-      commitStatus('open');
-      warmUpGroup(group, selfTokenRef.current);
-      return;
-    }
+      // Re-entering an already-visible trigger (e.g. during the cooling grace
+      // window, or a nested hover target): keep it open.
+      if (statusRef.current === 'open' || statusRef.current === 'cooling') {
+        commitStatus('open');
+        warmUpGroup(group, selfTokenRef.current);
+        return;
+      }
 
-    // Skip the warmup delay if the caller asked for instant open, we're in a
-    // test environment, or the delay-group is already warm from a recently
-    // open overlay.
-    if (delay === 0 || process.env.NODE_ENV === 'test' || group.isWarm) {
-      commitStatus('open');
-      warmUpGroup(group, selfTokenRef.current);
-      return;
-    }
+      // Skip the warmup delay if the caller asked for instant open, we're in a
+      // test environment, or the delay-group is already warm from a recently
+      // open overlay.
+      if (immediate || delay === 0 || process.env.NODE_ENV === 'test' || group.isWarm) {
+        commitStatus('open');
+        warmUpGroup(group, selfTokenRef.current);
+        return;
+      }
 
-    commitStatus('warming');
-    // oxlint-disable-next-line react/immutability
-    openTimerRef.current = window.setTimeout(() => {
-      commitStatus('open');
-      warmUpGroup(group, selfTokenRef.current);
-    }, delay ?? OPEN_DELAY);
-  }, [delay, showOnlyOnOverflow, triggerElement, commitStatus, group]);
+      commitStatus('warming');
+      // oxlint-disable-next-line react/immutability
+      openTimerRef.current = window.setTimeout(() => {
+        commitStatus('open');
+        warmUpGroup(group, selfTokenRef.current);
+      }, delay ?? OPEN_DELAY);
+    },
+    [delay, showOnlyOnOverflow, triggerElement, commitStatus, group]
+  );
 
   const handleMouseLeave = useCallback(() => {
     maybeClearRefTimeout(openTimerRef);
@@ -538,19 +543,16 @@ function useHoverOverlay({
    */
   const wrapTrigger = useCallback(
     (triggerChildren: React.ReactNode) => {
-      const shouldInteract =
-        !showOnlyOnOverflow ||
-        isOverflowing ||
-        forceVisible === true ||
-        forceVisible === 'delayed';
       const providedProps = {
         // !!These props are always overridden!!
-        'aria-describedby': shouldInteract ? describeById : undefined,
+        'aria-describedby': isOpen ? describeById : undefined,
         ref: setTriggerElementRef,
         // The following props are composed from the componentProps trigger props
-        onFocus: handleMouseEnter,
+        // Keyboard focus skips the delay so the description exists when a
+        // screen reader reads it, as in React Aria's useTooltipTrigger
+        onFocus: () => handleMouseEnter(isFocusVisible()),
         onBlur: handleMouseLeave,
-        onPointerEnter: handleMouseEnter,
+        onPointerEnter: () => handleMouseEnter(),
         onPointerLeave: handleMouseLeave,
       };
 
@@ -610,15 +612,13 @@ function useHoverOverlay({
       containerDisplayMode,
       handleMouseEnter,
       handleMouseLeave,
+      isOpen,
       showUnderline,
-      showOnlyOnOverflow,
       skipWrapper,
       describeById,
-      forceVisible,
       style,
       theme,
       underlineColor,
-      isOverflowing,
       setTriggerElementRef,
       mergeTriggerRef,
     ]
@@ -634,6 +634,18 @@ function useHoverOverlay({
     }
   }, [commitStatus, group]);
 
+  // Forced overlays are the caller's to close, and cooling ones are already
+  // leaving, so Escape goes to whatever took focus
+  const isDismissable = status === 'open' && typeof forceVisible !== 'boolean';
+  // Capture so an open overlay takes Escape before an enclosing modal or
+  // drawer closes itself.
+  useHotkeys([{hotkey: 'Escape', callback: reset, options: {enabled: isDismissable}}], {
+    capture: true,
+    stopPropagation: true,
+    ignoreInputs: false,
+    preventDefault: false,
+  });
+
   useEffect(() => {
     if (showOnlyOnOverflow && !isOverflowing) {
       // oxlint-disable-next-line react/set-state-in-effect
@@ -645,9 +657,10 @@ function useHoverOverlay({
   const overlayProps = useMemo(() => {
     return {
       id: describeById,
+      role: 'tooltip',
       ref: setOverlayElement,
       style: anchoredStyles(floatingStyles, anchor),
-      onMouseEnter: handleMouseEnter,
+      onMouseEnter: () => handleMouseEnter(),
       onMouseLeave: handleMouseLeave,
     };
   }, [
@@ -686,6 +699,3 @@ function useHoverOverlay({
     reset,
   };
 }
-
-export type {UseHoverOverlayProps};
-export {useHoverOverlay};

@@ -1,3 +1,5 @@
+import {useLocation, useNavigate} from 'react-router';
+
 import campingImg from 'sentry-images/spot/onboarding-preview.svg';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
@@ -6,8 +8,7 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import {navigateTo} from 'sentry/actionCreators/navigation';
 import {t, tct} from 'sentry/locale';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {loadProjectQuery} from 'sentry/utils/url/pageFilterParsers';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 export function NoIssuesMatched() {
@@ -15,6 +16,7 @@ export function NoIssuesMatched() {
   const navigate = useNavigate();
 
   const location = useLocation();
+  const {project: projectIds} = loadProjectQuery(location.search);
   const onBreachedMetricsView = location.pathname.endsWith('/issues/breached-metrics/');
   const onWarningsView = location.pathname.endsWith('/issues/warnings/');
   const onErrorsAndOutagesView = location.pathname.endsWith('/issues/errors-outages/');
@@ -75,7 +77,7 @@ export function NoIssuesMatched() {
                         onClick={event => {
                           event.preventDefault();
                           const url = `/settings/${organization.slug}/projects/:projectId/filters/data-filters/`;
-                          navigateTo(url, navigate, location);
+                          navigateTo(url, navigate, projectIds);
                         }}
                       />
                     ),

@@ -1,0 +1,71 @@
+---
+title: Investigation active duration
+description: Persistent active work time in the investigation header's Run time stat.
+category: patterns
+source: sentry/views/investigations/detail/useInvestigationRun
+---
+
+import * as Storybook from 'sentry/stories';
+import {InvestigationOrchestrationFixture} from 'sentry/views/investigations/fixtures';
+import {InvestigationAgenticDetailFixture} from 'sentry/views/investigations/fixtures';
+import {InvestigationFixtureApi} from 'sentry/views/investigations/__stories__/investigationFixtureApi';
+import {InvestigationBootstrapPage} from 'sentry/views/investigations/detail';
+
+The run time adds completed active intervals to the current interval using API server
+time. Waiting for input and terminal outcomes retain the accumulated duration.
+
+export function DetailExample(
+  /** @type {{organizationSlug: string, orchestration?: Parameters<typeof InvestigationOrchestrationFixture>[0]}} */ {
+    organizationSlug,
+    orchestration,
+  }
+) {
+  return (
+    <InvestigationFixtureApi
+      organizationSlug={organizationSlug}
+      details={[
+        InvestigationAgenticDetailFixture({
+          title:
+            'Investigating checkout latency across production services and background workers',
+          blocks: [],
+        }),
+      ]}
+      orchestration={{
+        'investigation-1': InvestigationOrchestrationFixture(orchestration),
+      }}
+    >
+      <InvestigationBootstrapPage investigationId="investigation-1" />
+    </InvestigationFixtureApi>
+  );
+}
+
+## Completed
+
+<Storybook.Demo>
+  <DetailExample
+    organizationSlug="storybook-duration-completed"
+    orchestration={{
+      status: 'completed',
+      phase: 'completed',
+      startedAt: '2025-01-01T00:00:00Z',
+      finishedAt: '2025-01-01T00:05:00Z',
+      activeTimeElapsedSeconds: 72,
+      activeSince: null,
+    }}
+  />
+</Storybook.Demo>
+
+## Awaiting input
+
+<Storybook.Demo>
+  <DetailExample
+    organizationSlug="storybook-duration-awaiting"
+    orchestration={{
+      status: 'awaiting_input',
+      startedAt: '2025-01-01T00:00:00Z',
+      finishedAt: null,
+      activeTimeElapsedSeconds: 59.999,
+      activeSince: null,
+    }}
+  />
+</Storybook.Demo>

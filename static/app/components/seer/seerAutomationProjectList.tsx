@@ -351,13 +351,13 @@ export function SeerAutomationProjectList() {
               items={scanMenuItems}
               triggerLabel={t('Set Issue Scans to')}
               size="sm"
-              isDisabled={selected.size === 0}
+              disabled={selected.size === 0}
             />
             <ActionDropdownMenu
               items={actionMenuItems}
               triggerLabel={t('Set Issue Fixes to')}
               size="sm"
-              isDisabled={selected.size === 0}
+              disabled={selected.size === 0}
             />
             <Button size="sm" onClick={toggleSelectAll}>
               {allFilteredSelected ? t('Unselect All') : t('Select All')}

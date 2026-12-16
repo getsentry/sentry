@@ -1,7 +1,7 @@
-import styled from '@emotion/styled';
+import {Grid} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 import {TermOperator} from 'sentry/components/searchSyntax/parser';
-import {TextOverflow} from 'sentry/components/textOverflow';
 import {prettifyTagKey} from 'sentry/utils/fields';
 import type {GlobalFilter} from 'sentry/views/dashboards/types';
 
@@ -13,7 +13,7 @@ type NumericFilterSelectorTriggerProps = {
   globalFilterValue: string;
 };
 
-function NumericFilterSelectorTrigger({
+export function NumericFilterSelectorTrigger({
   globalFilter,
   globalFilterOperator,
   globalFilterValue,
@@ -21,12 +21,12 @@ function NumericFilterSelectorTrigger({
   const {tag} = globalFilter;
 
   return (
-    <ButtonLabelWrapper>
-      <TextOverflow>
-        {prettifyTagKey(tag.key)} {getOperatorLabel(globalFilterOperator)}{' '}
-        <FilterValueWrapper>{globalFilterValue}</FilterValueWrapper>
-      </TextOverflow>
-    </ButtonLabelWrapper>
+    <ButtonLabel>
+      {prettifyTagKey(tag.key)} {getOperatorLabel(globalFilterOperator)}{' '}
+      <Text bold={false} variant="inherit">
+        {globalFilterValue}
+      </Text>
+    </ButtonLabel>
   );
 }
 
@@ -36,7 +36,7 @@ type BetweenFilterSelectorTriggerProps = {
   upperBound: string;
 };
 
-function BetweenFilterSelectorTrigger({
+export function BetweenFilterSelectorTrigger({
   globalFilter,
   lowerBound,
   upperBound,
@@ -45,27 +45,24 @@ function BetweenFilterSelectorTrigger({
   const operatorLabel = getOperatorLabel(TermOperator.LESS_THAN_EQUAL);
 
   return (
-    <ButtonLabelWrapper>
-      <TextOverflow>
-        <FilterValueWrapper>{lowerBound}</FilterValueWrapper> {operatorLabel}{' '}
-        {prettifyTagKey(tag.key)} {operatorLabel}{' '}
-        <FilterValueWrapper>{upperBound}</FilterValueWrapper>
-      </TextOverflow>
-    </ButtonLabelWrapper>
+    <ButtonLabel>
+      <Text bold={false} variant="inherit">
+        {lowerBound}
+      </Text>{' '}
+      {operatorLabel} {prettifyTagKey(tag.key)} {operatorLabel}{' '}
+      <Text bold={false} variant="inherit">
+        {upperBound}
+      </Text>
+    </ButtonLabel>
   );
 }
 
-export {NumericFilterSelectorTrigger, BetweenFilterSelectorTrigger};
-
-const ButtonLabelWrapper = styled('span')`
-  width: 100%;
-  text-align: left;
-  align-items: center;
-  display: inline-grid;
-  grid-template-columns: 1fr auto;
-  line-height: ${p => p.theme.font.lineHeight.compressed};
-`;
-
-const FilterValueWrapper = styled('span')`
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-`;
+function ButtonLabel({children}: {children: React.ReactNode}) {
+  return (
+    <Grid as="span" display="inline-grid" columns="1fr auto" align="center" width="100%">
+      <Text as="div" align="left" density="default" variant="inherit" ellipsis>
+        {children}
+      </Text>
+    </Grid>
+  );
+}

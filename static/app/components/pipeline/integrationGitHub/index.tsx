@@ -116,7 +116,7 @@ function DefaultGitHubMultiOrgInstall({
       <DropdownMenu
         triggerLabel={t('Select GitHub organization')}
         items={menuItems}
-        isDisabled={isDisabled}
+        disabled={isDisabled}
         onAction={key => {
           if (key === NEW_INSTALL_KEY) {
             onNewInstall();

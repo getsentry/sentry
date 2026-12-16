@@ -20,6 +20,7 @@ import {useListState} from '@react-stately/list';
 import type {Key} from '@react-types/shared';
 
 import {Flex} from '@sentry/scraps/layout';
+import type {MaxMenuWidth} from '@sentry/scraps/menu';
 import type {FormSize} from '@sentry/scraps/theme';
 import {useTranslation} from '@sentry/scraps/translation';
 import {useOverlay} from '@sentry/scraps/useOverlay';
@@ -40,22 +41,20 @@ import {applyStyleSlot} from './types';
 import type {
   SelectComponents,
   SelectHandle,
+  SelectOptions,
   SelectSelectionProps,
   SelectValue,
   StylesConfig,
 } from './types';
 import {isRenderable} from './utils';
 
-export type BaseSelectProps<
+type SharedSelectProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-  TSelected extends SelectValue<TValue | string> = TOption,
+  TSelectedOption extends SelectValue<TValue | string> = TOption,
 > = {
-  // Include TValue here so options infer the value type without a selected value.
-  options: ReadonlyArray<
-    | (TOption & SelectValue<TValue>)
-    | {options: ReadonlyArray<TOption & SelectValue<TValue>>; label?: React.ReactNode}
-  >;
+  // When value is null, infer TValue from each option's value field.
+  options: SelectOptions<TOption & {value: TValue}>;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
   'aria-label'?: string;
@@ -65,8 +64,7 @@ export type BaseSelectProps<
   blurInputOnSelect?: boolean;
   className?: string;
   /** Customize content while Select retains input, option, and chip behavior. */
-  components?: Pick<SelectComponents<TOption>, 'OptionLabel'> &
-    Omit<SelectComponents<TSelected>, 'OptionLabel'>;
+  components?: SelectComponents<TOption, TSelectedOption>;
   /** Allow values that are not in `options`. */
   creatable?: boolean;
   disabled?: boolean;
@@ -80,15 +78,14 @@ export type BaseSelectProps<
   inputRef?: React.Ref<HTMLInputElement>;
   inputValue?: string;
   isInsideModal?: boolean;
-  isLoading?: boolean;
   /** Compare object values. Values are compared with === by default. */
   isValueEqual?: (a: TValue, b: TValue) => boolean;
   /** Centered content inside the control, before the selected value and input. */
   leadingItems?: React.ReactNode;
+  loading?: boolean;
   loadingMessage?: () => React.ReactNode;
   maxMenuHeight?: number;
-  /** Maximum menu width in pixels, or '100%' to use the control width. */
-  maxMenuWidth?: number | '100%';
+  maxMenuWidth?: MaxMenuWidth;
   /** Align the menu with the start or end edge of the control. Defaults to start. */
   menuAlign?: 'start' | 'end';
   minMenuHeight?: number;
@@ -108,13 +105,15 @@ export type BaseSelectProps<
   showCreateOptionIcon?: boolean;
   showDividers?: boolean;
   size?: FormSize;
-  styles?: StylesConfig<NoInfer<TValue | string>, NoInfer<TSelected>>;
+  styles?: StylesConfig<NoInfer<TValue | string>, NoInfer<TSelectedOption>>;
   tabIndex?: number;
   /** Content beside the clear button and dropdown indicator. Each item is centered in a slot at least 24px wide. */
   trailingItems?: React.ReactNode;
   /** Virtualize when the number of options, including grouped options, exceeds this threshold. Defaults to 150. */
   virtualizeThreshold?: number;
-} & (
+};
+
+type MenuConstraints = (
   | {
       /** Inline mode keeps the options visible below the control whenever it is enabled. */
       mode: 'inline';
@@ -143,29 +142,58 @@ export type BaseSelectProps<
     | {menuFooter?: never; menuPortalTarget?: HTMLElement | null}
   );
 
+export type BaseSelectProps<
+  TValue,
+  TOption extends SelectValue<TValue> = SelectValue<TValue>,
+  TSelectedOption extends SelectValue<TValue | string> = TOption,
+> = SharedSelectProps<TValue, TOption, TSelectedOption> & MenuConstraints;
+
 type DisabledSelectionProps<Props extends {onChange: unknown}> = Props extends unknown
   ? Omit<Props, 'onChange'> & {disabled: true; onChange?: Props['onChange']}
   : never;
 
-type SelectionProps<TValue, TOption> =
-  | SelectSelectionProps<TValue, TOption>
-  | DisabledSelectionProps<SelectSelectionProps<TValue, TOption>>;
+type SuppliedOrCreatedOption<TValue, TOption> = TOption | SelectValue<TValue | string>;
 
-type ResolvedOption<TValue, TOption> = TOption | SelectValue<TValue | string>;
+type SelectionProps<
+  TValue,
+  TOption extends SelectValue<TValue>,
+  TSelectedOption extends SelectValue<TValue | string> = TOption,
+> = SharedSelectProps<TValue, TOption, TSelectedOption> &
+  (
+    | SelectSelectionProps<TValue, TSelectedOption>
+    | DisabledSelectionProps<SelectSelectionProps<TValue, TSelectedOption>>
+  );
+
+type SelectVariantProps<
+  TValue,
+  TOption extends SelectValue<TValue>,
+  TCreatable extends boolean = boolean,
+> = TCreatable extends true
+  ? SelectionProps<TValue, TOption, SuppliedOrCreatedOption<TValue, TOption>> & {
+      creatable: boolean | undefined;
+    }
+  : SelectionProps<TValue, TOption> & {creatable?: false};
 
 export type ControlProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-> = BaseSelectProps<TValue, TOption> &
-  SelectionProps<TValue, TOption> & {creatable?: false};
+> = SelectVariantProps<TValue, TOption, false> & MenuConstraints;
 
 export type CreatableControlProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-> = BaseSelectProps<TValue, TOption, ResolvedOption<TValue, TOption>> &
-  SelectionProps<TValue, ResolvedOption<TValue, TOption>> & {
-    creatable: boolean | undefined;
-  };
+> = SelectVariantProps<TValue, TOption, true> & MenuConstraints;
+
+/**
+ * Props for Select and wrappers that infer the option type from JSX.
+ * NoInfer lets TypeScript check the menu constraints without pairing every
+ * menu variant with every selection variant during option inference.
+ */
+export type SelectOverloadProps<
+  TValue,
+  TOption extends SelectValue<TValue>,
+  TCreatable extends boolean = boolean,
+> = SelectVariantProps<TValue, TOption, TCreatable> & NoInfer<MenuConstraints>;
 
 const defaultFilter = createFilter();
 
@@ -178,24 +206,34 @@ function optionText(option: SelectValue<unknown>) {
   );
 }
 
+// The first two overloads accept creatable={false}. Match it here first so onChange
+// can rely on custom fields that a user-created option wouldn't have.
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: ControlProps<TValue, TOption>
+  props: SelectOverloadProps<TValue, TOption, false>
 ): React.JSX.Element;
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: CreatableControlProps<TValue, TOption>
+  props: SelectOverloadProps<TValue, TOption, true>
 ): React.JSX.Element;
+// Wrappers like AutomationBuilderSelect forward their props without checking
+// creatable, so one overload must accept both cases together.
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: ControlProps<TValue, TOption> | CreatableControlProps<TValue, TOption>
+  props: SelectOverloadProps<TValue, TOption>
+): React.JSX.Element;
+// Parameters<typeof Select> reads the last overload. Expose the menu union
+// so DistributedPick preserves the rule that inline menus can't set isOpen.
+// The earlier overloads handle option inference, so skip that work here.
+export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
+  props: SelectVariantProps<TValue, NoInfer<TOption>> & MenuConstraints
 ): React.JSX.Element;
 export function Select<TValue, TOption extends SelectValue<TValue>>(
-  props: BaseSelectProps<TValue, TOption, ResolvedOption<TValue, TOption>> &
-    SelectionProps<TValue, ResolvedOption<TValue, TOption>>
+  props: NoInfer<MenuConstraints> &
+    SelectionProps<TValue, TOption, SuppliedOrCreatedOption<TValue, TOption>>
 ) {
   const {
     options,
     ref: selectHandleRef,
     inputRef: providedInputRef,
-    isLoading,
+    loading,
     dropdownIndicator,
     leadingItems,
     trailingItems,
@@ -287,7 +325,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
 
   const {entries, rows, selectedRows, canCreate} = useOptionIndex(options, {
     creatable,
-    isLoading,
+    loading,
     isValueEqual,
     query,
     values: props.multiple ? props.value : [props.value],
@@ -426,7 +464,8 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   const baseMenuStyle: CSSObject = {
     ...selectStyles.menu,
     ...(isInline && {position: 'initial'}),
-    maxWidth: maxMenuWidth === '100%' ? (overlayStyle?.minWidth ?? '100%') : maxMenuWidth,
+    maxWidth:
+      maxMenuWidth === 'trigger' ? (overlayStyle?.minWidth ?? '100%') : maxMenuWidth,
   };
   const menuStyle = applyStyleSlot(styles, 'menu', baseMenuStyle, {});
   const shouldLockMenuWidth = isOpen && virtualized && menuStyle.width === 'max-content';
@@ -824,7 +863,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
         </div>
         <SelectIndicators
           dropdownIndicator={dropdownIndicator}
-          isLoading={isLoading}
+          loading={loading}
           isOpen={isOpen}
           onClear={clear}
           selectStyles={selectStyles}
@@ -858,7 +897,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
         <SelectMenu
           controlRef={controlRef}
           isInsideModal={props.isInsideModal}
-          isLoading={isLoading}
+          loading={loading}
           listBoxProps={listBoxProps}
           listRef={setListElement}
           loadingMessage={props.loadingMessage}

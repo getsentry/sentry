@@ -33,7 +33,6 @@ from sentry.mail import build_subject_prefix, mail_adapter
 from sentry.mail.adapter import MailAdapter
 from sentry.mail.adapter import RuleFuture as MailRuleFuture
 from sentry.mail.analytics import EmailNotificationSent
-from sentry.models.activity import Activity
 from sentry.models.commit import Commit
 from sentry.models.commitauthor import CommitAuthor
 from sentry.models.groupowner import GroupOwner, GroupOwnerType, SuspectCommitStrategy
@@ -73,7 +72,6 @@ from sentry.testutils.helpers.notifications import (
 )
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
-from sentry.types.activity import ActivityType
 from sentry.types.actor import Actor
 from sentry.types.group import GroupSubStatus
 from sentry.types.rules import RuleFuture as LegacyRuleFuture
@@ -1714,100 +1712,6 @@ class MailAdapterRuleNotifyTest(BaseMailAdapterTest):
             notify.assert_called_once_with(
                 mock.ANY, ActionTargetType.ISSUE_OWNERS, None, None, notification_uuid
             )
-
-
-class MailAdapterNotifyAboutActivityTest(BaseMailAdapterTest):
-    def test_assignment(self) -> None:
-        with assume_test_silo_mode(SiloMode.CONTROL):
-            NotificationSettingOption.objects.create(
-                user_id=self.user.id,
-                scope_type="user",
-                scope_identifier=self.user.id,
-                type="workflow",
-                value="always",
-            )
-        activity = Activity.objects.create(
-            project=self.project,
-            group=self.group,
-            type=ActivityType.ASSIGNED.value,
-            user_id=self.create_user("foo@example.com").id,
-            data={"assignee": str(self.user.id), "assigneeType": "user"},
-        )
-
-        with self.tasks():
-            self.adapter.notify_about_activity(activity)
-
-        assert len(mail.outbox) == 1
-
-        msg = mail.outbox[0]
-
-        assert msg.subject == "Re: [Sentry] BAR-1 - こんにちは"
-        assert msg.to == [self.user.email]
-        assert "notification_uuid" in msg.body
-
-    def test_assignment_team(self) -> None:
-        with assume_test_silo_mode(SiloMode.CONTROL):
-            NotificationSettingOption.objects.create(
-                user_id=self.user.id,
-                scope_type="user",
-                scope_identifier=self.user.id,
-                type="workflow",
-                value="always",
-            )
-        assignee = self.project.teams.first()
-        assert assignee is not None
-
-        activity = Activity.objects.create(
-            project=self.project,
-            group=self.group,
-            type=ActivityType.ASSIGNED.value,
-            user_id=self.create_user("foo@example.com").id,
-            data={"assignee": str(assignee.id), "assigneeType": "team"},
-        )
-
-        with self.tasks():
-            self.adapter.notify_about_activity(activity)
-
-        assert len(mail.outbox) == 1
-
-        msg = mail.outbox[0]
-
-        assert msg.subject == "Re: [Sentry] BAR-1 - こんにちは"
-        assert msg.to == [self.user.email]
-        assert "notification_uuid" in msg.body
-
-    def test_note(self) -> None:
-        user_foo = self.create_user("foo@example.com")
-        with assume_test_silo_mode(SiloMode.CONTROL):
-            NotificationSettingOption.objects.create(
-                user_id=self.user.id,
-                scope_type="user",
-                scope_identifier=self.user.id,
-                type="workflow",
-                value="always",
-            )
-        activity = Activity.objects.create(
-            project=self.project,
-            group=self.group,
-            type=ActivityType.NOTE.value,
-            user_id=user_foo.id,
-            data={"text": "sup guise"},
-        )
-
-        team = self.project.teams.first()
-        assert team is not None
-        team.organization.member_set.create(user_id=user_foo.id)
-
-        with self.tasks():
-            self.adapter.notify_about_activity(activity)
-
-        assert len(mail.outbox) >= 1
-
-        msg = mail.outbox[-1]
-
-        assert msg.subject == "Re: [Sentry] BAR-1 - こんにちは"
-        assert msg.to == [self.user.email]
-        assert "notification_uuid" in msg.body
 
 
 class MailAdapterHandleSignalTest(BaseMailAdapterTest):

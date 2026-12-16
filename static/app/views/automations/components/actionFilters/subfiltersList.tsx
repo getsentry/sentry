@@ -5,7 +5,6 @@ import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
 
 import {Button} from '@sentry/scraps/button';
-import type {SelectValue} from '@sentry/scraps/select';
 
 import {AutomationBuilderInput} from 'sentry/components/workflowEngine/form/automationBuilderInput';
 import {RowLine} from 'sentry/components/workflowEngine/form/automationBuilderRowLine';
@@ -182,7 +181,7 @@ function ComparisonTypeField() {
         {label: t('Attribute'), value: DataConditionType.EVENT_ATTRIBUTE},
         {label: t('Tag'), value: DataConditionType.TAGGED_EVENT},
       ]}
-      onChange={(option: SelectValue<DataConditionType>) => {
+      onChange={option => {
         onUpdate({
           id: subfilter.id,
           match: subfilter.match,
@@ -213,7 +212,7 @@ function AttributeField() {
         value: attribute,
         label: attribute,
       }))}
-      onChange={(option: SelectValue<Attribute>) => {
+      onChange={option => {
         onUpdate({...subfilter, attribute: option.value});
       }}
     />
@@ -252,7 +251,7 @@ function MatchField() {
         {label: 'is', value: MatchType.EQUAL},
         {label: 'is not', value: MatchType.NOT_EQUAL},
       ]}
-      onChange={(option: SelectValue<MatchType>) => {
+      onChange={option => {
         onUpdate({...subfilter, match: option.value});
       }}
     />
