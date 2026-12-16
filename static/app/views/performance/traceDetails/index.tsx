@@ -18,6 +18,10 @@ import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import {useAutoOpenSeerExplorer} from 'sentry/views/seerExplorer/hooks/useAutoOpenSeerExplorer';
 
+import {
+  SERVER_TRACE_ATTRIBUTE,
+  useLinkedServerTraces,
+} from './traceApi/useLinkedServerTraces';
 import {useTrace} from './traceApi/useTrace';
 import {useTraceMeta} from './traceApi/useTraceMeta';
 import {useTraceRootEvent} from './traceApi/useTraceRootEvent';
@@ -32,6 +36,7 @@ import {
 } from './traceState/tracePreferences';
 import {TraceStateProvider} from './traceState/traceStateProvider';
 import {ErrorsOnlyWarnings} from './traceTypeWarnings/errorsOnlyWarnings';
+import {InitiatingPageloadBanner} from './traceTypeWarnings/initiatingPageloadBanner';
 import {PartialTraceDataWarning} from './traceTypeWarnings/partialTraceDataWarning';
 import {TraceMetaDataHeader} from './traceHeader';
 import {TraceViewMetricsProviderWrapper, TraceViewMetricsSection} from './traceMetrics';
@@ -111,14 +116,17 @@ function TraceViewImplInner({traceSlug}: {traceSlug: string}) {
       'span.status',
       // Marks pageloads of reused pages, see TraceTree.AddServerRenderPlaceholders
       SEARCH_PAGE__SERVER_RENDERING__TYPE,
+      // Links a pageload's document request to the server trace that handled it
+      SERVER_TRACE_ATTRIBUTE,
     ],
   });
+  const linkedTraces = useLinkedServerTraces(trace.data);
   const webVitalMetrics = useTraceWebVitalMetrics({
     enabled: organization.features.includes('dashboards-web-vitals-trace-metrics'),
     queryParams,
     traceSlug,
   });
-  const tree = useTraceTree({trace, replay: null, webVitalMetrics});
+  const tree = useTraceTree({trace, replay: null, webVitalMetrics, linkedTraces});
   const overview = useTraceOverviewData({
     logsEnabled,
     meta: meta.data,
@@ -224,6 +232,7 @@ function TraceViewImplInner({traceSlug}: {traceSlug: string}) {
               logs={overview.logs.representative}
               tree={tree}
             />
+            <InitiatingPageloadBanner traceSlug={traceSlug} tree={tree} />
             <TraceWaterfall
               tree={tree}
               trace={trace}

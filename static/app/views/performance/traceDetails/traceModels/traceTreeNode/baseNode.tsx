@@ -20,6 +20,11 @@ export interface TraceTreeNodeExtra {
   // us to merge them into one trace. We still need to keep track of the original traceSlug
   // to be able to fetch the correct trace-item details from EAP, in the trace drawer.
   replayTraceSlug?: string;
+  /**
+   * Set on the spans of a linked trace that is shown inside this trace (see LinkedTraceNode),
+   * so the waterfall can mark them as belonging to another trace.
+   */
+  linkedTraceId?: string;
 }
 
 export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeValue> {
@@ -33,8 +38,7 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
   parent: BaseNode | null = null;
 
   /**
-   * The reason why this node was reparented. A use case for this is when a server request span
-   * is reparented under a browser request span, to make the SSR trace tree more intuitive.
+   * The reason why this node was reparented.
    */
   reparent_reason: 'pageload server handler' | null = null;
 

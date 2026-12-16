@@ -4,9 +4,9 @@ import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
 import {t} from 'sentry/locale';
 import type {Measurement} from 'sentry/types/event';
 import {TraceItemDataset} from 'sentry/types/traceItem';
-import {isBrowserRequestNode} from 'sentry/views/performance/traceDetails/traceApi/utils';
 import {
   isEAPSpanNode,
+  isLinkedTraceNode,
   isServerRenderNode,
 } from 'sentry/views/performance/traceDetails/traceGuards';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
@@ -138,7 +138,9 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
       if (
         (isEAPSpanNode(node) && node.value.is_transaction) ||
         // The "server render" placeholder stands for a server transaction, so show it like one
-        isServerRenderNode(node)
+        isServerRenderNode(node) ||
+        // So does the boundary of a linked server trace
+        isLinkedTraceNode(node)
       ) {
         collapsedChildren.push(node);
         continue;
@@ -282,17 +284,6 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     this._cachedCollapsedTransactionChildren = undefined;
   }
 
-  private _reparentSSRUnderBrowserRequestSpan(node: BaseNode) {
-    const serverRequestHandler = node.parent?.children.find(n => n.op === 'http.server');
-
-    if (serverRequestHandler?.reparent_reason === 'pageload server handler') {
-      serverRequestHandler.parent!.children =
-        serverRequestHandler.parent!.children.filter(n => n !== serverRequestHandler);
-      node.children.push(serverRequestHandler);
-      serverRequestHandler.parent = node;
-    }
-  }
-
   private hasExpandedState(expanding: boolean): boolean {
     return (
       expanding === this.expanded && (expanding || !this.showInitialTransactionSummary)
@@ -307,12 +298,6 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     this.showInitialTransactionSummary = false;
     this.expanded = expanding;
 
-    if (expanding && this.value.is_transaction) {
-      const browserRequestSpan = this.children.find(c => isBrowserRequestNode(c));
-      if (browserRequestSpan) {
-        this._reparentSSRUnderBrowserRequestSpan(browserRequestSpan);
-      }
-    }
     return true;
   }
 

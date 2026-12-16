@@ -6,6 +6,7 @@ import type {TraceTreeNodeDetailsProps} from 'sentry/views/performance/traceDeta
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 import {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 import {ErrorNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/errorNode';
+import {LinkedTraceNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/linkedTraceNode';
 import {NoInstrumentationNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/noInstrumentationNode';
 import {ParentAutogroupNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/parentAutogroupNode';
 import {ServerRenderNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/serverRenderNode';
@@ -39,6 +40,11 @@ const LazyMissingInstrumentationNodeDetails = lazy(() =>
 const LazyServerRenderNodeDetails = lazy(() =>
   import('sentry/views/performance/traceDetails/traceDrawer/details/serverRender').then(
     module => ({default: module.ServerRenderNodeDetails})
+  )
+);
+const LazyLinkedTraceNodeDetails = lazy(() =>
+  import('sentry/views/performance/traceDetails/traceDrawer/details/linkedTrace').then(
+    module => ({default: module.LinkedTraceNodeDetails})
   )
 );
 const LazyAutogroupNodeDetails = lazy(() =>
@@ -95,6 +101,9 @@ export function NodeDetails(props: TraceTreeNodeDetailsProps<BaseNode>) {
     return (
       <LazyLoad LazyComponent={LazyServerRenderNodeDetails} {...props} node={node} />
     );
+  }
+  if (node instanceof LinkedTraceNode) {
+    return <LazyLoad LazyComponent={LazyLinkedTraceNodeDetails} {...props} node={node} />;
   }
   if (node instanceof ParentAutogroupNode || node instanceof SiblingAutogroupNode) {
     return <LazyLoad LazyComponent={LazyAutogroupNodeDetails} {...props} node={node} />;

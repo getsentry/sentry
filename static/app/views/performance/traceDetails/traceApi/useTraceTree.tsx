@@ -6,12 +6,14 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import {useTraceState} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
 
+import type {LinkedTraces} from './useLinkedServerTraces';
 import type {WebVitalMetricRow} from './useTraceWebVitalMetrics';
 import {isEmptyTrace} from './utils';
 
 type UseTraceTreeParams = {
   replay: HydratedReplayRecord | null;
   trace: Pick<UseQueryResult<TraceTree.EAPTrace | undefined>, 'status' | 'data'>;
+  linkedTraces?: {isPending: boolean; linkedTraces: LinkedTraces | undefined};
   webVitalMetrics?: {data: WebVitalMetricRow[] | undefined; isPending: boolean};
 };
 
@@ -19,6 +21,7 @@ export function useTraceTree({
   trace,
   replay,
   webVitalMetrics,
+  linkedTraces,
 }: UseTraceTreeParams): TraceTree {
   const organization = useOrganization();
   const traceState = useTraceState();
@@ -39,7 +42,11 @@ export function useTraceTree({
       return;
     }
 
-    if (trace.status === 'pending' || webVitalMetrics?.isPending) {
+    if (
+      trace.status === 'pending' ||
+      webVitalMetrics?.isPending ||
+      linkedTraces?.isPending
+    ) {
       setTree(t => (t.type === 'loading' ? t : TraceTree.Loading(organization)));
       return;
     }
@@ -50,6 +57,7 @@ export function useTraceTree({
         preferences: traceState.preferences,
         organization,
         webVitalMetrics: webVitalMetrics?.data,
+        linkedTraces: linkedTraces?.linkedTraces,
       });
 
       setTree(newTree);
@@ -64,6 +72,8 @@ export function useTraceTree({
     trace.data,
     webVitalMetrics?.isPending,
     webVitalMetrics?.data,
+    linkedTraces?.isPending,
+    linkedTraces?.linkedTraces,
   ]);
 
   return tree;

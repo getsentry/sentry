@@ -19,6 +19,11 @@ import type {
   TraceError as TraceErrorType,
   TracePerformanceIssue as TracePerformanceIssueType,
 } from 'sentry/views/performance/traceDetails/traceApi/types';
+import {
+  getServerTraceLink,
+  type LinkedTraces,
+  type ServerTraceLink,
+} from 'sentry/views/performance/traceDetails/traceApi/useLinkedServerTraces';
 import {getTraceQueryParams} from 'sentry/views/performance/traceDetails/traceApi/useTrace';
 import type {WebVitalMetricRow} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
 import {isBrowserRequestNode} from 'sentry/views/performance/traceDetails/traceApi/utils';
@@ -35,9 +40,10 @@ import {
 } from 'sentry/views/performance/traceDetails/traceGuards';
 import type {TraceTreePreferences} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
 
-import type {BaseNode} from './traceTreeNode/baseNode';
+import type {BaseNode, TraceTreeNodeExtra} from './traceTreeNode/baseNode';
 import {EapSpanNode} from './traceTreeNode/eapSpanNode';
 import {ErrorNode} from './traceTreeNode/errorNode';
+import {LinkedTraceNode} from './traceTreeNode/linkedTraceNode';
 import {NoInstrumentationNode} from './traceTreeNode/noInstrumentationNode';
 import {ParentAutogroupNode} from './traceTreeNode/parentAutogroupNode';
 import {RootNode} from './traceTreeNode/rootNode';
@@ -231,6 +237,7 @@ export declare namespace TraceTree {
     | UptimeCheckTiming
     | MissingInstrumentationSpan
     | ServerRenderPlaceholder
+    | LinkedTracePlaceholder
     | SiblingAutogroup
     | ChildrenAutogroup
     | CollapsedNode
@@ -254,6 +261,25 @@ export declare namespace TraceTree {
     part: StaticPart;
     start_timestamp: number;
     type: 'server_render_placeholder';
+  }
+
+  /**
+   * Boundary row for a trace that a span links to, e.g. the server trace that handled a
+   * pageload's document request (`sentry.link.type: server_trace`). Its children are the spans
+   * of the linked trace, placed on this trace's timeline.
+   */
+  interface LinkedTracePlaceholder {
+    end_timestamp: number;
+    link_type: 'server_trace';
+    sampled: boolean;
+    span_id: string;
+    start_timestamp: number;
+    status: 'loaded' | 'not_sampled' | 'not_found' | 'error';
+    trace_id: string;
+    type: 'linked_trace';
+    root_name?: string;
+    root_op?: string;
+    span_count?: number;
   }
 
   interface BaseAutogroup {
@@ -282,6 +308,7 @@ export declare namespace TraceTree {
     | 'trace'
     | 'ms'
     | 'sr'
+    | 'lt'
     | 'error'
     | 'empty'
     | 'uptime-check'
@@ -420,6 +447,8 @@ export class TraceTree extends TraceTreeEventDispatcher {
       // to be able to fetch the correct trace-item details from EAP, in the trace drawer.
       replayTraceSlug?: string;
       webVitalMetrics?: WebVitalMetricRow[];
+      /** Traces linked from spans of this trace, see LinkedTraceNode. */
+      linkedTraces?: LinkedTraces;
     }
   ): TraceTree {
     const tree = new TraceTree();
@@ -433,9 +462,15 @@ export class TraceTree extends TraceTreeEventDispatcher {
     // Cyclic nodes are skipped and logged for debugging.
     const visitedIds = new Set<string>();
 
+    const baseExtra: TraceTreeNodeExtra = {
+      organization: options.organization,
+      replayTraceSlug: options.replayTraceSlug,
+    };
+
     function visit(
       parent: BaseNode,
-      value: TraceTree.EAPSpan | TraceTree.EAPError | TraceTree.UptimeCheck
+      value: TraceTree.EAPSpan | TraceTree.EAPError | TraceTree.UptimeCheck,
+      extra: TraceTreeNodeExtra = baseExtra
     ) {
       const nodeId = 'event_id' in value ? value.event_id : undefined;
       if (nodeId && visitedIds.has(nodeId)) {
@@ -451,12 +486,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
       let node: BaseNode;
 
       if (isEAPSpan(value)) {
-        node = new EapSpanNode(
-          parent,
-          value,
-          {organization: options.organization, replayTraceSlug: options.replayTraceSlug},
-          'append'
-        );
+        node = new EapSpanNode(parent, value, extra, 'append');
 
         tree.eap_spans_count++;
 
@@ -465,15 +495,9 @@ export class TraceTree extends TraceTreeEventDispatcher {
           tree.profiled_events.add(node);
         }
       } else if (isUptimeCheck(value)) {
-        node = new UptimeCheckNode(parent, value, {
-          organization: options.organization,
-          replayTraceSlug: options.replayTraceSlug,
-        });
+        node = new UptimeCheckNode(parent, value, extra);
       } else {
-        node = new ErrorNode(parent, value, {
-          organization: options.organization,
-          replayTraceSlug: options.replayTraceSlug,
-        });
+        node = new ErrorNode(parent, value, extra);
       }
 
       if (!node.expanded) {
@@ -482,7 +506,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
 
       if (node.value && 'children' in node.value) {
         for (const child of node.value.children) {
-          visit(node, child);
+          visit(node, child, extra);
         }
         // Sort once per parent. Re-sorting after each insertion is quadratic on wide traces.
         if (node.children.length > 1) {
@@ -496,22 +520,85 @@ export class TraceTree extends TraceTreeEventDispatcher {
       visit(traceNode, item);
     }
 
-    // Moves the pageload of a server rendered page above the server handler that rendered it.
-    traceNode.forEachChild(c => {
-      if (
-        c.parent &&
-        c.op === 'pageload' &&
-        c.parent.op === 'http.server' &&
-        c.parent.directVisibleChildren.filter(child => child.op === 'pageload').length ===
-          1
-      ) {
-        // The swap can occur at a later point when new transactions are fetched,
-        // which means we need to invalidate the tree and re-render the UI.
-        const parent = c.parent.parent;
-        TraceTree.Swap({parent: c.parent, child: c, reason: 'pageload server handler'});
-        parent!.invalidateSubtreeVisibleState();
+    // The pageload starts its own trace and links the server trace that handled its document
+    // request from the `browser.request` span. Show that trace in place, under the link.
+    if (options.linkedTraces) {
+      const sources: Array<[EapSpanNode, ServerTraceLink]> = [];
+      traceNode.forEachChild(c => {
+        if (isEAPSpanNode(c) && isBrowserRequestNode(c)) {
+          const link = getServerTraceLink(c.value);
+          if (link) {
+            sources.push([c, link]);
+          }
+        }
+      });
+
+      for (const [source, link] of sources) {
+        const result = options.linkedTraces.get(link.traceId);
+        const items =
+          result?.status === 'loaded' && result.data.length > 0 ? result.data : null;
+        const spans = (items ?? []).filter(isEAPSpan);
+
+        let start = Number.POSITIVE_INFINITY;
+        let end = Number.NEGATIVE_INFINITY;
+        let spanCount = 0;
+        const countSpans = (span: TraceTree.EAPSpan) => {
+          spanCount++;
+          span.children.forEach(countSpans);
+        };
+        for (const span of spans) {
+          start = Math.min(start, span.start_timestamp);
+          end = Math.max(end, span.end_timestamp);
+          countSpans(span);
+        }
+        const root =
+          spans.find(span => span.op === 'http.server' && span.is_transaction) ??
+          spans.find(span => span.is_transaction) ??
+          spans[0];
+
+        const status: TraceTree.LinkedTracePlaceholder['status'] = link.sampled
+          ? items
+            ? 'loaded'
+            : result?.status === 'error'
+              ? 'error'
+              : 'not_found'
+          : 'not_sampled';
+
+        const linkedExtra: TraceTreeNodeExtra = {
+          organization: options.organization,
+          replayTraceSlug: link.traceId,
+          linkedTraceId: link.traceId,
+        };
+
+        const linkedNode = new LinkedTraceNode(
+          source,
+          {
+            type: 'linked_trace',
+            link_type: 'server_trace',
+            trace_id: link.traceId,
+            span_id: link.spanId,
+            sampled: link.sampled,
+            status,
+            start_timestamp: Number.isFinite(start)
+              ? start
+              : (source.startTimestamp ?? 0),
+            end_timestamp: Number.isFinite(end) ? end : (source.endTimestamp ?? 0),
+            root_name: root ? root.description || root.name : undefined,
+            root_op: root?.op,
+            span_count: items ? spanCount : undefined,
+          },
+          linkedExtra
+        );
+        source.children.unshift(linkedNode);
+
+        for (const item of (items ?? []).toSorted(
+          (a, b) => a.start_timestamp - b.start_timestamp
+        )) {
+          visit(linkedNode, item, linkedExtra);
+        }
+        linkedNode.children.sort(traceChronologicalSort);
       }
-    });
+    }
 
     // Runs before we compute the trace space, so it does not stretch to where the misaligned
     // spans were recorded, and after the pageload swap, so it sees the same tree as a later toggle.

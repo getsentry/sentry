@@ -2,6 +2,7 @@ import type {TraceTree} from './traceModels/traceTree';
 import type {BaseNode} from './traceModels/traceTreeNode/baseNode';
 import type {CollapsedNode} from './traceModels/traceTreeNode/collapsedNode';
 import type {EapSpanNode} from './traceModels/traceTreeNode/eapSpanNode';
+import type {LinkedTraceNode} from './traceModels/traceTreeNode/linkedTraceNode';
 import type {NoInstrumentationNode} from './traceModels/traceTreeNode/noInstrumentationNode';
 import type {ParentAutogroupNode} from './traceModels/traceTreeNode/parentAutogroupNode';
 import type {ServerRenderNode} from './traceModels/traceTreeNode/serverRenderNode';
@@ -70,4 +71,8 @@ export function isCollapsedNode(node: BaseNode): node is CollapsedNode {
 
 export function isTraceError(value: TraceTree.NodeValue): value is TraceTree.TraceError {
   return !!(value && 'level' in value && 'message' in value);
+}
+
+export function isLinkedTraceNode(node: BaseNode): node is LinkedTraceNode {
+  return !!(node.value && 'type' in node.value && node.value.type === 'linked_trace');
 }

@@ -60,6 +60,7 @@ import {
 } from './traceState/traceRovingTabIndex';
 import {useTraceState, useTraceStateDispatch} from './traceState/traceStateProvider';
 import {CollapsedGapMarkers} from './collapsedGapMarkers';
+import {isLinkedTraceNode} from './traceGuards';
 import {
   TracePinnedAttributeCell,
   TracePinnedAttributeHeader,
@@ -546,7 +547,7 @@ function RenderTraceRow(props: {
 }) {
   const node = props.node;
   const virtualized_index = props.index - props.manager.start_virtualized_index;
-  const rowSearchClassName = `${props.isSearchResult ? 'SearchResult' : ''} ${props.searchResultsIteratorIndex === props.index ? 'Highlight' : ''}`;
+  const rowSearchClassName = `${props.isSearchResult ? 'SearchResult' : ''} ${props.searchResultsIteratorIndex === props.index ? 'Highlight' : ''} ${node.extra?.linkedTraceId && !isLinkedTraceNode(node) ? 'LinkedTraceSpan' : ''}`;
 
   const registerListColumnRef = useCallback(
     (ref: HTMLDivElement | null) => {
@@ -1610,6 +1611,96 @@ const TraceStylingWrapper = styled('div')`
     svg {
       width: 14px;
       height: 14px;
+    }
+  }
+
+  /* A linked trace (e.g. the server trace of a pageload's document request) shown in place */
+  .TraceRow.LinkedTraceBoundary,
+  .TraceRow.LinkedTraceSpan {
+    > div {
+      background-image: linear-gradient(
+        ${p => p.theme.tokens.background.transparent.accent.muted},
+        ${p => p.theme.tokens.background.transparent.accent.muted}
+      );
+    }
+
+    > .TraceLeftColumn {
+      box-shadow: inset 3px 0 0 ${p => p.theme.tokens.border.accent.vibrant};
+    }
+  }
+
+  .TraceRow.LinkedTraceBoundary {
+    > div {
+      background-image:
+        linear-gradient(
+          ${p => p.theme.tokens.background.transparent.accent.muted},
+          ${p => p.theme.tokens.background.transparent.accent.muted}
+        ),
+        linear-gradient(
+          ${p => p.theme.tokens.background.transparent.accent.muted},
+          ${p => p.theme.tokens.background.transparent.accent.muted}
+        );
+    }
+
+    .LinkedTraceBadge {
+      display: inline-flex;
+      align-items: center;
+      gap: ${p => p.theme.space.xs};
+      height: 18px;
+      padding: 0 ${p => p.theme.space.sm};
+      margin-right: ${p => p.theme.space.sm};
+      border-radius: ${p => p.theme.radius.sm};
+      background: ${p => p.theme.tokens.background.primary};
+      border: 1px solid ${p => p.theme.tokens.border.accent.moderate};
+      color: ${p => p.theme.tokens.content.accent};
+      font-weight: ${p => p.theme.font.weight.sans.medium};
+      font-size: ${p => p.theme.font.size.xs};
+      white-space: nowrap;
+      flex-shrink: 0;
+
+      svg {
+        fill: currentColor;
+      }
+    }
+
+    .TraceDescription {
+      font-weight: ${p => p.theme.font.weight.sans.medium};
+    }
+
+    .LinkedTraceMeta {
+      margin-left: ${p => p.theme.space.sm};
+      color: ${p => p.theme.tokens.content.secondary};
+      font-size: ${p => p.theme.font.size.xs};
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .LinkedTraceOpen {
+      display: inline-flex;
+      align-items: center;
+      margin-left: ${p => p.theme.space.xs};
+      padding: 2px;
+      border: none;
+      border-radius: ${p => p.theme.radius.xs};
+      background: none;
+      color: ${p => p.theme.tokens.content.secondary};
+      cursor: pointer;
+      flex-shrink: 0;
+
+      svg {
+        fill: currentColor;
+      }
+
+      &:hover {
+        color: ${p => p.theme.tokens.content.accent};
+        background: ${p => p.theme.tokens.background.transparent.accent.muted};
+      }
+    }
+
+    .LinkedTraceBar {
+      box-shadow:
+        inset 0 2px 0 ${p => p.theme.tokens.border.accent.vibrant},
+        inset 0 -2px 0 ${p => p.theme.tokens.border.accent.vibrant};
     }
   }
 
