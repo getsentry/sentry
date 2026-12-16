@@ -121,8 +121,6 @@ const DEFAULT_CRONTAB = '0 0 * * *';
 
 const DEFAULT_TIMEZONE = 'UTC';
 
-const DEFAULT_SKILL = 'agentic_triage';
-
 /**
  * The form's schedule fields for an automation's saved schedules. The form has one
  * timezone for every crontab, so it uses the first schedule's. Returns undefined
@@ -160,7 +158,11 @@ export function ScheduledInvestigationForm(
     props.mode === 'edit' ? (props.config.slackChannel ?? null) : null;
   const grantableScopes = new Set<string>(organization.access);
   const readOnly = props.mode === 'edit' && props.readOnly;
-  const requirePrompt = props.mode === 'create' && props.kind === 'custom';
+  const savedPrompt = props.mode === 'edit' ? getSavedPrompt(props.config) : '';
+  const isCustom =
+    props.mode === 'create'
+      ? props.kind === 'custom'
+      : 'prompt' in props.config.actionSettings;
   const hasAllProjectsAccess = useHasAllProjectsAccess();
   const {projects} = useProjects();
   const firstProject = projects
@@ -223,7 +225,7 @@ export function ScheduledInvestigationForm(
     if (props.mode === 'create') {
       const config = await createConfig.mutateAsync({
         ...fields,
-        ...(value.prompt ? {actionSettings: {prompt: value.prompt}} : {}),
+        actionSettings: isCustom ? {prompt: value.prompt} : {skill: 'agentic_triage'},
         environments,
         enabled: value.enabled,
         strategy: 'scheduled_investigation',
@@ -236,8 +238,8 @@ export function ScheduledInvestigationForm(
     const config = await updateConfig.mutateAsync({
       ...fields,
       // The API denies actionSettings without access to every project, even unchanged
-      ...(form.getFieldMeta('prompt')?.isDirty
-        ? {actionSettings: value.prompt ? {prompt: value.prompt} : {skill: DEFAULT_SKILL}}
+      ...(isCustom && value.prompt !== savedPrompt
+        ? {actionSettings: {prompt: value.prompt}}
         : {}),
       environments,
       name: props.name,
@@ -254,7 +256,7 @@ export function ScheduledInvestigationForm(
       enabled: props.mode === 'edit' ? props.config.enabled : false,
       name:
         props.mode === 'create'
-          ? props.kind === 'custom'
+          ? isCustom
             ? t('Custom automation')
             : t('Agentic Triage')
           : (props.config.name ?? STRATEGY_META.scheduled_investigation.label),
@@ -262,7 +264,7 @@ export function ScheduledInvestigationForm(
       timezone: savedSchedule?.timezone ?? DEFAULT_TIMEZONE,
       projects: defaultProjects,
       environment: currEnvironment,
-      prompt: props.mode === 'edit' ? getSavedPrompt(props.config) : '',
+      prompt: savedPrompt,
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
       scopes:
         serviceAccount?.scopes ??
@@ -273,7 +275,7 @@ export function ScheduledInvestigationForm(
     },
     validators: {onDynamic: schema},
     onSubmit: async ({value, formApi}) => {
-      if (requirePrompt && !value.prompt.trim()) {
+      if (isCustom && !value.prompt.trim()) {
         setFieldErrors(formApi, {
           prompt: {message: t('Write a prompt for Seer to run.')},
         });
@@ -514,32 +516,30 @@ export function ScheduledInvestigationForm(
 
           <FormSection title={t('Actions')}>
             <form.FieldGroup>
-              <form.AppField name="prompt">
-                {field => (
-                  <field.Layout.Stack
-                    label={t('Prompt')}
-                    required={requirePrompt}
-                    hintText={
-                      requirePrompt
-                        ? t('What Seer does on each run, as the service account below.')
-                        : t(
-                            'What Seer does on each run, as the service account below. Leave empty to have Seer run Autofix on the unresolved issue with the most recent events.'
-                          )
-                    }
-                  >
-                    <field.TextArea
-                      value={field.state.value}
-                      onChange={field.handleChange}
-                      placeholder={t(
-                        'e.g. Summarize the new errors in checkout since the last run and call out any that started after a release.'
+              {isCustom && (
+                <form.AppField name="prompt">
+                  {field => (
+                    <field.Layout.Stack
+                      label={t('Prompt')}
+                      required
+                      hintText={t(
+                        'What Seer does on each run, as the service account below.'
                       )}
-                      rows={5}
-                      maxLength={MAX_PROMPT_LENGTH}
-                      disabled={readOnly}
-                    />
-                  </field.Layout.Stack>
-                )}
-              </form.AppField>
+                    >
+                      <field.TextArea
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        placeholder={t(
+                          'e.g. Summarize the new errors in checkout since the last run and call out any that started after a release.'
+                        )}
+                        rows={5}
+                        maxLength={MAX_PROMPT_LENGTH}
+                        disabled={readOnly}
+                      />
+                    </field.Layout.Stack>
+                  )}
+                </form.AppField>
+              )}
               <SlackNotificationsField
                 form={form}
                 fields={{slackChannel: 'slackChannel'}}

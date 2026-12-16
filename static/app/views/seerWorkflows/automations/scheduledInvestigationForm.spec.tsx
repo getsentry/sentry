@@ -118,6 +118,7 @@ describe('ScheduledInvestigationForm', () => {
             strategy: 'scheduled_investigation',
             name: 'Agentic Triage',
             enabled: false,
+            actionSettings: {skill: 'agentic_triage'},
             projectIds: [-1],
             environments: [],
             serviceAccount: {scopes, projectIds: [], allProjects: true},
@@ -518,7 +519,7 @@ describe('ScheduledInvestigationForm', () => {
       children: [{index: true, element: <AutomationConfiguration />}],
     };
 
-    it('sends the prompt only when edited and the default skill when cleared', async () => {
+    it('sends the prompt only when edited and does not let it be cleared', async () => {
       const promptConfig = {...config, actionSettings: {prompt: 'Summarize new errors'}};
       MockApiClient.addMockResponse({url: configsUrl, body: {configs: [promptConfig]}});
       const update = MockApiClient.addMockResponse({
@@ -556,10 +557,10 @@ describe('ScheduledInvestigationForm', () => {
       await userEvent.clear(screen.getByRole('textbox', {name: 'Prompt'}));
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
-      await waitFor(() => expect(update).toHaveBeenCalledTimes(3));
-      expect(update.mock.calls[2]![1].data).toEqual(
-        expect.objectContaining({actionSettings: {skill: 'agentic_triage'}})
-      );
+      expect(
+        await screen.findByText('Write a prompt for Seer to run.')
+      ).toBeInTheDocument();
+      expect(update).toHaveBeenCalledTimes(2);
     });
 
     it('shows a rejected Slack recipient and displays the corrected DM after saving', async () => {
