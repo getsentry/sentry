@@ -1471,7 +1471,8 @@ def _check_can_replace_service_account_grant(
             request,
             "Only a role with access to all projects can narrow a service account's projects.",
         )
-    if no_access_project_ids and set(grant.scopes) - set(current.scopes):
+    added_scopes = set(grant.scopes) - set(current.scopes) - REQUIRED_SERVICE_ACCOUNT_SCOPES
+    if no_access_project_ids and added_scopes:
         raise PermissionDenied(
             "You can't add scopes to a service account that has projects you can't access."
         )
