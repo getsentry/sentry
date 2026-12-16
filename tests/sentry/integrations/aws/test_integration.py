@@ -14,6 +14,7 @@ from rest_framework.exceptions import ValidationError
 
 from sentry.hybridcloud.rpc.service import RpcException
 from sentry.integrations.aws.client import (
+    AWS_ACCOUNT_ID_MESSAGE,
     AWS_NOT_CONFIGURED_MESSAGE,
     AWS_ROLE_ACCESS_MESSAGE,
     AWS_ROLE_ARN_MESSAGE,
@@ -238,6 +239,27 @@ class AwsApiPipelineTest(APITestCase):
         self._submit_role()
         error = self._submit_role(status_code=400, connectionStatus="connected")
         assert list(error) == ["verificationReceipt"]
+        assert not Integration.objects.filter(provider="aws").exists()
+
+    def test_setup_derives_the_role_arn_from_the_account_id(self) -> None:
+        self._initialize()
+        step = self._step(accountId="123456789012", region="us-east-1")
+        assert step["step"] == "aws_verification"
+        assert step["data"]["roleArn"] == (
+            f"arn:aws:iam::123456789012:role/sentry-seer/sentry-org-{self.organization.id}"
+        )
+
+    def test_setup_requires_exactly_one_of_account_id_and_role_arn(self) -> None:
+        self._initialize()
+        for data in [
+            {"region": "us-east-1"},
+            {"accountId": "123456789012", "roleArn": self.role_arn, "region": "us-east-1"},
+        ]:
+            with self.subTest(data=data):
+                error = self._step(status_code=400, **data)
+                assert error == {"accountId": [AWS_ACCOUNT_ID_MESSAGE]}
+        error = self._step(status_code=400, accountId="1234", region="us-east-1")
+        assert error == {"accountId": [AWS_ACCOUNT_ID_MESSAGE]}
         assert not Integration.objects.filter(provider="aws").exists()
 
     def test_rejects_invalid_role_configuration(self) -> None:

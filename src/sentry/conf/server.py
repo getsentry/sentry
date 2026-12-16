@@ -2894,7 +2894,7 @@ SENTRY_API_DEPRECATION_BROWNOUTS = True
 
 # only referenced in getsentry to provide the stable beacon version
 # updated with scripts/bump-version.sh
-SELF_HOSTED_STABLE_VERSION = "26.11.0"
+SELF_HOSTED_STABLE_VERSION = "26.12.0"
 
 # Whether we should look at X-Forwarded-For header or not
 # when checking REMOTE_ADDR ip addresses
@@ -3103,6 +3103,9 @@ SENTRY_VSTS_NEW_CLIENT_ID: str = ""
 SENTRY_AWS_LAMBDA_ACCESS_KEY_ID: str = ""
 SENTRY_AWS_LAMBDA_ACCOUNT_NUMBER: str = "943013980633"
 SENTRY_AWS_LAMBDA_CLOUDFORMATION_URL: str = ""
+# Public HTTPS (S3) URL of the published AWS for Seer role template
+# (src/sentry/integrations/aws/cloudformation/). Empty disables the Quick Create link.
+SENTRY_AWS_SEER_CLOUDFORMATION_URL: str = ""
 SENTRY_PAGERDUTY_APP_ID: str = ""
 SENTRY_CURSOR_ORIGIN_APP_ID: str = ""
 SENTRY_SYSTEM_INTERNAL_URL_PREFIX: str = ""

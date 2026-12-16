@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, TypedDict
+from urllib.parse import urlencode
 
 import boto3
 import meteorjson as orjson
@@ -50,6 +51,8 @@ AWS_CUSTOMER_ROLE_PATH = "/sentry-seer/"
 AWS_ROLE_ARN_MESSAGE = (
     f"Enter the ARN of an AWS IAM role created under the {AWS_CUSTOMER_ROLE_PATH} path."
 )
+AWS_ACCOUNT_ID_RE = re.compile(r"[0-9]{12}")
+AWS_ACCOUNT_ID_MESSAGE = "Enter your 12-digit AWS account ID."
 AWS_ROLE_ACCESS_MESSAGE = (
     "Could not assume the AWS role. Check the role ARN and trust policy, then try again."
 )
@@ -161,14 +164,33 @@ def get_external_id(organization_id: int) -> str:
     return f"sentry-org-{organization_id}"
 
 
+def get_role_arn(account_id: str, organization_id: int) -> str:
+    """The ARN of the role the CloudFormation template creates in `account_id`.
+
+    The template names the role after the organization's external ID, so Sentry can
+    derive its ARN from the account ID alone. Naming it per organization, not with one
+    fixed name, lets several Sentry organizations connect the same AWS account.
+    """
+    if not AWS_ACCOUNT_ID_RE.fullmatch(account_id):
+        raise IntegrationConfigurationError(AWS_ACCOUNT_ID_MESSAGE)
+    return parse_role_arn(
+        f"arn:aws:iam::{account_id}:role{AWS_CUSTOMER_ROLE_PATH}{get_external_id(organization_id)}"
+    )
+
+
 def get_mcp_url(region: str) -> str:
     if region not in AWS_MCP_REGIONS:
         raise IntegrationConfigurationError("Select a supported AWS MCP region.")
     return f"https://aws-mcp.{region}.api.aws/mcp"
 
 
-def build_cloudformation_template(principal_arn: str, external_id: str) -> dict[str, Any]:
-    """Provision a customer-owned machine identity without creating access keys."""
+def build_cloudformation_template(
+    principal_arn: str | dict[str, str], external_id: str | dict[str, str]
+) -> dict[str, Any]:
+    """Provision a customer-owned machine identity without creating access keys.
+
+    Pass values for a per-organization template, or `{"Ref": ...}` for the published one.
+    """
     return {
         "AWSTemplateFormatVersion": "2010-09-09",
         "Description": "Read infrastructure telemetry for Sentry Seer investigations",
@@ -176,6 +198,9 @@ def build_cloudformation_template(principal_arn: str, external_id: str) -> dict[
             "SeerRole": {
                 "Type": "AWS::IAM::Role",
                 "Properties": {
+                    # Named after the external ID so Sentry can derive the ARN from the
+                    # account ID (`get_role_arn`). A custom name needs CAPABILITY_NAMED_IAM.
+                    "RoleName": external_id,
                     "Path": AWS_CUSTOMER_ROLE_PATH,
                     "MaxSessionDuration": 3600,
                     "AssumeRolePolicyDocument": {
@@ -210,6 +235,85 @@ def build_cloudformation_template(principal_arn: str, external_id: str) -> dict[
         },
         "Outputs": {"RoleArn": {"Value": {"Fn::GetAtt": ["SeerRole", "Arn"]}}},
     }
+
+
+# PROTOTYPE: one static template for every organization and cell, published at an
+# immutable, versioned S3 key (settings.SENTRY_AWS_SEER_CLOUDFORMATION_URL) and
+# launched with a CloudFormation Quick Create link. Bump the version, publish a new
+# key, and point the setting at it whenever the template changes; never overwrite a
+# published version.
+AWS_SEER_TEMPLATE_VERSION = 1
+AWS_SEER_STACK_NAME = "Sentry-Seer"
+# The template trusts only Sentry's own cell workload roles (getsentry/ops,
+# role_seer_aws_mcp.tf). A link that names any other principal fails the parameter
+# constraint before CloudFormation creates anything.
+AWS_SEER_PRINCIPAL_PATTERN = r"arn:aws:iam::943013980633:role/seer-aws-mcp-[a-z0-9-]{1,32}"
+AWS_SEER_EXTERNAL_ID_PATTERN = r"sentry-org-[0-9]{1,20}"
+
+
+def build_seer_role_template() -> dict[str, Any]:
+    """The published template: `build_cloudformation_template` with parameters."""
+    template = build_cloudformation_template(
+        {"Ref": "SentryPrincipalArn"},
+        {"Ref": "ExternalId"},
+    )
+    template["Description"] = (
+        f"Read infrastructure telemetry for Sentry Seer investigations "
+        f"(template v{AWS_SEER_TEMPLATE_VERSION}). Do not change the parameters."
+    )
+    template["Metadata"] = {
+        "AWS::CloudFormation::Interface": {
+            "ParameterLabels": {
+                "SentryPrincipalArn": {"default": "Sentry workload role (set by Sentry)"},
+                "ExternalId": {"default": "External ID (set by Sentry)"},
+            }
+        }
+    }
+    template["Parameters"] = {
+        "SentryPrincipalArn": {
+            "Type": "String",
+            "Description": "The Sentry role that may assume this role. Copy it from Sentry.",
+            "AllowedPattern": AWS_SEER_PRINCIPAL_PATTERN,
+            "ConstraintDescription": "Must be a Sentry workload role shown in Sentry's setup.",
+        },
+        "ExternalId": {
+            "Type": "String",
+            "Description": "Your Sentry organization's external ID. Copy it from Sentry.",
+            "AllowedPattern": AWS_SEER_EXTERNAL_ID_PATTERN,
+            "ConstraintDescription": "Must look like sentry-org-123.",
+        },
+    }
+    template["Outputs"]["TemplateVersion"] = {"Value": str(AWS_SEER_TEMPLATE_VERSION)}
+    return template
+
+
+def build_quick_create_url(principal_arn: str, external_id: str, region: str) -> str | None:
+    """A console link that opens the published template with Sentry's values prefilled.
+
+    None when no published template is configured, or when the cell's principal is not
+    one the published template accepts (for example in development); setup then offers
+    only the template download.
+    """
+    template_url = settings.SENTRY_AWS_SEER_CLOUDFORMATION_URL
+    if not template_url:
+        return None
+    if not re.fullmatch(AWS_SEER_PRINCIPAL_PATTERN, principal_arn):
+        return None
+    if not re.fullmatch(AWS_SEER_EXTERNAL_ID_PATTERN, external_id):
+        return None
+    get_mcp_url(region)
+    query = urlencode(
+        {
+            "templateURL": template_url,
+            "stackName": AWS_SEER_STACK_NAME,
+            "param_SentryPrincipalArn": principal_arn,
+            "param_ExternalId": external_id,
+        }
+    )
+    return (
+        f"https://{region}.console.aws.amazon.com/cloudformation/home?region={region}"
+        f"#/stacks/create/review?{query}"
+    )
 
 
 class AwsRoleAccessError(IntegrationError):
