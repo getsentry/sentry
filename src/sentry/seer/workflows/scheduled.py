@@ -16,6 +16,7 @@ from functools import partial
 from typing import Any, ClassVar, Literal, assert_never
 from uuid import UUID, uuid4
 
+import sentry_sdk
 from django.contrib.auth.models import AnonymousUser
 from django.db import OperationalError, router, transaction
 from django.db.models import QuerySet
@@ -334,30 +335,54 @@ def _prompt_start(
     request_id: UUID,
     prompt: str,
 ) -> Callable[[], object] | WorkflowRunError:
+    snapshot = run.extras.snapshot
     if config.service_account_id is None:
-        return WorkflowRunError(
+        error = WorkflowRunError(
             code="service_account_unavailable", message="The automation has no service account."
         )
-    snapshot = run.extras.snapshot
     # An investigation reads an empty project list as every project, never as no projects.
-    if not snapshot.filters.all_projects and not snapshot.project_ids:
-        return WorkflowRunError(
+    elif not snapshot.filters.all_projects and not snapshot.project_ids:
+        error = WorkflowRunError(
             code="no_projects", message="The automation has no active projects selected."
         )
-    return partial(
-        start_automation_prompt.delay,
+    else:
+        return partial(
+            start_automation_prompt.delay,
+            organization_id=run.organization_id,
+            run_id=run.run_id,
+            execution_id=execution.id,
+            automation_id=config.id,
+            service_account_id=config.service_account_id,
+            request_id=str(request_id),
+            title=config.backing_workflow.name
+            if config.backing_workflow
+            else "Scheduled investigation",
+            prompt=prompt,
+            project_ids=[] if snapshot.filters.all_projects else list(snapshot.project_ids),
+        )
+    _record_prompt_start(
+        error,
         organization_id=run.organization_id,
         run_id=run.run_id,
         execution_id=execution.id,
-        automation_id=config.id,
-        service_account_id=config.service_account_id,
         request_id=str(request_id),
-        title=config.backing_workflow.name
-        if config.backing_workflow
-        else "Scheduled investigation",
-        prompt=prompt,
-        project_ids=[] if snapshot.filters.all_projects else list(snapshot.project_ids),
     )
+    return error
+
+
+def _record_prompt_start(error: WorkflowRunError | None, **log_extra: object) -> None:
+    metrics.incr(
+        "seer.workflow.prompt_start",
+        tags={"outcome": error.code if error else "started"},
+        sample_rate=1.0,
+    )
+    if error is None:
+        logger.info("scheduled_automation.prompt.started", extra=log_extra)
+    else:
+        logger.warning(
+            "scheduled_automation.prompt.failed",
+            extra={**log_extra, "error_code": error.code, "error_message": error.message},
+        )
 
 
 @instrumented_task(
@@ -380,13 +405,8 @@ def start_automation_prompt(
     project_ids: list[int],
     **kwargs: Any,
 ) -> None:
-    log_extra = {
-        "organization_id": organization_id,
-        "run_id": run_id,
-        "execution_id": execution_id,
-        "request_id": request_id,
-    }
     notebook: Notebook | None = None
+    error: WorkflowRunError | None = None
     try:
         with transaction.atomic(using=router.db_for_write(Notebook)):
             notebook = create_automation_investigation(
@@ -401,32 +421,35 @@ def start_automation_prompt(
             SeerWorkflowOutputLink.objects.get_or_create(
                 execution_id=execution_id, notebook=notebook
             )
-        if start_automation_prompt_workflow(
+        if not start_automation_prompt_workflow(
             notebook=notebook, prompt=prompt, request_id=UUID(request_id)
         ):
-            return
-        error = WorkflowRunError(
-            code="dispatch_failed", message="Seer rejected the automation prompt."
-        )
+            error = WorkflowRunError(
+                code="dispatch_failed", message="Seer rejected the automation prompt."
+            )
     except PermissionDenied:
         error = WorkflowRunError(
             code="service_account_access_denied",
             message="The automation's service account lacks the scopes or project access "
             "to investigate.",
         )
-    except (SeerApiError, RpcRemoteException, OperationalError):
+    except (SeerApiError, RpcRemoteException, OperationalError) as e:
         task = current_task()
         if task is None or task.retries_remaining:
             raise
-        logger.exception("scheduled_automation.prompt.retries_exhausted", extra=log_extra)
+        sentry_sdk.capture_exception(e)
         error = WorkflowRunError(
             code="dispatch_failed", message="Could not reach Seer to start the automation prompt."
         )
-    except Exception:
-        logger.exception("scheduled_automation.prompt.failed", extra=log_extra)
-        error = WorkflowRunError(
-            code="dispatch_failed", message="Could not start the automation prompt."
-        )
+    _record_prompt_start(
+        error,
+        organization_id=organization_id,
+        run_id=run_id,
+        execution_id=execution_id,
+        request_id=request_id,
+    )
+    if error is None:
+        return
     if notebook is not None:
         discard_unstarted_automation_investigation(notebook)
     SeerWorkflowRunLifecycle(run_id=run_id, organization_id=organization_id).complete_execution(
