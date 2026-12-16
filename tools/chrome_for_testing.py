@@ -127,7 +127,7 @@ def installed(root: Path = INSTALL_ROOT, pin_file: Path = PIN_FILE) -> Install:
     if not (os.access(paths.chrome, os.X_OK) and os.access(paths.chromedriver, os.X_OK)):
         raise Error(
             f"Chrome for Testing {pin.version} is not installed. "
-            f"Run `devenv sync` or `python3 tools/chrome_for_testing.py install`."
+            f"Run `mise run setup` or `python3 tools/chrome_for_testing.py install`."
         )
     return paths
 

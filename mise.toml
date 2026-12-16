@@ -11,8 +11,6 @@ uv = "0.13.7"
 
 [env]
 _.file = ".env"
-# setup:chromedriver installs chromedriver here, for acceptance tests.
-_.path = ["{{config_root}}/.devenv/bin"]
 PYTHONUNBUFFERED = "1"
 PYTHONPATH = false
 NODE_OPTIONS = "--max-old-space-size=5120"
@@ -22,8 +20,8 @@ SENTRY_DEVSERVICES_DSN = "{% if env.SENTRY_DEVENV_NO_REPORT is undefined %}https
 
 # Environment variables that change what setup does, when set to any value:
 # SENTRY_SETUP_CI: for CI and other machines without a VM, credentials, or a TTY.
-#   Skips brew bundle, chromedriver, agent skills, prod feature flags,
-#   devservices, migrations, and getsentry sync. Works in a shallow clone.
+#   Skips brew bundle, agent skills, prod feature flags, devservices,
+#   migrations, and getsentry sync. Works in a shallow clone.
 # SENTRY_DEVENV_FRONTEND_ONLY: skips devservices and migrations.
 # SENTRY_DEVENV_SKIP_FRONTEND: skips pnpm install.
 # SENTRY_SILO_DEVSERVER: migrates the region and control databases, not sentry.
@@ -33,8 +31,8 @@ run = [
   "git config blame.ignoreRevsFile .git-blame-ignore-revs",
   "git config branch.autosetuprebase always",
   { task = "setup:brew" },
-  { task = "setup:chromedriver" },
   { task = "setup:dependencies" },
+  { task = "setup:chrome-for-testing" },
   { task = "setup:hooks" },
   { task = "setup:agent-skills" },
   { task = "setup:config" },

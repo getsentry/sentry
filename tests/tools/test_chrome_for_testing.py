@@ -232,7 +232,7 @@ def test_installed_requires_the_pinned_build(tmp_path: Path) -> None:
     bump(VERSION, pin_file, _serve(tmp_path, VERSION, builds))
     root = tmp_path / "install"
 
-    with pytest.raises(Error, match=f"{VERSION} is not installed. Run `devenv sync`"):
+    with pytest.raises(Error, match=f"{VERSION} is not installed. Run `mise run setup`"):
         installed(root, pin_file)
 
     expected = install(load_pin(pin_file), host_platform(), root, (tmp_path / "downloads").as_uri())
