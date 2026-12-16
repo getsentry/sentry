@@ -39,6 +39,7 @@ export type SlideOverPanelProps = {
   'data-test-id'?: string;
   height?: string;
   mode?: 'blocking' | 'passive';
+  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
   panelWidth?: string;
   position?: 'right' | 'bottom' | 'left';
   ref?: React.Ref<HTMLDivElement>;
@@ -54,6 +55,7 @@ export function SlideOverPanel({
   children,
   className,
   height,
+  onKeyDown,
   position,
   panelWidth,
   ref,
@@ -104,6 +106,7 @@ export function SlideOverPanel({
       <_SlideOverPanel
         ref={ref}
         tabIndex={tabIndex}
+        onKeyDown={onKeyDown}
         id={id}
         mode={mode}
         top={contentTop}

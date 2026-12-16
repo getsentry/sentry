@@ -1,12 +1,9 @@
 import type {CustomSeriesOption, CustomSeriesRenderItem} from 'echarts';
 
-import {
-  BAND_Z,
-  HATCH_Z2,
-  type CartesianCoordSys,
-} from 'sentry/components/charts/bands/bandShapes';
+import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/hatchLinesDecal';
 
 import type {
   Plottable,
@@ -16,7 +13,8 @@ import type {
 
 type HatchAreasConfig = {
   /**
-   * Color of the stripes
+   * Color of the lines. Use a muted graphics color, so the lines mark empty
+   * space without competing with the data
    */
   color: string;
   /**
@@ -26,10 +24,10 @@ type HatchAreasConfig = {
    */
   dataType: PlottableTimeSeriesValueType;
   /**
-   * Color of the translucent wash under the stripes. Use the chart's background
-   * color, so the data fades toward it without changing its hue
+   * Color between the lines. Use a subtle background color, so the columns
+   * stand apart from the rest of the plot without competing with the data
    */
-  fadeColor: string;
+  fillColor: string;
   /**
    * Identifies the plottable. It becomes the ECharts series ID and name, so it
    * must be unique among the chart's plottables
@@ -46,11 +44,10 @@ type HatchAreasPlottingOptions = {
 };
 
 /**
- * Hatched areas that span the full height of the plot over stretches of time,
- * drawn over the data. A translucent wash fades the data under them, so series
- * colors don't clash with the stripes, and the stripes run unbroken across data
- * and empty space alike. Canvas patterns are anchored to the chart's origin, so
- * the stripes line up across areas, bars, and gaps without any offsets.
+ * Hatched columns that span the full height of the plot over stretches of
+ * time, drawn under the data and the grid lines. They mark the stretches even
+ * where the data draws nothing, such as zero-value buckets, hairline bars, or
+ * the space around a line, with thin diagonal lines over a light fill.
  *
  * Unlike time series plottables, it has no data of its own, so it never takes
  * up a Y axis, a legend item, or a tooltip row.
@@ -115,10 +112,10 @@ export class HatchAreas implements Plottable {
         // Mapping only `x` keeps the timestamps out of the Y axis extent
         encode: {x: [0, 1]},
         renderItem: this.renderItem,
-        // Line and area series default to 3, and each element sets a `z2`
-        // that puts the hatch over them
-        z: BAND_Z - 1,
-        clip: true,
+        // Below the grid lines (0), so they stay visible over the columns
+        z: -1,
+        // `renderItem` clips the columns itself, so they can rise above the plot
+        clip: false,
         silent: true,
         animation: false,
         legendHoverLink: false,
@@ -128,8 +125,8 @@ export class HatchAreas implements Plottable {
   }
 
   // A custom series rather than a `markArea`, because only custom series render
-  // a `decal`, which ECharts redraws at the device pixel ratio so the stripes
-  // stay crisp
+  // a `decal`, which ECharts redraws at the device pixel ratio so the lines stay
+  // crisp
   private renderItem: CustomSeriesRenderItem = (params, api) => {
     const [left] = api.coord([api.value(0), 0]);
     const [right] = api.coord([api.value(1), 0]);
@@ -137,44 +134,30 @@ export class HatchAreas implements Plottable {
       return null;
     }
 
-    const {y, height} = params.coordSys as CartesianCoordSys;
-    const shape = {x: left, y, width: right - left, height};
+    const {x, y, width, height} = params.coordSys as CartesianCoordSys;
+    const start = Math.max(left, x);
+    const end = Math.min(right, x + width);
+    if (start >= end) {
+      return null;
+    }
 
-    // A decal copies its element's opacity, so the wash and the stripes need
-    // separate elements to have different opacities
     return {
-      type: 'group',
-      children: [
-        {
-          type: 'rect',
-          silent: true,
-          z2: HATCH_Z2,
-          shape,
-          style: {fill: this.config.fadeColor, opacity: WASH_OPACITY},
-        },
-        {
-          type: 'rect',
-          silent: true,
-          z2: HATCH_Z2,
-          shape,
-          style: {
-            // A decal only draws over a fill
-            fill: 'transparent',
-            opacity: STRIPE_OPACITY,
-            decal: {
-              symbol: 'rect',
-              symbolSize: 1,
-              dashArrayX: [1, 0],
-              dashArrayY: [2, 2],
-              rotation: -Math.PI / 4,
-              color: this.config.color,
-            },
-          },
-        },
-      ],
+      type: 'rect',
+      silent: true,
+      shape: {
+        x: start,
+        y: y - OVERHANG_TOP,
+        width: end - start,
+        height: height + OVERHANG_TOP,
+      },
+      style: {fill: this.config.fillColor, decal: hatchLinesDecal(this.config.color)},
     };
   };
 }
 
-const WASH_OPACITY = 0.5;
-const STRIPE_OPACITY = 0.6;
+/**
+ * How far the columns rise above the plot, into the chart's top padding. An
+ * opaque area that reaches the top of the Y axis covers the whole column, so
+ * the overhang keeps a sliver of it visible
+ */
+const OVERHANG_TOP = 8;

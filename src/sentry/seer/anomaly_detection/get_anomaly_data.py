@@ -144,12 +144,15 @@ def make_get_anomaly_threshold_data_request(
     body: GetAnomalyThresholdDataRequest,
     connection_pool: HTTPConnectionPool | None = None,
     viewer_context: SeerViewerContext | None = None,
+    timeout: float | None = None,
+    retries: int | Retry = SEER_RETRIES,
 ) -> BaseHTTPResponse:
     return make_signed_seer_api_request(
         connection_pool or SEER_ANOMALY_DETECTION_CONNECTION_POOL,
         SEER_ANOMALY_DETECTION_ALERT_DATA_URL,
         body=json.dumps(body).encode("utf-8"),
-        retries=SEER_RETRIES,
+        timeout=timeout,
+        retries=retries,
         viewer_context=viewer_context,
     )
 
@@ -349,6 +352,8 @@ def get_anomaly_threshold_data_from_seer(
     subscription: QuerySubscription,
     start: float,
     end: float,
+    timeout: float | None = None,
+    retries: int | Retry = SEER_RETRIES,
 ) -> list[AnomalyThresholdDataPoint] | None:
     """
     Get anomaly detection threshold data from Seer for a specific query subscription and time range.
@@ -364,7 +369,9 @@ def get_anomaly_threshold_data_from_seer(
     )
     viewer_context = SeerViewerContext(organization_id=subscription.project.organization_id)
     try:
-        response = make_get_anomaly_threshold_data_request(body, viewer_context=viewer_context)
+        response = make_get_anomaly_threshold_data_request(
+            body, viewer_context=viewer_context, timeout=timeout, retries=retries
+        )
     except (TimeoutError, MaxRetryError):
         logger.warning("anomaly_threshold.timeout_error_hitting_seer_endpoint")
         return None

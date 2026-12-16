@@ -67,14 +67,7 @@ def get_strings(value: Any) -> Iterator[str]:
 class RenderTemplateLinkTrackingTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.enterContext(
-            override_options(
-                {
-                    "system.url-prefix": "https://sentry.io",
-                    "notifications.tracking.sources": list(template_registry.registrations),
-                }
-            )
-        )
+        self.enterContext(override_options({"system.url-prefix": "https://sentry.io"}))
 
     def test_default_renderers_track_every_sentry_link(self) -> None:
         checked = 0

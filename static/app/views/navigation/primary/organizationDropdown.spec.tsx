@@ -194,6 +194,9 @@ describe('OrganizationDropdown', () => {
         .map(item => item.textContent)
     ).toEqual(['project-a', 'project-b']);
 
+    // The bookmark button has keyboard focus, so its tooltip takes the first Escape
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
     await userEvent.keyboard('{Escape}');
     await userEvent.click(toggle);
 
@@ -241,6 +244,9 @@ describe('OrganizationDropdown', () => {
 
     expect(getSubmenuOrder()).toEqual(['project-a', 'project-b']);
 
+    // The bookmark button has keyboard focus, so its tooltip takes the first Escape
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
     await userEvent.keyboard('{Escape}');
     await userEvent.keyboard('{Escape}');
     await userEvent.click(toggle);
