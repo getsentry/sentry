@@ -110,6 +110,11 @@ class SeerContextOAuthApp(ABC):
         return self.response_error
 
     @property
+    def no_granted_organizations_error(self) -> str:
+        """The error when `granted_organizations` keeps none of the listed organizations."""
+        return self.permissions_error
+
+    @property
     def client_id(self) -> str:
         return getattr(settings, self.client_id_setting)
 
@@ -273,7 +278,7 @@ class SeerContextOAuthApp(ABC):
             access_token, [organization for organization in parsed if organization is not None]
         )
         if not granted:
-            raise IntegrationConfigurationError(self.permissions_error)
+            raise IntegrationConfigurationError(self.no_granted_organizations_error)
         return granted
 
 

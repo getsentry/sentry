@@ -34,6 +34,12 @@ class PlanetScaleOAuthApp(SeerContextOAuthApp):
         "In the PlanetScale OAuth app settings, grant only these access scopes: "
         f"{', '.join(PLANETSCALE_SCOPES)}. Save the changes, then connect again."
     )
+    # The token exchange already checked the scopes, so an empty grant means no selected
+    # organization lets this user read its databases.
+    no_granted_organizations_error = (
+        "On the PlanetScale authorization screen, select at least one organization whose "
+        "databases you can access, then connect again."
+    )
     # The consent screen lets the user pick several organizations for one grant.
     allows_multiple_organizations = True
     # Observed lifetimes are about 30.4 days.

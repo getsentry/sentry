@@ -21,6 +21,8 @@ an integration.
    - `token_success_statuses` and `revoke_success_statuses`, which are `{200}`.
    - `max_token_lifetime`, which is 30 days.
    - `multiple_organizations_error`, which is `response_error`.
+   - `no_granted_organizations_error`, which is `permissions_error`. It's shown when
+     `granted_organizations` keeps none of the listed organizations.
    - `allows_multiple_organizations`, which is `False`. When it is `True`, override
      `granted_organizations` if `organizations_url` lists organizations the grant doesn't
      cover, and `granted_organization_names` so Seer queries only those.

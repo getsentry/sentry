@@ -110,7 +110,7 @@ class ProviderCases(SpecCases, IntegrationTestCase):
         assert provider.build_integration(
             {
                 "oauth_data": {"token": self.token_metadata},
-                "oauth_organizations": [organization],
+                "provider_organizations": [organization],
             }
         ) == {
             "external_id": self.spec.external_id,
@@ -604,5 +604,6 @@ class PlanetScalePipelineTest(PipelineCases):
         )
         response = self.authorize(url, oauth_url)
         assert response.status_code == 400
-        assert response.data["data"]["detail"] == self.spec.app.permissions_error
+        assert response.data["data"]["detail"] == self.spec.app.no_granted_organizations_error
+        assert "select at least one organization" in response.data["data"]["detail"]
         assert not Integration.objects.filter(provider=self.spec.key).exists()

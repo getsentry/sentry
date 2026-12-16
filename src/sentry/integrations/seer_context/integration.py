@@ -17,7 +17,8 @@ has no provider-specific logic.
   provider. It clears the tokens even when revocation fails or a token refresh holds the
   lock, in which case the provider isn't called.
 - `SeerContextOrgMonitoringProvider` gives Seer an encrypted bearer token for the
-  provider's API, and the organization names the grant covers when the app limits them. It does this only while the integration is active and the
+  provider's API, and the organization names the grant covers when the app limits them.
+  It does this only while the integration is active and the
   `organizations:integrations-<app.key>` flag is enabled.
 
 `key`, `provider_key`, the redirect path and the pipeline state keys all derive from
@@ -145,9 +146,10 @@ class SeerContextOAuthApiStep:
             organizations = self.app.fetch_organizations(token.access_token.get_secret_value())
         except IntegrationConfigurationError as error:
             return PipelineStepResult.error(str(error))
-        # Kept apart from the tokens: organization ids aren't secrets.
         pipeline.bind_state("oauth_data", {"token": token.as_metadata()})
-        pipeline.bind_state("oauth_organizations", organizations)
+        # Kept apart from the tokens, under a key whose name doesn't mark the ids as
+        # secrets, since `external_id` hashes them.
+        pipeline.bind_state("provider_organizations", organizations)
         return PipelineStepResult.advance()
 
 
@@ -220,7 +222,7 @@ class SeerContextIntegrationProvider(IntegrationProvider):
 
     def build_integration(self, state: Mapping[str, Any]) -> IntegrationData:
         data = state.get("oauth_data")
-        organizations: list[SeerContextOrganization] | None = state.get("oauth_organizations")
+        organizations: list[SeerContextOrganization] | None = state.get("provider_organizations")
         if not data or not organizations:
             raise IntegrationConfigurationError(f"Missing {self.app.name} authorization data.")
         assert self.pipeline.organization is not None
