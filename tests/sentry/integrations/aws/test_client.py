@@ -33,7 +33,6 @@ from sentry.integrations.aws.client import (
     _workload_credentials,
     build_cloudformation_template,
     build_quick_create_url,
-    build_seer_role_template,
     get_mcp_url,
     get_role_arn,
     issue_seer_token,
@@ -96,10 +95,9 @@ def test_aws_role_arn_requires_the_seer_path(role_arn: str) -> None:
 
 
 def test_aws_cloudformation_template_creates_the_role_under_the_seer_path() -> None:
-    template = build_cloudformation_template(AWS_TEST_PRINCIPAL_ARN, AWS_TEST_EXTERNAL_ID)
-    properties = template["Resources"]["SeerRole"]["Properties"]
+    properties = build_cloudformation_template()["Resources"]["SeerRole"]["Properties"]
     assert properties["Path"] == "/sentry-seer/"
-    assert properties["RoleName"] == AWS_TEST_EXTERNAL_ID
+    assert properties["RoleName"] == {"Ref": "ExternalId"}
 
 
 def test_role_arn_is_derived_from_the_account_id() -> None:
@@ -456,16 +454,16 @@ def test_aws_issues_no_token_when_it_cannot_be_encrypted(
 
 
 def test_aws_cloudformation_provisions_scoped_machine_identity() -> None:
-    template = build_cloudformation_template(AWS_TEST_PRINCIPAL_ARN, AWS_TEST_EXTERNAL_ID)
+    template = build_cloudformation_template()
     role = template["Resources"]["SeerRole"]
     assert role["Type"] == "AWS::IAM::Role"
     properties = role["Properties"]
     assert properties["AssumeRolePolicyDocument"]["Statement"] == [
         {
             "Effect": "Allow",
-            "Principal": {"AWS": AWS_TEST_PRINCIPAL_ARN},
+            "Principal": {"AWS": {"Ref": "SentryPrincipalArn"}},
             "Action": "sts:AssumeRole",
-            "Condition": {"StringEquals": {"sts:ExternalId": AWS_TEST_EXTERNAL_ID}},
+            "Condition": {"StringEquals": {"sts:ExternalId": {"Ref": "ExternalId"}}},
         }
     ]
     actions = properties["Policies"][0]["PolicyDocument"]["Statement"][0]["Action"]
@@ -684,7 +682,6 @@ def test_aws_operations_share_one_workload_exchange(
     assert google_id_token_mock.call_count == 1
 
 
-# PROTOTYPE: Quick Create template and link.
 def test_published_seer_role_template_matches_the_source() -> None:
     path = (
         Path(aws_client.__file__).parent
@@ -693,27 +690,28 @@ def test_published_seer_role_template_matches_the_source() -> None:
     )
     # A failure means the policy changed: bump AWS_SEER_TEMPLATE_VERSION, write the new
     # file, and publish it to S3 before the URL change deploys. Never edit a published file.
-    assert json.loads(path.read_text()) == build_seer_role_template()
+    assert json.loads(path.read_text()) == build_cloudformation_template()
 
 
-def test_seer_role_template_keeps_the_inline_policy() -> None:
-    published = build_seer_role_template()["Resources"]
-    inline = build_cloudformation_template(AWS_TEST_PRINCIPAL_ARN, AWS_TEST_EXTERNAL_ID)
-    assert (
-        published["SeerRole"]["Properties"]["Policies"]
-        == (inline["Resources"]["SeerRole"]["Properties"]["Policies"])
-    )
-    trust = published["SeerRole"]["Properties"]["AssumeRolePolicyDocument"]["Statement"]
-    assert trust == [
-        {
-            "Effect": "Allow",
-            "Principal": {"AWS": {"Ref": "SentryPrincipalArn"}},
-            "Action": "sts:AssumeRole",
-            "Condition": {"StringEquals": {"sts:ExternalId": {"Ref": "ExternalId"}}},
-        }
-    ]
-    assert published["SeerRole"]["Properties"]["Path"] == "/sentry-seer/"
-    assert published["SeerRole"]["Properties"]["RoleName"] == {"Ref": "ExternalId"}
+def test_downloaded_template_is_the_published_one_with_defaults() -> None:
+    principal_arn = "arn:aws:iam::943013980633:role/seer-aws-mcp-us"
+    downloaded = build_cloudformation_template(principal_arn, "sentry-org-42")
+    parameters = downloaded.pop("Parameters")
+    published = build_cloudformation_template()
+    published_parameters = published.pop("Parameters")
+    assert downloaded == published
+    assert parameters == {
+        "SentryPrincipalArn": {
+            **published_parameters["SentryPrincipalArn"],
+            "Default": principal_arn,
+        },
+        "ExternalId": {**published_parameters["ExternalId"], "Default": "sentry-org-42"},
+    }
+
+
+def test_template_needs_both_defaults_or_neither() -> None:
+    with pytest.raises(ValueError):
+        build_cloudformation_template(AWS_TEST_PRINCIPAL_ARN, None)
 
 
 AWS_SEER_TEST_TEMPLATE_URL = (
@@ -738,7 +736,7 @@ def test_quick_create_url_for_sentry_principals(principal_arn: str) -> None:
     assert path == "/stacks/create/review"
     assert parse_qs(query) == {
         "templateURL": [AWS_SEER_TEST_TEMPLATE_URL],
-        "stackName": ["Sentry-Seer"],
+        "stackName": ["Sentry-Seer-sentry-org-42"],
         "param_SentryPrincipalArn": [principal_arn],
         "param_ExternalId": ["sentry-org-42"],
     }
@@ -762,3 +760,10 @@ def test_quick_create_url_rejects_other_principals(principal_arn: str) -> None:
 def test_quick_create_url_needs_published_template() -> None:
     principal_arn = "arn:aws:iam::943013980633:role/seer-aws-mcp-us"
     assert build_quick_create_url(principal_arn, "sentry-org-42", "eu-west-1") is None
+
+
+@pytest.mark.parametrize("region", ["us-gov-west-1", "us-east-1.example.com", ""])
+@override_settings(SENTRY_AWS_SEER_CLOUDFORMATION_URL=AWS_SEER_TEST_TEMPLATE_URL)
+def test_quick_create_url_rejects_unsupported_regions(region: str) -> None:
+    principal_arn = "arn:aws:iam::943013980633:role/seer-aws-mcp-us"
+    assert build_quick_create_url(principal_arn, "sentry-org-42", region) is None

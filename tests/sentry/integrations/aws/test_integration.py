@@ -15,6 +15,7 @@ from rest_framework.exceptions import ValidationError
 from sentry.hybridcloud.rpc.service import RpcException
 from sentry.integrations.aws.client import (
     AWS_ACCOUNT_ID_MESSAGE,
+    AWS_ACCOUNT_ID_OR_ROLE_ARN_MESSAGE,
     AWS_NOT_CONFIGURED_MESSAGE,
     AWS_ROLE_ACCESS_MESSAGE,
     AWS_ROLE_ARN_MESSAGE,
@@ -132,10 +133,9 @@ class AwsApiPipelineTest(APITestCase):
         setup = step["data"]
         external_id = setup["externalId"]
         assert external_id == f"sentry-org-{self.organization.id}"
-        trust = setup["cloudFormationTemplate"]["Resources"]["SeerRole"]["Properties"][
-            "AssumeRolePolicyDocument"
-        ]
-        assert trust["Statement"][0]["Condition"]["StringEquals"]["sts:ExternalId"] == external_id
+        parameters = setup["cloudFormationTemplate"]["Parameters"]
+        assert parameters["ExternalId"]["Default"] == external_id
+        assert parameters["SentryPrincipalArn"]["Default"] == setup["principalArn"]
 
         assert self._step(method="get")["data"]["externalId"] == external_id
         # Reinitialization discards the pipeline state, but not the deployed trust policy.
@@ -251,13 +251,12 @@ class AwsApiPipelineTest(APITestCase):
 
     def test_setup_requires_exactly_one_of_account_id_and_role_arn(self) -> None:
         self._initialize()
-        for data in [
-            {"region": "us-east-1"},
-            {"accountId": "123456789012", "roleArn": self.role_arn, "region": "us-east-1"},
-        ]:
-            with self.subTest(data=data):
-                error = self._step(status_code=400, **data)
-                assert error == {"accountId": [AWS_ACCOUNT_ID_MESSAGE]}
+        error = self._step(status_code=400, region="us-east-1")
+        assert error == {"accountId": [AWS_ACCOUNT_ID_MESSAGE]}
+        error = self._step(
+            status_code=400, accountId="123456789012", roleArn=self.role_arn, region="us-east-1"
+        )
+        assert error == {"accountId": [AWS_ACCOUNT_ID_OR_ROLE_ARN_MESSAGE]}
         error = self._step(status_code=400, accountId="1234", region="us-east-1")
         assert error == {"accountId": [AWS_ACCOUNT_ID_MESSAGE]}
         assert not Integration.objects.filter(provider="aws").exists()

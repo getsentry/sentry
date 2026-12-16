@@ -6,6 +6,7 @@ from rest_framework.fields import CharField, ChoiceField
 from sentry.api.serializers.rest_framework.base import CamelSnakeSerializer
 from sentry.integrations.aws.client import (
     AWS_ACCOUNT_ID_MESSAGE,
+    AWS_ACCOUNT_ID_OR_ROLE_ARN_MESSAGE,
     AWS_ACCOUNT_ID_RE,
     AWS_MCP_REGIONS,
     AWS_ROLE_ARN_MESSAGE,
@@ -57,7 +58,10 @@ class AwsSetupRoleSerializer(CamelSnakeSerializer[AwsSetupRoleInput]):
         return value
 
     def validate(self, attrs: AwsSetupRoleInput) -> AwsSetupRoleInput:
-        if ("role_arn" in attrs) == ("account_id" in attrs):
+        # Keyed on accountId, not non_field_errors, so the setup form shows it.
+        if "role_arn" in attrs and "account_id" in attrs:
+            raise ValidationError({"account_id": [AWS_ACCOUNT_ID_OR_ROLE_ARN_MESSAGE]})
+        if "role_arn" not in attrs and "account_id" not in attrs:
             raise ValidationError({"account_id": [AWS_ACCOUNT_ID_MESSAGE]})
         return attrs
 
