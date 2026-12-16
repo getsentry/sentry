@@ -260,7 +260,7 @@ class MSTeamsIssueMessageBuilder(MSTeamsMessageBuilder):
         )
 
         actions = [ignore_action, assign_action]
-        if status == GroupStatus.RESOLVED or self.group.issue_type.enable_user_resolution:
+        if self.group.issue_type.enable_user_resolution:
             actions.insert(0, resolve_action)
 
         return create_container_block(create_action_set_block(*actions))

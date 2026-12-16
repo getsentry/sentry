@@ -258,8 +258,8 @@ class GroupType:
 
     # Controls whether users are able to manually update the group's priority.
     enable_user_priority_changes: ClassVar[bool] = True
-    # Controls whether users, commits and integrations are able to resolve the group. Set this to
-    # False when the group's detector decides when it's resolved.
+    # Controls whether users, commits and integrations are able to resolve and unresolve the
+    # group. Set this to False when the group's detector decides when it's resolved.
     enable_user_resolution: ClassVar[bool] = True
 
     # Controls whether Seer automation is always triggered for this group type.

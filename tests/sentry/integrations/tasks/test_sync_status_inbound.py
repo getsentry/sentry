@@ -293,6 +293,24 @@ class TestSyncStatusInbound(TestCase):
         auto_resolve_project_issues(self.project.id)
         self._assert_group_unresolved(self.group.id)
 
+    @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
+    def test_does_not_unresolve_cron_issue(
+        self, mock_get_resolve_sync_action: mock.MagicMock
+    ) -> None:
+        mock_get_resolve_sync_action.return_value = ResolveSyncAction.UNRESOLVE
+        self.group.update(
+            type=MonitorIncidentType.type_id, status=GroupStatus.RESOLVED, substatus=None
+        )
+
+        sync_status_inbound(
+            integration_id=self.integration.id,
+            organization_id=self.organization.id,
+            issue_key=TEST_ISSUE_KEY,
+            data=queued_data,
+        )
+
+        self._assert_group_resolved(self.group.id)
+
     @mock.patch.object(ProjectManagementEvent, "record_outcome")
     @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
     def test_noop(

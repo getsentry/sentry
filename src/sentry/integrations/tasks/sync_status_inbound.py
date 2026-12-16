@@ -451,6 +451,7 @@ def _sync_status_inbound(
             if not (
                 group.status == GroupStatus.UNRESOLVED and group.substatus == GroupSubStatus.ONGOING
             )
+            and (group.status != GroupStatus.RESOLVED or group.issue_type.enable_user_resolution)
         ]
 
         if unresolvable_groups:

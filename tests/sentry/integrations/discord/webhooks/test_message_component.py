@@ -231,18 +231,34 @@ class DiscordMessageComponentInteractionTest(APITestCase):
         assert response.status_code == 200
         assert self.get_message_content(response) == RESOLVED
 
-    def test_resolve_cron_issue(self) -> None:
+    def test_cannot_resolve_cron_issue(self) -> None:
         self.group.update(type=MonitorIncidentType.type_id)
+        for custom_id in (CustomIds.RESOLVE, CustomIds.RESOLVE_DIALOG):
+            response = self.send_interaction(
+                {
+                    "component_type": DiscordMessageComponentTypes.BUTTON,
+                    "custom_id": f"{custom_id}:{self.group.id}",
+                }
+            )
+            assert response.status_code == 200
+            assert self.get_message_content(response) == NOT_MANUALLY_RESOLVABLE
+        self.group.refresh_from_db()
+        assert self.group.status == GroupStatus.UNRESOLVED
+
+    def test_cannot_unresolve_cron_issue(self) -> None:
+        self.group.update(
+            type=MonitorIncidentType.type_id, status=GroupStatus.RESOLVED, substatus=None
+        )
         response = self.send_interaction(
             {
                 "component_type": DiscordMessageComponentTypes.BUTTON,
-                "custom_id": f"{CustomIds.RESOLVE}:{self.group.id}",
+                "custom_id": f"{CustomIds.UNRESOLVE}:{self.group.id}",
             }
         )
         assert response.status_code == 200
         assert self.get_message_content(response) == NOT_MANUALLY_RESOLVABLE
         self.group.refresh_from_db()
-        assert self.group.status == GroupStatus.UNRESOLVED
+        assert self.group.status == GroupStatus.RESOLVED
 
     def test_resolve_now_from_dialog(self) -> None:
         response = self.send_interaction(

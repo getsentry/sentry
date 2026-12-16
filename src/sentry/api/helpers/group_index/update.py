@@ -81,7 +81,11 @@ from . import ACTIVITIES_COUNT, BULK_MUTATION_LIMIT, SearchFunction
 from .delete import create_audit_entries, project_viewer_context
 from .lookup import get_group_list
 from .validators import GroupValidator, ValidationError
-from .validators.error_codes import NOT_MANUALLY_RESOLVABLE, STATUS_DETAILS_ERROR_CODES
+from .validators.error_codes import (
+    NOT_MANUALLY_RESOLVABLE,
+    NOT_MANUALLY_UNRESOLVABLE,
+    STATUS_DETAILS_ERROR_CODES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -272,6 +276,30 @@ def update_groups(
         status_details = result.pop("statusDetails", result)
         status = result.get("status")
         res_type = None
+
+        # Run every check before changing anything, so a rejected request changes nothing.
+        if status in ("resolved", "resolvedInNextRelease"):
+            if any(not group.issue_type.enable_user_resolution for group in groups):
+                return Response(
+                    {
+                        "detail": "Cannot manually resolve one or more issues.",
+                        "code": NOT_MANUALLY_RESOLVABLE,
+                    },
+                    status=HTTPStatus.BAD_REQUEST,
+                )
+
+        if status == "unresolved" and any(
+            group.status == GroupStatus.RESOLVED and not group.issue_type.enable_user_resolution
+            for group in groups
+        ):
+            return Response(
+                {
+                    "detail": "Cannot manually unresolve one or more issues.",
+                    "code": NOT_MANUALLY_UNRESOLVABLE,
+                },
+                status=HTTPStatus.BAD_REQUEST,
+            )
+
         if "priority" in result:
             if any(not group.issue_type.enable_user_priority_changes for group in groups):
                 return Response(
@@ -286,15 +314,6 @@ def update_groups(
                 project_lookup=project_lookup,
             )
         if status in ("resolved", "resolvedInNextRelease"):
-            if any(not group.issue_type.enable_user_resolution for group in groups):
-                return Response(
-                    {
-                        "detail": "Cannot manually resolve one or more issues.",
-                        "code": NOT_MANUALLY_RESOLVABLE,
-                    },
-                    status=HTTPStatus.BAD_REQUEST,
-                )
-
             try:
                 result, res_type = handle_resolve_in_release(
                     status,

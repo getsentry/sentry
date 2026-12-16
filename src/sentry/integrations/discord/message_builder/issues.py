@@ -176,7 +176,7 @@ def build_components(
         )
 
     buttons = [archive_button, assign_button]
-    if status == GroupStatus.RESOLVED or group.issue_type.enable_user_resolution:
+    if group.issue_type.enable_user_resolution:
         buttons.insert(0, resolve_button)
 
     return [DiscordActionRow(components=buttons)]
