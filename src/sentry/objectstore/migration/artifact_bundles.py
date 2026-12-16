@@ -10,7 +10,7 @@ from uuid import uuid4
 from django.conf import settings
 from django.db import router, transaction
 from django.utils import timezone
-from objectstore_client import TimeToLive
+from objectstore_client import TimeToIdle
 
 from sentry.conf.types.sentry_config import SentryMode
 from sentry.models.artifactbundle import ArtifactBundle, artifact_bundle_retention
@@ -135,12 +135,13 @@ def upload_and_verify(
         expiration_policy = None
         key = f"legacy.{bundle.id}.{file.id}"
         if expires_at is not None:
-            # A fixed TTL keeps the verification GET from renewing the bundle. Compute it
-            # after spooling and round up because the client sends whole seconds.
+            # Keep the same idle policy as new uploads, but start with only the remaining
+            # lifetime. Lookup renewals can still extend the deadline by the full retention.
+            # Compute it after spooling and round up because the client sends whole seconds.
             remaining = expires_at - timezone.now()
             if remaining <= timedelta(0):
                 return None
-            expiration_policy = TimeToLive(timedelta(seconds=math.ceil(remaining.total_seconds())))
+            expiration_policy = TimeToIdle(timedelta(seconds=math.ceil(remaining.total_seconds())))
             # A late retry must not overwrite an already migrated and renewed object.
             key = f"{key}.{uuid4().hex}"
 
