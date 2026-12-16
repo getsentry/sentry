@@ -6,7 +6,7 @@ from django.db.migrations.state import StateApps
 from sentry.new_migrations.migrations import CheckedMigration
 from sentry.new_migrations.monkey.special import SafeRunSQL
 
-# The names Django generates for these two indexes.
+# Must match the names Django generates from the Deploy model.
 NEW_ENVIRONMENT_ID_INDEX = "sentry_deploy_new_environment_id_b1815a1e"
 ORGANIZATION_DATE_FINISHED_INDEX = "sentry_depl_organiz_fb4bac_idx"
 
@@ -24,7 +24,7 @@ def drop_invalid_indexes(apps: StateApps, schema_editor: BaseDatabaseSchemaEdito
         is_valid = row[0]
         if is_valid:
             continue
-        # Left at 0: the drop waits on open transactions, and the builds below run untimed too.
+        # The drop waits for open transactions, which can outlast the statement timeout.
         schema_editor.execute("SET statement_timeout TO 0")
         schema_editor.execute(f'DROP INDEX CONCURRENTLY IF EXISTS "{name}"')
 
@@ -61,7 +61,7 @@ class Migration(CheckedMigration):
                     f'CREATE INDEX CONCURRENTLY IF NOT EXISTS "{NEW_ENVIRONMENT_ID_INDEX}" ON "sentry_deploy" ("new_environment_id")',
                     reverse_sql=f'DROP INDEX CONCURRENTLY IF EXISTS "{NEW_ENVIRONMENT_ID_INDEX}"',
                     hints={"tables": ["sentry_deploy"]},
-                    # Prod's 10s statement timeout applies to post-deployment runs too.
+                    # The build can outlast the statement timeout, even when run by hand.
                     use_statement_timeout=False,
                 ),
                 SafeRunSQL(
