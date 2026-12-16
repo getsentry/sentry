@@ -17,6 +17,7 @@ from sentry.notifications.platform.threading import ThreadingService
 from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import NotificationProviderKey
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
 
 SLACK_USER_ID = "UXXXXXXXXX1"
 PERMALINK = "https://example.slack.com/archives/CXXXXXXXXX3/p1712345678111111"
@@ -67,6 +68,7 @@ class NotebookSlackRendererTest(TestCase):
         (block,) = renderable["blocks"]
         return block.to_dict()["text"]["text"]
 
+    @override_options({"notifications.tracking.sources": ["notebook-mentioned"]})
     def test_mention_quotes_the_comment_and_shows_the_card(self) -> None:
         with patch(VISIBLE_URL, return_value=None):
             renderable = self.render(
@@ -84,6 +86,9 @@ class NotebookSlackRendererTest(TestCase):
         assert entity.to_dict()["entity_payload"]["attributes"]["title"]["text"] == (
             "Checkout is slow"
         )
+        # The card links to the inbox event, with tracking.
+        assert entity.url.startswith(f"{self.url}?")
+        assert "referrer=notebook-mentioned-slack" in entity.url
 
     def test_visible_channel_thread_is_linked_instead_of_the_card(self) -> None:
         with patch(VISIBLE_URL, return_value=PERMALINK):

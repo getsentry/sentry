@@ -23,6 +23,9 @@ LATER_WORKFLOW_RUN_ID = "22222222-2222-4222-8222-222222222222"
 DM_CHANNEL_ID = "DXXXXXXXXX1"
 DM_TS = "1712346000.333333"
 SLACK_USER_ID = "UXXXXXXXXX1"
+INBOX_URL = (
+    "http://testserver/organizations/baz/inbox/notebook/1/?referrer=notebook-mentioned-slack"
+)
 PERMALINK = "https://example.slack.com/archives/CXXXXXXXXX3/p1712345678111111"
 
 
@@ -74,7 +77,10 @@ class AnnouncementTestBase(TestCase):
                 "provider_key": NotificationProviderKey.SLACK_STAGING,
                 "target_id": SLACK_USER_ID,
                 "thread_identifier": DM_TS,
-                "provider_data": {"channel_id": DM_CHANNEL_ID, "has_work_object": has_work_object},
+                "provider_data": {
+                    "channel_id": DM_CHANNEL_ID,
+                    "work_object_url": INBOX_URL if has_work_object else None,
+                },
                 "object_type": thread_key.object_type,
                 "object_id": thread_key.object_id,
                 "integration_id": self.integration.id,
@@ -230,6 +236,8 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
         assert update["blocks"] == blocks
         (entity,) = update["metadata"]["entities"]
         assert entity["external_ref"]["id"] == f"{self.organization.id}:{self.investigation.id}"
+        # The card keeps the tracked inbox link it was sent with.
+        assert entity["url"] == INBOX_URL
 
     def test_direct_message_without_a_card_is_left_alone(self) -> None:
         self.create_direct_message_thread(has_work_object=False)
