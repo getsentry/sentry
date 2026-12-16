@@ -48,6 +48,7 @@ from sentry.hybridcloud.rpc.service import RpcRemoteException
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.notebooks.models import Notebook
+from sentry.notebooks.services.notebooks import NotebookValidationError
 from sentry.seer.models.seer_api_models import SeerApiError
 from sentry.seer.models.workflow import (
     SeerSkill,
@@ -426,7 +427,7 @@ def start_automation_prompt(
             error = WorkflowRunError(
                 code="dispatch_failed", message="Seer rejected the automation prompt."
             )
-    except PermissionDenied:
+    except (PermissionDenied, NotebookValidationError):
         error = WorkflowRunError(
             code="service_account_access_denied",
             message="The automation's service account lacks the scopes or project access "
