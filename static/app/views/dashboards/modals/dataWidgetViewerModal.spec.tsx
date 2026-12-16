@@ -90,6 +90,16 @@ async function renderModal({
   return rendered;
 }
 
+function zoomChart(start: string, end: string) {
+  const startValue = Date.parse(`${start}Z`);
+  const endValue = Date.parse(`${end}Z`);
+  act(() => {
+    jest.mocked(ReactEchartsCore).mock.lastCall![0].onEvents!.datazoom!(undefined, {
+      getModel: () => ({_payload: {batch: [{startValue, endValue}]}}),
+    });
+  });
+}
+
 describe('Modals -> DataWidgetViewerModal', () => {
   let initialData: InitialData;
   let initialDataWithFlag: InitialData;
@@ -460,39 +470,6 @@ describe('Modals -> DataWidgetViewerModal', () => {
         ).toHaveAttribute('href', expect.stringContaining('start=2022-03-01'));
       });
 
-      it('restores the zoom on Back and Forward and keeps it on push and replace', async () => {
-        mockEvents();
-        const {organization} = initialData;
-        const {router} = render(
-          <DataWidgetViewerModal
-            {...modalProps}
-            organization={organization}
-            widget={mockWidget}
-          />,
-          {organization, initialRouterConfig: initialData.initialRouterConfig}
-        );
-        const explore = await screen.findByRole('button', {name: 'Open in Explore'});
-        const defaultRange = expect.stringContaining('statsPeriod=24h');
-        const zoomRange = expect.stringContaining('start=2022-03-01');
-
-        router.navigate('?viewerStart=2022-03-01T02:00:00&viewerEnd=2022-03-01T07:33:20');
-        expect(explore).toHaveAttribute('href', defaultRange);
-
-        router.navigate(-1);
-        router.navigate(1);
-        expect(explore).toHaveAttribute('href', zoomRange);
-
-        router.navigate(-1);
-        expect(explore).toHaveAttribute('href', defaultRange);
-
-        router.navigate(1);
-        router.navigate('?query=1', {replace: true});
-        expect(explore).toHaveAttribute('href', zoomRange);
-
-        router.navigate(-1);
-        expect(explore).toHaveAttribute('href', defaultRange);
-      });
-
       it.each([
         {action: 'push', range: {statsPeriod: '7d'}},
         {
@@ -523,9 +500,13 @@ describe('Modals -> DataWidgetViewerModal', () => {
             name: 'Open in Explore',
           });
 
-          router.navigate('?project=3&environment=staging&statsPeriod=7d', {
-            replace: action === 'replace',
+          const search = new URLSearchParams({
+            ...query,
+            project: '3',
+            environment: 'staging',
+            statsPeriod: '7d',
           });
+          router.navigate({search: search.toString()}, {replace: action === 'replace'});
           act(() => {
             PageFiltersStore.onInitializeUrlState({
               projects: [3],
@@ -553,31 +534,31 @@ describe('Modals -> DataWidgetViewerModal', () => {
         }
       );
 
-      it('zooms into the selected time range', async () => {
+      it('restores the chart range on Back and Forward after zooming', async () => {
         mockEvents();
         const {router} = await renderModal({initialData, widget: mockWidget});
-        act(() => {
-          // Simulate dataZoom event on chart
-          jest.mocked(ReactEchartsCore).mock.calls[0]![0].onEvents!.datazoom!(undefined, {
-            getModel: () => {
-              return {
-                _payload: {batch: [{startValue: 1646100000000, endValue: 1646120000000}]},
-              };
-            },
-          });
+        const explore = screen.getByRole<HTMLAnchorElement>('button', {
+          name: 'Open in Explore',
         });
-        await waitFor(() =>
-          expect(router.location.query).toEqual(
-            expect.objectContaining({
-              viewerEnd: '2022-03-01T07:33:20',
-              viewerStart: '2022-03-01T02:00:00',
-            })
-          )
-        );
-        expect(screen.getByRole('button', {name: 'Open in Explore'})).toHaveAttribute(
+        const start = '2022-03-01T02:00:00';
+        const end = '2022-03-01T07:33:20';
+
+        zoomChart(start, end);
+        expect(router.location.query).toMatchObject({viewerStart: start, viewerEnd: end});
+        const zoomedHref = explore.href;
+        expect(Object.fromEntries(new URL(zoomedHref).searchParams)).toMatchObject({
+          start: expect.stringContaining(start),
+          end: expect.stringContaining(end),
+        });
+
+        router.navigate(-1);
+        expect(explore).toHaveAttribute(
           'href',
-          expect.stringContaining('start=2022-03-01')
+          expect.stringContaining('statsPeriod=24h')
         );
+
+        router.navigate(1);
+        expect(explore.href).toBe(zoomedHref);
       });
 
       it('renders multiquery label and selector', async () => {
@@ -1214,6 +1195,42 @@ describe('Modals -> DataWidgetViewerModal', () => {
         'href',
         '/organizations/org-slug/releases/?environment=prod&environment=dev&project=1&project=2&query=&statsPeriod=24h'
       );
+    });
+
+    it('keeps the UTC zoom in Open in Releases when switching queries', async () => {
+      const range = {start: '2022-08-01T00:00:00', end: '2022-08-02T00:00:00'};
+      PageFiltersStore.updateDateTime({...range, period: null, utc: true});
+      const {router} = await renderModal({
+        initialData: {
+          ...initialData,
+          initialRouterConfig: {
+            location: {pathname: '/mock-pathname/', query: {...range, utc: 'true'}},
+          },
+        },
+        widget: {
+          ...mockWidget,
+          queries: [
+            mockQuery,
+            {...mockQuery, name: 'Production', conditions: 'environment:prod'},
+          ],
+        },
+      });
+      const releases = screen.getByRole<HTMLAnchorElement>('button', {
+        name: 'Open in Releases',
+      });
+      const zoom = {
+        start: '2022-08-01T12:00:00',
+        end: '2022-08-01T16:00:00',
+        utc: 'true',
+      };
+
+      zoomChart(zoom.start, zoom.end);
+      expect(Object.fromEntries(new URL(releases.href).searchParams)).toMatchObject(zoom);
+
+      await userEvent.click(await screen.findByText('Query Name'));
+      await userEvent.click(screen.getByText('Production'));
+      expect(router.location.query.query).toBe('1');
+      expect(Object.fromEntries(new URL(releases.href).searchParams)).toMatchObject(zoom);
     });
 
     it('renders table header and body', async () => {
