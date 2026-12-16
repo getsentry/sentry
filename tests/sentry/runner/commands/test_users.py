@@ -1,9 +1,10 @@
+import json
+
 from sentry.runner.commands.users import users
 from sentry.testutils.cases import CliTestCase
 from sentry.testutils.silo import control_silo_test
 from sentry.users.models.lostpasswordhash import LostPasswordHash
 from sentry.users.models.user import User
-from sentry.utils import json
 
 
 @control_silo_test
