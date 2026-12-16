@@ -37,6 +37,7 @@ from sentry.testutils.abstract import Abstract
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.thread_leaks.pytest import thread_leak_allowlist
+from sentry.uptime.autodetect.ranking import should_autodetect_for_organization
 from sentry.uptime.autodetect.result_handler import (
     AUTO_DETECTED_ACTIVE_SUBSCRIPTION_INTERVAL,
     ONBOARDING_MONITOR_PERIOD,
@@ -786,6 +787,10 @@ class ProcessResultTest(ConfigPusherTestMixin, metaclass=abc.ABCMeta):
             )
         assert not redis.exists(key)
         assert is_failed_url(self.subscription.url)
+        # A failed onboarding pauses autodetection for the organization instead of opting it out
+        assert self.project.get_option("sentry:uptime_autodetection") is None
+        assert self.organization.get_option("sentry:uptime_autodetection") is None
+        assert not should_autodetect_for_organization(self.organization)
         # XXX: Since project_subscription is mutable, the delete sets the id to null. So we're unable
         # to compare the calls directly. Instead, we add a side effect to the mock so that it keeps track of
         # the values we want to check.
@@ -918,6 +923,8 @@ class ProcessResultTest(ConfigPusherTestMixin, metaclass=abc.ABCMeta):
             AUTO_DETECTED_ACTIVE_SUBSCRIPTION_INTERVAL.total_seconds()
         )
         assert self.subscription.url == self.subscription.url
+        assert self.project.get_option("sentry:uptime_autodetection") is False
+        assert self.organization.get_option("sentry:uptime_autodetection") is False
 
     def test_onboarding_graduation_no_seat_available(self) -> None:
         """
@@ -1002,6 +1009,9 @@ class ProcessResultTest(ConfigPusherTestMixin, metaclass=abc.ABCMeta):
             self.subscription.refresh_from_db()
 
         assert not redis.exists(key)
+        assert self.project.get_option("sentry:uptime_autodetection") is None
+        assert self.organization.get_option("sentry:uptime_autodetection") is None
+        assert not should_autodetect_for_organization(self.organization)
 
         fingerprint = build_detector_fingerprint_component(self.detector).encode("utf-8")
         hashed_fingerprint = md5(fingerprint).hexdigest()

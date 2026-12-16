@@ -230,10 +230,9 @@ def process_candidate_url(
         "organizations:uptime", project.organization
     ):
         # If we hit this point, then the url looks worth monitoring. Create an uptime subscription in monitor mode.
+        # Autodetection stays enabled until the monitor graduates, so a monitor that fails onboarding doesn't
+        # opt the organization out for good. See `handle_onboarding_result`.
         monitor_url_for_project(project, url)
-        # Disable autodetection on this project and organization now that we've successfully found a hostname
-        project.update_option("sentry:uptime_autodetection", False)
-        project.organization.update_option("sentry:uptime_autodetection", False)
 
     metrics.incr("uptime.detectors.candidate_url.succeeded", sample_rate=1.0)
     return True
