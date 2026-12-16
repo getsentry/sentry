@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { baseCommit, changeMessage, isBreakingChange, pendingBreakingChanges } from "./consumers/breaking-change.mjs";
+import { changeMessage, isBreakingChange, pendingBreakingChanges } from "./consumers/breaking-change.mjs";
 
 describe("isBreakingChange", () => {
   it.each([
@@ -31,15 +31,6 @@ describe("changeMessage", () => {
 
   it("has no message outside GitHub Actions", () => {
     expect(changeMessage(undefined)).toBeUndefined();
-  });
-});
-
-describe("baseCommit", () => {
-  it("reads the PR base, the merge queue base, then the commit before a push", () => {
-    expect(baseCommit({ pull_request: { base: { sha: "pr" } }, before: "push" })).toBe("pr");
-    expect(baseCommit({ merge_group: { base_sha: "queue" } })).toBe("queue");
-    expect(baseCommit({ before: "push" })).toBe("push");
-    expect(baseCommit(undefined)).toBeUndefined();
   });
 });
 

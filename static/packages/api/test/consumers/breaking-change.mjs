@@ -71,14 +71,3 @@ export async function pendingBreakingChanges({ repository, tag, head, token, fet
   }
   return pending;
 }
-
-/**
- * The commit a CI run's change goes on top of: the PR's base, the merge
- * queue's base, or the commit before a push.
- *
- * @param {any} event A GitHub Actions event payload (`GITHUB_EVENT_PATH`).
- * @returns {string | undefined}
- */
-export function baseCommit(event) {
-  return event?.pull_request?.base?.sha ?? event?.merge_group?.base_sha ?? event?.before;
-}
