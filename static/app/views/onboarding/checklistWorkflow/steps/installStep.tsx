@@ -124,7 +124,9 @@ export function InstallStep() {
                   ]}
                   copyLabel={t('Copy command')}
                   copiedMessage={t('Command copied to clipboard')}
-                  text={getHandoffInstallCommand}
+                  text={code => (
+                    <ShellCommand>{getHandoffInstallCommand(code)}</ShellCommand>
+                  )}
                   formatText={formatHandoffInstallCommand}
                 />
               </TabPanels.Item>
@@ -230,6 +232,22 @@ function HandoffSetup({
     </Stack>
   );
 }
+
+// The prompt is a pseudo-element, so selecting or copying the command leaves
+// it out. Wrapped lines indent past it.
+const ShellCommand = styled('span')`
+  display: block;
+  position: relative;
+  padding-left: 2ch;
+
+  &::before {
+    content: '>';
+    position: absolute;
+    left: 0;
+    color: ${p => p.theme.tokens.content.secondary};
+    user-select: none;
+  }
+`;
 
 // Sits flush under the prompt box, which squares its own bottom corners.
 const AttachedButton = styled(Button)`
