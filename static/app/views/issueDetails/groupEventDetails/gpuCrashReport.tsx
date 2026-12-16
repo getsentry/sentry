@@ -13,6 +13,11 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import type {
+  FaultCategory,
+  FaultedWarp,
+  GPUCrashContext,
+} from 'sentry/components/events/contexts/knownContext/gpuCrash';
 import {
   KeyValueTableCard,
   KeyValueTableCardGrid,
@@ -25,12 +30,6 @@ import {formatBytesBase2} from 'sentry/utils/bytes/formatBytesBase2';
 import {defined} from 'sentry/utils/defined';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
-
-import type {
-  FaultCategory,
-  FaultedWarp,
-  GPUCrashContext,
-} from './contexts/knownContext/gpuCrash';
 
 type ShaderType =
   | 'Vertex'

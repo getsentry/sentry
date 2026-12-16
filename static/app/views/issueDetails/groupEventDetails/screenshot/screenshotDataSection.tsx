@@ -7,7 +7,10 @@ import {
   useDeleteEventAttachmentOptimistic,
   useFetchEventAttachments,
 } from 'sentry/actionCreators/events';
-import {Screenshot} from 'sentry/components/events/eventTagsAndScreenshot/screenshot';
+import {
+  modalCss,
+  ScreenshotModal,
+} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/modal';
 import {t, tn} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {EventAttachment} from 'sentry/types/group';
@@ -20,7 +23,7 @@ import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {EventAttachmentFilter} from 'sentry/views/issueDetails/groupEventAttachments/groupEventAttachmentsFilter';
 import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 
-import {modalCss, ScreenshotModal} from './modal';
+import {Screenshot} from './screenshot';
 
 interface ScreenshotDataSectionProps {
   event: Event;

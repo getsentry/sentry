@@ -7,10 +7,10 @@ import {
   BREADCRUMB_TYPE_LABELS as TYPE_TO_LABEL,
   type BreadcrumbType,
 } from 'sentry/utils/replays/breadcrumbTypes';
+import {filterItems} from 'sentry/utils/replays/filterItems';
 import {useFiltersInLocationQuery} from 'sentry/utils/replays/hooks/useFiltersInLocationQuery';
 import type {ReplayFrame} from 'sentry/utils/replays/types';
 import {getFrameOpOrCategory} from 'sentry/utils/replays/types';
-import {filterItems} from 'sentry/views/explore/replays/detail/utils';
 
 type Options = {frames: ReplayFrame[]};
 

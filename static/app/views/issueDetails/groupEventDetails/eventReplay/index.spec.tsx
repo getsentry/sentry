@@ -8,7 +8,6 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {EventReplay} from 'sentry/components/events/eventReplay';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {useLoadReplayReader} from 'sentry/utils/replays/hooks/useLoadReplayReader';
@@ -18,6 +17,7 @@ import {
 } from 'sentry/utils/replays/hooks/useReplayOnboarding';
 import {ReplayReader} from 'sentry/utils/replays/replayReader';
 import type {RawReplayError} from 'sentry/utils/replays/types';
+import {EventReplay} from 'sentry/views/issueDetails/groupEventDetails/eventReplay';
 import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
 
 jest.mock('sentry/utils/replays/hooks/useReplayOnboarding');
@@ -30,7 +30,7 @@ jest.mock(
       return <div data-test-id="replay-clip" />;
     }
 );
-jest.mock('sentry/components/events/eventReplay/replayInlineOnboardingPanel', () => ({
+jest.mock('./replayInlineOnboardingPanel', () => ({
   __esModule: true,
   default: function MockReplayOnboardingPanel() {
     return <div data-test-id="replay-inline-onboarding" />;
