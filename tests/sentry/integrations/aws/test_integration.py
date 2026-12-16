@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -138,6 +139,15 @@ class AwsApiPipelineTest(APITestCase):
         assert self._step(method="get")["data"]["externalId"] == external_id
         # Reinitialization discards the pipeline state, but not the deployed trust policy.
         assert self._initialize()["data"]["externalId"] == external_id
+
+    def test_setup_template_deploys_with_its_own_defaults(self) -> None:
+        # PRINCIPAL_ARN is not a Sentry cell role, as in development: the download must
+        # not carry a constraint that its own default fails.
+        parameters = self._initialize()["data"]["cloudFormationTemplate"]["Parameters"]
+        principal, external_id = parameters["SentryPrincipalArn"], parameters["ExternalId"]
+        assert principal["Default"] == PRINCIPAL_ARN
+        assert "AllowedPattern" not in principal
+        assert re.fullmatch(external_id["AllowedPattern"], external_id["Default"])
 
     def test_setup_external_id_is_organization_bound(self) -> None:
         other_org = self.create_organization(owner=self.user)

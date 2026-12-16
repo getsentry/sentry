@@ -22,6 +22,7 @@ from sentry.integrations.aws.client import (
     AWS_EXTERNAL_ID_MESSAGE,
     AWS_MCP_TOKEN_MESSAGE,
     AWS_ROLE_ACCESS_MESSAGE,
+    AWS_SEER_PRINCIPAL_PATTERN,
     AWS_SEER_TEMPLATE_VERSION,
     AWS_STATUS_CONNECTED,
     AWS_STATUS_ERROR,
@@ -647,11 +648,11 @@ def test_downloaded_template_is_the_published_one_with_defaults() -> None:
     published = build_cloudformation_template()
     published_parameters = published.pop("Parameters")
     assert downloaded == published
+    published_principal = dict(published_parameters["SentryPrincipalArn"])
+    assert published_principal.pop("AllowedPattern") == AWS_SEER_PRINCIPAL_PATTERN
+    published_principal.pop("ConstraintDescription")
     assert parameters == {
-        "SentryPrincipalArn": {
-            **published_parameters["SentryPrincipalArn"],
-            "Default": principal_arn,
-        },
+        "SentryPrincipalArn": {**published_principal, "Default": principal_arn},
         "ExternalId": {**published_parameters["ExternalId"], "Default": "sentry-org-42"},
     }
 

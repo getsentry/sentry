@@ -206,8 +206,8 @@ def build_cloudformation_template(
 
     With no arguments, the published template, which the Quick Create link opens with
     Sentry's values passed as parameters. With an organization's values, the same
-    template with those values as the parameters' defaults, for setup to offer as a
-    download that deploys without typing anything.
+    template with those values as the parameters' defaults and no principal constraint,
+    for setup to offer as a download that deploys without typing anything.
     """
     if (principal_arn is None) != (external_id is None):
         raise ValueError("Pass both the principal ARN and the external ID, or neither.")
@@ -224,6 +224,11 @@ def build_cloudformation_template(
         "ConstraintDescription": "Must look like sentry-org-123.",
     }
     if principal_arn is not None and external_id is not None:
+        # Sentry generates the download with its own principal, so the principal constraint
+        # only guards the published template against a link naming another principal.
+        # Dropping it lets the download deploy wherever the principal is not a Sentry cell
+        # role, such as development.
+        del sentry_principal["AllowedPattern"], sentry_principal["ConstraintDescription"]
         sentry_principal["Default"] = principal_arn
         external_id_parameter["Default"] = external_id
     return {

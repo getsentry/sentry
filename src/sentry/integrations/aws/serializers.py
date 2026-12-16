@@ -42,7 +42,7 @@ class AwsSetupRoleSerializer(CamelSnakeSerializer[AwsSetupRoleInput]):
     region = ChoiceField(choices=AWS_MCP_REGIONS)
 
     def validate_account_id(self, value: str) -> str:
-        value = value.strip()
+        # CharField trims surrounding whitespace before this runs.
         if not AWS_ACCOUNT_ID_RE.fullmatch(value):
             raise ValidationError(AWS_ACCOUNT_ID_MESSAGE)
         return value
