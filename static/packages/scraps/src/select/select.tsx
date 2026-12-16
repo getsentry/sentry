@@ -32,10 +32,10 @@ import {
 } from '@sentry/scraps/useVirtualCollection';
 
 import {SelectChips} from './chips';
-import {createFilter} from './filter';
+import {scoreOption} from './filter';
 import {SelectIndicators} from './indicators';
 import {MENU_GAP, SelectMenu} from './menu';
-import {CREATE_KEY, useOptionIndex, type OptionRow} from './options';
+import {CREATE_KEY, useOptionIndex, type OptionEntry, type OptionRow} from './options';
 import {getSelectStyles} from './styles';
 import {applyStyleSlot} from './types';
 import type {
@@ -167,7 +167,21 @@ export type CreatableControlProps<
     creatable: boolean | undefined;
   };
 
-const defaultFilter = createFilter();
+function rankEntries<TOption>(
+  entries: Array<OptionEntry<TOption>>,
+  scores: Map<string, number>
+): Array<OptionEntry<TOption>> {
+  const rankRows = (rows: Array<OptionRow<TOption>>) =>
+    rows.toSorted((a, b) => (scores.get(b.key) ?? 0) - (scores.get(a.key) ?? 0));
+
+  if (entries.every((entry): entry is OptionRow<TOption> => !('rows' in entry))) {
+    return rankRows(entries);
+  }
+
+  return entries.map(entry =>
+    'rows' in entry ? {...entry, rows: rankRows(entry.rows)} : entry
+  );
+}
 
 function optionText(option: SelectValue<unknown>) {
   return (
@@ -358,11 +372,19 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     inputRef.current?.focus();
   }
 
-  const matches = (row: OptionRow<TOption>) =>
-    props.filterOption === null ||
-    (props.filterOption ?? defaultFilter)(row.option, query);
+  const scores =
+    query && props.filterOption === undefined
+      ? new Map(rows.map(row => [row.key, scoreOption(row.option, query)]))
+      : null;
 
-  const collection = entries
+  const matches = (row: OptionRow<TOption>) =>
+    scores
+      ? (scores.get(row.key) ?? 0) > 0
+      : (props.filterOption?.(row.option, query) ?? true);
+
+  const rankedEntries = scores ? rankEntries(entries, scores) : entries;
+
+  const collection = rankedEntries
     .map((entry, index) => {
       if (!('rows' in entry)) {
         return matches(entry) ? (

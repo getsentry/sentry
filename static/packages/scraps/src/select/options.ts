@@ -6,7 +6,9 @@ import type {SelectValue} from './types';
 export const CREATE_KEY = 'create';
 
 export type OptionRow<T> = {key: string; option: T};
-type OptionEntry<T> = OptionRow<T> | {rows: Array<OptionRow<T>>; label?: ReactNode};
+export type OptionEntry<T> =
+  | OptionRow<T>
+  | {rows: Array<OptionRow<T>>; label?: ReactNode};
 
 type Options<T> = ReadonlyArray<T | {options: readonly T[]; label?: ReactNode}>;
 
