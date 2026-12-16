@@ -91,29 +91,15 @@ export function InstallStep() {
         {({TabList, TabPanels}) => (
           <Stack gap="2xl">
             <TabList>
-              <TabList.Item key="agent" textValue={t('Coding agent')}>
-                <Flex align="center" gap="sm">
-                  <AgentLogos muted={method !== 'agent'} />
-                  {t('Coding agent')}
-                </Flex>
-              </TabList.Item>
-              <TabList.Item key="terminal" textValue={t('Terminal')}>
-                <Flex align="center" gap="sm">
-                  <IconTerminal size="sm" aria-hidden />
-                  {t('Terminal')}
-                </Flex>
-              </TabList.Item>
-              <TabList.Item key="manual" textValue={t('Manual setup')}>
-                <Flex align="center" gap="sm">
-                  <IconDocs size="sm" aria-hidden />
-                  {t('Manual setup')}
-                </Flex>
-              </TabList.Item>
+              <TabList.Item key="agent">{t('Coding agent')}</TabList.Item>
+              <TabList.Item key="terminal">{t('Terminal')}</TabList.Item>
+              <TabList.Item key="manual">{t('Manual setup')}</TabList.Item>
             </TabList>
             <TabPanels>
               <TabPanels.Item key="agent">
                 <HandoffSetup
                   runId={runId}
+                  icon={<AgentLogos />}
                   intro={t(
                     'Paste this prompt into Claude Code, Cursor, or any coding agent that can run commands in your repo.'
                   )}
@@ -129,6 +115,7 @@ export function InstallStep() {
               <TabPanels.Item key="terminal">
                 <HandoffSetup
                   runId={runId}
+                  icon={<IconTerminal size="lg" aria-hidden />}
                   intro={t('Run this command in a terminal, in your repo.')}
                   benefits={[
                     t('Installs or updates the Sentry CLI'),
@@ -154,29 +141,21 @@ export function InstallStep() {
 
 const CODING_AGENTS = ['claude_code', 'cursor', 'codex'];
 
-// Brand logos keep their colors, so they are grey on the tabs not selected,
-// like the tab labels and the other tabs' icons.
-function AgentLogos({muted}: {muted: boolean}) {
+function AgentLogos() {
   return (
-    <LogoGroup as="span" gap="2xs" aria-hidden data-muted={muted || undefined}>
+    <Flex as="span" gap="xs" aria-hidden>
       {CODING_AGENTS.map(agent => (
-        <PluginIcon key={agent} pluginId={agent} size={16} />
+        <PluginIcon key={agent} pluginId={agent} size={24} />
       ))}
-    </LogoGroup>
+    </Flex>
   );
 }
-
-const LogoGroup = styled(Flex)`
-  &[data-muted] {
-    filter: grayscale(1);
-    opacity: 0.6;
-  }
-`;
 
 interface HandoffSetupProps {
   benefits: string[];
   copiedMessage: string;
   copyLabel: string;
+  icon: ReactNode;
   intro: string;
   runId: string | null;
   /**
@@ -198,6 +177,7 @@ function HandoffSetup({
   copiedMessage,
   copyLabel,
   formatText,
+  icon,
   intro,
   runId,
   text,
@@ -217,7 +197,7 @@ function HandoffSetup({
 
   return (
     <Stack gap="xl">
-      <Text variant="muted">{intro}</Text>
+      <MethodIntro icon={icon}>{intro}</MethodIntro>
       <Stack as="ul" gap="md" margin="0" padding="0">
         {benefits.map(benefit => (
           <Benefit key={benefit}>{benefit}</Benefit>
@@ -262,9 +242,21 @@ const AttachedButton = styled(Button)`
   }
 `;
 
+function MethodIntro({children, icon}: {children: ReactNode; icon: ReactNode}) {
+  return (
+    <Flex align="center" gap="lg">
+      <Flex flexShrink={0}>{icon}</Flex>
+      <Text variant="muted">{children}</Text>
+    </Flex>
+  );
+}
+
 function ManualSetup() {
   return (
     <Stack gap="3xl">
+      <MethodIntro icon={<IconDocs size="lg" aria-hidden />}>
+        {t('Follow the steps to add the SDK to your app yourself.')}
+      </MethodIntro>
       <ChecklistDocs part="setup" />
       <Stack as="section" aria-label={t('Sentry CLI')} gap="lg">
         <Stack gap="xs">
