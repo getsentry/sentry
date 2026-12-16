@@ -287,7 +287,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
 
   const {entries, rows, selectedRows, canCreate} = useOptionIndex(options, {
     creatable,
-    isLoading: loading,
+    loading,
     isValueEqual,
     query,
     values: props.multiple ? props.value : [props.value],
@@ -824,7 +824,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
         </div>
         <SelectIndicators
           dropdownIndicator={dropdownIndicator}
-          isLoading={loading}
+          loading={loading}
           isOpen={isOpen}
           onClear={clear}
           selectStyles={selectStyles}
@@ -858,7 +858,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
         <SelectMenu
           controlRef={controlRef}
           isInsideModal={props.isInsideModal}
-          isLoading={loading}
+          loading={loading}
           listBoxProps={listBoxProps}
           listRef={setListElement}
           loadingMessage={props.loadingMessage}
