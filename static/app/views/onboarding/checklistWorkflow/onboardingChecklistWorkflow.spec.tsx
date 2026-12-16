@@ -192,16 +192,13 @@ describe('OnboardingChecklistWorkflow', () => {
       name: 'Frameworks detected in example-org/web',
     });
     expect(await within(detected).findByText('2 frameworks')).toBeInTheDocument();
-    // One row for each folder, in folder order.
-    expect(
-      within(detected)
-        .getAllByRole('button')
-        .map(row => row.getAttribute('aria-label'))
-    ).toEqual([
-      'React in packages/app',
-      'Bun in packages/launcher',
-      'Bun in packages/runtime-host',
-    ]);
+    // One row for each framework, with the folders it was found in.
+    const rows = within(detected).getAllByRole('button');
+    expect(rows.map(row => row.getAttribute('aria-label'))).toEqual(['React', 'Bun']);
+    expect(rows[0]).toHaveAccessibleDescription('Found in packages/app/');
+    expect(rows[1]).toHaveAccessibleDescription(
+      'Found in packages/launcher/, packages/runtime-host/'
+    );
     expect(detected).toHaveTextContent('Detected from example-org/web');
     expect(scanRequest).toHaveBeenCalledTimes(1);
     // The full list waits behind a link while detection offers frameworks.
@@ -216,9 +213,7 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(
       within(frameworkStep).getByRole('searchbox', {name: 'Filter frameworks'})
     ).toHaveFocus();
-    await userEvent.click(
-      within(detected).getByRole('button', {name: 'React in packages/app'})
-    );
+    await userEvent.click(within(detected).getByRole('button', {name: 'React'}));
     // The picked framework shows under the set up stage.
     expect(currentStage()).toHaveTextContent('Set up SentryReactChoose features');
     expect(taskStates(currentStage())).toEqual(['Done', 'In progress', 'To do']);
@@ -287,6 +282,9 @@ describe('OnboardingChecklistWorkflow', () => {
 
     expect(await screen.findByText('Connect a provider')).toBeInTheDocument();
     expect(currentStage()).toHaveTextContent('Connect codeAdd a provider');
+    expect(screen.getByRole('region', {name: 'Why connect your code'})).toHaveTextContent(
+      /so the next step can suggest what to set up/
+    );
     expect(
       screen.getByRole('heading', {name: 'How we use repository access:'})
     ).toBeInTheDocument();

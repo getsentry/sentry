@@ -82,6 +82,16 @@ export function ChecklistSidebar() {
           {/* Only where the user decides on giving Sentry code access. */}
           {stage === 'connect-code' ? (
             <Stack gap="2xl">
+              <Stack as="section" aria-label={t('Why connect your code')} gap="md">
+                <Heading as="h2" size="md">
+                  {t('Why connect your code?')}
+                </Heading>
+                <Text variant="muted">
+                  {t(
+                    'We look for the languages and frameworks in your repository, so the next step can suggest what to set up.'
+                  )}
+                </Text>
+              </Stack>
               <ScmRepositoryAccessInfo titleAs="h2" />
             </Stack>
           ) : null}
