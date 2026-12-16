@@ -302,12 +302,28 @@ def build_quick_create_url(principal_arn: str, external_id: str, region: str) ->
     """
     template_url = settings.SENTRY_AWS_SEER_CLOUDFORMATION_URL
     if not template_url:
+        # Expected where the template is not published, such as development.
+        logger.info("aws.quick_create.template_url_unset")
         return None
     if not re.fullmatch(AWS_SEER_PRINCIPAL_PATTERN, principal_arn):
+        # The published template would reject this principal: the cell's
+        # `aws-seer.principal-arn` and AWS_SEER_PRINCIPAL_PATTERN disagree.
+        logger.warning(
+            "aws.quick_create.principal_not_accepted",
+            extra={"principal_arn": principal_arn, "pattern": AWS_SEER_PRINCIPAL_PATTERN},
+        )
         return None
     if not re.fullmatch(AWS_SEER_EXTERNAL_ID_PATTERN, external_id):
+        logger.warning(
+            "aws.quick_create.external_id_not_accepted",
+            extra={"external_id": external_id, "pattern": AWS_SEER_EXTERNAL_ID_PATTERN},
+        )
         return None
     if region not in AWS_MCP_REGIONS:
+        logger.warning(
+            "aws.quick_create.unsupported_region",
+            extra={"region": region, "supported_regions": AWS_MCP_REGIONS},
+        )
         return None
     query = urlencode(
         {
