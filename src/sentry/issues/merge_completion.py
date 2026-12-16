@@ -17,7 +17,6 @@ from sentry.utils.snuba import raw_snql_query
 class SnubaCompletion:
     complete: bool
     missing_event_ids: list[str] | None = None
-    remaining_source_event_id: str | None = None
 
 
 def check_destination_samples(
@@ -58,9 +57,7 @@ def check_unmerge_source(
         limit=1,
         referrer=Referrer.ISSUES_UNMERGE_COMPLETION,
     )
-    return SnubaCompletion(
-        complete=not remaining, remaining_source_event_id=remaining[0] if remaining else None
-    )
+    return SnubaCompletion(complete=not remaining)
 
 
 def _matching_event_ids(

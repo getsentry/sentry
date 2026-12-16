@@ -249,7 +249,6 @@ def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperati
             level=logging.WARNING,
             reason=OperationFailureReason.SNUBA_MOVE_CONFIRMATION_TIMED_OUT,
             missing_event_ids=check.missing_event_ids,
-            remaining_source_event_id=check.remaining_source_event_id,
             historical_cutoff=operation.historical_cutoff.isoformat(),
         )
     return False

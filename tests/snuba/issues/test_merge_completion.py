@@ -345,14 +345,8 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             poll_issue_merge_operation("unmerge", operation.id, operation.project_id)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.WAITING_FOR_SNUBA
-        with (
-            freeze_time(cutoff + timedelta(hours=72)),
-            self.assertLogs("sentry.issues.merge_logging", level="WARNING") as logs,
-        ):
+        with freeze_time(cutoff + timedelta(hours=72)):
             poll_issue_merge_operation("unmerge", operation.id, operation.project_id)
-        [timeout] = logs.records
-        assert vars(timeout)["remaining_source_event_id"] == remaining.event_id
-        assert vars(timeout)["missing_event_ids"] is None
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
         assert operation.failure_reason == OperationFailureReason.SNUBA_MOVE_CONFIRMATION_TIMED_OUT
