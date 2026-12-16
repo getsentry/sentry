@@ -29,12 +29,17 @@ from sentry.models.repository import Repository
 from sentry.scm.factory import new as make_scm
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.autofix.pr_iteration.feedback import Feedback, blocks_feedback
-from sentry.seer.autofix.pr_iteration.iterations import get_iterations, iteration_repos
+from sentry.seer.autofix.pr_iteration.iterations import (
+    Iteration,
+    get_iterations,
+    iteration_repos,
+)
 from sentry.seer.autofix.pr_iteration.run_markers import (
     OUT_OF_CREDITS_EXTRA,
     get_run_extra,
     get_seer_run,
 )
+from sentry.seer.credits import OUT_OF_CREDITS
 from sentry.seer.models.run import SeerRunFeedbackReaction
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
@@ -96,28 +101,34 @@ def track_feedback(
 
 
 def record_finished_feedback(run_id: int, organization_id: int, state: SeerRunState) -> None:
-    iterations = get_iterations(state)
-    if state.status != "completed" or not iterations:
-        return
-    if not state.has_code_changes().all_changes_pushed:
-        return
-    turn = iterations[-1]
-    worked_on = {(item.source.type, item.feedback_id) for item in blocks_feedback(turn.blocks)}
+    turns = get_iterations(state)
+    turn_of: dict[tuple[str, str], Iteration] = {
+        (item.source.type, item.feedback_id): turn
+        for turn in turns
+        for item in blocks_feedback(turn.blocks)
+    }
     waiting = SeerRunFeedbackReaction.objects.filter(
         seer_run__seer_run_state_id=run_id, seer_run__organization_id=organization_id, outcome=""
     )
-    finished = [row for row in waiting if (row.source_type, row.source_id) in worked_on]
-    repositories = Repository.objects.filter(
-        organization_id=organization_id, id__in={row.repository_id for row in finished}
+    taken = [row for row in waiting if (row.source_type, row.source_id) in turn_of]
+    if state.status == "error" and state.failure_reason != OUT_OF_CREDITS:
+        for row in taken:
+            row.delete()
+        return
+    if state.status != "completed" or not state.has_code_changes().all_changes_pushed:
+        return
+    repository_names = dict(
+        Repository.objects.filter(
+            organization_id=organization_id, id__in={row.repository_id for row in taken}
+        ).values_list("id", "name")
     )
-    changed_repository_ids = {
-        repository.id for repository in repositories if repository.name in iteration_repos(turn)
-    }
-    for row in finished:
+    for row in taken:
+        own_turn = turn_of[(row.source_type, row.source_id)]
+        changed = iteration_repos(own_turn) | iteration_repos(turns[-1])
         is_pr_comment = row.source_type == "github-pr-comment"
-        repository_changed = row.repository_id in changed_repository_ids
+        repository_changed = repository_names.get(row.repository_id) in changed
         row.update(outcome=PUSHED if is_pr_comment or repository_changed else UNCHANGED)
-    if finished:
+    if taken:
         sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
 
 

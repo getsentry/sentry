@@ -117,14 +117,14 @@ def review_body(review_id: int) -> Feedback:
     return Feedback(source=GithubPrReviewBodyFeedbackSource(review_id=review_id, body="redo it"))
 
 
-def pushed_turn(items: list[Feedback]) -> SeerRunState:
-    block = MemoryBlock(
-        id="iteration-0",
+def turn_block(index: int, items: list[Feedback]) -> MemoryBlock:
+    return MemoryBlock(
+        id=f"iteration-{index}",
         message=Message(
             role="assistant",
             metadata={
                 "step": "pr_iteration",
-                "iteration_index": "0",
+                "iteration_index": str(index),
                 "feedback": serialize_feedback(items),
             },
         ),
@@ -138,9 +138,22 @@ def pushed_turn(items: list[Feedback]) -> SeerRunState:
         ],
         pr_commit_shas={"owner/repo": "sha-1"},
     )
+
+
+def failed_turns(*turns: list[Feedback], failure_reason: str) -> SeerRunState:
     return SeerRunState(
         run_id=RUN_ID,
-        blocks=[block],
+        blocks=[turn_block(index, items) for index, items in enumerate(turns)],
+        status="error",
+        failure_reason=failure_reason,
+        updated_at="2024-01-01T00:00:00Z",
+    )
+
+
+def pushed_turns(*turns: list[Feedback]) -> SeerRunState:
+    return SeerRunState(
+        run_id=RUN_ID,
+        blocks=[turn_block(index, items) for index, items in enumerate(turns)],
         status="completed",
         updated_at="2024-01-01T00:00:00Z",
         repo_pr_states={
@@ -199,10 +212,35 @@ class FeedbackReactionsTest(TestCase):
         self.track(comment(1), comment(2))
 
         with self.tasks():
-            record_finished_feedback(RUN_ID, self.organization.id, pushed_turn([comment(1)]))
+            record_finished_feedback(RUN_ID, self.organization.id, pushed_turns([comment(1)]))
 
         assert self.github.shown("comment", 1) == ["hooray"]
         assert self.github.shown("comment", 2) == ["eyes"]
+
+    def test_a_comment_credits_stopped_gets_hooray_when_a_later_turn_pushes(self) -> None:
+        self.track(comment(1), comment(2))
+        stopped = failed_turns([comment(1)], failure_reason="out_of_credits")
+        record_finished_feedback(RUN_ID, self.organization.id, stopped)
+
+        with self.tasks():
+            pushed = pushed_turns([comment(1)], [comment(2)])
+            record_finished_feedback(RUN_ID, self.organization.id, pushed)
+
+        assert self.github.shown("comment", 1) == ["hooray"]
+        assert self.github.shown("comment", 2) == ["hooray"]
+
+    def test_comments_of_a_failed_turn_keep_eyes_when_a_later_turn_pushes(self) -> None:
+        self.track(comment(1), comment(2), comment(3))
+        failed = failed_turns([comment(1)], [comment(2)], failure_reason="agent crashed")
+        record_finished_feedback(RUN_ID, self.organization.id, failed)
+
+        with self.tasks():
+            pushed = pushed_turns([comment(1)], [comment(2)], [comment(3)])
+            record_finished_feedback(RUN_ID, self.organization.id, pushed)
+
+        assert self.github.shown("comment", 1) == ["eyes"]
+        assert self.github.shown("comment", 2) == ["eyes"]
+        assert self.github.shown("comment", 3) == ["hooray"]
 
     def test_review_feedback_on_a_repo_the_turn_left_alone_loses_its_eyes(self) -> None:
         untouched = self.create_repo(project=self.project, name="owner/untouched")
@@ -212,7 +250,7 @@ class FeedbackReactionsTest(TestCase):
             track_feedback(RUN_ID, self.organization.id, untouched.id, PR_NUMBER, items[1:])
 
         with self.tasks():
-            record_finished_feedback(RUN_ID, self.organization.id, pushed_turn(items))
+            record_finished_feedback(RUN_ID, self.organization.id, pushed_turns(items))
 
         assert self.github.shown("review-comment", 1) == ["hooray"]
         assert self.github.shown("review-comment", 2) == []
