@@ -12,12 +12,13 @@ import json
 import re
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar
 
 from tools.api_guidelines.api_enforcement_tool import ApiEnforcementTool
+from tools.api_guidelines.deleted_lines import DeletedLine, match_deleted_line, parse_deleted_lines
 from tools.api_guidelines.findings import (
     ApiEnforcementFinding,
     ApiEnforcementToolName,
@@ -187,12 +188,30 @@ def removed_fields(base: Mapping[str, Any], head: Mapping[str, Any]) -> list[Api
                     path=SPEC_PATH,
                     line=None,
                     scope=base_operation.scope,
-                    key=f"{base_operation.fields[path].status}:{path}",
+                    key=_key(base_operation.fields[path].status, path),
                     publish_status=base_operation.publish_status,
                 )
             )
     findings.sort(key=lambda finding: (finding.scope, finding.key or ""))
     return findings
+
+
+def _key(status: int, path: str) -> str:
+    """A finding's key
+    `status` the lowest 2xx status that returns the field
+    `path` the field's property path, i.e "teamRoles/items/role"
+    Returns i.e "200:teamRoles/items/role"
+    """
+    return f"{status}:{path}"
+
+
+def _field_name(key: str) -> str:
+    """The field's own name, from a key _key built
+    `key` i.e "200:teamRoles/items/role"
+    Returns the property path's last segment, i.e "role"
+    """
+    path = key.split(":", 1)[1]
+    return path.rsplit("/", 1)[-1]
 
 
 def _under_any(path: str, others: list[str]) -> bool:
@@ -203,11 +222,32 @@ def _under_any(path: str, others: list[str]) -> bool:
     return False
 
 
+def link_deleted_lines(
+    findings: list[ApiEnforcementFinding], deleted: list[DeletedLine]
+) -> list[ApiEnforcementFinding]:
+    """Points each removed field at the line the PR deleted it on
+    `findings` the findings from removed_fields
+    `deleted` the lines the PR deletes
+    Returns the findings in the same order, each with the deleted line match_deleted_line finds
+    for its field, i.e "teamRole" for the key "200:teamRole"
+    """
+    linked: list[ApiEnforcementFinding] = []
+    for finding in findings:
+        if finding.key is None:
+            linked.append(finding)
+            continue
+        match = match_deleted_line(_field_name(finding.key), deleted)
+        linked.append(replace(finding, deleted=match))
+    return linked
+
+
 @dataclass(frozen=True)
 class SchemaDiffApiEnforcementTool(ApiEnforcementTool):
     """The response fields a PR removes from the public spec without deprecating them first
     `base` the spec at the merge base
     `head` the spec at the PR's head
+    `pr_diff` the PR's .py diff from openapi-diff.sh pr-diff, or None when there isn't one, i.e
+    run locally
     """
 
     name: ClassVar[ApiEnforcementToolName] = ApiEnforcementToolName.SCHEMA_DIFF
@@ -215,17 +255,22 @@ class SchemaDiffApiEnforcementTool(ApiEnforcementTool):
 
     base: Path
     head: Path
+    pr_diff: Path | None = None
 
     def pr_findings(self) -> list[ApiEnforcementFinding]:
-        """Returns one finding per removed field, from removed_fields. A spec that can't be read
-        raises
-        """
-        return removed_fields(json.loads(self.base.read_text()), json.loads(self.head.read_text()))
+        """One finding per removed field, linked to its deleted line when there's a diff"""
+        findings = removed_fields(
+            json.loads(self.base.read_text()), json.loads(self.head.read_text())
+        )
+        if self.pr_diff is None or not self.pr_diff.exists():
+            return findings
+        return link_deleted_lines(findings, parse_deleted_lines(self.pr_diff.read_text()))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Diffs the base spec against the head spec and writes the removed fields for the comment step
-    `argv` the base spec, the head spec, the file to write the rows to, and --kind-file
+    `argv` the base spec, the head spec, the file to write the rows to, --kind-file, and
+    optionally --pr-diff
     Returns 1 when the base spec wasn't built from the merge base, so the comment shows the check
     as failed.
     A spec that can't be read raises, which fails the step the same way
@@ -240,6 +285,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         required=True,
         help="the baseline's kind, i.e build, artifact or release, from openapi-diff.sh baseline",
     )
+    parser.add_argument(
+        "--pr-diff",
+        type=Path,
+        help="the PR's .py diff, from openapi-diff.sh pr-diff",
+    )
     args = parser.parse_args(argv)
 
     # a release can be newer than the merge base, so fields master added since would read as
@@ -249,7 +299,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("::error::No merge-base spec to compare with, so no response fields were checked")
         return 1
 
-    tool = SchemaDiffApiEnforcementTool(base=args.base, head=args.head)
+    tool = SchemaDiffApiEnforcementTool(base=args.base, head=args.head, pr_diff=args.pr_diff)
     findings = tool.pr_findings()
     tool.print_findings(findings)
     print(f"{len(findings)} response fields removed without a deprecation")

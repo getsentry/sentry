@@ -148,7 +148,6 @@ class BaseTeamSerializerResponse(TypedDict):
     name: Annotated[str, ApiDescription("Display name of the team")]
     dateCreated: Annotated[datetime | None, ApiDescription("When the team was created (ISO 8601)")]
     isMember: Annotated[bool, ApiDescription("Whether the requesting user is a member of the team")]
-    teamRole: Annotated[str | None, ApiDescription("The requesting user's role in the team")]
     flags: Annotated[
         dict[str, bool],
         ApiDescription(
