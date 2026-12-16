@@ -7,7 +7,6 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {
   defaultFormOptions,
-  DisplayField,
   setFieldErrors,
   useScrapsForm,
   useStore,
@@ -15,7 +14,6 @@ import {
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Select} from '@sentry/scraps/select';
-import {Switch} from '@sentry/scraps/switch';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -68,6 +66,9 @@ import {SlackNotificationsField} from './slackNotificationsField';
  */
 const MAX_SCHEDULES = 1;
 
+// Matches the backend's limit
+const MAX_PROMPT_LENGTH = 4096;
+
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
   enabled: z.boolean(),
@@ -103,6 +104,13 @@ const schema = z.object({
   scopes: z
     .array(z.string())
     .min(1, t('Give the service account at least one permission.')),
+  prompt: z
+    .string()
+    .trim()
+    .max(
+      MAX_PROMPT_LENGTH,
+      t('A prompt can be at most %s characters.', MAX_PROMPT_LENGTH)
+    ),
   slackChannel: slackChannelSchema,
 });
 
@@ -136,8 +144,12 @@ const ENVIRONMENTS = ['production', 'staging', 'development'];
  */
 const ALL_ENVIRONMENTS = '__all__';
 
+type CreateScheduledAutomationFormProps = CreateAutomationFormProps & {
+  kind: 'custom' | 'agentic_triage';
+};
+
 export function ScheduledInvestigationForm(
-  props: CreateAutomationFormProps | EditAutomationFormProps
+  props: CreateScheduledAutomationFormProps | EditAutomationFormProps
 ) {
   const organization = useOrganization();
   const navigate = useNavigate();
@@ -146,6 +158,11 @@ export function ScheduledInvestigationForm(
     props.mode === 'edit' ? (props.config.slackChannel ?? null) : null;
   const grantableScopes = new Set<string>(organization.access);
   const readOnly = props.mode === 'edit' && props.readOnly;
+  const savedPrompt = props.mode === 'edit' ? getSavedPrompt(props.config) : '';
+  const isCustom =
+    props.mode === 'create'
+      ? props.kind === 'custom'
+      : 'prompt' in props.config.actionSettings;
   const hasAllProjectsAccess = useHasAllProjectsAccess();
   const {projects} = useProjects();
   const firstProject = projects
@@ -208,6 +225,7 @@ export function ScheduledInvestigationForm(
     if (props.mode === 'create') {
       const config = await createConfig.mutateAsync({
         ...fields,
+        actionSettings: isCustom ? {prompt: value.prompt} : {skill: 'agentic_triage'},
         environments,
         enabled: value.enabled,
         strategy: 'scheduled_investigation',
@@ -219,6 +237,7 @@ export function ScheduledInvestigationForm(
     }
     const config = await updateConfig.mutateAsync({
       ...fields,
+      ...(isCustom ? {actionSettings: {prompt: value.prompt}} : {}),
       environments,
       name: props.name,
     });
@@ -234,12 +253,15 @@ export function ScheduledInvestigationForm(
       enabled: props.mode === 'edit' ? props.config.enabled : false,
       name:
         props.mode === 'create'
-          ? t('Scheduled Investigation')
+          ? isCustom
+            ? t('Custom automation')
+            : t('Agentic Triage')
           : (props.config.name ?? STRATEGY_META.scheduled_investigation.label),
       crontabs: savedSchedule?.crontabs ?? [DEFAULT_CRONTAB],
       timezone: savedSchedule?.timezone ?? DEFAULT_TIMEZONE,
       projects: defaultProjects,
       environment: currEnvironment,
+      prompt: savedPrompt,
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
       scopes:
         serviceAccount?.scopes ??
@@ -250,6 +272,12 @@ export function ScheduledInvestigationForm(
     },
     validators: {onDynamic: schema},
     onSubmit: async ({value, formApi}) => {
+      if (isCustom && !value.prompt.trim()) {
+        setFieldErrors(formApi, {
+          prompt: {message: t('Write a prompt for Seer to run.')},
+        });
+        return;
+      }
       if (hasDuplicateCrontabs(value.crontabs)) {
         toast.error(t('Each crontab must be different. Remove the duplicates to save.'));
         return;
@@ -265,6 +293,7 @@ export function ScheduledInvestigationForm(
             timezone: getSavedSchedule(config.cronSchedules)?.timezone ?? value.timezone,
             projects: getProjectSelection(config.projects),
             environment: config.environments[0] ?? '',
+            prompt: getSavedPrompt(config),
             serviceAccountProjects: getServiceAccountProjectSelection(
               config.serviceAccount
             ),
@@ -321,11 +350,13 @@ export function ScheduledInvestigationForm(
                   )}
                 </form.AppField>
               )}
-              <Container padding="lg xl">
-                <Text variant="muted">
-                  {STRATEGY_META.scheduled_investigation.description}
-                </Text>
-              </Container>
+              {props.mode === 'edit' && (
+                <Container padding="lg xl">
+                  <Text variant="muted">
+                    {STRATEGY_META.scheduled_investigation.description}
+                  </Text>
+                </Container>
+              )}
             </form.FieldGroup>
           </FormSection>
 
@@ -482,13 +513,30 @@ export function ScheduledInvestigationForm(
 
           <FormSection title={t('Actions')}>
             <form.FieldGroup>
-              {/* Not configurable yet, so this shows the fixed behavior */}
-              <DisplayField.Row
-                label={t('Start investigations')}
-                hintText={t('(mock) Automatically investigate new issues')}
-              >
-                <Switch checked disabled aria-label={t('Start investigations')} />
-              </DisplayField.Row>
+              {isCustom && (
+                <form.AppField name="prompt">
+                  {field => (
+                    <field.Layout.Stack
+                      label={t('Prompt')}
+                      required
+                      hintText={t(
+                        'What Seer does on each run, as the service account below.'
+                      )}
+                    >
+                      <field.TextArea
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        placeholder={t(
+                          'e.g. Summarize the new errors in checkout since the last run and call out any that started after a release.'
+                        )}
+                        rows={5}
+                        maxLength={MAX_PROMPT_LENGTH}
+                        disabled={readOnly}
+                      />
+                    </field.Layout.Stack>
+                  )}
+                </form.AppField>
+              )}
               <SlackNotificationsField
                 form={form}
                 fields={{slackChannel: 'slackChannel'}}
@@ -593,6 +641,10 @@ export function ScheduledInvestigationForm(
       </form.AppForm>
     </Container>
   );
+}
+
+function getSavedPrompt({actionSettings}: SeerWorkflowConfigResponse): string {
+  return 'prompt' in actionSettings ? actionSettings.prompt : '';
 }
 
 function getProjectSelection(projectIds: number[]): ProjectSelection {
