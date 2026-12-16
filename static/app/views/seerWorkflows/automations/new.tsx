@@ -35,7 +35,8 @@ const STARTING_POINTS = ['prompt', 'breached_metrics', 'agentic_triage'] as cons
 
 type StartingPoint = (typeof STARTING_POINTS)[number];
 
-const startParser = parseAsStringLiteral(STARTING_POINTS);
+// Pushes history so the browser's back button returns to the first step
+const startParser = parseAsStringLiteral(STARTING_POINTS).withOptions({history: 'push'});
 
 function getSubtitle(start: StartingPoint): string {
   switch (start) {

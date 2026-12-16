@@ -349,11 +349,14 @@ export function ScheduledInvestigationForm(
                   )}
                 </form.AppField>
               )}
-              <Container padding="lg xl">
-                <Text variant="muted">
-                  {STRATEGY_META.scheduled_investigation.description}
-                </Text>
-              </Container>
+              {/* The create page's subtitle already says what the automation does */}
+              {props.mode === 'edit' && (
+                <Container padding="lg xl">
+                  <Text variant="muted">
+                    {STRATEGY_META.scheduled_investigation.description}
+                  </Text>
+                </Container>
+              )}
               {props.mode === 'create' && (
                 <form.AppField name="enabled">
                   {field => (
