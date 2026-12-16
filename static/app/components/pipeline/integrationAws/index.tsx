@@ -59,6 +59,16 @@ function AwsRoleStep({
     onSubmit: ({value}) => advance(awsAccountSchema.parse(value)),
   });
 
+  // The form stops applying new default values once any field is touched, so an account
+  // ID typed while the configuration loads would leave the region blank and hide the
+  // stack link.
+  const defaultRegion = stepData?.regions[0];
+  useEffect(() => {
+    if (defaultRegion && !form.getFieldValue('region')) {
+      form.setFieldValue('region', defaultRegion, {dontUpdateMeta: true});
+    }
+  }, [defaultRegion, form]);
+
   useEffect(() => {
     if (advanceError) {
       setFieldErrors(form, requestErrorToFieldErrors(advanceError, form.state.values));
@@ -131,7 +141,7 @@ function AwsRoleStep({
                   <Stack gap="sm">
                     <Text>
                       {t(
-                        'Download the CloudFormation template and create a stack with it in the AWS account you want to connect. Its parameters are pre-filled for your organization. Acknowledge IAM resource creation, then wait for the stack to finish.'
+                        'Download the CloudFormation template and create a stack with it in the AWS account you want to connect. Its parameters are pre-filled for your organization. Acknowledge IAM resource creation, then wait for the stack to finish. Uploading the template file also needs permission to create S3 buckets and write to them.'
                       )}
                     </Text>
                     <Flex gap="md">
