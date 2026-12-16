@@ -168,6 +168,12 @@ def _update_parent(
             exc_info=True,
         )
         return
+    except ValueError:
+        logger.info(
+            "seer.workflow.slack.client_unavailable",
+            extra={"run_id": run.id, "integration_id": thread.integration_id},
+        )
+        return
     thread.update(provider_data={**thread.provider_data, "investigation_ids": investigation_ids})
 
 
