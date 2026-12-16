@@ -28,6 +28,7 @@ import {getAlertsUrl} from 'sentry/views/insights/common/utils/getAlertsUrl';
 
 import {useAddMetricToDashboard} from './hooks/useAddMetricToDashboard';
 import {useSaveMetricsMultiQuery} from './hooks/useSaveMetricsMultiQuery';
+import {useTopMetricProjectIds} from './hooks/useTopMetricProjectIds';
 import {
   canUseMetricsAlertsUI,
   canUseMetricsEquationsInAlerts,
@@ -37,6 +38,7 @@ import {
   useMetricsQueryParamsHasTransformations,
   useMultiMetricsQueryParams,
 } from './multiMetricsQueryParams';
+import {getAggregatesMetricsTotalFilter, getEquationMetricsTotalFilter} from './utils';
 
 interface UseSaveAsMetricItemsOptions {
   interval: string;
@@ -54,10 +56,44 @@ export function useSaveAsMetricItems(options: UseSaveAsMetricItemsOptions) {
   const hasTransformations = useMetricsQueryParamsHasTransformations();
   const {addToDashboard} = useAddMetricToDashboard();
 
-  const project =
+  const selectedProject =
     projects.length === 1
       ? projects[0]
       : projects.find(p => p.id === `${pageFilters.selection.projects[0]}`);
+
+  const alertableMetricQueries = useMemo(
+    () =>
+      metricQueries
+        // Alerts don't support histogram metrics yet
+        .filter(metricQuery => metricQuery.metric.type !== 'histogram')
+        .filter(
+          metricQuery =>
+            canUseMetricsEquationsInAlerts(organization) ||
+            isVisualizeFunction(metricQuery.queryParams.visualizes[0]!)
+        ),
+    [metricQueries, organization]
+  );
+
+  const topProjectFilters = useMemo(
+    () =>
+      alertableMetricQueries.map(metricQuery => {
+        const visualize = metricQuery.queryParams.visualizes[0]!;
+        const metricFilter = isVisualizeEquation(visualize)
+          ? getEquationMetricsTotalFilter(visualize.yAxis)
+          : getAggregatesMetricsTotalFilter([visualize.yAxis]);
+        const query = metricQuery.queryParams.query;
+        return metricFilter && query ? `(${metricFilter}) (${query})` : metricFilter;
+      }),
+    [alertableMetricQueries]
+  );
+
+  const topMetricProjectIds = useTopMetricProjectIds({
+    enabled:
+      canUseMetricsAlertsUI(organization) &&
+      projects.length > 1 &&
+      (!selectedProject || pageFilters.selection.projects.length > 1),
+    filters: topProjectFilters,
+  });
 
   const saveAsItems = useMemo(() => {
     if (!canUseMetricsSavedQueriesUI(organization)) {
@@ -117,57 +153,53 @@ export function useSaveAsMetricItems(options: UseSaveAsMetricItemsOptions) {
       return [];
     }
 
-    const alertsUrls = metricQueries
-      // Alerts don't support histogram metrics yet
-      .filter(metricQuery => metricQuery.metric.type !== 'histogram')
-      .filter(
-        metricQuery =>
-          canUseMetricsEquationsInAlerts(organization) ||
-          isVisualizeFunction(metricQuery.queryParams.visualizes[0]!)
-      )
-      .map((metricQuery, index) => {
-        const visualize = metricQuery.queryParams.visualizes[0]!;
-        const yAxis = visualize.yAxis;
+    const alertsUrls = alertableMetricQueries.map((metricQuery, index) => {
+      const visualize = metricQuery.queryParams.visualizes[0]!;
+      const project =
+        projects.find(p => p.id === `${topMetricProjectIds[index]}`) ?? selectedProject;
+      const yAxis = visualize.yAxis;
 
-        const query = metricQuery.queryParams.query ?? '';
-        let label = yAxis;
-        if (isVisualizeFunction(visualize)) {
-          const func = parseFunction(yAxis);
-          label = func ? prettifyParsedFunction(func) : yAxis;
-        } else if (isVisualizeEquation(visualize)) {
-          label = metricQuery.label ?? '';
-        }
+      const query = metricQuery.queryParams.query ?? '';
+      let label = yAxis;
+      if (isVisualizeFunction(visualize)) {
+        const func = parseFunction(yAxis);
+        label = func ? prettifyParsedFunction(func) : yAxis;
+      } else if (isVisualizeEquation(visualize)) {
+        label = metricQuery.label ?? '';
+      }
 
-        return {
-          key: `create-alert-${index}`,
-          label,
-          to: getAlertsUrl({
-            project,
-            query,
-            pageFilters: pageFilters.selection,
-            aggregate: yAxis,
+      return {
+        key: `create-alert-${index}`,
+        label,
+        to: getAlertsUrl({
+          project,
+          query,
+          pageFilters: pageFilters.selection,
+          aggregate: yAxis,
+          organization,
+          dataset: Dataset.EVENTS_ANALYTICS_PLATFORM,
+          interval: options.interval,
+          eventTypes: [EventTypes.TRACE_ITEM_METRIC],
+        }),
+        onAction: () => {
+          trackAnalytics('metrics.save_as', {
+            save_type: 'alert',
+            ui_source: 'searchbar',
             organization,
-            dataset: Dataset.EVENTS_ANALYTICS_PLATFORM,
-            interval: options.interval,
-            eventTypes: [EventTypes.TRACE_ITEM_METRIC],
-          }),
-          onAction: () => {
-            trackAnalytics('metrics.save_as', {
-              save_type: 'alert',
-              ui_source: 'searchbar',
-              organization,
-            });
-          },
-        };
-      });
+          });
+        },
+      };
+    });
 
     return [
       getSaveAsAlertMenuItem({alertsUrls, submenu: true, disabled: hasTransformations}),
     ];
   }, [
-    metricQueries,
+    alertableMetricQueries,
+    topMetricProjectIds,
+    projects,
+    selectedProject,
     organization,
-    project,
     pageFilters,
     options.interval,
     hasTransformations,
