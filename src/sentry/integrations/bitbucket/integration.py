@@ -126,6 +126,10 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
     def integration_name(self) -> str:
         return IntegrationProviderSlug.BITBUCKET.value
 
+    @property
+    def is_forge(self) -> bool:
+        return self.model.metadata.get("forge") is not None
+
     def get_client(self) -> BitbucketApiClient:
         forge = self.model.metadata.get("forge")
         if forge is not None:
@@ -221,7 +225,7 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
     def has_repo_access(self, repo: RpcRepository) -> bool:
         try:
             scm = bitbucket_scm(repo, self.model.id, referrer="repository-access")
-            if self.model.metadata.get("forge") is not None:
+            if self.is_forge:
                 # The Forge token can't read webhooks.
                 assert isinstance(scm, GetRepositoryProtocol)
                 scm_actions.get_repository(scm)
