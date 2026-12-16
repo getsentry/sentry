@@ -1,4 +1,5 @@
 import {useCallback, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -14,6 +15,7 @@ import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {
+  ATTACHMENT_SENTRY_APP_PERMISSION,
   DISTRIBUTION_SENTRY_APP_PERMISSION,
   SENTRY_APP_PERMISSIONS,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
@@ -28,7 +30,6 @@ import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {displayNewToken} from 'sentry/views/settings/components/newTokenHandler';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -56,6 +57,7 @@ const INITIAL_PERMISSIONS: Permissions = {
   Release: 'no-access',
   Organization: 'no-access',
   Alerts: 'no-access',
+  Attachment: 'no-access',
   Distribution: 'no-access',
   Inbox: 'no-access',
   ServiceAccount: 'no-access',
@@ -67,6 +69,7 @@ const INITIAL_PERMISSIONS: Permissions = {
 // using personal tokens for that.
 const DISPLAYED_PERMISSIONS: PermissionObj[] = [
   ...SENTRY_APP_PERMISSIONS.filter(o => o !== DISTRIBUTION_SENTRY_APP_PERMISSION),
+  ATTACHMENT_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
   {

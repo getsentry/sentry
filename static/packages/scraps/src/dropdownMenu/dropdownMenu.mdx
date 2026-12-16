@@ -298,7 +298,7 @@ function SubmenuNavigationDemo() {
 
 ## Sizes and Footers
 
-The `size` prop controls the trigger and menu item size. The available values are `md` (default), `sm`, and `xs`. Set `isDisabled` to disable the trigger and menu.
+The `size` prop controls the trigger and menu item size. The available values are `md` (default), `sm`, and `xs`. Set `disabled` to disable the trigger and menu.
 
 Add `menuFooter` for supporting content below the items.
 
@@ -310,7 +310,7 @@ Add `menuFooter` for supporting content below the items.
       items={[{key: 'item', label: 'Small item', onAction: () => {}}]}
     />
     <DropdownMenu
-      isDisabled
+      disabled
       triggerLabel="Disabled"
       items={[{key: 'item', label: 'Unavailable item', onAction: () => {}}]}
     />
@@ -324,7 +324,7 @@ Add `menuFooter` for supporting content below the items.
 
 ```jsx
 <DropdownMenu size="sm" triggerLabel="Small" items={items} />
-<DropdownMenu isDisabled triggerLabel="Disabled" items={items} />
+<DropdownMenu disabled triggerLabel="Disabled" items={items} />
 <DropdownMenu
   triggerLabel="With footer"
   items={items}
@@ -336,7 +336,7 @@ Add `menuFooter` for supporting content below the items.
 
 Use `trigger` when the default button does not fit the layout. It receives the trigger props and the open state, and must return `OverlayTrigger.Button` or `OverlayTrigger.IconButton` from `@sentry/scraps/overlayTrigger` with those props spread onto it. The trigger props carry the ref, ARIA attributes, and event handlers that open the menu.
 
-`OverlayTrigger` reads `size`, open state, and `isDisabled` from the menu, so you don't pass them yourself. It accepts the same styling props as `Button`, such as `variant`, `icon`, and `prefix`.
+`OverlayTrigger` reads `size`, open state, and `disabled` from the menu, so you don't pass them yourself. It accepts the same styling props as `Button`, such as `variant`, `icon`, and `prefix`.
 
 <Storybook.Demo>
   <DropdownMenu

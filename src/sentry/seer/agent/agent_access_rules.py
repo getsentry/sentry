@@ -8,7 +8,13 @@ from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.constants import ALL_ACCESS_PROJECT_ID
 from sentry.models.organization import Organization
 from sentry.seer.agent.client_utils import has_seer_agent_access_with_detail
+from sentry.seer.assisted_query.capabilities import get_transformation_capabilities
 from sentry.seer.seer_setup import has_seer_access_with_detail
+
+# Seer accepts camelCase and snake_case parameter names.
+SERVER_DERIVED_PARAMETERS = frozenset(
+    ("crossEvent", "cross_event", "transformationCapabilities", "transformation_capabilities")
+)
 
 
 @dataclass(frozen=True)
@@ -63,9 +69,23 @@ class AssistedQueryAccessRules(BaseAgentAccessRules):
             raise PermissionDenied("Feature flag not enabled")
 
         projects = endpoint.get_projects(self.request, self.organization, project_ids=set(ids))
-        if not all_projects:
-            return body
-        if not projects:
-            raise PermissionDenied("No accessible projects.")
-        project_ids = sorted(project.id for project in projects)
-        return {**body, "parameters": {**parameters, key: project_ids}}
+        if all_projects:
+            if not projects:
+                raise PermissionDenied("No accessible projects.")
+            parameters = {**parameters, key: sorted(project.id for project in projects)}
+
+        # Flags gate these capabilities, so Sentry derives them instead of trusting the client.
+        parameters = {
+            name: value
+            for name, value in parameters.items()
+            if name not in SERVER_DERIVED_PARAMETERS
+        }
+        parameters["crossEvent"] = features.has(
+            "organizations:seer-assisted-query-cross-event-explorer",
+            self.organization,
+            actor=self.request.user,
+        )
+        parameters["transformationCapabilities"] = get_transformation_capabilities(
+            self.organization, actor=self.request.user
+        )
+        return {**body, "parameters": parameters}

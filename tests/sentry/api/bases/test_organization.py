@@ -738,7 +738,7 @@ def test_membership_permissions_accept_one_membership_scope() -> None:
 def test_telemetry_read_only_replaces_org_read() -> None:
     """org:read translates to telemetry:read, so telemetry:read must not open anything that
     org:read doesn't already open. The one exception is project telemetry, which lets org:read
-    tokens read project profiles that they can already read through the org profiling
+    tokens read project profiles and error events that they can already read through the org
     endpoints."""
     broadened = {
         (permission_cls.__qualname__, method)

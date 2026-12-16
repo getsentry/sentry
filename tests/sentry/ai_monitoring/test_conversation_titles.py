@@ -1,12 +1,24 @@
 from datetime import UTC, datetime
+from unittest.mock import patch
+
+from django.db import DatabaseError
 
 from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
+from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.testutils.cases import TestCase
 
 
 class FetchConversationTitlesTest(TestCase):
     def test_returns_empty_for_no_pairs(self) -> None:
         assert fetch_conversation_titles([]) == {}
+
+    def test_returns_empty_when_lookup_fails(self) -> None:
+        with patch.object(
+            AIConversationMetadata.objects, "filter", side_effect=DatabaseError
+        ) as mock_filter:
+            assert fetch_conversation_titles([("conv-1", self.project.id)]) == {}
+
+        mock_filter.assert_called_once()
 
     def test_returns_title_for_requested_pair(self) -> None:
         self.create_ai_conversation_metadata(

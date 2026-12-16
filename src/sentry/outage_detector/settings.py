@@ -70,6 +70,11 @@ class ClassSettings(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
     # with at least fast_confirm_min_share of orgs failing get max_full_outage_seconds instead.
     max_outage_seconds: Annotated[int, msgspec.Meta(ge=1)] = 24 * 60 * 60
     max_full_outage_seconds: Annotated[int, msgspec.Meta(ge=1)] = 72 * 60 * 60
+    # Log windows that score this much or aren't healthy, so we can replay other thresholds from
+    # the logs.
+    log_score: Annotated[float, msgspec.Meta(ge=0)] = 2.0
+    # Also log this share of the other windows, marked as sampled.
+    log_sample_rate: Annotated[float, msgspec.Meta(ge=0, le=1)] = 0.01
 
     # A leaf needs this many failing orgs to count toward the 2 abnormal leaves that open a parent.
     rollup_leaf_min_failing_orgs: Annotated[int, msgspec.Meta(ge=0)] = 3
