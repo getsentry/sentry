@@ -251,6 +251,26 @@ def drain_outbox_shards(
 
 
 @instrumented_task(
+    name="sentry.tasks.drain_outbox_shard",
+    namespace=hybridcloud_tasks,
+    processing_deadline_duration=90,
+    silo_mode=SiloMode.CELL,
+)
+def drain_outbox_shard(outbox_name: str, shard_scope: int, shard_identifier: int) -> None:
+    """Drains one shard now. Anything it can't deliver is left to the scheduled drain."""
+    try:
+        outbox_model: type[CellOutboxBase] = CellOutboxBase.from_outbox_name(outbox_name)
+        shard = {"shard_scope": shard_scope, "shard_identifier": shard_identifier}
+        shard_outbox = outbox_model.prepare_next_from_shard(shard)
+        if shard_outbox is None:
+            return
+        shard_outbox.drain_shard(flush_all=True)
+    except Exception:
+        sentry_sdk.capture_exception()
+        raise
+
+
+@instrumented_task(
     name="sentry.tasks.drain_outbox_shards_control",
     namespace=hybridcloud_control_tasks,
     processing_deadline_duration=90,

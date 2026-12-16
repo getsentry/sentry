@@ -653,6 +653,37 @@ class OutboxContextDepthTest(TestCase):
         assert get_outbox_flush_override() is None
         mock_drain_shard.assert_called_once_with()
 
+    @patch("sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shard.delay")
+    def test_drain_soon_covers_nested_contexts_that_do_not_flush(self, mock_delay: Mock) -> None:
+        using = router.db_for_write(CellOutbox)
+        with self.captureOnCommitCallbacks(execute=True):
+            with outbox_context(transaction.atomic(using), drain_soon=True):
+                with outbox_context(flush=False):
+                    Organization(id=10).outbox_for_update().save()
+                with outbox_context(transaction.atomic(using), flush=True):
+                    Organization(id=11).outbox_for_update().save()
+                mock_delay.assert_not_called()
+            with outbox_context(flush=False):
+                Organization(id=12).outbox_for_update().save()
+
+        mock_delay.assert_called_once_with(
+            outbox_name="sentry.CellOutbox",
+            shard_scope=OutboxScope.ORGANIZATION_SCOPE,
+            shard_identifier=10,
+        )
+
+    @patch(
+        "sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shard.delay",
+        side_effect=RuntimeError,
+    )
+    def test_drain_soon_leaves_outbox_pending_when_enqueue_fails(self, mock_delay: Mock) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            with outbox_context(flush=False, drain_soon=True):
+                Organization(id=10).outbox_for_update().save()
+
+        mock_delay.assert_called_once()
+        assert CellOutbox.objects.filter(shard_identifier=10).exists()
+
 
 class CellOutboxTest(TestCase):
     @patch.object(CellOutbox, "drain_shard")

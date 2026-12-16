@@ -589,6 +589,25 @@ class OutboxBase(Model):
 
 # Outboxes bound from cell silo -> control silo
 class CellOutboxBase(OutboxBase):
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if _outbox_context.drain_soon and not _outbox_context.flushing_enabled:
+            transaction.on_commit(self._enqueue_shard_drain, using=router.db_for_write(type(self)))
+        super().save(*args, **kwargs)
+
+    def _enqueue_shard_drain(self) -> None:
+        # Circular import: the task module imports these models.
+        from sentry.hybridcloud.tasks.deliver_from_outbox import drain_outbox_shard
+
+        # The row is committed, so the scheduled drain delivers it if this fails.
+        try:
+            drain_outbox_shard.delay(
+                outbox_name=self._meta.label,
+                shard_scope=self.shard_scope,
+                shard_identifier=self.shard_identifier,
+            )
+        except Exception:
+            logger.exception("outbox.enqueue_shard_drain.failed")
+
     def send_signal(self) -> None:
         process_cell_outbox.send(
             sender=OutboxCategory(self.category),
@@ -716,6 +735,8 @@ class OutboxContext(threading.local):
     """The number of outbox_context blocks open on this thread."""
     flush_override: bool | None = None
     """The flush flag a caller passed to an enclosing outbox_context, or None if none did."""
+    drain_soon: bool = False
+    """Whether this or an enclosing outbox_context asked for a drain task on commit."""
 
     @property
     def flushing_enabled(self) -> bool | None:
@@ -744,20 +765,28 @@ def outbox_context(
     inner: Atomic | None = None,
     flush: bool | None = None,
     check_constraints: bool = True,
+    drain_soon: bool = False,
 ) -> Generator[Atomic | None]:
     """
     With *inner*, deferred constraints are checked when it exits so callers can catch
     IntegrityErrors from their own writes. This checks every deferred constraint pending in
     the whole transaction, not just those from writes in this block; pass
     ``check_constraints=False`` to leave them to the outer commit.
+
+    With ``drain_soon=True``, cell outboxes that don't flush on commit get a task that drains
+    their shard right after it, instead of waiting for the next scheduled drain. Each saved
+    outbox enqueues a task, so keep it to small writes whose delay a user would notice.
     """
     original_depth = _outbox_context.depth
     original_override = _outbox_context.flush_override
+    original_drain_soon = _outbox_context.drain_soon
     depth = original_depth + 1
 
     # Without a flag of our own, keep the one an enclosing caller passed
     if flush is None:
         flush = original_override
+    if original_drain_soon:
+        drain_soon = True
 
     assert flush is False or inner, "Must either set a transaction or flush=False"
 
@@ -768,17 +797,21 @@ def outbox_context(
             _report_context_depth(depth)
             _outbox_context.depth = depth
             _outbox_context.flush_override = flush
+            _outbox_context.drain_soon = drain_soon
             try:
                 yield inner
             finally:
                 _outbox_context.depth = original_depth
                 _outbox_context.flush_override = original_override
+                _outbox_context.drain_soon = original_drain_soon
     else:
         _report_context_depth(depth)
         _outbox_context.depth = depth
         _outbox_context.flush_override = flush
+        _outbox_context.drain_soon = drain_soon
         try:
             yield None
         finally:
             _outbox_context.depth = original_depth
             _outbox_context.flush_override = original_override
+            _outbox_context.drain_soon = original_drain_soon
