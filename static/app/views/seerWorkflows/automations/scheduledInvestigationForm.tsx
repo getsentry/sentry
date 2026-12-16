@@ -69,7 +69,7 @@ const MAX_SCHEDULES = 1;
 /**
  * Matches the backend's limit on a saved prompt
  */
-const MAX_PROMPT_LENGTH = 4096;
+export const MAX_PROMPT_LENGTH = 4096;
 
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
@@ -254,16 +254,19 @@ export function ScheduledInvestigationForm(
     ...defaultFormOptions,
     ...(props.mode === 'edit' ? {formId: props.formId} : {}),
     defaultValues: {
-      enabled: props.mode === 'edit' ? props.config.enabled : false,
+      enabled: props.mode === 'edit' ? props.config.enabled : true,
       name:
         props.mode === 'create'
-          ? t('Scheduled Investigation')
+          ? props.initialName || t('Scheduled Investigation')
           : (props.config.name ?? STRATEGY_META.scheduled_investigation.label),
       crontabs: savedSchedule?.crontabs ?? [DEFAULT_CRONTAB],
       timezone: savedSchedule?.timezone ?? DEFAULT_TIMEZONE,
       projects: defaultProjects,
       environment: currEnvironment,
-      prompt: props.mode === 'edit' ? (props.config.actionSettings.prompt ?? '') : '',
+      prompt:
+        props.mode === 'edit'
+          ? (props.config.actionSettings.prompt ?? '')
+          : (props.initialPrompt ?? ''),
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
       scopes:
         serviceAccount?.scopes ??
@@ -351,6 +354,21 @@ export function ScheduledInvestigationForm(
                   {STRATEGY_META.scheduled_investigation.description}
                 </Text>
               </Container>
+              {props.mode === 'create' && (
+                <form.AppField name="enabled">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Enabled')}
+                      hintText={t('Starts running on its schedule once created.')}
+                    >
+                      <field.Switch
+                        checked={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    </field.Layout.Row>
+                  )}
+                </form.AppField>
+              )}
             </form.FieldGroup>
           </FormSection>
 

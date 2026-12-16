@@ -10,7 +10,17 @@ import type {SeerWorkflowConfigResponse} from 'sentry/views/seerWorkflows/types'
  */
 export type AutomationFormHandle = {reset: () => void};
 
-export type CreateAutomationFormProps = {mode: 'create'};
+export type CreateAutomationFormProps = {
+  mode: 'create';
+  /**
+   * Name the user already chose. Empty means the form's default
+   */
+  initialName?: string;
+  /**
+   * Prompt the user already wrote. Scheduled automations only
+   */
+  initialPrompt?: string;
+};
 
 export type EditAutomationFormProps = {
   config: SeerWorkflowConfigResponse;

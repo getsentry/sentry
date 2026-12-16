@@ -114,7 +114,7 @@ describe('ScheduledInvestigationForm', () => {
             cronSchedules: [{crontab: '0 0 * * *', timezone: 'UTC'}],
             strategy: 'scheduled_investigation',
             name: 'Scheduled Investigation',
-            enabled: false,
+            enabled: true,
             projectIds: [-1],
             environments: [],
             serviceAccount: {scopes, projectIds: [], allProjects: true},
@@ -142,6 +142,42 @@ describe('ScheduledInvestigationForm', () => {
         configsUrl,
         expect.objectContaining({
           data: expect.objectContaining({
+            actionSettings: {prompt: 'Summarize new checkout errors'},
+          }),
+        })
+      );
+    });
+
+    it('starts from the given name and prompt, and can be created paused', async () => {
+      const create = MockApiClient.addMockResponse({
+        url: configsUrl,
+        method: 'POST',
+        body: config,
+      });
+      render(
+        <ScheduledInvestigationForm
+          mode="create"
+          initialName="Checkout digest"
+          initialPrompt="Summarize new checkout errors"
+        />,
+        {organization}
+      );
+
+      expect(screen.getByRole('textbox', {name: 'Name'})).toHaveValue('Checkout digest');
+      expect(screen.getByRole('textbox', {name: 'Prompt'})).toHaveValue(
+        'Summarize new checkout errors'
+      );
+
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Enabled'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
+
+      await waitFor(() => expect(create).toHaveBeenCalled());
+      expect(create).toHaveBeenCalledWith(
+        configsUrl,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            name: 'Checkout digest',
+            enabled: false,
             actionSettings: {prompt: 'Summarize new checkout errors'},
           }),
         })
