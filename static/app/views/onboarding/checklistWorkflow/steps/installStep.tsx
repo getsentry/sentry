@@ -1,6 +1,8 @@
 import {useState, type ReactNode} from 'react';
 import styled from '@emotion/styled';
 import {IconCopy} from '@sentry/icons/copy';
+import {IconDocs} from '@sentry/icons/docs';
+import {IconTerminal} from '@sentry/icons/terminal';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -24,6 +26,7 @@ import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import type {AgenticRunSession} from 'sentry/components/onboarding/agenticProgress/types';
 import {useAgenticProgressInit} from 'sentry/components/onboarding/agenticProgress/useAgenticProgressInit';
 import {Benefit} from 'sentry/components/onboarding/benefit';
+import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
 import {useChecklistSelections} from 'sentry/views/onboarding/checklistWorkflow/checklistContext';
 import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
@@ -76,9 +79,24 @@ export function InstallStep() {
         {({TabList, TabPanels}) => (
           <Stack gap="2xl">
             <TabList>
-              <TabList.Item key="agent">{t('Coding agent')}</TabList.Item>
-              <TabList.Item key="terminal">{t('Terminal')}</TabList.Item>
-              <TabList.Item key="manual">{t('Manual setup')}</TabList.Item>
+              <TabList.Item key="agent" textValue={t('Coding agent')}>
+                <Flex align="center" gap="sm">
+                  <AgentLogos muted={method !== 'agent'} />
+                  {t('Coding agent')}
+                </Flex>
+              </TabList.Item>
+              <TabList.Item key="terminal" textValue={t('Terminal')}>
+                <Flex align="center" gap="sm">
+                  <IconTerminal size="sm" aria-hidden />
+                  {t('Terminal')}
+                </Flex>
+              </TabList.Item>
+              <TabList.Item key="manual" textValue={t('Manual setup')}>
+                <Flex align="center" gap="sm">
+                  <IconDocs size="sm" aria-hidden />
+                  {t('Manual setup')}
+                </Flex>
+              </TabList.Item>
             </TabList>
             <TabPanels>
               <TabPanels.Item key="agent">
@@ -121,6 +139,27 @@ export function InstallStep() {
     </ChecklistStep>
   );
 }
+
+const CODING_AGENTS = ['claude_code', 'cursor', 'codex'];
+
+// Brand logos keep their colors, so they are grey on the tabs not selected,
+// like the tab labels and the other tabs' icons.
+function AgentLogos({muted}: {muted: boolean}) {
+  return (
+    <LogoGroup as="span" gap="2xs" aria-hidden data-muted={muted || undefined}>
+      {CODING_AGENTS.map(agent => (
+        <PluginIcon key={agent} pluginId={agent} size={16} />
+      ))}
+    </LogoGroup>
+  );
+}
+
+const LogoGroup = styled(Flex)`
+  &[data-muted] {
+    filter: grayscale(1);
+    opacity: 0.6;
+  }
+`;
 
 interface HandoffSetupProps {
   benefits: string[];
