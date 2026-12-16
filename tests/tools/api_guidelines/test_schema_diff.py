@@ -6,10 +6,12 @@ from typing import Any
 
 import pytest
 
+from tools.api_guidelines.deleted_lines import DeletedLine, DeletedLineMatch
 from tools.api_guidelines.rules import ApiRule
 from tools.api_guidelines.schema_diff import (
     SPEC_PATH,
     BaselineKind,
+    link_deleted_lines,
     main,
     operations,
     removed_fields,
@@ -218,6 +220,34 @@ def test_an_experimental_operation_reports_as_experimental() -> None:
     assert findings[0].publish_status == PublishStatus.PUBLIC_EXPERIMENTAL
 
 
+TEAM = "src/sentry/api/serializers/models/team.py"
+
+
+def test_a_removed_field_links_to_the_line_the_pr_deleted_it_on() -> None:
+    findings = removed_fields(
+        spec(obj(teamRoles=TEAM_ROLES)), spec(obj(teamRoles=array(obj(teamSlug=string()))))
+    )
+    deleted = [
+        DeletedLine(path=TEAM, line=42, text="    teamRole: str | None"),
+        DeletedLine(path=TEAM, line=43, text="    role: str"),
+    ]
+
+    linked = link_deleted_lines(findings, deleted)
+
+    assert len(linked) == 1
+    assert linked[0].key == "200:teamRoles/items/role"
+    assert linked[0].deleted == DeletedLineMatch(path=TEAM, line=43, field="role")
+
+
+def test_linking_a_deleted_line_keeps_the_signature() -> None:
+    findings = removed_fields(spec(obj(id=string(), role=string())), spec(obj(id=string())))
+    deleted = [DeletedLine(path=TEAM, line=43, text="    role: str")]
+
+    linked = link_deleted_lines(findings, deleted)
+
+    assert linked[0].to_row()["signature"] == findings[0].to_row()["signature"]
+
+
 def _main_args(tmp_path: Path, kind: BaselineKind) -> list[str]:
     base = tmp_path / "base.json"
     head = tmp_path / "head.json"
@@ -242,6 +272,34 @@ def test_main_writes_the_rows_for_the_comment_step(tmp_path: Path) -> None:
     rows = json.loads(out.read_text())
     assert len(rows) == 1
     assert rows[0]["key"] == "200:role"
+
+
+def test_main_links_the_rows_to_the_deleted_lines(tmp_path: Path) -> None:
+    out = tmp_path / "out" / "findings.json"
+    diff = tmp_path / "pr_py.diff"
+    diff.write_text(
+        f"""\
+--- a/{TEAM}
++++ b/{TEAM}
+@@ -43 +42,0 @@ class TeamSerializerResponse(TypedDict):
+-    role: str
+"""
+    )
+
+    assert main([*_main_args(tmp_path, BaselineKind.BUILD), "--pr-diff", str(diff)]) == 0
+
+    rows = json.loads(out.read_text())
+    assert rows[0]["deleted"] == {"path": TEAM, "line": 43, "field": "role"}
+
+
+def test_main_writes_unlinked_rows_when_the_diff_step_wrote_nothing(tmp_path: Path) -> None:
+    out = tmp_path / "out" / "findings.json"
+    missing = tmp_path / "pr_py.diff"
+
+    assert main([*_main_args(tmp_path, BaselineKind.BUILD), "--pr-diff", str(missing)]) == 0
+
+    rows = json.loads(out.read_text())
+    assert rows[0]["deleted"] is None
 
 
 @pytest.mark.parametrize("kind", [BaselineKind.ARTIFACT, BaselineKind.RELEASE])
