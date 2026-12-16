@@ -19,6 +19,7 @@ import type {InvestigationDetail} from 'sentry/views/investigations/types';
 import {
   formatSourceType,
   getInvestigationDisplayTitle,
+  getInvestigationPath,
 } from 'sentry/views/investigations/utils';
 
 import {ACTIVITY_ELEMENT_ID} from './outline';
@@ -141,11 +142,19 @@ export function InvestigationEntityHeader({
                 ),
                 leadingGraphic: <IconIssues size="md" variant="muted" />,
               }
-            : {
-                type: 'text',
-                label: t('Source'),
-                value: formatSourceType(investigation.sourceType),
-              },
+            : investigation.sourceType === 'detector' &&
+                investigation.source?.snapshot?.type === 'anomaly'
+              ? {
+                  type: 'link',
+                  label: t('Source'),
+                  value: t('View anomaly'),
+                  to: `${getInvestigationPath(organization.slug, investigation.id)}anomaly/`,
+                }
+              : {
+                  type: 'text',
+                  label: t('Source'),
+                  value: formatSourceType(investigation.sourceType),
+                },
           {
             type: 'date',
             label: t('Last update'),

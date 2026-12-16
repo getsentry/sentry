@@ -2625,6 +2625,10 @@ export function buildRoutes(): RouteObject[] {
       component: make(() => import('sentry/views/investigations/detail')),
     },
     {
+      path: 'investigations/:investigationId/anomaly/',
+      component: make(() => import('sentry/views/investigations/anomaly')),
+    },
+    {
       path: 'automations/',
       component: make(() => import('sentry/views/seerWorkflows')),
       children: [

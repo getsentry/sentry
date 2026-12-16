@@ -439,6 +439,28 @@ describe('Investigation detail', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('links a detector investigation to the anomaly that opened it', async () => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({
+        sourceType: 'detector',
+        source: {
+          type: 'detector',
+          ref: {detectorId: 7},
+          revision: 1,
+          snapshot: {type: 'anomaly'},
+        },
+      }),
+    });
+    renderView();
+    expect(
+      await screen.findByRole('link', {name: 'Source View anomaly'})
+    ).toHaveAttribute(
+      'href',
+      '/organizations/org-slug/seer/investigations/investigation-1/anomaly/'
+    );
+  });
+
   it('links a breached metric investigation to its issue by monitor name', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,

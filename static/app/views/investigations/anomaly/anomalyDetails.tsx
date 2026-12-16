@@ -1,0 +1,203 @@
+import type {ReactNode} from 'react';
+import {IconExclamation} from '@sentry/icons/exclamation';
+
+import {ProjectAvatar} from '@sentry/scraps/avatar';
+import {DateTime} from '@sentry/scraps/dateTime';
+import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Heading, Text} from '@sentry/scraps/text';
+
+import {TimeSince} from 'sentry/components/timeSince';
+import {t, tct, tn} from 'sentry/locale';
+import type {Project} from 'sentry/types/project';
+
+import {Assessment, NextSteps} from './assessment';
+import {Changes, InvestigationTimeline, Spread, type Change} from './changes';
+import {changeLabel, comparison, seriesName} from './format';
+import type {Anomaly, EpisodeOpen, Evaluation} from './types';
+
+interface Props {
+  anomaly: Anomaly;
+  issues: ReactNode;
+  loading: boolean;
+  nearby: Array<Pick<Change, 'evaluation' | 'loading' | 'retry'> & {open: EpisodeOpen}>;
+  evaluation?: Evaluation;
+  project?: Project;
+  retry?: () => void;
+}
+
+export function AnomalyDetails({
+  anomaly,
+  evaluation,
+  issues,
+  loading,
+  nearby,
+  project,
+  retry,
+}: Props) {
+  const {evidence, urgency, environment, isOpen, detectedAt} = anomaly;
+  const startedAt = evidence.startedAt;
+  const projectName = project?.slug ?? t('Project %s', anomaly.projectId);
+  const service = environment ? `${projectName}/${environment}` : projectName;
+  const name = seriesName(evidence);
+  const label = changeLabel(evidence);
+  const values = comparison(evidence);
+  const severity =
+    urgency === 'high'
+      ? t('High')
+      : urgency === 'medium'
+        ? t('Medium')
+        : urgency === 'low'
+          ? t('Low')
+          : null;
+  const changes: Change[] = [
+    {
+      name,
+      label,
+      evaluation,
+      loading,
+      retry,
+      detectedAt,
+      signal: evidence.signal,
+      dimension: evidence.dimensionValue,
+    },
+  ];
+  for (const {open, evaluation: other, loading: pending, retry: retryOther} of nearby) {
+    const minute = other?.minutes.find(
+      point => Date.parse(point.timestamp) === Date.parse(open.timestamp)
+    );
+    changes.push({
+      name: seriesName(open.series),
+      label: changeLabel({
+        metric: open.series.metric,
+        changeType: open.changeType,
+        actual: minute?.actual ?? null,
+        expected: minute?.expected ?? null,
+      }),
+      evaluation: other,
+      loading: pending,
+      retry: retryOther,
+      detectedAt: open.timestamp,
+      signal: open.series.signal,
+      dimension: open.series.dimensionValue,
+    });
+  }
+
+  return (
+    <Stack
+      gap="3xl"
+      padding={{zero: 'lg', md: '2xl 3xl'}}
+      maxWidth="1440px"
+      width="100%"
+      alignSelf="center"
+      background="primary"
+    >
+      <Stack gap="sm">
+        <Flex align="center" justify="between" wrap="wrap" gap="md">
+          <Flex align="center" gap="md">
+            {severity && (
+              <Flex align="center" gap="xs">
+                <Container
+                  radius="2xs"
+                  width="9px"
+                  borderColor={urgency === 'low' ? 'neutral.vibrant' : undefined}
+                  height="9px"
+                  background={
+                    urgency === 'high'
+                      ? 'danger.vibrant'
+                      : urgency === 'medium'
+                        ? 'warning.vibrant'
+                        : 'tertiary'
+                  }
+                />
+                <Text size="sm" bold>
+                  {severity}
+                </Text>
+              </Flex>
+            )}
+            <Text size="sm" variant="muted">
+              {t('Investigation #%s', anomaly.investigationId)}
+            </Text>
+          </Flex>
+          {detectedAt && (
+            <Text size="sm" variant="muted">
+              {tct('Detected [date] · [elapsed]', {
+                date: <DateTime date={detectedAt} />,
+                elapsed: <TimeSince date={detectedAt} unitStyle="narrow" />,
+              })}
+            </Text>
+          )}
+        </Flex>
+        <Flex align="center" justify="between" gap="md">
+          <Flex gap="md" align="center" wrap="wrap" minWidth={0}>
+            <Heading as="h1" size="2xl" wordBreak="break-word">
+              {service} · {name}
+            </Heading>
+            {isOpen === true ? (
+              <Flex align="center" gap="xs">
+                <IconExclamation size="sm" variant="warning" />
+                <Text size="sm" bold variant="warning">
+                  {t('Group open')}
+                </Text>
+              </Flex>
+            ) : (
+              <Text size="sm" bold variant={isOpen === false ? 'success' : 'muted'}>
+                {isOpen === false ? t('Resolved') : t('Status unknown')}
+              </Text>
+            )}
+          </Flex>
+          {project && <ProjectAvatar project={project} size={24} />}
+        </Flex>
+        <Text>
+          {evidence.metric === 'p95' && t('p95 latency · ')}
+          <Text bold>{label}</Text>
+          {values && ` (${values})`}
+        </Text>
+      </Stack>
+      <Grid
+        columns={{zero: 'minmax(0, 1fr)', lg: 'minmax(0, 1.85fr) minmax(300px, 1fr)'}}
+        areas={{
+          zero: '"actions" "evidence" "issues"',
+          lg: '"evidence actions" "evidence issues"',
+        }}
+        rows={{lg: 'auto 1fr'}}
+        gap="3xl"
+        align="start"
+      >
+        <Stack gap="3xl" minWidth={0} containerType="inline-size" area="evidence">
+          <Stack gap="lg">
+            <Heading as="h2" size="xl">
+              {t('The anomaly')}
+            </Heading>
+            <Text density="comfortable" wordBreak="break-word">
+              {startedAt
+                ? tct('The detector first saw a change in [name] at [when].', {
+                    name,
+                    when: <DateTime date={startedAt} />,
+                  })
+                : t(
+                    'The investigation recorded a change in %s without an onset time.',
+                    name
+                  )}{' '}
+              {nearby.length > 0 &&
+                tn(
+                  'One other metric changed within five minutes in the replay. The changes may be unrelated.',
+                  'Showing %s other metrics that changed within five minutes in the replay. The changes may be unrelated.',
+                  nearby.length
+                )}
+            </Text>
+          </Stack>
+          <Spread changes={changes} service={service} />
+          {evidence.signal !== 'new_issue' && <Changes changes={changes} />}
+          <InvestigationTimeline changes={changes} anomaly={anomaly} service={service} />
+        </Stack>
+        <Stack gap="3xl" minWidth={0} area="actions">
+          <Assessment anomaly={anomaly} evaluation={evaluation} loading={loading} />
+          <NextSteps anomaly={anomaly} />
+        </Stack>
+        <Container area="issues" minWidth={0}>
+          {issues}
+        </Container>
+      </Grid>
+    </Stack>
+  );
+}
