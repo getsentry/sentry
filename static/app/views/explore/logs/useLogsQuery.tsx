@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useSyncExternalStore} from 'react';
-import type {DefaultError, InfiniteData, QueryClient} from '@tanstack/react-query';
+import type {QueryClient} from '@tanstack/react-query';
 import {notifyManager, useInfiniteQuery, useQueryClient} from '@tanstack/react-query';
 
 import {apiFetch, type ApiResponse} from 'sentry/utils/api/apiFetch';
@@ -45,9 +45,16 @@ function maxPagesForLogsInfiniteQuery(
   const cached = client.getQueryData(queryKey);
   const rows =
     cached?.pages?.reduce((n, page) => n + (page.json?.data?.length ?? 0), 0) ?? 0;
-  return rows < LOCAL_LOG_ROWS_FOR_EXPANDED_INFINITE_PAGES
-    ? MAX_LOGS_INFINITE_QUERY_PAGES_EXPANDED
-    : MAX_LOGS_INFINITE_QUERY_PAGES;
+  const limit =
+    rows < LOCAL_LOG_ROWS_FOR_EXPANDED_INFINITE_PAGES
+      ? MAX_LOGS_INFINITE_QUERY_PAGES_EXPANDED
+      : MAX_LOGS_INFINITE_QUERY_PAGES;
+
+  // An empty last page is removed from the cache once the next page loads, so make room for both until
+  // then. Otherwise each empty page would push out one with logs.
+  const pageCount = cached?.pages.length ?? 0;
+  const lastPageIsEmpty = cached?.pages.at(-1)?.json?.data?.length === 0;
+  return lastPageIsEmpty ? Math.max(limit, pageCount + 1) : limit;
 }
 
 /**
@@ -138,14 +145,9 @@ export function useInfiniteLogsQuery({
 
   const maxPages = useMaxPages(queryKeyWithInfinite);
 
-  // Without these, react-query types `data.pageParams` as `unknown[]`.
-  const queryResult = useInfiniteQuery<
-    ApiResponse<EventsLogsResult>,
-    DefaultError,
-    InfiniteData<ApiResponse<EventsLogsResult>, LogPageParam>,
-    LogsInfiniteQueryKey,
-    LogPageParam
-  >({
+  const queryResult = useInfiniteQuery({
+    // Without this, react-query types `data.pageParams` as `unknown[]`.
+    select: infiniteData => infiniteData,
     queryKey: queryKeyWithInfinite,
     queryFn: async ({pageParam, queryKey, client, signal, meta}) => {
       const {options: baseOptions} = parseQueryKey(queryKey);
@@ -240,8 +242,8 @@ export function useInfiniteLogsQuery({
     // pages count towards `maxPages` and push out the pages that do have logs. Auto refresh adds one to the
     // start each time there are no new logs.
     //
-    // The last page always stays, because its link header says if there are more logs to load. In high
-    // fidelity mode the first page stays too, because the cursor to the previous page is in its link header.
+    // The first and last page always stay, because their link headers are still needed. The last one says if
+    // there are more logs to load, and the first one is how auto refresh tells that too many are coming in.
     //
     // Skip the set when nothing is pruned: any set marks the query successful and clears a failed page's error.
     queryClient.setQueryData(queryKeyWithInfinite, oldData => {
@@ -251,7 +253,7 @@ export function useInfiniteLogsQuery({
 
       const keepPages = oldData.pages.map(
         (page, index) =>
-          (highFidelity && index === 0) ||
+          index === 0 ||
           index === oldData.pages.length - 1 ||
           (page.json?.data?.length ?? 0) > 0
       );
@@ -265,7 +267,7 @@ export function useInfiniteLogsQuery({
         pageParams: oldData.pageParams.filter((_, index) => keepPages[index]),
       };
     });
-  }, [data, highFidelity, queryClient, queryKeyWithInfinite]);
+  }, [data, queryClient, queryKeyWithInfinite]);
 
   useEffect(() => {
     if (highFidelity) {

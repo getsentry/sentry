@@ -1,5 +1,10 @@
 import * as Sentry from '@sentry/react';
-import {QueryClientProvider, type InfiniteData} from '@tanstack/react-query';
+import {
+  defaultScheduler,
+  notifyManager,
+  QueryClientProvider,
+  type InfiniteData,
+} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 
@@ -12,6 +17,7 @@ import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {
+  CONSECUTIVE_PAGES_WITH_MORE_DATA,
   LOGS_AUTO_REFRESH_KEY,
   LOGS_REFRESH_INTERVAL_KEY,
 } from 'sentry/views/explore/contexts/logs/logsAutoRefreshContext';
@@ -33,6 +39,7 @@ import type {LogPageParam} from './logsInfinitePageParams';
 import {LogsQueryParamsProvider} from './logsQueryParamsProvider';
 import type {EventsLogsResult, OurLogsResponseItem} from './types';
 import {OurLogKnownFieldKey} from './types';
+import {useLogsAutoRefreshInterval} from './useLogsAutoRefreshInterval';
 import {useInfiniteLogsQuery} from './useLogsQuery';
 
 type CachedQueryData = InfiniteData<ApiResponse<EventsLogsResult>, LogPageParam>;
@@ -1126,6 +1133,46 @@ describe('useInfiniteLogsQuery', () => {
       expect(result.current.bytesScanned).toBe(400);
     });
 
+    it('evicts one page at most while scanning empty time windows past the page limit', async () => {
+      const makeRows = (count: number, page: number) =>
+        Array.from({length: count}, (_, i) => ({
+          [OurLogKnownFieldKey.ID]: `${page}-${i}`,
+          [OurLogKnownFieldKey.TIMESTAMP_PRECISE]: '100',
+          [OurLogKnownFieldKey.TIMESTAMP]: '100',
+        }));
+      const sparsePages = Array.from({length: MAX_LOGS_INFINITE_QUERY_PAGES}, () => 1);
+      // Once the dense page loads, there are enough rows to lower the page limit
+      const rowCounts = [
+        ...sparsePages,
+        LOCAL_LOG_ROWS_FOR_EXPANDED_INFINITE_PAGES,
+        ...Array.from({length: 5}, () => 0),
+      ];
+      rowCounts.forEach((count, i) =>
+        MockApiClient.addMockResponse(
+          makeMockEventsResponse({
+            cursor: i === 0 ? '' : `page${i}`,
+            nextCursor: `page${i + 1}`,
+            data: makeRows(count, i),
+            hasNext: i < rowCounts.length - 1,
+          })
+        )
+      );
+
+      const {result} = renderHookWithProviders(
+        () => useInfiniteLogsQuery({highFidelity: true}),
+        {additionalWrapper: createWrapper()}
+      );
+
+      await waitFor(() => {
+        expect(result.current.data.length).toBeGreaterThan(0);
+        expect(result.current.hasNextPage).toBe(false);
+      });
+
+      expect(result.current.data).toHaveLength(
+        sparsePages.length - 1 + LOCAL_LOG_ROWS_FOR_EXPANDED_INFINITE_PAGES
+      );
+    });
+
     function mockNowAdvancingBy(ms: number) {
       let now = 0;
       mockNow.mockImplementation(() => {
@@ -1601,6 +1648,7 @@ describe('Virtual Streaming Integration (Auto Refresh Behaviour)', () => {
 
   afterEach(() => {
     mockNowInner.mockRestore();
+    notifyManager.setScheduler(defaultScheduler);
   });
 
   it('should integrate with virtual streaming when auto refresh is enabled', async () => {
@@ -1642,7 +1690,9 @@ describe('Virtual Streaming Integration (Auto Refresh Behaviour)', () => {
     });
   });
 
-  it('drops the empty page when a poll finds no newer logs', async () => {
+  it('stays live and keeps at most one empty page while polls find no newer logs', async () => {
+    // The app uses this scheduler, so empty pages are removed before the poll's promise resolves.
+    notifyManager.setScheduler(queueMicrotask);
     const eventsEndpoint = `/organizations/${organization.slug}/events/`;
     MockApiClient.addMockResponse({
       url: eventsEndpoint,
@@ -1654,34 +1704,42 @@ describe('Virtual Streaming Integration (Auto Refresh Behaviour)', () => {
     const pollMock = MockApiClient.addMockResponse({
       url: eventsEndpoint,
       body: createMockLogsData([]),
-      headers: linkHeaders,
+      headers: {Link: linkHeaders.Link.replace('results="true"', 'results="false"')},
       match: [MockApiClient.matchQuery({sort: 'timestamp'})],
     });
 
-    const {result} = renderHookWithProviders(() => useInfiniteLogsQuery(), {
-      additionalWrapper: createWrapper(),
-      initialRouterConfig: {
-        location: {
-          pathname: '/mock-pathname/',
-          query: {[LOGS_AUTO_REFRESH_KEY]: 'enabled'},
-        },
+    const {result, router, unmount} = renderHookWithProviders(
+      () => {
+        const logsQuery = useInfiniteLogsQuery();
+        useLogsAutoRefreshInterval({
+          fetchPreviousPage: () => logsQuery.fetchPreviousPage() as any,
+          isError: logsQuery.isError,
+        });
+        return logsQuery;
       },
-      organization,
-    });
-    const getCachedPages = () =>
-      queryClient
-        .getQueryData(result.current.queryKey)
-        ?.pages.map(page => page.json.data);
-
-    await waitFor(() => expect(result.current.data).toHaveLength(1));
-    await act(async () => {
-      await result.current.fetchPreviousPage();
-    });
-
-    expect(pollMock).toHaveBeenCalledTimes(1);
-    await waitFor(() =>
-      expect(getCachedPages()).toEqual([[expect.objectContaining({id: '1'})]])
+      {
+        additionalWrapper: createWrapper(),
+        initialRouterConfig: {
+          location: {
+            pathname: '/mock-pathname/',
+            query: {[LOGS_AUTO_REFRESH_KEY]: 'enabled', [LOGS_REFRESH_INTERVAL_KEY]: '5'},
+          },
+        },
+        organization,
+      }
     );
+
+    await waitFor(() =>
+      expect(pollMock.mock.calls.length).toBeGreaterThan(CONSECUTIVE_PAGES_WITH_MORE_DATA)
+    );
+    const cachedPages = queryClient.getQueryData(result.current.queryKey)?.pages;
+    unmount();
+
+    expect(router.location.query[LOGS_AUTO_REFRESH_KEY]).toBe('enabled');
+    expect(cachedPages?.map(page => page.json.data)).toEqual([
+      [],
+      [expect.objectContaining({id: '1'})],
+    ]);
   });
 
   it('should not apply virtual streaming when auto refresh is disabled', async () => {
