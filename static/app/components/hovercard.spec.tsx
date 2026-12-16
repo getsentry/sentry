@@ -35,6 +35,32 @@ describe('Hovercard', () => {
     expect(await screen.findByText(/Hovercard Header/)).toBeInTheDocument();
   });
 
+  it('becomes a dialog when its body loads a link', async () => {
+    function LoadedBody({loaded}: {loaded: boolean}) {
+      return loaded ? <a href="/issues/">View issues</a> : 'Loading';
+    }
+    const {rerender} = render(
+      <Hovercard body={<LoadedBody loaded={false} />}>
+        <button>Project</button>
+      </Hovercard>
+    );
+
+    await userEvent.tab();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Loading');
+
+    rerender(
+      <Hovercard body={<LoadedBody loaded />}>
+        <button>Project</button>
+      </Hovercard>
+    );
+
+    expect(await screen.findByRole('dialog', {name: 'Project'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Project'})).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+  });
+
   it('closes on Escape', async () => {
     render(
       <Hovercard position="top" body="Hovercard Body" header="Hovercard Header">

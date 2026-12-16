@@ -73,6 +73,61 @@ describe('Tooltip', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('test');
   });
 
+  it('keeps a text-only tooltip out of the expanded state', async () => {
+    render(
+      <Tooltip title="test">
+        <button>My Button</button>
+      </Tooltip>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const trigger = screen.getByRole('button', {name: 'My Button'});
+    expect(trigger).toHaveAccessibleDescription('test');
+    expect(trigger).not.toHaveAttribute('aria-expanded');
+  });
+
+  it('announces a tooltip with a link as a dialog named by its trigger', async () => {
+    render(
+      <Tooltip title={<a href="/docs/">Read the docs</a>}>
+        <button>My Button</button>
+      </Tooltip>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+
+    const dialog = screen.getByRole('dialog', {name: 'My Button'});
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    const trigger = screen.getByRole('button', {name: 'My Button'});
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(trigger).toHaveAttribute('aria-controls', dialog.id);
+    expect(trigger).toHaveAccessibleDescription('Read the docs');
+
+    await userEvent.tab();
+    expect(screen.getByRole('link', {name: 'Read the docs'})).toHaveFocus();
+  });
+
+  it('names the dialog with the id the trigger already has', async () => {
+    render(
+      <Tooltip title={<a href="/docs/">Read the docs</a>}>
+        <button id="own-id">My Button</button>
+      </Tooltip>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+
+    expect(screen.getByRole('dialog', {name: 'My Button'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'My Button'})).toHaveAttribute(
+      'id',
+      'own-id'
+    );
+  });
+
   it('closes on Escape', async () => {
     render(
       <Tooltip title="test">

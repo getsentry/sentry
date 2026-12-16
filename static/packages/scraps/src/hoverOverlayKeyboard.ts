@@ -8,6 +8,10 @@ function firstTabbable(container: HTMLElement) {
   return first instanceof HTMLElement ? first : null;
 }
 
+export function hasTabbable(container: HTMLElement) {
+  return firstTabbable(container) !== null;
+}
+
 // A hover can open the overlay before the control inside a wrapper receives focus.
 export function getFocusTarget(trigger: HTMLElement, focused: HTMLElement | null) {
   if (focused && trigger.contains(focused) && isFocusable(focused)) {

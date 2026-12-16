@@ -33,7 +33,12 @@ import {
 } from '@sentry/scraps/overlayPositioning';
 import type {Theme} from '@sentry/scraps/theme';
 
-import {getFocusTarget, handleOverlayTab, handleTriggerTab} from './hoverOverlayKeyboard';
+import {
+  getFocusTarget,
+  handleOverlayTab,
+  handleTriggerTab,
+  hasTabbable,
+} from './hoverOverlayKeyboard';
 import {useStableMergeRef} from './useStableMergeRef';
 
 function makeDefaultMiddleware(offset: number, position: OverlayPlacement) {
@@ -286,6 +291,7 @@ export function useHoverOverlay({
 }: UseHoverOverlayProps) {
   const theme = useTheme();
   const describeById = useId();
+  const triggerId = useId();
   const group = useContext(DelayGroupContext);
   // Stable identity for this instance — used by warmUpGroup to tell each
   // listener whether it's the one that just opened (skip self-close) or a
@@ -316,6 +322,9 @@ export function useHoverOverlay({
 
   // TODO: Use a ref callback instead of holding the overlay element in state
   const [overlayElement, setOverlayElement] = useState<HTMLElement | null>(null);
+  // An overlay with tabbable content is a non-modal dialog named by its
+  // trigger, because a tooltip never receives focus. Null means tooltip.
+  const [dialogLabelledBy, setDialogLabelledBy] = useState<string | null>(null);
 
   // Subscribe to group-open events. Only overlays that are currently visible
   // or mid-exit-animation need to snap shut — idle overlays that have never
@@ -440,6 +449,43 @@ export function useHoverOverlay({
 
   const mergeTriggerRef = useStableMergeRef(setTriggerElementRef);
 
+  // Runs in the commit that mounts the overlay, so the role is settled before
+  // a screen reader reads the focused trigger.
+  const setOverlayElementRef = useCallback(
+    (element: HTMLElement | null) => {
+      setOverlayElement(element);
+      if (!element) {
+        return;
+      }
+
+      const detect = () =>
+        setDialogLabelledBy(
+          hasTabbable(element) ? triggerElement?.id || triggerId : null
+        );
+      detect();
+
+      const observer = new MutationObserver(detect);
+      observer.observe(element, {
+        attributes: true,
+        attributeFilter: [
+          'contenteditable',
+          'disabled',
+          'hidden',
+          'href',
+          'inert',
+          'tabindex',
+        ],
+        childList: true,
+        subtree: true,
+      });
+      return () => {
+        observer.disconnect();
+        setOverlayElement(null);
+      };
+    },
+    [triggerElement, triggerId]
+  );
+
   const {placement: initialPlacement, middleware} = useMemo(
     () => makeDefaultMiddleware(offset, position),
     [offset, position]
@@ -556,6 +602,8 @@ export function useHoverOverlay({
       const providedProps = {
         // !!These props are always overridden!!
         'aria-describedby': isOpen ? describeById : undefined,
+        'aria-controls': isOpen && dialogLabelledBy ? describeById : undefined,
+        'aria-expanded': dialogLabelledBy ? isOpen : undefined,
         ref: setTriggerElementRef,
         // The following props are composed from the componentProps trigger props
         // Keyboard focus skips the delay so the description exists when a
@@ -573,6 +621,8 @@ export function useHoverOverlay({
         onPointerEnter: () => handleMouseEnter(),
         onPointerLeave: handleMouseLeave,
       };
+      // Name the dialog after the trigger without replacing an existing id.
+      const triggerIdProps = dialogLabelledBy === triggerId ? {id: triggerId} : {};
 
       // Use the `type` property of the react instance to detect whether we have
       // a basic element (type=string) or a class/function component
@@ -595,6 +645,7 @@ export function useHoverOverlay({
           return cloneElement(
             triggerChildren,
             Object.assign(mergeProps(triggerChildren.props, providedProps), {
+              ...triggerIdProps,
               ref: triggerRef,
               style: triggerStyle,
             })
@@ -605,13 +656,14 @@ export function useHoverOverlay({
         return cloneElement(
           triggerChildren,
           Object.assign(mergeProps(triggerChildren.props, providedProps), {
+            ...triggerIdProps,
             ref: triggerRef,
             style: triggerChildren.props.style,
           })
         );
       }
 
-      const containerProps = Object.assign(providedProps, {
+      const containerProps = Object.assign(providedProps, triggerIdProps, {
         style: {
           ...(showUnderline ? tooltipUnderline(theme, underlineColor) : {}),
           ...(containerDisplayMode ? {display: containerDisplayMode} : {}),
@@ -628,6 +680,7 @@ export function useHoverOverlay({
     [
       className,
       containerDisplayMode,
+      dialogLabelledBy,
       handleMouseEnter,
       handleMouseLeave,
       isOpen,
@@ -636,6 +689,7 @@ export function useHoverOverlay({
       showUnderline,
       skipWrapper,
       describeById,
+      triggerId,
       style,
       theme,
       underlineColor,
@@ -695,8 +749,9 @@ export function useHoverOverlay({
   const overlayProps = useMemo(() => {
     return {
       id: describeById,
-      role: 'tooltip',
-      ref: setOverlayElement,
+      role: dialogLabelledBy ? 'dialog' : 'tooltip',
+      'aria-labelledby': dialogLabelledBy ?? undefined,
+      ref: setOverlayElementRef,
       style: anchoredStyles(floatingStyles, anchor),
       onFocus: () => handleMouseEnter(true),
       onBlur(event: React.FocusEvent<HTMLElement>) {
@@ -714,7 +769,8 @@ export function useHoverOverlay({
     };
   }, [
     describeById,
-    setOverlayElement,
+    dialogLabelledBy,
+    setOverlayElementRef,
     floatingStyles,
     anchor,
     getTrigger,
