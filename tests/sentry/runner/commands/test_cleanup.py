@@ -968,6 +968,8 @@ class RemoveOldReplayRecordingsTest(TestCase):
         with override_settings(
             SENTRY_REPLAY_STORAGE_BACKEND=backend,
             SENTRY_REPLAY_STORAGE_OPTIONS={"location": self.location},
+            SENTRY_FILE_STORAGE_BACKEND="filesystem",
+            SENTRY_FILE_STORAGE_CONFIG={"location": self.location},
         ):
             remove_old_replay_recordings(30)
 
@@ -998,12 +1000,14 @@ class RemoveOldReplayRecordingsTest(TestCase):
         assert os.path.exists(blob)
         assert os.path.exists(other)
 
-    def test_noop_without_replay_storage_backend(self) -> None:
+    def test_falls_back_to_default_filestore(self) -> None:
         expired = self._write(f"{self.RECORDING}/0", days_old=31)
+        blob = self._write("12/3456/0123456789abcdefghijklmnop", days_old=31)
 
         self._run(backend="")
 
-        assert os.path.exists(expired)
+        assert not os.path.exists(expired)
+        assert os.path.exists(blob)
 
     def test_noop_for_non_filesystem_backend(self) -> None:
         expired = self._write(f"{self.RECORDING}/0", days_old=31)

@@ -876,23 +876,21 @@ def remove_old_replay_recordings(days: int) -> None:
     """Delete replay recordings older than `days` from a local filesystem replay storage.
 
     Recordings are written straight to storage with no database rows, so nothing else
-    deletes them. Cloud buckets expire them with lifecycle rules instead. Only paths
-    shaped like `<retention_days>/<project_id>/<replay_id>/<segment>` are touched, so a
-    location shared with the regular filestore keeps its file blobs.
+    deletes them. Cloud buckets expire them with lifecycle rules instead. Without a
+    replay storage backend, recordings go to the default filestore, so that location is
+    pruned. Only paths shaped like `<retention_days>/<project_id>/<replay_id>/<segment>`
+    are touched, so the regular filestore keeps its file blobs.
     """
     from django.core.files.storage import FileSystemStorage
 
     from sentry import options
     from sentry.models.files.utils import get_storage
 
-    if not settings.SENTRY_REPLAY_STORAGE_BACKEND:
-        return
-
+    replay_backend = settings.SENTRY_REPLAY_STORAGE_BACKEND
     storage = get_storage(
-        {
-            "backend": settings.SENTRY_REPLAY_STORAGE_BACKEND,
-            "options": settings.SENTRY_REPLAY_STORAGE_OPTIONS,
-        }
+        {"backend": replay_backend, "options": settings.SENTRY_REPLAY_STORAGE_OPTIONS}
+        if replay_backend
+        else None
     )
     if not isinstance(storage, FileSystemStorage):
         return
