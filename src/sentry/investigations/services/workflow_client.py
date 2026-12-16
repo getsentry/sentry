@@ -1,10 +1,12 @@
 from collections.abc import Mapping
 from typing import Any, NotRequired, TypedDict
+from uuid import UUID
 
 import meteorjson as orjson
 from rest_framework.response import Response
 from urllib3.exceptions import HTTPError
 
+from sentry.investigations.models import WorkflowRun
 from sentry.investigations.seer_client import monitoring_providers
 from sentry.models.organization import Organization
 from sentry.seer.agent.client_utils import UserOrgContext, collect_user_org_context
@@ -65,6 +67,19 @@ def start_workflow_run(data: WorkflowRunStart) -> Response:
         operation="runs",
         data={**data, "monitoringProviders": providers, "userOrgContext": user_org_context},
     )
+
+
+def workflow_run_notebook_id(*, organization_id: int, request_id: UUID) -> int | None:
+    """The notebook Sentry opened for a started run, or None if the run has none.
+
+    Seer saves the run's first checkpoint, which opens the notebook, before it answers the start
+    request.
+    """
+    run = WorkflowRun.objects.filter(
+        organization_id=organization_id, request_id=request_id
+    ).get_or_none()
+    notebook_id = run.checkpoint.get("notebook_id") if run is not None else None
+    return notebook_id if isinstance(notebook_id, int) else None
 
 
 def viewer_monitoring_providers() -> list[dict[str, Any]]:

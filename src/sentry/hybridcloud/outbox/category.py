@@ -103,6 +103,7 @@ class OutboxCategory(IntEnum):
     SERVICE_ACCOUNT_TOKEN_UPDATE = 53
     SERVICE_ACCOUNT_GRANT_UPDATE = 54
     SERVICE_ACCOUNT_TOKEN_UPDATE_USED = 55
+    SEER_WORKFLOW_EXECUTION_START = 56
 
     @classmethod
     def as_choices(cls) -> Sequence[tuple[int, int]]:
@@ -401,6 +402,10 @@ class OutboxScope(IntEnum):
     )
     # Sharded per token so org writers don't drain token last-used updates inline.
     ORG_AUTH_TOKEN_SCOPE = scope_categories(16, set())
+    # Sharded per execution so one that keeps retrying doesn't hold up the others.
+    SEER_WORKFLOW_EXECUTION_SCOPE = scope_categories(
+        17, {OutboxCategory.SEER_WORKFLOW_EXECUTION_START}
+    )
 
     def __str__(self) -> str:
         return self.name
@@ -431,6 +436,8 @@ class OutboxScope(IntEnum):
             return "organization_id"
         if scope == OutboxScope.ORG_AUTH_TOKEN_SCOPE:
             return "org_auth_token_id"
+        if scope == OutboxScope.SEER_WORKFLOW_EXECUTION_SCOPE:
+            return "seer_workflow_execution_id"
 
         return "shard_identifier"
 

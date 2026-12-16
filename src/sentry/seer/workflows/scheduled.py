@@ -26,7 +26,6 @@ from taskbroker_client.retry import Retry
 from taskbroker_client.state import current_task
 
 from sentry import features, search
-from sentry.api.client import client
 from sentry.api.event_search import SearchFilter
 from sentry.api.helpers.group_index.index import parse_and_convert_issue_search_query
 from sentry.auth.access import ServiceAccountAccess, from_service_account_auth
@@ -80,6 +79,7 @@ from sentry.seer.workflows.prompt import (
     start_automation_prompt_workflow,
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
+from sentry.seer.workflows.workflow_start import enqueue_workflow_start
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.service_accounts.auth import resolve_service_account
 from sentry.silo.base import SiloMode
@@ -87,7 +87,6 @@ from sentry.snuba.referrer import Referrer
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.utils import metrics
-from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 from sentry.workflow_engine.models import (
     Action,
     DataConditionGroup,
@@ -437,11 +436,7 @@ def start_automation_prompt(
 def _start_autofix_workflow(
     run: SeerWorkflowRunLifecycle, execution: SeerWorkflowRunExecution, request_id: UUID
 ) -> None:
-    """Ask Seer to start the workflow and link its notebook as the execution's output.
-
-    The finished workflow run finds the execution through that link. The execution fails if
-    the request is refused or the run has no notebook.
-    """
+    """Pick the issue to investigate and enqueue the request that starts its workflow in Seer."""
     log_extra: dict[str, Any] = {
         "organization_id": run.organization_id,
         "run_id": run.run_id,
@@ -489,36 +484,12 @@ def _start_autofix_workflow(
             )
             return
 
-        # A cron run has no viewer context, and the request to Seer needs one to be signed.
-        viewer_context = ViewerContext(
+        enqueue_workflow_start(
+            execution,
             organization_id=run.organization_id,
-            actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=principal.service_account_id),
-        )
-        with viewer_context_scope(viewer_context):
-            # TODO: make this request in an outbox handler after notebook/output commit, using a util rather than api client
-            response = client.post(
-                path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
-                data={"workflow": "autofix", "requestId": str(request_id), "input": issue},
-                user=principal,
-                auth=credential,
-            )
-        log_extra["workflow_run_id"] = response.data.get("id")
-        notebook_id = response.data.get("notebookId")
-        if notebook_id is None:
-            logger.warning("scheduled_automation.autofix.no_notebook", extra=log_extra)
-            run.complete_execution(
-                execution.id,
-                error=WorkflowRunError(
-                    code="output_unavailable", message="Failed to link notebook output"
-                ),
-            )
-            return
-        SeerWorkflowOutputLink.objects.get_or_create(
-            execution_id=execution.id, notebook_id=int(notebook_id)
-        )
-        logger.info(
-            "scheduled_automation.autofix.started",
-            extra={**log_extra, "notebook_id": notebook_id},
+            service_account_id=principal.service_account_id,
+            project_ids=[issue["project_id"]],
+            request={"workflow": "autofix", "requestId": str(request_id), "input": issue},
         )
     except Exception:
         logger.exception("scheduled_automation.autofix.failed", extra=log_extra)

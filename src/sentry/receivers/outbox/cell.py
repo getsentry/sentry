@@ -52,6 +52,7 @@ from sentry.seer.autofix.feature.models import AUTOFIX_FEATURE_IDS
 from sentry.seer.models.run import SeerRun, SeerRunMirrorStatus, SeerRunType
 from sentry.seer.signed_seer_api import SearchAgentStartRequest, make_search_agent_start_request
 from sentry.seer.workflows.workflow import SEER_WORKFLOW_SERVICE_ACCOUNT_OWNER
+from sentry.seer.workflows.workflow_start import WorkflowStartPayload, start_execution_workflow
 from sentry.sentry_apps.services.app.service import app_service
 from sentry.service_accounts.models import ServiceAccountOwnerKind
 from sentry.service_accounts.outbox import (
@@ -468,6 +469,13 @@ def _mark_seer_run_failed(run: SeerRun, event: str, **extra: Any) -> None:
     run.mirror_status = SeerRunMirrorStatus.FAILED
     run.save(update_fields=["mirror_status"])
     logger.warning(event, extra={"run_id": run.id, **extra})
+
+
+@receiver(process_cell_outbox, sender=OutboxCategory.SEER_WORKFLOW_EXECUTION_START)
+def handle_seer_workflow_execution_start(
+    object_identifier: int, payload: WorkflowStartPayload, **kwds: Any
+) -> None:
+    start_execution_workflow(object_identifier, payload)
 
 
 @receiver(process_cell_outbox, sender=OutboxCategory.GROUP_ACTION_LOG_EVENT)
