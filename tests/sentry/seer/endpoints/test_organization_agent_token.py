@@ -88,6 +88,12 @@ class SuperuserAgentTokenTest(APITestCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # Deprecated endpoints like `/api/0/projects/` return 410 during the 12:00 UTC brownout.
+        brownout_patcher = patch(
+            "sentry.api.helpers.deprecation._should_be_blocked", return_value=False
+        )
+        brownout_patcher.start()
+        self.addCleanup(brownout_patcher.stop)
         self.employee = self.create_user(is_superuser=True, is_staff=True)
         self.org = self.create_organization()
         self.path = f"/api/0/organizations/{self.org.slug}/"
@@ -1221,6 +1227,12 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         )
         rate_limit_patcher.start()
         self.addCleanup(rate_limit_patcher.stop)
+        # Deprecated endpoints like `/api/0/projects/` return 410 during the 12:00 UTC brownout.
+        brownout_patcher = patch(
+            "sentry.api.helpers.deprecation._should_be_blocked", return_value=False
+        )
+        brownout_patcher.start()
+        self.addCleanup(brownout_patcher.stop)
         self.owner = self.create_user()
         self.org = self.create_organization(owner=self.owner)
         self.team = self.create_team(organization=self.org)
