@@ -1,6 +1,6 @@
 import {createContext, useContext, useEffect, useReducer, useRef} from 'react';
 
-import {useHotkeys} from '@sentry/scraps/hotkey';
+import {AlwaysAvailableHotkeys, useHotkeys} from '@sentry/scraps/hotkey';
 
 import {toggleCommandPalette} from 'sentry/actionCreators/modal';
 import {COMMAND_PALETTE_HOTKEYS} from 'sentry/components/commandPalette/constants';
@@ -166,10 +166,18 @@ export function CommandPaletteStateProvider({
 }
 
 /**
- * Traverses the linked list from oldest to newest and returns the labels of
- * all actions in the stack, suitable for building breadcrumb strings.
+ * Registers the command palette's hotkeys. They keep working while a modal is
+ * open, since the palette is itself a modal and replaces any other.
  */
 export function CommandPaletteHotkeys() {
+  return (
+    <AlwaysAvailableHotkeys>
+      <CommandPaletteHotkeyRegistrations />
+    </AlwaysAvailableHotkeys>
+  );
+}
+
+function CommandPaletteHotkeyRegistrations() {
   const organization = useOrganization({allowNull: true});
   const state = useCommandPaletteState();
   const dispatch = useCommandPaletteDispatch();
@@ -211,6 +219,10 @@ export function CommandPaletteHotkeys() {
   return null;
 }
 
+/**
+ * Traverses the linked list from oldest to newest and returns the labels of
+ * all actions in the stack, suitable for building breadcrumb strings.
+ */
 export function getActionPath(state: CommandPaletteState): string {
   const path: string[] = [];
   let node = state.action;

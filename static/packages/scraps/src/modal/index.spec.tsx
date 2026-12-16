@@ -1,5 +1,7 @@
 import type * as React from 'react';
+import {Fragment} from 'react';
 import {ThemeProvider} from '@emotion/react';
+import {HotkeyManager} from '@tanstack/react-hotkeys';
 import {
   act,
   render,
@@ -10,6 +12,7 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import {AlwaysAvailableHotkeys, useHotkeys} from '@sentry/scraps/hotkey';
 import {InfoText} from '@sentry/scraps/info';
 import {GlobalModal, openModal, closeModal, useModal} from '@sentry/scraps/modal';
 import {OverlayContextProvider} from '@sentry/scraps/overlayContext';
@@ -580,5 +583,83 @@ describe('useModal', () => {
 
     await waitForElementToBeRemoved(screen.queryByTestId('hook-modal'));
     expect(result.current.isOpen).toBe(false);
+  });
+});
+
+describe('hotkeys', () => {
+  function PageHotkey({callback}: {callback: () => void}) {
+    useHotkeys([{hotkey: 'Mod+B', callback}]);
+    return null;
+  }
+
+  function AlwaysAvailableHotkey({callback}: {callback: () => void}) {
+    useHotkeys([{hotkey: 'Mod+K', callback}]);
+    return null;
+  }
+
+  function ModalHotkey({callback}: {callback: () => void}) {
+    useHotkeys([{hotkey: 'ArrowRight', callback}]);
+    return null;
+  }
+
+  afterEach(() => {
+    HotkeyManager.resetInstance();
+  });
+
+  it('suspends page hotkeys while open, wherever focus is', async () => {
+    const pageCallback = jest.fn();
+    render(
+      <Fragment>
+        <PageHotkey callback={pageCallback} />
+        <GlobalModal />
+      </Fragment>,
+      {wrapper}
+    );
+
+    act(() => openModal(({Body}) => <Body>Modal text</Body>));
+    await userEvent.keyboard('{Control>}b{/Control}');
+    expect(pageCallback).not.toHaveBeenCalled();
+
+    // Focus outside the dialog, such as on the page body.
+    act(() => screen.getByRole('dialog').blur());
+    expect(document.body).toHaveFocus();
+    await userEvent.keyboard('{Control>}b{/Control}');
+    expect(pageCallback).not.toHaveBeenCalled();
+
+    act(() => closeModal());
+    await userEvent.keyboard('{Control>}b{/Control}');
+    expect(pageCallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs hotkeys registered inside the modal', async () => {
+    const modalCallback = jest.fn();
+    render(<GlobalModal />, {wrapper});
+
+    act(() =>
+      openModal(({Body}) => (
+        <Body>
+          <ModalHotkey callback={modalCallback} />
+        </Body>
+      ))
+    );
+    await userEvent.keyboard('{ArrowRight}');
+    expect(modalCallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps hotkeys inside AlwaysAvailableHotkeys running', async () => {
+    const alwaysAvailableCallback = jest.fn();
+    render(
+      <Fragment>
+        <AlwaysAvailableHotkeys>
+          <AlwaysAvailableHotkey callback={alwaysAvailableCallback} />
+        </AlwaysAvailableHotkeys>
+        <GlobalModal />
+      </Fragment>,
+      {wrapper}
+    );
+
+    act(() => openModal(({Body}) => <Body>Modal text</Body>));
+    await userEvent.keyboard('{Control>}k{/Control}');
+    expect(alwaysAvailableCallback).toHaveBeenCalledTimes(1);
   });
 });

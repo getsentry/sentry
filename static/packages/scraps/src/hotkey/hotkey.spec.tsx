@@ -35,6 +35,11 @@ describe('Hotkey', () => {
       expect(screen.getByText('Del')).toBeInTheDocument();
     });
 
+    it('renders a bare Mod as the ⌘ icon', () => {
+      render(<Hotkey value="Mod" />, {wrapper: ThemeWrapper});
+      expect(screen.getByLabelText('\u2318')).toBeInTheDocument();
+    });
+
     it('renders option as ⌥ icon', () => {
       render(<Hotkey value="Alt+X" />, {wrapper: ThemeWrapper});
       expect(screen.getByLabelText('\u2325')).toBeInTheDocument();
@@ -45,6 +50,11 @@ describe('Hotkey', () => {
   describe('non-mac platform', () => {
     beforeEach(() => {
       isMac.mockReturnValue(false);
+    });
+
+    it('renders a bare Mod as Ctrl text', () => {
+      render(<Hotkey value="Mod" />, {wrapper: ThemeWrapper});
+      expect(screen.getByText('Ctrl')).toBeInTheDocument();
     });
 
     it('renders command as Ctrl text', () => {

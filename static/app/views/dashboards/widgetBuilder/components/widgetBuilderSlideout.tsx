@@ -18,7 +18,6 @@ import {openConfirmModal} from '@sentry/scraps/confirm';
 import {useHotkeys} from '@sentry/scraps/hotkey';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
-import {useModal} from '@sentry/scraps/modal';
 import {SlideOverPanel} from '@sentry/scraps/slideOverPanel';
 import {Heading} from '@sentry/scraps/text';
 import {useMedia} from '@sentry/scraps/useMedia';
@@ -110,7 +109,6 @@ function WidgetBuilderSlideoutInner({
   const organization = useOrganization();
   const location = useLocation();
   const [pageFilterQuery] = useQueryStates(pageFilterParsers);
-  const {visible: isModalVisible} = useModal();
   const {state, dispatch} = useWidgetBuilderContext();
   const [initialState] = useState(state);
   const [customizeFromLibrary, setCustomizeFromLibrary] = useState(false);
@@ -263,18 +261,8 @@ function WidgetBuilderSlideoutInner({
     });
   }, [initialState, onClose, state]);
 
-  useHotkeys([
-    {
-      hotkey: 'Escape',
-      options: {preventDefault: false},
-      callback: (evt: KeyboardEvent) => {
-        if (!isModalVisible) {
-          evt.preventDefault();
-          onCloseWithModal();
-        }
-      },
-    },
-  ]);
+  // Page hotkeys pause while a modal is open, so Escape closes only the modal.
+  useHotkeys([{hotkey: 'Escape', callback: onCloseWithModal}]);
 
   const returnToWidgetLibrary = () => {
     setCustomizeFromLibrary(false);

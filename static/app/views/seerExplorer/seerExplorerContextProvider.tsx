@@ -1,7 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 
 import {useHotkeys} from '@sentry/scraps/hotkey';
-import {useModal} from '@sentry/scraps/modal';
 import {
   PictureInPicturePortal,
   usePictureInPicture,
@@ -29,6 +28,7 @@ import {setSeerExplorerAutoOpenDismissed} from './hooks/useAutoOpenSeerExplorer'
 import {useIsSeerChatBusy} from './hooks/useIsSeerChatBusy';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
 import {serializeChatPromptContext} from './chatPrompt';
+import {SEER_EXPLORER_HOTKEYS} from './hotkeys';
 import {
   useSeerExplorerChatDispatch,
   useSeerExplorerChatState,
@@ -454,8 +454,6 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     ]
   );
 
-  const {visible: isModalOpen} = useModal();
-
   // Deep link effect while Seer isn't already showing (the drawer content
   // handles deep links itself when open or popped out).
   const deepLinkCallback = useCallback(
@@ -468,23 +466,12 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   // Links opened with `explorerRunId` keep it in the URL and follow session switches.
   useSyncSeerExplorerRunIdToUrl(runId);
 
-  // Keep the layout alternatives: with Cmd held, browsers may report the base key.
   useHotkeys(
-    isModalOpen
-      ? []
-      : (
-          [
-            'Mod+/', // QWERTY (US, UK, most CJK, RTL scripts)
-            'Mod+.', // macOS-friendly alternative
-            'Mod+Shift+7', // QWERTZ (German, Austrian, Swiss): / === Shift+7
-            'Mod+Shift+.', // AZERTY (French, Belgian): / === Shift+.
-            'Mod+Shift+-', // QWERTY Latin variants (Spanish, Italian, Portuguese): / === Shift+-
-          ] as const
-        ).map(hotkey => ({
-          hotkey,
-          callback: toggleSeerExplorer,
-          options: {ignoreInputs: false},
-        }))
+    SEER_EXPLORER_HOTKEYS.map(hotkey => ({
+      hotkey,
+      callback: toggleSeerExplorer,
+      options: {ignoreInputs: false},
+    }))
   );
 
   return (

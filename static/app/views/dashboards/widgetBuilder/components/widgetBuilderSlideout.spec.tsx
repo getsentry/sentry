@@ -2,6 +2,7 @@ import {DashboardFixture} from 'sentry-fixture/dashboard';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {
+  act,
   render,
   renderGlobalModal,
   screen,
@@ -9,6 +10,7 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
+import * as confirm from '@sentry/scraps/confirm';
 import {toast} from '@sentry/scraps/toast';
 
 import {useCustomMeasurements} from 'sentry/utils/useCustomMeasurements';
@@ -198,6 +200,98 @@ describe('WidgetBuilderSlideout', () => {
     expect(
       screen.getByText('You have unsaved changes. Are you sure you want to leave?')
     ).toBeInTheDocument();
+  });
+
+  it('closes only the confirm modal on a second Escape', async () => {
+    const onClose = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={onClose}
+          onQueryConditionChange={jest.fn()}
+          onSave={jest.fn()}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {organization}
+    );
+    renderGlobalModal();
+
+    await userEvent.type(await screen.findByPlaceholderText('Name'), 'some name');
+    // Escape in the Name field is left to the field.
+    await userEvent.click(document.body);
+    await userEvent.keyboard('{Escape}');
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('closes only the confirm modal on Escape with focus outside it', async () => {
+    const onClose = jest.fn();
+    const openConfirm = jest.spyOn(confirm, 'openConfirmModal');
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={onClose}
+          onQueryConditionChange={jest.fn()}
+          onSave={jest.fn()}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {organization}
+    );
+    renderGlobalModal();
+
+    await userEvent.type(await screen.findByPlaceholderText('Name'), 'some name');
+    await userEvent.click(await screen.findByText('Close'));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+    // With focus on the page body, Escape still goes to the modal, not to the
+    // slideout's own Escape hotkey.
+    act(() => screen.getByRole('button', {name: 'Confirm'}).blur());
+    expect(document.body).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(openConfirm).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('closes on Escape when there are no unsaved changes', async () => {
+    const onClose = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={onClose}
+          onQueryConditionChange={jest.fn()}
+          onSave={jest.fn()}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {organization}
+    );
+    renderGlobalModal();
+
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('should not show the confirm modal if the widget is unsaved', async () => {

@@ -1,0 +1,12 @@
+/**
+ * Hotkeys that toggle Seer Explorer. `Mod+/` matches the key that types `/`,
+ * such as Shift+7 on German or Shift+: on French AZERTY. Some Macs report
+ * another character with Cmd held, such as `6` on Hungarian, and miss it.
+ */
+export const SEER_EXPLORER_HOTKEYS = [
+  'Mod+/',
+  'Mod+.', // macOS-friendly alternative
+  // QWERTZ, Nordic, Spanish and Portuguese Macs: / is Shift+7, and with Cmd
+  // held macOS reports `7` instead of `/`.
+  'Mod+Shift+7',
+] as const;
